@@ -150,8 +150,8 @@ The historical 71/71 /tmp-copy result is superseded. PR #45 is undergoing full-s
 | 2/5 #64 | Candidate evidence checklist | e4626e8d6262ff531854322278c72221a7b1c0bc | Operator-reported DYNAMIC-READY 20/20; full-suite gate required at land time; Draft/HOLD |
 | 3/5 #65 | CI unblock and verification | c2560e110254665008bb965befd76f4f19cc00c3 | Operator-reported DYNAMIC-READY 16/16; full-suite gate required at land time; Draft/HOLD |
 | 4/5 #66 | Native acceptance evidence | ef7c85399b2b73dba8f5044b6817c06a2e98b6d7 | Operator-reported DYNAMIC-READY 21/21; full-suite gate required at land time; Draft/HOLD |
-| Snapshot #67 | Snapshot reconciliation | `82df4ee39d5a4b79ee59612920d57ed639ad5230` | Draft/HOLD; static review PASS per operator, guard execution and exact-head CI pending |
-| Immutable RC #68 | Immutable release candidate freeze register | `68ca757fe4d75bdbd6e99ae6402d8d1477ae769a` | New Draft/HOLD slice; static source comparison 70/70; CI queued |
+| Snapshot #67 | Snapshot reconciliation | `25f061d8615e393de0102b8738e1635ef4ad4e69` | Draft/HOLD; rebased on current main; static source audit 68/68; exact-head CI not verified |
+| Immutable RC #68 | Immutable release candidate freeze register | `7b63d7b27dfdc44ca0a0e01e99217ec510dc460c` | Draft/HOLD; restacked on #67; static source audit 70/70; exact-head CI not verified |
 | GO dossier #62 | Final go-live acceptance dossier | Current head recorded in PR metadata | Existing PR updated in place; 29 documentation-guard groups / 159 assertions; CI queued; Draft/HOLD |
 
 Static-review and DYNAMIC-READY counts are attributed to their respective operator reports or source-only audit. None of these statements represents a successful CI run or assistant-executed test. No slice is LAND-READY solely because its documentation guard is static PASS.
