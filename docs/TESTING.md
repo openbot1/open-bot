@@ -1,24 +1,22 @@
 # Build, testing and production verification
 
-Cập nhật: 24/11/2026, 08:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
+Cập nhật: 29/11/2026, 10:08 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
 
 ## Snapshot production và kết quả kiểm thử
 
-- Local main hiện tại tại thời điểm cập nhật (24/11/2026, 08:01 +07): **`e38671d9`**. Các PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`) và #33 (`bcfa06c1`) đã land trước đó; PR #29 v3 (head `0df9e0cd`) vừa land trong snapshot `e38671d9` với 8 file, +256/−27 và blob 8/8 khớp PR head.
-- Gate trên đúng snapshot `e38671d9`: `npm run build` và `npm run typecheck` exit 0; full suite lần đầu **12,824 passed / 3 failed / 19 skipped** (12,846 test). Ba fail đều là CDP timeout 120 giây trong `automations-seed-samples-v074-renderer`. Retest riêng file đó **3/3 passed**; cả 7 test mới của #29 cũng pass trong full suite. Vì runner full-suite lần đầu có 3 fail, trạng thái gate của `e38671d9` **không được gọi là xanh**; retest riêng không xóa kết quả fail của lần chạy full.
-- Gate của PR #30 trên SHA riêng `1fe41d25` đã xanh lúc 07:17 ngày 24/11/2026: **12,820 passed / 0 failed / 19 skipped**. Đây là kết quả trên SHA trước khi #29 land, không phải kết quả full suite của `e38671d9`.
-- Snapshot push vẫn bị chặn: public GitHub `main` ở `f17b8675ed5a5415894ca47ad42096e240489fa5`. Approval `709d77cc` tạo lúc 21:32 +07 ngày 23/11 đang chờ và gắn với manifest cũ. Maintainer đã rebuild manifest theo local main `e38671d9`: 41 file in-scope, loại 26 file drift; snapshot mới **chưa được đẩy**. Không suy ra commit local đã có trên public remote.
-- Muse xác nhận PR #29 v3 trước khi land: 0 blocker; fail-before 0/7 → pass-after 7/7; probe 27/27; tests vùng chạm 145/145. Cả 7 test mới của PR đều pass trong suite land. Đây là kết quả maintainer cung cấp, không phải test do tác giả tài liệu này chạy.
-- PR #34 (exact prerelease channel) và #35 (native artifact verification checklist) được maintainer báo LAND-READY, chờ land. PR #36 (feed-to-artifact metadata) đang chờ kiểm chứng và xếp chồng trên #34; phải land/rebase #34 trước khi tích hợp #36.
-- Điều kiện release gate vẫn là **0 test fail trên đúng SHA dự định phát hành**. Báo cáo các lần retest riêng biệt như bằng chứng bổ sung; không thay thế summary full suite.
-
+- **Local main (maintainer-reported, 29/11/2026 10:01 +07):** `5ee33a1c`; PR #45/#46/#47 đã land trên local main.
+- **Full-suite gate trên đúng local SHA `5ee33a1c`:** **13,153 total / 13,150 passed / 0 failed / 3 skipped**, `SUITE_EXIT=0`, command `xvfb-run -a npm test`. Đây là số liệu do maintainer cung cấp sau khi kiểm chứng độc lập; tác giả tài liệu này không chạy lại suite. Ba skipped phải tiếp tục được báo cáo riêng, không tính là pass.
+- **GitHub remote (live read-back, 29/11/2026 10:08 +07):** `main` vẫn ở full SHA `05f38baeab3af91d6db30f14f2026d93dfa6e9ab`. Local `5ee33a1c` chưa được xác nhận trên remote; không suy luận trạng thái remote từ local main.
+- **GitHub Releases (live API check, 29/11/2026 10:08 +07):** endpoint trả về danh sách release rỗng; không có published release nào được xác nhận trong lần kiểm tra này.
+- **Release-gate PR order:** #67 → #68 → #69 → #70 → #71 → #72 → #62 (update 11, cuối chuỗi). #67–#72 và #62 đang Open/Draft/HOLD theo live metadata. #73 là S5 Hash-Only Production Snapshot Manifest độc lập trên remote main `05f38bae`; nó không thay thế các predecessor gate trong chuỗi #67–#72.
+- Tại lần kiểm tra CI được ghi nhận lúc 08:01 +07, các head release-gate được báo QUEUED, chưa có verdict. Đây là trạng thái có mốc thời gian; phải đọc lại checks trên đúng head SHA trước khi kết luận hiện tại. Tài liệu này không khẳng định CI PASS.
+- Điều kiện release gate vẫn là **0 test fail trên đúng SHA dự định phát hành**. Kết quả local suite không thay thế CI matrix, native platform tests, signing/notarization hoặc artifact verification.
 
 ## Single source of truth — app version
 
 - Trường `version` trong root `package.json` là **nguồn version sản phẩm duy nhất** và là nơi duy nhất được sửa khi đổi release version.
 - Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
 - Chạy `npm run version:sync` để đồng bộ metadata; `npm run version:check` phải pass trước khi release/tag.
-- PR #30 chuẩn hóa runtime consumers qua các generated `APP_VERSION` modules lấy từ root version và đã land trên local main tại `1fe41d25`. Sau thay đổi này, không tạo thêm literal product-version ở runtime và không sửa generated module thủ công. Public GitHub `main` chưa có commit local này cho tới khi snapshot được đẩy.
 
 ```bash
 npm run version:sync
@@ -27,18 +25,17 @@ npm run version:check
 
 ## Hardening scope được theo dõi
 
-Các lát cắt production-hardening đã/đang được xử lý gồm:
+Các ranh giới hardening đã được ghi nhận trong source/docs gồm:
 
 1. IPC sender validation — xác thực sender tại ranh giới IPC.
 2. Egress/SSRF — giới hạn network egress và nhận diện đích bare `curl`/`wget`.
-3. Vault fallback — hiển thị/trạng thái lưu trữ fallback dành riêng cho webhook key; PR #29 v3 (head `0df9e0cd`) đã land trên local main trong snapshot `e38671d9` sau khi Muse báo 0 blocker và các focused/probe/touched-area checks pass.
-4. MCP config-file permissions — siết quyền file cấu hình; PR #27 đã landed trên local main `cdd9a5f5`, đang chờ push snapshot lên remote.
-5. Router local-model child environment — lọc child env; PR #28 đã landed trên local main `8522ce7b`, đang chờ push snapshot lên remote.
-6. Webhook approval-payload minimisation — chỉ phát các trường allowlist cần thiết ra webhook.
-7. Skills prompt-injection blocking — quét nội dung/metadata trước khi skill đi vào prompt.
-8. Plugin security disclosure — nêu rõ process riêng không phải OS sandbox và plugin vẫn có quyền của OS user hiện tại.
+3. Vault fallback và MCP config-file permissions — bảo vệ credential/configuration và hiển thị trạng thái fallback.
+4. Router local-model child-environment filtering — giới hạn biến môi trường truyền cho tiến trình con.
+5. Webhook approval-payload minimisation — chỉ phát các trường allowlist cần thiết ra webhook.
+6. Skills prompt-injection blocking — quét nội dung/metadata trước khi skill đi vào prompt.
+7. Plugin security disclosure — nêu rõ process riêng không phải OS sandbox và plugin vẫn có quyền của OS user hiện tại.
 
-PR #26 (bare curl/wget egress targets), #27 (MCP config permissions), #28 (Router V2 child environment), #29 v3 (webhook-key storage status), #30 (root version as single source), #32 (prerelease SemVer precedence) và #33 (native signing/notarization gate test-only) đã land trên local main. Các mốc được maintainer ghi nhận: #28 `8522ce7b`, #29 trong snapshot `e38671d9` (head `0df9e0cd`), #30 `1fe41d25`, #32 `5c8eac59`, #33 `bcfa06c1`. Snapshot local chưa được đẩy; public GitHub `main` vẫn `f17b8675`. PR #34/#35 LAND-READY, #36 chờ kiểm chứng và phụ thuộc #34. Local main và public GitHub main hiện lệch nhau.
+Các thay đổi local chỉ được gọi là đã land trên local main; chúng không được xem là đã có trên public GitHub main cho tới khi được xác minh trên remote snapshot cụ thể. PR #45/#46/#47 thuộc local snapshot `5ee33a1c`; remote main vẫn là `05f38bae` tại lần read-back ghi ở trên.
 
 ## Cài đặt dependencies, build và typecheck
 
