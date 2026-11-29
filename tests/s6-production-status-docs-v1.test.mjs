@@ -40,7 +40,7 @@ test('4. README no longer presents the superseded active snapshot', () => {
 });
 
 test('5. README preserves the manual updater boundary', () => {
-  assert.ok(readme.includes('does not download, verify and install updates in-app'));
+  assert.ok(readme.includes('does not download and install updates in-app'));
   assert.ok(readme.includes('chưa tự tải, xác minh rồi cài bản cập nhật trong app'));
 });
 
