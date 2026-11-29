@@ -50,7 +50,7 @@ test('S8 record explicitly preserves the unsigned Linux boundary', () => {
 test('S8 record requires scenario evidence bound to exact artifact bytes', () => {
   assert.ok(record.includes('Scenario evidence — bind every run to exact bytes'));
   assert.ok(record.includes('independently computed artifact SHA-256'));
-  assert.ok(record.includes('operator and independent reviewer'));
+  assert.ok(record.includes('Operator and independent reviewer'));
   assert.ok(record.includes('A scenario is PASS only when it ran on the exact recorded artifact'));
 });
 
