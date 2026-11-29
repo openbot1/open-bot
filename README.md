@@ -2,19 +2,20 @@
 
 ## Trạng thái production / Production status
 
-Cập nhật tài liệu: 24/11/2026 (08:01 +07).
+Cập nhật tài liệu: 29/11/2026, 10:08 +07.
 
-- Repo hiện dùng GitHub Releases làm kênh phân phối dự kiến. Tại lần kiểm tra trong release-gate, repo chưa có release/artifact đã publish.
-- Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app**; nút kiểm tra bản mới không đồng nghĩa với auto-install.
-- electron-builder có cấu hình đích AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS/Windows release được cấu hình fail-closed khi thiếu chứng chỉ; macOS còn yêu cầu notarization. Linux AppImage chưa có chữ ký GPG trong cấu hình hiện tại.
-- Việc một nền tảng có target đóng gói không chứng minh ứng dụng đã được chạy/kiểm thử trên nền tảng đó. Xem [docs/TESTING.md](docs/TESTING.md) để biết cách phân biệt bằng chứng trên GitHub CI với kết quả từ máy phát triển.
+- GitHub Releases API trả về danh sách release rỗng trong lần kiểm tra live lúc 10:08 +07; tại thời điểm kiểm tra không thấy release đã publish trong repository.
+- Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app**; không mô tả nút kiểm tra bản mới như auto-install.
+- electron-builder có cấu hình đích AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS yêu cầu Developer ID code signing + Apple notarization; Windows yêu cầu Authenticode. Linux AppImage không được GPG-sign theo cấu hình hiện tại.
+- Có target đóng gói không chứng minh artifact đã được tạo, ký, notarize hoặc chạy kiểm thử trên OS đích. Xem [docs/TESTING.md](docs/TESTING.md) và [docs/RELEASING.md](docs/RELEASING.md).
 
-### Version source and hardening snapshot
+### Version source and production snapshot
 
-- **Nguồn version duy nhất:** trường `version` trong root `package.json`. Các version trong workspace manifests và `package-lock.json` là metadata mirror được đồng bộ bằng `npm run version:sync` và kiểm tra bằng `npm run version:check`. Không tự sửa version trong package con. PR #30 đã chuẩn hóa runtime consumers qua generated `APP_VERSION` modules và đã land trên local main tại `1fe41d25`; thay đổi này hiện chưa nằm trên public GitHub `main` do snapshot local chưa được đẩy. PR #29 v3 đã land trên local main trong snapshot `e38671d9`; Muse xác minh 0 blocker, focused checks 7/7, probe 27/27 và vùng chạm 145/145 trước khi land.
-- Hardening đã bao phủ các ranh giới: IPC sender validation; egress/SSRF (bao gồm nhận diện bare `curl`/`wget` targets); Vault fallback; MCP config-file permissions; router local-model child-environment filtering; webhook approval-payload minimisation; chặn skill prompt-injection trước khi đưa nội dung vào prompt; và disclosure rằng plugin chạy ở process riêng vẫn giữ quyền của cùng OS user.
-- **Snapshot local/remote (maintainer-reported, 24/11/2026 08:01 +07):** local main hiện ở `e38671d9`; PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`), #33 (`bcfa06c1`) và PR #29 v3 (`0df9e0cd`, land trong snapshot `e38671d9`) đã land local. Gate trên `e38671d9`: build + typecheck exit 0; full suite báo **12,824 pass / 3 fail / 19 skipped** (12,846 test). Cả 3 fail đều là timeout CDP 120 giây ở `automations-seed-samples-v074-renderer`; chạy riêng file đó retest **3/3 pass**, và 7 test mới của #29 đều pass trong suite. Vì full-suite lần đầu vẫn có 3 fail, không gọi gate hiện tại là xanh; retest riêng chỉ chứng minh flake không tái hiện trong lần chạy lẻ. Gate #30 riêng trên SHA `1fe41d25` đã xanh lúc 07:17 +07: **12,820 pass / 0 fail / 19 skipped**; đây không phải kết quả của `e38671d9`. Remote GitHub `main` vẫn `f17b8675`. Approval `709d77cc` còn chờ nhưng gắn manifest cũ; manifest mới từ `e38671d9` có 41 file in-scope, đã loại 26 file drift, chưa được đẩy. PR #34/#35 LAND-READY chờ land; #36 chờ kiểm chứng và phụ thuộc #34.
-- Chỉ coi một thay đổi là đã land khi nó có mặt trên đúng source snapshot/commit. Không suy ra trạng thái remote từ local main hoặc từ việc một PR đã được mở.
+- **Nguồn version duy nhất:** trường `version` trong root `package.json`. Workspace manifests và `package-lock.json` là metadata mirror được đồng bộ bằng `npm run version:sync` và kiểm tra bằng `npm run version:check`.
+- **GitHub remote (live read-back, 29/11/2026 10:08 +07):** `main` ở `05f38baeab3af91d6db30f14f2026d93dfa6e9ab`.
+- **Local main (maintainer-reported, 29/11/2026 10:01 +07):** `5ee33a1c`; PR #45/#46/#47 đã land trên local main. Gate trên đúng SHA local này: full suite **13,153 total / 13,150 pass / 0 fail / 3 skipped**, `SUITE_EXIT=0`, chạy bằng `xvfb-run -a npm test`. Đây là kết quả local do maintainer cung cấp, không phải GitHub CI và không chứng minh commit local đã có trên remote.
+- **Release-gate PRs:** thứ tự đã chốt là #67 → #68 → #69 → #70 → #71 → #72 → #62 (update 11, cuối chuỗi). #67–#72 và #62 vẫn là PR Open/Draft/HOLD tại lần đọc live; #73 là S5 hash-only contract độc lập, mở trên remote main `05f38bae`. PR đang mở không đồng nghĩa với code đã land hoặc release đã được chấp nhận.
+- Chỉ kết luận CI xanh khi xem verdict thật trên đúng PR head SHA. Không chuyển số liệu local, static inspection hoặc trạng thái QUEUED thành CI PASS. Chỉ coi thay đổi đã land khi có mặt trên đúng source snapshot/commit.
 
 ## Tiếng Việt
 
@@ -136,12 +137,13 @@ Create a key with the provider you choose, then enter it in Settings or follow [
 - Self-update currently provides **check + notification + opening the download page**; it does not download and install updates in-app.
 - Computer-use has platform limitations. A packaging target is not evidence that computer-use is supported on Wayland/macOS/Windows. See [docs/unbuildable-gaps-v086.md](docs/unbuildable-gaps-v086.md).
 
-### Version source and hardening snapshot
+### Version source and production snapshot
 
-- **Single version source:** the `version` field in the root `package.json`. Workspace manifest versions and `package-lock.json` entries are synchronized metadata mirrors maintained by `npm run version:sync` and checked by `npm run version:check`. Do not edit workspace versions independently. PR #30 standardized runtime consumers through generated `APP_VERSION` modules and has landed on local main at `1fe41d25`; this change is not yet present on public GitHub `main` because the local snapshot has not been pushed. PR #29 v3 has landed on local main in snapshot `e38671d9`; Muse reported 0 blockers, focused checks 7/7, probe 27/27 and touched-area tests 145/145 before landing.
-- Hardening work covers IPC sender validation; egress/SSRF controls (including bare `curl`/`wget` target detection); Vault fallback; MCP config-file permissions; router local-model child-environment filtering; webhook approval-payload minimisation; prompt-injection blocking before skill content enters prompts; and disclosure that a separate plugin process still runs with the same OS user's privileges.
-- **Local/remote snapshot (maintainer-reported, 24 Nov 2026 08:01 +07):** local main is `e38671d9`; PRs #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`), #33 (`bcfa06c1`) and PR #29 v3 (`0df9e0cd`, included in the `e38671d9` landing snapshot) have landed locally. The gate on `e38671d9` reports build + typecheck exit 0 and full suite **12,824 passed / 3 failed / 19 skipped** (12,846 tests). All three failures are 120-second CDP timeouts in `automations-seed-samples-v074-renderer`; rerunning that test file alone passed **3/3**, and all seven new #29 tests passed in the full run. Because the initial full run still reported three failures, this snapshot is **not described as full-suite green**; the isolated rerun only shows the flake did not reproduce in that retry. The separate #30 gate on SHA `1fe41d25` was green at 07:17 +07: **12,820 passed / 0 failed / 19 skipped**; that result is not for `e38671d9`. Public GitHub `main` remains `f17b8675`. Approval `709d77cc` is still pending but refers to the old manifest; the rebuilt manifest from `e38671d9` contains 41 in-scope files after excluding 26 drift files and has not been pushed. PRs #34/#35 are LAND-READY and waiting to land; #36 awaits verification and depends on #34.
-- Treat a change as landed only when it is present on the exact source snapshot/commit being released. Do not infer remote state from local main or from an opened PR.
+- **Single version source:** the `version` field in the root `package.json`. Workspace manifests and `package-lock.json` are synchronized metadata mirrors maintained by `npm run version:sync` and checked by `npm run version:check`.
+- **GitHub remote (live read-back, 29 Nov 2026 10:08 +07):** `main` is `05f38baeab3af91d6db30f14f2026d93dfa6e9ab`.
+- **Local main (maintainer-reported, 29 Nov 2026 10:01 +07):** `5ee33a1c`; PRs #45/#46/#47 have landed on local main. The full-suite gate on that exact local SHA reports **13,153 total / 13,150 passed / 0 failed / 3 skipped**, `SUITE_EXIT=0`, using `xvfb-run -a npm test`. This is maintainer-reported local evidence, not GitHub Actions CI, and does not establish that the local commit is present on the remote.
+- **Release-gate PRs:** the agreed order is #67 → #68 → #69 → #70 → #71 → #72 → #62 (update 11, last). #67–#72 and #62 were Open/Draft/HOLD in the live read-back; #73 is the independent S5 hash-only contract based on remote main `05f38bae`. An open PR is not a landed change or accepted release.
+- Only report CI as green after observing a completed verdict for the exact PR head SHA. Do not turn local test results, static inspection, or QUEUED checks into CI PASS. Treat a change as landed only when it exists in the exact source snapshot/commit.
 
 ### Release builds
 
