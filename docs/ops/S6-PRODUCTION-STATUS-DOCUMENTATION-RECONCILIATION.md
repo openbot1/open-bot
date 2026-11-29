@@ -13,7 +13,7 @@ S6 reconciles the repository's public-facing production snapshot and verificatio
 
 The documentation must keep two different evidence classes separate:
 
-- **Remote GitHub state:** live GitHub read-back during this cycle showed `refs/heads/main` at full SHA `05f38baeab3af91d6db30f14f2026d93dfa6e9ab`. The GitHub Releases API returned an empty release list at the time of the same check.
+- **GitHub remote (live read-back):** during this cycle, the branch read-back showed `refs/heads/main` at full SHA `05f38baeab3af91d6db30f14f2026d93dfa6e9ab`. The GitHub Releases API returned an empty release list at the time of the same check.
 - **Local maintainer state:** the maintainer reports local main `5ee33a1c`, with PR #45/#46/#47 landed locally. The reported full-suite result on that exact local SHA is 13,153 total / 13,150 passed / 0 failed / 3 skipped, `SUITE_EXIT=0`, command `xvfb-run -a npm test`. The PR author did not independently execute this local suite.
 
 Never infer that local main is present on remote main. Never present maintainer-reported local output as GitHub Actions CI, and never describe skipped tests as passed.
