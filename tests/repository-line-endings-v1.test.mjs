@@ -26,6 +26,6 @@ test('repository text files have LF checkout attributes', () => {
   const expected = TEXT_FILES.flatMap((file) => [
     file + ': text: auto',
     file + ': eol: lf',
-  ])]).join('\n');
+  ]).join('\n');
   assert.equal(result.stdout.trim(), expected);
 });
