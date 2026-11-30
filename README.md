@@ -2,7 +2,7 @@
 
 ## Trạng thái production / Production status
 
-Cập nhật: 01/12/2026, 02:07 +07. Trạng thái dưới đây phân biệt dữ liệu GitHub đã đọc lại với số liệu local do maintainer cung cấp.
+Cập nhật: 01/12/2026 (latest GitHub Actions job read-back). Trạng thái dưới đây phân biệt dữ liệu GitHub đã đọc lại với số liệu local do maintainer cung cấp.
 
 - **Source identity:** GitHub `main` đã được đọc lại ở `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. Maintainer báo local `main` là `5ee33a1c` và đồng bộ với snapshot remote này; short SHA local là thông tin maintainer cung cấp, không phải kết quả suy ra từ GitHub.
 - **Local full-suite evidence:** maintainer báo gate trên local `5ee33a1c` là **13,153 total / 13,150 passed / 0 failed / 3 skipped**. Đây không phải GitHub Actions CI và không chứng minh các PR đang mở đã được land.
@@ -139,7 +139,7 @@ Create a key with the provider you choose, then enter it in Settings or follow [
 
 ### Version source and production snapshot
 
-Documentation snapshot: 1 Dec 2026, 02:07 +07.
+Documentation snapshot: 1 Dec 2026 (latest GitHub Actions job read-back).
 
 - **Remote source identity:** GitHub `main` was read back at `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. The maintainer reports local `main` as `5ee33a1c`, synchronized with that remote snapshot; the local short SHA is maintainer-supplied, not inferred from GitHub.
 - **Local full-suite evidence:** the maintainer reports **13,153 total / 13,150 passed / 0 failed / 3 skipped** on local `5ee33a1c`. This is not GitHub Actions CI and does not prove that open PRs have landed.
