@@ -13,12 +13,15 @@ on:
 
 jobs:
   build-test:
-    name: build + typecheck + test (${{ matrix.os }})
+    name: build + typecheck + test (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 330
     strategy:
+      # Keep every shard's verdict visible; one failure must not hide other OS/shard results.
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,11 +48,11 @@ jobs:
       # Windows/macOS có display sẵn nên chạy trực tiếp.
       - name: Test (Linux, under xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
+        run: xvfb-run -a npm test -- --test-shard=${{ matrix.shard }}/4
 
       - name: Test (Windows/macOS)
         if: runner.os != 'Linux'
-        run: npm test
+        run: npm test -- --test-shard=${{ matrix.shard }}/4
 
   platform:
     name: platform tests (${{ matrix.os }})
