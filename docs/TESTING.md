@@ -1,6 +1,6 @@
 # Build, testing and production verification
  
-Cập nhật: 01/12/2026, 02:07 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
+Cập nhật: 01/12/2026 (latest GitHub Actions job read-back). Yêu cầu runtime/build: Node.js 24+ và npm.
 
 ## Snapshot production và kết quả kiểm thử
 
@@ -9,17 +9,20 @@ Cập nhật: 01/12/2026, 02:07 +07. Yêu cầu runtime/build: Node.js 24+ và n
 - **Full-suite trên local main:** maintainer báo **13,153 total / 13,150 passed / 0 failed / 3 skipped** trên đúng local SHA `5ee33a1c`. Tác giả tài liệu không chạy lại suite; đây không phải GitHub Actions result. Ba skipped phải tiếp tục được báo cáo riêng.
 - **Windows CRLF root cause:** Muse/maintainer đã tái hiện rằng Windows checkout CRLF khiến strict whole-file comparison trong `scripts/sync-version.mjs` thất bại, dù các version literal đều là `0.2.0`. Đây là line-ending mismatch, không phải version-value mismatch. PR #79 chuẩn hóa CRLF trước khi so sánh; PR #80 thêm `.gitattributes` để chuẩn hóa checkout về LF; PR #81 ghi lại runbook. Các PR này vẫn Draft/HOLD.
 - **PR #79 CI, run `46412294026`, head `90e4cddf80fcf8785126994647d044bb7f8addc2`:**
-  - `platform tests (windows-latest)`: SUCCESS; job log timestamps 13:09:56–13:12:01 UTC, 30/11.
-  - `platform tests (ubuntu-latest)`: SUCCESS.
+  - `platform tests (windows-latest)`: SUCCESS; job log 13:09:56–13:12:01 UTC (about 2m05s), 30/11.
+  - `platform tests (ubuntu-latest)`: SUCCESS; job log 17:44:17–17:45:46 UTC (about 1m29s), 30/11.
   - `platform tests (macos-latest)`: QUEUED.
-  - `build + typecheck + test (windows-latest)`: CANCELLED after approximately 6 hours (job log begins 13:07:00 UTC and ends 19:07:00 UTC, 30/11). Version verification, Build and Typecheck steps completed successfully; the job did not produce a green full-test verdict.
-  - `build + typecheck + test (ubuntu-latest)`: IN PROGRESS at 02:07 +07, 01/12; build/typecheck passed and Linux test step was running.
+  - `build + typecheck + test (windows-latest)`: CANCELLED after about 6h02m; job log 13:07:00–19:07:02 UTC, 30/11. Version verification, Build and Typecheck completed successfully; this did not produce a green full-test verdict.
+  - `build + typecheck + test (ubuntu-latest)`: IN PROGRESS on the latest job read-back; Build and Typecheck passed and the Linux test step was running.
   - `build + typecheck + test (macos-latest)`: QUEUED.
 - **PR #80 CI, run `46425781390`, head `994a4f0eeef8d4f3046dfea957cd76372e94b01c`:**
-  - `platform tests (windows-latest)`, `platform tests (macos-latest)`, `platform tests (ubuntu-latest)`: SUCCESS.
-  - `build + typecheck + test (windows-latest)` and `build + typecheck + test (ubuntu-latest)`: IN PROGRESS at 02:07 +07, 01/12; Build and Typecheck passed, respective test steps were running.
-  - `build + typecheck + test (macos-latest)`: QUEUED.
-- **CI conclusion:** neither PR has a fully green `build + typecheck + test` matrix. Do not infer full-matrix success from the separate platform-test jobs. Active/queued jobs have no verified completion duration; the connector did not expose start/end timestamps for those jobs. PR run-level metadata reported QUEUED while individual jobs showed their current states, so the job records above are used for the status summary.
+  - `platform tests (ubuntu-latest)`: SUCCESS; job log 13:11:22–13:12:32 UTC (about 1m11s), 30/11.
+  - `platform tests (windows-latest)`: SUCCESS; job log 13:12:37–13:14:17 UTC (about 1m41s), 30/11.
+  - `platform tests (macos-latest)`: SUCCESS; job log 17:40:53–17:43:20 UTC (about 2m27s), 30/11.
+  - `build + typecheck + test (windows-latest)`: CANCELLED after about 6h02m; job log 13:12:04–19:12:07 UTC, 30/11. Build and Typecheck steps passed, but no green full-test verdict was produced.
+  - `build + typecheck + test (ubuntu-latest)`: IN PROGRESS on the latest job read-back; Build and Typecheck passed and the Linux test step was running.
+  - `build + typecheck + test (macos-latest)`: IN PROGRESS on the latest job read-back; Build and Typecheck had passed and the platform-specific test step was still running.
+- **CI conclusion:** neither PR has a fully green `build + typecheck + test` matrix. Both Windows build/test jobs are now CANCELLED after roughly six hours; #79 Ubuntu remains IN PROGRESS and macOS QUEUED, while #80 Ubuntu and macOS remain IN PROGRESS. The separate platform-test jobs are green on both Windows runners and all three #80 OSes; #79 macOS platform tests remain QUEUED. Active-job durations are not available because GitHub has not exposed their start/end log records. PR run-level metadata reported QUEUED while individual jobs showed their current states, so job records are used for this summary.
 - **Release gate:** HOLD. S7 Drift-26 cannot be adjudicated until the actual missing binary bytes and evidence-backed include/exclude decisions are supplied. PR #75 defines an S8 native-artifact evidence template only; it does not accept artifacts. PR #76 defines the S9 updater installation contract. S10-A signing/notarization remains blocked on an immutable candidate, publisher identity, signing/notarization evidence and S7 prerequisites. README/TESTING status does not authorize release.
 
 ## Version source and hardening scope
