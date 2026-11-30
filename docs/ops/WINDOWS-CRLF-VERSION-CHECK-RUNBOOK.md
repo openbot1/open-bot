@@ -22,7 +22,7 @@ Run the focused regression test:
 node --test tests/release-version-sync-cli-v1.test.mjs
 ```
 
-The test named `version:check and version:sync accept CRLF generated runtime modules` creates both generated runtime-module fixtures with CRLF, verifies `--check` succeeds without rewriting them, exercises `version:sync` against separate manifest drift, and verifies a subsequent `--check` still succeeds while the generated files retain CRLF. The test is in PR #79's 234-line test file.
+The test named `version:check and version:sync accept CRLF generated runtime modules` creates both generated runtime-module fixtures with CRLF, verifies `--check` succeeds without rewriting them, exercises `version:sync` against separate manifest drift, and verifies a subsequent `--check` still succeeds while the generated files retain CRLF. The test is in PR #79's 233-line test file (`wc -l` count).
 
 To reproduce the historical failure, use the pre-fix `scripts/sync-version.mjs` with a generated `appVersion.ts` written using CRLF, then run `npm run version:check`: the strict comparison reports the runtime module as out of sync even when its version value matches. Do not use a version-number mismatch as the reproduction; that is a different failure mode.
 
