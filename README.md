@@ -2,19 +2,20 @@
 
 ## Trạng thái production / Production status
 
-Cập nhật tài liệu: 24/11/2026 (08:01 +07).
+Cập nhật: 01/12/2026, 02:07 +07. Trạng thái dưới đây phân biệt dữ liệu GitHub đã đọc lại với số liệu local do maintainer cung cấp.
 
-- Repo hiện dùng GitHub Releases làm kênh phân phối dự kiến. Tại lần kiểm tra trong release-gate, repo chưa có release/artifact đã publish.
-- Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app**; nút kiểm tra bản mới không đồng nghĩa với auto-install.
-- electron-builder có cấu hình đích AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS/Windows release được cấu hình fail-closed khi thiếu chứng chỉ; macOS còn yêu cầu notarization. Linux AppImage chưa có chữ ký GPG trong cấu hình hiện tại.
-- Việc một nền tảng có target đóng gói không chứng minh ứng dụng đã được chạy/kiểm thử trên nền tảng đó. Xem [docs/TESTING.md](docs/TESTING.md) để biết cách phân biệt bằng chứng trên GitHub CI với kết quả từ máy phát triển.
+- **Source identity:** GitHub `main` đã được đọc lại ở `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. Maintainer báo local `main` là `5ee33a1c` và đồng bộ với snapshot remote này; short SHA local là thông tin maintainer cung cấp, không phải kết quả suy ra từ GitHub.
+- **Local full-suite evidence:** maintainer báo gate trên local `5ee33a1c` là **13,153 total / 13,150 passed / 0 failed / 3 skipped**. Đây không phải GitHub Actions CI và không chứng minh các PR đang mở đã được land.
+- **Windows CRLF incident:** nguyên nhân đã được tái hiện là checkout CRLF làm strict whole-file comparison trong `scripts/sync-version.mjs` báo lệch dù version literals đều khớp. PR #79 chuẩn hóa CRLF trước khi so sánh; PR #80 đặt chính sách LF qua `.gitattributes`; PR #81 ghi lại runbook. Cả ba vẫn là Draft/HOLD, chưa được coi là landed.
+- **CI is not fully green:** trên PR #79/#80, các platform-test jobs đã có kết quả thành công như ghi chi tiết trong [docs/TESTING.md](docs/TESTING.md), nhưng các matrix `build + typecheck + test` vẫn còn queued, in progress hoặc cancelled. Không suy ra full matrix PASS từ platform-test jobs.
+- **Release remains HOLD:** S7 Drift-26 chưa được adjudicate vì thiếu binary bytes và quyết định include/exclude có bằng chứng; PR #75 là mẫu tiếp nhận S8, không phải native acceptance; PR #76 là contract S9; signing/notarization và các gate sau đó vẫn cần bằng chứng độc lập. Không có Draft PR nào đồng nghĩa với release approval.
+- Updater hiện chỉ kiểm tra release và mở trang tải thủ công; ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app.
+- electron-builder có target AppImage (Linux), DMG (macOS) và NSIS (Windows). Có target đóng gói không chứng minh artifact đã được tạo, ký, notarize hoặc chạy native acceptance trên OS đích.
 
-### Version source and hardening snapshot
+### Version source
 
-- **Nguồn version duy nhất:** trường `version` trong root `package.json`. Các version trong workspace manifests và `package-lock.json` là metadata mirror được đồng bộ bằng `npm run version:sync` và kiểm tra bằng `npm run version:check`. Không tự sửa version trong package con. PR #30 đã chuẩn hóa runtime consumers qua generated `APP_VERSION` modules và đã land trên local main tại `1fe41d25`; thay đổi này hiện chưa nằm trên public GitHub `main` do snapshot local chưa được đẩy. PR #29 v3 đã land trên local main trong snapshot `e38671d9`; Muse xác minh 0 blocker, focused checks 7/7, probe 27/27 và vùng chạm 145/145 trước khi land.
-- Hardening đã bao phủ các ranh giới: IPC sender validation; egress/SSRF (bao gồm nhận diện bare `curl`/`wget` targets); Vault fallback; MCP config-file permissions; router local-model child-environment filtering; webhook approval-payload minimisation; chặn skill prompt-injection trước khi đưa nội dung vào prompt; và disclosure rằng plugin chạy ở process riêng vẫn giữ quyền của cùng OS user.
-- **Snapshot local/remote (maintainer-reported, 24/11/2026 08:01 +07):** local main hiện ở `e38671d9`; PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`), #33 (`bcfa06c1`) và PR #29 v3 (`0df9e0cd`, land trong snapshot `e38671d9`) đã land local. Gate trên `e38671d9`: build + typecheck exit 0; full suite báo **12,824 pass / 3 fail / 19 skipped** (12,846 test). Cả 3 fail đều là timeout CDP 120 giây ở `automations-seed-samples-v074-renderer`; chạy riêng file đó retest **3/3 pass**, và 7 test mới của #29 đều pass trong suite. Vì full-suite lần đầu vẫn có 3 fail, không gọi gate hiện tại là xanh; retest riêng chỉ chứng minh flake không tái hiện trong lần chạy lẻ. Gate #30 riêng trên SHA `1fe41d25` đã xanh lúc 07:17 +07: **12,820 pass / 0 fail / 19 skipped**; đây không phải kết quả của `e38671d9`. Remote GitHub `main` vẫn `f17b8675`. Approval `709d77cc` còn chờ nhưng gắn manifest cũ; manifest mới từ `e38671d9` có 41 file in-scope, đã loại 26 file drift, chưa được đẩy. PR #34/#35 LAND-READY chờ land; #36 chờ kiểm chứng và phụ thuộc #34.
-- Chỉ coi một thay đổi là đã land khi nó có mặt trên đúng source snapshot/commit. Không suy ra trạng thái remote từ local main hoặc từ việc một PR đã được mở.
+- **Nguồn version duy nhất:** trường `version` trong root `package.json`. Workspace manifests và `package-lock.json` là metadata mirror, đồng bộ bằng `npm run version:sync` và kiểm tra bằng `npm run version:check`.
+- Chỉ kết luận một thay đổi đã land khi nó có mặt trên source snapshot/commit đã được xác minh. PR mở, CI queued, static review hoặc local test không thay thế bằng chứng đó.
 
 ## Tiếng Việt
 
@@ -136,12 +137,18 @@ Create a key with the provider you choose, then enter it in Settings or follow [
 - Self-update currently provides **check + notification + opening the download page**; it does not download and install updates in-app.
 - Computer-use has platform limitations. A packaging target is not evidence that computer-use is supported on Wayland/macOS/Windows. See [docs/unbuildable-gaps-v086.md](docs/unbuildable-gaps-v086.md).
 
-### Version source and hardening snapshot
+### Version source and production snapshot
 
-- **Single version source:** the `version` field in the root `package.json`. Workspace manifest versions and `package-lock.json` entries are synchronized metadata mirrors maintained by `npm run version:sync` and checked by `npm run version:check`. Do not edit workspace versions independently. PR #30 standardized runtime consumers through generated `APP_VERSION` modules and has landed on local main at `1fe41d25`; this change is not yet present on public GitHub `main` because the local snapshot has not been pushed. PR #29 v3 has landed on local main in snapshot `e38671d9`; Muse reported 0 blockers, focused checks 7/7, probe 27/27 and touched-area tests 145/145 before landing.
-- Hardening work covers IPC sender validation; egress/SSRF controls (including bare `curl`/`wget` target detection); Vault fallback; MCP config-file permissions; router local-model child-environment filtering; webhook approval-payload minimisation; prompt-injection blocking before skill content enters prompts; and disclosure that a separate plugin process still runs with the same OS user's privileges.
-- **Local/remote snapshot (maintainer-reported, 24 Nov 2026 08:01 +07):** local main is `e38671d9`; PRs #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`), #33 (`bcfa06c1`) and PR #29 v3 (`0df9e0cd`, included in the `e38671d9` landing snapshot) have landed locally. The gate on `e38671d9` reports build + typecheck exit 0 and full suite **12,824 passed / 3 failed / 19 skipped** (12,846 tests). All three failures are 120-second CDP timeouts in `automations-seed-samples-v074-renderer`; rerunning that test file alone passed **3/3**, and all seven new #29 tests passed in the full run. Because the initial full run still reported three failures, this snapshot is **not described as full-suite green**; the isolated rerun only shows the flake did not reproduce in that retry. The separate #30 gate on SHA `1fe41d25` was green at 07:17 +07: **12,820 passed / 0 failed / 19 skipped**; that result is not for `e38671d9`. Public GitHub `main` remains `f17b8675`. Approval `709d77cc` is still pending but refers to the old manifest; the rebuilt manifest from `e38671d9` contains 41 in-scope files after excluding 26 drift files and has not been pushed. PRs #34/#35 are LAND-READY and waiting to land; #36 awaits verification and depends on #34.
-- Treat a change as landed only when it is present on the exact source snapshot/commit being released. Do not infer remote state from local main or from an opened PR.
+Documentation snapshot: 1 Dec 2026, 02:07 +07.
+
+- **Remote source identity:** GitHub `main` was read back at `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. The maintainer reports local `main` as `5ee33a1c`, synchronized with that remote snapshot; the local short SHA is maintainer-supplied, not inferred from GitHub.
+- **Local full-suite evidence:** the maintainer reports **13,153 total / 13,150 passed / 0 failed / 3 skipped** on local `5ee33a1c`. This is not GitHub Actions CI and does not prove that open PRs have landed.
+- **Windows CRLF incident:** the reproduced cause is CRLF checkout interacting with the strict whole-file comparison in `scripts/sync-version.mjs`, despite matching version literals. PR #79 normalizes CRLF before comparison; PR #80 adds the repository LF policy through `.gitattributes`; PR #81 records the runbook. All remain Draft/HOLD and are not treated as landed.
+- **CI is not fully green:** platform-test jobs on #79/#80 have successful results as detailed in [docs/TESTING.md](docs/TESTING.md), but the separate `build + typecheck + test` matrices still include queued, in-progress or cancelled jobs. Platform-test success is not a full-matrix PASS.
+- **Release remains HOLD:** S7 Drift-26 is not adjudicated because binary bytes and evidence-backed include/exclude decisions are missing. PR #75 is an S8 evidence template, not native acceptance; PR #76 is the S9 contract. Signing/notarization and later gates still require independent evidence. No open Draft PR constitutes release approval.
+- The updater currently checks for a release and opens the manual download page; it does not download, verify and install updates in-app.
+- electron-builder has AppImage (Linux), DMG (macOS) and NSIS (Windows) targets. A packaging target does not prove that an artifact was built, signed, notarized or natively accepted on its target OS.
+
 
 ### Release builds
 
