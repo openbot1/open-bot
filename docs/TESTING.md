@@ -1,44 +1,33 @@
 # Build, testing and production verification
-
-Cập nhật: 24/11/2026, 08:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
+ 
+Cập nhật: 01/12/2026, 02:07 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
 
 ## Snapshot production và kết quả kiểm thử
 
-- Local main hiện tại tại thời điểm cập nhật (24/11/2026, 08:01 +07): **`e38671d9`**. Các PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`) và #33 (`bcfa06c1`) đã land trước đó; PR #29 v3 (head `0df9e0cd`) vừa land trong snapshot `e38671d9` với 8 file, +256/−27 và blob 8/8 khớp PR head.
-- Gate trên đúng snapshot `e38671d9`: `npm run build` và `npm run typecheck` exit 0; full suite lần đầu **12,824 passed / 3 failed / 19 skipped** (12,846 test). Ba fail đều là CDP timeout 120 giây trong `automations-seed-samples-v074-renderer`. Retest riêng file đó **3/3 passed**; cả 7 test mới của #29 cũng pass trong full suite. Vì runner full-suite lần đầu có 3 fail, trạng thái gate của `e38671d9` **không được gọi là xanh**; retest riêng không xóa kết quả fail của lần chạy full.
-- Gate của PR #30 trên SHA riêng `1fe41d25` đã xanh lúc 07:17 ngày 24/11/2026: **12,820 passed / 0 failed / 19 skipped**. Đây là kết quả trên SHA trước khi #29 land, không phải kết quả full suite của `e38671d9`.
-- Snapshot push vẫn bị chặn: public GitHub `main` ở `f17b8675ed5a5415894ca47ad42096e240489fa5`. Approval `709d77cc` tạo lúc 21:32 +07 ngày 23/11 đang chờ và gắn với manifest cũ. Maintainer đã rebuild manifest theo local main `e38671d9`: 41 file in-scope, loại 26 file drift; snapshot mới **chưa được đẩy**. Không suy ra commit local đã có trên public remote.
-- Muse xác nhận PR #29 v3 trước khi land: 0 blocker; fail-before 0/7 → pass-after 7/7; probe 27/27; tests vùng chạm 145/145. Cả 7 test mới của PR đều pass trong suite land. Đây là kết quả maintainer cung cấp, không phải test do tác giả tài liệu này chạy.
-- PR #34 (exact prerelease channel) và #35 (native artifact verification checklist) được maintainer báo LAND-READY, chờ land. PR #36 (feed-to-artifact metadata) đang chờ kiểm chứng và xếp chồng trên #34; phải land/rebase #34 trước khi tích hợp #36.
-- Điều kiện release gate vẫn là **0 test fail trên đúng SHA dự định phát hành**. Báo cáo các lần retest riêng biệt như bằng chứng bổ sung; không thay thế summary full suite.
+- **GitHub remote main:** `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc` (live read-back; remote main matched the requested base at the time of this documentation update).
+- **Local main:** maintainer báo `5ee33a1c`, đồng bộ với remote snapshot trên. Đây là short SHA do maintainer cung cấp.
+- **Full-suite trên local main:** maintainer báo **13,153 total / 13,150 passed / 0 failed / 3 skipped** trên đúng local SHA `5ee33a1c`. Tác giả tài liệu không chạy lại suite; đây không phải GitHub Actions result. Ba skipped phải tiếp tục được báo cáo riêng.
+- **Windows CRLF root cause:** Muse/maintainer đã tái hiện rằng Windows checkout CRLF khiến strict whole-file comparison trong `scripts/sync-version.mjs` thất bại, dù các version literal đều là `0.2.0`. Đây là line-ending mismatch, không phải version-value mismatch. PR #79 chuẩn hóa CRLF trước khi so sánh; PR #80 thêm `.gitattributes` để chuẩn hóa checkout về LF; PR #81 ghi lại runbook. Các PR này vẫn Draft/HOLD.
+- **PR #79 CI, run `46412294026`, head `90e4cddf80fcf8785126994647d044bb7f8addc2`:**
+  - `platform tests (windows-latest)`: SUCCESS; job log timestamps 13:09:56–13:12:01 UTC, 30/11.
+  - `platform tests (ubuntu-latest)`: SUCCESS.
+  - `platform tests (macos-latest)`: QUEUED.
+  - `build + typecheck + test (windows-latest)`: CANCELLED after approximately 6 hours (job log begins 13:07:00 UTC and ends 19:07:00 UTC, 30/11). Version verification, Build and Typecheck steps completed successfully; the job did not produce a green full-test verdict.
+  - `build + typecheck + test (ubuntu-latest)`: IN PROGRESS at 02:07 +07, 01/12; build/typecheck passed and Linux test step was running.
+  - `build + typecheck + test (macos-latest)`: QUEUED.
+- **PR #80 CI, run `46425781390`, head `994a4f0eeef8d4f3046dfea957cd76372e94b01c`:**
+  - `platform tests (windows-latest)`, `platform tests (macos-latest)`, `platform tests (ubuntu-latest)`: SUCCESS.
+  - `build + typecheck + test (windows-latest)` and `build + typecheck + test (ubuntu-latest)`: IN PROGRESS at 02:07 +07, 01/12; Build and Typecheck passed, respective test steps were running.
+  - `build + typecheck + test (macos-latest)`: QUEUED.
+- **CI conclusion:** neither PR has a fully green `build + typecheck + test` matrix. Do not infer full-matrix success from the separate platform-test jobs. Active/queued jobs have no verified completion duration; the connector did not expose start/end timestamps for those jobs. PR run-level metadata reported QUEUED while individual jobs showed their current states, so the job records above are used for the status summary.
+- **Release gate:** HOLD. S7 Drift-26 cannot be adjudicated until the actual missing binary bytes and evidence-backed include/exclude decisions are supplied. PR #75 defines an S8 native-artifact evidence template only; it does not accept artifacts. PR #76 defines the S9 updater installation contract. S10-A signing/notarization remains blocked on an immutable candidate, publisher identity, signing/notarization evidence and S7 prerequisites. README/TESTING status does not authorize release.
 
+## Version source and hardening scope
 
-## Single source of truth — app version
-
-- Trường `version` trong root `package.json` là **nguồn version sản phẩm duy nhất** và là nơi duy nhất được sửa khi đổi release version.
-- Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
-- Chạy `npm run version:sync` để đồng bộ metadata; `npm run version:check` phải pass trước khi release/tag.
-- PR #30 chuẩn hóa runtime consumers qua các generated `APP_VERSION` modules lấy từ root version và đã land trên local main tại `1fe41d25`. Sau thay đổi này, không tạo thêm literal product-version ở runtime và không sửa generated module thủ công. Public GitHub `main` chưa có commit local này cho tới khi snapshot được đẩy.
-
-```bash
-npm run version:sync
-npm run version:check
-```
-
-## Hardening scope được theo dõi
-
-Các lát cắt production-hardening đã/đang được xử lý gồm:
-
-1. IPC sender validation — xác thực sender tại ranh giới IPC.
-2. Egress/SSRF — giới hạn network egress và nhận diện đích bare `curl`/`wget`.
-3. Vault fallback — hiển thị/trạng thái lưu trữ fallback dành riêng cho webhook key; PR #29 v3 (head `0df9e0cd`) đã land trên local main trong snapshot `e38671d9` sau khi Muse báo 0 blocker và các focused/probe/touched-area checks pass.
-4. MCP config-file permissions — siết quyền file cấu hình; PR #27 đã landed trên local main `cdd9a5f5`, đang chờ push snapshot lên remote.
-5. Router local-model child environment — lọc child env; PR #28 đã landed trên local main `8522ce7b`, đang chờ push snapshot lên remote.
-6. Webhook approval-payload minimisation — chỉ phát các trường allowlist cần thiết ra webhook.
-7. Skills prompt-injection blocking — quét nội dung/metadata trước khi skill đi vào prompt.
-8. Plugin security disclosure — nêu rõ process riêng không phải OS sandbox và plugin vẫn có quyền của OS user hiện tại.
-
-PR #26 (bare curl/wget egress targets), #27 (MCP config permissions), #28 (Router V2 child environment), #29 v3 (webhook-key storage status), #30 (root version as single source), #32 (prerelease SemVer precedence) và #33 (native signing/notarization gate test-only) đã land trên local main. Các mốc được maintainer ghi nhận: #28 `8522ce7b`, #29 trong snapshot `e38671d9` (head `0df9e0cd`), #30 `1fe41d25`, #32 `5c8eac59`, #33 `bcfa06c1`. Snapshot local chưa được đẩy; public GitHub `main` vẫn `f17b8675`. PR #34/#35 LAND-READY, #36 chờ kiểm chứng và phụ thuộc #34. Local main và public GitHub main hiện lệch nhau.
+- The root `package.json` `version` field is the single product-version source. Workspace manifest and lockfile versions are synchronized metadata; use `npm run version:sync` and `npm run version:check`.
+- Report exact PR head SHA and job-level GitHub Actions verdicts. Queued, in-progress, cancelled, skipped, local-only or stale-SHA evidence is not PASS.
+- The Windows line-ending remediation is limited to the version-check normalization in PR #79 and repository checkout policy in PR #80. Neither PR is considered landed until Muse independently verifies the exact head and the required CI matrix completes successfully.
+- Snapshot reconciliation, immutable candidate freeze, exact-SHA CI, Drift-26, signing/notarization, native artifact acceptance, updater installation, rollout and rollback remain separate gates. A documentation PR cannot satisfy those operational gates.
 
 ## Cài đặt dependencies, build và typecheck
 
