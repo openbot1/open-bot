@@ -30,6 +30,8 @@ test('CI documentation distinguishes platform jobs from full build/test matrices
   assert.ok(testing.includes('46425781390'));
   assert.ok(testing.includes('build + typecheck + test (windows-latest)'));
   assert.ok(testing.includes('CANCELLED'));
+  assert.ok(testing.includes('Both Windows build/test jobs are now CANCELLED'));
+  assert.ok(testing.includes('platform tests (macos-latest)'));
   assert.ok(testing.includes('neither PR has a fully green'));
   assert.ok(testing.includes('QUEUED'));
 });
