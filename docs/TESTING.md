@@ -1,19 +1,46 @@
 # Build, testing and production verification
 
-Cập nhật: 24/11/2026, 08:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
+Cập nhật: 02/12/2026, 00:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
 
-## Snapshot production và kết quả kiểm thử
+## Snapshot production và trạng thái gate hiện tại
 
-- Local main hiện tại tại thời điểm cập nhật (24/11/2026, 08:01 +07): **`e38671d9`**. Các PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`) và #33 (`bcfa06c1`) đã land trước đó; PR #29 v3 (head `0df9e0cd`) vừa land trong snapshot `e38671d9` với 8 file, +256/−27 và blob 8/8 khớp PR head.
-- Gate trên đúng snapshot `e38671d9`: `npm run build` và `npm run typecheck` exit 0; full suite lần đầu **12,824 passed / 3 failed / 19 skipped** (12,846 test). Ba fail đều là CDP timeout 120 giây trong `automations-seed-samples-v074-renderer`. Retest riêng file đó **3/3 passed**; cả 7 test mới của #29 cũng pass trong full suite. Vì runner full-suite lần đầu có 3 fail, trạng thái gate của `e38671d9` **không được gọi là xanh**; retest riêng không xóa kết quả fail của lần chạy full.
-- Gate của PR #30 trên SHA riêng `1fe41d25` đã xanh lúc 07:17 ngày 24/11/2026: **12,820 passed / 0 failed / 19 skipped**. Đây là kết quả trên SHA trước khi #29 land, không phải kết quả full suite của `e38671d9`.
-- Snapshot push vẫn bị chặn: public GitHub `main` ở `f17b8675ed5a5415894ca47ad42096e240489fa5`. Approval `709d77cc` tạo lúc 21:32 +07 ngày 23/11 đang chờ và gắn với manifest cũ. Maintainer đã rebuild manifest theo local main `e38671d9`: 41 file in-scope, loại 26 file drift; snapshot mới **chưa được đẩy**. Không suy ra commit local đã có trên public remote.
-- Muse xác nhận PR #29 v3 trước khi land: 0 blocker; fail-before 0/7 → pass-after 7/7; probe 27/27; tests vùng chạm 145/145. Cả 7 test mới của PR đều pass trong suite land. Đây là kết quả maintainer cung cấp, không phải test do tác giả tài liệu này chạy.
-- PR #34 (exact prerelease channel) và #35 (native artifact verification checklist) được maintainer báo LAND-READY, chờ land. PR #36 (feed-to-artifact metadata) đang chờ kiểm chứng và xếp chồng trên #34; phải land/rebase #34 trước khi tích hợp #36.
-- Điều kiện release gate vẫn là **0 test fail trên đúng SHA dự định phát hành**. Báo cáo các lần retest riêng biệt như bằng chứng bổ sung; không thay thế summary full suite.
+- Public GitHub `main`: **`75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`**. Maintainer-reported local `main`: **`5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`**; hai snapshot được báo cáo đồng bộ nội dung.
+- GitHub có **31 PR đang mở; cả 31 đều Draft + HOLD; 0 land-ready**. Không coi thay đổi ở PR là đã land cho tới khi nó nằm trên đúng commit của `main`.
+- GitHub Releases API hiện trả về **0 published releases**. Chưa có artifact phát hành được xác nhận qua release công khai.
+- Release gate: **HOLD**. Không publish nếu full-suite trên đúng SHA còn fail, thiếu bằng chứng artifact, thiếu signing/notarization hoặc thiếu đối chiếu bytes.
+- Updater hiện là check + thông báo + mở trang download thủ công; chưa tự tải, verify và cài đặt trong app.
 
+## CI evidence hiện tại — PR #85
+
+PR #85 (`1b0a27968f5d5aa44df228164afa17daaf9c13b6`) là thử nghiệm chia full suite thành bốn shard trên Ubuntu/Windows/macOS. Tại snapshot 02/12/2026 00:01 +07, hai workflow run (pull_request và push) có **30 check-runs: 6 success, 9 failure, 3 cancelled, 2 in progress, 10 queued**.
+
+| Shard / job | Kết quả và bằng chứng |
+|---|---|
+| Ubuntu 1/4 | 27 test fail: 7 computer-use test không có `xdotool`; thiếu ImageMagick `import`, `ffmpeg`; 12 office-document fixture không tồn tại trong checkout; phần còn lại gồm lỗi CLI doctor trên tmpfs và assertion khác |
+| Ubuntu 3/4 | 8 test fail: 7 computer-use test thiếu `xdotool`; 1 lỗi DNS của WebVoyager fixture |
+| Windows 1/4 | 139 test fail; log cho thấy nhóm quyền file/EPERM, POSIX mode/path, lệnh Linux, timeout/child-process và file/binary thiếu |
+| Windows 3/4 | 115 test fail; phần lớn là assertion/behavior hỗn hợp, cùng các lỗi quyền file, POSIX assumptions, timeout, binary và DNS |
+| Ubuntu 2/4 | Success trong cả hai workflow run |
+| Windows + Ubuntu platform smoke | Success trong cả hai workflow run |
+| Windows 2/4 | Còn in progress tại thời điểm snapshot; không được tính là pass |
+| macOS full-suite shards + platform smoke | Queued; không được tính là pass |
+
+**Phân loại:** thiếu `xdotool`, ImageMagick, `ffmpeg` và office fixtures là lỗi chuẩn bị môi trường/fixture của CI, không tự chứng minh regression sản phẩm. WebVoyager DNS là lỗi fixture mạng riêng. Windows full-suite đỏ trên diện rộng do test suite hiện chứa giả định POSIX/X11, quyền file, shell và process semantics chưa portable; tuy nhiên nhóm assertion/behavior còn lại không thể tự động quy hết cho môi trường và cần được phân loại khi có môi trường kiểm thử phù hợp. Build và typecheck đã pass ở các shard đỏ; failure nằm ở bước test.
+
+### Các slice CI đang chờ xác minh
+
+- **PR #87** — giới hạn authoritative full-suite shards về Linux và giữ platform smoke trên Ubuntu/Windows/macOS. Đây là containment để CI phản ánh đúng phạm vi hỗ trợ hiện tại, không phải tuyên bố đã sửa Windows/macOS portability. Draft + HOLD, chưa land.
+- **PR #88** — cài Linux host tools `xdotool`, ImageMagick và `ffmpeg`. Draft + HOLD, chưa land; commit dùng `[skip ci]`, nên không có check-run trên PR head. PR này không xử lý office fixtures hoặc DNS.
+- Office fixture generator `tests/fixtures/gen-office-v087.py` tồn tại nhưng các file PDF/DOCX/XLSX sinh ra không có trong checkout. Đây là slice riêng; không gộp nó vào PR #88.
+- Không dùng platform smoke success để kết luận full suite đã pass; không dùng job queued/cancelled/in-progress làm bằng chứng pass.
 
 ## Single source of truth — app version
+
+- Trường `version` trong root `package.json` là **nguồn version sản phẩm duy nhất**.
+- Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
+- Chạy `npm run version:sync` để đồng bộ metadata; `npm run version:check` phải pass trước khi release/tag.
+
+## Single source of truth — app version## Single source of truth — app version
 
 - Trường `version` trong root `package.json` là **nguồn version sản phẩm duy nhất** và là nơi duy nhất được sửa khi đổi release version.
 - Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
@@ -25,22 +52,20 @@ npm run version:sync
 npm run version:check
 ```
 
-## Hardening scope được theo dõi
+## Release gate sequence và thứ tự phụ thuộc
 
-Các lát cắt production-hardening đã/đang được xử lý gồm:
+Các PR tài liệu dưới đây vẫn là Draft/HOLD; chúng xác định acceptance/evidence, không tự tạo artifact hoặc thực hiện signing:
 
-1. IPC sender validation — xác thực sender tại ranh giới IPC.
-2. Egress/SSRF — giới hạn network egress và nhận diện đích bare `curl`/`wget`.
-3. Vault fallback — hiển thị/trạng thái lưu trữ fallback dành riêng cho webhook key; PR #29 v3 (head `0df9e0cd`) đã land trên local main trong snapshot `e38671d9` sau khi Muse báo 0 blocker và các focused/probe/touched-area checks pass.
-4. MCP config-file permissions — siết quyền file cấu hình; PR #27 đã landed trên local main `cdd9a5f5`, đang chờ push snapshot lên remote.
-5. Router local-model child environment — lọc child env; PR #28 đã landed trên local main `8522ce7b`, đang chờ push snapshot lên remote.
-6. Webhook approval-payload minimisation — chỉ phát các trường allowlist cần thiết ra webhook.
-7. Skills prompt-injection blocking — quét nội dung/metadata trước khi skill đi vào prompt.
-8. Plugin security disclosure — nêu rõ process riêng không phải OS sandbox và plugin vẫn có quyền của OS user hiện tại.
+1. **Snapshot/preflight — #67 → #68 → #69.** Hoàn tất reconciliation, immutable release-candidate freeze và exact-SHA CI evidence trước khi chọn source candidate.
+2. **S7 Drift-26 — BLOCKED.** Cần actual bytes/manifest được đối chiếu; không thay bằng mô tả hoặc snapshot cũ.
+3. **S3 signing/notarization — #70.** Chạy native macOS Developer ID signing + notarization/stapling và Windows Authenticode trên host tương ứng. Cần publisher identity/certificate và Apple Developer credentials thật từ maintainer; không đưa secrets vào repo. Linux AppImage phải được ghi rõ unsigned.
+4. **Updater + post-artifact evidence — #71 → #72.** Kiểm tra track discovery/manual handoff trên published release, sau đó thu thập evidence trên đúng artifact. Đây vẫn là updater check-and-manual-download; auto-install không được tuyên bố đã có.
+5. **S8 native artifact acceptance — #75.** Thu thập artifact theo OS/architecture, native signature/Gatekeeper/notary evidence và SHA-256 của đúng bytes.
+6. **S9 secure updater installation — #76.** Chỉ chấp nhận khi có implementation và kiểm thử cài đặt an toàn thực tế; tài liệu acceptance không thay thế implementation.
+7. **Final dossier — #62.** Chỉ hoàn thiện sau khi các gate trước có evidence đầy đủ, exact-SHA CI xanh, bytes đã reconcile và reviewer/publisher phê duyệt.
+8. **README/TESTING + release docs.** Đồng bộ mô tả sản phẩm với trạng thái đã được chứng minh; không ghi một PR Draft là tính năng đã phát hành.
 
-PR #26 (bare curl/wget egress targets), #27 (MCP config permissions), #28 (Router V2 child environment), #29 v3 (webhook-key storage status), #30 (root version as single source), #32 (prerelease SemVer precedence) và #33 (native signing/notarization gate test-only) đã land trên local main. Các mốc được maintainer ghi nhận: #28 `8522ce7b`, #29 trong snapshot `e38671d9` (head `0df9e0cd`), #30 `1fe41d25`, #32 `5c8eac59`, #33 `bcfa06c1`. Snapshot local chưa được đẩy; public GitHub `main` vẫn `f17b8675`. PR #34/#35 LAND-READY, #36 chờ kiểm chứng và phụ thuộc #34. Local main và public GitHub main hiện lệch nhau.
-
-## Cài đặt dependencies, build và typecheck
+## Cài đặt dependencies, build và typecheck## Cài đặt dependencies, build và typecheck
 
 Yêu cầu: Node.js 24+ (khớp CI và `packages/core/package.json` engines) cùng npm. Tại repository root:
 
@@ -70,19 +95,17 @@ Root `prebuild` và `pretypecheck` tự gọi `version:sync`; chạy lệnh sync
 
 ## Full-suite test gate
 
-Root `npm test` gọi `node --test` cho toàn bộ test suite. Dùng đúng lệnh theo OS:
+Root `npm test` gọi `node --test` cho toàn bộ test suite. Trên Linux, nhóm computer-use/X11 cần virtual display:
 
 ```bash
-# Linux — cần virtual display cho nhóm computer-use/X11 tests
 xvfb-run -a npm test
-
-# Windows / macOS
-npm test
 ```
 
-**Không land nếu full suite có bất kỳ test fail nào (yêu cầu 0 fail).** Ghi nguyên văn summary runner, số pass/fail/skipped, OS, Node/npm version, thời điểm và exact commit SHA. Các test skipped phải được liệt kê/giải thích; không diễn giải skip thành pass và không chấp nhận skip mới không có lý do.
+Trên Windows/macOS có thể chạy `npm test` để tiếp tục điều tra portability, nhưng kết quả hiện tại không phải release evidence xanh: PR #85 đã cho thấy nhiều test giả định POSIX/X11 hoặc hành vi process/quyền file riêng của Linux. Không tắt hoặc bỏ qua test chỉ để tạo trạng thái xanh.
 
-Trước full suite, chạy focused regression tests cho đúng lát cắt PR bằng chính lệnh `node --test <test-file...>` ghi trong PR. Với các thay đổi ảnh hưởng platform boundary, CI còn có platform job:
+**Điều kiện land/release vẫn là 0 test fail trên đúng SHA dự định phát hành.** Ghi nguyên văn summary runner, số pass/fail/skipped, OS, Node/npm version, thời điểm và exact commit SHA. Test skipped phải có lý do; không diễn giải skip thành pass.
+
+Trước full suite, chạy focused regression tests cho đúng lát cắt PR bằng `node --test <test-file...>`. Với platform boundary, chạy:
 
 ```bash
 npm ci
@@ -92,13 +115,11 @@ node --test tests/platform.test.mjs
 
 ## GitHub Actions CI
 
-Workflow thực tế: `.github/workflows/ci.yml`.
+Workflow trên public `main` tại snapshot này vẫn khai báo full-suite matrix trên Ubuntu, Windows và macOS cùng một platform smoke job cho ba OS. PR #85 là thử nghiệm sharding bốn phần trên ba OS; PR #87 đề xuất giữ full suite trên Linux cho tới khi portability được sửa. **PR #87 chưa land**, vì vậy không mô tả cấu hình đề xuất của PR như trạng thái hiện hành của `main`.
 
-- Job `build-test`: matrix `ubuntu-latest`, `windows-latest`, `macos-latest`; mỗi OS chạy `npm ci`, `npm run build`, `npm run typecheck` và full suite. Linux dùng `xvfb-run -a npm test`; Windows/macOS dùng `npm test`.
-- Job `platform`: cùng matrix ba OS; chạy `npm ci`, `npm run build`, rồi `node --test tests/platform.test.mjs`.
-- Workflow declaration chỉ mô tả các bước sẽ chạy. Chỉ kết luận CI xanh sau khi mở Actions/checks của **đúng PR head SHA** và xác nhận mọi job bắt buộc pass; không suy diễn từ cấu hình YAML hoặc run của commit khác.
+Chỉ kết luận CI xanh sau khi kiểm tra Actions/checks của **đúng PR head SHA**. Job queued, cancelled hoặc in progress không phải pass; platform smoke không thay thế full-suite gate.
 
-## Quy trình kiểm chứng PR do ChatGPT tạo
+## Quy trình kiểm chứng PR do ChatGPT tạo## Quy trình kiểm chứng PR do ChatGPT tạo
 
 ChatGPT hỗ trợ đọc/sửa source và mở PR qua GitHub, nhưng môi trường tác giả **không clone checkout, không chạy build, typecheck, unit test hoặc full suite**. Mọi PR do ChatGPT tạo đều phải được Muse độc lập kiểm chứng trên đúng head SHA trước khi land.
 
