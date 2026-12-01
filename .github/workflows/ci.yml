@@ -45,6 +45,16 @@ jobs:
         if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-test-deps.sh
 
+      - name: Set up Python for Linux office fixtures
+        if: runner.os == 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
       # 8 computer-use test cần display; trên Linux chạy dưới xvfb.
       # Windows/macOS có display sẵn nên chạy trực tiếp.
       - name: Test (Linux, under xvfb)
