@@ -17,7 +17,7 @@ test('1. Current source identities and attribution are explicit', () => {
   assert.ok(dossier.includes('1,532,490'));
   assert.ok(dossier.includes('75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc'));
   assert.ok(dossier.includes('The local full 40-character commit SHA was not supplied'));
-  assert.ok(dossier.includes('operator-verified local repository'));
+  assert.ok(dossier.includes('Operator-verified local repository'));
 });
 
 test('2. All ten office fixture paths are enumerated exactly', () => {
@@ -89,7 +89,7 @@ test('7. Durable binary restoration requires original bytes and a branch PR', ()
   assert.ok(dossier.includes('dedicated topic branch and a normal pull request'));
   assert.ok(dossier.includes('operator must supply/provide access to the exact local blobs'));
   assert.ok(dossier.includes('No direct commit or push to `main` is permitted.'));
-  assert.ok(dossier.includes('all 18 paths exist on public'));
+  assert.ok(dossier.includes('All 18 paths exist on public'));
   assert.ok(dossier.includes('remote blob SHA matches the corresponding local blob SHA'));
 });
 
