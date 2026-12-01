@@ -29,6 +29,13 @@ import {
   BrowserV2Session,
 } from '../packages/tools/dist/browserV2/index.js';
 
+// Keep the synthetic fixture hostname offline and deterministic. Any other
+// DNS lookup is a test failure rather than an external network dependency.
+const fixtureLookup = async (hostname) => {
+  assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
+  return [{ address: '8.8.8.8' }];
+};
+
 test('eval: 8 task mẫu, id duy nhất, startUrl đều trên fixture host', () => {
   assert.equal(WEBVOYAGER_TASKS.length, 8);
   const ids = new Set(WEBVOYAGER_TASKS.map((t) => t.id));
@@ -68,6 +75,7 @@ test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
   const { launcher } = createFixtureDriver();
   const session = new BrowserV2Session({
     createBrowser: launcher,
+    lookupFn: fixtureLookup,
     egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
   });
   await session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`);
@@ -96,6 +104,7 @@ test('eval: fixture driver từ chối URL ngoài fixture (không có mạng)', 
   const { launcher } = createFixtureDriver();
   const session = new BrowserV2Session({
     createBrowser: launcher,
+    lookupFn: fixtureLookup,
     egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
   });
   // Gate chặn trước khi tới driver (evil host không trong allowlist).
