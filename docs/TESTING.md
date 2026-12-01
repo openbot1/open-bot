@@ -40,18 +40,6 @@ PR #85 (`1b0a27968f5d5aa44df228164afa17daaf9c13b6`) là thử nghiệm chia full
 - Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
 - Chạy `npm run version:sync` để đồng bộ metadata; `npm run version:check` phải pass trước khi release/tag.
 
-## Single source of truth — app version
-
-- Trường `version` trong root `package.json` là **nguồn version sản phẩm duy nhất** và là nơi duy nhất được sửa khi đổi release version.
-- Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
-- Chạy `npm run version:sync` để đồng bộ metadata; `npm run version:check` phải pass trước khi release/tag.
-- PR #30 chuẩn hóa runtime consumers qua các generated `APP_VERSION` modules lấy từ root version và đã land trên local main tại `1fe41d25`. Sau thay đổi này, không tạo thêm literal product-version ở runtime và không sửa generated module thủ công. Public GitHub `main` chưa có commit local này cho tới khi snapshot được đẩy.
-
-```bash
-npm run version:sync
-npm run version:check
-```
-
 ## Release gate sequence và thứ tự phụ thuộc
 
 Các PR tài liệu dưới đây vẫn là Draft/HOLD; chúng xác định acceptance/evidence, không tự tạo artifact hoặc thực hiện signing:
