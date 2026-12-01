@@ -41,6 +41,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Install Linux full-suite system tools
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-test-deps.sh
+
       # 8 computer-use test cần display; trên Linux chạy dưới xvfb.
       # Windows/macOS có display sẵn nên chạy trực tiếp.
       - name: Test (Linux, under xvfb)
