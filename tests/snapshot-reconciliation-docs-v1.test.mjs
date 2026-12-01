@@ -59,7 +59,7 @@ test('4. Snapshot transport root cause is distinguished from runtime dependencie
   assert.ok(dossier.includes('UTF-8 text file content'));
   assert.ok(dossier.includes('did not preserve binary file bytes'));
   assert.ok(dossier.includes('not evidence that the local files were deleted'));
-  assert.ok(dossier.includes('not evidence that LibreOffice or'));
+  assert.ok(dossier.includes('or that the office reader libraries caused the original ENOENT errors.'));
 });
 
 test('5. PR #90 is accurately bounded as office-fixture CI containment', () => {
