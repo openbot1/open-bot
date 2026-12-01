@@ -1,7 +1,6 @@
-# CI — build + typecheck + test trên 3 OS
+# CI — full suite trên Linux; platform smoke trên cả 3 OS
 # Trigger: chỉ push / pull_request (không schedule).
-# Node: 24 — khớp engines ">=24" trong packages/core/package.json
-# (repo chưa có .nvmrc nên version được pin trực tiếp ở đây).
+# Node: 24 — khớp engines ">=24" trong packages/core/package.json.
 
 name: CI
 
@@ -13,12 +12,16 @@ on:
 
 jobs:
   build-test:
-    name: build + typecheck + test (${{ matrix.os }})
+    name: build + typecheck + test (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 330
     strategy:
+      # The full suite currently contains POSIX/X11-specific integration tests.
+      # Keep its authoritative sharded run on Linux until those tests are portable.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,15 +44,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # 8 computer-use test cần display; trên Linux chạy dưới xvfb.
-      # Windows/macOS có display sẵn nên chạy trực tiếp.
+      # The Linux full suite needs a display for computer-use tests.
       - name: Test (Linux, under xvfb)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
-
-      - name: Test (Windows/macOS)
-        if: runner.os != 'Linux'
-        run: npm test
+        run: xvfb-run -a npm test -- --test-shard=${{ matrix.shard }}/4
 
   platform:
     name: platform tests (${{ matrix.os }})
@@ -74,7 +71,7 @@ jobs:
       - name: Verify synchronized versions before build
         run: npm run version:check
 
-      # Platform tests import từ packages/*/dist (gitignored) nên phải build trước.
+      # Platform tests import from packages/*/dist (gitignored), so build first.
       - name: Build
         run: npm run build
 
