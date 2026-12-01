@@ -1,118 +1,166 @@
-# Snapshot Reconciliation — Preflight and Evidence Register
+# Snapshot Reconciliation — Drift-26 Evidence Register
 
-Snapshot time: 2026-11-28 10:01 +07
+Snapshot evidence date: 2026-12-02 06:01 +07
 Repository: openbot1/open-bot
-Phase: Release Candidate & Go-Live Evidence — Snapshot Reconciliation
-Decision: **HOLD — snapshot push and remote reconciliation are not complete**
+Decision: **HOLD — public source snapshot is missing 18 tracked binary files; no binary restoration or final reconciliation has been authorized or completed.**
 
-## 1. Purpose and boundary
+## 1. Purpose and scope
 
-This slice records the operator-verified local source identity, the local landing-to-commit map, the prepared push manifest, and the exact post-push reconciliation procedure. It is a preflight/evidence register; it does not itself push commits, close PRs, merge PRs, create an immutable release candidate, or authorize production.
+This register replaces the obsolete 2026-11-28 snapshot record. It records the current operator-verified local/public source identities, the exact 18-file binary discrepancy, the confirmed snapshot-push failure mode, the immediate CI containment, and the durable remediation decision.
 
-The local source and GitHub main are currently different commit identities. Do not treat the local tree as present on GitHub until an authorized push completes and the remote ref is independently read back.
+This is an evidence and control document only. It does not push files, alter `main`, create a release candidate, merge PRs, authorize signing, or grant production GO.
 
-## 2. Source identity
+## 2. Current source identities
 
-| Item | Value | Evidence class |
+| Item | Value | Evidence attribution |
 |---|---|---|
-| Local main full SHA | `bf89e113fde085f491cab6df708e15ec1d256053` | OPERATOR-VERIFIED local repo |
-| Local tracked files | 3,986 | OPERATOR-VERIFIED local repo |
-| Local line count | 1,531,721 (summed wc batch totals) | OPERATOR-VERIFIED local repo |
-| Local working tree | CLEAN — 0 changes | OPERATOR-VERIFIED local repo |
-| GitHub remote main | `798d69ce226f12377131e2d7b37f3c7f45e89f5a` | GITHUB READ-BACK |
-| Remote main snapshot label | local `8dc29d67`, PRs #42, #43, #48, #51, #52 | GITHUB READ-BACK |
-| Local lands ahead of remote | 11 | OPERATOR-VERIFIED local repo |
+| Local `main` | `5ee33a1c` (8-character prefix only) | Operator-verified local repository |
+| Local commit count | 2,235 | Operator-verified local repository |
+| Local tracked files | 3,992 | Operator-verified local repository |
+| Local line count | 1,532,490 | Operator-verified local repository |
+| Local working tree | CLEAN | Operator-verified local repository |
+| Public GitHub `main` | `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc` | GitHub PR/base read-back |
+| Public snapshot label | Snapshot of local `5ee33a1c`, PRs #45, #46 and #47; created 2026-11-29 | Operator-verified snapshot record |
 
-The local full SHA, clean-tree status, tracked-file count and line count are operator evidence. They cannot be inferred from the current GitHub main because the snapshot push has not landed.
+The local full 40-character commit SHA was not supplied to this GitHub-only authoring session. Do not expand `5ee33a1c` into a guessed full SHA. The public full SHA above is the base SHA read back from live PR metadata (including PR #67 and PR #88).
 
-## 3. Local landing map
+The verified tree comparison reports that public `main` is the local source tree minus exactly the 18 binary paths listed below. This document attributes the local tree comparison to the operator's independent local-repository verification; it does not claim that this web-only author independently inspected the local filesystem.
 
-The following short SHAs are the operator-reported HEAD commit of each cherry-picked range on local main. They are deliberately shown as 8-character prefixes, not represented as full commit IDs.
+## 3. Exact missing binary inventory
 
-| PR | Local landing commit prefix | Current GitHub PR state |
-|---|---|---|
-| #38 | `b146ec61` | Open / Draft / unmerged |
-| #39 | `71b287ae` | Open / Draft / unmerged |
-| #53 | `46591ea6` | Open / Draft / unmerged |
-| #54 | `0a59a89b` | Open / Draft / unmerged |
-| #55 | `fd3743a5` | Open / Draft / unmerged |
-| #56 | `16523040` | Open / Draft / unmerged |
-| #57 | `f40a98ba` | Open / Draft / unmerged |
-| #58 | `03bd0c1b` | Open / Draft / unmerged |
-| #59 | `11c23e87` | Open / Draft / unmerged |
-| #40 | `39bc2a43` | Open / Draft / unmerged |
-| #44 | `bf89e113` | Open / Draft / unmerged |
+### A. Ten office-document fixtures
 
-Live GitHub read-back for the eleven PRs confirms that each is still Open, Draft and unmerged. These are not GitHub merges. Do not close any of these PRs until the pushed snapshot has been verified to contain their local landed changes.
+All ten paths below are under `tests/fixtures/`. Their exact filenames were independently cross-checked against the live PR #90 generator script and its required-output loop.
 
-## 4. Prepared push manifest
+1. `tests/fixtures/read-file-v087-sample.docx`
+2. `tests/fixtures/read-file-v087-sample.pdf`
+3. `tests/fixtures/read-file-v087-sample.xlsx`
+4. `tests/fixtures/read-file-v087-scanned.pdf`
+5. `tests/fixtures/read-file-v087-corrupt.pdf`
+6. `tests/fixtures/read-file-v087-corrupt.docx`
+7. `tests/fixtures/read-file-v087-corrupt.xlsx`
+8. `tests/fixtures/read-file-v087-encrypted.pdf`
+9. `tests/fixtures/read-file-v087-encrypted.docx`
+10. `tests/fixtures/read-file-v087-encrypted.xlsx`
 
-| Manifest property | Operator-reported value |
-|---|---:|
-| Manifest | `push-paths-bf89e113.nul` |
-| Paths | 24 |
-| Added | 23 |
-| Modified | 1 |
-| Modified path | `docs/RELEASING.md` |
-| Added lines | +3,780 |
-| Manifest byte count | 257,636 bytes |
+### B. Eight EventLog smoke screenshots
 
-The operator reports no divergence for `docs/RELEASING.md`: its current remote blob equals the base blob. The file is nevertheless listed as the one intended modified path in the local push manifest. Preserve this distinction; do not infer that the file is unchanged in the local source tree.
+The screenshot names were cross-checked against the committed `summary.json` shot lists and the corresponding smoke documentation/source references on public `main`.
 
-The NUL-delimited manifest itself was supplied as an operator-side artifact and is not present in this GitHub-only authoring environment. Its path count, byte count and change totals are recorded as operator evidence, not recomputed here.
+**v092b — three PNGs**
+1. `docs/smoke-eventlog-v092b/01-eventlog-empty.png`
+2. `docs/smoke-eventlog-v092b/02-eventlog-filled.png`
+3. `docs/smoke-eventlog-v092b/03-eventlog-livetil.png`
 
-## 5. Push attempt and authorization state
+**v093b — five PNGs**
+4. `docs/smoke-eventlog-v093b/01-paging-first-page.png`
+5. `docs/smoke-eventlog-v093b/02-paging-all-loaded.png`
+6. `docs/smoke-eventlog-v093b/03-bot-switched.png`
+7. `docs/smoke-eventlog-v093b/04-live-tail.png`
+8. `docs/smoke-eventlog-v093b/05-after-resync.png`
 
-- A snapshot push was attempted at approximately 09:17 +07 and was interrupted by a service restart.
-- Approval card `64c696cd`, issued at 09:05 +07, timed out at 10:08 +07 without being tapped.
-- Remote main remains `798d69ce226f12377131e2d7b37f3c7f45e89f5a`.
-- No successful snapshot push is claimed.
-- A fresh approval card is required for the retry. The push must not be retried without the required explicit approval.
-- No PR closure, merge, or branch mutation is authorized by this document.
+The v092b filename `03-eventlog-livetil.png` is intentionally written exactly as present in the public smoke script and summary; do not silently “correct” its spelling.
 
-## 6. Required post-push reconciliation
+**Inventory total: 10 office fixtures + 8 PNG screenshots = 18 binary files.** No other missing path is asserted by this Drift-26 inventory.
 
-Run these checks only after the owner authorizes and the snapshot push succeeds. Record raw outputs and timestamps; do not substitute a green status or a successful push message for source identity verification.
+## 4. Root cause
 
-1. Read GitHub `main` back and record its full 40-character SHA. It must equal the intended local source SHA `bf89e113fde085f491cab6df708e15ec1d256053`.
-2. Verify the remote commit's tree corresponds to the reviewed local tree. Compare the full tree identity or perform an exhaustive path/blob comparison; a matching commit message or short SHA is insufficient.
-3. Verify the exact 24 manifest paths: 23 additions and the one modification `docs/RELEASING.md`. Confirm each path's expected status, blob identity, byte content and executable/mode metadata where applicable.
-4. Verify the remote `docs/RELEASING.md` change is the intended local change, starting from the recorded base blob. Preserve the pre-push no-divergence fact (remote blob equalled base blob).
-5. Verify all eleven local landing commit prefixes in the pushed source history. Record the full commit IDs and ancestry/path evidence for each; do not promote the 8-character prefixes in this document to full SHAs without read-back.
-6. Compare the resulting remote source against the exact local source tree and require zero unexpected differences. If the remote SHA differs from the intended full local SHA, stop and reconcile before closing any PR.
-7. Re-read each of PRs #38, #39, #40, #44, #53, #54, #55, #56, #57, #58 and #59. Confirm its changes are represented in the pushed snapshot before closing it with `merged=false`. Closing is a separate, explicitly authorized reconciliation action; do not merge these PRs.
-8. Record the final remote SHA, tree SHA, manifest verification, PR disposition, operator, reviewer, timestamp/timezone and retained sanitized evidence.
+The snapshot-push route used GitHub `push_files` with UTF-8 text file content. That route did not preserve binary file bytes. The result was a public snapshot whose source tree omitted the 18 binary files even though the operator-verified local `main` contained them.
 
-## 7. Stop conditions
+This is a transport/serialization limitation in the snapshot-push path, not evidence that the local files were deleted, that the fixture generators were absent, or that the office reader libraries caused the original ENOENT errors.
 
-Keep the release gate **HOLD** if any of the following occurs:
+The public base `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc` is the current reference for public CI. The older remote identity `798d69ce` and the 2026-11-28 preflight manifest are historical and must not be used as the current source identity or as evidence that the 18 files were synchronized.
 
-- The push was interrupted, approval expired, or authorization is absent.
-- The remote main SHA does not exactly equal the intended local full SHA.
-- Any manifest path is missing, unexpected, has an unexpected status, or has mismatched content/mode.
-- `docs/RELEASING.md` does not match the intended local content or the base-blob comparison cannot be explained.
-- Any of the eleven local landing commits cannot be reconciled to the pushed history.
-- A PR is proposed for closure before its contents are confirmed in the snapshot.
-- A push success message exists but independent GitHub read-back is unavailable.
+## 5. Immediate CI containment — PR #90
 
-A mismatch is a reconciliation blocker, not permission to force-push, rewrite history, close PRs, or silently amend the manifest.
+PR #90 is the selected immediate workaround for the ten missing office fixtures in Linux CI:
 
-## 8. Explicit non-goals and next release gates
+- It installs LibreOffice Writer and prepares an isolated Python 3.12 environment.
+- It installs pinned generator dependencies: `openpyxl==3.1.5`, `Pillow==11.0.0`, `pikepdf==9.5.2`, and `msoffcrypto-tool==5.4.2`.
+- It runs `tests/fixtures/gen-office-v087.py` before the Linux full suite.
+- It checks that all ten expected office fixture outputs exist and are non-empty.
 
-This slice does not create the immutable RC, run exact-SHA CI, adjudicate Drift-26, sign or notarize artifacts, perform native acceptance, or grant operational/security sign-off. It does not authorize production publication.
+PR #90 does **not** restore the ten binary blobs to public `main`. It does **not** restore the eight EventLog PNG screenshots. It is a CI-time generation workaround for office tests only; it does not close Drift-26 or satisfy the durable source-reconciliation requirement.
 
-After successful snapshot reconciliation, the remaining release-gate order is:
+PR #90 current live identity at this record's authoring:
+- PR: #90, Open / Draft / unmerged.
+- Head: `9ecf787e6ae97d522fec4550c4dbc498895ff6f3`.
+- Base branch: `ci/install-linux-full-suite-tools-20261201`.
+- Base commit: `c05a2b7831d507e1fc5587b9f3b37cc5cabf4a01`.
 
-1. Immutable RC.
-2. Exact-SHA CI.
-3. Drift-26 adjudication.
-4. Signing and notarization.
-5. Native acceptance.
-6. Operational/security sign-off.
-7. Release-owner GO.
+## 6. Interaction between PR #90 and PR #91
 
-No production GO is recorded here. A snapshot push is source synchronization only; it is not an immutable candidate or release approval.
+PR #91 consolidates the Linux-only authoritative full-suite matrix and the Linux host-tool installation originally proposed by #87 and #88. PR #90 currently depends on #88's branch because its workflow step is inserted after #88's Linux dependency-install step.
 
-## 9. Authoring and verification boundary
+Live PR metadata at authoring:
+- PR #88 head: `c05a2b7831d507e1fc5587b9f3b37cc5cabf4a01`, based on public `main`.
+- PR #91 head: `221bde1ba6ea8d9a7abda6d7f3f416fcb12b9d69`, based on public `main`.
+- PR #91 description explicitly supersedes #87 and #88; #87/#88 remain open until #91 lands and the maintainer closes them as superseded.
 
-This PR was authored through GitHub source APIs. The author did not access the operator's local filesystem or NUL manifest, execute a push, close PRs, run tests, build, typecheck, CI, signing, notarization, or native acceptance. Static guard source review is not test execution. The operator-supplied local facts remain attributed as such throughout this register.
+**Required #90 rebase plan if #91 lands first:**
+
+1. Wait until #91 is actually merged into `main`; do not rebase #90 onto an unmerged draft branch as though it were authoritative.
+2. Rebase the #90 topic branch onto the resulting `main` (which now contains #91's consolidated Linux host-tool setup and four-shard Linux full-suite workflow).
+3. Replay only #90's own office-fixture generation change; do not reintroduce a duplicate copy of #88's system-tool setup or the old all-OS full-suite matrix.
+4. Resolve the `.github/workflows/ci.yml` hunk so the office-fixture generation step runs on Linux after the required Linux host-tool/Python setup and before the Linux full-suite test command.
+5. Preserve the three #90 files and its ten-file non-empty output checks; inspect the final diff against the new `main` and ensure it contains only the office-fixture generator addition and its guard.
+6. Update #90's base to `main`, record the new exact base/head SHAs, and keep Draft + HOLD. Muse must independently verify the rebased workflow and run exact-head tests before any landing decision.
+
+If #91 does not land, #90 remains stacked on #88 and must not be landed independently of that dependency. Do not close #87 or #88 before #91 lands.
+
+## 7. Durable remediation for all 18 binaries
+
+The durable fix is to restore the exact original binary bytes to the public repository through a binary-capable Git transport, using a dedicated topic branch and a normal pull request targeting `main`.
+
+Acceptable implementation routes include:
+- A real Git push of a branch containing the exact binary blobs, using an explicitly approved authenticated Git transport; or
+- A GitHub Git-blob/tree workflow that uploads the original bytes as base64/binary blobs, creates a commit on a dedicated branch, and opens a PR.
+
+The authoring session does not possess the 18 original binary byte streams and cannot reconstruct them faithfully from filenames or screenshots embedded in metadata. The operator must supply/provide access to the exact local blobs or an archive, plus explicit approval for the chosen binary transfer route. Do not generate substitute PNGs or office documents and present them as the original files.
+
+**No direct commit or push to `main` is permitted.** The binary restoration must be a branch + PR, reviewed and merged through the normal owner-controlled process. No transfer is attempted by this document.
+
+After the binary PR lands, independently verify:
+1. All 18 paths exist on public `main`.
+2. Each remote blob SHA matches the corresponding local blob SHA (preferred), or independently compare exact bytes and Git mode.
+3. No other paths changed unexpectedly.
+4. The resulting public tree is reconciled against the intended local tree, with any remaining differences explicitly explained.
+5. The public `main` commit and tree SHAs are recorded in a new evidence update.
+
+Until that verification is complete, Drift-26 remains **OPEN / HOLD**, even if PR #90 makes the office tests pass in CI.
+
+## 8. Required gate order after this dossier correction
+
+This document is a corrective evidence update for PR #67; it does not itself pass or land #67. The release path remains ordered:
+
+1. **#67 — Snapshot Reconciliation:** accept the corrected source identity and 18-file discrepancy dossier; independently verify its static guard and exact-head evidence. Keep HOLD until its defined reconciliation criteria are satisfied.
+2. **#68 — Immutable Release Candidate:** freeze one exact source commit/tree and canonical manifest only after source reconciliation; define immutable tag/manifest, mutation prohibition, provenance, and downstream SHA binding. No candidate may be frozen from an incomplete snapshot.
+3. **#69 — Exact-SHA CI:** execute the required build, version checks, typecheck and authoritative test matrix against that exact immutable candidate SHA; retain complete per-job evidence and fail closed on mismatch, missing jobs, or incomplete results.
+4. **S7 — Drift-26 actual-byte adjudication:** restore or explicitly disposition all 18 binary paths using original bytes; verify blob identities/tree reconciliation. PR #90's generator is not a substitute for this gate.
+5. **#70 — Signing and notarization:** only after source/candidate/CI/Drift-26 acceptance; use real publisher identities and Developer ID credentials, produce and verify platform signatures, notarization and staple/Gatekeeper evidence.
+6. **#71 — Update discovery and manual handoff:** verify release-feed discovery, trust boundaries, canonical manual handoff and the no-auto-install invariant.
+7. **#72 — S4 post-artifact evidence intake:** bind actual signed artifacts to hashes, provenance and platform acceptance evidence; do not treat the contract as native acceptance.
+8. **#75 — S8 native artifact acceptance:** perform platform-native acceptance against the exact downloaded artifacts and record results. This is not satisfied by a documentation template.
+9. **#76 — S9 secure updater installation contract:** verify the secure updater-installation requirements and preserve the current no-auto-install boundary until native trust and byte-level checks are implemented and accepted.
+10. **#62 — Final Go-Live Acceptance:** consolidate all predecessor evidence and obtain explicit release-owner GO. No inferred or automatic GO.
+
+PR #91 is parallel CI containment, not a replacement for any release-gate slice. PRs #49–#66 remain outside this work and are not modified by this change.
+
+## 9. Stop conditions and authorization
+
+Keep the release gate **HOLD** if:
+- The local full SHA or local blob evidence is unavailable when exact reconciliation is required.
+- Any of the 18 expected binary paths is missing, has different bytes/blob identity, or has an unexpected Git mode.
+- A proposed binary transfer lacks the original bytes or explicit owner approval.
+- A direct-to-`main` write is proposed.
+- PR #90 is treated as proof that the eight screenshot PNGs or the original ten office blobs have been restored.
+- PR #90 is rebased without waiting for #91 to land, or its final diff reintroduces duplicate #88 changes.
+- Candidate freeze, exact-SHA CI, signing, notarization, native acceptance, or production GO is proposed before its predecessors are accepted.
+
+No binary push, branch merge, PR closure, signing, notarization, native acceptance, publication or production GO is authorized by this dossier.
+
+## 10. Authoring and verification boundary
+
+This corrective PR was authored through GitHub APIs only. The author read the live PR #67 dossier and guard, live PR #90 and #88 metadata/diff, PR #91 metadata, and the public smoke summaries/source references used to verify screenshot names. The local source counts, local short SHA, clean-tree state and exact 18-file local-vs-public comparison are operator-provided evidence; this author did not access the operator's local filesystem or original binary bytes.
+
+No checkout, build, typecheck, test process, YAML parse, binary transfer, push, merge, signing, notarization, or native acceptance was performed by this author. Static source inspection is not test execution. Keep this work Open / Draft / HOLD.
