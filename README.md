@@ -12,7 +12,7 @@ Cập nhật: 02/12/2026 (00:01 +07).
 - CI đang có các khoảng trống full-suite đa nền tảng; xem [docs/TESTING.md](docs/TESTING.md) để biết trạng thái PR #85 và các slice CI đang chờ xác minh.
 - Release gate vẫn HOLD: chưa được publish cho tới khi có bằng chứng trên đúng source SHA và artifact cuối cùng, bao gồm signing/notarization, hash reconciliation và các bước acceptance tương ứng.
 
-## Tiếng Việt## Tiếng Việt
+## Tiếng Việt
 
 **open-bot** là một agent AI local-first, chạy trên máy cá nhân của bạn. Ứng dụng dùng API key/provider do bạn cấu hình; khi gọi provider cloud, nội dung request vẫn được gửi tới provider đó. Dự án không vận hành backend cloud riêng để lưu lịch sử trò chuyện của bạn.
 
@@ -144,7 +144,7 @@ As of 2 Dec 2026 (00:01 +07):
 - Full-suite cross-platform CI still has known gaps. See [docs/TESTING.md](docs/TESTING.md) for PR #85 evidence and the pending CI slices.
 - The release gate remains HOLD until exact-source and final-artifact evidence is complete, including signing/notarization, byte reconciliation, and platform acceptance.
 
-### Release builds### Release builds
+### Release builds
 
 See [docs/RELEASING.md](docs/RELEASING.md) for tags, signing/notarization, GitHub Releases and required environment variables. A successful source build does not by itself mean a signed release exists.
 

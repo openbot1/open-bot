@@ -40,7 +40,7 @@ PR #85 (`1b0a27968f5d5aa44df228164afa17daaf9c13b6`) là thử nghiệm chia full
 - Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
 - Chạy `npm run version:sync` để đồng bộ metadata; `npm run version:check` phải pass trước khi release/tag.
 
-## Single source of truth — app version## Single source of truth — app version
+## Single source of truth — app version
 
 - Trường `version` trong root `package.json` là **nguồn version sản phẩm duy nhất** và là nơi duy nhất được sửa khi đổi release version.
 - Version trong `apps/*/package.json`, `packages/*/package.json` và các workspace entries của `package-lock.json` là generated/synchronized npm metadata mirrors, không phải nguồn version độc lập.
@@ -65,7 +65,7 @@ Các PR tài liệu dưới đây vẫn là Draft/HOLD; chúng xác định acce
 7. **Final dossier — #62.** Chỉ hoàn thiện sau khi các gate trước có evidence đầy đủ, exact-SHA CI xanh, bytes đã reconcile và reviewer/publisher phê duyệt.
 8. **README/TESTING + release docs.** Đồng bộ mô tả sản phẩm với trạng thái đã được chứng minh; không ghi một PR Draft là tính năng đã phát hành.
 
-## Cài đặt dependencies, build và typecheck## Cài đặt dependencies, build và typecheck
+## Cài đặt dependencies, build và typecheck
 
 Yêu cầu: Node.js 24+ (khớp CI và `packages/core/package.json` engines) cùng npm. Tại repository root:
 
@@ -119,7 +119,7 @@ Workflow trên public `main` tại snapshot này vẫn khai báo full-suite matr
 
 Chỉ kết luận CI xanh sau khi kiểm tra Actions/checks của **đúng PR head SHA**. Job queued, cancelled hoặc in progress không phải pass; platform smoke không thay thế full-suite gate.
 
-## Quy trình kiểm chứng PR do ChatGPT tạo## Quy trình kiểm chứng PR do ChatGPT tạo
+## Quy trình kiểm chứng PR do ChatGPT tạo
 
 ChatGPT hỗ trợ đọc/sửa source và mở PR qua GitHub, nhưng môi trường tác giả **không clone checkout, không chạy build, typecheck, unit test hoặc full suite**. Mọi PR do ChatGPT tạo đều phải được Muse độc lập kiểm chứng trên đúng head SHA trước khi land.
 
