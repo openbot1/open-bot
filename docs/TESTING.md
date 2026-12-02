@@ -1,38 +1,52 @@
 # Build, testing and production verification
 
-Cập nhật: 02/12/2026, 00:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
+Cập nhật: 02/12/2026, 10:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
 
 ## Snapshot production và trạng thái gate hiện tại
 
 - Public GitHub `main`: **`75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`**. Maintainer-reported local `main`: **`5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`**; hai snapshot được báo cáo đồng bộ nội dung.
-- GitHub có **31 PR đang mở; cả 31 đều Draft + HOLD; 0 land-ready**. Không coi thay đổi ở PR là đã land cho tới khi nó nằm trên đúng commit của `main`.
+- GitHub có **35 PR đang mở; cả 35 đều Draft + HOLD; 0 land-ready**. Không coi thay đổi ở PR là đã land cho tới khi nó nằm trên đúng commit của `main`.
 - GitHub Releases API hiện trả về **0 published releases**. Chưa có artifact phát hành được xác nhận qua release công khai.
 - Release gate: **HOLD**. Không publish nếu full-suite trên đúng SHA còn fail, thiếu bằng chứng artifact, thiếu signing/notarization hoặc thiếu đối chiếu bytes.
 - Updater hiện là check + thông báo + mở trang download thủ công; chưa tự tải, verify và cài đặt trong app.
 
 ## CI evidence hiện tại — PR #85
 
-PR #85 (`1b0a27968f5d5aa44df228164afa17daaf9c13b6`) là thử nghiệm chia full suite thành bốn shard trên Ubuntu/Windows/macOS. Tại snapshot 02/12/2026 00:01 +07, hai workflow run (pull_request và push) có **30 check-runs: 6 success, 9 failure, 3 cancelled, 2 in progress, 10 queued**.
+PR #85 head `1b0a27968f5d5aa44df228164afa17daaf9c13b6`. Đọc live hai workflow run `46595814470` và `46595753542` (15 jobs/run): **30 check-runs = 7 success / 9 failure / 5 cancelled / 9 queued / 0 in progress**. Cả 9 job queued đều là macOS (8 full-suite shards + 1 platform smoke). Ubuntu shard 2/4 là full-suite shard duy nhất thành công trong cả hai run.
 
-| Shard / job | Kết quả và bằng chứng |
+| Job | Trạng thái live và kết luận |
 |---|---|
-| Ubuntu 1/4 | 27 test fail: 7 computer-use test không có `xdotool`; thiếu ImageMagick `import`, `ffmpeg`; 12 office-document fixture không tồn tại trong checkout; phần còn lại gồm lỗi CLI doctor trên tmpfs và assertion khác |
-| Ubuntu 3/4 | 8 test fail: 7 computer-use test thiếu `xdotool`; 1 lỗi DNS của WebVoyager fixture |
-| Windows 1/4 | 139 test fail; log cho thấy nhóm quyền file/EPERM, POSIX mode/path, lệnh Linux, timeout/child-process và file/binary thiếu |
-| Windows 3/4 | 115 test fail; phần lớn là assertion/behavior hỗn hợp, cùng các lỗi quyền file, POSIX assumptions, timeout, binary và DNS |
-| Ubuntu 2/4 | Success trong cả hai workflow run |
-| Windows + Ubuntu platform smoke | Success trong cả hai workflow run |
-| Windows 2/4 | Còn in progress tại thời điểm snapshot; không được tính là pass |
-| macOS full-suite shards + platform smoke | Queued; không được tính là pass |
+| Ubuntu shard 1/4 | Failure ở bước test; log có thiếu host tools/office fixtures và các lỗi/assertion khác |
+| Ubuntu shard 2/4 | Success trong cả hai run; full-suite shard duy nhất xanh |
+| Ubuntu shard 3/4 | Failure ở bước test; thiếu `xdotool` và WebVoyager DNS fixture |
+| Ubuntu shard 4/4 | Cancelled ở cả hai run sau khi chạm timeout 330 phút; chi tiết bên dưới |
+| Windows shard 1/4 | Failure ở bước test; nhiều lỗi EPERM/quyền file, POSIX path/mode, shell/process assumptions |
+| Windows shard 2/4 | Cancelled ở cả hai run sau khi chạm timeout 330 phút; chi tiết bên dưới |
+| Windows shard 3/4 | Failure ở bước test; nhiều lỗi portability và assertion/behavior hỗn hợp |
+| Windows shard 4/4 | Cancelled ở run `46595814470` sau 330 phút; run `46595753542` kết thúc Failure, không phải timeout |
+| macOS full-suite shards 1–4/4 | Queued trong hai run; không được tính là pass |
+| Platform smoke | Run `46595814470`: Ubuntu/Windows/macOS success. Run `46595753542`: Ubuntu/Windows success, macOS queued |
 
-**Phân loại:** thiếu `xdotool`, ImageMagick, `ffmpeg` và office fixtures là lỗi chuẩn bị môi trường/fixture của CI, không tự chứng minh regression sản phẩm. WebVoyager DNS là lỗi fixture mạng riêng. Windows full-suite đỏ trên diện rộng do test suite hiện chứa giả định POSIX/X11, quyền file, shell và process semantics chưa portable; tuy nhiên nhóm assertion/behavior còn lại không thể tự động quy hết cho môi trường và cần được phân loại khi có môi trường kiểm thử phù hợp. Build và typecheck đã pass ở các shard đỏ; failure nằm ở bước test.
+### Phân loại chính xác năm job Cancelled
 
-### Các slice CI đang chờ xác minh
+Đã tải log của cả năm job. Mỗi log bắt đầu runner, chạy build/typecheck và test, rồi ghi `##[error]The operation was canceled.` ở đúng ngưỡng `timeout-minutes: 330`. Đây là **workflow job timeout 330 phút (5 giờ 30 phút)**, không phải job chạm giới hạn sáu giờ của GitHub-hosted runner và không có bằng chứng là người dùng chủ động hủy.
 
-- **PR #87** — giới hạn authoritative full-suite shards về Linux và giữ platform smoke trên Ubuntu/Windows/macOS. Đây là containment để CI phản ánh đúng phạm vi hỗ trợ hiện tại, không phải tuyên bố đã sửa Windows/macOS portability. Draft + HOLD, chưa land.
-- **PR #88** — cài Linux host tools `xdotool`, ImageMagick và `ffmpeg`. Draft + HOLD, chưa land; commit dùng `[skip ci]`, nên không có check-run trên PR head. PR này không xử lý office fixtures hoặc DNS.
-- Office fixture generator `tests/fixtures/gen-office-v087.py` tồn tại nhưng các file PDF/DOCX/XLSX sinh ra không có trong checkout. Đây là slice riêng; không gộp nó vào PR #88.
-- Không dùng platform smoke success để kết luận full suite đã pass; không dùng job queued/cancelled/in-progress làm bằng chứng pass.
+| Run | Job | Job ID | Bắt đầu (UTC) | Bị hủy (UTC) | Thời lượng |
+|---|---|---:|---|---|---:|
+| `46595814470` | Ubuntu shard 4/4 | `142464522081` | 2026-12-01 10:49:59Z | 2026-12-01 16:20:11Z | 330m12s |
+| `46595814470` | Windows shard 4/4 | `142464522176` | 2026-12-01 10:38:08Z | 2026-12-01 16:08:08Z | 330m00s |
+| `46595814470` | Windows shard 2/4 | `142464522805` | 2026-12-01 12:10:16Z | 2026-12-01 17:40:15Z | 329m59s |
+| `46595753542` | Ubuntu shard 4/4 | `142464318144` | 2026-12-01 11:19:24Z | 2026-12-01 16:49:36Z | 330m12s |
+| `46595753542` | Windows shard 2/4 | `142464318223` | 2026-12-01 11:38:55Z | 2026-12-01 17:08:54Z | 329m59s |
+
+**Kết luận timeout:** `timeout-minutes: 330` không đủ. Ứng viên hợp nhất #91 đã được nâng timeout Linux full-suite lên **355 phút**, giữ 5 phút dự phòng so với giới hạn job sáu giờ. Đây chỉ là tăng ngân sách thời gian có giới hạn, chưa chứng minh shard sẽ hoàn tất trong 355 phút; phải xác nhận bằng Actions trên exact head.
+
+### Các slice CI và ranh giới kiểm chứng
+
+- **PR #91** (`02c659aec98a1a7d556752f35362ea6d12d7d328`, base `main` @ `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc)) hợp nhất đề xuất #87 + #88: bốn full-suite shard authoritative trên Ubuntu, cài `xdotool`, ImageMagick `import`, `ffmpeg`, vẫn giữ platform smoke trên ba OS. #91 supersedes #87/#88 như một ứng viên duy nhất; không land độc lập #87 hoặc #88.
+- #91 không xử lý office fixtures bị thiếu hoặc WebVoyager DNS. #90 là nhánh generator fixture riêng, hiện stack trên #88; nếu #91 được land trước, #90 cần rebase/replay riêng, không mang theo workflow/matrix trùng.
+- Dynamic verification của #91 **đang bị chặn**: Muse không được checkout, build, execute, import hoặc test code PR đã fetch khi chưa có phép riêng của Huy. Vì vậy chưa có xác nhận động về YAML, package installation, host tools, shard behavior hoặc guard test. Không tuyên bố #91 đã pass.
+- Không dùng platform smoke để thay full-suite; job queued/cancelled/failure không phải pass. #91 vẫn Draft + HOLD, NOT LAND-READY cho tới khi review exact head, dynamic checks được phép thực hiện, và Actions trên exact head hoàn tất đủ bốn Linux shard cùng ba platform smoke jobs.
 
 ## Single source of truth — app version
 
@@ -103,7 +117,7 @@ node --test tests/platform.test.mjs
 
 ## GitHub Actions CI
 
-Workflow trên public `main` tại snapshot này vẫn khai báo full-suite matrix trên Ubuntu, Windows và macOS cùng một platform smoke job cho ba OS. PR #85 là thử nghiệm sharding bốn phần trên ba OS; PR #87 đề xuất giữ full suite trên Linux cho tới khi portability được sửa. **PR #87 chưa land**, vì vậy không mô tả cấu hình đề xuất của PR như trạng thái hiện hành của `main`.
+Workflow trên public `main` tại snapshot này vẫn khai báo full-suite matrix trên Ubuntu, Windows và macOS cùng một platform smoke job cho ba OS. PR #85 là thử nghiệm sharding bốn phần trên ba OS; PR #91 hiện là ứng viên hợp nhất thay #87/#88, nhưng vẫn Draft + HOLD và chưa land; public `main` vẫn giữ cấu hình hiện hành cho tới khi PR được chấp nhận và tích hợp.
 
 Chỉ kết luận CI xanh sau khi kiểm tra Actions/checks của **đúng PR head SHA**. Job queued, cancelled hoặc in progress không phải pass; platform smoke không thay thế full-suite gate.
 
