@@ -118,7 +118,7 @@ test('14. Current disposition confirms no candidate exists', () => {
   assert.ok(dossier.includes('Candidate Git tree'));
   assert.ok(dossier.includes('36 open PRs, all Draft + HOLD'));
   assert.ok(dossier.includes('Maintainer decision is no binary push and no Git LFS'));
-  assert.ok(dossier.includes("PR #92's correction is merged into the #67 topic branch"));
+  assert.ok(dossier.includes('The #92 correction remains in current #67 head `df9e2961d12ce786de5ebbd4b591c7ff8a02a17b` as one rebased commit'));
 });
 
 test('15. Authoring and execution boundaries are explicit', () => {
