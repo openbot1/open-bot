@@ -58,13 +58,15 @@ PR #85 head `1b0a27968f5d5aa44df228164afa17daaf9c13b6`. Đọc live hai workflow
 
 Các PR tài liệu dưới đây vẫn là Draft/HOLD; chúng xác định acceptance/evidence, không tự tạo artifact hoặc thực hiện signing:
 
-1. **Snapshot/preflight — #67 → #68 → #69.** Hoàn tất reconciliation, immutable release-candidate freeze và exact-SHA CI evidence trước khi chọn source candidate.
-2. **S7 Drift-26 — BLOCKED.** Cần actual bytes/manifest được đối chiếu; không thay bằng mô tả hoặc snapshot cũ.
+1. **Snapshot/preflight — #67 + #92 → #68 → #69.** #92 là child PR của branch #67; chỉ sau khi #92 được review/merge vào branch #67 mới restack #68 lên head mới của #67, rồi restack tuần tự #69 → #70 → #71 → #72. Hoàn tất reconciliation, immutable release-candidate freeze và exact-SHA CI evidence trước khi chọn source candidate.
+2. **S7 Drift-26 — BLOCKED, chưa có PR.** Cần đủ đúng 18 binary bytes gốc (10 office fixtures + 8 EventLog PNG) hoặc phương thức chuyển binary được Huy duyệt, sau đó đối chiếu blob SHA/bytes/mode. Không thay bằng mô tả, fixture generator hoặc snapshot cũ.
 3. **S3 signing/notarization — #70.** Chạy native macOS Developer ID signing + notarization/stapling và Windows Authenticode trên host tương ứng. Cần publisher identity/certificate và Apple Developer credentials thật từ maintainer; không đưa secrets vào repo. Linux AppImage phải được ghi rõ unsigned.
 4. **Updater + post-artifact evidence — #71 → #72.** Kiểm tra track discovery/manual handoff trên published release, sau đó thu thập evidence trên đúng artifact. Đây vẫn là updater check-and-manual-download; auto-install không được tuyên bố đã có.
 5. **S8 native artifact acceptance — #75.** Thu thập artifact theo OS/architecture, native signature/Gatekeeper/notary evidence và SHA-256 của đúng bytes.
 6. **S9 secure updater installation — #76.** Chỉ chấp nhận khi có implementation và kiểm thử cài đặt an toàn thực tế; tài liệu acceptance không thay thế implementation.
 7. **Final dossier — #62.** Chỉ hoàn thiện sau khi các gate trước có evidence đầy đủ, exact-SHA CI xanh, bytes đã reconcile và reviewer/publisher phê duyệt.
+
+Các PR #75 (S8), #76 (S9) và #62 hiện đang base trực tiếp trên public `main` thay vì xếp chồng theo toàn bộ gate trước. Trước khi xem chúng là active downstream slices, phải xác nhận/điều chỉnh base và restack theo thứ tự phụ thuộc; không coi `mergeable` hoặc Draft PR đã mở là bằng chứng dependency đã được tích hợp.
 8. **README/TESTING + release docs.** Đồng bộ mô tả sản phẩm với trạng thái đã được chứng minh; không ghi một PR Draft là tính năng đã phát hành.
 
 ## Cài đặt dependencies, build và typecheck
