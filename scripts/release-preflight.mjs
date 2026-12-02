@@ -52,7 +52,7 @@ if (platform === 'mac') {
   const required = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length) throw new Error(`Missing macOS release credentials: ${missing.join(', ')}`);
-  if (!isRegularFile(process.env.APPLE_API_KEY)) {
+  if (!isRegularFile(process.env.APPLE_API_KEY) || path.extname(process.env.APPLE_API_KEY).toLowerCase() !== '.p8') {
     throw new Error('APPLE_API_KEY must point to an existing regular .p8 key file.');
   }
 } else if (platform === 'win') {
