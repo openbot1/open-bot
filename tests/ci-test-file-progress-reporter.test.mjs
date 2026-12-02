@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import testFileProgressReporter from '../../scripts/ci/test-file-progress-reporter.mjs';
+import testFileProgressReporter from '../scripts/ci/test-file-progress-reporter.mjs';
 
 async function* events(items) {
   yield* items;
