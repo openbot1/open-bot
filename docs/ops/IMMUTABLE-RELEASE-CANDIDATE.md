@@ -147,7 +147,7 @@ There are 36 open PRs, all Draft + HOLD, and zero land-ready. PR #85 has 30 chec
 
 The dynamic-ready queue #49 → #50 → #60 → #61 → #63 → #64 → #65 → #66 remains blocked from checkout/apply/build/test of fetched PR code by the execution-risk flag. No immutable candidate, source freeze, tag, manifest, signed artifact, notarization ticket or production GO is established.
 
-The immediate next action is to finish review and disposition of #67 + #92, then restack #68 on the corrected #67 head and restack #69 → #70 → #71 → #72 in order. S7 must document the approved non-binary disposition: CI-time generation for ten office test fixtures and explicit disposition of the eight missing PNGs, without claiming byte-identical restoration. Only after the source and CI gates are accepted can signing/notarization and artifact-bound updater/native acceptance proceed.
+The immediate next action is to finish review and disposition of #67 + #92, then restack #69 → #70 → #71 → #72 in order (#68 has already been restacked on the corrected #67 head). S7 must document the approved non-binary disposition: CI-time generation for ten office test fixtures and explicit disposition of the eight missing PNGs, without claiming byte-identical restoration. Only after the source and CI gates are accepted can signing/notarization and artifact-bound updater/native acceptance proceed.
 
 ## 10. Authoring and verification boundary
 
