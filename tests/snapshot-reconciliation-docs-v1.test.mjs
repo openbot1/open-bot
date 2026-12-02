@@ -76,7 +76,7 @@ test('5. PR #90 is accurately bounded as office-fixture CI containment', () => {
 
 test('6. PR #90 rebase is conditional on #91 actually landing', () => {
   assert.ok(dossier.includes('PR #91'));
-  assert.ok(dossier.includes('221bde1ba6ea8d9a7abda6d7f3f416fcb12b9d69'));
+  assert.ok(dossier.includes('02c659aec98a1a7d556752f35362ea6d12d7d328'));
   assert.ok(dossier.includes('Wait until #91 is actually merged into'));
   assert.ok(dossier.includes('Replay only #90\'s own office-fixture generation change'));
   assert.ok(dossier.includes('do not reintroduce a duplicate copy of #88'));
