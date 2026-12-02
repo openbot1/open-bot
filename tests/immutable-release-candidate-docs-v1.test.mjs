@@ -118,7 +118,7 @@ test('14. Current disposition confirms no candidate exists', () => {
   assert.ok(dossier.includes('Candidate Git tree'));
   assert.ok(dossier.includes('36 open PRs, all Draft + HOLD'));
   assert.ok(dossier.includes('Maintainer decision is no binary push and no Git LFS'));
-  assert.ok(dossier.includes('PR #92's correction is merged into the #67 topic branch'));
+  assert.ok(dossier.includes("PR #92's correction is merged into the #67 topic branch"));
 });
 
 test('15. Authoring and execution boundaries are explicit', () => {
@@ -130,7 +130,7 @@ test('15. Authoring and execution boundaries are explicit', () => {
 
  
 test('16. Current #67 identity and completed dependency restack are literal', () => {
-  assert.ok(dossier.includes('Current head `df9e2961d12ce786de5ebbd4b591c7ff8a02a17b`'));
+  assert.ok(dossier.includes('#67 current head `df9e2961d12ce786de5ebbd4b591c7ff8a02a17b`'));
   assert.ok(dossier.includes('historical merge commit `242578cd898fb245f554afbbbaa82d04b3548702` is no longer the current head'));
   assert.ok(dossier.includes('one rebased commit, not through that historical merge commit'));
   assert.ok(dossier.includes('dependency restack #68 → #69 → #70 → #71 → #72 was completed in order during Cycle 00:08 +07'));
