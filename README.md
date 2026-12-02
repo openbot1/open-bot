@@ -2,14 +2,14 @@
 
 ## Trạng thái production / Production status
 
-Cập nhật: 02/12/2026 (10:01 +07).
+Cập nhật: 02/12/2026 (22:08 +07).
 
-- Public GitHub `main`: `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, có message snapshot local `5ee33a1c`. Maintainer-reported local `main`: `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`. Commit label không chứng minh tree/bytes đồng nhất: Drift-26 ghi nhận 18 binary paths chưa có trên public snapshot.
-- Có 35 PR đang mở; cả 35 đều Draft + HOLD, không có PR land-ready. PR mở không đồng nghĩa với code đã được tích hợp vào `main`.
+- Public GitHub `main`: `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, commit `snapshot: local main 5ee33a1c (PRs #45, #46, #47)` (2026-11-29T08:20:49Z), không đổi từ 29/11. Maintainer-reported local `main`: `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`, 2.235 commits, clean tree, 3.992 tracked files / 1.532.490 lines; TS/TSX: 2.465 files / 1.018.727 lines. Đây là số liệu local do maintainer xác minh, không phải dữ liệu public GitHub. Commit label không chứng minh tree/bytes đồng nhất: Drift-26 ghi nhận 18 binary paths chưa được byte-level reconcile.
+- Có 36 PR đang mở; cả 36 đều Draft + HOLD, 0 land-ready (maintainer-verified lúc 22:08 +07). PR mở không đồng nghĩa với code đã được tích hợp vào `main`.
 - GitHub Releases API hiện không có release nào được publish. Không có bằng chứng phát hành artifact production chỉ từ cấu hình build hoặc tài liệu release.
 - Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app.**
 - electron-builder có target AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS/Windows cần signing; macOS cần notarization. Linux AppImage hiện không được GPG-sign.
-- CI đang có các khoảng trống full-suite đa nền tảng; xem [docs/TESTING.md](docs/TESTING.md) để biết trạng thái PR #85 và các slice CI đang chờ xác minh.
+- CI #85 đã đóng: 30/30 job completed, 7 success / 12 failure / 11 cancelled; chỉ Ubuntu shard 2/4 xanh ở cả hai run. PR #91 đề xuất Linux shard timeout 355 phút (chưa được xác minh), PR #93 bổ sung file-level progress diagnostics; cả hai vẫn Draft + HOLD. Xem [docs/TESTING.md](docs/TESTING.md).
 - Release gate vẫn HOLD: chưa được publish cho tới khi có bằng chứng trên đúng source SHA và artifact cuối cùng, bao gồm signing/notarization, hash reconciliation và các bước acceptance tương ứng.
 
 ## Tiếng Việt
@@ -134,14 +134,14 @@ Create a key with the provider you choose, then enter it in Settings or follow [
 
 ### Production readiness snapshot
 
-As of 2 Dec 2026 (10:01 +07):
+As of 2 Dec 2026 (22:08 +07):
 
-- Public GitHub `main` is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, with a commit message identifying local snapshot `5ee33a1c`. The maintainer-reported local `main` is `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`. The snapshot label does not prove tree/byte identity: Drift-26 records 18 binary paths absent from the public snapshot.
-- There are 35 open pull requests; all 35 are Draft + HOLD and none is land-ready. An open PR is not integrated into `main`.
+- Public GitHub `main` is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, commit `snapshot: local main 5ee33a1c (PRs #45, #46, #47)` (2026-11-29T08:20:49Z), unchanged since 29 Nov. Maintainer-reported local `main` is `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`, 2,235 commits, clean, 3,992 tracked files / 1,532,490 lines; TS/TSX: 2,465 files / 1,018,727 lines. These local measurements are operator-verified, not public GitHub facts. Drift-26 records 18 binary paths without byte-level reconciliation.
+- There are 36 open pull requests; all 36 are Draft + HOLD and none is land-ready (maintainer-verified 22:08 +07). An open PR is not integrated into `main`.
 - The GitHub Releases API currently reports no published releases. Packaging configuration or release documentation is not evidence of a production artifact.
 - The updater currently checks release tracks and opens the official release page for manual download. **It does not download, verify, or install updates in-app.**
 - electron-builder declares Linux AppImage, macOS DMG, and Windows NSIS targets. macOS/Windows require signing; macOS also requires notarization. The Linux AppImage is not GPG-signed.
-- Full-suite cross-platform CI still has known gaps. See [docs/TESTING.md](docs/TESTING.md) for PR #85 evidence and the pending CI slices.
+- PR #85 is closed with all 30 jobs completed: 7 success / 12 failure / 11 cancelled. Ubuntu shard 2/4 is the only full-suite shard green in both runs. PR #91 proposes a 355-minute Linux shard timeout (not yet validated); PR #93 adds file-level progress diagnostics. Both remain Draft + HOLD. See [docs/TESTING.md](docs/TESTING.md).
 - The release gate remains HOLD until exact-source and final-artifact evidence is complete, including signing/notarization, byte reconciliation, and platform acceptance.
 
 ### Release builds
