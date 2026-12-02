@@ -4,7 +4,7 @@
 
 Cập nhật: 02/12/2026 (10:01 +07).
 
-- Public GitHub `main`: `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. Maintainer-reported local `main`: `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`; hai snapshot được báo cáo đồng bộ nội dung.
+- Public GitHub `main`: `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, có message snapshot local `5ee33a1c`. Maintainer-reported local `main`: `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`. Commit label không chứng minh tree/bytes đồng nhất: Drift-26 ghi nhận 18 binary paths chưa có trên public snapshot.
 - Có 35 PR đang mở; cả 35 đều Draft + HOLD, không có PR land-ready. PR mở không đồng nghĩa với code đã được tích hợp vào `main`.
 - GitHub Releases API hiện không có release nào được publish. Không có bằng chứng phát hành artifact production chỉ từ cấu hình build hoặc tài liệu release.
 - Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app.**
@@ -136,7 +136,7 @@ Create a key with the provider you choose, then enter it in Settings or follow [
 
 As of 2 Dec 2026 (10:01 +07):
 
-- Public GitHub `main` is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. The maintainer-reported local `main` is `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`; the two snapshots are reported to contain the same content.
+- Public GitHub `main` is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, with a commit message identifying local snapshot `5ee33a1c`. The maintainer-reported local `main` is `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`. The snapshot label does not prove tree/byte identity: Drift-26 records 18 binary paths absent from the public snapshot.
 - There are 35 open pull requests; all 35 are Draft + HOLD and none is land-ready. An open PR is not integrated into `main`.
 - The GitHub Releases API currently reports no published releases. Packaging configuration or release documentation is not evidence of a production artifact.
 - The updater currently checks release tracks and opens the official release page for manual download. **It does not download, verify, or install updates in-app.**
