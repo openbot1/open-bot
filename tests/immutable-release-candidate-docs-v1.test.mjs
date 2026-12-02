@@ -29,13 +29,13 @@ test('3. Current remote and local source identities are not conflated', () => {
   assert.ok(dossier.includes('3,992 files; 1,532,490 total lines'));
   assert.ok(dossier.includes('4,812 files / 1,319,459 lines'));
   assert.ok(dossier.includes('Node.js `v24.22.1`'));
-  assert.ok(dossier.includes('35 open; all Draft + HOLD; 0 land-ready'));
+  assert.ok(dossier.includes('36 open; all Draft + HOLD; 0 land-ready'));
   assert.ok(dossier.includes('18 binary paths absent from public snapshot'));
 });
 
 test('4. PR45 gate failures and pending rerun are preserved', () => {
   assert.ok(dossier.includes('PR #85 CI'));
-  assert.ok(dossier.includes('7 success / 9 failure / 5 cancelled / 8 queued / 1 in progress'));
+  assert.ok(dossier.includes('7 success / 12 failure / 11 cancelled / 0 queued / 0 in progress'));
   assert.ok(dossier.includes('Ubuntu shard 2/4 is the only successful full-suite shard'));
 });
 
@@ -45,7 +45,7 @@ test('5. Remaining land queue is ordered and needs individual gates', () => {
 });
 
 test('6. Open PR inventory is not treated as integrated source', () => {
-  assert.ok(dossier.includes('35 open; all Draft + HOLD; 0 land-ready'));
+  assert.ok(dossier.includes('36 open; all Draft + HOLD; 0 land-ready'));
   assert.ok(dossier.includes('No open PR is integrated merely by existing'));
 });
 
@@ -116,9 +116,9 @@ test('14. Current disposition confirms no candidate exists', () => {
   assert.ok(dossier.includes('UNSET — must be read from final source'));
   assert.ok(dossier.includes('Candidate source commit'));
   assert.ok(dossier.includes('Candidate Git tree'));
-  assert.ok(dossier.includes('35 open PRs, all Draft + HOLD'));
+  assert.ok(dossier.includes('36 open PRs, all Draft + HOLD'));
   assert.ok(dossier.includes('Maintainer decision is no binary push and no Git LFS'));
-  assert.ok(dossier.includes('PR #92 corrects the Drift-26 dossier'));
+  assert.ok(dossier.includes('PR #92's correction is merged into the #67 topic branch'));
 });
 
 test('15. Authoring and execution boundaries are explicit', () => {

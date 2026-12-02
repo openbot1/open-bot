@@ -19,15 +19,15 @@ The predecessor Snapshot Reconciliation slice is PR #67. Its documentation guard
 | Current local main | `5ee33a1c` | OPERATOR-REPORTED | Local main reported clean; full SHA not newly supplied in this cycle |
 | Local tracked tree | 3,992 files; 1,532,490 total lines | OPERATOR-REPORTED | TypeScript under apps + packages: 4,812 files / 1,319,459 lines |
 | Local toolchain | Node.js `v24.22.1` | OPERATOR-REPORTED | Must be captured again against the final frozen source |
-| Open PR inventory | 35 open; all Draft + HOLD; 0 land-ready | OPERATOR-REPORTED / GitHub status reported | No open PR is integrated merely by existing |
-| PR #85 CI | 30 check-runs across two runs: 7 success / 9 failure / 5 cancelled / 8 queued / 1 in progress | GITHUB-ACTIONS-READ-BACK | No complete full-suite pass; Ubuntu shard 2/4 is the only successful full-suite shard |
+| Open PR inventory | 36 open; all Draft + HOLD; 0 land-ready | OPERATOR-REPORTED / GitHub status reported | No open PR is integrated merely by existing |
+| PR #85 CI | 30 check-runs across two runs: 7 success / 12 failure / 11 cancelled / 0 queued / 0 in progress | GITHUB-ACTIONS-READ-BACK | No complete full-suite pass; Ubuntu shard 2/4 is the only successful full-suite shard |
 | PR #91 | Linux-only four-shard full-suite candidate, timeout 355 minutes | GITHUB-READ-BACK | Draft/HOLD; dynamic verification not performed |
 | PR #90 | Office-fixture generator CI workaround | GITHUB-READ-BACK | Generates test inputs for ten office fixtures; does not restore original blobs or eight PNGs |
-| PR #92 | Drift-26 inventory correction, head `0ca03fcfc3911755098b74696a2dd0d6e74b8c9f` | GITHUB-READ-BACK | Child of #67; static review reported PASS, guard test not dynamically executed |
+| PR #92 | Merged into the #67 topic branch; final PR head `09fdb493904c631cb1ba12262e8686b66df4fc3a`; merged at `2026-12-02T14:46:52Z` | GITHUB-READ-BACK | No longer an open child PR; merge is contained in #67 head `242578cd898fb245f554afbbbaa82d04b3548702`. Its guard test has not been dynamically executed. |
 | Drift-26 inventory | 18 binary paths absent from public snapshot: 10 office fixtures + 8 EventLog PNGs | PR #92 dossier / maintainer evidence | Do not claim original bytes or blob identity restored |
 | Binary disposition | Maintainer decision: do not push original binary files and do not use Git LFS | OPERATOR-DECIDED | S7 must record the generator substitution for ten test fixtures and explicit disposition of eight PNGs; no byte-identical restoration claim |
 | Dynamic verification queue | #49 → #50 → #60 → #61 → #63 → #64 → #65 → #66 | OPERATOR-REPORTED DYNAMIC-READY | Checkout/apply/build/test of fetched PR code remains blocked by the repository execution-risk flag pending explicit owner authorization |
-| PR #67 / #68 | #67 head `25f061d8615e393de0102b8738e1635ef4ad4e69`; #68 is stacked on that head | GITHUB-READ-BACK | #92 must be accepted into #67 branch before #68 and its downstream chain are restacked |
+| PR #67 / #68 | #67 head `242578cd898fb245f554afbbbaa82d04b3548702`; #68 is stacked on that exact head | GITHUB-READ-BACK | #92 has been merged into the #67 topic branch; #68 has been restacked. |
 
 The remote commit message is a snapshot label, not proof that all local paths and bytes are present remotely. Drift-26 explicitly records the ten generated office-fixture inputs and eight EventLog PNGs as absent from the public snapshot. PR #90 is the selected CI-time generator workaround for the ten office test fixtures only. It does not recreate the original ten binary blobs or the eight PNGs.
 
@@ -60,10 +60,10 @@ A short SHA, branch name, mutable tag, PR head, workflow run, commit message or 
 
 ## 4. Freeze prerequisites — all mandatory
 
-1. Resolve the current PR #85 full-suite failures and incomplete macOS jobs; the current two-run snapshot is 7 success / 9 failure / 5 cancelled / 8 queued / 1 in progress, not a green full-suite gate.
+1. Resolve the current PR #85 full-suite failures and incomplete macOS jobs; the final two-run snapshot is 7 success / 12 failure / 11 cancelled / 0 queued / 0 in progress, not a green full-suite gate.
 2. Complete the eight dynamic-ready PRs in order: #49, #50, #60, #61, #63, #64, #65, #66. Each needs its own authorized exact-head verification and accepted full-suite gate; no result transfers across heads.
 3. The repository execution-risk flag currently blocks checkout/apply/build/test of fetched PR code for #49–#66. Do not run those operations until the required explicit owner authorization is recorded; static source review is not a dynamic pass.
-4. Complete the corrected #67/#92 snapshot dossier and its guard review. PR #92 is a child of #67; #68 must not be restacked until #92 is accepted into the #67 branch. Queued or missing checks are not PASS.
+4. Complete independent review of the corrected #67/#92 snapshot dossier and its guard. PR #92 has already been merged into the #67 topic branch at merge commit `242578cd898fb245f554afbbbaa82d04b3548702`; #68 has already been restacked on that exact #67 head. The #92 guard has not been dynamically executed, and #67 remains Draft/HOLD pending independent exact-head verification and CI disposition. Queued or missing checks are not PASS.
 5. Complete snapshot reconciliation after the final landings. Push only with explicit authorization; read back GitHub main and require exact full-SHA equality with the final local main.
 6. Verify source tree identity and all path/blob/mode differences. Reconcile all included PR contents and close their PR records only with separate explicit authorization; do not merge them.
 7. Capture final version metadata, dependency lockfile hashes, toolchain versions and release configuration from that exact source SHA.
@@ -143,7 +143,7 @@ A stop condition is a blocker, not permission to force-push, rewrite history, by
 
 **HOLD — NO IMMUTABLE RC EXISTS.** Public GitHub main is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`; its commit message identifies local snapshot `5ee33a1c`, but Drift-26 records 18 binary paths absent from the public tree. The operator reports local main `5ee33a1c`, clean, 3,992 tracked files and 1,532,490 lines; apps + packages contain 4,812 TypeScript files / 1,319,459 lines, with Node `v24.22.1`.
 
-There are 35 open PRs, all Draft + HOLD, and zero land-ready. PR #85 has 30 check-runs across two runs: 7 success / 9 failure / 5 cancelled / 8 queued / 1 in progress; Ubuntu shard 2/4 is the only successful full-suite shard. PR #91 is the consolidated Linux full-suite candidate with timeout 355 minutes, but remains Draft/HOLD and has no dynamic verification pass. PR #90 generates ten office test fixtures during CI; it does not restore original blobs or eight PNGs. Maintainer decision is no binary push and no Git LFS. PR #92 corrects the Drift-26 dossier and is still a child PR of #67; its static review is reported PASS but the guard test has not been executed.
+There are 36 open PRs, all Draft + HOLD, and zero land-ready. PR #85 has 30 check-runs across two runs: 7 success / 12 failure / 11 cancelled / 0 queued / 0 in progress; Ubuntu shard 2/4 is the only successful full-suite shard. PR #91 is the consolidated Linux full-suite candidate with timeout 355 minutes, but remains Draft/HOLD and has no dynamic verification pass. PR #90 generates ten office test fixtures during CI; it does not restore original blobs or eight PNGs. Maintainer decision is no binary push and no Git LFS. PR #92's correction is merged into the #67 topic branch (final PR head `09fdb493904c631cb1ba12262e8686b66df4fc3a`, merged `2026-12-02T14:46:52Z`, merge commit `242578cd898fb245f554afbbbaa82d04b3548702`). It is no longer an open child PR. Its guard test has not been dynamically executed.
 
 The dynamic-ready queue #49 → #50 → #60 → #61 → #63 → #64 → #65 → #66 remains blocked from checkout/apply/build/test of fetched PR code by the execution-risk flag. No immutable candidate, source freeze, tag, manifest, signed artifact, notarization ticket or production GO is established.
 
