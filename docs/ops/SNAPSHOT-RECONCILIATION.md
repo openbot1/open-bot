@@ -94,7 +94,7 @@ PR #91 consolidates the Linux-only authoritative full-suite matrix and the Linux
 
 Live PR metadata at authoring:
 - PR #88 head: `c05a2b7831d507e1fc5587b9f3b37cc5cabf4a01`, based on public `main`.
-- PR #91 head: `221bde1ba6ea8d9a7abda6d7f3f416fcb12b9d69`, based on public `main`.
+- PR #91 head: `02c659aec98a1a7d556752f35362ea6d12d7d328`, based on public `main`.
 - PR #91 description explicitly supersedes #87 and #88; #87/#88 remain open until #91 lands and the maintainer closes them as superseded.
 
 **Required #90 rebase plan if #91 lands first:**
