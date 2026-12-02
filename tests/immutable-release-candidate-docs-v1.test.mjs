@@ -127,3 +127,11 @@ test('15. Authoring and execution boundaries are explicit', () => {
   assert.ok(dossier.includes('execute tests, build, typecheck, CI'));
   assert.ok(dossier.includes('Static guard source comparison is not test execution.'));
 });
+
+ 
+test('16. Current #67 identity and completed dependency restack are literal', () => {
+  assert.ok(dossier.includes('Current head `df9e2961d12ce786de5ebbd4b591c7ff8a02a17b`'));
+  assert.ok(dossier.includes('historical merge commit `242578cd898fb245f554afbbbaa82d04b3548702` is no longer the current head'));
+  assert.ok(dossier.includes('one rebased commit, not through that historical merge commit'));
+  assert.ok(dossier.includes('dependency restack #68 → #69 → #70 → #71 → #72 was completed in order during Cycle 00:08 +07'));
+});
