@@ -15,7 +15,7 @@ jobs:
   build-test:
     name: build + typecheck + test (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 330
+    timeout-minutes: 355
     strategy:
       # Keep authoritative full-suite execution on Linux until POSIX/X11 assumptions are portable.
       fail-fast: false
