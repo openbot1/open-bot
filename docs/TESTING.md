@@ -1,18 +1,18 @@
 # Build, testing and production verification
 
-Cập nhật: 02/12/2026, 10:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
+Cập nhật: 02/12/2026, 12:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
 
 ## Snapshot production và trạng thái gate hiện tại
 
-- Public GitHub `main`: **`75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`**. Maintainer-reported local `main`: **`5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`**; hai snapshot được báo cáo đồng bộ nội dung.
+- Public GitHub `main`: **`75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`**, commit message xác định snapshot local `5ee33a1c`. Maintainer-reported local `main`: **`5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`**. Nhãn snapshot không chứng minh tree/bytes đồng nhất: Drift-26 ghi nhận 18 binary paths vắng trên public snapshot.
 - GitHub có **35 PR đang mở; cả 35 đều Draft + HOLD; 0 land-ready**. Không coi thay đổi ở PR là đã land cho tới khi nó nằm trên đúng commit của `main`.
 - GitHub Releases API hiện trả về **0 published releases**. Chưa có artifact phát hành được xác nhận qua release công khai.
 - Release gate: **HOLD**. Không publish nếu full-suite trên đúng SHA còn fail, thiếu bằng chứng artifact, thiếu signing/notarization hoặc thiếu đối chiếu bytes.
 - Updater hiện là check + thông báo + mở trang download thủ công; chưa tự tải, verify và cài đặt trong app.
 
-## CI evidence hiện tại — PR #85
+## CI evidence hiện tại — PR #85 (snapshot 12:01 +07)
 
-PR #85 head `1b0a27968f5d5aa44df228164afa17daaf9c13b6`. Đọc live hai workflow run `46595814470` và `46595753542` (15 jobs/run): **30 check-runs = 7 success / 9 failure / 5 cancelled / 9 queued / 0 in progress**. Cả 9 job queued đều là macOS (8 full-suite shards + 1 platform smoke). Ubuntu shard 2/4 là full-suite shard duy nhất thành công trong cả hai run.
+PR #85 head `1b0a27968f5d5aa44df228164afa17daaf9c13b6`. Đọc live hai workflow run `46595814470` và `46595753542` (15 jobs/run): **30 check-runs = 7 success / 9 failure / 5 cancelled / 8 queued / 1 in progress**. Tám job queued đều thuộc macOS (7 full-suite shards + 1 platform smoke); macOS full-suite shard 2/4 của run `46595814470` đang in progress. Ubuntu shard 2/4 là full-suite shard duy nhất thành công trong cả hai run.
 
 | Job | Trạng thái live và kết luận |
 |---|---|
@@ -24,7 +24,7 @@ PR #85 head `1b0a27968f5d5aa44df228164afa17daaf9c13b6`. Đọc live hai workflow
 | Windows shard 2/4 | Cancelled ở cả hai run sau khi chạm timeout 330 phút; chi tiết bên dưới |
 | Windows shard 3/4 | Failure ở bước test; nhiều lỗi portability và assertion/behavior hỗn hợp |
 | Windows shard 4/4 | Cancelled ở run `46595814470` sau 330 phút; run `46595753542` kết thúc Failure, không phải timeout |
-| macOS full-suite shards 1–4/4 | Queued trong hai run; không được tính là pass |
+| macOS full-suite shards 1–4/4 | Tổng cộng 7 queued + 1 in progress trên hai run; không được tính là pass |
 | Platform smoke | Run `46595814470`: Ubuntu/Windows/macOS success. Run `46595753542`: Ubuntu/Windows success, macOS queued |
 
 ### Phân loại chính xác năm job Cancelled
@@ -59,7 +59,7 @@ PR #85 head `1b0a27968f5d5aa44df228164afa17daaf9c13b6`. Đọc live hai workflow
 Các PR tài liệu dưới đây vẫn là Draft/HOLD; chúng xác định acceptance/evidence, không tự tạo artifact hoặc thực hiện signing:
 
 1. **Snapshot/preflight — #67 + #92 → #68 → #69.** #92 là child PR của branch #67; chỉ sau khi #92 được review/merge vào branch #67 mới restack #68 lên head mới của #67, rồi restack tuần tự #69 → #70 → #71 → #72. Hoàn tất reconciliation, immutable release-candidate freeze và exact-SHA CI evidence trước khi chọn source candidate.
-2. **S7 Drift-26 — BLOCKED, chưa có PR.** Cần đủ đúng 18 binary bytes gốc (10 office fixtures + 8 EventLog PNG) hoặc phương thức chuyển binary được Huy duyệt, sau đó đối chiếu blob SHA/bytes/mode. Không thay bằng mô tả, fixture generator hoặc snapshot cũ.
+2. **S7 Drift-26 — BLOCKED, chưa có PR.** Quyết định maintainer: không push binary gốc và không dùng Git LFS. #90 là generator workaround cho 10 office fixtures để CI tạo test inputs; nó không phục hồi 10 blob gốc và không tái tạo 8 EventLog PNG. S7 phải là một adjudication ghi rõ 10 fixture được thay thế ở thời điểm test, 8 PNG vẫn absent/được disposition rõ ràng, và giới hạn byte-level reconciliation; không được tuyên bố 18 paths đã được khôi phục hoặc blob SHA đã khớp.
 3. **S3 signing/notarization — #70.** Chạy native macOS Developer ID signing + notarization/stapling và Windows Authenticode trên host tương ứng. Cần publisher identity/certificate và Apple Developer credentials thật từ maintainer; không đưa secrets vào repo. Linux AppImage phải được ghi rõ unsigned.
 4. **Updater + post-artifact evidence — #71 → #72.** Kiểm tra track discovery/manual handoff trên published release, sau đó thu thập evidence trên đúng artifact. Đây vẫn là updater check-and-manual-download; auto-install không được tuyên bố đã có.
 5. **S8 native artifact acceptance — #75.** Thu thập artifact theo OS/architecture, native signature/Gatekeeper/notary evidence và SHA-256 của đúng bytes.
@@ -67,7 +67,7 @@ Các PR tài liệu dưới đây vẫn là Draft/HOLD; chúng xác định acce
 7. **Final dossier — #62.** Chỉ hoàn thiện sau khi các gate trước có evidence đầy đủ, exact-SHA CI xanh, bytes đã reconcile và reviewer/publisher phê duyệt.
 
 Các PR #75 (S8), #76 (S9) và #62 hiện đang base trực tiếp trên public `main` thay vì xếp chồng theo toàn bộ gate trước. Trước khi xem chúng là active downstream slices, phải xác nhận/điều chỉnh base và restack theo thứ tự phụ thuộc; không coi `mergeable` hoặc Draft PR đã mở là bằng chứng dependency đã được tích hợp.
-8. **README/TESTING + release docs.** Đồng bộ mô tả sản phẩm với trạng thái đã được chứng minh; không ghi một PR Draft là tính năng đã phát hành.
+8. **README/TESTING + release docs.** Đồng bộ mô tả sản phẩm với trạng thái đã được chứng minh; ghi rõ #90 chỉ tạo test fixtures và 8 PNG vẫn chưa được phục hồi; không ghi một PR Draft là tính năng đã phát hành.
 
 ## Cài đặt dependencies, build và typecheck
 
