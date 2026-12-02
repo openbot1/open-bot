@@ -10,6 +10,7 @@ const platform = workflow.split('\n  platform:')[1] ?? '';
 test('authoritative full-suite shards run on Linux with required host tools', () => {
   assert.match(fullSuite, /os: \[ubuntu-latest\]/);
   assert.match(fullSuite, /shard: \[1, 2, 3, 4\]/);
+  assert.match(fullSuite, /timeout-minutes: 355/);
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /test-shard=/);
   assert.doesNotMatch(fullSuite, /windows-latest|macos-latest/);
