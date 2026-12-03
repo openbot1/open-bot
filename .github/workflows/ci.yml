@@ -35,6 +35,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The real ffmpeg slideshow test invokes the system ffmpeg binary.
+      # Ubuntu hosted runners do not provide it by default.
+      - name: Install ffmpeg (Linux full-suite shards)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
       - name: Verify synchronized versions before build
         run: npm run version:check
 
