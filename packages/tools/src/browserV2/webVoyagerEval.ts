@@ -636,7 +636,16 @@ function defaultSessionFactory(): BrowserV2Session {
   const { launcher } = createFixtureDriver();
   return new BrowserV2Session({
     createBrowser: launcher,
-    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
+    // The fixture is synthetic and loopback-only; the fake driver handles
+    // it locally and the exact-host allowlist denies every external origin.
+    allowLocalUrls: true,
+    lookupFn: async (hostname) => {
+      if (hostname !== WEBVOYAGER_FIXTURE_HOST) {
+        throw new Error(`Unexpected WebVoyager fixture hostname: "${hostname}".`);
+      }
+      return [{ address: '127.0.0.1' }];
+    },
+    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
   });
 }
 

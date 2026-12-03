@@ -20,6 +20,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {
   BUILTIN_EVAL_HARNESS_V3_SUITE,
   EVAL_HARNESS_V3_SAMPLE_TASK_ADD,
@@ -388,4 +389,39 @@ test('container backend: selection is deterministic, docker args carry limits', 
   assert.ok(args.includes('--pids-limit') && args.includes('128'));
   assert.ok(args.includes('node:22-slim:latest'));
   assert.equal(args[args.length - 1], 'node test.js');
+
+  const bwrapArgs = buildBwrapArgs(
+    { image: 'node:22-slim', tag: 'latest', network: 'none' },
+    '/tmp/work',
+    'node test.js',
+  );
+  if (process.platform === 'linux') {
+    const hostNodeDir = path.dirname(process.execPath);
+    const pathIndex = bwrapArgs.indexOf('PATH');
+    assert.ok(pathIndex >= 0, 'bwrap must set a deterministic PATH');
+    assert.ok(
+      bwrapArgs[pathIndex + 1].split(':').includes(hostNodeDir),
+      `bwrap PATH must include the active Node runtime directory: ${hostNodeDir}`,
+    );
+    if (!['/usr', '/lib', '/lib64', '/bin'].some(
+      (root) => hostNodeDir === root || hostNodeDir.startsWith(`${root}/`),
+    )) {
+      const nodeBindIndex = bwrapArgs.findIndex(
+        (arg, index) => arg === '--ro-bind' && bwrapArgs[index + 1] === hostNodeDir && bwrapArgs[index + 2] === hostNodeDir,
+      );
+      assert.ok(nodeBindIndex >= 0, `bwrap must read-only bind the active Node runtime directory: ${hostNodeDir}`);
+      const parentDirs = [];
+      let parent = '';
+      for (const segment of hostNodeDir.split(path.sep).filter(Boolean).slice(0, -1)) {
+        parent = path.join(parent, segment);
+        parentDirs.push(path.join(path.sep, parent));
+      }
+      for (const dir of parentDirs) {
+        assert.ok(
+          bwrapArgs.some((arg, index) => arg === '--dir' && bwrapArgs[index + 1] === dir),
+          `bwrap must create missing parent directory ${dir} before binding Node`,
+        );
+      }
+    }
+  }
 });

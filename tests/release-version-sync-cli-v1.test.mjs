@@ -129,6 +129,47 @@ test('version:check reports metadata drift without modifying any fixture file', 
   }
 });
 
+test('version:check and version:sync accept CRLF generated runtime modules', (t) => {
+  const root = createFixture();
+  t.after(() => cleanupFixture(root));
+
+  for (const relativePath of GENERATED_FILES) {
+    writeText(root, relativePath, generatedSource(FIXTURE_VERSION).replace(/\n/g, '\r\n'));
+  }
+  const crlfBefore = new Map(
+    GENERATED_FILES.map((relativePath) => [
+      relativePath,
+      fs.readFileSync(path.join(root, relativePath), 'utf8'),
+    ]),
+  );
+
+  const check = runSync(root, ['--check']);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  for (const relativePath of GENERATED_FILES) {
+    assert.equal(
+      fs.readFileSync(path.join(root, relativePath), 'utf8'),
+      crlfBefore.get(relativePath),
+      relativePath + ' must remain unchanged in --check mode',
+    );
+  }
+
+  const cliManifest = readJson(root, WORKSPACES[0].manifest);
+  cliManifest.version = '9.9.9';
+  writeJson(root, WORKSPACES[0].manifest, cliManifest);
+  const sync = runSync(root);
+  assert.equal(sync.status, 0, sync.stdout + sync.stderr);
+
+  const postSyncCheck = runSync(root, ['--check']);
+  assert.equal(postSyncCheck.status, 0, postSyncCheck.stdout + postSyncCheck.stderr);
+  for (const relativePath of GENERATED_FILES) {
+    assert.equal(
+      fs.readFileSync(path.join(root, relativePath), 'utf8'),
+      crlfBefore.get(relativePath),
+      relativePath + ' must remain valid CRLF input after sync',
+    );
+  }
+});
+
 test('version:sync repairs runtime modules, workspace manifests and lock entries', (t) => {
   const root = createFixture();
   t.after(() => cleanupFixture(root));
