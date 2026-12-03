@@ -83,7 +83,15 @@ let dockerProbeCache: boolean | null = null;
 export function isDockerAvailable(): boolean {
   if (dockerProbeCache !== null) return dockerProbeCache;
   try {
+    // The CLI can be installed on hosted runners while the daemon is absent.
+    // Treat Docker as available only when the server answers; otherwise use
+    // the already-supported bwrap/local fallback instead of failing every
+    // Eval Harness test during an image inspect/pull that cannot succeed.
     execFileSync('which', ['docker'], { stdio: 'ignore' });
+    execFileSync('docker', ['info', '--format', '{{.ServerVersion}}'], {
+      stdio: 'ignore',
+      timeout: 5_000,
+    });
     dockerProbeCache = true;
   } catch {
     dockerProbeCache = false;
