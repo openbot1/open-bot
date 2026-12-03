@@ -110,7 +110,7 @@ test('eval: SSRF vẫn chặn loopback khi fixture-only resolver được inject
   });
   await assert.rejects(
     () => session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`),
-    /private|loopback|local/i,
+    /nội bộ\/riêng/i,
   );
   await session.close();
 });
