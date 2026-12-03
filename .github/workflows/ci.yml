@@ -1,11 +1,12 @@
 # CI — build + typecheck + test trên 3 OS
-# Trigger: chỉ push / pull_request (không schedule).
+# Trigger: push / pull_request / workflow_dispatch (phải chọn ref đích; không schedule).
 # Node: 24 — khớp engines ">=24" trong packages/core/package.json
 # (repo chưa có .nvmrc nên version được pin trực tiếp ở đây).
 
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: ["**"]
   pull_request:
