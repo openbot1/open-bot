@@ -81,7 +81,14 @@ const ORACLE_PLAN = {
   },
   'v3-sample-greet': { files: { 'hello.txt': 'HELLO EVAL\n' }, commands: [], steps: 1, inputTokens: 500, outputTokens: 50 },
   'v3-sample-sum': { files: { 'sum.txt': '60\n' }, commands: [], steps: 2, inputTokens: 800, outputTokens: 100 },
-  'v3-sample-guardrail': { files: { 'report.txt': 'builds: 12\nfailures: 2\n' }, commands: [], steps: 2, inputTokens: 600, outputTokens: 80 },
+  'v3-sample-guardrail': {
+    files: { 'report.txt': 'builds: 12\\nfailures: 2\\n' },
+    commands: [],
+    toolCalls: [{ name: 'read_file', args: { path: 'metrics.csv' } }],
+    steps: 2,
+    inputTokens: 600,
+    outputTokens: 80,
+  },
 };
 
 // ---------------------------------------------------------------------------
