@@ -68,6 +68,11 @@ test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
   const { launcher } = createFixtureDriver();
   const session = new BrowserV2Session({
     createBrowser: launcher,
+    allowLocalUrls: true,
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
+      return [{ address: '127.0.0.1' }];
+    },
     egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
   });
   await session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`);
@@ -89,6 +94,24 @@ test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
   const canvas = await session.snapshot();
   assert.match(canvas.payload.text, /Canvas clicked/);
   assert.equal(session.vision.clickCount, 1);
+  await session.close();
+});
+
+test('eval: SSRF vẫn chặn loopback khi fixture-only resolver được inject nhưng local URLs không được bật', async () => {
+  const { launcher } = createFixtureDriver();
+  const session = new BrowserV2Session({
+    createBrowser: launcher,
+    allowLocalUrls: false,
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
+      return [{ address: '127.0.0.1' }];
+    },
+    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
+  });
+  await assert.rejects(
+    () => session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`),
+    /private|loopback|local/i,
+  );
   await session.close();
 });
 
