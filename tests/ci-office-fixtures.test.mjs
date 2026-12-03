@@ -7,11 +7,12 @@ const install = readFileSync(new URL('../.github/scripts/install-linux-test-deps
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
 
 test('Linux CI installs LibreOffice and generates office fixtures before the sharded full suite', () => {
+  const installStep = workflow.indexOf('name: Install Linux full-suite system tools');
   const setupPython = workflow.indexOf('name: Set up Python for Linux office fixtures');
   const generateStep = workflow.indexOf('name: Generate office-document test fixtures');
   const fullSuite = workflow.indexOf('name: Test (Linux, under xvfb)');
-  assert.ok(setupPython >= 0 && generateStep > setupPython && fullSuite > generateStep,
-    'Python setup and fixture generation must precede the Linux full suite');
+  assert.ok(installStep >= 0 && setupPython > installStep && generateStep > setupPython && fullSuite > generateStep,
+    'Linux dependency installation, Python setup and fixture generation must run in order before the full suite');
   assert.match(workflow, /uses: actions\/setup-python@v5/);
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
@@ -24,6 +25,8 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
     'read-file-v087-sample.xlsx',
     'read-file-v087-scanned.pdf',
     'read-file-v087-corrupt.pdf',
+    'read-file-v087-corrupt.docx',
+    'read-file-v087-corrupt.xlsx',
     'read-file-v087-encrypted.pdf',
     'read-file-v087-encrypted.docx',
     'read-file-v087-encrypted.xlsx',
