@@ -209,7 +209,7 @@ async function runTestsWithFlakeCheck(
       weight: test.weight ?? 1,
       durationMs: Date.now() - testStarted,
       stdout: first.stdout,
-      ...(first.passed ? {} : { stderr: first.stderr }),
+      ...(first.passed ? {} : { stderr: first.setupError ?? first.stderr }),
       ...(first.timedOut ? { timedOut: true } : {}),
       ...(flaky ? { flaky: true } : {}),
       runs,
