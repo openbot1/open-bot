@@ -693,7 +693,7 @@ test('tools v2: browser_v2_eval uses the loopback-only WebVoyager fixture resolv
   const byName = new Map(tools.map((t) => [t.definition.name, t]));
   const out = await byName.get('browser_v2_eval').execute({}, CTX);
   assert.match(out, /WebVoyager-local eval/);
-  assert.match(out, /Success: 8\\/8/);
+  assert.match(out, /Success: 8\/8/);
 
   const {
     createFixtureDriver,
