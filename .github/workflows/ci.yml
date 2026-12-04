@@ -151,7 +151,7 @@ jobs:
   # Isolated file-level diagnostic; not acceptance evidence.
   connectors-v07-file-diagnostic:
     name: diagnostic only — connectors-v07 file (per-test timeout + timestamps)
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/connectors-v07-file-20261204') || (github.event_name == 'pull_request' && github.head_ref == 'diagnostic/connectors-v07-file-20261204')
+    if: ${{ github.ref == 'refs/heads/diagnostic/connectors-v07-file-20261204' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
