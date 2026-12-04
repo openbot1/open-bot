@@ -13,7 +13,7 @@ on:
 
 jobs:
   build-test:
-    if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204'
+    if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204' && github.ref != 'refs/heads/diagnostic/connectors-v07-file-20261204' && github.head_ref != 'diagnostic/connectors-v07-file-20261204'
     name: build + typecheck + test (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
@@ -148,8 +148,59 @@ jobs:
           printf 'TEST_HALF_END_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           exit "$test_status"
 
+  # Isolated file-level diagnostic; not acceptance evidence.
+  connectors-v07-file-diagnostic:
+    name: diagnostic only — connectors-v07 file (per-test timeout + timestamps)
+    if: github.ref == 'refs/heads/diagnostic/connectors-v07-file-20261204' || github.head_ref == 'diagnostic/connectors-v07-file-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Linux full-suite system tools
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Set up Python for Linux office fixtures
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
+      - name: Prepare instrumented single-file test copy
+        run: node .github/scripts/prepare-connectors-v07-diagnostic.mjs
+
+      - name: Run only connectors-v07 with 120-second per-test timeout
+        shell: bash
+        run: |
+          printf 'CONNECTORS_V07_START_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          set +e
+          timeout --signal=TERM --kill-after=30s 45m xvfb-run -a node --test --test-force-exit --test-timeout=120000 tests/connectors-v07.diagnostic.generated.test.mjs
+          test_status=$?
+          set -e
+          printf 'CONNECTORS_V07_END_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          exit "$test_status"
+
+      - name: Remove generated diagnostic test file
+        if: always()
+        run: rm -f tests/connectors-v07.diagnostic.generated.test.mjs
+
   platform:
-    if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204'
+    if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204' && github.ref != 'refs/heads/diagnostic/connectors-v07-file-20261204' && github.head_ref != 'diagnostic/connectors-v07-file-20261204'
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
