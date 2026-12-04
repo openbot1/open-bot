@@ -13,6 +13,7 @@ on:
 
 jobs:
   build-test:
+    if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204'
     name: build + typecheck + test (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
@@ -97,7 +98,49 @@ jobs:
       - name: Test shard 1/4 (diagnostic force-exit; not acceptance)
         run: xvfb-run -a npm test -- --test-shard=1/4 --test-force-exit
 
+  # Split original shard 1/4 into two independent diagnostic halves.
+  # This exact PR branch skips the authoritative acceptance and platform matrices above.
+  shard1-halves-diagnostic:
+    name: diagnostic shard ${{ matrix.half }}/8 (split from shard 1/4)
+    if: github.event_name == 'pull_request' && github.head_ref == 'diagnostic/shard1-halves-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Linux full-suite system tools
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Set up Python for Linux office fixtures
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
+      - name: Test one shard-1 half (20-minute process timeout)
+        run: timeout --signal=TERM --kill-after=30s 20m xvfb-run -a npm test -- --test-shard=${{ matrix.half }}/8 --test-force-exit
+
   platform:
+    if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204'
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
