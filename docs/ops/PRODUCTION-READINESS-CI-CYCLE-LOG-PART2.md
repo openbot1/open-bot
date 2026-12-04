@@ -100,3 +100,15 @@ Safe boundary for a later P0-B slice: modify only the navigation grouping/filter
 - PR #89 was not edited. Its body was read back at **261,141 UTF-8 bytes / 262,144 bytes**, leaving **1,003 bytes**; this companion file is the continuation record.
 
 **Disposition:** #109 remains Draft + HOLD until run #972/#973 execute all 16 tests and their START/END markers and TAP output are independently reviewed. This documentation PR is also Draft + HOLD and is not a release approval.
+
+
+## Follow-up read-back — diagnostic test process has started
+
+A subsequent GitHub job-step read-back (after the initial 22:14–22:17 +07 snapshot above) confirms that both run #972 and run #973 advanced beyond the state captured earlier:
+
+- Run #972 job `145143479399`: Build, Linux dependencies, Python 3.12, fixture generation and **Prepare instrumented single-file test copy** are all completed successfully. Step **Run only connectors-v07 with 120-second per-test timeout** is now `in_progress`.
+- Run #973 job `145143534900`: the same setup/build/prepare steps completed successfully; the exact 16-test runner step is also `in_progress`.
+- A live attempt to retrieve each active job's log through the GitHub Actions job-log endpoint returned `404 BlobNotFound` while those jobs were still running. No START/END lines or TAP output were exposed through that endpoint at this read-back.
+- This changes the state from “test step not yet started” in the earlier snapshot to **“test step running”** now. It does not yet establish a per-test result, the number completed, a timeout, or which test hangs. Do not infer any of those outcomes until a completed/readable log is available.
+
+The workflow syntax blocker is resolved at the job-scheduling level: GitHub parsed the corrected workflow and created the dedicated job on both push and pull_request events. PR #109 remains Open / Draft / HOLD.
