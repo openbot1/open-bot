@@ -235,6 +235,14 @@ Operational catalogue, separate from Marketplace.
 - Verify interactions separately: navigation/deep links, session status, worktree isolation, approval, tool invocation/cancel, diff review and keyboard/focus. Screenshots alone do not prove functionality.
 - Coordinator owns implementation on local `ui/polish-p0`. This specification does not authorize this assistant to touch that branch, publish it, open a UI PR or claim mockup approval.
 
+## Late read-back — 22:47:36 +07 (2026-12-04)
+
+- The predicted #949 cap was approximately **22:47:34 +07**. At 22:47:36, GitHub still reported run #949 (`47310601135`) and its shard 1/4 job (`144964657347`) as `in_progress`, with no conclusion. The cap time having passed is not itself a GitHub terminal result; no timeout/failure is inferred.
+- #950 (`47310607199`) and #951 (`47310614664`) still each have 6 successful jobs and Ubuntu shard 1/4 `in_progress`; both remain incomplete and PR #107 is not land-ready.
+- #952 (`47324224095`), #963 (`47352033052`), #972 (`47362495920`) and #973 (`47362513646`) are also still `in_progress`.
+- Active log retrieval for #972/#973 still returns `404 BlobNotFound`. Huy's earlier browser log read is the evidence for their unmatched test-9 START; no terminal log can yet be independently read in this session.
+- Tally #888–#978 is unchanged at this read: **91 total; 59 failure / 10 in_progress / 11 cancelled / 2 success / 7 skipped / 2 queued**.
+
 ### Production boundary
 
 - Release gate remains **HOLD**, zero land-ready.
