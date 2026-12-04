@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const testFile = resolve(repositoryRoot, 'tests/connectors-v07.test.mjs');
 const testSource = await readFile(testFile, 'utf8');
-const testNames = [...testSource.matchAll(/^test\\('([^']+)'/gm)].map((match) => match[1]);
+const testNames = [...testSource.matchAll(/^test\('([^']+)'/gm)].map((match) => match[1]);
 
 const EXPECTED_TEST_COUNT = 16;
 const PER_TEST_TIMEOUT_MS = 120_000;
@@ -19,7 +19,7 @@ if (testNames.length !== EXPECTED_TEST_COUNT) {
 }
 
 function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&');
+  return value.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
 }
 
 function timestamp() {
