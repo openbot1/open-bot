@@ -61,6 +61,45 @@ jobs:
       - name: Test (Linux, under xvfb)
         run: xvfb-run -a npm test -- --test-shard=${{ matrix.shard }}/4
 
+  # Isolated diagnostic: this does not replace or weaken the authoritative shard jobs.
+  shard1-force-exit-diagnostic:
+    name: diagnostic only — shard 1/4 with test-force-exit
+    if: github.ref == 'refs/heads/diagnostic/shard1-force-exit-20261204' || github.head_ref == 'diagnostic/shard1-force-exit-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify synchronized versions before build
+        run: npm run version:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Linux full-suite system tools
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Set up Python for Linux office fixtures
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
+      - name: Test shard 1/4 (diagnostic force-exit; not acceptance)
+        run: xvfb-run -a npm test -- --test-shard=1/4 --test-force-exit
+
   platform:
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
