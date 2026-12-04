@@ -218,3 +218,14 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        run: npm ci
+
+      - name: Verify synchronized versions before build
+        run: npm run version:check
+
+      # Platform tests import từ packages/*/dist (gitignored) nên phải build trước.
+      - name: Build
+        run: npm run build
+
+      - name: Platform tests
+        run: node --test tests/platform.test.mjs
