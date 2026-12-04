@@ -1,3 +1,82 @@
+## Cycle 23:08 +07 — run diagnosis, PR #111 gate and UI slice hand-off (2026-12-04)
+
+**GitHub provenance:** read directly from `openbot1/open-bot` GitHub REST/Actions at approximately **23:13–23:17 +07, 2026-12-04**. The run range below was paginated from Actions pages 1 and 2. Local checkout/UI values are explicitly marked as user-provided because the UI branch has not been pushed.
+
+### Repo / PR / branch snapshot
+
+- GitHub remote `main` remains `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`; GET `branches/main` returned this SHA.
+- Open pull requests: **53**, highest PR **#111**; all 53 returned as Draft. #105–#111 remain Open / Draft / HOLD.
+- Huy-provided local snapshot (not independently visible on GitHub): local main `5ee33a1c`, 3,992 tracked files / 1,532,490 lines; UI branch `ui/polish-p0` at `bd1e0036`, 46 files changed vs main (+3,972 / −1,328). The UI branch is not pushed and was not inspected or modified by this author.
+- PR #89 was not modified.
+
+### Corrected documentation items
+
+1. **PR #111 branch label correction requested by Huy:** intended/canonical name provided is `fix/ci-bound-imessage-opener-and-isolate-connectors-v07-tests`, replacing the previous dossier text `fix/connectors-v07-imessage-process-timeout-20261204`. **Live GitHub discrepancy:** at approximately 23:13 +07, GET `pulls/111` returned `head.ref=fix/connectors-v07-imessage-process-timeout-20261204` and head SHA `4e3ea3e2a90041d139045874f8e2ac95fe304fdf`; branch search found the old ref and did not find `fix/ci-bound-imessage-opener-and-isolate-connectors-v07-tests`. This cycle records Huy's corrected label but does not claim GitHub has renamed the branch. Reconcile the actual remote PR head ref before a land decision; do not infer it from this body text.
+2. **Cycle placement:** this Cycle 23 section is now at byte 0 / the very top of PR #110's body. The older 22:47/22:49 read-backs and Cycle 22:08 history remain below it; no read-back section is placed above a new Cycle heading.
+
+### Run results read at 23:13–23:17 +07
+
+- **#972** — completed / Failure; run ID `47362495920`, head `94418b5893030fc8d6da2d2940c013e3f4d446f8`, diagnostic job `145143479399`. The ninth test `draftImessage core: darwin open fallback writes a file when open fails (Linux host)` STARTed at `2026-12-04T15:16:09.522Z` with no END. The 45-minute external job command ended at `16:01:08Z`; GitHub log says **Process completed with exit code 124** and Node reported `Promise resolution is still pending but the event loop has already resolved`.
+- **#973** — completed / Failure; run ID `47362513646`, same head, diagnostic job `145143534900`. Test 9 STARTed at `15:15:50.503Z` with no END. The 45-minute wrapper ended at `16:00:50Z`, exit **124**, same pending-promise message. These two runs independently confirm the unbounded synchronous `open` path as the repeated hang site.
+- **#949, #950, #951** — all completed / Cancelled. #949 ID `47310601135`; #950 ID `47310607199`; #951 ID `47310614664`. #951 started `09:52:38Z` and was updated terminal at `15:49:58Z`: **5h57m20s**, with Ubuntu shard 1/4 Cancelled. None is a successful full-suite acceptance.
+- **#952** — still In progress (run ID `47324224095`, head `716e18a51ed575c58ae10c3953c379e8cc7f108a`, PR #108). Six other jobs succeeded; Ubuntu shard 1/4 job `145011138161` is still In progress; diagnostic force-exit job is skipped. User-reported cap remains about **00:14:52 +07 on 2026-12-05**, so it had not reached that cap at this read.
+- **#963** — still In progress (run ID `47352033052`, head `6199cf3ba60b76b78efe4cbec516e5adb7b5b608`, PR #109). Six other jobs succeeded; Ubuntu shard 1/4 job `145106678754` is still In progress; two diagnostic jobs are skipped.
+- **#974** — In progress, ID `47363348630`, head `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`: Windows build/test and Windows platform jobs failed; Ubuntu and macOS platform jobs succeeded; Ubuntu and macOS build/test jobs are still In progress.
+- **#975** — In progress, ID `47363354018`, head `de7d3d6c4c711f32ee4fa72b5ec62eb6497ae1d0`: Windows build/test and platform jobs failed; Ubuntu and macOS build/test jobs remain In progress; Ubuntu and macOS platform jobs succeeded.
+- **#976** — In progress, ID `47363367679`, same head: Windows build/test and platform jobs failed; Ubuntu and macOS build/test jobs remain In progress; Ubuntu and macOS platform jobs succeeded.
+- **#977** — In progress, ID `47363651464`, head `d0bd0614c4a... ` (dossier branch update at that point): Windows build/test and platform jobs failed; macOS build/test was Cancelled; Ubuntu build/test remains In progress; Ubuntu and macOS platform jobs succeeded.
+- **#978** — In progress, ID `47363667951`, same head: Windows build/test failed; macOS build/test was Cancelled; Ubuntu build/test remains In progress; Ubuntu and macOS platform jobs succeeded.
+- **#993** — Queued, ID `47369068516`, PR #110 pull_request event, head `caa5cc3a16624496e89564ea120adf5a692c2c08`. All six build/test and platform matrix jobs were Queued at read-back.
+
+### Tally #888–#993
+
+Actions pages 1 and 2 returned **106/106** sequential run numbers in the inclusive range; no gaps.
+
+| Run-level status/conclusion | Count |
+|---|---:|
+| Failure | **61** |
+| In progress | **7** |
+| Cancelled | **14** |
+| Success | **4** |
+| Skipped | **7** |
+| Queued | **13** |
+| **Total** | **106** |
+
+The seven in-progress runs at read-back were #952, #963 and #974–#978. The 13 queued runs were #979–#983 and #986–#993. Count is once per workflow run, not per job.
+
+### PR #111 — explicit land decision
+
+- #985 remains a valuable exact-head targeted result: the isolated Ubuntu diagnostic + build succeeded, **16/16** connector tests passed, and former test 9 completed in 137 ms. This is targeted proof for the regression path.
+- **It is not sufficient for landing.** PR #111 changes core iMessage behavior and CI; its branch explicitly skips the full-suite and platform jobs. Missing gate: full exact-head acceptance (typecheck/build, all authoritative Linux shards/full tests, and platform CI on Ubuntu/Windows/macOS), plus independent review of the real macOS opener success/failure/3-second timeout branch. #985 does not exercise the real macOS opener branch.
+- PR #107 is **not land-ready**: its #950 push and #951 PR runs both ended Cancelled in shard 1/4, not 7/7 green. Required predecessor chain #105 → #106 → #107 → #108 → #109 therefore remains blocked; #972/#973 specifically failed exit 124 on the known hang.
+- Recommended order, conditional on each predecessor's own acceptance and Muse's independent verification: **#105 → #106 → #107 → #108 → #109 → #111**. #111 is based on main rather than stacked on #109, but keep it after that diagnostic chain so the diagnosis is recorded before remediation lands. At this read, **no PR in that chain is authorized to land**; do not merge or mark Ready.
+
+### UI hand-off — P0-B then P0-C; no mockup approval or UI PR
+
+Current source inspection at remote main `75ccf14b` confirms:
+- `Sidebar.tsx` has **38 explicit `navItems`** in the public main snapshot; together with the primary Chat destination this explains a 39-destination target. The unpushed local `bd1e0036` may have changed this; coordinator must recount on that exact local head before freezing the data map.
+- `MemoryView.tsx` has 14 tab IDs: `memories`, `blocks`, `blocks-editor`, `v2`, `graph`, `verbatim`, `notes`, `v3`, `v5`, `timeline`, `letta`, `v10`, `v11`, `v11-panel`.
+
+**P0-B — group navigation + search**
+- Proposed group map: Workspace (Chat, Dashboard, Plans); Marketplace & Integrations (Marketplace, Bot Marketplace, Plugin Marketplace, MCP Marketplace, MCP Apps, MCP Tasks, MCP Tasks Monitor, Connected Apps, Skills, Automations); Team & Collaboration (A2A, Team, Agent Teams v1/v2/v3, Group Chat, Channels); Runtime (Computers, Fleet, ACP Control, Fleet Console, Harness 2); Data (Memory, Canvas, Internet Data); Developer & Observability (Tools, Event Log, Voice Sessions, Run Log, Event Stream, Eval Harness, Eval v1.11, Eval Fleet, Activity Feed, Doctor Team); Settings.
+- Expected files: extract pure route data to new `sidebarNavigation.ts`; render/search/group in new `SidebarNavigation.tsx` with its own `SidebarNavigation.css`; make only a narrow integration in `Sidebar.tsx`; add localized group/search/empty labels to all six locale JSON files only if missing; add a focused navigation test. Do not edit `App.tsx` or global `styles.css` for this slice. Preserve every existing `onOpen*` callback and route key.
+- P0-A has already touched `Sidebar.tsx`, `App.tsx`, and `styles.css` per Huy. Thus P0-B is **not safe to develop concurrently in the same files**: wait for P0-A to freeze, apply/review on top of local `bd1e0036`, and keep the Sidebar integration to one contained hunk. New navigation component/data/CSS/tests can be prepared separately; do not rebase or cherry-pick over P0-A without coordinator review.
+- Measurable gate: 39 destinations accounted for exactly once (reconcile the 38+Chat count against local bd1e0036); 7 groups and stable counts; search returns correct results including Vietnamese diacritic-insensitive queries; zero-result and clear-filter states; keyboard arrows/Tab/Enter/Escape; active route preserved; selecting each entry invokes its original handler. Capture real app screenshots at **1440×900 and 1280×800**, **light and dark**, with sidebar expanded/collapsed, menu open, search hit and no-result. No clipping/overflow; all names/labels visible; screenshots must report commit and viewport.
+
+**P0-C — group the 14 Memory views without changing their behavior**
+- Proposed groups: Core (memories, blocks, blocks-editor, v2) = 4; Knowledge (graph, verbatim, notes) = 3; Evolution & History (v3, v5, timeline) = 3; Advanced Engines (letta, v10, v11, v11-panel) = 4. Total 14.
+- Expected files: new pure `memoryTabs.ts` map; new `MemoryNavigation.tsx` and its own CSS; one narrow integration in `MemoryView.tsx`; locale labels for four groups in all six locales if missing; a test asserting all 14 existing IDs appear once and still select the existing renderer.
+- Keep the current tab ID union, current `setTab` values, existing `data-testid="memory-tab-*"`, existing component render branches and IPC untouched. This slice must only reorganize navigation; do not consolidate or delete underlying Memory engines.
+- P0-C has low direct overlap with the three P0-A files reported by Huy, but it should start after P0-A's layout settles so the new local Memory navigation doesn't inherit unstable sidebar/global dimensions.
+- Measurable gate: all 14 IDs visible through four groups, current selected ID persists during group changes, search/keyboard navigation reaches every tab, no content/IPC reset beyond current component-mount semantics, selected tab announced accessibly. Capture real app screenshots at **1440×900 and 1280×800**, **light and dark**, one per group plus a populated and empty/error state. No horizontal overflow, clipped Vietnamese text or inaccessible hidden tab.
+- No screenshot/mockup is approval. Coordinator must deliver the complete real running screen suite only after P0-A stabilizes. This author did not touch `ui/polish-p0`, did not open a UI PR, and does not consider mockups approved.
+
+### Release boundary
+
+Release gate remains **HOLD, zero land-ready**. #49–#66 remain locked pending Huy's separate authorization. No merge, main commit/push, PR Ready transition or UI branch modification occurred.
+
+---
+
 ## Cycle 22:08 +07 — isolate imessage opener hang, hard-kill test runner, new #111 (2026-12-04)
 
 ### Snapshot and scope
@@ -24,7 +103,7 @@ The direct job log read reported by Huy at 22:24–22:28 +07 identified test 9 a
 ### New fix PR #111
 
 - PR: https://github.com/openbot1/open-bot/pull/111 — `[DRAFT][HOLD] fix(ci): bound iMessage opener and hard-isolate connectors-v07 tests`.
-- Branch: `fix/connectors-v07-imessage-process-timeout-20261204`.
+- Branch: `fix/ci-bound-imessage-opener-and-isolate-connectors-v07-tests`.
 - Base: `main` at `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. This fix is based directly on main rather than #109's diagnostic-only branch so production source, test and CI harness can be reviewed independently of a temporary diagnostic branch.
 - Head SHA: `4e3ea3e2a90041d139045874f8e2ac95fe304fdf`.
 - Diff: 4 files, +187 / −15: `.github/scripts/run-connectors-v07-tests-isolated.mjs` (new), `.github/workflows/ci.yml`, `packages/core/src/connectors/imessage.ts`, `tests/connectors-v07.test.mjs`.
