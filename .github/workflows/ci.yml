@@ -101,14 +101,15 @@ jobs:
   # Split original shard 1/4 into two independent diagnostic halves.
   # This exact PR branch skips the authoritative acceptance and platform matrices above.
   shard1-halves-diagnostic:
-    name: diagnostic shard ${{ matrix.half }}/8 (split from shard 1/4)
+    name: diagnostic shard ${{ matrix.half }}/16 (nested split of original shard 5/8)
     if: github.event_name == 'pull_request' && github.head_ref == 'diagnostic/shard1-halves-20261204'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        half: [1, 5]
+        # Original shard 5/8 = 5/16 + 13/16; prior 1/8 success remains valid.
+        half: [5, 13]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -136,12 +137,12 @@ jobs:
       - name: Generate office-document test fixtures
         run: bash .github/scripts/generate-office-test-fixtures.sh
 
-      - name: Test one shard-1 half (40-minute process timeout)
+      - name: Test one 1/16 subslice of original shard 5/8 (40-minute timeout)
         shell: bash
         run: |
           printf 'TEST_HALF_START_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           set +e
-          timeout --signal=TERM --kill-after=30s 40m xvfb-run -a npm test -- --test-shard=${{ matrix.half }}/8 --test-force-exit
+          timeout --signal=TERM --kill-after=30s 40m xvfb-run -a npm test -- --test-shard=${{ matrix.half }}/16 --test-force-exit
           test_status=$?
           set -e
           printf 'TEST_HALF_END_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
