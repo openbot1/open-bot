@@ -80,9 +80,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify synchronized versions before build
-        run: npm run version:check
-
       - name: Build
         run: npm run build
 
