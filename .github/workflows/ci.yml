@@ -1,4 +1,4 @@
-# CI — build + typecheck + test trên 3 OS
+# CI — full suite trên Linux; platform smoke trên cả 3 OS
 # Trigger: chỉ push / pull_request (không schedule).
 # Node: 24 — khớp engines ">=24" trong packages/core/package.json
 # (repo chưa có .nvmrc nên version được pin trực tiếp ở đây).
@@ -13,12 +13,15 @@ on:
 
 jobs:
   build-test:
-    name: build + typecheck + test (${{ matrix.os }})
+    name: build + typecheck + test (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
     strategy:
+      # Keep authoritative full-suite execution on Linux until POSIX/X11 assumptions are portable.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,15 +44,22 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # 8 computer-use test cần display; trên Linux chạy dưới xvfb.
-      # Windows/macOS có display sẵn nên chạy trực tiếp.
-      - name: Test (Linux, under xvfb)
+      - name: Install Linux full-suite system tools
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
+        run: bash .github/scripts/install-linux-test-deps.sh
 
-      - name: Test (Windows/macOS)
-        if: runner.os != 'Linux'
-        run: npm test
+      - name: Set up Python for Linux office fixtures
+        if: runner.os == 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
+      - name: Test (Linux, under xvfb)
+        run: xvfb-run -a npm test -- --test-shard=${{ matrix.shard }}/4
 
   platform:
     name: platform tests (${{ matrix.os }})

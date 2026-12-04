@@ -657,6 +657,11 @@ export function containerImageRef(spec: EvalHarnessV3ContainerSpec): string {
   if (normalized.digest !== undefined && normalized.digest !== '') {
     return `${normalized.image}@${normalized.digest}`;
   }
+  // `image` may already contain a tag (the built-in default is
+  // `node:22-slim`). Appending the separate default tag would create an
+  // invalid Docker reference such as `node:22-slim:latest`.
+  const lastPathSegment = normalized.image.slice(normalized.image.lastIndexOf('/') + 1);
+  if (lastPathSegment.includes(':')) return normalized.image;
   return `${normalized.image}:${normalized.tag ?? 'latest'}`;
 }
 

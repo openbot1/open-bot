@@ -40,15 +40,13 @@ function tmpDir() {
   return mkdtempSync(join(tmpdir(), 'open-bot-cli-v106-'));
 }
 
-test('cli doctor: --json trả report 20 check (11 v106 + 9 v105); exit 2 vì disk trên tmpfs fail thật', async () => {
+test('cli doctor: --json trả report 20 check và exit code khớp summary, không giả định tmpdir là tmpfs', async () => {
   const res = await runCli(['doctor', '--json'], tmpDir());
-  // dataDir test nằm trên /tmp (tmpfs ~512 MB) nên check disk fail thật → exit 2 theo thiết kế.
-  assert.equal(res.code, 2, `stderr: ${res.stderr}`);
   const report = JSON.parse(res.stdout);
   assert.equal(report.checks.length, 20);
   assert.equal(report.summary.total, 20);
-  assert.ok(report.summary.fail >= 1);
-  assert.equal(report.checks.find((c) => c.id === 'disk').status, 'fail');
+  assert.ok(['pass', 'warn', 'fail'].includes(report.checks.find((c) => c.id === 'disk')?.status));
+  assert.equal(res.code, report.summary.fail > 0 ? 2 : 0, `stderr: ${res.stderr}`);
 });
 
 test('cli doctor: text in checklist + --only lọc check (chỉ check pass → exit 0)', async () => {

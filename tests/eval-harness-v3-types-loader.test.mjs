@@ -63,6 +63,7 @@ function baseTask(overrides = {}) {
 
 test('container helpers: image ref, digest, memory, normalize defaults', () => {
   assert.equal(containerImageRef({ image: 'node', tag: '22-slim' }), 'node:22-slim');
+  assert.equal(containerImageRef({ image: 'node:22-slim' }), 'node:22-slim');
   assert.equal(
     containerImageRef({ image: 'node', digest: `sha256:${'a'.repeat(64)}` }),
     `node@sha256:${'a'.repeat(64)}`,

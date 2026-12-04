@@ -684,7 +684,7 @@ test('tools v2: snapshot without navigation errors; egress_check answers; status
   await session.close();
 });
 
-test('tools v2: browser_v2_eval runs the fixture eval end to end', async () => {
+test('tools v2: browser_v2_eval uses the loopback-only WebVoyager fixture resolver', async () => {
   const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools, session } = createBrowserV2ToolsSession({
     createBrowser: makeFakeV2Launcher(),
@@ -694,10 +694,30 @@ test('tools v2: browser_v2_eval runs the fixture eval end to end', async () => {
   const out = await byName.get('browser_v2_eval').execute({}, CTX);
   assert.match(out, /WebVoyager-local eval/);
   assert.match(out, /Success: 8\/8/);
+
+  const {
+    createFixtureDriver,
+    runWebVoyagerEval,
+    WEBVOYAGER_FIXTURE_HOST,
+    WEBVOYAGER_TASKS,
+  } = await import('../packages/tools/dist/browserV2/webVoyagerEval.js');
+  const createFixtureSession = () => {
+    const { launcher } = createFixtureDriver();
+    return new BrowserV2Session({
+      createBrowser: launcher,
+      allowLocalUrls: true,
+      lookupFn: async (hostname) => {
+        assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
+        return [{ address: '127.0.0.1' }];
+      },
+      egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
+    });
+  };
+  const report = await runWebVoyagerEval(WEBVOYAGER_TASKS, { sessionFactory: createFixtureSession });
+  assert.equal(report.passed, 8, JSON.stringify(report.results, null, 2));
   await session.close();
 });
 
-// ---------------------------------------------------------------------------
 // MCP server over real stdio pipes + REAL Chromium smoke test
 // ---------------------------------------------------------------------------
 

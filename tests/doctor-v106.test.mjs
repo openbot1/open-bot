@@ -90,11 +90,13 @@ test('doctor: Node v22 → warn (chưa tới mức khuyến nghị)', async () =
   assert.equal(report.ok, true);
 });
 
-test('doctor: đĩa còn 500MB → disk fail; còn 3GB → warn', async () => {
+test('doctor: disk thresholds deterministic: 500MB fail; 3GB warn; 50GB pass', async () => {
   const full = await runDoctor(healthyEnv({ diskFreeBytes: 500 * 1024 ** 2 }));
   assert.equal(full.checks.find((c) => c.id === 'disk').status, 'fail');
   const low = await runDoctor(healthyEnv({ diskFreeBytes: 3 * 1024 ** 3 }));
   assert.equal(low.checks.find((c) => c.id === 'disk').status, 'warn');
+  const healthy = await runDoctor(healthyEnv({ diskFreeBytes: 50 * 1024 ** 3 }));
+  assert.equal(healthy.checks.find((c) => c.id === 'disk').status, 'pass');
 });
 
 // Ngưỡng tải (v1.44 fix round 5): cpu/memory đo máy thật nên test e2e

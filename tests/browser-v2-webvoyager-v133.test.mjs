@@ -29,6 +29,22 @@ import {
   BrowserV2Session,
 } from '../packages/tools/dist/browserV2/index.js';
 
+function createFixtureSession({
+  allowLocalUrls = true,
+  allowedHosts = [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`],
+} = {}) {
+  const { launcher } = createFixtureDriver();
+  return new BrowserV2Session({
+    createBrowser: launcher,
+    allowLocalUrls,
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
+      return [{ address: '127.0.0.1' }];
+    },
+    egress: { allowedHosts },
+  });
+}
+
 test('eval: 8 task mẫu, id duy nhất, startUrl đều trên fixture host', () => {
   assert.equal(WEBVOYAGER_TASKS.length, 8);
   const ids = new Set(WEBVOYAGER_TASKS.map((t) => t.id));
@@ -65,11 +81,7 @@ test('eval: checkers pass/fail đúng trên trạng thái giả', () => {
 });
 
 test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
-  const { launcher } = createFixtureDriver();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
-    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
-  });
+  const session = createFixtureSession();
   await session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`);
   const home = await session.snapshot();
   assert.match(home.payload.text, /Fixture Store/);
@@ -92,19 +104,24 @@ test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
   await session.close();
 });
 
+test('eval: SSRF vẫn chặn loopback khi fixture-only resolver được inject nhưng local URLs không được bật', async () => {
+  const session = createFixtureSession({ allowLocalUrls: false, allowedHosts: [WEBVOYAGER_FIXTURE_HOST] });
+  await assert.rejects(
+    () => session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`),
+    /nội bộ\/riêng/i,
+  );
+  await session.close();
+});
+
 test('eval: fixture driver từ chối URL ngoài fixture (không có mạng)', async () => {
-  const { launcher } = createFixtureDriver();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
-    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
-  });
+  const session = createFixtureSession({ allowedHosts: [WEBVOYAGER_FIXTURE_HOST] });
   // Gate chặn trước khi tới driver (evil host không trong allowlist).
   await assert.rejects(() => session.navigate('https://evil.example/'), /egress gate/);
   await session.close();
 });
 
 test('eval: runner 8/8 PASS với scripted agent, báo cáo có đủ 3 số đo + spec', async () => {
-  const report = await runWebVoyagerEval(WEBVOYAGER_TASKS, {});
+  const report = await runWebVoyagerEval(WEBVOYAGER_TASKS, { sessionFactory: createFixtureSession });
   assert.equal(report.spec.taskCount, 8);
   assert.equal(report.spec.harnessVersion, WEBVOYAGER_HARNESS_VERSION);
   assert.equal(report.spec.dataset, WEBVOYAGER_DATASET);
@@ -146,7 +163,7 @@ test('eval: agent giveUp / maxSteps cho kết quả FAIL có lý do rõ ràng', 
     check: { kind: 'text-contains', text: 'The answer is 42' },
     script: [{ type: 'giveUp', reason: 'too hard' }],
   };
-  const report = await runWebVoyagerEval([giveUpTask], {});
+  const report = await runWebVoyagerEval([giveUpTask], { sessionFactory: createFixtureSession });
   assert.equal(report.passed, 0);
   assert.equal(report.results[0].success, false);
   assert.match(report.results[0].reason, /too hard|check failed/);
@@ -166,7 +183,7 @@ test('eval: stepFn tùy chỉnh được gọi với snapshot payload (full rồ
     maxSteps: 4,
     check: { kind: 'text-contains', text: 'Widget Pro $19.99' },
   };
-  const report = await runWebVoyagerEval([task], { stepFnFactory: () => customStepFn });
+  const report = await runWebVoyagerEval([task], { sessionFactory: createFixtureSession, stepFnFactory: () => customStepFn });
   assert.equal(report.passed, 1);
   assert.equal(seen.length, 1);
   assert.equal(seen[0].kind, 'full');

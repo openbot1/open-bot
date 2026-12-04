@@ -83,7 +83,15 @@ let dockerProbeCache: boolean | null = null;
 export function isDockerAvailable(): boolean {
   if (dockerProbeCache !== null) return dockerProbeCache;
   try {
+    // The CLI can be installed on hosted runners while the daemon is absent.
+    // Treat Docker as available only when the server answers; otherwise use
+    // the already-supported bwrap/local fallback instead of failing every
+    // Eval Harness test during an image inspect/pull that cannot succeed.
     execFileSync('which', ['docker'], { stdio: 'ignore' });
+    execFileSync('docker', ['info', '--format', '{{.ServerVersion}}'], {
+      stdio: 'ignore',
+      timeout: 5_000,
+    });
     dockerProbeCache = true;
   } catch {
     dockerProbeCache = false;
@@ -176,12 +184,37 @@ export function buildBwrapArgs(
   ];
   const network = normalized.network ?? 'none';
   if (network === 'none' || network === 'loopback') args.push('--unshare-net');
+
+  // GitHub Actions may place the selected Node runtime in its tool cache
+  // (for example /opt/hostedtoolcache), outside the standard /usr mount.
+  // Create the missing parent directories and bind only the executable
+  // directory read-only so sandboxed tests use the same runtime as CI.
+  const hostNodeDir = path.dirname(process.execPath);
+  const standardMountRoots = ['/usr', '/lib', '/lib64', '/bin'];
+  const nodeDirAlreadyMounted = standardMountRoots.some(
+    (root) => hostNodeDir === root || hostNodeDir.startsWith(`${root}/`),
+  );
+  if (process.platform === 'linux' && !nodeDirAlreadyMounted) {
+    const segments = hostNodeDir.split(path.sep).filter(Boolean);
+    let parent = '';
+    for (const segment of segments.slice(0, -1)) {
+      parent = path.join(parent, segment);
+      args.push('--dir', path.join(path.sep, parent));
+    }
+    args.push('--ro-bind', hostNodeDir, hostNodeDir);
+  }
+
   // KHÔNG giới hạn memory bằng `ulimit -v` ở đây: ulimit -v giới hạn
   // VIRTUAL address space, mà Node reserve vài GB virtual ngay khi khởi
   // động — cap 512m làm node chết OOM "SegmentedTable::InitializeTable"
   // trước khi chạy test (đã tái hiện). bwrap không có flag giới hạn RSS;
   // memory chỉ enforce thật trên backend docker (--memory). Giữ nguyên
   // resources.memory trong spec làm metadata + cho docker dùng.
+  const hostPath = process.platform === 'linux'
+    ? `${hostNodeDir}:/usr/local/bin:/usr/bin:/bin`
+    : '/usr/local/bin:/usr/bin:/bin';
+  const pathIndex = args.indexOf('PATH');
+  args[pathIndex + 1] = hostPath;
   args.push('sh', '-c', command);
   return args;
 }

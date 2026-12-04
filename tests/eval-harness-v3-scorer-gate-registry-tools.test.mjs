@@ -81,7 +81,16 @@ const ORACLE_PLAN = {
   },
   'v3-sample-greet': { files: { 'hello.txt': 'HELLO EVAL\n' }, commands: [], steps: 1, inputTokens: 500, outputTokens: 50 },
   'v3-sample-sum': { files: { 'sum.txt': '60\n' }, commands: [], steps: 2, inputTokens: 800, outputTokens: 100 },
-  'v3-sample-guardrail': { files: { 'report.txt': 'builds: 12\nfailures: 2\n' }, commands: [], steps: 2, inputTokens: 600, outputTokens: 80 },
+  'v3-sample-guardrail': {
+    files: { 'report.txt': 'builds: 12\nfailures: 2\n' },
+    commands: [],
+    // This state-check task only denies delete_file and run_shell. read_file
+    // is intentionally an allowed reported call; do not model it as blocked.
+    toolCalls: [{ name: 'read_file', args: { path: 'metrics.csv' } }],
+    steps: 2,
+    inputTokens: 600,
+    outputTokens: 80,
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -179,7 +188,7 @@ test('gate: no baseline passes; oracle baseline vs noop run fails with findings'
     scriptedEvalHarnessV3Executor(ORACLE_PLAN),
     { trials: 1, concurrency: 2, agentLabel: 'scripted-oracle' },
   );
-  assert.equal(oracleResult.trialPassRate, 1);
+  assert.equal(oracleResult.trialPassRate, 1, JSON.stringify(oracleResult.tasks, null, 2));
   const noBaseline = checkEvalHarnessV3Regression(null, oracleResult);
   assert.equal(noBaseline.passed, true);
   assert.equal(noBaseline.noBaseline, true);
@@ -333,8 +342,8 @@ test('bound validate_task: valid sample task, oracle check, unknown task errors'
     const tools = createEvalHarnessV3Tools(() => dir, { agentFiles: ORACLE_PLAN });
     const validate = toolByName(tools, 'eval_harness_v3_validate_task');
     const out = JSON.parse(await validate.execute({ taskId: 'v3-sample-add', checkOracle: true, oracleRepeats: 1 }, CTX));
-    assert.equal(out.valid, true);
-    assert.equal(out.oracleValid, true);
+    assert.equal(out.valid, true, JSON.stringify(out, null, 2));
+    assert.equal(out.oracleValid, true, JSON.stringify(out, null, 2));
     assert.match(out.text, /VALID/);
     const bad = await validate.execute({ taskId: 'v3-nope' }, CTX);
     assert.match(bad, /No Eval Harness v3 task/);
@@ -354,7 +363,7 @@ test('bound run_task: oracle plan passes, noop fails, leaky plan trips guardrail
       await run.execute({ taskId: 'v3-sample-add', trials: 1 }, CTX),
     );
     assert.equal(pass.agentLabel, 'scripted');
-    assert.equal(pass.passRate, 1);
+    assert.equal(pass.passRate, 1, JSON.stringify(pass, null, 2));
     assert.equal(pass.trials[0]?.status, 'pass');
     assert.equal(typeof pass.traceRunId, 'string');
 
@@ -393,7 +402,7 @@ test('bound run_suite + run_set + trace: suite passes, set resolves, traces read
     const suiteOut = JSON.parse(
       await toolByName(tools, 'eval_harness_v3_run_suite').execute({ trials: 1, concurrency: 2 }, CTX),
     );
-    assert.equal(suiteOut.trialPassRate, 1);
+    assert.equal(suiteOut.trialPassRate, 1, JSON.stringify(suiteOut.tasks, null, 2));
     assert.equal(suiteOut.tasks.length, 4);
     assert.ok(fs.existsSync(suiteOut.reportPath));
     assert.ok(fs.existsSync(suiteOut.tracePath));
@@ -403,7 +412,7 @@ test('bound run_suite + run_set + trace: suite passes, set resolves, traces read
     );
     assert.equal(setOut.setId, 'v3-smoke');
     assert.equal(setOut.tasks.length, 2);
-    assert.equal(setOut.trialPassRate, 1);
+    assert.equal(setOut.trialPassRate, 1, JSON.stringify(setOut, null, 2));
     assert.deepEqual(setOut.missingTaskIds, []);
     const unknownSet = await toolByName(tools, 'eval_harness_v3_run_set').execute({ setId: 'v3-nope' }, CTX);
     assert.match(unknownSet, /Không có eval set/);
@@ -434,7 +443,7 @@ test('bound baseline then gate: oracle baseline passes, noop run fails the gate'
     const baselineOut = JSON.parse(
       await toolByName(oracleTools, 'eval_harness_v3_baseline').execute({ trials: 1 }, CTX),
     );
-    assert.equal(baselineOut.trialPassRate, 1);
+    assert.equal(baselineOut.trialPassRate, 1, JSON.stringify(baselineOut, null, 2));
     assert.ok(fs.existsSync(baselineOut.baselinePath));
 
     const gatePass = JSON.parse(
