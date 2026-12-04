@@ -355,7 +355,7 @@ test('draftImessage core: darwin open fallback writes a file when open fails (Li
   const dir = makeTempWorkspace();
   const draft = draftImessage({ to: 'a@example.com', body: 'hi', workspaceDir: dir, platform: 'darwin' });
   assert.equal(draft.sent, false);
-  assert.equal(draft.method, 'file'); // no `open` binary / Messages app here
+  assert.equal(draft.method, 'file'); // never launch the Linux host opener for a simulated Darwin platform
   assert.ok(draft.path && fs.existsSync(draft.path));
 });
 
