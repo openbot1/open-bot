@@ -1,3 +1,144 @@
+## Cycle 22:08 +07 — isolate imessage opener hang, hard-kill test runner, new #111 (2026-12-04)
+
+### Snapshot and scope
+
+- Cycle time: **22:08 +07, Friday 2026-12-04**; live GitHub read-back for this update: approximately **22:41–22:43 +07**.
+- Local values below were supplied as the latest Muse-verified local checkout snapshot, not measured by this GitHub-only author: local `main` `5ee33a1c`, 3,992 tracked files / 1,532,490 lines.
+- GitHub remote `main`: `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, unchanged.
+- At cycle entry: 52 open PRs through #110, all Draft, zero land-ready, gate HOLD. After opening #111, latest public PR inventory read: **53 open PRs, all 53 Draft**.
+- User-reported local UI branch `ui/polish-p0`: HEAD `83fe448e`, 46 changed files vs main. It remains local/unpushed. This cycle did not inspect, check out, edit, push or create a UI PR.
+- PRs #49–#66 remain blocked pending Huy's separate authorization and were not touched.
+
+### Root cause — test 9 calls the real Linux opener
+
+The direct job log read reported by Huy at 22:24–22:28 +07 identified test 9 as the first test with a START and no END in both #972 and #973:
+
+`draftImessage core: darwin open fallback writes a file when open fails (Linux host)`.
+
+- #973 job START: `2026-12-04T15:15:50.503Z`; no END after more than 12 minutes at the user's log read.
+- #972 job START: `2026-12-04T15:16:09.522Z`; no END after about 10 minutes at that read.
+- The source test passes `platform: 'darwin'` while running on a Linux CI host.
+- `packages/core/src/connectors/imessage.ts` treated that override as permission to run the real host command `open` synchronously via `spawnSync('open', [url], { encoding: 'utf8' })`, with no timeout. If the Linux compatibility opener/desktop integration waits indefinitely, the synchronous call blocks the Node test worker event loop. A node:test timeout cannot reliably interrupt a synchronous native child-process call. The hypothesis is strongly supported by the test and implementation; the precise internal wait inside the host `open` process was not traced.
+- This explains why a 120-second Node test timeout did not produce an END in the instrumented in-process harness. It is consistent with (but does not by itself prove every detail of) the earlier #962 5/16 run: `connectors-v07.test.mjs` pending 2,392,086 ms and exit 124 after a 40-minute watchdog.
+
+### New fix PR #111
+
+- PR: https://github.com/openbot1/open-bot/pull/111 — `[DRAFT][HOLD] fix(ci): bound iMessage opener and hard-isolate connectors-v07 tests`.
+- Branch: `fix/connectors-v07-imessage-process-timeout-20261204`.
+- Base: `main` at `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. This fix is based directly on main rather than #109's diagnostic-only branch so production source, test and CI harness can be reviewed independently of a temporary diagnostic branch.
+- Head SHA: `4e3ea3e2a90041d139045874f8e2ac95fe304fdf`.
+- Diff: 4 files, +187 / −15: `.github/scripts/run-connectors-v07-tests-isolated.mjs` (new), `.github/workflows/ci.yml`, `packages/core/src/connectors/imessage.ts`, `tests/connectors-v07.test.mjs`.
+- Source fix: simulated `platform: 'darwin'` on a non-Darwin host no longer runs the host opener; it writes the file draft. On a real macOS host, `open` is bounded to 3 seconds, unused stdio is ignored, and timeout sends `SIGKILL` before falling back to the file.
+- Runner fix: enumerate the expected 16 top-level test names and run each test serially in a separate Node child process. Emit UTC START/END, elapsed milliseconds, exit/signal and watchdog markers. A 120-second external watchdog kills the POSIX process group with `SIGKILL`; Windows uses `taskkill /T /F`. The next test can then run and the final summary counts pass/fail/timeouts.
+- CI: exact-branch diagnostic job on Ubuntu; normal full-suite and platform jobs are skipped only on this PR's own branch. This diagnostic job is not a substitute for acceptance CI.
+- PR remains Open / Draft / HOLD. No main commit/push, merge, Ready transition or release GO.
+
+### #111 exact-PR CI evidence — run #985
+
+- Run #985: https://github.com/openbot1/open-bot/actions/runs/47367294709; ID `47367294709`; event `pull_request`; head SHA `4e3ea3e2a90041d139045874f8e2ac95fe304fdf`.
+- Job `diagnostic only — connectors-v07 (one killable process per test)`, ID `145160450717`: **Success**. Checkout, Node 24 setup, dependency installation, full repository build and isolated runner all succeeded. The regular full-suite and platform matrices were skipped by the exact-branch guards.
+- Test log window: `2026-12-04T15:42:26.417Z` to `15:42:28.562Z` (about 2.15 seconds for all 16 child invocations).
+- All 16 named tests: **16 pass / 0 fail / 0 timeouts**:
+  1. INTEGRATION_TOOLS exports 29 tools; sends need approval, reads do not.
+  2. unbound INTEGRATION_TOOLS: external tools fail with a clear not-connected error, no token.
+  3. slack tools via mock fetch: list channels, read, send; token only in header, never in output.
+  4. slack API error surfaces as a clear Error string (no token leak).
+  5. email tools via mock fetch: list, read full message, send (raw RFC822 decodes).
+  6. email_read without a token: clear connect guidance, no fetch attempted.
+  7. teams tools via mock fetch: list teams+channels, send.
+  8. imessage_draft on Linux writes a draft file and never claims it sent.
+  9. draftImessage core: darwin open fallback writes a file when open fails (Linux host).
+  10. parseTranscript: txt, vtt and json formats.
+  11. summarizeTranscript is rule-based: decisions and action items split out, no model call.
+  12. meeting tools: import txt transcript + summarize stored transcript (real files).
+  13. meeting_transcript: missing file -> clear Error, not a throw.
+  14. session box core: create/snapshot/restore round-trip, list, destroy.
+  15. session box tools: create, snapshot, list, restore, destroy end to end.
+  16. connector OAuth framework: auth URL, code exchange, refresh, registry, vault store.
+- Test 9 in #985: START `15:42:27.488Z`; END `15:42:27.625Z`; elapsed 137 ms, exit 0, not timed out. It was the formerly hanging case.
+- Final log line: `total=16 passed=16 failed=0 timed_out=0`.
+- This is exact-PR Ubuntu diagnostic/build evidence, not a full-suite acceptance gate. Muse must independently inspect the change and decide whether the runner implementation meets production standards.
+
+### #972 / #973 — previous diagnostic runs still not terminal
+
+At the latest run-level and job-level re-read around 22:41 +07:
+
+- #972 (push, ID `47362495920`, head `94418b5893030fc8d6da2d2940c013e3f4d446f8`) remains `in_progress`; diagnostic job `145143479399` remains `in_progress`.
+- #973 (pull_request, ID `47362513646`, same head) remains `in_progress`; diagnostic job `145143534900` remains `in_progress`.
+- Huy's live browser-log read identified the ninth test as the unmatched START, but a subsequent GitHub Actions job-log API read by this author continued to return `404 BlobNotFound` while those jobs were active; opening the direct job pages through this web session also failed. No terminal TAP summary or final run conclusion was independently retrievable in this read window. Do not claim #972/#973 have completed or use them as acceptance evidence.
+- The 60-minute job caps had not yet expired at the 22:41 read-back. Keep their run-level state as In progress.
+
+### #949–#952 and #963 — current job-level snapshot
+
+All five runs remain In progress in the latest read-back; each acceptance run still has its Ubuntu shard 1/4 running. The other six jobs have succeeded; diagnostic-only jobs are skipped by design.
+
+| Run | Run ID | Current state |
+|---|---:|---|
+| #949 | `47310601135` | 6 successful jobs; Ubuntu shard 1/4 running |
+| #950 | `47310607199` | 6 successful jobs; Ubuntu shard 1/4 running |
+| #951 | `47310614664` | 6 successful jobs; Ubuntu shard 1/4 running |
+| #952 | `47324224095` | 6 successful jobs; Ubuntu shard 1/4 running |
+| #963 | `47352033052` | 6 successful jobs; Ubuntu shard 1/4 running |
+
+- #949 reported cap: approximately **22:47:34 +07**; it had not reached a terminal conclusion at the 22:41 read.
+- #950 and #951 are exact-head runs for PR #107, SHA `00050f0696b5696fd3092c8f74aa3db087465f39`, but each is still only **6/7** jobs because shard 1/4 is running. **PR #107 is not land-ready.** Required predecessor order #105 → #106 → #107 remains; do not land from these incomplete runs.
+- #952's reported cap remains approximately 00:14:52 +07 on 2026-12-05. #963 also has no terminal shard-1 result.
+
+### Runs #974–#978 (PR #110)
+
+Latest run-level states:
+
+| Run | Run ID | Event / head | Run-level status |
+|---|---:|---|---|
+| #974 | `47363348630` | push / `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc` | In progress |
+| #975 | `47363354018` | push / `de7d3d6c4c711f32ee4fa72b5ec62eb6497ae1d0` | In progress |
+| #976 | `47363367679` | pull_request / `de7d3d6c4c711f32ee4fa72b5ec62eb6497ae1d0` | In progress |
+| #977 | `47363651464` | push / `d0bd0614c2a4894059d81bcce334d08fc244d6f1` | Queued |
+| #978 | `47363667951` | pull_request / `d0bd0614c2a4894059d81bcce334d08fc244d6f1` | Queued |
+
+Job-level read-back shows completed Windows build/test and Windows platform jobs are failing on these PR #110 runs. The corresponding Ubuntu platform jobs and (where completed) macOS platform jobs succeed, while some Ubuntu/macOS build-test jobs remain running or queued. No aggregate result is terminal yet; these are not PASS.
+
+### CI tally — #888 through #978
+
+GitHub Actions API inventory for `.github/workflows/ci.yml`:
+
+- **91/91** run numbers present in inclusive range #888–#978; zero missing.
+- Count each workflow run once by run-level conclusion/status, not by jobs.
+
+| Run-level state | Count |
+|---|---:|
+| Failure | 59 |
+| In progress | 10 |
+| Cancelled | 11 |
+| Success | 2 |
+| Skipped | 7 |
+| Queued | 2 |
+| **Total** | **91** |
+
+The ten in-progress runs are #949–#952, #963, #972–#976. The two queued runs are #977 and #978.
+
+New PR #111 branch pushes also created runs #979–#984, and the PR event created #985. Those later runs are outside the requested #888–#978 tally. At read-back, #985 is In progress as a whole run even though its isolated diagnostic job has already concluded Success; do not mix this later PR run into the bounded tally.
+
+### UI research hand-off — no UI PR, no local branch change
+
+The local coordinator branch is reported as `ui/polish-p0` HEAD `83fe448e`, with 46 changed files vs main. It remains local/unpublished. No changes or PR were made by this cycle. The full product UI hand-off spec is in this cycle record's UI follow-up section below; it covers Settings, Dashboard, Marketplace, active Chat, Tools, projects/sessions, branches/worktrees, agent activity, approvals, logs, terminal/editor/diff and empty/loading/error states.
+
+### Production boundary
+
+- Release gate remains **HOLD**, zero land-ready.
+- #49–#66 remain locked pending Huy's separate authorization and untouched.
+- #105 → #106 → #107 ordering remains in force. #950/#951 are incomplete at 6/7, not green 7/7.
+- PR #109 remains Open / Draft / HOLD and records the old diagnostic lane.
+- PR #111 remains Open / Draft / HOLD, despite #985's 16/16 diagnostic success.
+- No merge, main-branch commit, main push, Ready transition, candidate freeze, signing, notarization or release GO.
+- PR #89 was not modified. Its body remains about 261,141 UTF-8 bytes of 262,144 bytes (1,003 bytes remaining, as previously read); this companion PR remains the continuation record.
+- Authoring was GitHub-only. The CI job performed its own checkout, dependency installation, build and isolated test execution; this author did not run local build/test/typecheck or a local YAML parser.
+
+**Disposition:** the test-9 root cause is strongly supported and the targeted fix + hard-kill harness passed all 16 connector tests on exact PR CI. Keep #111 Draft + HOLD pending independent review and complete acceptance/full-suite evidence. #972/#973 and #949–#978 retain the incomplete/live states above.
+
+
+---
+
 # Production readiness and CI run log — part 2
 
 This append-only companion continues the production-readiness and CI evidence work tracked in PR #89. It deliberately keeps the cycle journal out of PR #89's nearly full body.
