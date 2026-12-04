@@ -24,7 +24,7 @@
 - **#974** — In progress, ID `47363348630`, head `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`: Windows build/test and Windows platform jobs failed; Ubuntu and macOS platform jobs succeeded; Ubuntu and macOS build/test jobs are still In progress.
 - **#975** — In progress, ID `47363354018`, head `de7d3d6c4c711f32ee4fa72b5ec62eb6497ae1d0`: Windows build/test and platform jobs failed; Ubuntu and macOS build/test jobs remain In progress; Ubuntu and macOS platform jobs succeeded.
 - **#976** — In progress, ID `47363367679`, same head: Windows build/test and platform jobs failed; Ubuntu and macOS build/test jobs remain In progress; Ubuntu and macOS platform jobs succeeded.
-- **#977** — In progress, ID `47363651464`, head `d0bd0614c4a... ` (dossier branch update at that point): Windows build/test and platform jobs failed; macOS build/test was Cancelled; Ubuntu build/test remains In progress; Ubuntu and macOS platform jobs succeeded.
+- **#977** — In progress, ID `47363651464`, head `d0bd0614c2a4894059d81bcce334d08fc244d6f1` (dossier branch update at that point): Windows build/test and platform jobs failed; macOS build/test was Cancelled; Ubuntu build/test remains In progress; Ubuntu and macOS platform jobs succeeded.
 - **#978** — In progress, ID `47363667951`, same head: Windows build/test failed; macOS build/test was Cancelled; Ubuntu build/test remains In progress; Ubuntu and macOS platform jobs succeeded.
 - **#993** — Queued, ID `47369068516`, PR #110 pull_request event, head `caa5cc3a16624496e89564ea120adf5a692c2c08`. All six build/test and platform matrix jobs were Queued at read-back.
 
