@@ -121,7 +121,119 @@ New PR #111 branch pushes also created runs #979–#984, and the PR event create
 
 ### UI research hand-off — no UI PR, no local branch change
 
-The local coordinator branch is reported as `ui/polish-p0` HEAD `83fe448e`, with 46 changed files vs main. It remains local/unpublished. No changes or PR were made by this cycle. The full product UI hand-off spec is in this cycle record's UI follow-up section below; it covers Settings, Dashboard, Marketplace, active Chat, Tools, projects/sessions, branches/worktrees, agent activity, approvals, logs, terminal/editor/diff and empty/loading/error states.
+The local coordinator branch is reported as `ui/polish-p0` HEAD `83fe448e`, with 46 changed files vs main. It remains local/unpublished. No changes or PR were made by this cycle. The complete screen-by-screen hand-off specification follows.
+
+### Complete UI research and screen specification — coordinator hand-off
+
+#### Official product research read on 2026-12-04
+
+- **Codex app:** OpenAI's official launch article (2026-02-02; Windows availability update 2026-03-04) describes project-organized threads, parallel agents, isolated worktrees, diff review/commenting and opening files in an editor. Skills extend tasks; Automations run on schedules and deliver results into a review queue. Its security model asks before elevated operations such as network access. https://openai.com/index/introducing-the-codex-app/
+- **Claude Code Desktop:** Anthropic's official desktop redesign (2026-04-14) and current desktop docs describe a session sidebar filtered/grouped by status, project and environment; side-chat context branches; integrated terminal, file editor, diff and preview; draggable panes; Verbose/Normal/Summary modes; and usage/context visibility. Current docs: https://code.claude.com/docs/en/desktop. Settings scopes/precedence: https://code.claude.com/docs/en/settings. Redesign: https://claude.com/resources/articles/claude-code-desktop-redesign
+- **Cursor Agents Window:** official Cursor 3.0/3.1 changelogs (2026-04-02 / 2026-04-13), 3.2 (2026-04-24) and official release notes document parallel agents across local/worktree/cloud/SSH, tiled persistent panes, pre-launch branch choice, diff-to-file navigation, multi-root workspaces, async subagents and Projects task List/Board with filters/tags. https://cursor.com/changelog/3-0 · https://cursor.com/changelog/3-1 · https://prod.cursor.com/docs/release-notes
+
+The common lesson is not merely aesthetics: the product must expose project/session identity, branch isolation, agent state, live tool activity, approval decisions, evidence, changed files and review in one coherent workspace. The hand-off below adapts these workflows to open-bot; it does not copy another product's exact visual design.
+
+#### Global shell and design tokens
+
+**Desktop layout (validate 1440×900 and 1280×800):**
+- App rail 56–64 px for Home, Chat/Agents, Projects, Tools, Marketplace and Settings.
+- Project/session sidebar 240–264 px, resizable/collapsible. Group sessions by project and expose quick filter plus status filters.
+- Main workspace flexible with minimum 520 px. Optional inspector 280–320 px, collapsible. Terminal, Editor, Diff, Preview and Logs are dockable tabs/split panes; persist user layout with Reset layout.
+- Top bar 48–52 px showing project/repository, session title, branch/worktree, Local/Remote environment, status, model and permission mode. Never hide a dirty-branch/dirty-worktree warning.
+- At narrow widths, convert inspector and secondary navigation to drawers; do not squeeze into three permanent columns.
+
+**Spacing, typography and surfaces:**
+- 4 px base grid: 4/8/12/16/20/24/32/40/48 px. Standard card padding 16 px; sections separated by 24–32 px; related controls 8–12 px apart.
+- Navigation rows 36–40 px; buttons 36–40 px; aim for 40 px hit targets. Card radius 10–12 px; larger workspace panels 12–16 px.
+- Inter UI font with tested Vietnamese precomposed and combining diacritics; fallback to system sans. Suggested hierarchy: 12 px metadata, 13 px dense nav, 14 px UI, 15–16 px body/chat, 20 px section, 24–28 px page title. Code/logs use separate monospace and independent zoom.
+- One Lucide family; use 16 px for dense rows and 18–20 px for prominent controls. Provider logos may use official brand marks. Icon-only controls require accessible names and tooltips.
+- Semantic dark surfaces: canvas, rail, panel, raised/hover, divider, primary/muted text, accent, focus, success, warning, danger. Three surface levels are a good base but must be distinguishable without hue alone. Verify WCAG AA: 4.5:1 normal text, 3:1 large text and clear focus/UI indicators.
+
+#### Dashboard / Home
+
+Goal: answer “what needs my attention?” not show decorative analytics.
+- Header with project scope, project switcher and New task.
+- Clickable counters: Running, Waiting for approval, Ready to review, Failed/Needs attention.
+- Primary **Attention queue** ordered by urgency: approval request, failed execution, completed work awaiting review, stale/background task. Each item shows project, task/session, branch/worktree, environment, status, last activity/age and next action.
+- Recent projects/sessions with last activity and outstanding work. Activity timeline includes agent started, approval requested, tool failed/passed, diff produced, commit/PR opened; every event links to the exact session/log location.
+- First-run empty state: Add project / Open folder / Connect provider and 3–4 contextual starter tasks; no fake metrics.
+- Filtered-zero state offers Clear filters. Loading uses content-shaped skeletons. Offline must distinguish local work from disconnected remote providers. Errors show retry and diagnostic details.
+
+#### Settings
+
+Settings is a grouped, searchable navigation, not a horizontal 14-tab strip.
+- Header: Settings, “Find a setting…” search, breadcrumb and scope (This device / This project / Managed where supported).
+- Left grouped nav 216–232 px; content max width 720–800 px; sticky header and conditional sticky Save/Revert row.
+- Preserve every current tab, route ID, deep link and control. Map them into intent groups such as General; Appearance & Accessibility; Models; Providers & API; Tools & MCP; Permissions & Trust; Runtime & Environment; Memory; Integrations; Keyboard & Shortcuts; Notifications; Storage & Privacy; Updates; About/Diagnostics. If the current 14 tabs differ, map all existing destinations rather than replacing them.
+- Sections have clear title, one-line description, labelled control, helper/validation text, effective value and source. Advanced options may collapse; security/permission controls must remain discoverable.
+- For user/project/managed precedence, show the source and explain why a value is locked. Use immediate save only for simple reversible preferences; use explicit Save/Revert for multi-field and security-sensitive changes. Dirty state prompts before navigation.
+- Destructive actions (clear memory, revoke credentials, reset) require confirmation describing scope, deletion and reversibility.
+- States: skeleton; defaults/no settings file; managed/locked; invalid value; save pending/success/failure; provider connection test running/success/failure; offline.
+
+#### Marketplace
+
+Marketplace discovers/install capabilities; **Tools** manages the installed runtime catalogue.
+- Search, categories, sort, installed/available, trusted/publisher filters.
+- Cards show icon, name, purpose, publisher, type (integration/tool/MCP/skill/agent pack), version, compatibility and explicit state (Installed / Update available / Requires connection). Do not invent ratings.
+- Detail view: description/screenshots, publisher identity, version history, OS/runtime compatibility, required provider, credential scopes, filesystem/shell/network permissions and external hosts, update/uninstall.
+- Separate Install, Connect account and Enable. Explain local data vs external calls. Show exact permission scopes before consent and default to least privilege.
+- Zero results explain active filters; network failure is not “no results”.
+
+#### Chat with a real conversation
+
+Build a populated active conversation using the actual running app/runtime states. Do not submit a mock transcript as proof of functionality.
+- Session sidebar grouped by Project; filters: Running, Waiting for input, Needs approval, Ready to review, Failed, Completed, Archived. Each row shows title, repo/project, branch/worktree, Local/Remote environment, status, last activity and unread/attention marker.
+- Chat header: task title, repository/project, branch/worktree selector and dirty indicator, environment, agent status, model, permission mode, context usage; pause/resume/stop/archive actions.
+- Timeline distinguishes user messages, agent progress/result, plans, tool calls, approvals, failures and change summaries. Include timestamps and actor/source. Stream without forced auto-scroll when user browses history; offer Jump to latest.
+- Tool activity card: tool name, Running/Success/Failed/Cancelled, start/elapsed time, purpose, collapsible input/arguments, stdout/stderr/output, affected files and Open log. Large outputs need search/copy/download; redact secrets.
+- Approval card: exact operation/command/path/host/network access, impact and risk. Actions Allow once, Allow and remember this exact rule (only when policy supports it), Deny, Details. Do not make blanket allow the primary action. Show current permission mode.
+- Plan card: steps, statuses, current step, verification evidence and plan revisions. Subagents show parent/child relationship and separate status.
+- Changes card: file count/additions/deletions, file list, staged/unstaged distinction, Review diff. Comments attach to file/line and can be sent back to the agent.
+- Right inspector tabs: Summary, Changes, Tasks/Subagents, Environment, Context. Show worktree path, branch, base SHA, process/terminal state and resource usage when available.
+- Dockable Terminal, Editor, Diff, Preview and Logs. Layout persists. Terminal is bound to an explicit session/project and has explicit Stop/Restart; never silently reuse another project terminal.
+- Side chat/follow-up must state it is a separate context branch and show whether its messages flow back to the main task.
+- Composer: one primary control that switches Send → Stop during execution. Multiline input, attachments, @file/context picker, model and permission-mode selectors, context usage and queue state. Queue/send-now exists only while a turn is active. Do not create duplicate submit buttons.
+- New session flow asks project/repo, base branch, Local/Worktree/Remote, worktree name and permission mode before launch. Show selected branch explicitly.
+- Suggestions (3–4 specific examples) appear only in a genuinely empty session; remove them once a transcript exists.
+- States: preparing/queued, planning, tool running, awaiting approval, awaiting user, paused, reconnecting, failed/retry, completed/review, cancelled, context near limit. Each has text and available actions, not just a color.
+
+#### Tools
+
+Operational catalogue, separate from Marketplace.
+- Searchable list with filters for built-in/provider/MCP/agent tools, enabled/disabled, permission, connection health and category.
+- Virtualize the roughly 1,905 tools discussed in current project context; stable row heights/keys, stable selection, keyboard up/down/Home/End/Enter, no blank rows/jump after filtering.
+- Row: tool name, purpose, category/provider, enabled state, connection health, approval requirement and last-used only if telemetry exists. Do not use raw UUID as the primary label.
+- Detail panel: description, parameter schema, examples, capabilities, destructive/network effects, required credential scopes, approval policy, provider health, recent invocation history/errors.
+- Actions: enable/disable, configure, safe test with clear sample input, docs, connect provider. Write/destructive tools show approval behavior before enabling/invoking.
+- Separate tool-enabled from provider-connected states; a tool may be enabled but unavailable because its provider is disconnected.
+- Empty state reflects filters; error state distinguishes registry load from provider failure.
+
+#### Core workflows
+
+1. Project → Session: add/open repo, show trust boundary, choose base branch and Local/Worktree/Remote, create task, show in grouped sidebar.
+2. Parallel agents: independent session/worktree rows, explicit branches/environments, stop/queue/focus, switch one worktree to foreground. Never conflate agent branch with user's main checkout.
+3. Approval: Dashboard + session surface Waiting for approval; open exact command/scope; allow once or deny; record decision in timeline and log.
+4. Running tool: live activity, elapsed time, output, cancel; failure shows exit code and log.
+5. Review: completion yields change summary; diff jumps to exact file/line; comments and accept/reject chunk actions; display base/head SHAs.
+6. Background: completed work enters review queue; failed work remains until acknowledged; archived work remains searchable.
+
+#### Earlier Claude/Gemini style proposal — agree with constraints
+
+- **Indigo #4f46e5 / #818cf8:** agree for brand and primary interaction only. Keep success/warning/failure in separate semantic colors with labels.
+- **Inter:** agree for UI after testing all Vietnamese combining/precomposed glyphs at every weight and size; system fallback required. Use a distinct monospace for code.
+- **Lucide:** agree on one icon family, but not one fixed size; retain provider-specific marks and accessible names.
+- **One composer primary action:** agree with Send → Stop. Model, permission, attachment and context are secondary controls; approvals remain explicit action cards.
+- **Centered empty state + suggestions:** agree only for first-run Dashboard and genuinely empty Chat. Suggestions must be product-specific and disappear for an active transcript.
+- **Three dark surface levels:** agree as a foundation, not decoration. Semantic tokens, borders, focus and measured contrast matter more than gradients or glass.
+
+#### Delivery gate before showing a “complete UI”
+
+- Build the five connected screens above in the real running application, preserving every route, tab, tool and action.
+- Provide screenshots from a real build (not Figma/generated composites) at 1440×900 and 1280×800 for Dashboard, Settings, Marketplace, an active Chat showing a real conversation/tool/approval/diff, and Tools.
+- Add edge screenshots: first-run empty, loading, filtered zero-result, running tool, approval pending, failure/retry, long transcript, open inspector and narrow window. Check no horizontal overflow, clipped Vietnamese glyphs or unreachable destination.
+- Label each screenshot with branch/commit, viewport, theme and state. For P0-B show all 39 nav entries preserved, grouped, searchable and keyboard accessible.
+- Verify interactions separately: navigation/deep links, session status, worktree isolation, approval, tool invocation/cancel, diff review and keyboard/focus. Screenshots alone do not prove functionality.
+- Coordinator owns implementation on local `ui/polish-p0`. This specification does not authorize this assistant to touch that branch, publish it, open a UI PR or claim mockup approval.
 
 ### Production boundary
 
