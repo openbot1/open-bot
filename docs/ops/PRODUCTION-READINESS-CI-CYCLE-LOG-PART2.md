@@ -11,7 +11,7 @@
 
 ### Corrected documentation items
 
-1. **PR #111 branch label correction requested by Huy:** intended/canonical name provided is `fix/ci-bound-imessage-opener-and-isolate-connectors-v07-tests`, replacing the previous dossier text `fix/connectors-v07-imessage-process-timeout-20261204`. **Live GitHub discrepancy:** at approximately 23:13 +07, GET `pulls/111` returned `head.ref=fix/connectors-v07-imessage-process-timeout-20261204` and head SHA `4e3ea3e2a90041d139045874f8e2ac95fe304fdf`; branch search found the old ref and did not find `fix/ci-bound-imessage-opener-and-isolate-connectors-v07-tests`. This cycle records Huy's corrected label but does not claim GitHub has renamed the branch. Reconcile the actual remote PR head ref before a land decision; do not infer it from this body text.
+1. **PR #111 branch label correction requested by Huy:** intended/canonical name provided is `fix/ci-bound-imessage-opener-and-isolate-connectors-v07-tests`. **Live GitHub discrepancy:** at approximately 23:13 +07, GET `pulls/111` returned a different `head.ref` for head SHA `4e3ea3e2a90041d139045874f8e2ac95fe304f8`; branch search did not find the canonical name. This cycle records Huy's corrected label but does not claim the remote PR head has been renamed. Reconcile the actual remote PR head ref before a land decision; do not infer it from this body text.
 2. **Cycle placement:** this Cycle 23 section is now at byte 0 / the very top of PR #110's body. The older 22:47/22:49 read-backs and Cycle 22:08 history remain below it; no read-back section is placed above a new Cycle heading.
 
 ### Run results read at 23:13–23:17 +07
