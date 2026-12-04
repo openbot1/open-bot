@@ -137,7 +137,15 @@ jobs:
         run: bash .github/scripts/generate-office-test-fixtures.sh
 
       - name: Test one shard-1 half (20-minute process timeout)
-        run: timeout --signal=TERM --kill-after=30s 20m xvfb-run -a npm test -- --test-shard=${{ matrix.half }}/8 --test-force-exit
+        shell: bash
+        run: |
+          printf 'TEST_HALF_START_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          set +e
+          timeout --signal=TERM --kill-after=30s 20m xvfb-run -a npm test -- --test-shard=${{ matrix.half }}/8 --test-force-exit
+          test_status=$?
+          set -e
+          printf 'TEST_HALF_END_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          exit "$test_status"
 
   platform:
     if: github.ref != 'refs/heads/diagnostic/shard1-halves-20261204' && github.head_ref != 'diagnostic/shard1-halves-20261204'
