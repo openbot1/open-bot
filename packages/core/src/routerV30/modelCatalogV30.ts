@@ -953,7 +953,7 @@ export function staleCatalogEntriesV30(
   maxAgeMs: number,
   now = Date.now(),
 ): ModelCatalogEntryV30[] {
-  return catalog.entries.filter((e) => now - e.updatedAt > maxAgeMs);
+  return catalog.entries.filter((e) => now - e.updatedAt >= maxAgeMs);
 }
 
 /** Uoc tinh chi phi USD cho 1 lan goi (input + output token). */
