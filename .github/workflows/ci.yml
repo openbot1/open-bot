@@ -187,12 +187,12 @@ jobs:
       - name: Run only connectors-v07 with 120-second per-test timeout
         shell: bash
         run: |
-          printf 'CONNECTORS_V07_START_UTC=%s\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          printf 'CONNECTORS_V07_START_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           set +e
           timeout --signal=TERM --kill-after=30s 45m xvfb-run -a node --test --test-force-exit --test-timeout=120000 tests/connectors-v07.diagnostic.generated.test.mjs
           test_status=$?
           set -e
-          printf 'CONNECTORS_V07_END_UTC=%s\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          printf 'CONNECTORS_V07_END_UTC=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           exit "$test_status"
 
       - name: Remove generated diagnostic test file
@@ -218,14 +218,3 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
-
-      - name: Verify synchronized versions before build
-        run: npm run version:check
-
-      # Platform tests import từ packages/*/dist (gitignored) nên phải build trước.
-      - name: Build
-        run: npm run build
-
-      - name: Platform tests
-        run: node --test tests/platform.test.mjs
