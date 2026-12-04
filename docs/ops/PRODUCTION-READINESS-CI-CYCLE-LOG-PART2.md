@@ -243,6 +243,14 @@ Operational catalogue, separate from Marketplace.
 - Active log retrieval for #972/#973 still returns `404 BlobNotFound`. Huy's earlier browser log read is the evidence for their unmatched test-9 START; no terminal log can yet be independently read in this session.
 - Tally #888–#978 is unchanged at this read: **91 total; 59 failure / 10 in_progress / 11 cancelled / 2 success / 7 skipped / 2 queued**.
 
+## Follow-up read-back — 22:49 +07 (2026-12-04): #949/#950 cancelled at cap
+
+- Run #949 (`47310601135`) and run #950 (`47310607199`) have now become **completed / cancelled**. Their Ubuntu shard 1/4 jobs (`144964657347` and `144964679828`) are `cancelled`; each run's six other jobs succeeded and its diagnostic-only job was skipped. The expected #949 cap was about 22:47:34 +07; GitHub still showed it running at 22:47:36, then the later read-back recorded the cancellation. No TAP suite summary or successful shard-1 result is available, so these are not green full-suite runs.
+- #951 (`47310614664`) and #952 (`47324224095`) remain In progress with shard 1/4 still running and 6 successful jobs each. #107 remains not land-ready; do not land.
+- #963 (`47352033052`), #972 (`47362495920`) and #973 (`47362513646`) remain In progress. #972/#973 diagnostic test steps have no terminal status; job-log API reads still return `404 BlobNotFound`.
+- Runs #974–#977 are In progress and #978 remains Queued at this read-back.
+- Recounted by pagination across GitHub Actions pages 1 and 2: **91/91** run numbers present in #888–#978, no gaps. Updated run-level tally: **59 failure / 9 in_progress / 13 cancelled / 2 success / 7 skipped / 1 queued** (total 91). In-progress runs: #951, #952, #963, #972–#977. Queued: #978. The cancellations include #937–#946, #948–#950.
+
 ### Production boundary
 
 - Release gate remains **HOLD**, zero land-ready.
