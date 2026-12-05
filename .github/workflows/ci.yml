@@ -5,6 +5,12 @@
 
 name: CI
 
+# Keep only the newest CI run for each event/ref pair. Push and PR runs
+# remain separate, while superseded runs on the same ref are cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: ["**"]
