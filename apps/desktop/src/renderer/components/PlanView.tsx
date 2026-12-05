@@ -24,8 +24,8 @@
  * user approves or rejects here, and a plan can be attached to the
  * next chat run (`onRunPlanChange`) so the run executes its steps.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BotConfigLike } from '../types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BotConfigLike, ToolCallView } from '../types';
 import { useT } from '../i18n/useT';
 import {
   PLAN_STORE_KEY,
@@ -43,6 +43,7 @@ import {
   mergeRunPlans,
   parsePlanStore,
   planProgressOf,
+  recordUiToolCallForBot,
   retryUiStep,
   skipUiStep,
   startUiStep,
@@ -63,12 +64,16 @@ interface PlanTemplateOption {
   variables: Array<{ name: string; required: boolean; hint: string }>;
 }
 
+export type PlannerToolCallHandler = (payload: { botId: string; call: ToolCallView }) => void;
+
 interface Props {
   bots: BotConfigLike[];
   onBack: () => void;
   /** Plan currently attached to the next chat run (v0.98). */
   activeRunPlanId?: string | null;
   onRunPlanChange?: (planId: string | null, botId: string | null, title?: string | null) => void;
+  /** Register the live renderer tool-call stream while Planner is mounted. */
+  onRegisterToolCallHandler?: (handler: PlannerToolCallHandler | null) => void;
 }
 
 function safeLocalStorage(): Storage | null {
@@ -87,7 +92,7 @@ const STATUS_ICON: Record<UiPlanStep['status'], string> = {
   skipped: '→',
 };
 
-export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChange }: Props) {
+export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChange, onRegisterToolCallHandler }: Props) {
   const t = useT();
   const [store, setStore] = useState<PlanStore>(() => {
     const storage = safeLocalStorage();
@@ -115,6 +120,27 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
       // Storage unavailable — the plans still work for this session.
     }
   }, [store]);
+
+  const handlePlannerToolCall = useCallback<PlannerToolCallHandler>(({ botId, call }) => {
+    const tool =
+      typeof call.name === 'string'
+        ? call.name
+        : typeof call.tool === 'string'
+          ? call.tool
+          : '';
+    const candidateArgs = call.args ?? call.arguments;
+    const args =
+      typeof candidateArgs === 'object' && candidateArgs !== null && !Array.isArray(candidateArgs)
+        ? (candidateArgs as Record<string, unknown>)
+        : {};
+    setStore((prev) => recordUiToolCallForBot(prev, botId, tool, args).store);
+  }, []);
+
+  useEffect(() => {
+    if (!onRegisterToolCallHandler) return undefined;
+    onRegisterToolCallHandler(handlePlannerToolCall);
+    return () => onRegisterToolCallHandler(null);
+  }, [handlePlannerToolCall, onRegisterToolCallHandler]);
 
   // v0.98: load coordinator run plans once (list + resume after a
   // restart), then follow the live run through `plan:event` — no

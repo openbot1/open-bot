@@ -457,6 +457,52 @@ export function recordUiToolCall(
   return { store: next, stuck: planRepeatedCallReport(history) };
 }
 
+/**
+ * Record a streamed tool call against the uniquely matching live coordinator step.
+ *
+ * The renderer tool-call event has a bot id but no plan/run id. Only a remote,
+ * live plan with a running step assigned to that bot is eligible. Ambiguous
+ * matches are ignored rather than attributing a call to the wrong plan.
+ */
+export function recordUiToolCallForBot(
+  store: PlanStore,
+  botId: string,
+  tool: string,
+  args: Record<string, unknown>,
+): {
+  store: PlanStore;
+  stuck: UiStuckReport | null;
+  planId: string | null;
+  stepId: string | null;
+} {
+  if (!botId.trim() || !tool.trim()) {
+    return { store, stuck: null, planId: null, stepId: null };
+  }
+
+  const matches = store.plans.flatMap((plan) => {
+    if (plan.remote !== true || plan.live !== true || !plan.runId) return [];
+    return plan.steps
+      .filter(
+        (step) =>
+          step.status === 'running' &&
+          (step.assigneeBotId ?? plan.ownerBotId) === botId,
+      )
+      .map((step) => ({ plan, step }));
+  });
+
+  if (matches.length !== 1) {
+    return { store, stuck: null, planId: null, stepId: null };
+  }
+
+  const [{ plan, step }] = matches;
+  const recorded = recordUiToolCall(store, step.id, tool, args);
+  return {
+    ...recorded,
+    planId: plan.id,
+    stepId: step.id,
+  };
+}
+
 /** Check both stuck rules for a plan (repeated call needs a step id). */
 export function checkUiPlanStuck(
   store: PlanStore,
