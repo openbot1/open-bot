@@ -1,7 +1,6 @@
-# CI — build + typecheck + test trên 3 OS
-# Trigger: chỉ push / pull_request (không schedule).
-# Node: 24 — khớp engines ">=24" trong packages/core/package.json
-# (repo chưa có .nvmrc nên version được pin trực tiếp ở đây).
+# CI — authoritative full suite on eight Linux shards; platform smoke on all three OSes.
+# Trigger: push / pull_request only (no schedule).
+# Node: 24 — aligned with engines in packages/core/package.json.
 
 name: CI
 
@@ -13,12 +12,14 @@ on:
 
 jobs:
   build-test:
-    name: build + typecheck + test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: build + typecheck + test (ubuntu-latest, shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
     strategy:
+      # A failed shard must not hide the result of any other shard.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,15 +42,29 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # 8 computer-use test cần display; trên Linux chạy dưới xvfb.
-      # Windows/macOS có display sẵn nên chạy trực tiếp.
-      - name: Test (Linux, under xvfb)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
+      - name: Install Linux full-suite system tools
+        run: bash .github/scripts/install-linux-test-deps.sh
 
-      - name: Test (Windows/macOS)
-        if: runner.os != 'Linux'
-        run: npm test
+      - name: Set up Python for Linux office fixtures
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
+      # Node's native shard selection splits test files, not estimated runtime.
+      # The progress reporter exposes the last started file; it does not rebalance shards.
+      # Split an individually oversized test file or add a reviewed time-balanced manifest
+      # if any one file can still exceed this job's 330-minute limit.
+      - name: Test (Linux, under xvfb, eight file shards)
+        run: >-
+          xvfb-run -a npm test --
+          --test-shard=${{ matrix.shard }}/8
+          --test-reporter=spec
+          --test-reporter=./scripts/ci/test-file-progress-reporter.mjs
+          --test-reporter-destination=stdout
+          --test-reporter-destination=stderr
 
   platform:
     name: platform tests (${{ matrix.os }})
@@ -74,7 +89,6 @@ jobs:
       - name: Verify synchronized versions before build
         run: npm run version:check
 
-      # Platform tests import từ packages/*/dist (gitignored) nên phải build trước.
       - name: Build
         run: npm run build
 
