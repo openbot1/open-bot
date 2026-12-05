@@ -52,10 +52,15 @@ const routeViews = [
 
 test('secondary route views are loaded through React.lazy dynamic imports', () => {
   for (const viewName of routeViews) {
-    const lazyDeclaration = new RegExp('const\\s+' + viewName + '\\s*=\\s*lazy\\(\\(\\)\\s*=>\\s*import\\(');
-    assert.match(appSource, lazyDeclaration, viewName + ' must remain route-lazy');
-    const eagerDefaultImport = new RegExp('import\\s+' + viewName + '\\s+from\\s+[\\'"]');
-    assert.doesNotMatch(appSource, eagerDefaultImport, viewName + ' must not return to the initial static import graph');
+    assert.ok(
+      appSource.includes('const ' + viewName + ' = lazy(() => import('),
+      viewName + ' must remain route-lazy',
+    );
+    assert.equal(
+      appSource.includes('import ' + viewName + ' from '),
+      false,
+      viewName + ' must not return to the initial static import graph',
+    );
   }
 });
 
@@ -70,6 +75,7 @@ test('route rendering has a Suspense loading fallback', () => {
 
 test('the app shell and primary chat path remain eager', () => {
   assert.ok(appSource.includes("import Sidebar from './components/Sidebar';"));
-  assert.ok(appSource.includes("import ChatView,"));
-  assert.doesNotMatch(appSource, /const\s+(?:Sidebar|ChatView)\s*=\s*lazy\(/);
+  assert.ok(appSource.includes('import ChatView,'));
+  assert.equal(appSource.includes('const Sidebar = lazy('), false);
+  assert.equal(appSource.includes('const ChatView = lazy('), false);
 });

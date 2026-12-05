@@ -8,51 +8,21 @@ import ApprovalTray from './components/ApprovalTray';
 import { countPendingByBot } from './components/botList';
 import { diffTurnUsage } from './components/turnUsage';
 
-
 import AskUserCard from './components/AskUserCard';
 import ElicitationModal, {
   type ElicitationRequestView,
   type ElicitationResultView,
 } from './components/ElicitationModal';
 
-
-
-
-
-
-
-
-
-
-
-
-
 import type { PendingPlan } from './components/PlanReviewView';
-
-
-
 
 // v1.06 (Team T5): MCP Tasks monitor panel + Doctor/Team/Engine panel.
 
-
-
-
-
-
-
-
 // v1.10 (Team T3): Agent Teams v2 dashboard.
-
 
 // v1.02 (Team T6): fleet console v2 + bot/plugin marketplaces.
 
-
-
 // v1.03 (Team T6): event-stream viewer + eval harness.
-
-
-
-
 
 import BotForm from './components/BotForm';
 import BudgetMeter from './components/BudgetMeter';
@@ -63,7 +33,6 @@ import UpdateBanner from './components/UpdateBanner';
 import CheckpointPanel from './components/CheckpointPanel';
 
 import CommandPalette from './components/CommandPalette';
-
 
 import {
   conversationIdForCopy,
