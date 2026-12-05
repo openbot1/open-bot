@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';
 import type { VisionAttachment } from './components/composer';
@@ -7,53 +7,23 @@ import TasksToggleButton from './components/TasksToggleButton';
 import ApprovalTray from './components/ApprovalTray';
 import { countPendingByBot } from './components/botList';
 import { diffTurnUsage } from './components/turnUsage';
-import GroupView from './components/GroupView';
-import ChannelsView from './components/ChannelsView';
+
 import AskUserCard from './components/AskUserCard';
 import ElicitationModal, {
   type ElicitationRequestView,
   type ElicitationResultView,
 } from './components/ElicitationModal';
-import SettingsView from './components/SettingsView';
-import ConnectedAppsView from './components/ConnectedAppsView';
-import SkillsView from './components/SkillsView';
-import MemoryView from './components/MemoryView';
-import CanvasView from './components/CanvasView';
-import AutomationsView from './components/AutomationsView';
-import HarnessV2View from './components/HarnessV2View';
-import TraceView from './components/TraceView';
-import EventLogView from './components/EventLogView';
-import VoiceSessionPanel from './components/VoiceSessionPanel';
-import RunReplayView from './components/RunReplayView';
-import AgUiPanel from './components/agui/AgUiPanel';
-import InternetDataView from './components/InternetDataView';
-import PlanReviewView, { type PendingPlan } from './components/PlanReviewView';
-import AgentMarketplaceView from './components/AgentMarketplaceView';
-import McpMarketplaceView from './components/McpMarketplaceView';
-import McpAppsView from './components/McpAppsView';
-import McpTasksView from './components/McpTasksView';
+
+import type { PendingPlan } from './components/PlanReviewView';
+
 // v1.06 (Team T5): MCP Tasks monitor panel + Doctor/Team/Engine panel.
-import McpTasksMonitorPanel from './components/McpTasksMonitorPanel';
-import DoctorTeamPanel from './components/DoctorTeamPanel';
-import A2aClientView from './components/A2aClientView';
-import TeamView from './components/TeamView';
-import ComputersView from './components/ComputersView';
-import AcpControlCenterView from './components/AcpControlCenterView';
-import FleetView from './components/FleetView';
-import AgentTeamsView from './components/AgentTeamsView';
+
 // v1.10 (Team T3): Agent Teams v2 dashboard.
-import AgentTeamsV2View from './components/AgentTeamsV2View';
-import AgentTeamsV3View from './components/AgentTeamsV3View';
+
 // v1.02 (Team T6): fleet console v2 + bot/plugin marketplaces.
-import FleetConsoleView from './components/FleetConsoleView';
-import BotMarketplaceView from './components/BotMarketplaceView';
-import PluginMarketplaceView from './components/PluginMarketplaceView';
+
 // v1.03 (Team T6): event-stream viewer + eval harness.
-import EventStreamView from './components/EventStreamView';
-import EvalHarnessView from './components/EvalHarnessView';
-import EvalV111View from './components/EvalV111View';
-import EvalFleetDashboardView from './components/EvalFleetDashboardView';
-import ToolsView from './components/ToolsView';
+
 import BotForm from './components/BotForm';
 import BudgetMeter from './components/BudgetMeter';
 import ModelPicker from './components/ModelPicker';
@@ -61,10 +31,9 @@ import A2aPersistAlert from './components/A2aPersistAlert';
 import AppErrorBanner from './components/AppErrorBanner';
 import UpdateBanner from './components/UpdateBanner';
 import CheckpointPanel from './components/CheckpointPanel';
-import OnboardingView from './components/OnboardingView';
+
 import CommandPalette from './components/CommandPalette';
-import DashboardView from './components/DashboardView';
-import PlanView from './components/PlanView';
+
 import {
   conversationIdForCopy,
   parseBotMeta,
@@ -84,6 +53,49 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
+
+// Keep the chat shell eager; secondary views are loaded only when their route opens.
+const GroupView = lazy(() => import('./components/GroupView'));
+const ChannelsView = lazy(() => import('./components/ChannelsView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+const ConnectedAppsView = lazy(() => import('./components/ConnectedAppsView'));
+const SkillsView = lazy(() => import('./components/SkillsView'));
+const MemoryView = lazy(() => import('./components/MemoryView'));
+const CanvasView = lazy(() => import('./components/CanvasView'));
+const AutomationsView = lazy(() => import('./components/AutomationsView'));
+const HarnessV2View = lazy(() => import('./components/HarnessV2View'));
+const TraceView = lazy(() => import('./components/TraceView'));
+const EventLogView = lazy(() => import('./components/EventLogView'));
+const VoiceSessionPanel = lazy(() => import('./components/VoiceSessionPanel'));
+const RunReplayView = lazy(() => import('./components/RunReplayView'));
+const AgUiPanel = lazy(() => import('./components/agui/AgUiPanel'));
+const InternetDataView = lazy(() => import('./components/InternetDataView'));
+const PlanReviewView = lazy(() => import('./components/PlanReviewView'));
+const AgentMarketplaceView = lazy(() => import('./components/AgentMarketplaceView'));
+const McpMarketplaceView = lazy(() => import('./components/McpMarketplaceView'));
+const McpAppsView = lazy(() => import('./components/McpAppsView'));
+const McpTasksView = lazy(() => import('./components/McpTasksView'));
+const McpTasksMonitorPanel = lazy(() => import('./components/McpTasksMonitorPanel'));
+const DoctorTeamPanel = lazy(() => import('./components/DoctorTeamPanel'));
+const A2aClientView = lazy(() => import('./components/A2aClientView'));
+const TeamView = lazy(() => import('./components/TeamView'));
+const ComputersView = lazy(() => import('./components/ComputersView'));
+const AcpControlCenterView = lazy(() => import('./components/AcpControlCenterView'));
+const FleetView = lazy(() => import('./components/FleetView'));
+const AgentTeamsView = lazy(() => import('./components/AgentTeamsView'));
+const AgentTeamsV2View = lazy(() => import('./components/AgentTeamsV2View'));
+const AgentTeamsV3View = lazy(() => import('./components/AgentTeamsV3View'));
+const FleetConsoleView = lazy(() => import('./components/FleetConsoleView'));
+const BotMarketplaceView = lazy(() => import('./components/BotMarketplaceView'));
+const PluginMarketplaceView = lazy(() => import('./components/PluginMarketplaceView'));
+const EventStreamView = lazy(() => import('./components/EventStreamView'));
+const EvalHarnessView = lazy(() => import('./components/EvalHarnessView'));
+const EvalV111View = lazy(() => import('./components/EvalV111View'));
+const EvalFleetDashboardView = lazy(() => import('./components/EvalFleetDashboardView'));
+const ToolsView = lazy(() => import('./components/ToolsView'));
+const DashboardView = lazy(() => import('./components/DashboardView'));
+const PlanView = lazy(() => import('./components/PlanView'));
+const OnboardingView = lazy(() => import('./components/OnboardingView'));
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1389,7 +1401,8 @@ export default function App() {
           />
         )}
         <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
-          {view === 'dashboard' ? (
+          <Suspense fallback={<div className="main" role="status" aria-live="polite" aria-label="Loading view" data-testid="route-loading-fallback" />}>
+            {view === 'dashboard' ? (
             <DashboardView
               bots={bots}
               onBack={() => setView('chat')}
@@ -1775,6 +1788,7 @@ export default function App() {
             )}
           </>
         )}
+          </Suspense>
         </div>
         </div>
         {/* v0.60 (UI-9): approval tray — right dock, all bots, every
