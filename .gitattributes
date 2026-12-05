@@ -1,0 +1,3 @@
+# Keep generated version modules byte-identical to scripts/sync-version.mjs output on every platform.
+/packages/core/src/appVersion.ts text eol=lf
+/apps/desktop/src/appVersion.ts text eol=lf
