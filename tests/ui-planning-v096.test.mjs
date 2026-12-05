@@ -59,6 +59,7 @@ import {
   planRepeatedCallReport,
   planToolSignature,
   recordUiToolCall,
+  recordUiToolCallForBot,
   retryUiStep,
   skipUiStep,
   startUiStep,
@@ -357,6 +358,58 @@ test('plan store: stuck detector fires on 3 identical tool calls, then clears on
     planToolSignature('read_file', { path: '/a', limit: 10 }),
     planToolSignature('read_file', { limit: 10, path: '/a' }),
   );
+});
+
+test('plan store: live tool calls bind only to one active coordinator step for that bot', () => {
+  let { store, plan } = uiPlanWithSteps();
+  const [step] = plan.steps;
+  const livePlan = {
+    ...plan,
+    ownerBotId: 'bot-a',
+    remote: true,
+    live: true,
+    runId: 'run-a',
+    steps: plan.steps.map((item) =>
+      item.id === step.id
+        ? { ...item, status: 'running', assigneeBotId: 'bot-a' }
+        : item,
+    ),
+  };
+  store = { ...store, plans: [livePlan] };
+
+  const wrongBot = recordUiToolCallForBot(store, 'bot-b', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(wrongBot.store, store, 'a different bot cannot claim the event');
+  assert.equal(wrongBot.stepId, null);
+
+  let result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(result.planId, plan.id);
+  assert.equal(result.stepId, step.id);
+  assert.equal(result.stuck, null);
+  store = result.store;
+
+  result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(result.stuck, null, 'the second identical call is not stuck yet');
+  store = result.store;
+  result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(result.stuck?.reason, 'repeated-tool-call');
+  assert.equal(result.stuck?.repeatCount, 3);
+  store = result.store;
+
+  const otherPlan = {
+    ...livePlan,
+    id: `${livePlan.id}-other`,
+    runId: 'run-b',
+    steps: livePlan.steps.map((item) => ({ ...item, id: `${item.id}-other` })),
+  };
+  const ambiguousStore = { ...store, plans: [livePlan, otherPlan] };
+  const ambiguous = recordUiToolCallForBot(
+    ambiguousStore,
+    'bot-a',
+    'read_file',
+    { path: '/tmp/ambiguous.txt' },
+  );
+  assert.equal(ambiguous.store, ambiguousStore, 'ambiguous bot/plan matches fail closed');
+  assert.equal(ambiguous.planId, null);
 });
 
 test('plan store: no-progress fires after 3 failed/skipped steps without a done', () => {
