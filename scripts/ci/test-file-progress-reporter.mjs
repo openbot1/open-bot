@@ -18,7 +18,7 @@ export default async function* testFileProgressReporter(source) {
         name: data.name,
         line: data.line ?? null,
         testId: data.testId ?? null,
-      })}\\n`;
+      })}\n`;
       continue;
     }
 
@@ -31,7 +31,7 @@ export default async function* testFileProgressReporter(source) {
         testId: data.testId ?? null,
         passed: data.details?.passed ?? null,
         duration_ms: data.details?.duration_ms ?? null,
-      })}\\n`;
+      })}\n`;
       continue;
     }
 
@@ -42,7 +42,7 @@ export default async function* testFileProgressReporter(source) {
           file: child.file ?? null,
           name: child.name,
           line: child.line ?? null,
-        })}\\n`;
+        })}\n`;
       }
       continue;
     }
@@ -54,7 +54,7 @@ export default async function* testFileProgressReporter(source) {
         duration_ms: data.duration_ms ?? null,
         counts: data.counts ?? null,
         success: data.success ?? null,
-      })}\\n`;
+      })}\n`;
     }
   }
 }
