@@ -636,6 +636,14 @@ function defaultSessionFactory(): BrowserV2Session {
   const { launcher } = createFixtureDriver();
   return new BrowserV2Session({
     createBrowser: launcher,
+    // The fixture hostname is intentionally synthetic. Resolve it to a
+    // public test address locally so this offline fixture never depends on DNS.
+    lookupFn: async (hostname) => {
+      if (hostname !== WEBVOYAGER_FIXTURE_HOST) {
+        throw new Error(`Unexpected DNS lookup for fixture host: ${hostname}`);
+      }
+      return [{ address: '8.8.8.8' }];
+    },
     egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
   });
 }
