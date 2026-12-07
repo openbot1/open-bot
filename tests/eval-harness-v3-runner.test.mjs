@@ -386,6 +386,6 @@ test('container backend: selection is deterministic, docker args carry limits', 
   assert.ok(args.includes('--memory') && args.includes('1g'));
   assert.ok(args.includes('--network') && args.includes('none'));
   assert.ok(args.includes('--pids-limit') && args.includes('128'));
-  assert.ok(args.includes('node:22-slim:latest'));
+  assert.ok(args.includes('node:22-slim'));
   assert.equal(args[args.length - 1], 'node test.js');
 });
