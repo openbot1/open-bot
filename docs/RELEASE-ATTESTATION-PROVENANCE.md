@@ -1,6 +1,6 @@
 # Release artifact attestation and provenance verification
 
-**Status:** release verification policy and operator procedure. This document does not generate attestations, modify release workflows, or assert that any current release artifact already has provenance.
+**Status:** verification policy and operator procedure. The native draft-release workflow now contains a tag-bound producer step for final DMG, NSIS EXE and AppImage files, but **no real release run or artifact attestation has been produced or independently verified by this implementation change**. Until an authorized tag-bound run completes and each exact uploaded artifact verifies, the release result remains **HOLD**.
 
 ## 1. Scope and trust boundary
 
@@ -12,7 +12,7 @@ Verify a cryptographically signed GitHub Artifact Attestation for **each exact f
 
 An attestation binds a subject name and digest to a provenance predicate. Verification must establish both the artifact digest and the identity of the workflow that made the claim. A checksum, a GitHub Release asset digest, a successful build, a code signature, or a notarization ticket is not a build-provenance attestation.
 
-**Important current-state limitation:** the current main tree contains no release-build workflow that generates GitHub Artifact Attestations. The existing release guide documents native signing and uploaded-byte reconciliation, but it does not establish that attestations exist. Therefore this procedure is a future release gate, not evidence that any current installer can pass it. If no matching attestation exists, the result is **HOLD**; do not substitute a successful hash comparison or a narrative assertion.
+**Current evidence boundary:** the producer steps are code in the native draft-release workflow; they do not prove that an attestation already exists for any current or prior installer. The workflow must be merged, bootstrapped once on `main`, and then manually dispatched against the exact protected release tag. No tag-ref release run, signed attestation bundle, or independent verification is claimed here. Until every final artifact has a matching attestation and passes this document's verifier, the result is **HOLD**; do not substitute a successful build, uploaded digest, or narrative assertion.
 
 ## 2. Producer prerequisite — attest the final bytes
 
@@ -20,7 +20,7 @@ Before this verification can pass, the trusted workflow that builds and signs th
 
 ~~~yaml
 permissions:
-  contents: read
+  contents: write
   id-token: write
   attestations: write
 ~~~
@@ -34,9 +34,13 @@ Then, after the installer has reached its final byte state, the workflow adds a 
     subject-path: '<EXACT_FINAL_ARTIFACT_PATH>'
 ~~~
 
+The native binary jobs retain `contents: write` because the existing publisher uploads to a GitHub draft Release, and add `id-token: write` plus `attestations: write` for Sigstore signing and attestation persistence. They deliberately do **not** grant `artifact-metadata: write`: these are file subjects (not OCI images), `push-to-registry` is left false, and the action's storage-record code path is not used. Keep permissions scoped to the individual native artifact jobs; the no-op bootstrap job has no token permissions.
+
+The workflow is dispatched on the exact protected release tag. The validation job rejects a different `GITHUB_REF`, rejects an unprotected tag, and requires the source SHA checked out from the tag to equal `GITHUB_SHA`. A safe bootstrap target runs once on `main` without building or publishing; subsequent tag-ref dispatches then let the default SLSA predicate identify the same commit that was actually built.
+
 The production implementation must pin the action to a reviewed immutable full commit SHA rather than rely only on a mutable version tag, and retain the workflow run, artifact path, digest and resulting attestation evidence.
 
-The attestation step must run **after** every operation that changes the artifact bytes. In particular, macOS DMG stapling changes the DMG; attest only after the final staple, then compute the final SHA-256 and upload those same bytes. If a file is modified, rebuilt, signed, stapled or replaced after attestation, generate a new attestation for the new final bytes and repeat the release verification. Never reuse an attestation for a prior build or pre-staple file.
+The attestation step runs after the existing `npm run release:<target>` command, which performs the native packaging/signing/notarization and uploads the final bytes, and before the workflow's final draft-asset reconciliation step. The reconciliation step enumerates the local final files, recomputes SHA-256 and byte size, and requires an exact filename/digest/size match with the corresponding uploaded asset returned by the GitHub Releases API. In particular, macOS DMG attestation is after the build/notarization command (including any stapling performed by the build) and applies to the final file. If a file is modified, rebuilt, signed, stapled or replaced after attestation, generate a new attestation for the new final bytes and repeat the release verification. Never reuse an attestation for a prior build or pre-staple file.
 
 A producer workflow must bind provenance to the actual commit checked out and built. Do not assume the workflow dispatch ref, release tag, or GITHUB_SHA is the source commit if the workflow checks out another ref. The recorded source digest must equal the full commit SHA of the source actually built. Before enforcing a source ref, inspect the produced provenance and define the expected ref explicitly.
 
