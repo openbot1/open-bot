@@ -94,3 +94,8 @@ jobs:
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
+
+      # This Darwin override test must remain safe on an actual macOS runner.
+      - name: Verify iMessage platform override is side-effect free
+        if: runner.os == 'macOS'
+        run: node --test --test-name-pattern="explicit darwin platform override" tests/connectors-v07.test.mjs

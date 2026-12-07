@@ -62,9 +62,9 @@ export function draftImessage(opts: DraftImessageOptions): ImessageDraft {
   const platform = opts.platform ?? process.platform;
 
   if (platform === 'darwin') {
-    // A platform override must not launch the host OS opener in cross-platform tests.
-    // Only a real macOS host has the Messages app and the macOS `open` command.
-    if (process.platform === 'darwin') {
+    // An explicit platform override simulates an OS; it must never launch host UI.
+    // Only implicit host detection may open Messages on a real macOS machine.
+    if (process.platform === 'darwin' && opts.platform === undefined) {
       const url = `sms:${encodeURIComponent(opts.to)}&body=${encodeURIComponent(opts.body)}`;
       const result = spawnSync('open', [url], {
         encoding: 'utf8',

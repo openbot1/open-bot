@@ -351,7 +351,7 @@ test('imessage_draft on Linux writes a draft file and never claims it sent', asy
   assert.match(content, /CHƯA GỬI/);
 });
 
-test('draftImessage core: darwin open fallback writes a file when open fails (Linux host)', () => {
+test('draftImessage core: explicit darwin platform override writes a file without opening host UI', () => {
   const dir = makeTempWorkspace();
   const draft = draftImessage({ to: 'a@example.com', body: 'hi', workspaceDir: dir, platform: 'darwin' });
   assert.equal(draft.sent, false);
