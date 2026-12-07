@@ -564,6 +564,19 @@ export function uiPlanFromSnapshot(snapshot: UiPlan): UiPlan {
 export function applyPlanEvent(store: PlanStore, event: UiPlanRunEvent): PlanStore {
   const incoming = uiPlanFromSnapshot(event.plan);
   const existing = store.plans.find((p) => p.id === event.planId);
+  const startsRun = event.type === 'run-started' || event.type === 'step-started';
+  const newRun = startsRun && (!existing?.live || existing.runId !== event.runId);
+  const startedStepId =
+    event.type === 'step-started'
+      ? event.stepId ?? incoming.steps.find((step) => step.status === 'running')?.id
+      : undefined;
+  const newStepAttempt =
+    event.type === 'step-started' &&
+    !newRun &&
+    Boolean(startedStepId) &&
+    existing?.steps.find((step) => step.id === startedStepId)?.status !== 'running';
+  const resetHistoryStepId = newStepAttempt ? startedStepId : undefined;
+
   const next: UiPlan = {
     ...incoming,
     // Keep a locally resumed flag when the snapshot does not carry one.
@@ -577,8 +590,8 @@ export function applyPlanEvent(store: PlanStore, event: UiPlanRunEvent): PlanSto
     case 'step-failed':
       next.live = true;
       next.runId = event.runId;
-      next.stuck = existing?.stuck ?? null;
-      next.replanProposal = existing?.replanProposal ?? null;
+      next.stuck = newRun || newStepAttempt ? null : existing?.stuck ?? null;
+      next.replanProposal = newRun || newStepAttempt ? null : existing?.replanProposal ?? null;
       break;
     case 'stuck':
       next.live = true;
@@ -611,7 +624,22 @@ export function applyPlanEvent(store: PlanStore, event: UiPlanRunEvent): PlanSto
   const plans = existing
     ? store.plans.map((p) => (p.id === event.planId ? next : p))
     : [next, ...store.plans];
-  return { ...store, plans };
+
+  // Core resets its detector on every new run / step attempt. Mirror that
+  // boundary in the renderer's persisted signatures so a resumed attempt
+  // cannot inherit calls made before the previous run ended.
+  const toolHistory = { ...store.toolHistory };
+  if (newRun) {
+    const stepIds = new Set([
+      ...(existing?.steps ?? []).map((step) => step.id),
+      ...incoming.steps.map((step) => step.id),
+    ]);
+    for (const stepId of stepIds) delete toolHistory[stepId];
+  } else if (resetHistoryStepId) {
+    delete toolHistory[resetHistoryStepId];
+  }
+
+  return { ...store, plans, toolHistory };
 }
 
 /**
