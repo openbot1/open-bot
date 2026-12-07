@@ -56,7 +56,7 @@ for (const relativePath of ['packages/core/src/appVersion.ts', 'apps/desktop/src
   const filePath = path.join(repoRoot, relativePath);
   let currentSource = '';
   try {
-    currentSource = fs.readFileSync(filePath, 'utf8');
+    currentSource = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
