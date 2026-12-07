@@ -75,7 +75,7 @@ jobs:
           const tag = process.env.RELEASE_TAG;
           const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const version = manifest.version;
-          if (typeof version !== 'string' || !/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+          if (typeof version !== 'string' || !(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).test(version)) {
             throw new Error('Root package.json has no valid release version.');
           }
 
