@@ -40,15 +40,27 @@ function tmpDir() {
   return mkdtempSync(join(tmpdir(), 'open-bot-cli-v106-'));
 }
 
-test('cli doctor: --json trả report 20 check (11 v106 + 9 v105); exit 2 vì disk trên tmpfs fail thật', async () => {
+test('cli doctor: --json returns 20 checks and exit code matches the live report', async () => {
   const res = await runCli(['doctor', '--json'], tmpDir());
-  // dataDir test nằm trên /tmp (tmpfs ~512 MB) nên check disk fail thật → exit 2 theo thiết kế.
-  assert.equal(res.code, 2, `stderr: ${res.stderr}`);
+  assert.ok([0, 2].includes(res.code), `unexpected exit code ${res.code}: ${res.stderr}`);
+
   const report = JSON.parse(res.stdout);
   assert.equal(report.checks.length, 20);
-  assert.equal(report.summary.total, 20);
-  assert.ok(report.summary.fail >= 1);
-  assert.equal(report.checks.find((c) => c.id === 'disk').status, 'fail');
+  assert.equal(report.summary.total, report.checks.length);
+
+  const failedChecks = report.checks.filter((check) => check.status === 'fail').length;
+  assert.equal(report.summary.fail, failedChecks);
+  assert.equal(report.ok, failedChecks === 0);
+  assert.equal(res.code, failedChecks > 0 ? 2 : 0);
+
+  // Disk thresholds are covered deterministically by doctor-v106 unit tests.
+  // This CLI integration test must not assume every runner mounts /tmp as a
+  // small tmpfs; it verifies that the real CLI exit code matches its report.
+  const diskChecks = report.checks.filter((check) => check.id === 'disk');
+  assert.equal(diskChecks.length, 2);
+  for (const check of diskChecks) {
+    assert.ok(['pass', 'warn', 'fail'].includes(check.status));
+  }
 });
 
 test('cli doctor: text in checklist + --only lọc check (chỉ check pass → exit 0)', async () => {
