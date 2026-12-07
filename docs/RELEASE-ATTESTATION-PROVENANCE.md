@@ -38,13 +38,13 @@ The native binary jobs retain `contents: write` because the existing publisher u
 
 The workflow is dispatched on the exact protected release tag. The validation job rejects a different `GITHUB_REF`, rejects an unprotected tag, and requires the source SHA checked out from the tag to equal `GITHUB_SHA`. A safe bootstrap target runs once on `main` without building or publishing; subsequent tag-ref dispatches then let the default SLSA predicate identify the same commit that was actually built.
 
-The production implementation must pin the action to a reviewed immutable full commit SHA rather than rely only on a mutable version tag, and retain the workflow run, artifact path, digest and resulting attestation evidence.
+The proposed workflow pins the action to the reviewed immutable full commit SHA rather than relying on a mutable version tag. The authorized release run must retain the workflow run, artifact path, digest and resulting attestation evidence.
 
 The attestation step runs after the existing `npm run release:<target>` command, which performs the native packaging/signing/notarization and uploads the final bytes, and before the workflow's final draft-asset reconciliation step. The reconciliation step enumerates the local final files, recomputes SHA-256 and byte size, and requires an exact filename/digest/size match with the corresponding uploaded asset returned by the GitHub Releases API. In particular, macOS DMG attestation is after the build/notarization command (including any stapling performed by the build) and applies to the final file. If a file is modified, rebuilt, signed, stapled or replaced after attestation, generate a new attestation for the new final bytes and repeat the release verification. Never reuse an attestation for a prior build or pre-staple file.
 
 A producer workflow must bind provenance to the actual commit checked out and built. Do not assume the workflow dispatch ref, release tag, or GITHUB_SHA is the source commit if the workflow checks out another ref. The recorded source digest must equal the full commit SHA of the source actually built. Before enforcing a source ref, inspect the produced provenance and define the expected ref explicitly.
 
-This repository has not yet integrated this producer step on the current main branch. That workflow change is separate from this documentation/static-test PR.
+The producer workflow implementation is proposed in this Draft PR and is not present on main until it is independently reviewed and merged. After merge, an authorized tag-ref run must still generate the attestations and an independent reviewer must verify every exact final artifact; this document does not claim those real-run results exist.
 
 ## 3. Verify each downloaded release artifact
 
