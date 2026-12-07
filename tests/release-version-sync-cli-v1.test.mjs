@@ -129,6 +129,28 @@ test('version:check reports metadata drift without modifying any fixture file', 
   }
 });
 
+test('version:check accepts CRLF checkout of generated runtime modules without modifying them', (t) => {
+  const root = createFixture();
+  t.after(() => cleanupFixture(root));
+
+  const windowsSources = new Map();
+  for (const relativePath of GENERATED_FILES) {
+    const crlfSource = generatedSource(FIXTURE_VERSION).replace(/\n/g, '\r\n');
+    writeText(root, relativePath, crlfSource);
+    windowsSources.set(relativePath, crlfSource);
+  }
+
+  const result = runSync(root, ['--check']);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  for (const relativePath of GENERATED_FILES) {
+    assert.equal(
+      fs.readFileSync(path.join(root, relativePath), 'utf8'),
+      windowsSources.get(relativePath),
+      relativePath + ' must remain byte-for-byte unchanged in --check mode',
+    );
+  }
+});
+
 test('version:sync repairs runtime modules, workspace manifests and lock entries', (t) => {
   const root = createFixture();
   t.after(() => cleanupFixture(root));
