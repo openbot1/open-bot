@@ -186,7 +186,22 @@ Keep the Release in draft if the helper fails, any platform asset is missing, or
 
 ## Native draft release workflow (manual, one platform per run)
 
-After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only, must be dispatched from `main`, checks that the requested tag points to the exact checked-out commit and matches the root `package.json` version, then builds/tests on the native runner before calling the existing `release:mac`, `release:win` or `release:linux` command.
+After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow remains manual-only and never runs from a push or pull request. Its `GITHUB_REF` must be the exact protected version tag being released, and `GITHUB_SHA` must equal the checked-out tag commit. The workflow checks the tag name against the root `package.json` version, requires a GitHub tag-protection ruleset, then builds/tests/signs on the native runner, generates an attestation for the final platform artifact(s), and compares each local final file's SHA-256 and size with the matching uploaded draft asset.
+
+Before the first tag-ref dispatch, run the safe one-time bootstrap from the default branch. It executes no release build, signing, upload or publication:
+```bash
+gh workflow run native-draft-release.yml --ref main -f target=bootstrap
+```
+
+After the bootstrap has completed, dispatch each target against the same exact tag ref (not `main`):
+```bash
+TAG=v1.2.3 # replace with the exact protected release tag
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=mac
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=win
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=linux
+```
+
+The tag must be covered by a tag-protection ruleset before the native workflow proceeds. GitHub documents that a `workflow_dispatch` run uses the last commit on its selected branch or tag as `GITHUB_SHA`, and that the run's `GITHUB_REF` is that branch or tag; selecting the exact tag therefore binds default provenance to the intended source commit.
 
 Before enabling it, create a GitHub Environment named `release` and configure required reviewers / deployment protection. Store these values as **environment secrets**, never repository files:
 
@@ -194,7 +209,7 @@ Before enabling it, create a GitHub Environment named `release` and configure re
 - macOS: `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
 - Windows: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`.
 
-Run the workflow sequentially for `mac`, `win`, and `linux` using the same exact `release_tag`. A per-tag concurrency lock prevents overlapping upload jobs. Each job reruns version-check, build, typecheck, the full suite and platform tests on the tag's immutable commit SHA. It then confirms that the GitHub Release remains a draft and the target's installer assets are uploaded with positive sizes and SHA-256 metadata.
+Run the workflow sequentially for `mac`, `win`, and `linux` against the same exact protected tag ref and `release_tag`. A per-tag concurrency lock prevents overlapping upload jobs. Each job reruns version-check, build, typecheck, the full suite and platform tests on the tag's immutable commit SHA. It then creates a GitHub Artifact Attestation for the final file(s) and fails closed unless each local final file's SHA-256 and byte size match the corresponding uploaded Release asset metadata.
 
 The workflow never publishes the Release automatically, does not replace the native artifact verification steps above, and does not make Linux AppImage signed. After all targets finish, complete the macOS Gatekeeper/notarization/stapler checks, Windows Authenticode publisher-identity check, Linux unsigned acknowledgement, and the local-vs-downloaded byte reconciliation step. Keep the Release in draft until the approval record is complete.
 
