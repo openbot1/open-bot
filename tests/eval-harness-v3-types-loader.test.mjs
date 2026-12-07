@@ -77,6 +77,14 @@ test('container helpers: image ref, digest, memory, normalize defaults', () => {
   assert.equal(isValidMemoryLimit(''), false);
   const normalized = normalizeContainerSpec(undefined);
   assert.equal(normalized.image, 'node:22-slim');
+  assert.equal(normalized.tag, 'latest');
+  assert.equal(containerImageRef(normalized), 'node:22-slim');
+  assert.equal(containerImageRef({ image: 'python:3.12', tag: 'latest' }), 'python:3.12');
+  assert.equal(containerImageRef({ image: 'localhost:5000/open-bot/node', tag: '22-slim' }), 'localhost:5000/open-bot/node:22-slim');
+  assert.throws(
+    () => containerImageRef({ image: 'node:22-slim', tag: '20-slim' }),
+    /conflicts with tag/,
+  );
   assert.equal(normalized.network, 'none');
   assert.equal(normalized.workdir, '/work');
   assert.equal(normalized.resources?.memory, '512m');

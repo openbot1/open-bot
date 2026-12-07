@@ -651,12 +651,30 @@ export function defaultEvalHarnessV3TestGroup(
   return kind === 'issue-patch' ? 'fail-to-pass' : 'state-check';
 }
 
-/** Tên image đầy đủ của container spec (image:tag hoặc image@digest). */
+/** Tên image đầy đủ; giữ tag trong image nếu đã có, nếu không ghép tag riêng. */
 export function containerImageRef(spec: EvalHarnessV3ContainerSpec): string {
   const normalized = normalizeContainerSpec(spec);
   if (normalized.digest !== undefined && normalized.digest !== '') {
     return `${normalized.image}@${normalized.digest}`;
   }
+
+  // Image có thể đã mang tag (vd "node:22-slim"). Chỉ thêm tag riêng
+  // khi tên image chưa có tag; ghép cả hai tạo ref Docker sai như
+  // "node:22-slim:latest". Registry port (vd "localhost:5000/repo")
+  // không bị nhận nhầm là tag vì dấu ":" nằm trước dấu "/" cuối.
+  const tagSeparator = normalized.image.lastIndexOf(':');
+  const pathSeparator = normalized.image.lastIndexOf('/');
+  if (tagSeparator > pathSeparator) {
+    const embeddedTag = normalized.image.slice(tagSeparator + 1);
+    const configuredTag = normalized.tag ?? 'latest';
+    if (configuredTag !== 'latest' && configuredTag !== embeddedTag) {
+      throw new Error(
+        `Container image "${normalized.image}" already has tag "${embeddedTag}" that conflicts with tag "${configuredTag}".`,
+      );
+    }
+    return normalized.image;
+  }
+
   return `${normalized.image}:${normalized.tag ?? 'latest'}`;
 }
 
