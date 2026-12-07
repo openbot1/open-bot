@@ -70,6 +70,7 @@ test('native release source is the exact protected tag and the workflow SHA', ()
   assert.match(validate, /ref: refs\/tags\/\$\{\{ inputs\.release_tag \}\}/);
   assert.match(validate, /process\.env\.GITHUB_REF !== expectedRef/);
   assert.match(validate, /process\.env\.GITHUB_SHA !== sourceSha/);
+  assert.ok(validate.includes("!(/^\\\\d+\\\\.\\\\d+\\\\.\\\\d+"), 'the release tag validator must use a real digit SemVer pattern');
   assert.match(validate, /source_sha: \$\{\{ steps\.source\.outputs\.source_sha \}\}/);
 
   for (const item of PLATFORM_JOBS) {
