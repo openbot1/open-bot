@@ -56,11 +56,14 @@ test('cli doctor: --json returns 20 checks and exit code matches the live report
   // Disk thresholds are covered deterministically by doctor-v106 unit tests.
   // This CLI integration test must not assume every runner mounts /tmp as a
   // small tmpfs; it verifies that the real CLI exit code matches its report.
-  const diskChecks = report.checks.filter((check) => check.id === 'disk');
-  assert.equal(diskChecks.length, 2);
-  for (const check of diskChecks) {
-    assert.ok(['pass', 'warn', 'fail'].includes(check.status));
-  }
+  // The combined CLI report also carries the legacy v1.05 disk check,
+  // whose status enum is 'ok'/'warn'/'fail'. Scope this assertion to v1.06:
+  // its category field is part of the v1.06 DoctorCheck contract.
+  const diskChecks = report.checks.filter(
+    (check) => check.id === 'disk' && check.category === 'resources',
+  );
+  assert.equal(diskChecks.length, 1);
+  assert.ok(['pass', 'warn', 'fail'].includes(diskChecks[0].status));
 });
 
 test('cli doctor: text in checklist + --only lọc check (chỉ check pass → exit 0)', async () => {
