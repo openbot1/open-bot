@@ -62,21 +62,29 @@ export function draftImessage(opts: DraftImessageOptions): ImessageDraft {
   const platform = opts.platform ?? process.platform;
 
   if (platform === 'darwin') {
-    // URL scheme sms: mở cửa sổ soạn tin, KHÔNG gửi. `open` chỉ mở app.
-    const url = `sms:${encodeURIComponent(opts.to)}&body=${encodeURIComponent(opts.body)}`;
-    const result = spawnSync('open', [url], { encoding: 'utf8' });
-    if (result.status === 0) {
-      return {
-        id,
-        to: opts.to,
-        sent: false,
-        method: 'macos-messages-compose',
-        note:
-          'Đã mở cửa sổ soạn tin trong app Messages (người nhận + nội dung đã điền sẵn). ' +
-          'Bạn tự bấm Gửi — open-bot KHÔNG tự gửi iMessage.',
-      };
+    // An explicit platform override simulates an OS; it must never launch host UI.
+    // Only implicit host detection may open Messages on a real macOS machine.
+    if (process.platform === 'darwin' && opts.platform === undefined) {
+      const url = `sms:${encodeURIComponent(opts.to)}&body=${encodeURIComponent(opts.body)}`;
+      const result = spawnSync('open', [url], {
+        encoding: 'utf8',
+        stdio: 'ignore',
+        timeout: 3_000,
+        killSignal: 'SIGKILL',
+      });
+      if (!result.error && result.status === 0) {
+        return {
+          id,
+          to: opts.to,
+          sent: false,
+          method: 'macos-messages-compose',
+          note:
+            'Đã mở cửa sổ soạn tin trong app Messages (người nhận + nội dung đã điền sẵn). ' +
+            'Bạn tự bấm Gửi — open-bot KHÔNG tự gửi iMessage.',
+        };
+      }
+      // Missing/failing/timed-out `open` falls back to a local draft file.
     }
-    // `open` thất bại (vd. không có app Messages) — rơi về ghi file.
   }
 
   const dir = path.join(opts.workspaceDir, IMESSAGE_DRAFTS_REL_DIR);
