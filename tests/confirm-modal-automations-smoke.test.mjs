@@ -235,20 +235,63 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
 
   // Delete: Cancel first — the automation must stay.
   assert.equal(await clickTestId('automations-tab-list'), true, 'back to the automation list');
-  assert.equal(await clickTestId('automation-delete'), true, 'clicking delete');
+  const openDeleteConfirmation = () => evalJs(`(() => {
+    const trigger = document.querySelector('[data-testid="automation-delete"]');
+    if (!trigger || trigger.disabled) return false;
+    trigger.focus();
+    trigger.click();
+    return true;
+  })()`);
+
+  // The alert dialog is named/described, focuses Cancel on entry, contains
+  // keyboard focus, and restores the Delete trigger after an Escape close.
+  assert.equal(await openDeleteConfirmation(), true, 'opening delete after focusing its trigger');
   await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'confirm modal to open');
   const modalText = await evalJs(`document.querySelector('[data-testid="confirm-modal"]')?.textContent ?? ''`);
   assert.ok(modalText.includes('Smoke Notify'), `modal asks about the automation, got: ${modalText.slice(0, 200)}`);
-  assert.equal(await clickTestId('confirm-modal-cancel'), true, 'clicking Cancel');
-  await waitFor(`!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'modal to close on Cancel');
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="confirm-modal"]');
+    return dialog?.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id &&
+      dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
+  })()`), true, 'alert dialog has connected accessible name and description');
+  await waitFor(`document.activeElement?.dataset.testid === 'confirm-modal-cancel'`, 10_000, 'initial focus to enter Cancel');
+
+  const forwardWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="confirm-modal"]');
+    const confirm = dialog?.querySelector('[data-testid="confirm-modal-confirm"]');
+    confirm?.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid === 'confirm-modal-cancel';
+  })()`);
+  assert.equal(forwardWrap, true, 'Tab from Confirm wraps to Cancel');
+  const reverseWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="confirm-modal"]');
+    const cancel = dialog?.querySelector('[data-testid="confirm-modal-cancel"]');
+    cancel?.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid === 'confirm-modal-confirm';
+  })()`);
+  assert.equal(reverseWrap, true, 'Shift+Tab from Cancel wraps to Confirm');
+
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'modal to close on Escape');
+  assert.equal(await evalJs(`document.activeElement?.dataset.testid === 'automation-delete'`), true, 'Escape restores focus to the Delete trigger');
   assert.ok(
     await evalJs(`document.body.textContent.includes('Smoke Notify')`),
-    'Cancel must leave the automation in place',
+    'Escape must leave the automation in place',
   );
 
-  // Delete again and confirm — the automation must go.
-  assert.equal(await clickTestId('automation-delete'), true, 'clicking delete again');
-  await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'confirm modal to reopen');
+  // Cancel button remains a non-destructive close path.
+  assert.equal(await openDeleteConfirmation(), true, 'reopening delete confirmation');
+  await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'confirm modal to reopen for Cancel');
+  assert.equal(await clickTestId('confirm-modal-cancel'), true, 'clicking Cancel');
+  await waitFor(`!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'modal to close on Cancel');
+  assert.ok(await evalJs(`document.body.textContent.includes('Smoke Notify')`), 'Cancel must leave the automation in place');
+
+  // Confirm remains the only path that performs the delete action.
+  assert.equal(await openDeleteConfirmation(), true, 'opening delete confirmation for Confirm');
+  await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'confirm modal to open for Confirm');
   assert.equal(await clickTestId('confirm-modal-confirm'), true, 'clicking Confirm');
   await waitFor(`!document.body.textContent.includes('Smoke Notify')`, 10_000, 'automation gone after confirm');
 });
