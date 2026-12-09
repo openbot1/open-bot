@@ -12,7 +12,10 @@ test('Browser v1 and v2 launch Chromium only through the mandatory SSRF proxy', 
     assert.ok(source.includes('disablePageWebRtc(page)'), name + ' must disable WebRTC before page scripts execute');
     assert.match(source, /proxy:\s*\{\s*server:\s*egressProxy\.server,\s*bypass:\s*'<-loopback>'\s*\}/);
     assert.match(source, /--disable-quic/);
-    assert.match(source, /--host-resolver-rules=MAP \* ~NOTFOUND,EXCLUDE 127\.0\.0\.1/);
+    // Chromium applies host-resolver-rules to proxy CONNECT endpoint hosts too.
+    // MAP * ~NOTFOUND blocks legitimate HTTPS CONNECT targets (for example tunnel.test)
+    // before the mandatory egress proxy can validate and pin them. The proxy owns DNS.
+    assert.doesNotMatch(source, /--host-resolver-rules/);
     assert.match(source, /--force-webrtc-ip-handling-policy=disable_non_proxied_udp/);
     assert.match(source, /allowLocalUrls:\s*(?:opts|this\.opts)\.allowLocalUrls/);
     assert.match(source, /nat64Prefixes:\s*getEffectiveNat64Prefixes\((?:opts|this\.opts)\.nat64Prefixes\)/);
