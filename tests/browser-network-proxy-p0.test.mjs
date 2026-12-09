@@ -63,6 +63,16 @@ function rawProxyRequest(proxyUrl, requestText) {
   });
 }
 
+test('browser SSRF proxy rejects malformed and unsupported operator NAT64 prefixes before binding', async () => {
+  for (const nat64Prefix of ['not-an-ip/96', '2001:db8::/128', '2001:db8::']) {
+    await assert.rejects(
+      startBrowserEgressProxy({ nat64Prefixes: [nat64Prefix] }),
+      /Invalid operator NAT64 prefix/,
+      `reject malformed NAT64 prefix ${nat64Prefix}`,
+    );
+  }
+});
+
 test('browser SSRF proxy blocks public redirect to loopback before the private server sees a request', async (t) => {
   let privateHits = 0;
   const privateServer = http.createServer((_req, res) => {
