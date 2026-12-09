@@ -29,7 +29,7 @@ Fresh GitHub API read-back was performed after the overlapping-Pref64 correction
 |---|---|---|---|---:|---:|---:|---|
 | #137 | 7b0ed7b0a4ddba8e09345092a620ec04b75b9e50 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1447 | 48240521924 | 12 | queued |
 | #138 | 8500fd58888cfb6b9ffd027688aea27385a793f1 | 7b0ed7b0a4ddba8e09345092a620ec04b75b9e50 / #137 branch | pull_request | 1449 | 48240591982 | 12 | queued |
-| #144 | 3e516c4af422db616abc413f8313bc0ba2ec2840 | 73ae413c118994dc9a9828d09922fb119ad7057f / #143 branch | pull_request | 1429 | 48235995750 | 11 | queued |
+| #144 | 2d2ae2e931155deee3b34e1e80432613f63c80e6 | 73ae413c118994dc9a9828d09922fb119ad7057f / #143 branch | pull_request | 1454 | 48241023336 | 11 | queued |
 
 The #65 row is intentionally omitted because this runbook is itself PR #65: each documentation update creates a new candidate SHA and a new CI run. Its current exact head and run are recorded in the PR description after the final documentation commit. The separate push runs for the current #137/#138/#144 heads are not substituted for the pull-request runs above. PR #137's run includes the dedicated browser SSRF Chromium boundary job. PR #138 was rebased onto the corrected #137 head and remains exactly one commit ahead / zero behind; its child-owned delta is limited to the three webhook files. Do not land it before its parent. The UI dependency chain remains #141 → #143 → #144; preserve that order.
 
@@ -89,7 +89,7 @@ For #137, acceptance must additionally include real Chromium zero-hit evidence f
 
 For #138, acceptance must verify the actual Node HTTP(S) transport path uses the pinned validated address, preserves TLS hostname identity, rejects mixed/private answers, and does not follow redirects. Review it only after #137's shared classifier/base is accepted.
 
-For #143 and #144, acceptance must include exact-head CI and an independent Electron accessibility-tree/keyboard review. For #144, dynamic thread-search-result selection now has renderer test source coverage, but it remains unexecuted until the exact-head renderer run completes. DOM title/aria-label equality is useful regression coverage but is not a substitute for an independent accessibility acceptance check.
+For #143 and #144, acceptance must include exact-head CI and an independent Electron accessibility-tree/keyboard review. For #144, dynamic thread-search-result selection now has renderer test source for both Enter and Space activation, but it remains unexecuted until the exact-head renderer run completes. DOM title/aria-label equality is useful regression coverage but is not a substitute for an independent accessibility acceptance check.
 
 ## 8. Historical queue snapshot — 2026-11-27
 
