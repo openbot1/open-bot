@@ -244,7 +244,11 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
     appSrc.indexOf('// v0.62 (UI-13): global shortcuts'),
   );
   assert.ok(focusLifecycle.includes('if (opener?.isConnected) opener.focus()'), 'connected opener is restored on cancel');
-  assert.ok(focusLifecycle.includes("else document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus()"), 'detached opener uses the stable create-bot focus target');
+  assert.match(
+    focusLifecycle,
+    /else document\\.querySelector<HTMLButtonElement>\\('\[data-testid="sidebar-create-bot"\]'\)\?\\.focus\\(\)/,
+    'detached opener uses the stable create-bot focus target',
+  );
   assert.ok(!focusLifecycle.includes('deleteBotOpenerRef.current = null'), 'StrictMode effect cleanup does not clear the opener');
   assert.ok(
     appSrc.includes('deleteBotOpenerRef.current = null;\n    setDeleteBotTarget(null);'),
