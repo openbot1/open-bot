@@ -119,7 +119,7 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /onClick=\{onCancel\}/, 'backdrop click cancels');
   assert.match(modalSrc, /e\.stopPropagation\(\)/, 'click inside the modal does not cancel');
   assert.match(modalSrc, /addEventListener\('keydown', onKey, true\)/, 'Esc listener (capture)');
-  assert.match(modalSrc, /if \(e\.key !== 'Escape'\) return;/, 'only Esc cancels');
+  assert.match(modalSrc, /if \(e\.key === 'Escape'\)/, 'only Esc cancels');
   assert.ok(!modalSrc.includes('window.confirm('), 'ConfirmModal itself never calls window.confirm');
   assert.ok(!vietnamese.test(modalSrc), 'no hard-coded Vietnamese in ConfirmModal');
   assert.match(modalSrc, /export interface PendingConfirm/, 'shared pending-confirm state type');
