@@ -44,13 +44,13 @@
  *    `browser_screenshot`, `browser_extract`, `browser_status` and
  *    `browser_wait_for` are read-only.
  *
- * Testability: the real Playwright driver is behind the small
- * `BrowserLauncher` interface — tests inject a fake launcher
- * (`opts.createBrowser`) so most cases run without a real Chromium,
- * and one smoke test drives the real browser under xvfb.
+ * Production sessions always use the fail-closed process-boundary gate
+ * before the default Playwright launcher can run. Tests that need a fake
+ * browser use the module-local test factory; no launcher field is present
+ * in the public BrowserAutomationOptions.
  *
  * Exported as BROWSER_TOOLS (defaults) + createBrowserTools() /
- * createBrowserSession() (overridable timeouts / launcher), mirroring
+ * createBrowserSession() (timeouts and URL policy), mirroring
  * COMPUTER_USE_TOOLS in computerUse.ts. This module registers
  * nothing itself; the coordinator wires it into the registry.
  */
