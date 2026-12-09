@@ -62,6 +62,39 @@ function evalJs(expression) {
   });
 }
 
+
+function dispatchKey(type, key, code, windowsVirtualKeyCode) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP key dispatch timed out: ${type} ${key}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (m) => {
+      clearTimeout(timer);
+      if (m.error) return reject(new Error(`CDP key dispatch failed: ${m.error.message ?? JSON.stringify(m.error)}`));
+      resolve(true);
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Input.dispatchKeyEvent',
+      params: {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode,
+        nativeVirtualKeyCode: windowsVirtualKeyCode,
+        ...(key === ' ' && type === 'keyDown' ? { text: ' ' } : {}),
+      },
+    }));
+  });
+}
+
+async function pressKey(key, code, windowsVirtualKeyCode) {
+  await dispatchKey('keyDown', key, code, windowsVirtualKeyCode);
+  await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -229,4 +262,21 @@ test('renderer: avatar button still selects the bot while collapsed', { skip: !h
     'clicking the collapsed avatar button',
   );
   assert.equal(await evalJs(`window.__selectedBot`), 'bot-b', 'avatar click selects Bot B');
+});
+
+
+test('renderer: collapsed create action exposes a localized name and supports keyboard activation', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(true)'), true, 'mounting Sidebar collapsed');
+  const selector = 'button.btn[aria-label="Tạo bot mới"]';
+  await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 10_000, 'localized create action to appear');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).getAttribute('title')`), 'Tạo bot mới', 'collapsed button exposes a matching tooltip');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`), '+', 'collapsed visual remains icon-only');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).tagName`), 'BUTTON', 'action remains a native keyboard-operable button');
+
+  await evalJs(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+  const before = await evalJs('window.__createBotCount');
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(`window.__createBotCount === ${before + 1}`, 5_000, 'Enter activates the create action');
+  await pressKey(' ', 'Space', 32);
+  await waitFor(`window.__createBotCount === ${before + 2}`, 5_000, 'Space activates the create action');
 });
