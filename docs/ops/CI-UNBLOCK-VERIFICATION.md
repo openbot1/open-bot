@@ -57,13 +57,9 @@ The run checked out merge commit 9d227b016be8d8eb886af53ff942bb65583c1798 agains
 
 ## 5. Branch protection observation
 
-The repository API response for main at the current read-back reported:
-- protected: false
-- protection.enabled: false
-- required status check enforcement: off
-- required contexts/checks: empty
+The available GitHub App integration could not read the main branch-protection endpoint: the API returned **403 FORBIDDEN**. The rulesets endpoint returned an empty list to this integration. Neither observation establishes that branch protection is disabled, nor does it establish that required checks or reviews are enforced. The effective protection state is therefore **UNKNOWN / NOT VERIFIED** from this integration.
 
-This is a separate production-governance blocker. A passing Actions run alone does not make main protected or establish that required checks are enforced. A repository administrator must configure and verify the intended branch/ruleset protections, including required checks and review policy, before release GO.
+This remains a separate production-governance acceptance item. A repository administrator must inspect the effective classic branch-protection and repository/organization rulesets in an authorized administrative context, then record the exact required status checks, review policy, bypass actors, and enforcement state before release GO. Do not infer disabled protection from an authorization failure or an empty rulesets response.
 
 ## 6. Safe diagnostic sequence
 
