@@ -27,7 +27,7 @@
  * diff đều chạy y hệt.
  */
 import { chromium } from 'playwright';
-import { assertBrowserProcessEgressBoundaryReady } from './browserProcessEgressBoundary';
+import { assertBrowserProcessEgressBoundaryReady } from '../browserProcessEgressBoundary';
 import { disablePageWebRtc, startBrowserEgressProxy } from '../browserNetworkProxy';
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { ToolContext } from '@open-bot/core';
