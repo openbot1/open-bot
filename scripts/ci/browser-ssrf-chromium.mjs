@@ -19,14 +19,14 @@ function acceptWebSocket(socket, req, message) {
     .digest('base64');
   const payload = Buffer.from(message, 'utf8');
   const frame = Buffer.concat([Buffer.from([0x81, payload.length]), payload]);
-  socket.end(
-    'HTTP/1.1 101 Switching Protocols\\r\\n' +
-    'Upgrade: websocket\\r\\n' +
-    'Connection: Upgrade\\r\\n' +
-    'Sec-WebSocket-Accept: ' + accept + '\\r\\n\\r\\n' +
-    frame.toString('binary'),
-    'binary',
+  const headers = Buffer.from(
+    'HTTP/1.1 101 Switching Protocols\r\n' +
+    'Upgrade: websocket\r\n' +
+    'Connection: Upgrade\r\n' +
+    'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n',
+    'ascii',
   );
+  socket.end(Buffer.concat([headers, frame]));
 }
 
 async function listen(server, host = '127.0.0.1') {
