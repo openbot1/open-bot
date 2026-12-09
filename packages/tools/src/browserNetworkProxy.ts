@@ -12,10 +12,7 @@ import type { ClientRequest, IncomingMessage, RequestOptions, ServerResponse } f
 import { connect as netConnect, isIP } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-/** Minimal structural contract avoids coupling callers to Playwright's generic Page type identity. */
-export interface WebRtcInitPage {
-  addInitScript(script: () => void): Promise<void>;
-}
+import type { Page } from 'playwright';
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, isPrivateIp, withDnsLookupTimeout } from './ssrf';
 
@@ -27,6 +24,8 @@ export type BrowserProxyConnectFn = (options: {
   host: string;
   port: number;
   family: number;
+  /** Distinguish HTTPS CONNECT tunnels from plain WebSocket upgrades in diagnostics. */
+  purpose: 'connect' | 'websocket';
 }) => Socket;
 
 export type BrowserProxyRequestFn = (options: RequestOptions) => ClientRequest;
@@ -57,7 +56,7 @@ export interface BrowserEgressProxy {
  * Playwright applies this init script to future documents and frames. This is
  * browser-surface hardening, not an OS-level network sandbox.
  */
-export async function disablePageWebRtc(page: WebRtcInitPage): Promise<void> {
+export async function disablePageWebRtc(page: Pick<Page, 'addInitScript'>): Promise<void> {
   await page.addInitScript(() => {
     for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
       let target: object | null = globalThis;
@@ -287,10 +286,11 @@ function outboundResponseHeaders(
   return headers;
 }
 
-function defaultConnect(options: { host: string; port: number; family: number }): Socket {
+function defaultConnect(options: { host: string; port: number; family: number; purpose: 'connect' | 'websocket' }): Socket {
   // options.host is a validated IP literal: net.connect cannot resolve the
-  // original untrusted hostname a second time.
-  return netConnect(options);
+  // original untrusted hostname a second time. Do not pass the diagnostic
+  // purpose field to Node's net.connect options.
+  return netConnect({ host: options.host, port: options.port, family: options.family });
 }
 
 export async function startBrowserEgressProxy(
@@ -300,11 +300,6 @@ export async function startBrowserEgressProxy(
     ...options,
     nat64Prefixes: getEffectiveNat64Prefixes(options.nat64Prefixes),
   };
-  for (const prefix of policyOptions.nat64Prefixes ?? []) {
-    if (!/^.+\/(32|40|48|56|64|96)$/.test(prefix) || isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6) {
-      throw new Error('Invalid operator NAT64 prefix; expected an IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefix.');
-    }
-  }
   const sockets = new Set<Duplex>();
   const connectSocket = options.connectFn ?? defaultConnect;
   const request = options.requestFn ?? httpRequest;
@@ -370,6 +365,7 @@ export async function startBrowserEgressProxy(
         host: endpoint.address,
         port: endpoint.port,
         family: endpoint.family,
+        purpose: 'connect',
       });
       trackSocket(clientSocket);
       trackSocket(upstream);
@@ -410,6 +406,7 @@ export async function startBrowserEgressProxy(
         host: endpoint.address,
         port: endpoint.port,
         family: endpoint.family,
+        purpose: 'websocket',
       });
       trackSocket(clientSocket);
       trackSocket(upstream);
