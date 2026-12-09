@@ -233,6 +233,12 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes('deleteBotTarget'), 'App must track the bot awaiting delete confirmation');
   assert.ok(appSrc.includes('data-testid="delete-bot-modal"'), 'delete modal must be testable');
   assert.ok(appSrc.includes('data-testid="delete-bot-confirm"'), 'delete confirm button must be testable');
+  assert.ok(appSrc.includes('aria-modal="true"'), 'delete confirmation is a modal dialog');
+  assert.ok(appSrc.includes('aria-labelledby={deleteBotTitleId}'), 'visible title labels the delete dialog');
+  assert.ok(appSrc.includes('aria-describedby={deleteBotDescriptionId}'), 'visible message describes the delete dialog');
+  assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
+  assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
+  assert.ok(appSrc.includes("if (opener?.isConnected) opener.focus()"), 'closing the dialog restores focus to its opener');
   assert.ok(appSrc.includes("t('app.deleteBotTitle')"), 'modal uses the i18n title');
   assert.ok(appSrc.includes("t('app.deleteBotConfirm'"), 'modal reuses the existing confirm body text');
   assert.ok(appSrc.includes('confirmDeleteBot'), 'the real delete runs from the modal confirm');
