@@ -51,8 +51,8 @@ test('both production launch paths enforce the non-configurable gate before prox
 });
 
 test('public Browser V1/V2 options cannot inject a launcher around the fail-closed gate', () => {
-  const v1Options = v1Source.match(/export interface BrowserAutomationOptions \\{[\\s\\S]*?^\\}/m)?.[0] ?? '';
-  const v2Options = v2Source.match(/export interface BrowserV2Options \\{[\\s\\S]*?^\\}/m)?.[0] ?? '';
+  const v1Options = v1Source.match(/export interface BrowserAutomationOptions \{[\s\S]*?^\}/m)?.[0] ?? '';
+  const v2Options = v2Source.match(/export interface BrowserV2Options \{[\s\S]*?^\}/m)?.[0] ?? '';
   assert.ok(v1Options, 'BrowserAutomationOptions must remain discoverable');
   assert.ok(v2Options, 'BrowserV2Options must remain discoverable');
   assert.doesNotMatch(v1Options, /createBrowser|BrowserLauncher/);
@@ -60,12 +60,12 @@ test('public Browser V1/V2 options cannot inject a launcher around the fail-clos
 
   assert.match(
     v1Source,
-    /if \\(!state\\.testLauncher\\) assertBrowserProcessEgressBoundaryReady\\(\\);\\s*const launcher = state\\.testLauncher \\?\\? launchPlaywrightBrowser/,
+    /if \(!state\.testLauncher\) assertBrowserProcessEgressBoundaryReady\(\);\s*const launcher = state\.testLauncher \?\? launchPlaywrightBrowser/,
     'V1 must enforce the gate at session launcher selection',
   );
   assert.match(
     v2Source,
-    /if \\(!this\\.testLauncher\\) assertBrowserProcessEgressBoundaryReady\\(\\);\\s*const launcher = this\\.testLauncher \\?\\? launchPlaywrightBrowserV2/,
+    /if \(!this\.testLauncher\) assertBrowserProcessEgressBoundaryReady\(\);\s*const launcher = this\.testLauncher \?\? launchPlaywrightBrowserV2/,
     'V2 must enforce the gate at session launcher selection',
   );
 
