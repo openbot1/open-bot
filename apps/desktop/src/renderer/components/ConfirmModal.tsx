@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -31,33 +31,93 @@ export default function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   const t = useT();
+  const titleId = useId();
+  const descriptionId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // Capture phase + stopPropagation: Esc closes only this modal,
-      // never a layer underneath (e.g. the template modal behind it).
-      e.stopPropagation();
-      e.preventDefault();
-      onCancel();
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const parentDialog = previouslyFocused?.closest<HTMLElement>('[role="dialog"]') ?? null;
+    const dialog = dialogRef.current;
+
+    // Confirmation is a destructive decision surface: default to Cancel.
+    cancelButtonRef.current?.focus();
+    if (!cancelButtonRef.current) dialog?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden' &&
+        !element.closest('[inert], [aria-hidden="true"]'),
+      );
     };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        // Capture phase + stopPropagation: Esc closes only this modal,
+        // never a layer underneath (e.g. the template modal behind it).
+        event.stopPropagation();
+        event.preventDefault();
+        onCancelRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+
+      // A containing modal (if any) may already own this Tab boundary.
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onCancel]);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+      else if (parentDialog?.isConnected) parentDialog.focus();
+    };
+  }, []);
 
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div
+        ref={dialogRef}
         className="modal"
         role="alertdialog"
-        aria-label={title}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
         data-testid="confirm-modal"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2>{title}</h2>
-        <p style={{ whiteSpace: 'pre-wrap' }}>{message}</p>
+        <h2 id={titleId}>{title}</h2>
+        <p id={descriptionId} style={{ whiteSpace: 'pre-wrap' }}>{message}</p>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-          <button className="btn secondary" data-testid="confirm-modal-cancel" onClick={onCancel}>
+          <button ref={cancelButtonRef} className="btn secondary" data-testid="confirm-modal-cancel" onClick={onCancel}>
             {t('botForm.cancel')}
           </button>
           <button
