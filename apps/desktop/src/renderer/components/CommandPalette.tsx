@@ -114,9 +114,49 @@ export default function CommandPalette({
   const [automations, setAutomations] = useState<Array<{ id: string; name: string }>>([]);
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    // Keep the original opener across React StrictMode's development-only
+    // effect setup/cleanup replay; focus is restored again on real unmount.
+    if (previouslyFocusedRef.current === null && document.activeElement instanceof HTMLElement) {
+      previouslyFocusedRef.current = document.activeElement;
+    }
     inputRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab') return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+
+      // The search input and result buttons are the only tabbable controls.
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>('input:not([disabled]), button:not([disabled])'),
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      const previouslyFocused = previouslyFocusedRef.current;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
   }, []);
 
   useEffect(() => {
@@ -352,8 +392,10 @@ export default function CommandPalette({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
+        aria-modal="true"
         aria-label={t('palette.title')}
         data-testid="command-palette"
         onClick={(e) => e.stopPropagation()}
