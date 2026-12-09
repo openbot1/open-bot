@@ -45,5 +45,8 @@ test('real Chromium egress acceptance covers ws, wss and zero private WebSocket 
   assert.match(chromiumAcceptance, /publicWebSocketHits, 1/);
   assert.match(chromiumAcceptance, /privateWebSocketHits, 0/);
   assert.match(chromiumAcceptance, /secureWebSocketUpgrades, 1/);
-  assert.match(chromiumAcceptance, /validatedConnectAttempts, 3/);
+  assert.match(proxy, /purpose: 'connect'/);
+  assert.match(proxy, /purpose: 'websocket'/);
+  assert.match(chromiumAcceptance, /validatedConnectAttempts, 2/);
+  assert.match(chromiumAcceptance, /validatedWebSocketUpstreamAttempts, 1/);
 });
