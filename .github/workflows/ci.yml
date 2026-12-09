@@ -4,11 +4,17 @@
 
 name: CI
 
+# Run CI for feature work through the PR event; reserve push runs for main.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: ["**"]
+
+# Keep the newest run for each PR (or main ref); superseded attempts are cancelled.
+concurrency:
+  group: open-bot-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-test:
