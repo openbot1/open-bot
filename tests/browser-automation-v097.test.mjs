@@ -7,7 +7,7 @@
  *   npm run build --workspace=@open-bot/tools
  *   node --test tests/browser-automation-v097.test.mjs
  *
- * A FAKE browser (injected via `createBrowser`) drives every case —
+ * A fake browser from the test-only session factory drives every case —
  * no Chromium, no network. The fake can reveal a selector / text
  * after N innerText probes, so browser_wait_for's polling is tested
  * for real instead of only for the already-present case.
