@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as http from 'node:http';
 import * as net from 'node:net';
-import * as tls from 'node:tls';
+import * as https from 'node:https';
 
 import { chromium } from 'playwright';
 import { disablePageWebRtc, startBrowserEgressProxy } from '../../packages/tools/dist/browserNetworkProxy.js';
@@ -34,15 +34,16 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   const privatePort = await listen(privateServer);
 
   let tunnelConnections = 0;
-  let tunnelBytes = 0;
+  let tunnelRequests = 0;
   // A real TLS endpoint prevents Chromium from retrying a deliberately broken
   // echo tunnel. Count completed TLS handshakes, not raw TCP accept attempts.
-  const tunnelTarget = tls.createServer({ key: TUNNEL_KEY, cert: TUNNEL_CERT }, (socket) => {
+  const tunnelTarget = https.createServer({ key: TUNNEL_KEY, cert: TUNNEL_CERT }, (_req, res) => {
+    tunnelRequests += 1;
+    res.writeHead(200, { 'content-length': '2', connection: 'close' });
+    res.end('ok');
+  });
+  tunnelTarget.on('secureConnection', () => {
     tunnelConnections += 1;
-    socket.once('data', (chunk) => {
-      tunnelBytes += chunk.length;
-      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok');
-    });
   });
   const tunnelPort = await listen(tunnelTarget);
   const privateV6Server = http.createServer((_req, res) => {
@@ -84,7 +85,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     connectFn: ({ host, port, family }) => {
       assert.equal(host, '93.184.216.34', 'Chromium HTTPS CONNECT must use the validated address');
       assert.equal(family, 4);
-      // Test-only connector: route the validated public address to a local TCP echo fixture.
+      // Test-only connector: route the validated public address to a local TLS fixture.
       return net.connect({ host: '127.0.0.1', port });
     },
   });
@@ -132,7 +133,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.ok(resolvedHosts.includes('tunnel.test'), 'Chromium must send tunnel.test to the mandatory proxy for DNS validation');
   assert.equal(tunnelResponse?.status(), 200, 'the TLS tunnel must complete a valid HTTP exchange');
   assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS tunnel');
-  assert.ok(tunnelBytes > 0, 'Chromium must send TLS handshake bytes through the established CONNECT tunnel');
+  assert.equal(tunnelRequests, 1, 'the established CONNECT tunnel must carry exactly one HTTP request');
   assert.deepEqual(
     await page.evaluate(() => {
       const names = ['RTCPeerConnection', 'webkitRTCPeerConnection'];
