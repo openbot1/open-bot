@@ -728,38 +728,14 @@ test('mcp: serveStdio speaks NDJSON (initialize -> tools/call -> parse error)', 
   await server.session.close();
 });
 
-test('session v2: REAL Chromium smoke — snapshot refs, clickRef, typeRef, diff (skips when no Chromium)', async (t) => {
-  const session = new BrowserV2Session({ egress: { allowedHosts: [] } });
-  try {
-    const html =
-      '<html><body><h1>Hello</h1>' +
-      '<button onclick="document.title=\'clicked\'">Click me</button>' +
-      '<input type="text" aria-label="Name"></body></html>';
-    let navigated;
-    try {
-      navigated = await session.navigate(`data:text/html,${encodeURIComponent(html)}`);
-    } catch (err) {
-      t.skip(`Chromium thật chưa cài được (${(err).message}) — chạy \`npx playwright install chromium\`.`);
-      return;
-    }
-    assert.ok(navigated.startsWith('data:text/html'));
-    const snap1 = await session.snapshot();
-    // Playwright mode 'ai' phải kèm ref thật (e1..eN), không phải auto-*.
-    assert.equal(snap1.payload.kind, 'full');
-    assert.ok(snap1.payload.text.includes('[ref=e3]'), `expected real refs, got:\n${snap1.payload.text}`);
-    const clicked = await session.clickRef('e3');
-    assert.match(clicked, /Clicked \[ref=e3\] button "Click me"/);
-    const typed = await session.typeRef('e4', 'hello');
-    assert.match(typed, /Typed 5 chars/);
-    const snap2 = await session.snapshot();
-    // Chỉ value + active đổi -> diff, không phải full.
-    assert.equal(snap2.payload.kind, 'diff');
-    assert.match(snap2.payload.text, /value: "" -> "hello"/);
-    assert.equal(session.vision.clickCount, 0);
-  } finally {
-    await session.close();
-  }
-  assert.equal(session.isOpen(), false);
+test('session v2: default Chromium launch is fail-closed until process egress boundary is installed', async () => {
+  const session = new BrowserV2Session({ egress: { allowedHosts: ['example.com'] } });
+  await assert.rejects(
+    () => session.navigate('https://example.com/'),
+    /Browser automation is disabled: no verified OS-level process-tree TCP\\/UDP egress boundary is installed\\./,
+  );
+  assert.equal(session.isOpen(), false, 'the gate must reject before creating a browser driver');
+  await session.close();
 });
 
 // ---------------------------------------------------------------------------
