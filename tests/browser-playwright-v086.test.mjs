@@ -4,10 +4,9 @@
  * browser_screenshot / browser_extract / browser_status /
  * browser_reload / browser_wait_for).
  *
- * Most cases drive a FAKE browser (injected via `createBrowser`) so
- * they need no Chromium and no network. One smoke test drives the
- * REAL Chromium — it skips itself with a clear message when no
- * Chromium build is installed (`npx playwright install chromium`).
+ * Fake-browser cases use the test-only session factory, so they need
+ * no Chromium and no network. The default-launch case asserts the
+ * explicit fail-closed error until an OS process-tree boundary exists.
  *
  * Run:
  *   npm run build --workspace=@open-bot/tools
