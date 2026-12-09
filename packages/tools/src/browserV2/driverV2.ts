@@ -276,7 +276,7 @@ export class BrowserV2Session {
   private currentUrl = '';
 
   constructor(opts: BrowserV2Options = {}, testCapability?: BrowserV2TestLauncherCapability) {
-    this.testLauncher = testCapability?.[BROWSER_V2_TEST_LAUNCHER] === true
+    this.testLauncher = testCapability && testCapability[BROWSER_V2_TEST_LAUNCHER]
       ? testCapability.launcher
       : undefined;
     this.opts = {
