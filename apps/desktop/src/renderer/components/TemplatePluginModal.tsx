@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
@@ -83,6 +83,73 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+
+    const getFocusable = (container: HTMLElement | null): HTMLElement[] => {
+      if (!container) return [];
+      return Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden' &&
+        !element.closest('[inert], [aria-hidden="true"]'),
+      );
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      // A nested confirmation dialog owns Escape and its own focus boundary.
+      const nestedAlertDialog = dialog?.querySelector('[role="alertdialog"]');
+      if (event.key === 'Escape') {
+        if (nestedAlertDialog) return;
+        event.stopPropagation();
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusRoot = nestedAlertDialog instanceof HTMLElement ? nestedAlertDialog : dialog;
+      const focusable = getFocusable(focusRoot);
+      if (!focusRoot || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === focusRoot || !focusRoot.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === focusRoot || !focusRoot.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, []);
 
   const loadTemplates = async () => {
     const showLoading = !templatesLoadedOnce.current;
@@ -276,9 +343,18 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
 
   return (
     <div className="modal-backdrop">
-      <div className="modal">
-        <h2>{t('pluginTemplate.title')}</h2>
-        <p className="hint">{t('pluginTemplate.intro')}</p>
+      <div
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        data-testid="template-plugin-modal"
+        tabIndex={-1}
+      >
+        <h2 id={titleId}>{t('pluginTemplate.title')}</h2>
+        <p id={descriptionId} className="hint">{t('pluginTemplate.intro')}</p>
         {message && <p className="success">{message}</p>}
         {error && <p className="error">{error}</p>}
 

@@ -36,6 +36,7 @@ import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const modalSrc = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/TemplatePluginModal.tsx'), 'utf8');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const CDP_PORT = 10160 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
@@ -138,6 +139,7 @@ app.whenReady().then(() => {
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
 <title>Template plugin modal v0.70 harness</title>
+<button id="template-modal-opener" type="button">Open template modal</button>
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -241,4 +243,45 @@ test('renderer: templates empty, no loading line or retry', { skip: !hasDisplay 
   await waitFor(bodyHas('Chưa có mẫu plugin nào.'), 10_000, 'empty line to appear');
   assert.equal(await evalJs(hasTestId('templates-loading')), false, 'no loading line once the load finished');
   assert.equal(await evalJs(hasTestId('templates-retry')), false, 'no retry button on an empty list');
+});
+
+test('TemplatePluginModal: exposes a named modal dialog and restores contained keyboard focus', () => {
+  assert.match(modalSrc, /role="dialog"/, 'dialog role');
+  assert.match(modalSrc, /aria-modal="true"/, 'modal semantics');
+  assert.match(modalSrc, /aria-labelledby=\{titleId\}/, 'visible heading labels the dialog');
+  assert.match(modalSrc, /aria-describedby=\{descriptionId\}/, 'intro text describes the dialog');
+  assert.match(modalSrc, /const previouslyFocused = document\.activeElement/, 'capture the opener');
+  assert.match(modalSrc, /dialog\?\.focus\(\)/, 'place initial focus inside the dialog');
+  assert.match(modalSrc, /getClientRects\(\)\.length > 0/, 'exclude hidden controls from the focus order');
+  assert.match(modalSrc, /event\.shiftKey/, 'support reverse Tab');
+  assert.match(modalSrc, /focusRoot/, 'keep focus within the nested confirmation when open');
+  assert.match(modalSrc, /nestedAlertDialog/, 'nested confirmation owns Escape');
+  assert.match(modalSrc, /onCloseRef\.current\(\)/, 'Escape closes the outer modal only when no child dialog is open');
+  assert.match(modalSrc, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/, 'restore the opener after close');
+});
+
+test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'template-plugin-modal'", 10000, 'initial focus to enter the template modal');
+  const forwardWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`);
+  assert.equal(forwardWrap, true, 'Tab from the last visible control wraps to the first');
+  const reverseWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`);
+  assert.equal(reverseWrap, true, 'Shift+Tab from the first visible control wraps to the last');
+  await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  assert.equal(await evalJs("!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape closes the modal');
+  assert.equal(await evalJs("document.activeElement?.id === 'template-modal-opener'"), true, 'focus returns to the opener');
 });
