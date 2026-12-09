@@ -289,7 +289,7 @@ function armIdleTimer(
  */
 export async function validateNavigateUrl(
   rawUrl: string,
-  opts: { allowLocalUrls?: boolean; lookupFn?: (hostname: string) => Promise<Array<{ address: string }>> } = {},
+  opts: { allowLocalUrls?: boolean; lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>; nat64Prefixes?: string[] } = {},
 ): Promise<URL> {
   if (rawUrl.length === 0) throw new Error('Missing required argument: "url"');
   if (rawUrl.length > MAX_URL_CHARS) {
@@ -314,7 +314,7 @@ export async function validateNavigateUrl(
       // SSRF guard: DNS-resolves the host and refuses loopback /
       // private / link-local / metadata targets (fail-closed on
       // DNS errors). Throws with a clear message when blocked.
-      await assertPublicUrl(url, { lookupFn: opts.lookupFn });
+      await assertPublicUrl(url, { lookupFn: opts.lookupFn, nat64Prefixes: opts.nat64Prefixes });
     }
     return url;
   }

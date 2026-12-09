@@ -359,6 +359,7 @@ export class BrowserV2Session {
     const url = await validateNavigateUrl(rawUrl, {
       allowLocalUrls: this.opts.allowLocalUrls,
       lookupFn: this.opts.lookupFn,
+      nat64Prefixes: this.opts.nat64Prefixes,
     });
     const page = await this.ensurePage(ctx?.signal);
     await page.goto(url.toString(), { timeout: this.opts.defaultNavigationTimeoutMs });

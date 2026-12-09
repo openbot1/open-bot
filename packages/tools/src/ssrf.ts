@@ -48,6 +48,8 @@ export { isPrivateIp };
 export interface SsrfCheckOptions {
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
   /**
    * P0-2: khi có, URL được kiểm tra bằng egress policy chung
    * (allowlist/fail-closed/phân loại lỗi) thay vì chỉ chặn đích
@@ -109,14 +111,15 @@ export async function assertPublicUrl(
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`Chỉ cho phép http:// và https://, nhận được "${url.protocol}"`);
   }
-  const host = url.hostname.toLowerCase();
+  const rawHost = url.hostname.toLowerCase();
+  const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
   if (host === 'localhost' || host.endsWith('.localhost')) {
     throw new Error(
       `Chặn SSRF: "${url.hostname}" là host nội bộ (localhost) — http_get/web_fetch không được gọi service nội bộ.`,
     );
   }
   if (isIP(host) !== 0) {
-    if (isPrivateIp(host)) {
+    if (isPrivateIp(host, opts.nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: "${url.hostname}" là IP nội bộ/riêng — http_get/web_fetch không được gọi service nội bộ.`,
       );
@@ -138,7 +141,7 @@ export async function assertPublicUrl(
     throw new Error(`Chặn SSRF: "${url.hostname}" không resolve ra địa chỉ nào.`);
   }
   for (const { address } of addresses) {
-    if (isPrivateIp(address)) {
+    if (isPrivateIp(address, opts.nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: "${url.hostname}" resolve ra IP nội bộ/riêng (${address}) — http_get/web_fetch không được gọi service nội bộ.`,
       );

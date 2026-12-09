@@ -86,6 +86,24 @@ test('ssrf: assertPublicUrl chặn IP literal nội bộ + localhost', async () 
   assert.equal(ok.hostname, '93.184.216.34');
 });
 
+test('ssrf: assertPublicUrl applies configured NAT64 prefixes to DNS answers and IPv6 literals', async () => {
+  const opts = {
+    nat64Prefixes: ['2001:4860:100::/96'],
+    lookupFn: fakeLookup({ 'nat64.example': ['2001:4860:100::a9fe:a9fe'] }),
+  };
+  await assert.rejects(() => assertPublicUrl('https://nat64.example/hook', opts), /Chặn SSRF/);
+  await assert.rejects(
+    () => assertPublicUrl('https://[2001:4860:100::a9fe:a9fe]/hook', opts),
+    /Chặn SSRF/,
+  );
+  await assert.doesNotReject(() =>
+    assertPublicUrl('https://nat64.example/public', {
+      nat64Prefixes: opts.nat64Prefixes,
+      lookupFn: fakeLookup({ 'nat64.example': ['2001:4860:100::808:808'] }),
+    }),
+  );
+});
+
 test('ssrf: assertPublicUrl chặn tên miền resolve ra IP nội bộ (kể cả khi có cả public)', async () => {
   const lookup = fakeLookup({
     'evil.example.com': ['93.184.216.34', '127.0.0.1'],
