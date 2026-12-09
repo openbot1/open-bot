@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { InterruptDecisionView, InterruptRequestView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -26,16 +26,19 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
   const t = useT();
   const [answer, setAnswer] = useState('');
   const [showReply, setShowReply] = useState(false);
+  const headingId = useId();
+  const requestLineId = useId();
+  const questionId = useId();
   const toolName = request.toolCall?.name ?? '';
   const botLabel = botName ?? request.botId;
 
   return (
-    <div className="approval" role="alert">
-      <h3>{t('interrupt.title')}</h3>
-      <p style={{ margin: '0 0 4px' }}>
+    <div className="approval" role="alert" aria-labelledby={headingId}>
+      <h3 id={headingId}>{t('interrupt.title')}</h3>
+      <p id={requestLineId} style={{ margin: '0 0 4px' }}>
         {t('interrupt.requestLine', { bot: botLabel, step: request.stepIndex + 1 })}
       </p>
-      {request.question && <p className="hint" style={{ margin: '0 0 6px' }}>{request.question}</p>}
+      {request.question && <p id={questionId} className="hint" style={{ margin: '0 0 6px' }}>{request.question}</p>}
       {toolName && (
         <p style={{ margin: '0 0 10px', fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all' }}>
           <strong>{t('interrupt.toolLabel')}: </strong>
@@ -68,6 +71,8 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
             onChange={(e) => setAnswer(e.target.value)}
             rows={3}
             placeholder={t('interrupt.replyPlaceholder')}
+            aria-label={t('interrupt.replyPlaceholder')}
+            aria-describedby={request.question ? questionId : requestLineId}
             style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, margin: '0 0 10px' }}
           />
           <button
