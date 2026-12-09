@@ -427,3 +427,9 @@ test('tools v29: peer record-sample feeds health; board cancel-all', async () =>
   const again = JSON.parse(await callTool(tools, 'fleet_v29_board_cancel_all', { peerId: 'peer-a', byUser: true }));
   assert.deepEqual(again.cancelled, []);
 });
+
+test('fleet v29 task renderer: progress meter is labelled by its task control', () => {
+  const src = readFileSync(new URL('../apps/desktop/src/renderer/components/A2aTaskBoardV29Panel.tsx', import.meta.url), 'utf-8');
+  assert.ok(src.includes('id={`a2a-task-progress-label-${encodeURIComponent(task.taskId)}`}'));
+  assert.ok(src.includes('aria-labelledby={`a2a-task-progress-label-${encodeURIComponent(task.taskId)}`}'));
+});
