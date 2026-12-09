@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
-  "workspace.title": "Workspace"
+  "workspace.title": "Workspace",
+  "renderer.error.title": "Không thể hiển thị giao diện này",
+  "renderer.error.message": "Trình kết xuất gặp lỗi không mong muốn. Hãy tải lại ứng dụng để thử lại.",
+  "renderer.error.reload": "Tải lại ứng dụng"
 }

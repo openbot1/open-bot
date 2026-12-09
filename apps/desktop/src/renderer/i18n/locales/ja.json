@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "スナップショット",
   "workspace.snapshotCreate": "スナップショットを作成",
   "workspace.snapshotRestore": "スナップショットを復元",
-  "workspace.title": "ワークスペース"
+  "workspace.title": "ワークスペース",
+  "renderer.error.title": "この画面を表示できませんでした",
+  "renderer.error.message": "レンダラーで予期しないエラーが発生しました。アプリを再読み込みしてもう一度お試しください。",
+  "renderer.error.reload": "アプリを再読み込み"
 }

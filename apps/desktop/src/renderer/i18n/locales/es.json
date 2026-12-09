@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Instantánea",
   "workspace.snapshotCreate": "Crear instantánea",
   "workspace.snapshotRestore": "Restaurar instantánea",
-  "workspace.title": "Espacios de trabajo"
+  "workspace.title": "Espacios de trabajo",
+  "renderer.error.title": "La aplicación no pudo mostrar esta vista",
+  "renderer.error.message": "El renderizador encontró un error inesperado. Vuelve a cargar la aplicación para intentarlo de nuevo.",
+  "renderer.error.reload": "Volver a cargar la aplicación"
 }

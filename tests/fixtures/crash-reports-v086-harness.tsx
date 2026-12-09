@@ -21,7 +21,9 @@
  * covered by tests/crash-reporting-v086.test.mjs, not here.
  */
 import { createRoot, type Root } from 'react-dom/client';
+import type { ReactNode } from 'react';
 import CrashReportsSection from '../../apps/desktop/src/renderer/components/CrashReportsSection';
+import RendererErrorBoundary from '../../apps/desktop/src/renderer/components/RendererErrorBoundary';
 
 let root: Root | null = null;
 let enabled = false;
@@ -39,6 +41,7 @@ interface MockReport {
 }
 
 let REPORTS: Record<string, MockReport> = {};
+let RENDERER_ERRORS: Array<{ message: string; stack?: string }> = [];
 
 function freshReports(): Record<string, MockReport> {
   return {
@@ -123,3 +126,38 @@ function mountCrashReports(scenario: string): boolean {
 
 (window as unknown as { __mountCrashReports: (s: string) => boolean }).__mountCrashReports =
   mountCrashReports;
+
+
+function ThrowingRendererView(): ReactNode {
+  throw new Error('private renderer failure at /home/test-user/private-chat.json');
+}
+
+function mountRendererErrorBoundary(): boolean {
+  RENDERER_ERRORS = [];
+  (window as unknown as { openBot: unknown }).openBot = {
+    reportRendererError: (input: { message: string; stack?: string }) => {
+      RENDERER_ERRORS.push(input);
+      return Promise.resolve({ saved: true });
+    },
+  };
+  const el = document.getElementById('root');
+  if (!el) return false;
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  root = createRoot(el);
+  root.render(
+    <RendererErrorBoundary>
+      <ThrowingRendererView />
+    </RendererErrorBoundary>,
+  );
+  return true;
+}
+
+(window as unknown as {
+  __mountRendererErrorBoundary: () => boolean;
+  __getRendererErrors: () => Array<{ message: string; stack?: string }>;
+}).__mountRendererErrorBoundary = mountRendererErrorBoundary;
+(window as unknown as { __getRendererErrors: () => Array<{ message: string; stack?: string }> })
+  .__getRendererErrors = () => RENDERER_ERRORS;

@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces"
+  "workspace.title": "Workspaces",
+  "renderer.error.title": "The app could not display this view",
+  "renderer.error.message": "The renderer encountered an unexpected error. Reload the app to try again.",
+  "renderer.error.reload": "Reload application"
 }

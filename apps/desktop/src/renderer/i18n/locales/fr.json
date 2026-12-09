@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Instantané",
   "workspace.snapshotCreate": "Prendre un instantané",
   "workspace.snapshotRestore": "Restaurer l’instantané",
-  "workspace.title": "Espaces de travail"
+  "workspace.title": "Espaces de travail",
+  "renderer.error.title": "L’application n’a pas pu afficher cette vue",
+  "renderer.error.message": "Le moteur de rendu a rencontré une erreur inattendue. Rechargez l’application pour réessayer.",
+  "renderer.error.reload": "Recharger l’application"
 }
