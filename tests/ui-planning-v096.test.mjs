@@ -45,6 +45,7 @@ import {
 import { aggregateDashboard } from '../apps/desktop/src/renderer/components/dashboardStats.ts';
 import {
   addUiPlan,
+  applyPlanEvent,
   addUiStep,
   assignUiStep,
   checkUiPlanStuck,
@@ -54,11 +55,13 @@ import {
   dispatchUiStep,
   emptyPlanStore,
   failUiStep,
+  mergeRunPlans,
   parsePlanStore,
   planProgressOf,
   planRepeatedCallReport,
   planToolSignature,
   recordUiToolCall,
+  recordUiToolCallForBot,
   retryUiStep,
   skipUiStep,
   startUiStep,
@@ -359,6 +362,58 @@ test('plan store: stuck detector fires on 3 identical tool calls, then clears on
   );
 });
 
+test('plan store: live tool calls bind only to one active coordinator step for that bot', () => {
+  let { store, plan } = uiPlanWithSteps();
+  const [step] = plan.steps;
+  const livePlan = {
+    ...plan,
+    ownerBotId: 'bot-a',
+    remote: true,
+    live: true,
+    runId: 'run-a',
+    steps: plan.steps.map((item) =>
+      item.id === step.id
+        ? { ...item, status: 'running', assigneeBotId: 'bot-a' }
+        : item,
+    ),
+  };
+  store = { ...store, plans: [livePlan] };
+
+  const wrongBot = recordUiToolCallForBot(store, 'bot-b', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(wrongBot.store, store, 'a different bot cannot claim the event');
+  assert.equal(wrongBot.stepId, null);
+
+  let result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(result.planId, plan.id);
+  assert.equal(result.stepId, step.id);
+  assert.equal(result.stuck, null);
+  store = result.store;
+
+  result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(result.stuck, null, 'the second identical call is not stuck yet');
+  store = result.store;
+  result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/live.txt' });
+  assert.equal(result.stuck?.reason, 'repeated-tool-call');
+  assert.equal(result.stuck?.repeatCount, 3);
+  store = result.store;
+
+  const otherPlan = {
+    ...livePlan,
+    id: `${livePlan.id}-other`,
+    runId: 'run-b',
+    steps: livePlan.steps.map((item) => ({ ...item, id: `${item.id}-other` })),
+  };
+  const ambiguousStore = { ...store, plans: [livePlan, otherPlan] };
+  const ambiguous = recordUiToolCallForBot(
+    ambiguousStore,
+    'bot-a',
+    'read_file',
+    { path: '/tmp/ambiguous.txt' },
+  );
+  assert.equal(ambiguous.store, ambiguousStore, 'ambiguous bot/plan matches fail closed');
+  assert.equal(ambiguous.planId, null);
+});
+
 test('plan store: no-progress fires after 3 failed/skipped steps without a done', () => {
   let { store, plan } = uiPlanWithSteps();
   const [s1, s2, s3] = plan.steps;
@@ -492,4 +547,84 @@ test('core stuck: plan-level no-progress counts the trailing failed streak only'
   assert.equal(detector.check(), null);
   detector.recordStepOutcome('failed');
   assert.equal(detector.check()?.failedSteps, 2);
+});
+
+
+test('plan store: resumed live attempts reset tool history without erasing replayed start events', () => {
+  let { store, plan } = uiPlanWithSteps();
+  const [step] = plan.steps;
+  const progress = {
+    total: 3, done: 0, failed: 0, skipped: 0, running: 1, pending: 2, percent: 0, finished: false,
+  };
+  const makePlan = (runId, status) => ({
+    ...plan,
+    ownerBotId: 'bot-a',
+    remote: true,
+    live: true,
+    runId,
+    steps: plan.steps.map((item) =>
+      item.id === step.id
+        ? { ...item, status, assigneeBotId: 'bot-a' }
+        : item,
+    ),
+  });
+  const event = (type, runId, snapshot, stepEventId) => ({
+    type,
+    runId,
+    botId: 'bot-a',
+    planId: plan.id,
+    plan: snapshot,
+    progress,
+    ...(stepEventId ? { stepId: stepEventId } : {}),
+  });
+  const recordCall = () => {
+    const result = recordUiToolCallForBot(store, 'bot-a', 'read_file', { path: '/tmp/resume.txt' });
+    store = result.store;
+    return result;
+  };
+
+  // First attempt collects two matching calls, below the three-call threshold.
+  store = applyPlanEvent(store, event('run-started', 'run-1', makePlan('run-1', 'running')));
+  store = applyPlanEvent(store, event('step-started', 'run-1', makePlan('run-1', 'running'), step.id));
+  assert.equal(recordCall().stuck, null);
+  assert.equal(recordCall().stuck, null);
+  assert.equal(store.toolHistory[step.id].length, 2);
+
+  // A duplicate/replayed start event for the same active attempt must not erase history.
+  store = applyPlanEvent(store, event('step-started', 'run-1', makePlan('run-1', 'running'), step.id));
+  assert.equal(store.toolHistory[step.id].length, 2);
+  assert.equal(recordCall().stuck?.reason, 'repeated-tool-call');
+
+  // Simulate coordinator restart: same step ID becomes pending, while the
+  // renderer's persisted history remains until the next run actually starts.
+  const resumedPlan = {
+    ...makePlan('run-1', 'pending'),
+    steps: plan.steps.map((item) =>
+      item.id === step.id
+        ? { ...item, status: 'pending', assigneeBotId: 'bot-a' }
+        : item,
+    ),
+  };
+  store = mergeRunPlans(
+    store,
+    [{ plan: resumedPlan, runId: null, botId: 'bot-a', proposals: [] }],
+    new Set([plan.id]),
+  );
+  assert.equal(store.toolHistory[step.id].length, 3, 'resume loading alone preserves persisted history');
+
+  // Binding the resumed plan creates a new run ID and must start a clean attempt.
+  store = applyPlanEvent(store, event('run-started', 'run-2', makePlan('run-2', 'running')));
+  assert.equal(store.toolHistory[step.id], undefined);
+  assert.equal(store.plans.find((item) => item.id === plan.id)?.stuck, null);
+  store = applyPlanEvent(store, event('step-started', 'run-2', makePlan('run-2', 'running'), step.id));
+  assert.equal(recordCall().stuck, null, 'first call in resumed attempt is not combined with old history');
+  assert.equal(recordCall().stuck, null, 'second call in resumed attempt is not stuck');
+  assert.equal(store.toolHistory[step.id].length, 2);
+
+  // A genuine retry of the same step within the same run (failed -> running)
+  // also resets that step, while replays above kept the original history.
+  store = applyPlanEvent(store, event('step-failed', 'run-2', makePlan('run-2', 'failed'), step.id));
+  store = applyPlanEvent(store, event('step-started', 'run-2', makePlan('run-2', 'running'), step.id));
+  assert.equal(store.toolHistory[step.id], undefined);
+  assert.equal(store.plans.find((item) => item.id === plan.id)?.stuck, null);
 });

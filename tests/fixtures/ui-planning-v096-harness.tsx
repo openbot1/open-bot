@@ -17,7 +17,7 @@
  */
 import { createRoot, type Root } from 'react-dom/client';
 import DashboardView from '../../apps/desktop/src/renderer/components/DashboardView';
-import PlanView from '../../apps/desktop/src/renderer/components/PlanView';
+import PlanView, { type PlannerToolCallHandler } from '../../apps/desktop/src/renderer/components/PlanView';
 import type { BotConfigLike } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
@@ -106,6 +106,45 @@ function mountDashboard(): boolean {
   );
 }
 
+function mountLivePlan(): boolean {
+  const now = Date.now();
+  try {
+    localStorage.setItem(
+      'open-bot:plans-v096',
+      JSON.stringify({
+        plans: [
+          {
+            id: 'remote-plan-live',
+            title: 'Live coordinator plan',
+            ownerBotId: 'bot-a',
+            steps: [
+              { id: 'remote-step-live', title: 'Run tool calls', status: 'running', assigneeBotId: 'bot-a', attempts: 1 },
+            ],
+            createdAt: now,
+            updatedAt: now,
+            runId: 'run-live',
+            live: true,
+            remote: true,
+          },
+        ],
+        toolHistory: {},
+      }),
+    );
+  } catch {
+    return false;
+  }
+  (window as unknown as { __plannerToolCallHandler: PlannerToolCallHandler | null }).__plannerToolCallHandler = null;
+  return mount(
+    <PlanView
+      bots={BOTS}
+      onBack={noop}
+      onRegisterToolCallHandler={(handler) => {
+        (window as unknown as { __plannerToolCallHandler: PlannerToolCallHandler | null }).__plannerToolCallHandler = handler;
+      }}
+    />,
+  );
+}
+
 function mountPlan(): boolean {
   try {
     localStorage.removeItem('open-bot:plans-v096');
@@ -150,4 +189,5 @@ function mountSeededPlan(): boolean {
 
 (window as unknown as { __mountDashboard: () => boolean }).__mountDashboard = mountDashboard;
 (window as unknown as { __mountPlan: () => boolean }).__mountPlan = mountPlan;
+(window as unknown as { __mountLivePlan: () => boolean }).__mountLivePlan = mountLivePlan;
 (window as unknown as { __mountSeededPlan: () => boolean }).__mountSeededPlan = mountSeededPlan;

@@ -275,6 +275,33 @@ test('renderer: seeded stuck plan shows the stuck banner on mount', { skip: !has
   assert.ok(await evalJs(bodyHas('Thử tool khác')), 'banner suggests trying another tool');
 });
 
+test('renderer: live tool-call stream feeds the active Planner step', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountLivePlan()`), true, 'mounting Planner with a live coordinator step');
+  await waitFor(bodyHas('Live coordinator plan'), 10_000, 'live plan to mount');
+  await waitFor(`typeof window.__plannerToolCallHandler === 'function'`, 10_000, 'Planner tool-call handler to register');
+
+  assert.equal(
+    await evalJs(`(() => {
+      const handler = window.__plannerToolCallHandler;
+      if (typeof handler !== 'function') return false;
+      for (let i = 0; i < 3; i++) {
+        handler({
+          botId: 'bot-a',
+          call: { id: \`call-\${i}\`, name: 'read_file', args: { path: '/tmp/live.txt' } },
+        });
+      }
+      return true;
+    })()`),
+    true,
+    'sending three IPC-shaped tool calls through the registered handler',
+  );
+  await waitFor(bodyHas('Agent có vẻ đang bị kẹt'), 10_000, 'repeated live tool calls to raise the stuck banner');
+  assert.ok(
+    await evalJs(`document.querySelector('[data-testid="plan-stuck-banner"]') !== null`),
+    'live Planner stuck banner present',
+  );
+});
+
 test('renderer: plan create form -> dispatch -> complete updates progress', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountPlan()`), true, 'mounting PlanView');
   await waitFor(bodyHas('Tạo kế hoạch mới'), 10_000, 'plan view to mount');

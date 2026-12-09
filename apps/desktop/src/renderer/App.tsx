@@ -64,7 +64,7 @@ import CheckpointPanel from './components/CheckpointPanel';
 import OnboardingView from './components/OnboardingView';
 import CommandPalette from './components/CommandPalette';
 import DashboardView from './components/DashboardView';
-import PlanView from './components/PlanView';
+import PlanView, { type PlannerToolCallHandler } from './components/PlanView';
 import {
   conversationIdForCopy,
   parseBotMeta,
@@ -249,6 +249,13 @@ export default function App() {
 
   const selectedThreadIdRef = useRef<string | null>(null);
   selectedThreadIdRef.current = selectedThreadId;
+
+  // Planner subscribes only while its view is mounted. The IPC listener
+  // stays global, so background bots' tool calls can still reach their plan.
+  const plannerToolCallHandlerRef = useRef<PlannerToolCallHandler | null>(null);
+  const registerPlannerToolCallHandler = useCallback((handler: PlannerToolCallHandler | null) => {
+    plannerToolCallHandlerRef.current = handler;
+  }, []);
 
   // v0.59 (UI-2): true once the in-flight run streamed at least one
   // delta. send() uses it to tell a stopped run with partial text
@@ -647,6 +654,7 @@ export default function App() {
       // v0.60 (UI-11): same as onChatDelta — a tool call from any bot
       // marks that bot running; only the selected bot's cards render.
       markBotRunning(botId);
+      plannerToolCallHandlerRef.current?.({ botId, call });
       if (botId !== selectedBotIdRef.current) return;
       setStatus('tool');
       setToolEvents((prev) => [...prev, { id: uid(), call, done: false }]);
@@ -1411,6 +1419,7 @@ export default function App() {
               onRunPlanChange={(planId, botId, title) =>
                 setActiveRunPlan(planId ? { planId, botId, title: title ?? '' } : null)
               }
+              onRegisterToolCallHandler={registerPlannerToolCallHandler}
             />
           ) : view === 'settings' ? (
           <div className="main">
