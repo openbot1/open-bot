@@ -127,14 +127,13 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   // a wall of buttons. Esc closes the menu (and the thread-delete
   // modal below); picking a destination closes it too.
   const [navOpen, setNavOpen] = useState(false);
-  const navMenuButtonRef = useRef<HTMLButtonElement>(null);
   const navMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (navOpen) navMenuButtonRef.current?.focus();
+        if (navOpen) navMenuRef.current?.parentElement?.querySelector<HTMLButtonElement>('[data-testid="sidebar-nav-menu"]')?.focus();
         setNavOpen(false);
         setDeleteTarget(null);
       }
@@ -469,11 +468,8 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           className="btn secondary"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
-          ref={navMenuButtonRef}
           aria-expanded={navOpen}
           aria-haspopup="menu"
-          aria-controls="sidebar-nav-dropdown"
-          aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
