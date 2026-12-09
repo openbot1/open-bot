@@ -40,7 +40,12 @@ test('the run register asserts current SSRF and UI exact-head pull-request runs 
   ]) assert.ok(runbook.includes(id));
   assert.match(runbook, /12\s+\|\s+queued/);
   assert.match(runbook, /11\s+\|\s+queued/);
-  assert.match(runbook, /285 queued workflow runs/);
+  assert.match(runbook, /285 queued workflow runs.*historical count/s);
+  assert.match(runbook, /subsequent live API read-back on 2026-12-09 reported \*\*297 queued workflow runs\*\*/);
+  assert.match(runbook, /follow-up comment/);
+  assert.match(runbook, /2026-12-07 19:29–20:09 UTC/);
+  assert.match(runbook, /not proof that open-bot's \*\*2026-12-09\*\* candidate runs are remnants/);
+  assert.match(runbook, /discussion #214987/);
   assert.match(runbook, /#141 → #143 → #144/);
 });
 
