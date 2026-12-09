@@ -13,7 +13,7 @@ import { connect as netConnect, isIP } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
-import { isPrivateIp } from './ssrf';
+import { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, isPrivateIp, withDnsLookupTimeout } from './ssrf';
 
 export type BrowserProxyLookupFn = (
   hostname: string,
@@ -34,6 +34,8 @@ export interface BrowserEgressProxyOptions {
   nat64Prefixes?: string[];
   /** DNS resolver injection for deterministic tests. */
   lookupFn?: BrowserProxyLookupFn;
+  /** DNS resolution deadline in milliseconds (default 5000; range 1..120000). */
+  dnsTimeoutMs?: number;
   /** Socket connector injection for deterministic tests; production uses net.connect(). */
   connectFn?: BrowserProxyConnectFn;
   /** HTTP request injection for local controlled-server tests; production uses http.request(). */
@@ -155,8 +157,11 @@ async function resolveEndpoint(
     const lookup = options.lookupFn ?? (async (name: string) =>
       dnsLookup(name, { all: true, verbatim: true }));
     try {
-      addresses = await lookup(host);
-    } catch {
+      addresses = await withDnsLookupTimeout(lookup(host), options.dnsTimeoutMs);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        throw new Error(`Destination DNS resolution timed out after ${options.dnsTimeoutMs ?? DEFAULT_DNS_LOOKUP_TIMEOUT_MS} ms.`);
+      }
       throw new Error('Destination DNS resolution failed.');
     }
   }
