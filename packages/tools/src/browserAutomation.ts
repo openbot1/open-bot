@@ -398,7 +398,7 @@ function makeNavigateTool(
         if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120_000) {
           return errorResult(`timeoutMs must be a number between 1 and 120000, got ${String(timeoutMs)}.`);
         }
-        await validateNavigateUrl(url, { allowLocalUrls: opts.allowLocalUrls, lookupFn: opts.lookupFn });
+        await validateNavigateUrl(url, { allowLocalUrls: opts.allowLocalUrls, lookupFn: opts.lookupFn, nat64Prefixes: opts.nat64Prefixes });
         const page = await ensurePage(state, opts, ctx.signal);
         try {
           await page.goto(url, { timeout: timeoutMs });
