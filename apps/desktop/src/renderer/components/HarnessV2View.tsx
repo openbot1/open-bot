@@ -212,8 +212,8 @@ export default function HarnessV2View({ bots, onBack }: Props) {
   const [formTool, setFormTool] = useState('');
   const [formMessage, setFormMessage] = useState('');
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     setError('');
     try {
       const [list, allRuns, webhookStats, healthList, tail] = await Promise.all([
@@ -231,7 +231,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
     } catch (e) {
       setError(e instanceof Error ? e.message : t('harness2.loadError'));
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   }, [t]);
 
@@ -443,7 +443,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
         setDeleteTarget(null);
         routinesTabRef.current?.focus();
       }
-      await loadAll();
+      await loadAll(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('harness2.loadError'));
     }

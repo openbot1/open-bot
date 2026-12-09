@@ -57,6 +57,9 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
   assert.match(source, /deleteTargetRef\.current = routine;\s*setDeleteTarget\(routine\)/, 'opening a new confirmation updates identity synchronously');
   assert.match(deleteRoutine, /const target = deleteTarget;[\s\S]*?deleteHarnessRoutine\(target\.id\)/, 'delete IPC captures the selected target');
   assert.match(deleteRoutine, /const currentTarget = deleteTargetRef\.current;\s*if \(currentTarget === null \|\| currentTarget\.id === target\.id\)/, 'late completion does not close a different confirmation opened meanwhile');
+  assert.match(source, /const loadAll = useCallback\(async \(showLoading = true\)/, 'background refresh can avoid the tab loading unmount');
+  assert.match(source, /if \(showLoading\) setLoading\(true\)/);
+  assert.match(deleteRoutine, /await loadAll\(false\)/, 'a late delete completion preserves a newer open modal');
   assert.match(deleteRoutine, /deleteOpenerRef\.current = null;\s*setDeleteTarget\(null\);\s*routinesTabRef\.current\?\.focus\(\)/, 'successful deletion restores stable focus after backdrop dismissal');
 });
 
