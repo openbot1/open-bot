@@ -44,7 +44,8 @@ import {
 } from '@open-bot/core/dist/egress/policy';
 
 export const MAX_SSRF_REDIRECTS = 5;
-export { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, withDnsLookupTimeout };export { isPrivateIp };
+export { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, withDnsLookupTimeout };
+export { isPrivateIp };
 
 export interface SsrfCheckOptions {
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */
