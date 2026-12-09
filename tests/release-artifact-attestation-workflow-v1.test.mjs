@@ -199,3 +199,21 @@ test('release guide distinguishes shared full-suite acceptance from native platf
   assert.match(releaseGuide, /selected native job then checks out that same source SHA and runs version-check, build, typecheck and native platform tests/i);
   assert.doesNotMatch(releaseGuide, /Each job reruns version-check, build, typecheck, the full suite and platform tests on the tag's immutable commit SHA/i);
 });
+
+test('native release workflow pins every third-party action to an immutable full commit SHA', () => {
+  const refs = [...workflow.matchAll(/^\s*uses:\s*([^\s#]+)/gm)].map((match) => match[1]);
+  assert.ok(refs.length > 0, 'workflow must declare its third-party actions');
+  for (const ref of refs) {
+    assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/, ref + ' must use a full commit SHA');
+  }
+
+  const expected = [
+    ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 5],
+    ['actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 4],
+    ['actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0', 1],
+    [ATTEST_ACTION, 3],
+  ];
+  for (const [ref, count] of expected) {
+    assert.equal(refs.filter((candidate) => candidate === ref).length, count, ref + ' reference count changed');
+  }
+});
