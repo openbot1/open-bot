@@ -44,6 +44,34 @@ export type { EgressTarget };
 export type { EgressContext, EgressDecision, EgressPolicy } from './types';
 export { EgressError } from './types';
 
+export const DEFAULT_DNS_LOOKUP_TIMEOUT_MS = 5_000;
+
+/** Bound shared egress DNS resolution; late resolver results cannot resume the caller. */
+export async function withDnsLookupTimeout<T>(
+  lookup: Promise<T>,
+  timeoutMs = DEFAULT_DNS_LOOKUP_TIMEOUT_MS,
+): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    throw new Error(`DNS lookup timeout must be between 1 and 120000 ms, got ${String(timeoutMs)}.`);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      lookup,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error(`DNS resolution timed out after ${timeoutMs} ms.`);
+          error.name = 'TimeoutError';
+          reject(error);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+
 /**
  * Operator NAT64 configuration. Comma-separated RFC 6052 IPv6 prefixes
  * (length /32, /40, /48, /56, /64 or /96), for example:
@@ -895,6 +923,8 @@ export interface CheckEgressOptions {
   context?: EgressContext;
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** DNS resolution deadline in milliseconds (default 5000; range 1..120000). */
+  dnsTimeoutMs?: number;
   /** Telemetry ghi đếm (mặc định instance global; null = không ghi). */
   telemetry?: EgressTelemetry | null;
 }
@@ -979,7 +1009,7 @@ export async function checkEgress(
   const context = opts.context ?? 'agent';
   const telemetry = opts.telemetry === undefined ? defaultEgressTelemetry : opts.telemetry;
   try {
-    const decision = await checkEgressInner(target, policy, context, opts.lookupFn);
+    const decision = await checkEgressInner(target, policy, context, opts.lookupFn, opts.dnsTimeoutMs);
     telemetry?.record('allowed', context);
     return decision;
   } catch (err) {
@@ -995,6 +1025,7 @@ async function checkEgressInner(
   policyInput: EgressPolicy | undefined | null,
   context: EgressContext,
   lookupFn?: CheckEgressOptions['lookupFn'],
+  dnsTimeoutMs?: CheckEgressOptions['dnsTimeoutMs'],
 ): Promise<EgressDecision> {
   const policy = resolvePolicy(policyInput);
   const parsed = parseEgressTarget(target);
@@ -1041,19 +1072,19 @@ async function checkEgressInner(
       }
     }
     if (inAllowHosts && !isGithub) {
-      return checkResolvedAddresses(host, policy, false, lookupFn);
+      return checkResolvedAddresses(host, policy, false, lookupFn, dnsTimeoutMs);
     }
     if (isGithub && isGithubHost) {
-      return checkResolvedAddresses(host, policy, true, lookupFn);
+      return checkResolvedAddresses(host, policy, true, lookupFn, dnsTimeoutMs);
     }
     // inAllowHosts && isGithub nhưng host không phải github.com (vd
     // allowHosts có 'example.com' mà context là github-checkout):
     // rơi xuống kiểm tra DNS thường.
-    return checkResolvedAddresses(host, policy, false, lookupFn);
+    return checkResolvedAddresses(host, policy, false, lookupFn, dnsTimeoutMs);
   }
 
   // Mode allow-public: resolve DNS, mọi địa chỉ đều phải public.
-  return checkResolvedAddresses(host, policy, isGithub, lookupFn);
+  return checkResolvedAddresses(host, policy, isGithub, lookupFn, dnsTimeoutMs);
 }
 
 async function checkResolvedAddresses(
@@ -1061,19 +1092,23 @@ async function checkResolvedAddresses(
   policy: EgressPolicy,
   isGithub: boolean,
   lookupFn?: CheckEgressOptions['lookupFn'],
+  dnsTimeoutMs?: CheckEgressOptions['dnsTimeoutMs'],
 ): Promise<EgressDecision> {
   const resolve =
     lookupFn ??
     (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
   let addresses: Array<{ address: string }>;
   try {
-    addresses = await resolve(host);
-  } catch {
+    addresses = await withDnsLookupTimeout(resolve(host), dnsTimeoutMs);
+  } catch (err) {
+    const detail = err instanceof Error && err.name === 'TimeoutError'
+      ? `DNS lookup timed out after ${dnsTimeoutMs ?? DEFAULT_DNS_LOOKUP_TIMEOUT_MS} ms`
+      : 'DNS resolution failed';
     if (policy.failClosed !== false) {
       throw blocked(
         'unreachable',
         'egress_unreachable',
-        `Egress không xác minh được đích (egress_unreachable): không resolve được host "${host}" nên không fetch/kết nối.`,
+        `Egress không xác minh được đích (egress_unreachable): ${detail} cho host "${host}" nên không fetch/kết nối.`,
       );
     }
     return { allowed: true, reason: 'unverified-public' };
