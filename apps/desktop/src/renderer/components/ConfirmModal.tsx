@@ -36,6 +36,12 @@ export default function ConfirmModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const onCancelRef = useRef(onCancel);
+  const confirmedRef = useRef(false);
+
+  const handleConfirm = (): void => {
+    confirmedRef.current = true;
+    onConfirm();
+  };
 
   useEffect(() => {
     onCancelRef.current = onCancel;
@@ -99,8 +105,22 @@ export default function ConfirmModal({
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
-      else if (parentDialog?.isConnected) parentDialog.focus();
+      if (confirmedRef.current) {
+        if (parentDialog?.isConnected) parentDialog.focus();
+        else document.querySelector<HTMLElement>('[data-testid="app-main-focus-target"]')?.focus();
+      } else if (
+        previouslyFocused?.isConnected &&
+        !previouslyFocused.matches(':disabled, [hidden]') &&
+        previouslyFocused.getClientRects().length > 0 &&
+        getComputedStyle(previouslyFocused).visibility !== 'hidden' &&
+        !previouslyFocused.closest('[inert], [aria-hidden="true"]')
+      ) {
+        previouslyFocused.focus();
+      } else if (parentDialog?.isConnected) {
+        parentDialog.focus();
+      } else {
+        document.querySelector<HTMLElement>('[data-testid="app-main-focus-target"]')?.focus();
+      }
     };
   }, []);
 
@@ -126,7 +146,7 @@ export default function ConfirmModal({
           <button
             className={danger ? 'btn danger' : 'btn'}
             data-testid="confirm-modal-confirm"
-            onClick={onConfirm}
+            onClick={handleConfirm}
           >
             {confirmLabel}
           </button>

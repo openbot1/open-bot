@@ -48,6 +48,7 @@ const vi = JSON.parse(read(path.join(renderer, 'i18n/locales/vi.json')));
 const en = JSON.parse(read(path.join(renderer, 'i18n/locales/en.json')));
 
 const modalSrc = read(path.join(components, 'ConfirmModal.tsx'));
+const appSrc = read(path.join(renderer, 'App.tsx'));
 const automationsSrc = read(path.join(components, 'AutomationsView.tsx'));
 
 /** Views that used to call window.confirm (none keeps a native call since v0.71). */
@@ -123,6 +124,11 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'Tab handler respects an existing owner');
   assert.match(modalSrc, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/, 'restore focus to the opener');
   assert.match(modalSrc, /parentDialog\?\.isConnected\) parentDialog\.focus\(\)/, 'fall back to a containing dialog if the opener was removed');
+  assert.match(modalSrc, /const confirmedRef = useRef\(false\)/, 'Confirm has a distinct focus lifecycle from Cancel');
+  assert.match(modalSrc, /confirmedRef\.current = true;[\s\S]*?onConfirm\(\)/, 'the Confirm action selects the post-action focus target');
+  assert.match(modalSrc, /app-main-focus-target/, 'root confirmations fall back to the stable app main landmark');
+  assert.match(modalSrc, /previouslyFocused\.matches\(':disabled, \[hidden\]'\)/, 'do not restore focus to a disabled or hidden opener');
+  assert.match(appSrc, /role="main"\s+tabIndex=\{-1\}\s+data-testid="app-main-focus-target"/, 'App exposes a stable programmatic main focus target');
   assert.match(modalSrc, /data-testid="confirm-modal"/, 'modal test id');
   assert.match(modalSrc, /data-testid="confirm-modal-confirm"/, 'confirm button test id');
   assert.match(modalSrc, /data-testid="confirm-modal-cancel"/, 'cancel button test id');

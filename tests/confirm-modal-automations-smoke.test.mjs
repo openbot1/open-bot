@@ -293,5 +293,9 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   assert.equal(await openDeleteConfirmation(), true, 'opening delete confirmation for Confirm');
   await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'confirm modal to open for Confirm');
   assert.equal(await clickTestId('confirm-modal-confirm'), true, 'clicking Confirm');
-  await waitFor(`!document.body.textContent.includes('Smoke Notify')`, 10_000, 'automation gone after confirm');
+  await waitFor(
+    `!document.body.textContent.includes('Smoke Notify') && document.activeElement?.dataset.testid === 'app-main-focus-target'`,
+    10_000,
+    'automation gone and focus restored to the stable main landmark after Confirm',
+  );
 });
