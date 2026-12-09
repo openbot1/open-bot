@@ -82,6 +82,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const templatesLoadedOnce = useRef(false);
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const pendingConfirmOpenerRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -91,6 +92,17 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    if (pendingConfirm) {
+      const nestedDialog = dialogRef.current?.querySelector<HTMLElement>('[role="alertdialog"]');
+      nestedDialog?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+      return;
+    }
+    const opener = pendingConfirmOpenerRef.current;
+    if (opener?.isConnected) opener.focus();
+    pendingConfirmOpenerRef.current = null;
+  }, [pendingConfirm]);
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement
@@ -316,6 +328,9 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setError(t('pluginTemplate.selectFirst'));
       return;
     }
+    pendingConfirmOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     setPendingConfirm({
       title: t('pluginTemplate.title'),
       message: t('pluginTemplate.deleteConfirm', { name: selected.name }),
@@ -408,7 +423,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             <button className="btn secondary" onClick={() => void exportTemplate()} disabled={busy}>
               {t('pluginTemplate.exportButton')}
             </button>{' '}
-            <button className="btn secondary" onClick={() => void deleteTemplate()} disabled={busy}>
+            <button className="btn secondary" data-testid="template-delete" onClick={() => void deleteTemplate()} disabled={busy}>
               {t('pluginTemplate.deleteButton')}
             </button>
             <label style={{ display: 'block', marginTop: 8 }}>

@@ -256,6 +256,8 @@ test('TemplatePluginModal: exposes a named modal dialog and restores contained k
   assert.match(modalSrc, /event\.shiftKey/, 'support reverse Tab');
   assert.match(modalSrc, /focusRoot/, 'keep focus within the nested confirmation when open');
   assert.match(modalSrc, /nestedAlertDialog/, 'nested confirmation owns Escape');
+  assert.match(modalSrc, /pendingConfirmOpenerRef/, 'capture and restore focus around nested confirmation');
+  assert.match(modalSrc, /nestedDialog\?\.querySelector<HTMLElement>\('button:\\(\[disabled\]\\)'\)/, 'focus the first nested confirmation action');
   assert.match(modalSrc, /onCloseRef\.current\(\)/, 'Escape closes the outer modal only when no child dialog is open');
   assert.match(modalSrc, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/, 'restore the opener after close');
 });
@@ -284,4 +286,18 @@ test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener',
   await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
   assert.equal(await evalJs("!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape closes the modal');
   assert.equal(await evalJs("document.activeElement?.id === 'template-modal-opener'"), true, 'focus returns to the opener');
+});
+
+test('renderer: nested delete confirmation owns Escape and restores focus to Delete', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("!!document.querySelector('[data-testid=\"template-plugin-modal\"] select option[value=\"quick-notes\"]')", 10000, 'template option to load');
+  assert.equal(await evalJs("(() => { const s = document.querySelector('[data-testid=\"template-plugin-modal\"] select'); if (!s) return false; s.value = 'quick-notes'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"), true, 'select the sample plugin template');
+  await waitFor("!!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to appear');
+  assert.equal(await evalJs("(() => { const b = document.querySelector('[data-testid=\"template-delete\"]'); if (!b) return false; b.click(); return true; })()"), true, 'open nested delete confirmation');
+  await waitFor("!!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to appear');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'", 10000, 'focus to enter nested confirmation');
+  await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await waitFor("!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to close');
+  assert.equal(await evalJs("!!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape must leave the parent template dialog open');
+  assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-delete'"), true, 'focus returns to the delete trigger');
 });
