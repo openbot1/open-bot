@@ -30,6 +30,6 @@ test('CI retains both push and pull-request validation triggers', () => {
   assert.ok(onIndex >= 0 && jobsIndex > onIndex, 'workflow triggers must remain present');
   const triggers = lines.slice(onIndex, jobsIndex).join('\n');
 
-  assert.match(triggers, /^on:\n  push:\n/m);
-  assert.match(triggers, /^  pull_request:\n/m);
+  assert.match(triggers, /^on:\n  push:\n    branches: \[\"main\"\]\n/m, 'push CI remains enabled on main');
+  assert.match(triggers, /^  pull_request:\n    branches: \[\"\\*\\*\"\]\n/m, 'PR CI validates branches regardless of source ref');
 });
