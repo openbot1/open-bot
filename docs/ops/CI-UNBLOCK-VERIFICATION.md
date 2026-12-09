@@ -21,17 +21,17 @@ Source read-back: main SHA c4ec84843448e96ec626304d6383929a85b8a804; .github/wor
 
 The workflow topology describes expected jobs. It does not establish that a runner has been assigned or that any job has executed.
 
-## 3. Current exact-head queue snapshot — 2026-12-09 (latest live read-back)
+## 3. Exact-head queue snapshot — 2026-12-09 (refreshed after NAT64 correction)
 
-Fresh GitHub API read-back was performed against the current immutable PR heads. All listed runs and every listed job were still queued; no job had started or completed, so no pass is claimed.
+Fresh GitHub API read-back was performed after the overlapping-Pref64 correction and #138 rebase. The rows below use the then-current immutable PR heads. All listed runs and every listed job were still queued; no job had started or completed, so no pass is claimed.
 
 | PR | Candidate head | Base SHA / branch | Event | Run number | Run ID | Jobs | Observed state |
 |---|---|---|---|---:|---:|---:|---|
-| #137 | 8ee42f53bb861b7228b9137548f625143fc36b24 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1417 | 48234320178 | 12 | queued |
-| #138 | a64e3a49cf69ea472f28f05e7c284c7b11402712 | 8ee42f53bb861b7228b9137548f625143fc36b24 / #137 branch | pull_request | 1419 | 48234344555 | 12 | queued |
+| #137 | 7b0ed7b0a4ddba8e09345092a620ec04b75b9e50 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1447 | 48240521924 | 12 | queued |
+| #138 | 8500fd58888cfb6b9ffd027688aea27385a793f1 | 7b0ed7b0a4ddba8e09345092a620ec04b75b9e50 / #137 branch | pull_request | 1449 | 48240591982 | 12 | queued |
 | #144 | 3e516c4af422db616abc413f8313bc0ba2ec2840 | 73ae413c118994dc9a9828d09922fb119ad7057f / #143 branch | pull_request | 1429 | 48235995750 | 11 | queued |
 
-The #65 row is intentionally omitted because this runbook is itself PR #65: each documentation update creates a new candidate SHA and a new CI run. Its current exact head and run are recorded in the PR description after the final documentation commit. The separate push runs for the current #137/#138/#144 heads are not substituted for the pull-request runs above. PR #137's run includes the dedicated browser SSRF Chromium boundary job. PR #138 remains stacked exactly one commit above #137; do not land it before its parent. The UI dependency chain remains #141 → #143 → #144; preserve that order.
+The #65 row is intentionally omitted because this runbook is itself PR #65: each documentation update creates a new candidate SHA and a new CI run. Its current exact head and run are recorded in the PR description after the final documentation commit. The separate push runs for the current #137/#138/#144 heads are not substituted for the pull-request runs above. PR #137's run includes the dedicated browser SSRF Chromium boundary job. PR #138 was rebased onto the corrected #137 head and remains exactly one commit ahead / zero behind; its child-owned delta is limited to the three webhook files. Do not land it before its parent. The UI dependency chain remains #141 → #143 → #144; preserve that order.
 
 The repository-wide queue count is time-sensitive and must not be presented as a timeless current value. The **285 queued workflow runs** figure above is the historical count captured for the earlier runbook observation. A subsequent live API read-back on 2026-12-09 reported **297 queued workflow runs** (total_count; the API listing returned only the first 100 records). The later observation and escalation request are recorded in [PR #65's follow-up comment](https://github.com/openbot1/open-bot/pull/65#issuecomment-7541941866). Re-fetch the Actions API immediately before release decisions; a queue count alone does not show that all queued runs share one cause.
 
