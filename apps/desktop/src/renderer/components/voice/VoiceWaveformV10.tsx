@@ -87,7 +87,7 @@ export default function VoiceWaveformV10(props: VoiceWaveformV10Props): React.Re
           />
         ))}
       </div>
-      <div className="voice-waveform-v10__meter" role="meter" aria-valuenow={levelPct} aria-valuemin={0} aria-valuemax={100}>
+      <div className="voice-waveform-v10__meter" role="meter" aria-label={t('voice.realtime.v10.audioLevel')} aria-valuenow={levelPct} aria-valuemin={0} aria-valuemax={100}>
         <span className="voice-waveform-v10__meter-fill" style={{ width: `${levelPct}%` }} />
         <span className="voice-waveform-v10__meter-peak" style={{ left: `${peakPct}%` }} />
       </div>

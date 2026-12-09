@@ -524,3 +524,9 @@ test('i18n v28: every key the renderer panels use exists in every locale', () =>
     }
   }
 });
+
+test('fleet v28 budget renderer: meter is labelled by its conversation control', () => {
+  const src = readFileSync(new URL('../apps/desktop/src/renderer/components/FleetV28BudgetPanel.tsx', import.meta.url), 'utf-8');
+  assert.match(src, /id=\{\`fleet-v28-budget-label-\$\{row\.conversationId\}\`\}/);
+  assert.match(src, /role="meter"\s+aria-labelledby=\{\`fleet-v28-budget-label-\$\{row\.conversationId\}\`\}/);
+});

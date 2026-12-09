@@ -128,6 +128,7 @@ export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetP
             return (
               <li key={row.conversationId}>
                 <button
+                  id={`fleet-v28-budget-label-${row.conversationId}`}
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : row.conversationId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
@@ -139,6 +140,7 @@ export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetP
                 </button>
                 <div
                   role="meter"
+                  aria-labelledby={`fleet-v28-budget-label-${row.conversationId}`}
                   aria-valuenow={row.capUsd === null ? undefined : Math.min(100, pct)}
                   aria-valuemin={0}
                   aria-valuemax={100}

@@ -1015,3 +1015,8 @@ test('i18n: 23 voice.realtime.v10.* keys in all 6 locales, total 5278', () => {
   assert.ok(counts.every((c) => c === counts[0]), `locale totals must agree: ${counts}`);
   counts.forEach((c) => assert.ok(c >= 8072, `locale total ${c} below 8072 floor`)); // v1.39 fix round 4b: 6 locales equal + floor >= 8072 (was v1.38 re-pin [8072 x6]).
 });
+
+test('voice v10 renderer: audio level meter has a translated accessible name', () => {
+  const src = readFileSync(new URL('../apps/desktop/src/renderer/components/voice/VoiceWaveformV10.tsx', import.meta.url), 'utf-8');
+  assert.match(src, /role="meter" aria-label=\{t\('voice\.realtime\.v10\.audioLevel'\)\}/);
+});
