@@ -169,9 +169,13 @@ const clickTestId = (id) => evalJs(`(() => {
   return true;
 })()`);
 const activeTestId = () => evalJs(`document.activeElement?.dataset.testid ?? ''`);
-const openDelete = (routineId) => evalJs(`(() => {
+const openDelete = (routineId) => {
+  const routineName = routineId.split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+  return evalJs(`(() => {
   const row = [...document.querySelectorAll('.list-item')].find((item) =>
-    item.textContent.includes(${JSON.stringify(routineId.replace('routine-', 'Routine ').replace('-', ' '))}),
+    item.textContent.includes(${JSON.stringify(routineName)}),
   );
   const button = row?.querySelector(${JSON.stringify(testId('harness2-routine-delete'))});
   if (!button) return false;
@@ -179,6 +183,7 @@ const openDelete = (routineId) => evalJs(`(() => {
   button.click();
   return true;
 })()`);
+};
 const resolveDelete = (id) => evalJs(`window.__resolveHarnessDelete(${JSON.stringify(id)})`);
 const pendingDeletes = () => evalJs('window.__pendingHarnessDeletes()');
 
