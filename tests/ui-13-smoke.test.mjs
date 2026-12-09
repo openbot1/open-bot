@@ -469,27 +469,45 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Enter'), true, 'Enter on the bot row');
   await waitFor(`!!document.querySelector('.chat-input textarea')`, 15_000, 'chat to show again');
-  assert.equal(
-    await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const b = row?.querySelector('button[title="Xoá bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'clicking the bot delete button',
-  );
+  const openBotDelete = () => evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const b = row?.querySelector('button[title="Xoá bot"]');
+    if (!b) return false;
+    b.focus();
+    b.click();
+    return true;
+  })()`);
+  assert.equal(await openBotDelete(), true, 'clicking the bot delete button');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open');
   const modalText = await evalJsStrict(`document.querySelector('[data-testid="delete-bot-modal"]')?.textContent ?? ''`);
   assert.ok(modalText.includes('Trợ lý mẫu'), `modal must name the bot, got ${JSON.stringify(modalText)}`);
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    return dialog?.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id &&
+      dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
+  })()`), true, 'delete alertdialog has connected accessible name and description');
+  await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'initial focus to enter Cancel');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'pressing Esc with the modal open');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Esc');
+  assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Escape restores focus to the exact Delete trigger');
   assert.equal(
     await evalJsStrict(`document.body.textContent.includes('Trợ lý mẫu')`),
     true,
     'bot must still exist after Esc-cancel',
   );
-  assert.equal(
-    await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const b = row?.querySelector('button[title="Xoá bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'clicking the bot delete button again',
-  );
-  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen');
+
+  // Cancel is also non-destructive and restores focus.
+  assert.equal(await openBotDelete(), true, 'reopening delete confirmation');
+  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Cancel');
+  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`), true, 'Cancel receives initial focus on reopen');
+  assert.equal(await clickTestId('delete-bot-cancel'), true, 'clicking Cancel');
+  await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Cancel');
+  assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Cancel restores focus to the Delete trigger');
+
+  // Confirm remains the only destructive path.
+  assert.equal(await openBotDelete(), true, 'reopening delete confirmation for Confirm');
+  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Confirm');
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="delete-bot-confirm"]'); if (!b) return false; b.click(); return true; })()`),
     true,
