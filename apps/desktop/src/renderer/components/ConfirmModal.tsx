@@ -47,6 +47,14 @@ export default function ConfirmModal({
     onCancelRef.current = onCancel;
   }, [onCancel]);
 
+  // ConfirmModal can remain mounted when a view advances to its next
+  // confirmation step (for example the two-step vault flow). Each new
+  // prompt must reset the post-confirm state and return initial focus to Cancel.
+  useEffect(() => {
+    confirmedRef.current = false;
+    cancelButtonRef.current?.focus();
+  }, [title, message, confirmLabel]);
+
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement

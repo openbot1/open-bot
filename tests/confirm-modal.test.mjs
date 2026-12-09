@@ -129,6 +129,11 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   );
   assert.match(modalSrc, /parentDialog\?\.isConnected\) parentDialog\.focus\(\)/, 'fall back to a containing dialog if the opener was removed');
   assert.match(modalSrc, /const confirmedRef = useRef\(false\)/, 'Confirm has a distinct focus lifecycle from Cancel');
+  assert.match(
+    modalSrc,
+    /confirmedRef\.current = false;\s*cancelButtonRef\.current\?\.focus\(\);[\s\S]*?\}, \[title, message, confirmLabel\]\)/,
+    'a new confirmation step resets the confirmed state and defaults focus to Cancel',
+  );
   assert.match(modalSrc, /confirmedRef\.current = true;[\s\S]*?onConfirm\(\)/, 'the Confirm action selects the post-action focus target');
   assert.match(modalSrc, /app-main-focus-target/, 'root confirmations fall back to the stable app main landmark');
   assert.match(modalSrc, /previouslyFocused\.matches\(':disabled, \[hidden\]'\)/, 'do not restore focus to a disabled or hidden opener');
