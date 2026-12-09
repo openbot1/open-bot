@@ -122,7 +122,11 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /cancelButtonRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
   assert.match(modalSrc, /event\.defaultPrevented/, 'do not compete with an owning parent dialog focus boundary');
   assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'Tab handler respects an existing owner');
-  assert.match(modalSrc, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/, 'restore focus to the opener');
+  assert.match(
+    modalSrc,
+    /previouslyFocused\?\.isConnected &&[\\s\\S]*?previouslyFocused\.focus\(\)/,
+    'restore focus to an opener that remains connected, enabled and visible',
+  );
   assert.match(modalSrc, /parentDialog\?\.isConnected\) parentDialog\.focus\(\)/, 'fall back to a containing dialog if the opener was removed');
   assert.match(modalSrc, /const confirmedRef = useRef\(false\)/, 'Confirm has a distinct focus lifecycle from Cancel');
   assert.match(modalSrc, /confirmedRef\.current = true;[\s\S]*?onConfirm\(\)/, 'the Confirm action selects the post-action focus target');
