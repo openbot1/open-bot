@@ -100,7 +100,6 @@ export async function launchPlaywrightBrowserV2(opts: {
     const launchArgs = [
       ...(typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : []),
       '--disable-quic',
-      '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     ];
     browser = await chromium.launch({
