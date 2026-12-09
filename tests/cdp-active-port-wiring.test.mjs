@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const rendererFiles = [
+  'tests/automations-composio-v083-renderer.test.mjs',
+  'tests/connected-apps-v067b-smoke.test.mjs',
+  'tests/crash-reports-v086-renderer.test.mjs',
+];
+
+test('affected Electron renderer smokes use Chromium-owned CDP ports and isolated profiles', () => {
+  for (const relativePath of rendererFiles) {
+    const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, relativePath);
+    assert.match(source, /--user-data-dir=\$\{cdpUserDataDir\}/, relativePath);
+    assert.match(source, /readDevToolsPort\(cdpUserDataDir\)/, relativePath);
+    assert.doesNotMatch(source, /CDP_PORT|reserveCdpPort|getAvailableCdpPort/, relativePath);
+  }
+});
