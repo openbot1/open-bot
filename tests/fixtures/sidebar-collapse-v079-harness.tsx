@@ -12,6 +12,7 @@
  * the real vi.json through useT (default locale is vi).
  */
 import { createRoot, type Root } from 'react-dom/client';
+import { useState } from 'react';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
 import type { BotConfigLike, ThreadView } from '../../apps/desktop/src/renderer/types';
 
@@ -30,26 +31,28 @@ const THREADS: ThreadView[] = [{
   messageCount: 1,
   createdAt: '2026-12-09T00:00:00.000Z',
   updatedAt: '2026-12-09T00:00:00.000Z',
+}, {
+  id: 'thread-b',
+  botId: 'bot-a',
+  title: 'Thread B',
+  titleCustom: true,
+  messageCount: 2,
+  createdAt: '2026-12-08T00:00:00.000Z',
+  updatedAt: '2026-12-08T00:00:00.000Z',
 }];
 
 const noop = () => undefined;
 
-function mountSidebar(collapsed: boolean): boolean {
-  const el = document.getElementById('root');
-  if (!el) return false;
-  if (root) {
-    root.unmount();
-    root = null;
-  }
-  (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
-  (window as unknown as { __createBotCount: number }).__createBotCount = 0;
-  root = createRoot(el);
-  root.render(
-    <Sidebar
+function SidebarHarness({ collapsed }: { collapsed: boolean }) {
+  const [selectedBotId, setSelectedBotId] = useState('bot-a');
+  const [selectedThreadId, setSelectedThreadId] = useState('thread-a');
+  return (
+<Sidebar
       bots={BOTS}
-      selectedBotId="bot-a"
+      selectedBotId={selectedBotId}
       onSelect={(id) => {
         (window as unknown as { __selectedBot: string | null }).__selectedBot = id;
+        setSelectedBotId(id);
       }}
       onCreate={() => {
         const state = window as unknown as { __createBotCount: number };
@@ -83,9 +86,9 @@ function mountSidebar(collapsed: boolean): boolean {
       onOpenEventLog={noop}
       onOpenConnectedApps={noop}
       threads={THREADS}
-      selectedThreadId="thread-a"
+      selectedThreadId={selectedThreadId}
       threadSearchResults={null}
-      onSelectThread={noop}
+      onSelectThread={setSelectedThreadId}
       onCreateThread={noop}
       onRenameThread={noop}
       onDeleteThread={noop}
@@ -96,6 +99,19 @@ function mountSidebar(collapsed: boolean): boolean {
       onToggleCollapse={noop}
     />,
   );
+}
+
+function mountSidebar(collapsed: boolean): boolean {
+  const el = document.getElementById('root');
+  if (!el) return false;
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
+  (window as unknown as { __createBotCount: number }).__createBotCount = 0;
+  root = createRoot(el);
+  root.render(<SidebarHarness collapsed={collapsed} />);
   return true;
 }
 
