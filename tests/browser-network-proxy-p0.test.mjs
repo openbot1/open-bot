@@ -4,6 +4,7 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 
 import { startBrowserEgressProxy } from '../packages/tools/dist/browserNetworkProxy.js';
+import { assertPublicUrl } from '../packages/tools/dist/ssrf.js';
 
 async function listen(server) {
   await new Promise((resolve, reject) => {
@@ -335,4 +336,41 @@ test('browser SSRF proxy loads operator NAT64 prefixes from environment by defau
     if (original === undefined) delete process.env.OPEN_BOT_NAT64_PREFIXES;
     else process.env.OPEN_BOT_NAT64_PREFIXES = original;
   }
+});
+
+
+test('browser SSRF validation bounds DNS lookup before navigation can continue', async () => {
+  await assert.rejects(
+    assertPublicUrl('https://stalled-navigation.test/', {
+      dnsTimeoutMs: 25,
+      lookupFn: () => new Promise(() => {}),
+    }),
+    /DNS lookup "stalled-navigation.test" timed out after 25 ms/,
+  );
+});
+
+test('browser proxy bounds DNS lookup and never opens a late upstream after timeout', async (t) => {
+  let releaseLookup;
+  const lookupGate = new Promise((resolve) => { releaseLookup = resolve; });
+  let upstreamCalls = 0;
+  const proxy = await startBrowserEgressProxy({
+    dnsTimeoutMs: 25,
+    lookupFn: async () => {
+      await lookupGate;
+      return [{ address: '93.184.216.34' }];
+    },
+    requestFn: () => {
+      upstreamCalls += 1;
+      throw new Error('timed-out DNS must never reach HTTP transport');
+    },
+  });
+  t.after(() => proxy.close());
+
+  const response = await proxiedRequest(proxy.server, 'http://stalled-proxy.test/private');
+  assert.equal(response.status, 403);
+  assert.equal(upstreamCalls, 0);
+
+  releaseLookup();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(upstreamCalls, 0, 'late DNS completion must not start an outbound request');
 });
