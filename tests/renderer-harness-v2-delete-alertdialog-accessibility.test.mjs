@@ -48,5 +48,9 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
   assert.match(focusEffect[1], /opener\?\.isConnected[\s\S]*?opener\.focus\(\)/, 'cancel restores focus to the invoking control');
   assert.match(focusEffect[1], /routinesTabRef\.current\?\.focus\(\)/, 'a deleted or detached trigger falls back to the Routines tab');
   assert.match(source, /deleteOpenerRef\.current = event\.currentTarget/);
-  assert.match(source, /deleteOpenerRef\.current = null;\s*setDeleteTarget\(null\)/, 'successful deletion uses the stable focus fallback');
+  const deleteRoutine = source.slice(
+    source.indexOf('const deleteRoutine'),
+    source.indexOf('const latestRunFor', source.indexOf('const deleteRoutine')),
+  );
+  assert.match(deleteRoutine, /deleteOpenerRef\.current = null;\s*setDeleteTarget\(null\);\s*routinesTabRef\.current\?\.focus\(\)/, 'successful deletion restores stable focus even if the modal was already dismissed');
 });

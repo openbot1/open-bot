@@ -426,8 +426,11 @@ export default function HarnessV2View({ bots, onBack }: Props) {
     if (!deleteTarget) return;
     try {
       await window.openBot.deleteHarnessRoutine(deleteTarget.id);
+      // The user may dismiss the modal via its backdrop while the IPC is pending.
+      // Keep focus stable after success even if the modal cleanup has already run.
       deleteOpenerRef.current = null;
       setDeleteTarget(null);
+      routinesTabRef.current?.focus();
       await loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('harness2.loadError'));
