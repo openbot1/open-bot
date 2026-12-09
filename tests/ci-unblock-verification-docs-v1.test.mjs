@@ -66,7 +66,7 @@ test('the runbook does not infer disabled branch protection from API authorizati
   assert.match(runbook, /403 FORBIDDEN/);
   assert.match(runbook, /UNKNOWN \/ NOT VERIFIED/);
   assert.match(runbook, /Neither observation establishes that branch protection is disabled/);
-  assert.doesNotMatch(runbook, /protected: false|protection\\.enabled: false|required status check enforcement: off/);
+  assert.doesNotMatch(runbook, /protected: false|protection\.enabled: false|required status check enforcement: off/);
 });
 
 test('the workflow evidence procedure prohibits noisy queue workarounds', () => {
