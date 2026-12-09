@@ -186,7 +186,22 @@ Keep the Release in draft if the helper fails, any platform asset is missing, or
 
 ## Native draft release workflow (manual, one platform per run)
 
-After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only, must be dispatched from `main`, checks that the requested tag points to the exact checked-out commit and matches the root `package.json` version, then builds/tests on the native runner before calling the existing `release:mac`, `release:win` or `release:linux` command.
+After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow remains manual-only and never runs from a push or pull request. Its `GITHUB_REF` must be the exact protected version tag being released, and `GITHUB_SHA` must equal the checked-out tag commit. The workflow checks the tag name against the root `package.json` version and requires a GitHub tag-protection ruleset. Before any native artifact job can start, the shared eight-shard Linux acceptance suite must pass on the validated source SHA. The selected native runner then repeats version-check, build and typecheck, runs its platform tests, packages/signs the requested artifact, generates its attestation and compares each local final file's SHA-256 and size with the matching uploaded draft asset.
+
+Before the first tag-ref dispatch, run the safe one-time bootstrap from the default branch. It executes no release build, signing, upload or publication:
+```bash
+gh workflow run native-draft-release.yml --ref main -f target=bootstrap
+```
+
+After the bootstrap has completed, dispatch each target against the same exact tag ref (not `main`):
+```bash
+TAG=v1.2.3 # replace with the exact protected release tag
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=mac
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=win
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=linux
+```
+
+The tag must be covered by a tag-protection ruleset before the native workflow proceeds. GitHub documents that a `workflow_dispatch` run uses the last commit on its selected branch or tag as `GITHUB_SHA`, and that the run's `GITHUB_REF` is that branch or tag; selecting the exact tag therefore binds default provenance to the intended source commit.
 
 Before enabling it, create a GitHub Environment named `release` and configure required reviewers / deployment protection. Store these values as **environment secrets**, never repository files:
 
@@ -194,7 +209,7 @@ Before enabling it, create a GitHub Environment named `release` and configure re
 - macOS: `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
 - Windows: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`.
 
-Run the workflow sequentially for `mac`, `win`, and `linux` using the same exact `release_tag`. A per-tag concurrency lock prevents overlapping upload jobs. Each job reruns version-check, build, typecheck, the full suite and platform tests on the tag's immutable commit SHA. It then confirms that the GitHub Release remains a draft and the target's installer assets are uploaded with positive sizes and SHA-256 metadata.
+Run the workflow sequentially for `mac`, `win`, and `linux` against the same exact protected tag ref and `release_tag`. A per-tag concurrency lock prevents overlapping upload jobs. Each dispatch first runs the shared `release-acceptance-tests` matrix on the validated immutable source SHA: version-check, build, typecheck, Linux test prerequisites, office-fixture generation and all eight full-suite shards. The selected native job then checks out that same source SHA and runs version-check, build, typecheck and native platform tests before packaging/signing. It creates a GitHub Artifact Attestation for the final file(s), exports the action's signed Sigstore bundle as a separate `open-bot-<tag>-<target>-attestation.sigstore.json` draft Release asset, and fails closed unless each local installer and bundle matches the corresponding uploaded asset's filename, size and SHA-256 digest. This is the SLSA provenance bundle, not the detached AppImage signature bundle; keep the separate `docs/LINUX-APPIMAGE-SIGNING.md` Cosign signing/verification procedure as an independent S3 gate.
 
 The workflow never publishes the Release automatically, does not replace the native artifact verification steps above, and does not make Linux AppImage signed. After all targets finish, complete the macOS Gatekeeper/notarization/stapler checks, Windows Authenticode publisher-identity check, Linux unsigned acknowledgement, and the local-vs-downloaded byte reconciliation step. Keep the Release in draft until the approval record is complete.
 
