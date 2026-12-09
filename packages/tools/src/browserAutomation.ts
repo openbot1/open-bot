@@ -231,14 +231,12 @@ export interface BrowserAutomationOptions {
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
   nat64Prefixes?: string[];
-  /** Override the browser launcher (tests inject a fake; default: real Playwright Chromium). */
-  createBrowser?: BrowserLauncher;
 }
 
 type ResolvedBrowserOptions = Required<
-  Omit<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>
+  Omit<BrowserAutomationOptions, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>
 > &
-  Pick<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>;
+  Pick<BrowserAutomationOptions, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>;
 
 export interface BrowserSession {
   tools: Tool[];
@@ -253,6 +251,8 @@ interface SessionState {
   page: BrowserPageDriver | null;
   idleTimer: NodeJS.Timeout | null;
   closing: Promise<void> | null;
+  /** Only set by the module-private test factory; never accepted from production options. */
+  testLauncher?: BrowserLauncher;
 }
 
 async function closeSessionState(state: SessionState): Promise<void> {
@@ -351,7 +351,8 @@ async function ensurePage(
     armIdleTimer(state, opts.idleCloseMs);
     return state.page;
   }
-  const launcher = opts.createBrowser ?? launchPlaywrightBrowser;
+  if (!state.testLauncher) assertBrowserProcessEgressBoundaryReady();
+  const launcher = state.testLauncher ?? launchPlaywrightBrowser;
   const driver = await launcher({
     headless: true,
     allowLocalUrls: opts.allowLocalUrls,
@@ -874,14 +875,13 @@ function makeWaitForTool(
 // ---------------------------------------------------------------------------
 
 /**
- * Build a browser-automation session: 8 tools sharing one Chromium
- * browser (launched lazily, closed after idle or via `close()`).
- * Each call gets its own session, so two registries never share (or
- * close) each other's browser. `opts` overrides timeouts, the idle
- * close delay, the local-URL policy and the browser launcher (tests
- * inject a fake launcher here).
+ * Internal session construction. A custom launcher is accepted only by the
+ * test-only factory below; the public options object cannot inject one.
  */
-export function createBrowserSession(opts: BrowserAutomationOptions = {}): BrowserSession {
+function createBrowserSessionInternal(
+  opts: BrowserAutomationOptions,
+  testLauncher?: BrowserLauncher,
+): BrowserSession {
   const resolved: ResolvedBrowserOptions = {
     defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
     defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
@@ -889,9 +889,14 @@ export function createBrowserSession(opts: BrowserAutomationOptions = {}): Brows
     allowLocalUrls: opts.allowLocalUrls ?? false,
     lookupFn: opts.lookupFn,
     nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes),
-    createBrowser: opts.createBrowser,
   };
-  const state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
+  const state: SessionState = {
+    driver: null,
+    page: null,
+    idleTimer: null,
+    closing: null,
+    testLauncher,
+  };
   const tools: Tool[] = [
     makeNavigateTool(state, resolved),
     makeClickTool(state, resolved),
@@ -908,6 +913,22 @@ export function createBrowserSession(opts: BrowserAutomationOptions = {}): Brows
     isOpen: () => state.driver !== null,
     close: () => closeSessionState(state),
   };
+}
+
+/** Build a production browser session. Default launches always hit the fail-closed boundary gate. */
+export function createBrowserSession(opts: BrowserAutomationOptions = {}): BrowserSession {
+  return createBrowserSessionInternal(opts);
+}
+
+/**
+ * Test-only injection point. Intentionally not re-exported from packages/tools/src/index.ts;
+ * production callers cannot provide a custom launcher through BrowserAutomationOptions.
+ */
+export function createBrowserSessionForTesting(
+  opts: BrowserAutomationOptions,
+  launcher: BrowserLauncher,
+): BrowserSession {
+  return createBrowserSessionInternal(opts, launcher);
 }
 
 /** Build just the 8 browser tools (a fresh session per call). */
