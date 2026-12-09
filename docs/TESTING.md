@@ -2,6 +2,18 @@
 
 Cập nhật: 24/11/2026, 08:01 +07. Yêu cầu runtime/build: Node.js 24+ và npm.
 
+## Current evidence rules — 03 Dec 2026
+
+The public GitHub `main` snapshot used for this update is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`. Local-main state reported by an operator is a separate source of truth; do not infer that local commits are present on public `main` without an approved snapshot push and exact-SHA read-back.
+
+- **Exact-head rule:** a CI run is evidence for a PR only when the run's actual `head_sha` equals that PR's current head SHA. A run associated with a PR branch can still execute on a base snapshot; inspect the run metadata, not only its branch name or linked PR.
+- **No stale-run substitution:** a successful run on an earlier commit, base commit, or different branch does not validate the current PR head. Re-run/dispatch evidence must be recorded with run ID, actual `head_sha`, job IDs, conclusions and timestamps.
+- **Full-suite vs platform smoke:** platform-smoke jobs do not replace full-suite jobs. For the four-way sharding experiment, the proposed acceptance inventory is 12 full-suite jobs (four shards on each of Ubuntu, Windows and macOS), plus separate required platform-smoke jobs. Any missing, failed, cancelled, timed-out, or still-running required job means HOLD.
+- **Historical evidence:** test counts and CI results in the historical sections below belong only to the stated commit and run. They are not current-main or release-candidate evidence.
+- **Draft/HOLD:** an open Draft PR is not accepted or land-ready. Signing/notarization, native artifact acceptance, updater installation, and final go-live each require their own real artifact/runtime evidence; documentation alone cannot satisfy them.
+
+The exact-head procedure is tracked in [PR #97](https://github.com/openbot1/open-bot/pull/97), and the sharding evidence procedure in [PR #98](https://github.com/openbot1/open-bot/pull/98). These are Draft/HOLD proposals, not landed repository policy.
+
 ## Snapshot production và kết quả kiểm thử
 
 - Local main hiện tại tại thời điểm cập nhật (24/11/2026, 08:01 +07): **`e38671d9`**. Các PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`) và #33 (`bcfa06c1`) đã land trước đó; PR #29 v3 (head `0df9e0cd`) vừa land trong snapshot `e38671d9` với 8 file, +256/−27 và blob 8/8 khớp PR head.
