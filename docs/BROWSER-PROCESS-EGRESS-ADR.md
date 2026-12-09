@@ -28,6 +28,7 @@ For a browser session started with the production egress boundary enabled:
 5. The proxy itself stays outside the restricted browser scope, validates the destination and connects only to the address set it has checked.
 6. Policy installation and read-back must complete before Chromium starts. Failure, uncertainty or loss of enforcement must prevent launch or terminate the browser session; there is no silent proxy-only fallback.
 7. Cleanup must be scoped to open-bot-owned policy objects. Do not change a machine-wide firewall default, global VPN, routing table or unrelated process policy.
+8. Destination classification must use the Pref64 valid for the active network/interface and refresh or invalidate it when network state changes. A process-level deny boundary does not replace this destination-policy requirement.
 
 The claim is deliberately bounded: the feature is intended to constrain open-bot's browser process tree, not malware already running as the same OS user, a compromised kernel, or an administrator/root attacker.
 
@@ -77,6 +78,20 @@ Points to prove before selection:
 - If BPF or namespace prerequisites are not available, do not fall back to the existing proxy-only mode while reporting the process boundary as enforced.
 
 Do not make a root-owned, machine-wide nftables/iptables change from the desktop process. Any privileged setup/cleanup helper needs a separate threat model, packaging review, least-privilege interface and interrupted-cleanup rehearsal.
+
+### Cross-platform network-specific NAT64 / Pref64 policy
+
+This is a separate destination-classification requirement shared by the browser proxy and webhook egress policy; it is not supplied by WFP, Network Extension, cgroup BPF or a network namespace merely by enabling process containment.
+
+- Do not assume the IANA well-known `64:ff9b::/96` is the active translator prefix, and do not ship a guessed global Pref64.
+- Obtain the active network's Pref64 from a trusted source with explicit interface / routing-domain scope. For modern IPv6 deployments, support the Router Advertisement PREF64 option defined by [RFC 8781](https://www.rfc-editor.org/rfc/rfc8781); track its advertised validity and process updates/withdrawals rather than treating one startup read as permanent state.
+- Follow the discovery preference described by [RFC 9872](https://www.rfc-editor.org/rfc/rfc9872): use RA-based PREF64 discovery where available; use the [RFC 7050](https://www.rfc-editor.org/rfc/rfc7050) DNS-based method only as a compatibility fallback when RA discovery is unavailable. DNS-based discovery may be delayed by caching/TTL and is not equivalent to an instantaneous network-change notification.
+- On interface, route, VPN, resolver or network-profile change, invalidate the prior network binding and refresh the trusted prefix before allowing an egress decision that depends on synthesized IPv6. Keep separate values when active interfaces or provisioning domains have different prefixes; do not merge unrelated prefixes into one global process setting.
+- If the network uses NAT64 but the active prefix is unknown, expired, ambiguous or cannot be refreshed, fail closed for affected synthesized-IPv6 destinations. Never fall back to treating them as ordinary global IPv6.
+- Preserve RFC 6052 validation for all supported prefix lengths (/32, /40, /48, /56, /64, /96), malformed prefixes, overlap/nested-prefix ambiguity, non-zero u-octet and suffix validation. Reconfiguration tests must prove that a prefix change changes classification for the very next new connection and that stale cached values are not reused.
+- Each native platform PoC must record how it receives PREF64 updates, how it detects interface/network changes, how it scopes the value, and how it behaves when the provider or notification path fails. If a platform cannot provide a trustworthy active prefix, the relevant browser egress mode remains blocked there until operator-provided, network-bound configuration is independently verified.
+
+The current #137 implementation reads `OPEN_BOT_NAT64_PREFIXES` / caller options and snapshots the effective list when the proxy is created. That source read-back does not demonstrate live RA/DNS discovery, interface scoping, expiry handling or network-change refresh. This ADR therefore records the acceptance gap; it does not claim those capabilities are implemented.
 
 ## 4. Broker contract expected by Electron
 
@@ -130,6 +145,7 @@ CI mocks, static checks, launch flags and unit tests of policy construction are 
 
 Until those items pass, #147 remains **P0 / OPEN / HOLD**, and #137 plus its dependent browser/webhook stack remain Draft + HOLD. A platform that cannot support the boundary must have the browser feature blocked there rather than be described as production-secure.
 
+- IETF, [RFC 8781 — Discovering PREF64 in Router Advertisements](https://www.rfc-editor.org/rfc/rfc8781), [RFC 9872 — Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis](https://www.rfc-editor.org/rfc/rfc9872), and [RFC 7050 — Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis](https://www.rfc-editor.org/rfc/rfc7050) — network-specific Pref64 discovery, validity and compatibility fallback.
 ## 7. Primary platform references
 
 - Microsoft, [Windows Filtering Platform architecture](https://learn.microsoft.com/en-us/windows/win32/fwp/windows-filtering-platform-architecture-overview) — user/kernel filtering layers, Base Filtering Engine and callouts.
