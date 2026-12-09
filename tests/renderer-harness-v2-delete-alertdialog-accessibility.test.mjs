@@ -11,7 +11,9 @@ const source = fs.readFileSync(
 );
 
 test('Harness v2 delete alertdialog exposes its localized question as its accessible name', () => {
-  assert.match(source, /role="alertdialog"[\\s\\S]*?aria-labelledby="harness-v2-delete-confirm-title"/);
+  assert.ok(source.includes('role="alertdialog"'), 'delete confirmation remains an alertdialog');
+  assert.ok(source.includes('aria-labelledby="harness-v2-delete-confirm-title"'));
+  assert.ok(source.includes('aria-describedby="harness-v2-delete-confirm-description"'));
   assert.ok(
     source.includes(`<h2 id="harness-v2-delete-confirm-title">{t('harness2.delete')}</h2>`),
     'the visible localized delete heading supplies the accessible name',
@@ -20,8 +22,8 @@ test('Harness v2 delete alertdialog exposes its localized question as its access
     source.includes(`<p id="harness-v2-delete-confirm-description">{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>`),
     'the localized routine-specific confirmation question supplies the description',
   );
-  assert.match(source, /t\\('harness2\\.delete'\\)/, 'the destructive action remains localized');
-  assert.match(source, /t\\('harness2\\.cancel'\\)/, 'the cancel action remains localized');
+  assert.ok(source.includes("t('harness2.delete')"), 'the destructive action remains localized');
+  assert.ok(source.includes("t('harness2.cancel')"), 'the cancel action remains localized');
 });
 test('Harness v2 delete confirmation is a labelled modal alertdialog', () => {
   assert.match(source, /className="modal-backdrop" onClick=\{\(\) => setDeleteTarget\(null\)\}/);
