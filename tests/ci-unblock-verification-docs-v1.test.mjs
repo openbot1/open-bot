@@ -26,16 +26,16 @@ test('the current workflow defines eight Linux shards', () => {
 
 test('the current run register records exact SSRF and UI heads', () => {
   for (const sha of [
-    '8ee42f53bb861b7228b9137548f625143fc36b24',
-    'a64e3a49cf69ea472f28f05e7c284c7b11402712',
+    '7b0ed7b0a4ddba8e09345092a620ec04b75b9e50',
+    '8500fd58888cfb6b9ffd027688aea27385a793f1',
     '3e516c4af422db616abc413f8313bc0ba2ec2840',
   ]) assert.ok(runbook.includes(sha));
 });
 
 test('the run register asserts current SSRF and UI exact-head pull-request runs and queue status', () => {
   for (const id of [
-    '48234320178',
-    '48234344555',
+    '48240521924',
+    '48240591982',
     '48235995750',
   ]) assert.ok(runbook.includes(id));
   assert.match(runbook, /12\s+\|\s+queued/);
