@@ -22,3 +22,14 @@ test('collapsed sidebar create action has an accessible name and tooltip', () =>
     'the existing visual label must remain unchanged in expanded and collapsed modes',
   );
 });
+
+test('collapsed create action label exists in all supported locales', () => {
+  for (const locale of ['vi', 'en', 'zh', 'ja', 'es', 'fr']) {
+    const translations = JSON.parse(readFileSync(
+      new URL(`../apps/desktop/src/renderer/i18n/locales/${locale}.json`, import.meta.url),
+      'utf8',
+    ));
+    assert.equal(typeof translations['sidebar.createBot'], 'string', `${locale} create label must exist`);
+    assert.ok(translations['sidebar.createBot'].trim().length > 0, `${locale} create label must not be empty`);
+  }
+});
