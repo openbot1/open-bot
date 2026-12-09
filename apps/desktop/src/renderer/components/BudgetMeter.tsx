@@ -123,7 +123,7 @@ export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs 
             <div
               key={segment.key}
               className="budget-meter-segment"
-              title={t(`budget.meter.${segment.key}`, { tokens: formatTokens(segment.tokens) })
+              title={t(`budget.meter.${segment.key}`, { tokens: formatTokens(segment.tokens) })}
               style={{
                 width: `${Math.min(100, segment.ratio * 100)}%`,
                 height: '100%',
