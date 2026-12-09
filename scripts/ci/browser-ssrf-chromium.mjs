@@ -54,8 +54,13 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   const privateV6Port = await listen(privateV6Server, '::1');
 
   let publicHits = 0;
-  const publicServer = http.createServer((_req, res) => {
+  const publicServer = http.createServer((req, res) => {
     publicHits += 1;
+    if (req.url === '/subresource-page') {
+      res.writeHead(200, { 'content-type': 'text/html', connection: 'close' });
+      res.end('<!doctype html><img src="http://public.test:' + publicPort + '/subresource-redirect">');
+      return;
+    }
     res.writeHead(302, {
       location: 'http://127.0.0.1:' + privatePort + '/metadata',
       connection: 'close',
@@ -110,6 +115,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
 
   const page = await context.newPage();
   await disablePageWebRtc(page);
+  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204, body: '' }));
   const response = await page.goto('http://public.test:' + publicPort + '/redirect', {
     waitUntil: 'domcontentloaded',
     timeout: 15_000,
@@ -121,13 +127,29 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(privateHits, 0, 'loopback/private endpoint must receive zero requests');
   assert.deepEqual(resolvedHosts, ['public.test'], 'Chromium must not resolve or open the private redirect target');
 
+  // Subresource redirects must pass through the same pre-request proxy guard.
+  const subresourcePage = await page.goto('http://public.test:' + publicPort + '/subresource-page', {
+    waitUntil: 'domcontentloaded',
+    timeout: 5_000,
+  });
+  assert.equal(subresourcePage?.status(), 200, 'public page containing the image must load');
+  const imageResult = await page.evaluate(() => new Promise((resolve) => {
+    const image = document.querySelector('img');
+    if (!image) return resolve('missing');
+    if (image.complete) return resolve(image.naturalWidth > 0 ? 'loaded' : 'failed');
+    image.addEventListener('load', () => resolve('loaded'), { once: true });
+    image.addEventListener('error', () => resolve('failed'), { once: true });
+  }));
+  assert.equal(imageResult, 'failed', 'private-target subresource redirect must be blocked by the proxy');
+  assert.equal(privateHits, 0, 'both top-level and subresource private redirects must receive zero requests');
+  assert.equal(publicHits, 3, 'only the top-level entry, subresource page and redirecting image may reach the public fixture');
+  assert.deepEqual(resolvedHosts, ['public.test', 'public.test', 'public.test'], 'all public browser requests are resolved by the proxy');
+
   // The old blanket MAP * ~NOTFOUND host-resolver rule also rewrote HTTPS
   // proxy CONNECT endpoint names, preventing tunnel.test from reaching the
   // proxy at all. Chromium must send CONNECT so the proxy can resolve, vet,
   // and pin the destination itself. The local TLS fixture completes a real
   // handshake so browser retry behavior cannot inflate the tunnel count.
-  // Prevent the browser's independent favicon fetch from being counted as a second CONNECT.
-  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204, body: '' }));
   const tunnelResponse = await page.goto('https://tunnel.test:' + tunnelPort + '/', {
     waitUntil: 'domcontentloaded',
     timeout: 5_000,
