@@ -348,6 +348,8 @@ test('collector: renderer error input is recorded as renderer-error', () => {
   });
   assert.ok(report);
   assert.equal(report.kind, 'renderer-error');
+  assert.equal(report.source, 'renderer', 'renderer IPC reports must not be mislabeled as main-process errors');
+  assert.equal(report.nodeVersion, undefined, 'renderer reports must not carry the main-process Node version');
   assert.ok(!JSON.stringify(report).includes(FAKE_HOME));
   fs.rmSync(dir, { recursive: true, force: true });
 });
