@@ -271,10 +271,15 @@ test('browser SSRF proxy pins the HTTPS CONNECT endpoint before opening the tunn
   t.after(() => closeServer(target));
 
   const proxy = await startBrowserEgressProxy({
-    allowLocalUrls: true,
     lookupFn: async (hostname) => {
       assert.equal(hostname, 'tunnel.test');
-      return [{ address: '127.0.0.1' }];
+      return [{ address: '93.184.216.34' }];
+    },
+    connectFn: ({ host, port, family }) => {
+      assert.equal(host, '93.184.216.34', 'CONNECT must use the validated public address');
+      assert.equal(family, 4);
+      // Test seam only: connect the validated public endpoint to the local echo fixture.
+      return net.connect({ host: '127.0.0.1', port });
     },
   });
   t.after(() => proxy.close());

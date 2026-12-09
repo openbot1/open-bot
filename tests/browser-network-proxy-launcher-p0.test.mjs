@@ -10,7 +10,7 @@ test('Browser v1 and v2 launch Chromium only through the mandatory SSRF proxy', 
     assert.match(source, /startBrowserEgressProxy/);
     assert.match(source, /proxy:\s*\{\s*server:\s*egressProxy\.server,\s*bypass:\s*'<-loopback>'\s*\}/);
     assert.match(source, /--disable-quic/);
-    assert.match(source, /--host-resolver-rules=MAP \* ~NOTFOUND/);
+    assert.match(source, /--host-resolver-rules=MAP \* ~NOTFOUND,EXCLUDE 127\.0\.0\.1/);
     assert.match(source, /--force-webrtc-ip-handling-policy=disable_non_proxied_udp/);
     assert.match(source, /allowLocalUrls:\s*(?:opts|this\.opts)\.allowLocalUrls/);
     assert.match(source, /nat64Prefixes:\s*(?:opts|this\.opts)\.nat64Prefixes/);

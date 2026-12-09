@@ -68,7 +68,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     headless: true,
     args: [
       '--disable-quic',
-      '--host-resolver-rules=MAP * ~NOTFOUND',
+      '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     ],
     // Chromium implicitly bypasses proxies for loopback unless this explicit
