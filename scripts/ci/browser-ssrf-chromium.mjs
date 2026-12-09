@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as http from 'node:http';
 
 import { chromium } from 'playwright';
-import { startBrowserEgressProxy } from '../../packages/tools/dist/browserNetworkProxy.js';
+import { disablePageWebRtc, startBrowserEgressProxy } from '../../packages/tools/dist/browserNetworkProxy.js';
 
 async function listen(server, host = '127.0.0.1') {
   await new Promise((resolve, reject) => {
@@ -76,7 +76,12 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     proxy: { server: proxy.server, bypass: '<-loopback>' },
   });
 
+  const unguardedPage = await browser.newPage();
+  assert.equal(await unguardedPage.evaluate(() => typeof window.RTCPeerConnection), 'function', 'native WebRTC is available before the guard');
+  await unguardedPage.close();
+
   const page = await browser.newPage();
+  await disablePageWebRtc(page);
   const response = await page.goto('http://public.test:' + publicPort + '/redirect', {
     waitUntil: 'domcontentloaded',
     timeout: 15_000,
@@ -87,6 +92,24 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(publicHits, 1, 'only the controlled public endpoint may receive a request');
   assert.equal(privateHits, 0, 'loopback/private endpoint must receive zero requests');
   assert.deepEqual(resolvedHosts, ['public.test'], 'Chromium must not resolve or open the private redirect target');
+  assert.deepEqual(
+    await page.evaluate(() => [typeof window.RTCPeerConnection, typeof window.webkitRTCPeerConnection]),
+    ['undefined', 'undefined'],
+    'WebRTC peer-connection APIs are disabled in the main document',
+  );
+  await page.evaluate(() => new Promise((resolve) => {
+    const frame = document.createElement('iframe');
+    frame.srcdoc = '<!doctype html><p>guarded child frame</p>';
+    frame.addEventListener('load', () => resolve(true), { once: true });
+    document.body.append(frame);
+  }));
+  const childFrame = page.frames().find((frame) => frame !== page.mainFrame());
+  assert.ok(childFrame, 'child frame loaded');
+  assert.deepEqual(
+    await childFrame.evaluate(() => [typeof window.RTCPeerConnection, typeof window.webkitRTCPeerConnection]),
+    ['undefined', 'undefined'],
+    'WebRTC peer-connection APIs are disabled in child frames',
+  );
 
   for (const target of [
     'http://127.0.0.1:' + privatePort + '/direct-ipv4',
