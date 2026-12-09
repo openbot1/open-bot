@@ -42,6 +42,36 @@ import {
 } from '@open-bot/core/dist/egress/policy';
 
 export const MAX_SSRF_REDIRECTS = 5;
+export const DEFAULT_DNS_LOOKUP_TIMEOUT_MS = 5_000;
+
+/**
+ * Bound DNS waits before any outbound request is allowed. The underlying
+ * resolver may not support cancellation, so callers must ignore its late
+ * completion and must never continue into transport after this promise rejects.
+ */
+export async function withDnsLookupTimeout<T>(
+  lookup: Promise<T>,
+  timeoutMs = DEFAULT_DNS_LOOKUP_TIMEOUT_MS,
+): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    throw new Error(`DNS lookup timeout must be between 1 and 120000 ms, got ${String(timeoutMs)}.`);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      lookup,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error(`DNS resolution timed out after ${timeoutMs} ms.`);
+          error.name = 'TimeoutError';
+          reject(error);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 export { isPrivateIp };
 
@@ -50,6 +80,8 @@ export interface SsrfCheckOptions {
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
   nat64Prefixes?: string[];
+  /** DNS lookup deadline in milliseconds (default 5000; range 1..120000). */
+  dnsTimeoutMs?: number;
   /**
    * P0-2: khi có, URL được kiểm tra bằng egress policy chung
    * (allowlist/fail-closed/phân loại lỗi) thay vì chỉ chặn đích
@@ -131,8 +163,11 @@ export async function assertPublicUrl(
     (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
   let addresses: Array<{ address: string }>;
   try {
-    addresses = await lookupFn(host);
-  } catch {
+    addresses = await withDnsLookupTimeout(lookupFn(host), opts.dnsTimeoutMs);
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw new Error(`Chặn SSRF: DNS lookup "${url.hostname}" timed out after ${opts.dnsTimeoutMs ?? DEFAULT_DNS_LOOKUP_TIMEOUT_MS} ms — không fetch.`);
+    }
     throw new Error(
       `Chặn SSRF: không resolve được "${url.hostname}" nên không xác minh được đích đến — không fetch.`,
     );
