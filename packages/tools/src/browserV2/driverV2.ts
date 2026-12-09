@@ -49,6 +49,12 @@ const DEFAULT_NAVIGATION_TIMEOUT_MS = 30_000;
 const DEFAULT_ACTION_TIMEOUT_MS = 10_000;
 const DEFAULT_IDLE_CLOSE_MS = 5 * 60_000;
 
+const BROWSER_V2_TEST_LAUNCHER = Symbol('browser-v2-test-launcher');
+interface BrowserV2TestLauncherCapability {
+  [BROWSER_V2_TEST_LAUNCHER]: true;
+  launcher: BrowserV2Launcher;
+}
+
 // ---------------------------------------------------------------------------
 // Driver v2 (mở rộng page driver v1)
 // ---------------------------------------------------------------------------
@@ -270,8 +276,10 @@ export class BrowserV2Session {
   private stepLog: BrowserV2StepRecord[] = [];
   private currentUrl = '';
 
-  constructor(opts: BrowserV2Options = {}, testLauncher?: BrowserV2Launcher) {
-    this.testLauncher = testLauncher;
+  constructor(opts: BrowserV2Options = {}, testCapability?: BrowserV2TestLauncherCapability) {
+    this.testLauncher = testCapability?.[BROWSER_V2_TEST_LAUNCHER] === true
+      ? testCapability.launcher
+      : undefined;
     this.opts = {
       defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
       defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
@@ -568,5 +576,5 @@ export function createBrowserV2SessionForTesting(
   opts: BrowserV2Options,
   launcher: BrowserV2Launcher,
 ): BrowserV2Session {
-  return new BrowserV2Session(opts, launcher);
+  return new BrowserV2Session(opts, { [BROWSER_V2_TEST_LAUNCHER]: true, launcher });
 }
