@@ -185,8 +185,6 @@ export interface BrowserV2Options {
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
   nat64Prefixes?: string[];
-  /** Override launcher (test inject fake; mặc định Playwright thật). */
-  createBrowser?: BrowserV2Launcher;
   /** Cấu hình egress gate (allowlist domain). */
   egress?: EgressGateOptions;
   /** Cấu hình snapshot cache (diff threshold...). */
@@ -263,20 +261,21 @@ export class BrowserV2Session {
   readonly cache: SnapshotCache;
   readonly vision: VisionFallback;
   private readonly opts: Required<
-    Omit<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
+    Omit<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
   > &
-    Pick<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'workspaceDir'>;
+    Pick<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'workspaceDir'>;
+  private readonly testLauncher?: BrowserV2Launcher;
   private readonly state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
   private stepCounter = 0;
   private stepLog: BrowserV2StepRecord[] = [];
   private currentUrl = '';
 
-  constructor(opts: BrowserV2Options = {}) {
+  constructor(opts: BrowserV2Options = {}, testLauncher?: BrowserV2Launcher) {
+    this.testLauncher = testLauncher;
     this.opts = {
       defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
       defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
       idleCloseMs: opts.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
-      createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
       nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes),
@@ -333,7 +332,8 @@ export class BrowserV2Session {
       armIdleTimer(this.state, this.opts.idleCloseMs);
       return this.state.page;
     }
-    const launcher = this.opts.createBrowser ?? launchPlaywrightBrowserV2;
+    if (!this.testLauncher) assertBrowserProcessEgressBoundaryReady();
+    const launcher = this.testLauncher ?? launchPlaywrightBrowserV2;
     const driver = await launcher({
       headless: true,
       allowLocalUrls: this.opts.allowLocalUrls,
@@ -555,7 +555,18 @@ function countNodesOf(nodes: A11yNode[]): number {
   return n;
 }
 
-/** Tạo session v2 (factory — giống `createBrowserSession` của v1). */
+/** Tạo session v2; mọi launch mặc định phải qua native process-boundary gate. */
 export function createBrowserV2Session(opts: BrowserV2Options = {}): BrowserV2Session {
   return new BrowserV2Session(opts);
+}
+
+/**
+ * Internal fixture/test factory. Not re-exported from the public tools index.
+ * BrowserV2Options intentionally has no caller-supplied launcher field.
+ */
+export function createBrowserV2SessionForTesting(
+  opts: BrowserV2Options,
+  launcher: BrowserV2Launcher,
+): BrowserV2Session {
+  return new BrowserV2Session(opts, launcher);
 }
