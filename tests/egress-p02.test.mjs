@@ -117,6 +117,19 @@ test('egress: operator-configured RFC 6052 NAT64 prefixes classify embedded IPv4
   const invalidSuffix64 = validPublic64.replace(/:0$/, ':1');
   assert.equal(isPrivateIp(invalidSuffix64, [nat64Prefix(64)]), true, 'non-zero RFC 6052 suffix must fail closed');
   assert.equal(isPrivateIp(validPublic64, ['2001:4860:101::/64']), false, 'non-matching operator prefix must not decode this address');
+
+  const nestedPrivateAddress = nat64Address(96, '169.254.169.254');
+  const overlappingPrefixes = ['2001:4860::/32', '2001:4860:100::/96'];
+  assert.equal(
+    isPrivateIp(nestedPrivateAddress, overlappingPrefixes),
+    true,
+    'overlapping /32 and /96 Pref64 interpretations must fail closed when the broad prefix decodes a public address',
+  );
+  assert.equal(
+    isPrivateIp(nestedPrivateAddress, [...overlappingPrefixes].reverse()),
+    true,
+    'overlapping Pref64 classification must not depend on configured prefix order',
+  );
 });
 
 test('egress: mapped, NAT64, 6to4 and special IPv6 forms cannot bypass private IP checks', () => {
