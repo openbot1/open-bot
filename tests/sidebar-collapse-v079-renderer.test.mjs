@@ -95,6 +95,26 @@ async function pressKey(key, code, windowsVirtualKeyCode) {
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
 }
 
+function insertText(text) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP text insertion timed out: ${text.slice(0, 80)}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (m) => {
+      clearTimeout(timer);
+      if (m.error) return reject(new Error(`CDP text insertion failed: ${m.error.message ?? JSON.stringify(m.error)}`));
+      resolve(true);
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Input.insertText',
+      params: { text },
+    }));
+  });
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -343,4 +363,35 @@ test('renderer: bot and thread selection state updates aria-pressed in expanded 
   await evalJs(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]').click()`);
   await waitFor(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'collapsed Bot B selection state to update');
   assert.equal(await evalJs(avatarState('bot-a')), 'false', 'collapsed previous bot selection clears');
+});
+
+
+test('renderer: thread search result exposes selected state and selects the matching thread', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread list to mount');
+
+  const search = 'document.querySelector(\'[data-testid="thread-search"]\')';
+  await evalJs(`${search}.focus()`);
+  await insertText('Thread');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"] button[aria-pressed]').length === 2`,
+    5_000,
+    'both matching thread search results to render',
+  );
+
+  const resultState = (title) => `document.querySelector('[data-testid="thread-row"] button.bot-item[title="${title}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(resultState('Thread A')), 'true', 'current thread search result is pressed');
+  assert.equal(await evalJs(resultState('Thread B')), 'false', 'other thread search result is not pressed');
+
+  await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]').click()`);
+  await waitFor(
+    `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`,
+    5_000,
+    'selecting the search result closes search and exposes the new selection in the thread list',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed')`),
+    'false',
+    'previous thread selection clears after choosing a search result',
+  );
 });
