@@ -12,7 +12,10 @@ import type { ClientRequest, IncomingMessage, RequestOptions, ServerResponse } f
 import { connect as netConnect, isIP } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import type { Page } from 'playwright';
+/** Minimal structural contract avoids coupling callers to Playwright's generic Page type identity. */
+export interface WebRtcInitPage {
+  addInitScript(script: () => void): Promise<void>;
+}
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, isPrivateIp, withDnsLookupTimeout } from './ssrf';
 
@@ -54,7 +57,7 @@ export interface BrowserEgressProxy {
  * Playwright applies this init script to future documents and frames. This is
  * browser-surface hardening, not an OS-level network sandbox.
  */
-export async function disablePageWebRtc(page: Pick<Page, 'addInitScript'>): Promise<void> {
+export async function disablePageWebRtc(page: WebRtcInitPage): Promise<void> {
   await page.addInitScript(() => {
     for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
       let target: object | null = globalThis;
