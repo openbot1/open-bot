@@ -484,8 +484,9 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', onKey, true);
       const opener = deleteBotOpenerRef.current;
+      // Keep the opener ref across React StrictMode's effect cleanup/replay.
+      // The next delete action overwrites it; a detached trigger is ignored.
       if (opener?.isConnected) opener.focus();
-      deleteBotOpenerRef.current = null;
     };
   }, [deleteBotTarget]);
 
