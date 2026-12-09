@@ -305,6 +305,7 @@ test('renderer: bot and thread icon actions expose localized accessible names', 
   assert.equal(navMenu.label, navMenu.title, 'navigation menu name matches its current localized tooltip');
 
   await evalJs('window.__mountSidebar(true)');
+  await waitFor(`document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed')`, 10_000, 'collapsed navigation state to commit');
   const collapsedNavMenu = await evalJs(`(() => {
     const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
     return button ? { text: button.textContent.trim(), title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;

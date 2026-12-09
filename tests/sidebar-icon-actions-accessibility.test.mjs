@@ -16,11 +16,9 @@ test('sidebar icon-only bot and thread actions expose localized accessible names
     'thread.rename',
     'thread.delete',
   ]) {
-    assert.match(
-      sidebar,
-      new RegExp('title=\\{t\\(\\'' + key.replace('.', '\\.') + '\\'\\)\\}[\\s\\S]{0,100}aria-label=\\{t\\(\\'' + key.replace('.', '\\.') + '\\'\\)\\}'),
-      key + ' must provide an aria-label matching its localized tooltip',
-    );
+    const escapedKey = key.replace('.', '\\.');
+    const pattern = `title=\\{t\\('${escapedKey}'\\)\\}[\\s\\S]{0,100}aria-label=\\{t\\('${escapedKey}'\\)\\}`;
+    assert.match(sidebar, new RegExp(pattern), key + ' must provide an aria-label matching its localized tooltip');
   }
   assert.match(
     sidebar,
