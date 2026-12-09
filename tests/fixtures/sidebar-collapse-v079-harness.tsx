@@ -97,7 +97,7 @@ function SidebarHarness({ collapsed }: { collapsed: boolean }) {
       pendingCounts={{ 'bot-b': 2 }}
       collapsed={collapsed}
       onToggleCollapse={noop}
-    />,
+    />
   );
 }
 
