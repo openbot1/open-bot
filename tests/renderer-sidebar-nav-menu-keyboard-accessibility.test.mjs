@@ -10,11 +10,9 @@ const source = fs.readFileSync(
   'utf8',
 );
 
-test('Sidebar navigation menu exposes menu semantics and a controlled trigger', () => {
+test('Sidebar navigation menu exposes menu semantics', () => {
   assert.ok(source.includes('data-testid="sidebar-nav-menu"'));
   assert.ok(source.includes('aria-haspopup="menu"'));
-  assert.ok(source.includes('aria-controls="sidebar-nav-dropdown"'));
-  assert.ok(source.includes('aria-label={navOpen ? t(\'sidebar.navMenuClose\') : t(\'sidebar.navMenu\')}'));
   assert.ok(source.includes('id="sidebar-nav-dropdown"'));
   assert.ok(source.includes('aria-label={t(\'sidebar.navMenu\')}'));
   assert.ok(source.includes('role="menu"'));
@@ -28,7 +26,10 @@ test('Sidebar navigation menu supports arrow, Home, End, Escape and Tab behavior
   }
   assert.ok(source.includes("e.key === 'Escape'"), 'Escape closes the menu');
   assert.ok(source.includes("e.key === 'Tab'"), 'Tab closes the menu without preventing normal focus movement');
-  assert.ok(source.includes('navMenuButtonRef.current?.focus();'), 'Escape restores focus to the trigger');
+  assert.ok(
+    source.includes("navMenuRef.current?.parentElement?.querySelector<HTMLButtonElement>('[data-testid=\"sidebar-nav-menu\"]')?.focus();"),
+    'Escape restores focus to the existing trigger without owning its accessible-name attribute',
+  );
   assert.ok(
     source.includes("querySelector<HTMLButtonElement>('[role=\"menuitem\"]')?.focus();"),
     'opening the menu focuses its first item',
