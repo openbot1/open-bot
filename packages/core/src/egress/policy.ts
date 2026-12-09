@@ -96,7 +96,12 @@ function decodeConfiguredNat64(ip: string, prefix: string): Nat64DecodeResult {
   const shift = BigInt(128 - prefixLength);
   if ((addressValue >> shift) !== (network.network >> shift)) return { matched: false };
   let embedded: bigint;
-  if (prefixLength === 96) embedded = addressValue & 0xffffffffn;
+  if (prefixLength === 96) {
+    // RFC 6052 requires the reserved u octet (bits 64..71) to be zero,
+    // including when it is part of a network-specific /96 prefix.
+    if (((addressValue >> 56n) & 0xffn) !== 0n) return { matched: true, embeddedIPv4: null };
+    embedded = addressValue & 0xffffffffn;
+  }
   else {
     const highBits = 64 - prefixLength;
     const lowBits = 32 - highBits;
