@@ -95,6 +95,35 @@ jobs:
       - name: Platform tests
         run: node --test tests/platform.test.mjs
 
+  browser-ssrf:
+    name: browser SSRF Chromium boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify synchronized versions before build
+        run: npm run version:check
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify Chromium cannot bypass browser egress policy
+        run: node --test scripts/ci/browser-ssrf-chromium.mjs
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'

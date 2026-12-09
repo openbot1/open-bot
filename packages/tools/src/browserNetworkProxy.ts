@@ -1,0 +1,413 @@
+/**
+ * Per-browser HTTP proxy that enforces SSRF policy at Chromium's network edge.
+ *
+ * Every HTTP request, HTTPS CONNECT tunnel, and WebSocket upgrade is validated
+ * in this process. DNS is resolved here; upstream sockets connect to the
+ * validated IP literal, never the original hostname. This prevents Chromium
+ * from performing a second, potentially different DNS lookup after validation.
+ */
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { createServer, request as httpRequest } from 'node:http';
+import type { ClientRequest, IncomingMessage, RequestOptions, ServerResponse } from 'node:http';
+import { connect as netConnect, isIP } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
+import { isPrivateIp } from './ssrf';
+
+export type BrowserProxyLookupFn = (
+  hostname: string,
+) => Promise<Array<{ address: string }>>;
+
+export type BrowserProxyConnectFn = (options: {
+  host: string;
+  port: number;
+  family: number;
+}) => Socket;
+
+export type BrowserProxyRequestFn = (options: RequestOptions) => ClientRequest;
+
+export interface BrowserEgressProxyOptions {
+  /** Local/private targets are denied unless the browser session explicitly opts in. */
+  allowLocalUrls?: boolean;
+  /** DNS resolver injection for deterministic tests. */
+  lookupFn?: BrowserProxyLookupFn;
+  /** Socket connector injection for deterministic tests; production uses net.connect(). */
+  connectFn?: BrowserProxyConnectFn;
+  /** HTTP request injection for local controlled-server tests; production uses http.request(). */
+  requestFn?: BrowserProxyRequestFn;
+}
+
+export interface BrowserEgressProxy {
+  /** Loopback proxy URL suitable for Playwright's Chromium proxy setting. */
+  server: string;
+  close(): Promise<void>;
+}
+
+interface ResolvedEndpoint {
+  address: string;
+  family: number;
+  port: number;
+}
+
+const BLOCKED_BODY = 'Blocked by browser egress policy.';
+
+function normalizeHost(hostname: string): string {
+  let host = hostname.trim().toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+  return host;
+}
+
+function isLocalHostname(hostname: string): boolean {
+  return hostname === 'localhost' || hostname.endsWith('.localhost');
+}
+
+function parsePort(raw: string): number {
+  if (!/^\d{1,5}$/.test(raw)) throw new Error('Invalid destination port.');
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Invalid destination port.');
+  }
+  return port;
+}
+
+/** Parse CONNECT's host:port authority without accepting paths or credentials. */
+function parseConnectAuthority(authority: string): { hostname: string; port: number } {
+  const match = /^(?:\[([^\]]+)\]|([^:[\]]+)):(\d{1,5})$/.exec(authority.trim());
+  if (!match) throw new Error('Invalid CONNECT authority.');
+  const hostname = normalizeHost(match[1] ?? match[2] ?? '');
+  if (!hostname || hostname.includes('%')) throw new Error('Invalid CONNECT hostname.');
+  return { hostname, port: parsePort(match[3]) };
+}
+
+async function resolveEndpoint(
+  hostname: string,
+  port: number,
+  options: BrowserEgressProxyOptions,
+): Promise<ResolvedEndpoint> {
+  const host = normalizeHost(hostname);
+  if (!host || host.includes('%')) throw new Error('Invalid destination hostname.');
+
+  const localName = isLocalHostname(host);
+  if (localName && !options.allowLocalUrls) {
+    throw new Error('Local hostnames are blocked.');
+  }
+
+  const family = isIP(host);
+  let addresses: Array<{ address: string }>;
+  if (family !== 0) {
+    addresses = [{ address: host }];
+  } else {
+    const lookup = options.lookupFn ?? (async (name: string) =>
+      dnsLookup(name, { all: true, verbatim: true }));
+    try {
+      addresses = await lookup(host);
+    } catch {
+      throw new Error('Destination DNS resolution failed.');
+    }
+  }
+
+  if (!Array.isArray(addresses) || addresses.length === 0) {
+    throw new Error('Destination did not resolve to an address.');
+  }
+
+  // Reject mixed public/private answers as a whole. Resolver order must not
+  // choose whether a request is allowed.
+  for (const answer of addresses) {
+    if (!answer || isIP(answer.address) === 0) {
+      throw new Error('Destination DNS returned an invalid IP address.');
+    }
+    if (!options.allowLocalUrls && (localName || isPrivateIp(answer.address))) {
+      throw new Error('Destination resolves to a local or non-public address.');
+    }
+  }
+
+  const address = addresses[0].address;
+  return { address, family: isIP(address), port };
+}
+
+function writeSocketStatus(socket: Duplex, status: number, reason: string): void {
+  if (socket.destroyed) return;
+  const body = status === 403 ? BLOCKED_BODY : 'Browser egress proxy could not connect.';
+  socket.end(
+    'HTTP/1.1 ' + status + ' ' + reason + '\r\n' +
+    'Connection: close\r\n' +
+    'Content-Type: text/plain; charset=utf-8\r\n' +
+    'Content-Length: ' + Buffer.byteLength(body) + '\r\n\r\n' +
+    body,
+  );
+}
+
+function deniedResponse(res: ServerResponse): void {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  res.statusCode = 403;
+  res.setHeader('content-type', 'text/plain; charset=utf-8');
+  res.setHeader('connection', 'close');
+  res.end(BLOCKED_BODY);
+}
+
+function badGatewayResponse(res: ServerResponse): void {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  res.statusCode = 502;
+  res.setHeader('content-type', 'text/plain; charset=utf-8');
+  res.setHeader('connection', 'close');
+  res.end('Browser egress proxy could not connect to the destination.');
+}
+
+function parseHttpTarget(rawTarget: string): URL {
+  let url: URL;
+  try {
+    url = new URL(rawTarget);
+  } catch {
+    throw new Error('Proxy requests must use an absolute HTTP URL.');
+  }
+  if (url.protocol !== 'http:' || !url.hostname || url.username || url.password) {
+    throw new Error('Only credential-free HTTP proxy requests are supported.');
+  }
+  return url;
+}
+
+function parseUpgradeTarget(rawTarget: string): URL {
+  let url: URL;
+  try {
+    url = new URL(rawTarget);
+  } catch {
+    throw new Error('WebSocket proxy requests must use an absolute URL.');
+  }
+  if ((url.protocol !== 'ws:' && url.protocol !== 'http:') || !url.hostname || url.username || url.password) {
+    throw new Error('Only credential-free ws:// or http:// proxy upgrades are supported.');
+  }
+  return url;
+}
+
+function filteredHeaders(
+  source: IncomingMessage['headers'],
+  host: string,
+): Record<string, string | string[] | undefined> {
+  const headers: Record<string, string | string[] | undefined> = { ...source };
+  const connectionTokens = String(source.connection ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  for (const name of [
+    'proxy-authorization', 'proxy-connection', 'connection', 'keep-alive',
+    'te', 'trailer', 'upgrade', ...connectionTokens,
+  ]) {
+    delete headers[name];
+  }
+  headers.host = host;
+  return headers;
+}
+
+function outboundResponseHeaders(
+  source: IncomingMessage['headers'],
+): Record<string, string | string[] | undefined> {
+  const headers: Record<string, string | string[] | undefined> = { ...source };
+  const connectionTokens = String(source.connection ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  for (const name of [
+    'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+    'te', 'trailer', 'transfer-encoding', 'upgrade', ...connectionTokens,
+  ]) {
+    delete headers[name];
+  }
+  return headers;
+}
+
+function defaultConnect(options: { host: string; port: number; family: number }): Socket {
+  // options.host is a validated IP literal: net.connect cannot resolve the
+  // original untrusted hostname a second time.
+  return netConnect(options);
+}
+
+export async function startBrowserEgressProxy(
+  options: BrowserEgressProxyOptions = {},
+): Promise<BrowserEgressProxy> {
+  const sockets = new Set<Duplex>();
+  const connectSocket = options.connectFn ?? defaultConnect;
+  const request = options.requestFn ?? httpRequest;
+
+  const trackSocket = (socket: Duplex): void => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  };
+
+  const server = createServer((req, res) => {
+    let url: URL;
+    try {
+      url = parseHttpTarget(req.url ?? '');
+    } catch {
+      deniedResponse(res);
+      return;
+    }
+
+    const port = url.port ? parsePort(url.port) : 80;
+    void resolveEndpoint(url.hostname, port, options).then((endpoint) => {
+      const upstream = request({
+        hostname: endpoint.address,
+        family: endpoint.family,
+        port: endpoint.port,
+        method: req.method,
+        path: url.pathname + url.search,
+        headers: filteredHeaders(req.headers, url.host),
+        agent: false,
+      });
+
+      upstream.on('socket', trackSocket);
+      const destroyUpstream = () => upstream.destroy();
+      req.once('aborted', destroyUpstream);
+      res.once('close', () => {
+        if (!res.writableEnded) upstream.destroy();
+      });
+
+      upstream.once('response', (upstreamRes) => {
+        res.writeHead(
+          upstreamRes.statusCode ?? 502,
+          upstreamRes.statusMessage,
+          outboundResponseHeaders(upstreamRes.headers),
+        );
+        upstreamRes.once('aborted', () => res.destroy());
+        upstreamRes.pipe(res);
+      });
+      upstream.once('error', () => badGatewayResponse(res));
+      req.pipe(upstream);
+    }).catch(() => deniedResponse(res));
+  });
+
+  server.on('connect', (req, clientSocket, head) => {
+    let target: { hostname: string; port: number };
+    try {
+      target = parseConnectAuthority(req.url ?? '');
+    } catch {
+      writeSocketStatus(clientSocket, 403, 'Forbidden');
+      return;
+    }
+
+    void resolveEndpoint(target.hostname, target.port, options).then((endpoint) => {
+      const upstream = connectSocket({
+        host: endpoint.address,
+        port: endpoint.port,
+        family: endpoint.family,
+      });
+      trackSocket(clientSocket);
+      trackSocket(upstream);
+
+      const failBeforeConnect = () => {
+        writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        upstream.destroy();
+      };
+      upstream.once('error', failBeforeConnect);
+      clientSocket.once('error', () => upstream.destroy());
+      upstream.once('connect', () => {
+        if (clientSocket.destroyed) {
+          upstream.destroy();
+          return;
+        }
+        upstream.off('error', failBeforeConnect);
+        upstream.on('error', () => clientSocket.destroy());
+        clientSocket.write('HTTP/1.1 200 Connection Established\r\nProxy-Agent: open-bot\r\n\r\n');
+        if (head.length > 0) upstream.write(head);
+        clientSocket.pipe(upstream);
+        upstream.pipe(clientSocket);
+      });
+    }).catch(() => writeSocketStatus(clientSocket, 403, 'Forbidden'));
+  });
+
+  server.on('upgrade', (req, clientSocket, head) => {
+    let url: URL;
+    try {
+      url = parseUpgradeTarget(req.url ?? '');
+    } catch {
+      writeSocketStatus(clientSocket, 403, 'Forbidden');
+      return;
+    }
+
+    const port = url.port ? parsePort(url.port) : 80;
+    void resolveEndpoint(url.hostname, port, options).then((endpoint) => {
+      const upstream = connectSocket({
+        host: endpoint.address,
+        port: endpoint.port,
+        family: endpoint.family,
+      });
+      trackSocket(clientSocket);
+      trackSocket(upstream);
+
+      const failBeforeConnect = () => {
+        writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        upstream.destroy();
+      };
+      upstream.once('error', failBeforeConnect);
+      clientSocket.once('error', () => upstream.destroy());
+      upstream.once('connect', () => {
+        if (clientSocket.destroyed) {
+          upstream.destroy();
+          return;
+        }
+        upstream.off('error', failBeforeConnect);
+        upstream.on('error', () => clientSocket.destroy());
+
+        const headerLines: string[] = ['Host: ' + url.host];
+        for (let index = 0; index < req.rawHeaders.length; index += 2) {
+          const name = req.rawHeaders[index];
+          const value = req.rawHeaders[index + 1];
+          const lower = name.toLowerCase();
+          if (lower === 'host' || lower === 'proxy-authorization' || lower === 'proxy-connection') {
+            continue;
+          }
+          headerLines.push(name + ': ' + value);
+        }
+        upstream.write(
+          req.method + ' ' + (url.pathname + url.search) + ' HTTP/' + req.httpVersion + '\r\n' +
+          headerLines.join('\r\n') + '\r\n\r\n',
+        );
+        if (head.length > 0) upstream.write(head);
+        clientSocket.pipe(upstream);
+        upstream.pipe(clientSocket);
+      });
+    }).catch(() => writeSocketStatus(clientSocket, 403, 'Forbidden'));
+  });
+
+  server.on('connection', trackSocket);
+  server.on('clientError', (_error, socket) => writeSocketStatus(socket, 400, 'Bad Request'));
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (error: Error) => {
+      server.off('listening', onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(0, '127.0.0.1');
+  });
+
+  const address = server.address() as AddressInfo | null;
+  if (!address || typeof address === 'string') {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    throw new Error('Could not bind the browser egress proxy to loopback.');
+  }
+
+  let closing: Promise<void> | null = null;
+  return {
+    server: 'http://127.0.0.1:' + address.port,
+    close(): Promise<void> {
+      if (!closing) {
+        closing = new Promise<void>((resolve, reject) => {
+          server.close((error) => error ? reject(error) : resolve());
+          for (const socket of sockets) socket.destroy();
+        });
+      }
+      return closing;
+    },
+  };
+}

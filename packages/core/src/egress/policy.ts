@@ -44,13 +44,109 @@ export type { EgressTarget };
 export type { EgressContext, EgressDecision, EgressPolicy } from './types';
 export { EgressError } from './types';
 
+/**
+ * Parse an IPv6 literal into eight 16-bit groups. IPv4-mapped literals may
+ * use either dotted-decimal or hexadecimal notation; normalize both forms.
+ */
+function ipv6Groups(raw: string): number[] | null {
+  let value = raw.toLowerCase().split('%', 1)[0];
+  if (value.includes('.')) {
+    const lastColon = value.lastIndexOf(':');
+    if (lastColon < 0) return null;
+    const ipv4 = value.slice(lastColon + 1);
+    if (isIP(ipv4) !== 4) return null;
+    const octets = ipv4.split('.').map(Number);
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    value = value.slice(0, lastColon + 1) + high + ':' + low;
+  }
+
+  const compression = value.indexOf('::');
+  let parts: string[];
+  if (compression >= 0) {
+    if (value.indexOf('::', compression + 2) >= 0) return null;
+    const leftText = value.slice(0, compression);
+    const rightText = value.slice(compression + 2);
+    const left = leftText ? leftText.split(':') : [];
+    const right = rightText ? rightText.split(':') : [];
+    const zeroGroups = 8 - left.length - right.length;
+    if (zeroGroups < 1) return null;
+    parts = [...left, ...Array.from({ length: zeroGroups }, () => '0'), ...right];
+  } else {
+    parts = value.split(':');
+  }
+
+  if (parts.length !== 8 || parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) {
+    return null;
+  }
+  return parts.map((part) => Number.parseInt(part, 16));
+}
+
 /** IP bị chặn: loopback, link-local, private, unspecified, CGNAT, TEST-NET, multicast, reserved. */
 export function isPrivateIp(ip: string): boolean {
   const trimmed = ip.trim();
   if (trimmed.length === 0) return true;
-  // IPv4-mapped IPv6 (::ffff:127.0.0.1) → kiểm tra phần IPv4.
-  const mapped = trimmed.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  const v4 = mapped ? mapped[1] : trimmed;
+  // Parse IPv6 once so alternate representations cannot bypass the same IPv4 policy.
+  const groups = isIP(trimmed) === 6 ? ipv6Groups(trimmed) : null;
+  const embeddedV4 = (high: number, low: number): string => [
+    high >> 8,
+    high & 0xff,
+    low >> 8,
+    low & 0xff,
+  ].join('.');
+  if (groups && groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    // IPv4-mapped IPv6: dotted-decimal and hexadecimal spellings.
+    return isPrivateIp(embeddedV4(groups[6], groups[7]));
+  }
+  if (groups) {
+    // RFC 6052 well-known NAT64 prefix (64:ff9b::/96): classify the
+    // embedded IPv4 address, preserving public destinations while blocking
+    // private, loopback, link-local, metadata, and reserved IPv4 targets.
+    if (
+      groups[0] === 0x0064 && groups[1] === 0xff9b &&
+      groups.slice(2, 6).every((group) => group === 0)
+    ) {
+      return isPrivateIp(embeddedV4(groups[6], groups[7]));
+    }
+    // RFC 8215 local-use NAT64 prefix is not globally reachable; fail closed.
+    if (groups[0] === 0x0064 && groups[1] === 0xff9b && groups[2] === 0x0001) {
+      return true;
+    }
+    // 6to4 (2002::/16) is a deprecated transition mechanism and IANA
+    // does not guarantee its global reachability; reject the entire prefix.
+    if (groups[0] === 0x2002) return true;
+    // Deprecated IPv4-compatible IPv6 addresses must not be treated as public.
+    if (groups.slice(0, 6).every((group) => group === 0)) return true;
+    // 2001::/23 is reserved by default, but IANA has specific globally
+    // reachable allocations inside it. Preserve only those exact allocations;
+    // reject the rest of the parent block by default.
+    if (groups[0] === 0x2001 && groups[1] < 0x0200) {
+      const assignedIetfException =
+        (groups[1] === 0x0001 && groups.slice(2, 7).every((group) => group === 0) &&
+          (groups[7] === 1 || groups[7] === 2 || groups[7] === 3)) ||
+        groups[1] === 0x0003 ||
+        (groups[1] === 0x0004 && groups[2] === 0x0112) ||
+        (groups[1] & 0xfff0) === 0x0020 || (groups[1] & 0xfff0) === 0x0030;
+      if (!assignedIetfException) return true;
+    }
+    // Deprecated site-local, documentation, benchmarking, transition/tunnel,
+    // and non-global special-purpose prefixes are not public egress targets.
+    if ((groups[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local
+    if (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 &&
+        (groups[3] === 0 || groups[3] === 1)) return true; // IANA 100::/64 and dummy prefix
+    if (groups[0] === 0x2001 && groups[1] === 0x0000) return true; // Teredo 2001:0::/32
+    if (groups[0] === 0x2001 && groups[1] === 0x0002 && groups[2] === 0) return true; // 2001:2::/48 benchmarking
+    if (groups[0] === 0x2001 && (groups[1] & 0xfff0) === 0x0010) return true; // deprecated ORCHID 2001:10::/28
+    if (groups[0] === 0x2001 && groups[1] === 0x0db8) return true; // 2001:db8::/32 documentation
+    if (groups[0] === 0x3ffe) return true; // retired 6bone prefix
+    if (groups[0] === 0x3fff && (groups[1] & 0xf000) === 0) return true; // 3fff::/20 documentation
+    if (groups[0] === 0x5f00) return true; // 5f00::/16 SRv6 SIDs (not globally reachable)
+    // IANA currently assigns global-unicast IPv6 from 2000::/3 only.
+    // All other prefixes are reserved or special-purpose unless explicitly
+    // handled above (mapped, NAT64 and transition forms).
+    if (groups[0] < 0x2000 || groups[0] > 0x3fff) return true;
+  }
+  const v4 = trimmed;
   if (isIP(v4) === 4) {
     const parts = v4.split('.').map(Number);
     const [a, b] = parts;
@@ -61,8 +157,14 @@ export function isPrivateIp(ip: string): boolean {
     if (a === 192 && b === 168) return true; // 192.168/16
     if (a === 0) return true; // 0.0.0.0/8 ("this network")
     if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 CGNAT
-    if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0.0/24
+    if (a === 192 && b === 0 && parts[2] === 0) {
+      // IANA's 192.0.0.0/24 parent is non-global by default, except the
+      // globally reachable PCP and TURN anycast allocations at .9 and .10.
+      if (parts[3] !== 9 && parts[3] !== 10) return true;
+    }
     if (a === 192 && b === 0 && parts[2] === 2) return true; // 192.0.2/24 TEST-NET-1
+    if (a === 192 && b === 88 && parts[2] === 99) return true; // 192.88.99/24 deprecated 6to4 relay anycast
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking (RFC 2544)
     if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
     if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
     if (a >= 224) return true; // 224/4 multicast + 240/4 reserved

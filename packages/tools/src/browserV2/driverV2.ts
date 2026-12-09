@@ -27,6 +27,7 @@
  * diff đều chạy y hệt.
  */
 import { chromium } from 'playwright';
+import { startBrowserEgressProxy } from '../browserNetworkProxy';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -74,20 +75,37 @@ export interface BrowserDriverV2 {
   close(): Promise<void>;
 }
 
-export type BrowserV2Launcher = (opts: { headless: boolean }) => Promise<BrowserDriverV2>;
+export type BrowserV2Launcher = (opts: {
+  headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+}) => Promise<BrowserDriverV2>;
 
 /** Launcher Playwright thật (headless Chromium). */
 export async function launchPlaywrightBrowserV2(opts: {
   headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
 }): Promise<BrowserDriverV2> {
+  const egressProxy = await startBrowserEgressProxy({
+    allowLocalUrls: opts.allowLocalUrls,
+    lookupFn: opts.lookupFn,
+  });
   let browser;
   try {
-    const launchArgs =
-      typeof process.getuid === 'function' && process.getuid() === 0
-        ? ['--no-sandbox']
-        : [];
-    browser = await chromium.launch({ headless: opts.headless, args: launchArgs });
+    const launchArgs = [
+      ...(typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : []),
+      '--disable-quic',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    ];
+    browser = await chromium.launch({
+      headless: opts.headless,
+      args: launchArgs,
+      proxy: { server: egressProxy.server, bypass: '<-loopback>' },
+    });
   } catch (err) {
+    await egressProxy.close().catch(() => undefined);
     throw new Error(
       `Failed to launch Chromium via Playwright: ${(err as Error).message} ` +
         `(Is a Chromium build installed? Run \`npx playwright install chromium\`.)`,
@@ -132,7 +150,13 @@ export async function launchPlaywrightBrowserV2(opts: {
         },
       };
     },
-    close: () => browser.close().catch(() => undefined),
+    close: async () => {
+      try {
+        await browser.close().catch(() => undefined);
+      } finally {
+        await egressProxy.close().catch(() => undefined);
+      }
+    },
   };
 }
 
@@ -296,7 +320,11 @@ export class BrowserV2Session {
       return this.state.page;
     }
     const launcher = this.opts.createBrowser ?? launchPlaywrightBrowserV2;
-    const driver = await launcher({ headless: true });
+    const driver = await launcher({
+      headless: true,
+      allowLocalUrls: this.opts.allowLocalUrls,
+      lookupFn: this.opts.lookupFn,
+    });
     this.state.driver = driver;
     try {
       this.state.page = await driver.newPage();

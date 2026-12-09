@@ -26,6 +26,7 @@ import {
   EgressTelemetry,
   extractNetworkTargets,
   validateEgressPolicy,
+  isPrivateIp,
 } from '../packages/core/dist/egress/index.js';
 import {
   resolveTeamEgressPolicy,
@@ -77,6 +78,21 @@ async function rejectsEgress(promise, kind) {
 // ---------------------------------------------------------------------------
 // Fail-closed mặc định
 // ---------------------------------------------------------------------------
+
+test('egress: mapped, NAT64, 6to4 and special IPv6 forms cannot bypass private IP checks', () => {
+  for (const address of [
+    '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1',
+    '64:ff9b::a00:1', '64:ff9b::a9fe:a9fe', '64:ff9b::169.254.169.254', '64:ff9b:1::a9fe:a9fe',
+    '2002:a00:1::', '2002:a9fe:a9fe::', '2002:808:808::', '::a00:1',
+    'fec0::1', '100::1', '2001::1', '2001:2:1::1', '2001:5::1', '2001:1f::1', '2001:40::1', '2001:db8::1', '3fff::1', '1000::1', '4000::1',
+    '192.0.0.1', '192.0.0.8', '192.0.0.170', '192.0.0.171', '192.88.99.1', '192.88.99.2', '198.18.0.1', '198.19.255.254',
+  ]) {
+    assert.equal(isPrivateIp(address), true, address + ' must be classified as non-public');
+  }
+  for (const address of ['192.0.0.9', '192.0.0.10', '::ffff:808:808', '64:ff9b::808:808', '2001:1::1', '2001:1::2', '2001:1::3', '2001:3::1', '2001:4:112::1', '2001:20::1', '2001:2f:abcd::1', '2001:30::1', '2001:3f:abcd::1']) {
+    assert.equal(isPrivateIp(address), false, address + ' is globally reachable and must remain public');
+  }
+});
 
 test('egress: không có policy thì chặn (unconfigured) — undefined, null, tắt', async () => {
   await rejectsEgress(checkEgress('https://example.com', undefined), 'unconfigured');
@@ -132,10 +148,11 @@ test('egress: allowlist host — khớp exact + wildcard, ngoài list chặn kh�
 });
 
 test('egress: allowlist IP/CIDR — trong dải qua, ngoài dải chặn', async () => {
-  const policy = { mode: 'allowlist', allowIpRanges: ['93.184.216.0/24', '2001:db8::/32'] };
+  const policy = { mode: 'allowlist', allowIpRanges: ['93.184.216.0/24', '2001:4860:4860::/48'] };
   assert.equal((await checkEgress('https://93.184.216.10/', policy)).reason, 'allowlisted-ip');
   // IPv6 trong URL phải có ngoặc vuông (chuẩn WHATWG URL).
-  assert.equal((await checkEgress('https://[2001:db8::1]/', policy)).reason, 'allowlisted-ip');
+  assert.equal((await checkEgress('https://[2001:4860:4860::8888]/', policy)).reason, 'allowlisted-ip');
+  await rejectsEgress(checkEgress('https://[2001:db8::1]/', policy), 'blocked');
   await rejectsEgress(checkEgress('https://8.8.8.8/', policy), 'blocked');
   await rejectsEgress(checkEgress('https://93.184.217.1/', policy), 'blocked');
   // Dải TEST-NET (203.0.113.0/24) là đích "private" theo luật SSRF nên

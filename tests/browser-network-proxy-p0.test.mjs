@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as http from 'node:http';
+import * as net from 'node:net';
+
+import { startBrowserEgressProxy } from '../packages/tools/dist/browserNetworkProxy.js';
+
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  return address.port;
+}
+
+async function closeServer(server) {
+  if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  if (server.listening) await new Promise((resolve) => server.close(resolve));
+}
+
+function proxiedRequest(proxyUrl, targetUrl, method = 'GET') {
+  const proxy = new URL(proxyUrl);
+  const target = new URL(targetUrl);
+  return new Promise((resolve, reject) => {
+    const request = http.request({
+      hostname: proxy.hostname,
+      port: Number(proxy.port),
+      method,
+      path: target.href,
+      headers: { host: target.host, connection: 'close' },
+    }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve({
+        status: response.statusCode,
+        headers: response.headers,
+        body: Buffer.concat(chunks).toString('utf8'),
+      }));
+    });
+    request.once('error', reject);
+    request.end();
+  });
+}
+
+function rawProxyRequest(proxyUrl, requestText) {
+  const proxy = new URL(proxyUrl);
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(proxy.port), proxy.hostname);
+    let received = Buffer.alloc(0);
+    const onData = (chunk) => {
+      received = Buffer.concat([received, chunk]);
+      const end = received.indexOf('\r\n\r\n');
+      if (end >= 0) {
+        socket.off('data', onData);
+        resolve({ socket, headers: received.subarray(0, end + 4).toString('latin1'), extra: received.subarray(end + 4) });
+      }
+    };
+    socket.once('error', reject);
+    socket.once('connect', () => socket.write(requestText));
+    socket.on('data', onData);
+  });
+}
+
+test('browser SSRF proxy blocks public redirect to loopback before the private server sees a request', async (t) => {
+  let privateHits = 0;
+  const privateServer = http.createServer((_req, res) => {
+    privateHits += 1;
+    res.end('private');
+  });
+  const privatePort = await listen(privateServer);
+  t.after(() => closeServer(privateServer));
+
+  let publicHits = 0;
+  const publicServer = http.createServer((req, res) => {
+    publicHits += 1;
+    if (req.url === '/loop') {
+      res.writeHead(302, { location: '/loop' });
+      res.end();
+      return;
+    }
+    res.writeHead(302, { location: 'http://127.0.0.1:' + privatePort + '/metadata' });
+    res.end();
+  });
+  const publicPort = await listen(publicServer);
+  t.after(() => closeServer(publicServer));
+
+  const outboundPinnedHosts = [];
+  const proxy = await startBrowserEgressProxy({
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, 'public.test');
+      return [{ address: '93.184.216.34' }];
+    },
+    requestFn: (options) => {
+      outboundPinnedHosts.push(options.hostname);
+      assert.equal(options.hostname, '93.184.216.34', 'proxy must pass validated IP, not original hostname');
+      return http.request({ ...options, hostname: '127.0.0.1' });
+    },
+  });
+  t.after(() => proxy.close());
+
+  const entry = await proxiedRequest(proxy.server, 'http://public.test:' + publicPort + '/redirect');
+  assert.equal(entry.status, 302);
+  const deniedHop = await proxiedRequest(proxy.server, entry.headers.location);
+  assert.equal(deniedHop.status, 403);
+  assert.equal(privateHits, 0, 'loopback endpoint must receive zero requests');
+  assert.deepEqual(outboundPinnedHosts, ['93.184.216.34']);
+  assert.equal(publicHits, 1);
+});
+
+test('browser SSRF proxy validates every subsequent redirect and does not follow proxy bypasses', async (t) => {
+  let loopHits = 0;
+  const server = http.createServer((_req, res) => {
+    loopHits += 1;
+    res.writeHead(302, { location: '/loop?count=' + loopHits });
+    res.end();
+  });
+  const port = await listen(server);
+  t.after(() => closeServer(server));
+
+  let lookups = 0;
+  const proxy = await startBrowserEgressProxy({
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, 'public.test');
+      lookups += 1;
+      return [{ address: '93.184.216.34' }];
+    },
+    requestFn: (options) => http.request({ ...options, hostname: '127.0.0.1' }),
+  });
+  t.after(() => proxy.close());
+
+  const first = await proxiedRequest(proxy.server, 'http://public.test:' + port + '/loop');
+  assert.equal(first.status, 302);
+  const second = await proxiedRequest(proxy.server, 'http://public.test:' + port + first.headers.location);
+  assert.equal(second.status, 302);
+  assert.equal(loopHits, 2);
+  assert.equal(lookups, 2, 'each hop must independently pass through proxy DNS validation');
+});
+
+test('browser SSRF proxy rejects mixed public/private DNS answers and DNS failures before connecting', async (t) => {
+  let outboundCalls = 0;
+  const proxy = await startBrowserEgressProxy({
+    lookupFn: async (hostname) => {
+      if (hostname === 'mixed.test') {
+        return [{ address: '93.184.216.34' }, { address: '10.0.0.8' }];
+      }
+      if (hostname === 'broken.test') throw new Error('DNS unavailable');
+      throw new Error('Unexpected hostname: ' + hostname);
+    },
+    requestFn: () => {
+      outboundCalls += 1;
+      throw new Error('Outbound request must not be created for a rejected DNS answer.');
+    },
+  });
+  t.after(() => proxy.close());
+
+  const mixed = await proxiedRequest(proxy.server, 'http://mixed.test/resource');
+  const broken = await proxiedRequest(proxy.server, 'http://broken.test/resource');
+  assert.equal(mixed.status, 403);
+  assert.equal(broken.status, 403);
+  assert.equal(outboundCalls, 0);
+});
+
+test('browser SSRF proxy denies private subresources, WebSocket upgrades, and HTTPS CONNECT before opening sockets', async (t) => {
+  let tcpConnections = 0;
+  const privateTcpServer = net.createServer((socket) => {
+    tcpConnections += 1;
+    socket.end('unexpected');
+  });
+  const privatePort = await listen(privateTcpServer);
+  t.after(() => closeServer(privateTcpServer));
+
+  const proxy = await startBrowserEgressProxy();
+  t.after(() => proxy.close());
+
+  const subresource = await proxiedRequest(proxy.server, 'http://127.0.0.1:' + privatePort + '/image.png');
+  assert.equal(subresource.status, 403);
+
+  const websocket = await rawProxyRequest(
+    proxy.server,
+    'GET ws://127.0.0.1:' + privatePort + '/socket HTTP/1.1\r\n' +
+      'Host: 127.0.0.1:' + privatePort + '\r\n' +
+      'Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+  );
+  assert.match(websocket.headers, /^HTTP\/1\.1 403 Forbidden/);
+  websocket.socket.destroy();
+
+  const connect = await rawProxyRequest(
+    proxy.server,
+    'CONNECT 127.0.0.1:' + privatePort + ' HTTP/1.1\r\n' +
+      'Host: 127.0.0.1:' + privatePort + '\r\n\r\n',
+  );
+  assert.match(connect.headers, /^HTTP\/1\.1 403 Forbidden/);
+  connect.socket.destroy();
+  assert.equal(tcpConnections, 0, 'private endpoint must receive no TCP connection');
+});
+
+test('browser SSRF proxy preserves explicit localhost opt-in', async (t) => {
+  const server = http.createServer((_req, res) => res.end('local development server'));
+  const port = await listen(server);
+  t.after(() => closeServer(server));
+
+  const proxy = await startBrowserEgressProxy({ allowLocalUrls: true });
+  t.after(() => proxy.close());
+
+  const result = await proxiedRequest(proxy.server, 'http://127.0.0.1:' + port + '/');
+  assert.equal(result.status, 200);
+  assert.equal(result.body, 'local development server');
+});
+
+test('browser SSRF proxy pins the HTTPS CONNECT endpoint before opening the tunnel', async (t) => {
+  let targetConnections = 0;
+  const target = net.createServer((socket) => {
+    targetConnections += 1;
+    socket.pipe(socket);
+  });
+  const targetPort = await listen(target);
+  t.after(() => closeServer(target));
+
+  const proxy = await startBrowserEgressProxy({
+    allowLocalUrls: true,
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, 'tunnel.test');
+      return [{ address: '127.0.0.1' }];
+    },
+  });
+  t.after(() => proxy.close());
+
+  const tunnel = await rawProxyRequest(
+    proxy.server,
+    'CONNECT tunnel.test:' + targetPort + ' HTTP/1.1\r\n' +
+      'Host: tunnel.test:' + targetPort + '\r\n\r\n',
+  );
+  assert.match(tunnel.headers, /^HTTP\/1\.1 200 Connection Established/);
+  const echoedPromise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for tunneled bytes.')), 2_000);
+    tunnel.socket.once('data', (chunk) => {
+      clearTimeout(timer);
+      resolve(chunk.toString('utf8'));
+    });
+  });
+  tunnel.socket.write('tunnel-check');
+  const echoed = await echoedPromise;
+  assert.equal(echoed, 'tunnel-check');
+  assert.equal(targetConnections, 1);
+  tunnel.socket.destroy();
+});

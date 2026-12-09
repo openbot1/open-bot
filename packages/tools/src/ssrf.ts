@@ -14,11 +14,13 @@
  *  - redirect được follow thủ công (tối đa 5), mỗi hop kiểm tra lại URL
  *    đích — fetch mặc định follow redirect nên không dùng được ở đây.
  *
- * IP bị chặn: loopback (127/8, ::1), link-local (169.254/16, fe80::/10),
- * private (10/8, 172.16/12, 192.168/16, fc00::/7), unspecified (0.0.0.0,
- * ::), CGNAT (100.64/10), TEST-NET (192.0.2/24, 198.51.100/24,
- * 203.0.113/24), multicast (224/4, ff00::/8), reserved (240/4), và
- * IPv4-mapped IPv6 (::ffff:a.b.c.d → kiểm tra phần IPv4).
+ * IP policy is delegated to core's shared egress classifier, also used by
+ * webhook delivery. It fail-closes loopback/private/link-local, CGNAT,
+ * TEST-NET and non-global special-purpose IPv4/IPv6 ranges. It normalizes
+ * mapped IPv6, handles the IANA well-known NAT64 prefix, and rejects
+ * deprecated transition/documentation/reserved prefixes. Provider-specific
+ * network-specific NAT64 prefixes cannot be inferred generically here; they
+ * require explicit operator policy/configuration.
  *
  * DNS resolve lỗi → chặn luôn (fail closed): không fetch khi không xác
  * minh được đích đến. `lookupFn` inject được để test không cần mạng thật.
@@ -34,48 +36,14 @@ import {
   checkEgress,
   classifyEgressFetchError,
   EgressError,
+  isPrivateIp,
   type EgressContext,
   type EgressPolicy,
 } from '@open-bot/core/dist/egress/policy';
 
 export const MAX_SSRF_REDIRECTS = 5;
 
-/** Kiểm tra một địa chỉ IP (v4/v6, dạng chuỗi) có phải IP không-public. */
-export function isPrivateIp(ip: string): boolean {
-  const trimmed = ip.trim();
-  if (trimmed.length === 0) return true;
-  // IPv4-mapped IPv6 (::ffff:127.0.0.1) → kiểm tra phần IPv4.
-  const mapped = trimmed.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  const v4 = mapped ? mapped[1] : trimmed;
-  if (isIP(v4) === 4) {
-    const parts = v4.split('.').map(Number);
-    const [a, b] = parts;
-    if (a === 10) return true; // 10/8
-    if (a === 127) return true; // 127/8 loopback
-    if (a === 169 && b === 254) return true; // 169.254/16 link-local
-    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16/12
-    if (a === 192 && b === 168) return true; // 192.168/16
-    if (a === 0) return true; // 0.0.0.0/8 ("this network")
-    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 CGNAT
-    if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0.0/24
-    if (a === 192 && b === 0 && parts[2] === 2) return true; // 192.0.2/24 TEST-NET-1
-    if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
-    if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
-    if (a >= 224) return true; // 224/4 multicast + 240/4 reserved
-    return false;
-  }
-  if (isIP(trimmed) === 6) {
-    const lower = trimmed.toLowerCase();
-    if (lower === '::1' || lower === '::') return true; // loopback / unspecified
-    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
-      return true; // fe80::/10 link-local
-    }
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 unique-local
-    if (lower.startsWith('ff')) return true; // ff00::/8 multicast
-    return false;
-  }
-  return true; // Không phải IP hợp lệ → coi như không an toàn.
-}
+export { isPrivateIp };
 
 export interface SsrfCheckOptions {
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */

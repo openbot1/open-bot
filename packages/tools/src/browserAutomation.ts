@@ -58,6 +58,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
+import { startBrowserEgressProxy } from './browserNetworkProxy';
 import type { Tool, ToolContext } from '@open-bot/core';
 import { MAX_OUTPUT_CHARS, resolveWithin } from './sandbox';
 import { MAX_TOOL_RESULT_CHARS, truncateText as truncate } from './truncate';
@@ -134,21 +135,39 @@ export interface BrowserDriver {
 }
 
 /** Launches a browser. The real one uses Playwright Chromium (headless). */
-export type BrowserLauncher = (opts: { headless: boolean }) => Promise<BrowserDriver>;
+export type BrowserLauncher = (opts: {
+  headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+}) => Promise<BrowserDriver>;
 
 /** Real Playwright launcher (headless Chromium). */
 export async function launchPlaywrightBrowser(opts: {
   headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
 }): Promise<BrowserDriver> {
+  const egressProxy = await startBrowserEgressProxy({
+    allowLocalUrls: opts.allowLocalUrls,
+    lookupFn: opts.lookupFn,
+  });
   let browser;
   try {
-    // Root (containers / this VM) cannot use the Chromium sandbox.
-    const launchArgs =
-      typeof process.getuid === 'function' && process.getuid() === 0
-        ? ['--no-sandbox']
-        : [];
-    browser = await chromium.launch({ headless: opts.headless, args: launchArgs });
+    // Chromium must not bypass the proxy for loopback, direct DNS, QUIC or
+    // non-proxied WebRTC UDP. The proxy itself listens on a numeric loopback IP.
+    const launchArgs = [
+      ...(typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : []),
+      '--disable-quic',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    ];
+    browser = await chromium.launch({
+      headless: opts.headless,
+      args: launchArgs,
+      proxy: { server: egressProxy.server, bypass: '<-loopback>' },
+    });
   } catch (err) {
+    await egressProxy.close().catch(() => undefined);
     throw new Error(
       `Failed to launch Chromium via Playwright: ${(err as Error).message} ` +
         `(Is a Chromium build installed? Run \`npx playwright install chromium\`.)`,
@@ -174,7 +193,13 @@ export async function launchPlaywrightBrowser(opts: {
         close: () => page.close().catch(() => undefined),
       };
     },
-    close: () => browser.close().catch(() => undefined),
+    close: async () => {
+      try {
+        await browser.close().catch(() => undefined);
+      } finally {
+        await egressProxy.close().catch(() => undefined);
+      }
+    },
   };
 }
 
@@ -314,7 +339,11 @@ async function ensurePage(
     return state.page;
   }
   const launcher = opts.createBrowser ?? launchPlaywrightBrowser;
-  const driver = await launcher({ headless: true });
+  const driver = await launcher({
+    headless: true,
+    allowLocalUrls: opts.allowLocalUrls,
+    lookupFn: opts.lookupFn,
+  });
   state.driver = driver;
   try {
     state.page = await driver.newPage();
