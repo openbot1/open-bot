@@ -62,10 +62,11 @@ test('the historical PR 65 Windows failure is scoped to the old merge tree', () 
   assert.match(runbook, /must not be projected onto a rebased current-main candidate/);
 });
 
-test('the runbook records disabled main branch protection as a separate blocker', () => {
-  assert.match(runbook, /protected: false/);
-  assert.match(runbook, /protection\.enabled: false/);
-  assert.match(runbook, /required status check enforcement: off/);
+test('the runbook does not infer disabled branch protection from API authorization failure', () => {
+  assert.match(runbook, /403 FORBIDDEN/);
+  assert.match(runbook, /UNKNOWN \/ NOT VERIFIED/);
+  assert.match(runbook, /Neither observation establishes that branch protection is disabled/);
+  assert.doesNotMatch(runbook, /protected: false|protection\\.enabled: false|required status check enforcement: off/);
 });
 
 test('the workflow evidence procedure prohibits noisy queue workarounds', () => {
