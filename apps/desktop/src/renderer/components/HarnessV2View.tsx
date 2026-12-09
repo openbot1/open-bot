@@ -469,8 +469,8 @@ export default function HarnessV2View({ bots, onBack }: Props) {
             </ul>
           )}
           {deleteTarget && (
-            <div className="confirm-box" role="alertdialog">
-              <p>{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
+            <div className="confirm-box" role="alertdialog" aria-labelledby="harness-v2-delete-confirm-title">
+              <p id="harness-v2-delete-confirm-title">{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
               <button type="button" onClick={() => void deleteRoutine()}>
                 {t('harness2.delete')}
               </button>
