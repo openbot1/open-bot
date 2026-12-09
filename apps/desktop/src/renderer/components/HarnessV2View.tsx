@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -189,6 +189,10 @@ export default function HarnessV2View({ bots, onBack }: Props) {
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<RoutineLike | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteCancelRef = useRef<HTMLButtonElement | null>(null);
+  const deleteOpenerRef = useRef<HTMLElement | null>(null);
+  const routinesTabRef = useRef<HTMLButtonElement | null>(null);
 
   // Create-form state (kept minimal: name, bot, trigger, action).
   const [formName, setFormName] = useState('');
@@ -241,6 +245,65 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       offHealth();
     };
   }, [loadAll]);
+
+  // Keep the routine-delete alertdialog modal for keyboard and pointer users.
+  // Escape cancels; successful deletion restores to the stable Routines tab
+  // because the invoking Delete button no longer exists.
+  useEffect(() => {
+    if (!deleteTarget) return undefined;
+    const dialog = deleteDialogRef.current;
+    deleteCancelRef.current?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden' &&
+        !element.closest('[inert], [aria-hidden="true"]'),
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDeleteTarget(null);
+        return;
+      }
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      const opener = deleteOpenerRef.current;
+      if (opener?.isConnected) opener.focus();
+      else routinesTabRef.current?.focus();
+    };
+  }, [deleteTarget]);
 
   const refreshTab = useCallback(() => {
     void loadAll();
@@ -363,6 +426,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
     if (!deleteTarget) return;
     try {
       await window.openBot.deleteHarnessRoutine(deleteTarget.id);
+      deleteOpenerRef.current = null;
       setDeleteTarget(null);
       await loadAll();
     } catch (e) {
@@ -403,6 +467,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
         ).map(([key, labelKey]) => (
           <button
             key={key}
+            ref={key === 'routines' ? routinesTabRef : undefined}
             type="button"
             role="tab"
             aria-selected={tab === key}
@@ -459,7 +524,10 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                           {t('harness2.retryRun')}
                         </button>
                       )}
-                      <button type="button" onClick={() => setDeleteTarget(routine)}>
+                      <button type="button" onClick={(event) => {
+                        deleteOpenerRef.current = event.currentTarget;
+                        setDeleteTarget(routine);
+                      }}>
                         {t('harness2.delete')}
                       </button>
                     </div>
@@ -469,14 +537,29 @@ export default function HarnessV2View({ bots, onBack }: Props) {
             </ul>
           )}
           {deleteTarget && (
-            <div className="confirm-box" role="alertdialog" aria-labelledby="harness-v2-delete-confirm-title">
-              <p id="harness-v2-delete-confirm-title">{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
-              <button type="button" onClick={() => void deleteRoutine()}>
-                {t('harness2.delete')}
-              </button>
-              <button type="button" onClick={() => setDeleteTarget(null)}>
-                {t('harness2.cancel')}
-              </button>
+            <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
+              <div
+                ref={deleteDialogRef}
+                className="modal"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="harness-v2-delete-confirm-title"
+                aria-describedby="harness-v2-delete-confirm-description"
+                data-testid="harness-v2-delete-dialog"
+                tabIndex={-1}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <h2 id="harness-v2-delete-confirm-title">{t('harness2.delete')}</h2>
+                <p id="harness-v2-delete-confirm-description">{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
+                <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+                  <button ref={deleteCancelRef} type="button" className="btn secondary" onClick={() => setDeleteTarget(null)}>
+                    {t('harness2.cancel')}
+                  </button>
+                  <button type="button" onClick={() => void deleteRoutine()}>
+                    {t('harness2.delete')}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
           {formOpen ? (
