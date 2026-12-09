@@ -239,6 +239,7 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
   assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
   assert.ok(appSrc.includes("if (opener?.isConnected) opener.focus()"), 'closing the dialog restores focus to its opener');
+  assert.ok(!appSrc.includes('deleteBotOpenerRef.current = null'), 'opener ref survives StrictMode effect cleanup/replay');
   assert.ok(appSrc.includes("t('app.deleteBotTitle')"), 'modal uses the i18n title');
   assert.ok(appSrc.includes("t('app.deleteBotConfirm'"), 'modal reuses the existing confirm body text');
   assert.ok(appSrc.includes('confirmDeleteBot'), 'the real delete runs from the modal confirm');
