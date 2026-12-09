@@ -45,6 +45,25 @@ export type { EgressContext, EgressDecision, EgressPolicy } from './types';
 export { EgressError } from './types';
 
 /**
+ * Operator NAT64 configuration. Comma-separated RFC 6052 IPv6 prefixes
+ * (length /32, /40, /48, /56, /64 or /96), for example:
+ * OPEN_BOT_NAT64_PREFIXES="2001:4860:100::/96,2001:db8:64::/96".
+ * Invalid non-empty configuration throws so egress checks fail closed.
+ */
+export function getConfiguredNat64Prefixes(): string[] {
+  const raw = process.env.OPEN_BOT_NAT64_PREFIXES;
+  if (raw === undefined || raw.trim() === '') return [];
+  const prefixes = raw.split(',').map((prefix) => prefix.trim());
+  for (const prefix of prefixes) {
+    const match = /^([^/]+)\\/(32|40|48|56|64|96)$/.exec(prefix);
+    if (!match || match[1].includes('%') || isIP(match[1]) !== 6) {
+      throw new Error('Invalid OPEN_BOT_NAT64_PREFIXES entry; expected comma-separated IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefixes.');
+    }
+  }
+  return prefixes;
+}
+
+/**
  * Parse an IPv6 literal into eight 16-bit groups. IPv4-mapped literals may
  * use either dotted-decimal or hexadecimal notation; normalize both forms.
  */
@@ -123,7 +142,7 @@ function decodeConfiguredNat64(ip: string, prefix: string): Nat64DecodeResult {
 }
 
 /** IP bị chặn: loopback, link-local, private, unspecified, CGNAT, TEST-NET, multicast, reserved. */
-export function isPrivateIp(ip: string, nat64Prefixes: readonly string[] = []): boolean {
+export function isPrivateIp(ip: string, nat64Prefixes: readonly string[] = getConfiguredNat64Prefixes()): boolean {
   const trimmed = ip.trim();
   if (trimmed.length === 0) return true;
   // Parse IPv6 once so alternate representations cannot bypass the same IPv4 policy.

@@ -23,6 +23,7 @@ export {
   ipInRange,
   ipInRanges,
   isLoopbackTarget,
+  getConfiguredNat64Prefixes,
   isPrivateIp,
   matchAllowHost,
   mergeEgressPolicies,
