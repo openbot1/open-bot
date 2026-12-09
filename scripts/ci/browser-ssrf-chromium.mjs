@@ -5,10 +5,10 @@ import * as http from 'node:http';
 import { chromium } from 'playwright';
 import { startBrowserEgressProxy } from '../../packages/tools/dist/browserNetworkProxy.js';
 
-async function listen(server) {
+async function listen(server, host = '127.0.0.1') {
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+    server.listen(0, host, resolve);
   });
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
@@ -27,6 +27,11 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     res.end('private metadata must not be returned');
   });
   const privatePort = await listen(privateServer);
+  const privateV6Server = http.createServer((_req, res) => {
+    privateHits += 1;
+    res.end('private IPv6 endpoint must not be reached');
+  });
+  const privateV6Port = await listen(privateV6Server, '::1');
 
   let publicHits = 0;
   const publicServer = http.createServer((_req, res) => {
@@ -46,6 +51,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     if (proxy) await proxy.close().catch(() => undefined);
     await closeServer(publicServer);
     await closeServer(privateServer);
+    await closeServer(privateV6Server);
   });
 
   const resolvedHosts = [];
@@ -81,4 +87,16 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(publicHits, 1, 'only the controlled public endpoint may receive a request');
   assert.equal(privateHits, 0, 'loopback/private endpoint must receive zero requests');
   assert.deepEqual(resolvedHosts, ['public.test'], 'Chromium must not resolve or open the private redirect target');
+
+  for (const target of [
+    'http://127.0.0.1:' + privatePort + '/direct-ipv4',
+    'http://localhost:' + privatePort + '/localhost',
+    'http://[::1]:' + privateV6Port + '/direct-ipv6',
+  ]) {
+    const blocked = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    assert.ok(blocked, 'Chromium must receive a proxy response for ' + target);
+    assert.equal(blocked.status(), 403, 'proxy must reject direct loopback navigation: ' + target);
+  }
+
+  assert.equal(privateHits, 0, 'IPv4, IPv6 and localhost endpoints must receive zero requests');
 });
