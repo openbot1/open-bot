@@ -3,7 +3,8 @@
  * mỗi lần gửi (M5 audit).
  * (packages/core/src/api/webhooks.ts)
  *
- * Không gọi mạng thật: DNS được inject fake, fetch được mock, server
+ * Không gọi mạng thật cho public targets: DNS và request transport được inject;
+ * server
  * local chỉ dùng cho trường hợp opt-in `allowInternalUrls: true`.
  * Chạy sau khi build core:
  *   npm run build --workspace=@open-bot/core
@@ -23,10 +24,8 @@ import {
   verifyWebhookSignature,
 } from '../packages/core/dist/api/webhooks.js';
 
-const realFetch = globalThis.fetch;
 const realWarn = console.warn;
 afterEach(() => {
-  globalThis.fetch = realFetch;
   console.warn = realWarn;
 });
 
@@ -45,6 +44,31 @@ const fakeLookup = (mapping) => async (hostname) => {
   if (!(hostname in mapping)) throw new Error(`ENOTFOUND ${hostname}`);
   return mapping[hostname].map((address) => ({ address }));
 };
+
+function makeNat64Address(prefixLength, ipv4) {
+  const prefixGroups = [0x2001, 0x4860, 0x0100, 0, 0, 0, 0, 0];
+  let value = prefixGroups.reduce((result, group) => (result << 16n) | BigInt(group), 0n);
+  value &= ((1n << BigInt(prefixLength)) - 1n) << BigInt(128 - prefixLength);
+  const octets = ipv4.split('.').map(Number);
+  const v4 = octets.reduce((result, octet) => (result << 8n) | BigInt(octet), 0n);
+  if (prefixLength === 96) value |= v4;
+  else {
+    const highBits = 64 - prefixLength;
+    const lowBits = 32 - highBits;
+    const high = v4 >> BigInt(lowBits);
+    const lowMask = lowBits === 0 ? 0n : (1n << BigInt(lowBits)) - 1n;
+    const low = v4 & lowMask;
+    value |= high << 64n;
+    if (lowBits > 0) value |= low << BigInt(128 - (72 + lowBits));
+  }
+  return Array.from({ length: 8 }, (_, index) =>
+    ((value >> BigInt((7 - index) * 16)) & 0xffffn).toString(16),
+  ).join(':');
+}
+
+function makeNat64Prefix(prefixLength) {
+  return makeNat64Address(prefixLength, '0.0.0.0') + '/' + prefixLength;
+}
 
 const EVENT = {
   kind: 'run.done',
@@ -178,47 +202,132 @@ test('webhook ssrf: loadStore bỏ entry nội bộ khi không opt-in, giữ l�
 // dispatch() — chặn lúc gửi (DNS rebinding: tên miền đổi IP sau khi đăng ký)
 // ---------------------------------------------------------------------------
 
-test('webhook ssrf: dispatch chặn tên miền resolve ra IP nội bộ, KHÔNG gọi fetch', async () => {
+test('webhook ssrf: dispatch chặn tên miền resolve ra IP nội bộ, KHÔNG mở request', async () => {
   const warnings = captureWarnings();
   const dir = makeTempDir();
+  let requestCalls = 0;
   const d = new WebhookDispatcher({
     storePath: path.join(dir, 'webhooks.json'),
     hmacSecret: 'secret-test',
     lookupFn: fakeLookup({ 'doi-ten.example': ['10.0.0.5'] }),
+    requestFn: async () => {
+      requestCalls += 1;
+      return { ok: true, status: 200 };
+    },
   });
-  // Tên miền qua được add() (add không resolve DNS), nhưng lúc gửi thì bị chặn.
   d.add('https://doi-ten.example/hook', ['run.done']);
-
-  let fetchCalls = 0;
-  globalThis.fetch = async () => { fetchCalls += 1; return new Response('{}', { status: 200 }); };
 
   const results = await d.dispatch(EVENT);
   assert.equal(results.length, 1);
   assert.equal(results[0].ok, false);
   assert.match(results[0].error, /Chặn SSRF.*10\.0\.0\.5/);
-  assert.equal(fetchCalls, 0, 'bị chặn thì không được gọi fetch');
+  assert.equal(requestCalls, 0, 'bị chặn thì không được mở request');
   assert.ok(
     warnings.some((w) => w.includes('Chặn SSRF') && w.includes('doi-ten.example')),
     'phải log rõ lý do chặn',
   );
 });
 
+
+
+test('webhook ssrf: public URL helper rejects malformed operator NAT64 configuration', async () => {
+  await assert.rejects(
+    assertWebhookUrlPublic('https://public.example/hook', { nat64Prefixes: ['bad-prefix/96'] }),
+    /Invalid operator NAT64 prefix/,
+  );
+});
+
+test('webhook ssrf: dispatcher rejects malformed and unsupported operator NAT64 prefixes', () => {
+  const dir = makeTempDir();
+  for (const nat64Prefix of ['not-an-ip/96', '2001:db8::/128', '2001:db8::']) {
+    assert.throws(
+      () => new WebhookDispatcher({
+        storePath: path.join(dir, 'webhooks.json'),
+        nat64Prefixes: [nat64Prefix],
+      }),
+      /Invalid operator NAT64 prefix/,
+      `reject malformed NAT64 prefix ${nat64Prefix}`,
+    );
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('webhook ssrf: operator NAT64 prefixes block embedded private IPv4 before dispatch and at registration', async () => {
+  const dir = makeTempDir();
+  let requestCalls = 0;
+  const d = new WebhookDispatcher({
+    storePath: path.join(dir, 'webhooks.json'),
+    hmacSecret: 'secret-test',
+    nat64Prefixes: ['2001:4860:100::/96'],
+    lookupFn: fakeLookup({ 'nat64.example': ['2001:4860:100::a9fe:a9fe'] }),
+    requestFn: async () => {
+      requestCalls += 1;
+      return { ok: true, status: 200 };
+    },
+  });
+  d.add('https://nat64.example/hook', ['run.done']);
+  const results = await d.dispatch(EVENT);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].ok, false);
+  assert.match(results[0].error, /Chặn SSRF/);
+  assert.equal(requestCalls, 0);
+  assert.throws(
+    () => d.add('https://[2001:4860:100::a9fe:a9fe]/hook', ['run.done']),
+    /Chặn SSRF/,
+  );
+});
+
+test('webhook ssrf: dispatch pins the validated DNS answer instead of resolving again', async () => {
+  const dir = makeTempDir();
+  let lookupCalls = 0;
+  let pinnedAddresses;
+  const d = new WebhookDispatcher({
+    storePath: path.join(dir, 'webhooks.json'),
+    hmacSecret: 'secret-test',
+    lookupFn: async () => {
+      lookupCalls += 1;
+      return lookupCalls === 1
+        ? [{ address: '93.184.216.34' }]
+        : [{ address: '10.0.0.5' }];
+    },
+    requestFn: async (url, options) => {
+      assert.equal(url.hostname, 'public.example');
+      assert.equal(options.agent, false, 'each delivery must use a fresh socket, not a pooled pre-validation connection');
+      assert.equal(typeof options.lookup, 'function', 'validated DNS answers must pin the socket lookup');
+      pinnedAddresses = await new Promise((resolve, reject) => {
+        options.lookup(url.hostname, { all: true }, (error, addresses) => {
+          if (error) reject(error);
+          else resolve(addresses);
+        });
+      });
+      return { ok: true, status: 200 };
+    },
+  });
+  d.add('https://public.example/hook', ['run.done']);
+
+  const results = await d.dispatch(EVENT);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].ok, true);
+  assert.equal(lookupCalls, 1, 'the hostname must be resolved once per delivery');
+  assert.deepEqual(pinnedAddresses, [{ address: '93.184.216.34', family: 4 }]);
+});
+
 test('webhook ssrf: dispatch tới tên miền public vẫn gửi được (lookup fake)', async () => {
   const dir = makeTempDir();
+  let requestCalls = 0;
   const d = new WebhookDispatcher({
     storePath: path.join(dir, 'webhooks.json'),
     hmacSecret: 'secret-test',
     lookupFn: fakeLookup({ 'public.example': ['93.184.216.34'] }),
+    requestFn: async () => {
+      requestCalls += 1;
+      return { ok: true, status: 200 };
+    },
   });
   d.add('https://public.example/hook', ['run.done']);
-  let fetchCalls = 0;
-  globalThis.fetch = async () => {
-    fetchCalls += 1;
-    return new Response('{}', { status: 200 });
-  };
   const results = await d.dispatch(EVENT);
   assert.equal(results[0].ok, true);
-  assert.equal(fetchCalls, 1);
+  assert.equal(requestCalls, 1);
 });
 
 test('webhook ssrf: dispatch does not follow a redirect to a private destination', async () => {
@@ -388,21 +497,19 @@ test('webhook unsigned: có secret thì gửi có ký và KHÔNG cảnh báo uns
 
 test('webhook approval.needed: omits tool arguments before sending and signs the minimized body', async () => {
   const received = [];
-  globalThis.fetch = async (_url, init) => {
-    const headers = init.headers;
-    received.push({
-      body: String(init.body),
-      signature: headers['X-Open-Bot-Signature'],
-      timestamp: headers['X-Open-Bot-Timestamp'],
-    });
-    return new Response('{}', { status: 200 });
-  };
-
   const dir = makeTempDir();
   const d = new WebhookDispatcher({
     storePath: path.join(dir, 'webhooks.json'),
     hmacSecret: 'secret-test',
     allowInternalUrls: true,
+    requestFn: async (_url, options) => {
+      received.push({
+        body: options.body,
+        signature: options.headers['X-Open-Bot-Signature'],
+        timestamp: options.headers['X-Open-Bot-Timestamp'],
+      });
+      return { ok: true, status: 200 };
+    },
   });
   d.add('http://127.0.0.1:8080/hook', ['approval.needed']);
 
@@ -485,3 +592,114 @@ test('webhook approval.needed: omits tool arguments before sending and signs the
   assert.equal(received[1].body.includes('DO_NOT_SEND_ARRAY_DATA_0ad4'), false);
 });
 
+
+
+test('webhook SSRF loads operator NAT64 prefixes from environment by default', async () => {
+  const original = process.env.OPEN_BOT_NAT64_PREFIXES;
+  const dir = makeTempDir();
+  try {
+    process.env.OPEN_BOT_NAT64_PREFIXES = '2001:4860:100::/96';
+    const dispatcher = new WebhookDispatcher({ storePath: path.join(dir, 'webhooks.json'), nat64Prefixes: [] });
+    assert.throws(
+      () => dispatcher.add('https://[2001:4860:100::a9fe:a9fe]/hook', ['run.done']),
+      /Chặn SSRF/,
+      'registration must reject an embedded metadata IPv4 without per-instance NAT64 options',
+    );
+    await assert.rejects(
+      assertWebhookUrlPublic('https://nat64.example/hook', {
+        nat64Prefixes: [],
+        lookupFn: fakeLookup({ 'nat64.example': ['2001:4860:100::a9fe:a9fe'] }),
+      }),
+      /Chặn SSRF/,
+      'DNS validation must reject an embedded metadata IPv4 without per-call NAT64 options',
+    );
+    assert.equal(isPrivateIp('2001:4860:100::5db8:d822'), false, 'a public embedded IPv4 remains public');
+    process.env.OPEN_BOT_NAT64_PREFIXES = 'malformed';
+    assert.throws(
+      () => new WebhookDispatcher({ storePath: path.join(dir, 'invalid.json') }),
+      /Invalid OPEN_BOT_NAT64_PREFIXES/,
+      'malformed global NAT64 config must fail closed at dispatcher construction',
+    );
+  } finally {
+    if (original === undefined) delete process.env.OPEN_BOT_NAT64_PREFIXES;
+    else process.env.OPEN_BOT_NAT64_PREFIXES = original;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('webhook ssrf: shared RFC 6052 NAT64 policy is enforced at registration and delivery for all allowed prefix lengths', async () => {
+  for (const prefixLength of [32, 40, 48, 56, 64, 96]) {
+    const prefix = makeNat64Prefix(prefixLength);
+    const metadataAddress = makeNat64Address(prefixLength, '169.254.169.254');
+    const publicAddress = makeNat64Address(prefixLength, '8.8.8.8');
+    const dir = makeTempDir();
+    let requestCalls = 0;
+    try {
+      const dispatcher = new WebhookDispatcher({
+        storePath: path.join(dir, 'webhooks.json'),
+        hmacSecret: 'secret-test',
+        nat64Prefixes: [prefix],
+        lookupFn: async (hostname) => {
+          assert.equal(hostname, 'nat64-' + prefixLength + '.example');
+          return [{ address: metadataAddress }];
+        },
+        requestFn: async () => {
+          requestCalls += 1;
+          return { ok: true, status: 200 };
+        },
+      });
+      dispatcher.add('https://nat64-' + prefixLength + '.example/hook', ['run.done']);
+      const results = await dispatcher.dispatch(EVENT);
+      assert.equal(results.length, 1, prefix);
+      assert.equal(results[0].ok, false, prefix + ' metadata destination must be rejected at delivery');
+      assert.match(results[0].error, /Chặn SSRF/, prefix);
+      assert.equal(requestCalls, 0, prefix + ' must not reach the HTTP transport');
+      assert.throws(
+        () => dispatcher.add('https://[' + metadataAddress + ']/hook', ['run.done']),
+        /Chặn SSRF/,
+        prefix + ' metadata literal must be rejected at registration',
+      );
+      await assertWebhookUrlPublic(
+        'https://[' + publicAddress + ']/hook',
+        { nat64Prefixes: [prefix] },
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+
+test('webhook DNS lookup shares the delivery deadline and cannot start a late transport', async () => {
+  const dir = makeTempDir();
+  let releaseLookup;
+  const lookupGate = new Promise((resolve) => { releaseLookup = resolve; });
+  let requestCalls = 0;
+  try {
+    const dispatcher = new WebhookDispatcher({
+      storePath: path.join(dir, 'webhooks.json'),
+      hmacSecret: 'secret-test',
+      timeoutMs: 25,
+      lookupFn: () => lookupGate,
+      requestFn: async () => {
+        requestCalls += 1;
+        return { ok: true, status: 200 };
+      },
+    });
+    dispatcher.add('https://stalled-dns.example/hook', ['run.done']);
+
+    const startedAt = Date.now();
+    const results = await dispatcher.dispatch(EVENT);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].ok, false);
+    assert.match(results[0].error, /Webhook delivery timed out after 25 ms/);
+    assert.ok(Date.now() - startedAt < 1_000, 'DNS wait must obey the delivery deadline');
+
+    releaseLookup([{ address: '93.184.216.34' }]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(requestCalls, 0, 'a late DNS answer must not start an HTTP transport');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
