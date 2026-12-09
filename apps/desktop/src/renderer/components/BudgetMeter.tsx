@@ -122,12 +122,12 @@ export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs 
           .map((segment) => (
             <div
               key={segment.key}
-              title={t(`budget.meter.${segment.key}`, { tokens: formatTokens(segment.tokens) })}
+              className="budget-meter-segment"
+              title={t(`budget.meter.${segment.key}`, { tokens: formatTokens(segment.tokens) })
               style={{
                 width: `${Math.min(100, segment.ratio * 100)}%`,
                 height: '100%',
                 background: SEGMENT_COLORS[segment.key] ?? '#888888',
-                transition: 'width 0.3s',
               }}
             />
           ))}
