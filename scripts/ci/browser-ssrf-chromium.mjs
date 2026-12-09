@@ -33,6 +33,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   });
   const privatePort = await listen(privateServer);
 
+  let tunnelConnectAttempts = 0;
   let tunnelConnections = 0;
   let tunnelRequests = 0;
   // A real TLS endpoint prevents Chromium from retrying a deliberately broken
@@ -83,6 +84,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     },
     requestFn: (options) => http.request({ ...options, hostname: '127.0.0.1' }),
     connectFn: ({ host, port, family }) => {
+      tunnelConnectAttempts += 1;
       assert.equal(host, '93.184.216.34', 'Chromium HTTPS CONNECT must use the validated address');
       assert.equal(family, 4);
       // Test-only connector: route the validated public address to a local TLS fixture.
@@ -132,6 +134,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   });
   assert.ok(resolvedHosts.includes('tunnel.test'), 'Chromium must send tunnel.test to the mandatory proxy for DNS validation');
   assert.equal(tunnelResponse?.status(), 200, 'the TLS tunnel must complete a valid HTTP exchange');
+  assert.equal(tunnelConnectAttempts, 1, 'one HTTPS navigation must cause exactly one validated proxy CONNECT upstream attempt');
   assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS tunnel');
   assert.equal(tunnelRequests, 1, 'the established CONNECT tunnel must carry exactly one HTTP request');
   assert.deepEqual(
