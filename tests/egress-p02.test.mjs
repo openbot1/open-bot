@@ -27,6 +27,7 @@ import {
   extractNetworkTargets,
   validateEgressPolicy,
   getConfiguredNat64Prefixes,
+  getEffectiveNat64Prefixes,
   isPrivateIp,
 } from '../packages/core/dist/egress/index.js';
 import {
@@ -138,7 +139,9 @@ test('egress: operator NAT64 prefixes load from environment and fail closed when
   try {
     process.env.OPEN_BOT_NAT64_PREFIXES = '2001:4860:100::/96';
     assert.deepEqual(getConfiguredNat64Prefixes(), ['2001:4860:100::/96']);
+    assert.deepEqual(getEffectiveNat64Prefixes([]), ['2001:4860:100::/96'], 'empty caller prefix list cannot disable operator configuration');
     assert.equal(isPrivateIp('2001:4860:100::a9fe:a9fe'), true, 'embedded metadata IPv4 is private');
+    assert.equal(isPrivateIp('2001:4860:100::a9fe:a9fe', []), true, 'explicit empty array cannot bypass operator NAT64 policy');
     assert.equal(isPrivateIp('2001:4860:100::5db8:d822'), false, 'embedded public IPv4 remains public');
     process.env.OPEN_BOT_NAT64_PREFIXES = 'not-a-prefix';
     assert.throws(() => getConfiguredNat64Prefixes(), /Invalid OPEN_BOT_NAT64_PREFIXES/);

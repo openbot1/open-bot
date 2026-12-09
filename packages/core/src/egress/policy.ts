@@ -142,7 +142,22 @@ function decodeConfiguredNat64(ip: string, prefix: string): Nat64DecodeResult {
 }
 
 /** IP bị chặn: loopback, link-local, private, unspecified, CGNAT, TEST-NET, multicast, reserved. */
-export function isPrivateIp(ip: string, nat64Prefixes: readonly string[] = getConfiguredNat64Prefixes()): boolean {
+/** Merge caller prefixes while keeping every operator-configured prefix active. */
+export function getEffectiveNat64Prefixes(additional?: readonly string[]): string[] {
+  const configured = getConfiguredNat64Prefixes();
+  if (additional !== undefined && !Array.isArray(additional)) throw new Error('Invalid NAT64 prefix list.');
+  const prefixes = [...new Set([...configured, ...(additional ?? [])])];
+  for (const prefix of prefixes) {
+    if (typeof prefix !== 'string' || !/^.+\\/(32|40|48|56|64|96)$/.test(prefix) ||
+        isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6 || prefix.includes('%')) {
+      throw new Error('Invalid NAT64 prefix; expected an IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefix.');
+    }
+  }
+  return prefixes;
+}
+
+export function isPrivateIp(ip: string, nat64Prefixes?: readonly string[]): boolean {
+  const effectivePrefixes = getEffectiveNat64Prefixes(nat64Prefixes);
   const trimmed = ip.trim();
   if (trimmed.length === 0) return true;
   // Parse IPv6 once so alternate representations cannot bypass the same IPv4 policy.
@@ -158,7 +173,7 @@ export function isPrivateIp(ip: string, nat64Prefixes: readonly string[] = getCo
     return isPrivateIp(embeddedV4(groups[6], groups[7]));
   }
   if (groups) {
-    for (const prefix of nat64Prefixes) {
+    for (const prefix of effectivePrefixes) {
       const decoded = decodeConfiguredNat64(trimmed, prefix);
       if (decoded.matched) return decoded.embeddedIPv4 === null || isPrivateIp(decoded.embeddedIPv4);
     }

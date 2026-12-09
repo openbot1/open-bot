@@ -24,6 +24,7 @@ export {
   ipInRanges,
   isLoopbackTarget,
   getConfiguredNat64Prefixes,
+  getEffectiveNat64Prefixes,
   isPrivateIp,
   matchAllowHost,
   mergeEgressPolicies,
