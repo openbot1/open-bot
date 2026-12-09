@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const source = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/InterruptCard.tsx', import.meta.url),
+  'utf8',
+);
+
+test('interrupt alert is named by its per-instance heading', () => {
+  assert.ok(source.includes("import { useId, useState } from 'react'"));
+  assert.ok(source.includes('const headingId = useId()'));
+  assert.ok(source.includes('role="alert" aria-labelledby={headingId}'));
+  assert.ok(source.includes('<h3 id={headingId}>'));
+});
+
+test('interrupt reply field has a localized name and describes the pause context', () => {
+  assert.ok(source.includes('const requestLineId = useId()'));
+  assert.ok(source.includes('const questionId = useId()'));
+  assert.ok(source.includes('<p id={requestLineId}'));
+  assert.ok(source.includes('<p id={questionId}'));
+  assert.ok(source.includes("aria-label={t('interrupt.replyPlaceholder')}"));
+  assert.ok(source.includes('aria-describedby={request.question ? questionId : requestLineId}'));
+});
+
+test('interrupt response actions retain their existing decisions and message payload', () => {
+  assert.ok(source.includes("{ action: 'continue' }"));
+  assert.ok(source.includes("{ action: 'deny-tool' }"));
+  assert.ok(source.includes("{ action: 'cancel' }"));
+  assert.ok(source.includes("{ action: 'continue-with-message', message: answer.trim() }"));
+});
