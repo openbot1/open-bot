@@ -27,6 +27,7 @@
  * diff đều chạy y hệt.
  */
 import { chromium } from 'playwright';
+import { assertBrowserProcessEgressBoundaryReady } from './browserProcessEgressBoundary';
 import { disablePageWebRtc, startBrowserEgressProxy } from '../browserNetworkProxy';
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { ToolContext } from '@open-bot/core';
@@ -90,6 +91,8 @@ export async function launchPlaywrightBrowserV2(opts: {
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   nat64Prefixes?: string[];
 }): Promise<BrowserDriverV2> {
+  // Do not start even the loopback listener until a native process-tree boundary exists.
+  assertBrowserProcessEgressBoundaryReady();
   const egressProxy = await startBrowserEgressProxy({
     allowLocalUrls: opts.allowLocalUrls,
     lookupFn: opts.lookupFn,
