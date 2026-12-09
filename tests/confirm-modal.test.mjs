@@ -109,6 +109,9 @@ const vietnamese = /[À-ỹđĐ]/;
 test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', () => {
   assert.match(modalSrc, /className="modal-backdrop"/, 'backdrop');
   assert.match(modalSrc, /role="alertdialog"/, 'alertdialog role');
+  assert.match(modalSrc, /aria-modal="true"/, 'modal semantics');
+  assert.match(modalSrc, /aria-labelledby=\{titleId\}/, 'dialog is labelled by its visible heading');
+  assert.match(modalSrc, /aria-describedby=\{messageId\}/, 'dialog is described by its visible message');
   assert.match(modalSrc, /data-testid="confirm-modal"/, 'modal test id');
   assert.match(modalSrc, /data-testid="confirm-modal-confirm"/, 'confirm button test id');
   assert.match(modalSrc, /data-testid="confirm-modal-cancel"/, 'cancel button test id');
@@ -123,6 +126,18 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /onConfirm: \(\) => void/, 'pending confirm carries the action');
   assert.match(modalSrc, /onCancel\?: \(\) => void/, 'pending confirm may carry a cancel action (L5 dialog 2 = save)');
   assert.match(modalSrc, /danger\?: boolean/, 'pending confirm may override the danger styling');
+});
+
+test('ConfirmModal: names the alertdialog and manages keyboard focus', () => {
+  assert.match(modalSrc, /const titleId = useId\(\)/, 'heading ID is unique per modal instance');
+  assert.match(modalSrc, /const messageId = useId\(\)/, 'description ID is unique per modal instance');
+  assert.match(modalSrc, /<h2 id=\{titleId\}>\{title\}<\/h2>/, 'visible title is the accessible label');
+  assert.match(modalSrc, /<p id=\{messageId\}/, 'visible message is the accessible description');
+  assert.match(modalSrc, /cancelRef\.current\?\.focus\(\)/, 'initial focus goes to the least destructive action');
+  assert.match(modalSrc, /querySelectorAll<HTMLElement>/, 'focusable controls are collected within the dialog');
+  assert.match(modalSrc, /e\.shiftKey/, 'reverse Tab is handled');
+  assert.match(modalSrc, /last\.focus\(\)/, 'Tab wraps at the first/last control');
+  assert.match(modalSrc, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/, 'focus returns to the opener after close');
 });
 
 test('ConfirmModal: confirm button is danger-styled by default', () => {
