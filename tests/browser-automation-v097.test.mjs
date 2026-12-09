@@ -18,7 +18,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { createBrowserSession, createBrowserTools } from '../packages/tools/dist/browserAutomation.js';
+import { createBrowserSession, createBrowserSessionForTesting, createBrowserTools } from '../packages/tools/dist/browserAutomation.js';
 
 const tmpDirs = [];
 function makeTempWorkspace() {
@@ -173,7 +173,7 @@ test('browser v097: 8 tools, new ones have the right approval flags', () => {
 
 test('browser v097: browser_status reports closed without launching a browser', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   try {
     const out = await tool('browser_status', session.tools).execute({}, CTX(makeTempWorkspace()));
     const parsed = JSON.parse(out);
@@ -189,7 +189,7 @@ test('browser v097: browser_status reports closed without launching a browser', 
 
 test('browser v097: browser_status reports url + title once a page is open', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -211,7 +211,7 @@ test('browser v097: browser_status reports url + title once a page is open', asy
 
 test('browser v097: browser_reload re-navigates to the same URL', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -229,7 +229,7 @@ test('browser v097: browser_reload re-navigates to the same URL', async () => {
 
 test('browser v097: browser_reload with no page open is a clear error', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   try {
     const out = await tool('browser_reload', session.tools).execute({}, CTX(makeTempWorkspace()));
     assert.match(out, /^Error: No page is open/);
@@ -241,7 +241,7 @@ test('browser v097: browser_reload with no page open is a clear error', async ()
 
 test('browser v097: browser_reload validates its timeout', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -258,7 +258,7 @@ test('browser v097: browser_reload validates its timeout', async () => {
 
 test('browser v097: browser_wait_for returns at once when the selector is already there', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -277,7 +277,7 @@ test('browser v097: browser_wait_for returns at once when the selector is alread
 
 test('browser v097: browser_wait_for sees a selector appear after a few polls', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -296,7 +296,7 @@ test('browser v097: browser_wait_for sees a selector appear after a few polls', 
 
 test('browser v097: browser_wait_for sees text appear in the page body', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -313,7 +313,7 @@ test('browser v097: browser_wait_for sees text appear in the page body', async (
 
 test('browser v097: browser_wait_for times out with a clear error', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -332,7 +332,7 @@ test('browser v097: browser_wait_for times out with a clear error', async () => 
 
 test('browser v097: browser_wait_for needs selector or text, and refuses an empty text', async () => {
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher, idleCloseMs: 0 });
+  const session = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcher);
   const ws = makeTempWorkspace();
   try {
     await tool('browser_navigate', session.tools).execute({ url: DATA_PAGE }, CTX(ws));
@@ -340,7 +340,7 @@ test('browser v097: browser_wait_for needs selector or text, and refuses an empt
     assert.match(neither, /^Error: Give "selector", "text", or both/);
     const empty = await tool('browser_wait_for', session.tools).execute({ text: '' }, CTX(ws));
     assert.match(empty, /^Error: "text" must not be empty/);
-    const noPage = await createBrowserSession({ createBrowser: makeFakeLauncher(), idleCloseMs: 0 }).tools;
+    const noPage = await createBrowserSessionForTesting({ idleCloseMs: 0 }, makeFakeLauncher()).tools;
     const missing = await tool('browser_wait_for', noPage).execute({ selector: '#x' }, CTX(ws));
     assert.match(missing, /^Error: No page is open/);
   } finally {
