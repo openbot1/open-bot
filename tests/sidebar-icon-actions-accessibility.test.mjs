@@ -19,6 +19,10 @@ test('sidebar icon-only bot and thread actions expose localized accessible names
     const escapedKey = key.replace('.', '\\.');
     const pattern = `title=\\{t\\('${escapedKey}'\\)\\}[\\s\\S]{0,100}aria-label=\\{t\\('${escapedKey}'\\)\\}`;
     assert.match(sidebar, new RegExp(pattern), key + ' must provide an aria-label matching its localized tooltip');
+    assert.ok(
+      new RegExp(pattern).test("title={t('" + key + "')} aria-label={t('" + key + "')}"),
+      key + ' constructed matcher must accept the actual JSX attribute shape',
+    );
   }
   assert.match(
     sidebar,
