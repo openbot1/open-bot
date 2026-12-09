@@ -99,10 +99,11 @@ export default function ConfirmModal({
         <h2 id={titleId}>{title}</h2>
         <p id={messageId} style={{ whiteSpace: 'pre-wrap' }}>{message}</p>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-          <button ref={cancelRef} className="btn secondary" data-testid="confirm-modal-cancel" onClick={onCancel}>
+          <button ref={cancelRef} type="button" className="btn secondary" data-testid="confirm-modal-cancel" onClick={onCancel}>
             {t('botForm.cancel')}
           </button>
           <button
+            type="button"
             className={danger ? 'btn danger' : 'btn'}
             data-testid="confirm-modal-confirm"
             onClick={onConfirm}
