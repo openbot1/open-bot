@@ -183,7 +183,7 @@ function formatPercent(percent: number | null): string {
 }
 
 /** Meter bar: 0-100% fill, with 80% / 100% threshold markers. */
-function MeterBar({ percent, overCap }: { percent: number | null; overCap: boolean }) {
+function MeterBar({ percent, overCap, label }: { percent: number | null; overCap: boolean; label: string }) {
   const fill = percent === null ? 0 : Math.min(100, percent);
   return (
     <div
@@ -191,6 +191,7 @@ function MeterBar({ percent, overCap }: { percent: number | null; overCap: boole
       aria-valuenow={percent === null ? undefined : Math.round(percent)}
       aria-valuemin={0}
       aria-valuemax={100}
+      aria-label={label}
       style={{
         position: 'relative',
         height: 12,
@@ -295,12 +296,12 @@ export default function CodingV15Panel({
                 {` (${formatPercent(panel.budget.tokensPercent)})`}
                 {panel.budget.overCap ? ` — ${t('codingV15.budgetOverCap')}` : ''}
               </p>
-              <MeterBar percent={panel.budget.tokensPercent} overCap={panel.budget.overCap} />
+              <MeterBar percent={panel.budget.tokensPercent} overCap={panel.budget.overCap} label={t('codingV15.budgetTokens')} />
               <p>
                 {t('codingV15.budgetCost')}: {formatUsd(panel.budget.costUsd)}
                 {` (${formatPercent(panel.budget.costPercent)})`}
               </p>
-              <MeterBar percent={panel.budget.costPercent} overCap={panel.budget.overCap} />
+              <MeterBar percent={panel.budget.costPercent} overCap={panel.budget.overCap} label={t('codingV15.budgetCost')} />
               {panel.budget.warnings.length > 0 && (
                 <ul>
                   {panel.budget.warnings.map((w, i) => (
