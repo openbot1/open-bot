@@ -113,6 +113,11 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /aria-labelledby=\{titleId\}/, 'visible title labels the dialog');
   assert.match(modalSrc, /aria-describedby=\{descriptionId\}/, 'visible message describes the dialog');
   assert.match(modalSrc, /const titleId = useId\(\)/, 'unique accessible title id');
+  assert.match(
+    modalSrc,
+    /useEffect\(\(\) => \{\s*onCancelRef\.current = onCancel;\s*\}, \[onCancel\]\)/,
+    'latest cancellation callback is updated outside render',
+  );
   assert.match(modalSrc, /cancelButtonRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
   assert.match(modalSrc, /event\.defaultPrevented/, 'do not compete with an owning parent dialog focus boundary');
   assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'Tab handler respects an existing owner');
