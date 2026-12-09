@@ -9,7 +9,7 @@ const proxy = readFileSync(new URL('../packages/tools/src/browserNetworkProxy.ts
 test('Browser v1 and v2 launch Chromium only through the mandatory SSRF proxy', () => {
   for (const [name, source] of [['v1', v1], ['v2', v2]]) {
     assert.match(source, /startBrowserEgressProxy/);
-    assert.match(source, /disablePageWebRtc\\(page\\)/, name + ' must disable WebRTC before page scripts execute');
+    assert.ok(source.includes('disablePageWebRtc(page)'), name + ' must disable WebRTC before page scripts execute');
     assert.match(source, /proxy:\s*\{\s*server:\s*egressProxy\.server,\s*bypass:\s*'<-loopback>'\s*\}/);
     assert.match(source, /--disable-quic/);
     assert.match(source, /--host-resolver-rules=MAP \* ~NOTFOUND,EXCLUDE 127\.0\.0\.1/);

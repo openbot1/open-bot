@@ -55,7 +55,7 @@ export function getConfiguredNat64Prefixes(): string[] {
   if (raw === undefined || raw.trim() === '') return [];
   const prefixes = raw.split(',').map((prefix) => prefix.trim());
   for (const prefix of prefixes) {
-    const match = /^([^/]+)\\/(32|40|48|56|64|96)$/.exec(prefix);
+    const match = /^([^/]+)\/(32|40|48|56|64|96)$/.exec(prefix);
     if (!match || match[1].includes('%') || isIP(match[1]) !== 6) {
       throw new Error('Invalid OPEN_BOT_NAT64_PREFIXES entry; expected comma-separated IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefixes.');
     }
