@@ -30,9 +30,8 @@ Fresh GitHub API read-back was performed against the current immutable PR heads.
 | #137 | 8ee42f53bb861b7228b9137548f625143fc36b24 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1417 | 48234320178 | 12 | queued |
 | #138 | a64e3a49cf69ea472f28f05e7c284c7b11402712 | 8ee42f53bb861b7228b9137548f625143fc36b24 / #137 branch | pull_request | 1419 | 48234344555 | 12 | queued |
 | #144 | 3e516c4af422db616abc413f8313bc0ba2ec2840 | 73ae413c118994dc9a9828d09922fb119ad7057f / #143 branch | pull_request | 1429 | 48235995750 | 11 | queued |
-| #65 | bb3c2434afec04d3f679be20830fd4c0369b5ea5 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1403 | 48223541058 | 11 | queued |
 
-The separate push runs for the current #137/#138/#144 heads are not substituted for the pull-request runs above. PR #137's run includes the dedicated browser SSRF Chromium boundary job. PR #138 remains stacked exactly one commit above #137; do not land it before its parent. The UI dependency chain remains #141 → #143 → #144; preserve that order.
+The #65 row is intentionally omitted because this runbook is itself PR #65: each documentation update creates a new candidate SHA and a new CI run. Its current exact head and run are recorded in the PR description after the final documentation commit. The separate push runs for the current #137/#138/#144 heads are not substituted for the pull-request runs above. PR #137's run includes the dedicated browser SSRF Chromium boundary job. PR #138 remains stacked exactly one commit above #137; do not land it before its parent. The UI dependency chain remains #141 → #143 → #144; preserve that order.
 
 At the same read-back, repository Actions reported **285 queued workflow runs** (the API returned the first 100 records plus total_count=285). This is a repository-wide queue snapshot, not proof that every queued run is blocked for the same reason. The sampled PR jobs have no runner assignment/start/completion evidence.
 
