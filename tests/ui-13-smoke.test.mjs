@@ -488,6 +488,20 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
   })()`), true, 'delete alertdialog has connected accessible name and description');
   await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'initial focus to enter Cancel');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    const confirm = dialog?.querySelector('[data-testid="delete-bot-confirm"]');
+    confirm?.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid === 'delete-bot-cancel';
+  })()`), true, 'Tab from Confirm wraps to Cancel');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    const cancel = dialog?.querySelector('[data-testid="delete-bot-cancel"]');
+    cancel?.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid === 'delete-bot-confirm';
+  })()`), true, 'Shift+Tab from Cancel wraps to Confirm');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'pressing Esc with the modal open');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Esc');
   assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Escape restores focus to the exact Delete trigger');
