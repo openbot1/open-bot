@@ -111,6 +111,10 @@ test('egress: operator-configured RFC 6052 NAT64 prefixes classify embedded IPv4
     assert.equal(isPrivateIp(nat64Address(prefixLength, '8.8.8.8'), [prefix]), false, prefix);
   }
   assert.equal(isPrivateIp('2001:4860:100:0:100:0:808:808', ['2001:4860:100:0:100:0::/96']), true, 'non-zero RFC 6052 u octet must fail closed');
+  const validPublic64 = nat64Address(64, '8.8.8.8');
+  const invalidSuffix64 = validPublic64.replace(/:0$/, ':1');
+  assert.equal(isPrivateIp(invalidSuffix64, [nat64Prefix(64)]), true, 'non-zero RFC 6052 suffix must fail closed');
+  assert.equal(isPrivateIp(validPublic64, ['2001:4860:101::/64']), false, 'non-matching operator prefix must not decode this address');
 });
 
 test('egress: mapped, NAT64, 6to4 and special IPv6 forms cannot bypass private IP checks', () => {
