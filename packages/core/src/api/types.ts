@@ -691,6 +691,13 @@ export interface WebhookDispatchResult {
 export interface WebhookDispatcherOptions {
   /** Path of the JSON store file, e.g. `<userData>/webhooks.json`. */
   storePath: string;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes for SSRF checks. */
+  nat64Prefixes?: string[];
+  /**
+   * Explicitly opt in to internal webhook destinations (loopback/private).
+   * Disabled by default; enabling it allows delivery to local services.
+   */
+  allowInternalUrls?: boolean;
   /**
    * v0.8: HMAC secret used to sign every webhook POST
    * (`X-Open-Bot-Signature: sha256=<hex>` over
