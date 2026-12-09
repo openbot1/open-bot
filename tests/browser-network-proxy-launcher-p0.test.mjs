@@ -29,6 +29,6 @@ test('WebRTC browser guard disables both peer-connection APIs', () => {
 });
 
 test('default Browser v1 and v2 sessions load operator NAT64 prefixes', () => {
-  assert.match(v1, /nat64Prefixes: opts\.nat64Prefixes \?\? getConfiguredNat64Prefixes\(\)/);
-  assert.match(v2, /nat64Prefixes: opts\.nat64Prefixes \?\? getConfiguredNat64Prefixes\(\)/);
+  assert.ok(v1.includes('nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes)'));
+  assert.ok(v2.includes('nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes)'));
 });

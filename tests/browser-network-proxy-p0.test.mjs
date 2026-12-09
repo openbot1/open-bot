@@ -311,6 +311,7 @@ test('browser SSRF proxy loads operator NAT64 prefixes from environment by defau
     process.env.OPEN_BOT_NAT64_PREFIXES = '2001:4860:100::/96';
     let outboundCalls = 0;
     const proxy = await startBrowserEgressProxy({
+      nat64Prefixes: [],
       lookupFn: async (hostname) => {
         assert.equal(hostname, 'nat64-env.test');
         return [{ address: '2001:4860:100::a9fe:a9fe' }];
@@ -322,7 +323,7 @@ test('browser SSRF proxy loads operator NAT64 prefixes from environment by defau
     });
     try {
       const response = await proxiedRequest(proxy.server, 'http://nat64-env.test/metadata');
-      assert.equal(response.status, 403);
+      assert.equal(response.status, 403, 'explicit empty caller prefixes must not disable operator NAT64 policy');
       assert.equal(outboundCalls, 0);
     } finally {
       await proxy.close();
