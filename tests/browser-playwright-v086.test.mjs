@@ -383,7 +383,7 @@ test('browser: default Chromium launch is fail-closed until process egress bound
     const probe = await tool('browser_navigate', tools).execute({ url: TEST_PAGE }, CTX(ws));
     assert.match(
       probe,
-      /^Error: Browser automation is disabled: no verified OS-level process-tree TCP\\/UDP egress boundary is installed\\./,
+      /^Error: Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed\./,
     );
     assert.equal(session.isOpen(), false, 'a blocked default launcher must not create a browser session');
   } finally {
