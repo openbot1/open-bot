@@ -32,6 +32,8 @@ test('default Browser v1 and v2 launchers fail closed without starting the proxy
 });
 
 test('both production launch paths enforce the non-configurable gate before proxy startup', () => {
+  assert.ok(v1Source.includes("from './browserProcessEgressBoundary'"));
+  assert.ok(v2Source.includes("from '../browserProcessEgressBoundary'"));
   for (const [name, source] of [['v1', v1Source], ['v2', v2Source]]) {
     assert.match(
       source,
