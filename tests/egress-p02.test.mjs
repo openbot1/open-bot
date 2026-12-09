@@ -106,6 +106,21 @@ function nat64Prefix(prefixLength) {
   return nat64Address(prefixLength, '0.0.0.0') + '/' + prefixLength;
 }
 
+test('egress: malformed operator NAT64 prefix-list inputs use one diagnostic across callers', () => {
+  assert.throws(
+    () => getEffectiveNat64Prefixes(null),
+    /Invalid operator NAT64 prefix list/,
+  );
+  assert.throws(
+    () => getEffectiveNat64Prefixes('2001:4860::/96'),
+    /Invalid operator NAT64 prefix list/,
+  );
+  assert.throws(
+    () => getEffectiveNat64Prefixes(['not-an-ip/96']),
+    /Invalid operator NAT64 prefix;/,
+  );
+});
+
 test('egress: operator-configured RFC 6052 NAT64 prefixes classify embedded IPv4 for every allowed prefix length', () => {
   for (const prefixLength of [32, 40, 48, 56, 64, 96]) {
     const prefix = nat64Prefix(prefixLength);
