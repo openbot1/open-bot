@@ -485,8 +485,10 @@ export default function App() {
       window.removeEventListener('keydown', onKey, true);
       const opener = deleteBotOpenerRef.current;
       // Keep the opener ref across React StrictMode's effect cleanup/replay.
-      // The next delete action overwrites it; a detached trigger is ignored.
+      // The next delete action overwrites it; deleted triggers use the stable
+      // Sidebar create action as the logical next focus target.
       if (opener?.isConnected) opener.focus();
+      else document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus();
     };
   }, [deleteBotTarget]);
 
@@ -1149,6 +1151,9 @@ export default function App() {
   const confirmDeleteBot = async () => {
     const bot = deleteBotTarget;
     if (!bot) return;
+    // The Delete trigger is removed from the Sidebar after this operation.
+    // Clear it before closing so the modal cleanup focuses the stable create action.
+    deleteBotOpenerRef.current = null;
     setDeleteBotTarget(null);
     await window.openBot.deleteBot(bot.id);
     // v0.60 (UI-11): a deleted bot is never running any more.

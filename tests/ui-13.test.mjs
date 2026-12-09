@@ -239,7 +239,18 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
   assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
   assert.ok(appSrc.includes("if (opener?.isConnected) opener.focus()"), 'closing the dialog restores focus to its opener');
-  assert.ok(!appSrc.includes('deleteBotOpenerRef.current = null'), 'opener ref survives StrictMode effect cleanup/replay');
+  const focusLifecycle = appSrc.slice(
+    appSrc.indexOf('// v1.14: the root delete-bot alertdialog'),
+    appSrc.indexOf('// v0.62 (UI-13): global shortcuts'),
+  );
+  assert.ok(focusLifecycle.includes('if (opener?.isConnected) opener.focus()'), 'connected opener is restored on cancel');
+  assert.ok(focusLifecycle.includes("else document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus()"), 'detached opener uses the stable create-bot focus target');
+  assert.ok(!focusLifecycle.includes('deleteBotOpenerRef.current = null'), 'StrictMode effect cleanup does not clear the opener');
+  assert.ok(
+    appSrc.includes('deleteBotOpenerRef.current = null;\n    setDeleteBotTarget(null);'),
+    'the successful delete path selects the stable fallback before closing',
+  );
+  assert.ok(sidebarSrc.includes('data-testid="sidebar-create-bot"'), 'the stable Sidebar create action is focusable and testable');
   assert.ok(appSrc.includes("t('app.deleteBotTitle')"), 'modal uses the i18n title');
   assert.ok(appSrc.includes("t('app.deleteBotConfirm'"), 'modal reuses the existing confirm body text');
   assert.ok(appSrc.includes('confirmDeleteBot'), 'the real delete runs from the modal confirm');

@@ -528,9 +528,9 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'confirming the delete',
   );
   await waitFor(
-    `!document.querySelector('[data-testid="delete-bot-modal"]') && !document.body.textContent.includes('Trợ lý mẫu')`,
+    `!document.querySelector('[data-testid="delete-bot-modal"]') && !document.body.textContent.includes('Trợ lý mẫu') && document.activeElement?.dataset.testid === 'sidebar-create-bot'`,
     15_000,
-    'bot to be gone after confirm',
+    'bot to be gone and focus to move to the stable create action after confirm',
   );
 
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
