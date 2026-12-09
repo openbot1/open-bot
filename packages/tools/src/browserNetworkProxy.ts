@@ -61,6 +61,7 @@ export async function disablePageWebRtc(page: { addInitScript(script: () => void
         if (current) {
           if (current.configurable === false) {
             if ('value' in current && current.value === undefined) {
+              if (target === globalThis) shadowedGlobal = true;
               target = Object.getPrototypeOf(target) as object | null;
               continue;
             }
@@ -75,9 +76,6 @@ export async function disablePageWebRtc(page: { addInitScript(script: () => void
           if (target === globalThis) shadowedGlobal = true;
         }
         target = Object.getPrototypeOf(target) as object | null;
-      }
-      if (!shadowedGlobal && typeof globalThis[name as keyof typeof globalThis] !== 'undefined') {
-        throw new Error('Unable to shadow the WebRTC peer-connection API.');
       }
       if (!shadowedGlobal) {
         Object.defineProperty(globalThis, name, {
