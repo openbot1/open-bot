@@ -41,7 +41,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     tunnelConnections += 1;
     socket.once('data', (chunk) => {
       tunnelBytes += chunk.length;
-      socket.end('HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok');
+      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok');
     });
   });
   const tunnelPort = await listen(tunnelTarget);
@@ -121,9 +121,8 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   // The old blanket MAP * ~NOTFOUND host-resolver rule also rewrote HTTPS
   // proxy CONNECT endpoint names, preventing tunnel.test from reaching the
   // proxy at all. Chromium must send CONNECT so the proxy can resolve, vet,
-  // and pin the destination itself. The echo fixture intentionally is not a
-  // TLS server: after the CONNECT handshake, TLS fails, but the tunnel attempt
-  // and its validated proxy lookup are the behavior under test.
+  // and pin the destination itself. The local TLS fixture completes a real
+  // handshake so browser retry behavior cannot inflate the tunnel count.
   const tunnelResponse = await page.goto('https://tunnel.test:' + tunnelPort + '/', {
     waitUntil: 'domcontentloaded',
     timeout: 5_000,
