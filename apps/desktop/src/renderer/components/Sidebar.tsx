@@ -133,7 +133,12 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (navOpen) navMenuRef.current?.parentElement?.querySelector<HTMLButtonElement>('[data-testid="sidebar-nav-menu"]')?.focus();
+        if (navOpen) {
+          const trigger = navMenuRef.current?.parentElement?.querySelector<HTMLButtonElement>(
+            '[data-testid="sidebar-nav-menu"]',
+          );
+          trigger?.focus();
+        }
         setNavOpen(false);
         setDeleteTarget(null);
       }
@@ -157,15 +162,14 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
     }
 
     const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
-    const current = currentIndex >= 0 ? currentIndex : 0;
-    let next = current;
+    let next = currentIndex;
 
     switch (e.key) {
       case 'ArrowDown':
-        next = (current + 1) % items.length;
+        next = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
         break;
       case 'ArrowUp':
-        next = (current - 1 + items.length) % items.length;
+        next = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
         break;
       case 'Home':
         next = 0;
