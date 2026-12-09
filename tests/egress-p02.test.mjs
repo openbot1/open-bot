@@ -26,6 +26,7 @@ import {
   EgressTelemetry,
   extractNetworkTargets,
   validateEgressPolicy,
+  getConfiguredNat64Prefixes,
   isPrivateIp,
 } from '../packages/core/dist/egress/index.js';
 import {
@@ -129,6 +130,22 @@ test('egress: mapped, NAT64, 6to4 and special IPv6 forms cannot bypass private I
   }
   for (const address of ['192.0.0.9', '192.0.0.10', '::ffff:808:808', '64:ff9b::808:808', '2001:1::1', '2001:1::2', '2001:1::3', '2001:3::1', '2001:4:112::1', '2001:20::1', '2001:2f:abcd::1', '2001:30::1', '2001:3f:abcd::1']) {
     assert.equal(isPrivateIp(address), false, address + ' is globally reachable and must remain public');
+  }
+});
+
+test('egress: operator NAT64 prefixes load from environment and fail closed when malformed', () => {
+  const original = process.env.OPEN_BOT_NAT64_PREFIXES;
+  try {
+    process.env.OPEN_BOT_NAT64_PREFIXES = '2001:4860:100::/96';
+    assert.deepEqual(getConfiguredNat64Prefixes(), ['2001:4860:100::/96']);
+    assert.equal(isPrivateIp('2001:4860:100::a9fe:a9fe'), true, 'embedded metadata IPv4 is private');
+    assert.equal(isPrivateIp('2001:4860:100::5db8:d822'), false, 'embedded public IPv4 remains public');
+    process.env.OPEN_BOT_NAT64_PREFIXES = 'not-a-prefix';
+    assert.throws(() => getConfiguredNat64Prefixes(), /Invalid OPEN_BOT_NAT64_PREFIXES/);
+    assert.throws(() => isPrivateIp('93.184.216.34'), /Invalid OPEN_BOT_NAT64_PREFIXES/);
+  } finally {
+    if (original === undefined) delete process.env.OPEN_BOT_NAT64_PREFIXES;
+    else process.env.OPEN_BOT_NAT64_PREFIXES = original;
   }
 });
 

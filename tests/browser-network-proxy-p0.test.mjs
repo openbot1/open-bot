@@ -303,3 +303,35 @@ test('browser SSRF proxy pins the HTTPS CONNECT endpoint before opening the tunn
   assert.equal(targetConnections, 1);
   tunnel.socket.destroy();
 });
+
+
+test('browser SSRF proxy loads operator NAT64 prefixes from environment by default', async () => {
+  const original = process.env.OPEN_BOT_NAT64_PREFIXES;
+  try {
+    process.env.OPEN_BOT_NAT64_PREFIXES = '2001:4860:100::/96';
+    let outboundCalls = 0;
+    const proxy = await startBrowserEgressProxy({
+      lookupFn: async (hostname) => {
+        assert.equal(hostname, 'nat64-env.test');
+        return [{ address: '2001:4860:100::a9fe:a9fe' }];
+      },
+      requestFn: () => {
+        outboundCalls += 1;
+        throw new Error('NAT64-embedded metadata must not reach transport.');
+      },
+    });
+    try {
+      const response = await proxiedRequest(proxy.server, 'http://nat64-env.test/metadata');
+      assert.equal(response.status, 403);
+      assert.equal(outboundCalls, 0);
+    } finally {
+      await proxy.close();
+    }
+
+    process.env.OPEN_BOT_NAT64_PREFIXES = 'malformed';
+    await assert.rejects(startBrowserEgressProxy(), /Invalid OPEN_BOT_NAT64_PREFIXES/);
+  } finally {
+    if (original === undefined) delete process.env.OPEN_BOT_NAT64_PREFIXES;
+    else process.env.OPEN_BOT_NAT64_PREFIXES = original;
+  }
+});
