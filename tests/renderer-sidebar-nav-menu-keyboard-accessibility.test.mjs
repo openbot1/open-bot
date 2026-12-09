@@ -14,7 +14,9 @@ test('Sidebar navigation menu exposes menu semantics and a controlled trigger', 
   assert.ok(source.includes('data-testid="sidebar-nav-menu"'));
   assert.ok(source.includes('aria-haspopup="menu"'));
   assert.ok(source.includes('aria-controls="sidebar-nav-dropdown"'));
+  assert.ok(source.includes('aria-label={navOpen ? t(\'sidebar.navMenuClose\') : t(\'sidebar.navMenu\')}'));
   assert.ok(source.includes('id="sidebar-nav-dropdown"'));
+  assert.ok(source.includes('aria-label={t(\'sidebar.navMenu\')}'));
   assert.ok(source.includes('role="menu"'));
   assert.ok(source.includes('role="menuitem"'));
   assert.ok(source.includes('tabIndex={-1}'));
