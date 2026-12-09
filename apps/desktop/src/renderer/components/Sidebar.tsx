@@ -257,6 +257,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               data-bot-id={bot.id}
               title={bot.name}
               aria-label={bot.name}
+              aria-pressed={bot.id === selectedBotId}
               onClick={() => onSelect(bot.id)}
             >
               {botInitial(bot.name)}
@@ -271,7 +272,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               {botInitial(bot.name)}
             </span>
           )}
-          <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelect(bot.id)} title={bot.description?.trim() ? `${bot.name} — ${bot.description.trim()}` : bot.name}>
+          <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelect(bot.id)} aria-pressed={bot.id === selectedBotId} title={bot.description?.trim() ? `${bot.name} — ${bot.description.trim()}` : bot.name}>
             <span className="name">
               {bot.name}
               <span className="meta">{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</span>
@@ -359,6 +360,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                   <button
                     className="bot-item"
                     style={{ border: 'none', padding: 0 }}
+                    aria-pressed={hit.thread.id === selectedThreadId}
                     onClick={() => {
                       onSelectThread(hit.thread.id);
                       setQuery('');
@@ -394,7 +396,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                       aria-label={t('thread.renamePlaceholder')}
                     />
                   ) : (
-                    <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelectThread(thread.id)} title={thread.title}>
+                    <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelectThread(thread.id)} aria-pressed={thread.id === selectedThreadId} title={thread.title}>
                       <span className="name">
                         {thread.title}
                         <span className="meta">
