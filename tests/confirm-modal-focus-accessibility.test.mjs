@@ -17,6 +17,8 @@ test('ConfirmModal exposes a modal alertdialog with explicit title and descripti
   assert.match(source, /aria-describedby=\{messageId\}/);
   assert.match(source, /<h2 id=\{titleId\}>\{title\}<\/h2>/);
   assert.match(source, /<p id=\{messageId\}[^>]*>\{message\}<\/p>/);
+  assert.match(source, /<button ref=\{cancelRef\} type="button"/);
+  assert.match(source, /<button\s+type="button"\s+className=\{danger/);
 });
 
 test('ConfirmModal moves focus inside, traps Tab, and restores the opener', () => {
