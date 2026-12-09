@@ -14,7 +14,7 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { useState } from 'react';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
-import type { BotConfigLike, ThreadView } from '../../apps/desktop/src/renderer/types';
+import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
 
@@ -46,6 +46,7 @@ const noop = () => undefined;
 function SidebarHarness({ collapsed }: { collapsed: boolean }) {
   const [selectedBotId, setSelectedBotId] = useState('bot-a');
   const [selectedThreadId, setSelectedThreadId] = useState('thread-a');
+  const [threadSearchResults, setThreadSearchResults] = useState<ThreadSearchHitView[] | null>(null);
   return (
 <Sidebar
       bots={BOTS}
@@ -87,12 +88,21 @@ function SidebarHarness({ collapsed }: { collapsed: boolean }) {
       onOpenConnectedApps={noop}
       threads={THREADS}
       selectedThreadId={selectedThreadId}
-      threadSearchResults={null}
+      threadSearchResults={threadSearchResults}
       onSelectThread={setSelectedThreadId}
       onCreateThread={noop}
       onRenameThread={noop}
       onDeleteThread={noop}
-      onSearchThreads={noop}
+      onSearchThreads={(query) => {
+        const needle = query.trim().toLowerCase();
+        setThreadSearchResults(needle
+          ? THREADS.filter((thread) => thread.title.toLowerCase().includes(needle)).map((thread) => ({
+              thread,
+              snippet: 'matching title',
+              matchCount: 1,
+            }))
+          : null);
+      }}
       runningBotIds={new Set(['bot-a'])}
       pendingCounts={{ 'bot-b': 2 }}
       collapsed={collapsed}
