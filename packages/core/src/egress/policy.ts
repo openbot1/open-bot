@@ -173,9 +173,21 @@ export function isPrivateIp(ip: string, nat64Prefixes?: readonly string[]): bool
     return isPrivateIp(embeddedV4(groups[6], groups[7]));
   }
   if (groups) {
+    // More than one matching Pref64 makes the embedded IPv4 interpretation
+    // ambiguous (e.g. an address can look public under a broad /32 and private
+    // under a nested /96). Never let configuration order select the permissive
+    // interpretation: fail closed whenever multiple configured prefixes match.
+    let configuredMatch: string | null = null;
+    let configuredMatchCount = 0;
     for (const prefix of effectivePrefixes) {
       const decoded = decodeConfiguredNat64(trimmed, prefix);
-      if (decoded.matched) return decoded.embeddedIPv4 === null || isPrivateIp(decoded.embeddedIPv4);
+      if (!decoded.matched) continue;
+      configuredMatchCount += 1;
+      if (configuredMatchCount > 1) return true;
+      configuredMatch = decoded.embeddedIPv4;
+    }
+    if (configuredMatchCount === 1) {
+      return configuredMatch === null || isPrivateIp(configuredMatch);
     }
     // RFC 6052 well-known NAT64 prefix (64:ff9b::/96): classify the
     // embedded IPv4 address, preserving public destinations while blocking
