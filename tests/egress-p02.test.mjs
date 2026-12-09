@@ -763,3 +763,25 @@ test('egress: daemon session_write chặn dòng curl tới host cấm, dòng là
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('egress: stalled DNS fails closed within the shared lookup deadline', async () => {
+  const policy = { mode: 'allow-public' };
+  const startedAt = Date.now();
+  await rejectsEgress(
+    checkEgress('https://stalled-egress.example/', policy, {
+      dnsTimeoutMs: 25,
+      lookupFn: () => new Promise(() => {}),
+    }),
+    'unreachable',
+  );
+  assert.ok(Date.now() - startedAt < 1_000, 'shared egress DNS must be bounded');
+  await assert.rejects(
+    assertEgressUrl('https://stalled-ssrf.example/', policy, {
+      dnsTimeoutMs: 25,
+      lookupFn: () => new Promise(() => {}),
+    }),
+    (error) => error instanceof EgressError && error.kind === 'unreachable',
+    'egress-aware SSRF validation must use the same DNS deadline',
+  );
+});
