@@ -29,7 +29,7 @@ Then, after the installer has reached its final byte state, the workflow adds a 
 
 ~~~yaml
 - name: Generate provenance attestation for final release artifact
-  uses: actions/attest@v4
+  uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
   with:
     subject-path: '<EXACT_FINAL_ARTIFACT_PATH>'
 ~~~

@@ -30,6 +30,8 @@ test('producer policy scopes permissions and attests exact final file subjects',
   assert.ok(GUIDE.includes('actions/attest'));
   assert.ok(GUIDE.includes('subject-path:'));
   assert.ok(GUIDE.includes('immutable full commit SHA'));
+  assert.ok(GUIDE.includes('uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2'));
+  assert.ok(!GUIDE.includes('uses: actions/attest@v4'), 'operator copy/paste example must not use a floating action ref');
   assert.ok(GUIDE.includes('tag-protection ruleset'));
   assert.ok(GUIDE.includes('GITHUB_SHA'));
 });
