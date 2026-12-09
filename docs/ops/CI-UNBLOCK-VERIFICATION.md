@@ -21,20 +21,20 @@ Source read-back: main SHA c4ec84843448e96ec626304d6383929a85b8a804; .github/wor
 
 The workflow topology describes expected jobs. It does not establish that a runner has been assigned or that any job has executed.
 
-## 3. Current exact-head queue snapshot — 2026-12-09
+## 3. Current exact-head queue snapshot — 2026-12-09 12:xx +07
 
-The following run and job records were read for the exact PR heads below. At the time of read-back every listed run was queued; no pass is claimed.
+Fresh GitHub API read-back was performed against the current immutable PR heads. All listed runs and every listed job were still queued; no job had started or completed, so no pass is claimed.
 
-| PR | Candidate head | Base | Event | Run number | Run ID | Jobs | Observed state |
+| PR | Candidate head | Base SHA / branch | Event | Run number | Run ID | Jobs | Observed state |
 |---|---|---|---|---:|---:|---:|---|
-| #137 | 3d300090bf2a397e6f1bb1ddcac0db4ea83dfcca | c4ec84843448e96ec626304d6383929a85b8a804 | push | 1388 | 48214731313 | 12 | queued |
-| #137 | 3d300090bf2a397e6f1bb1ddcac0db4ea83dfcca | c4ec84843448e96ec626304d6383929a85b8a804 | pull_request | 1389 | 48214739279 | 12 | queued |
-| #138 | cfe5df3c9eba0353f601fb5111ba328db7674d82 | 3d300090bf2a397e6f1bb1ddcac0db4ea83dfcca | push | 1390 | 48214793375 | 12 | queued |
-| #138 | cfe5df3c9eba0353f601fb5111ba328db7674d82 | 3d300090bf2a397e6f1bb1ddcac0db4ea83dfcca | pull_request | 1391 | 48214799258 | 12 | queued |
-| #143 | 73ae413c118994dc9a9828d09922fb119ad7057f | b6a5d0985d10eb9b86e960d2d9e99a356984ee4b | push | 1392 | 48218717983 | 11 | queued |
-| #143 | 73ae413c118994dc9a9828d09922fb119ad7057f | b6a5d0985d10eb9b86e960d2d9e99a356984ee4b | pull_request | 1393 | 48218727793 | 11 | queued |
+| #137 | 8ee42f53bb861b7228b9137548f625143fc36b24 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1417 | 48234320178 | 12 | queued |
+| #138 | a64e3a49cf69ea472f28f05e7c284c7b11402712 | 8ee42f53bb861b7228b9137548f625143fc36b24 / #137 branch | pull_request | 1419 | 48234344555 | 12 | queued |
+| #144 | 3e516c4af422db616abc413f8313bc0ba2ec2840 | 73ae413c118994dc9a9828d09922fb119ad7057f / #143 branch | pull_request | 1429 | 48235995750 | 11 | queued |
+| #65 | bb3c2434afec04d3f679be20830fd4c0369b5ea5 | c4ec84843448e96ec626304d6383929a85b8a804 / main | pull_request | 1403 | 48223541058 | 11 | queued |
 
-For #137, the dedicated browser SSRF Chromium job is present in both current event runs and is queued, not completed. #138 is correctly one commit ahead of #137 and remains stacked; it must not land ahead of its parent. #143 is stacked on #141 and must be reviewed/landed in dependency order.
+The separate push runs for the current #137/#138/#144 heads are not substituted for the pull-request runs above. PR #137's run includes the dedicated browser SSRF Chromium boundary job. PR #138 remains stacked exactly one commit above #137; do not land it before its parent. The UI dependency chain remains #141 → #143 → #144; preserve that order.
+
+At the same read-back, repository Actions reported **285 queued workflow runs** (the API returned the first 100 records plus total_count=285). This is a repository-wide queue snapshot, not proof that every queued run is blocked for the same reason. The sampled PR jobs have no runner assignment/start/completion evidence.
 
 A queued job means only that the API reports it as queued at the observation time. It does not identify whether capacity, concurrency/quota, billing, policy, runner-group authorization, or scheduler behavior is the cause. It does not mean tests ran.
 
@@ -84,7 +84,7 @@ For #137, acceptance must additionally include real Chromium zero-hit evidence f
 
 For #138, acceptance must verify the actual Node HTTP(S) transport path uses the pinned validated address, preserves TLS hostname identity, rejects mixed/private answers, and does not follow redirects. Review it only after #137's shared classifier/base is accepted.
 
-For #143, acceptance must include exact-head CI and an independent Electron accessibility-tree/keyboard review. DOM title/aria-label equality is useful regression coverage but is not a substitute for an independent accessibility acceptance check.
+For #143 and #144, acceptance must include exact-head CI and an independent Electron accessibility-tree/keyboard review. For #144, dynamic thread-search-result selection now has renderer test source coverage, but it remains unexecuted until the exact-head renderer run completes. DOM title/aria-label equality is useful regression coverage but is not a substitute for an independent accessibility acceptance check.
 
 ## 8. Historical queue snapshot — 2026-11-27
 
