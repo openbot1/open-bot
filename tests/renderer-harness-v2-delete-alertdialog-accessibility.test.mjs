@@ -59,3 +59,10 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
   assert.match(deleteRoutine, /const currentTarget = deleteTargetRef\.current;\s*if \(currentTarget === null \|\| currentTarget\.id === target\.id\)/, 'late completion does not close a different confirmation opened meanwhile');
   assert.match(deleteRoutine, /deleteOpenerRef\.current = null;\s*setDeleteTarget\(null\);\s*routinesTabRef\.current\?\.focus\(\)/, 'successful deletion restores stable focus after backdrop dismissal');
 });
+
+test('Harness v2 delete modal exposes stable Electron smoke controls', () => {
+  assert.match(source, /data-testid=\{key === 'routines' \? 'harness2-routines-tab' : undefined\}/);
+  assert.match(source, /data-testid="harness2-routine-delete"/);
+  assert.match(source, /data-testid="harness2-delete-cancel"/);
+  assert.match(source, /data-testid="harness2-delete-confirm"/);
+});

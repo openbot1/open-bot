@@ -483,6 +483,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
           <button
             key={key}
             ref={key === 'routines' ? routinesTabRef : undefined}
+            data-testid={key === 'routines' ? 'harness2-routines-tab' : undefined}
             type="button"
             role="tab"
             aria-selected={tab === key}
@@ -539,7 +540,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                           {t('harness2.retryRun')}
                         </button>
                       )}
-                      <button type="button" onClick={(event) => {
+                      <button type="button" data-testid="harness2-routine-delete" onClick={(event) => {
                         deleteOpenerRef.current = event.currentTarget;
                         deleteTargetRef.current = routine;
                         setDeleteTarget(routine);
@@ -568,10 +569,10 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                 <h2 id="harness-v2-delete-confirm-title">{t('harness2.delete')}</h2>
                 <p id="harness-v2-delete-confirm-description">{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
                 <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-                  <button ref={deleteCancelRef} type="button" className="btn secondary" onClick={dismissDeleteConfirmation}>
+                  <button ref={deleteCancelRef} type="button" className="btn secondary" data-testid="harness2-delete-cancel" onClick={dismissDeleteConfirmation}>
                     {t('harness2.cancel')}
                   </button>
-                  <button type="button" onClick={() => void deleteRoutine()}>
+                  <button type="button" data-testid="harness2-delete-confirm" onClick={() => void deleteRoutine()}>
                     {t('harness2.delete')}
                   </button>
                 </div>
