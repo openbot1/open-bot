@@ -112,7 +112,8 @@ export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs 
       </div>
       <div
         role="progressbar"
-        aria-valuenow={percent !== null ? Math.round(percent) : 0}
+        aria-label={t('budget.title')}
+        aria-valuenow={percent !== null ? Math.round(percent) : undefined}
         aria-valuemin={0}
         aria-valuemax={100}
         style={{ display: 'flex', height: 8, borderRadius: 4, background: '#e8e8e8', marginTop: 6, overflow: 'hidden' }}
