@@ -280,9 +280,29 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'data-theme must be gone again in System mode',
   );
 
-  // --- Palette: Ctrl+K → filter to a screen → Enter opens it. ---
+  // --- Palette: Ctrl+K enters a modal focus boundary before filtering. ---
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open on Ctrl+K');
+  await waitFor(`document.activeElement?.dataset.testid === 'command-palette-input'`, 10_000, 'initial focus to enter the palette input');
+  assert.equal(await evalJsStrict(`document.querySelector('[data-testid="command-palette"]')?.getAttribute('aria-modal') === 'true'`), true, 'palette declares modal semantics');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    if (items.length < 2) return false;
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from the final visible control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    const input = dialog?.querySelector('[data-testid="command-palette-input"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    input?.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from the first control wraps to the final visible control');
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
   await waitFor(
     `(() => { const items = [...document.querySelectorAll('.palette-item-label')].map((el) => el.textContent); return items.some((t) => t.includes('Tự động')); })()`,
@@ -312,11 +332,13 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'palette to close and chat to show',
   );
 
-  // --- Palette: Esc closes it. ---
+  // --- Palette: Esc closes it and restores focus to the prior chat control. ---
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.focus(); return document.activeElement === input; })()`), true, 'focusing the previous chat control');
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K a third time');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open a third time');
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'pressing Esc in the palette');
   await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close on Esc');
+  assert.equal(await evalJsStrict(`document.activeElement?.matches('.chat-input textarea')`), true, 'closing the palette restores focus to the previous chat control');
 
   // --- Palette slash insert: a second bot with a real command seeded in
   // its explicit workspace; pick /hello in the palette, the composer
