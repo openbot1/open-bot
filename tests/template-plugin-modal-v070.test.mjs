@@ -296,6 +296,22 @@ test('renderer: nested delete confirmation owns Escape and restores focus to Del
   assert.equal(await evalJs("(() => { const b = document.querySelector('[data-testid=\"template-delete\"]'); if (!b) return false; b.click(); return true; })()"), true, 'open nested delete confirmation');
   await waitFor("!!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to appear');
   await waitFor("document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'", 10000, 'focus to enter nested confirmation');
+  const nestedForwardWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[role="alertdialog"]');
+    const items = Array.from(dialog.querySelectorAll('button:not([disabled])')).filter((el) => el.getClientRects().length > 0);
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`);
+  assert.equal(nestedForwardWrap, true, 'Tab wraps inside the nested alertdialog');
+  const nestedReverseWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[role="alertdialog"]');
+    const items = Array.from(dialog.querySelectorAll('button:not([disabled])')).filter((el) => el.getClientRects().length > 0);
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`);
+  assert.equal(nestedReverseWrap, true, 'Shift+Tab wraps inside the nested alertdialog');
   await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
   await waitFor("!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to close');
   assert.equal(await evalJs("!!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape must leave the parent template dialog open');
