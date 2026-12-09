@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const v1 = readFileSync(new URL('../packages/tools/src/browserAutomation.ts', import.meta.url), 'utf8');
 const v2 = readFileSync(new URL('../packages/tools/src/browserV2/driverV2.ts', import.meta.url), 'utf8');
 const proxy = readFileSync(new URL('../packages/tools/src/browserNetworkProxy.ts', import.meta.url), 'utf8');
+const chromiumAcceptance = readFileSync(new URL('../scripts/ci/browser-ssrf-chromium.mjs', import.meta.url), 'utf8');
 
 test('Browser v1 and v2 launch Chromium only through the mandatory SSRF proxy', () => {
   for (const [name, source] of [['v1', v1], ['v2', v2]]) {
@@ -34,4 +35,15 @@ test('WebRTC browser guard disables both peer-connection APIs', () => {
 test('default Browser v1 and v2 sessions load operator NAT64 prefixes', () => {
   assert.ok(v1.includes('nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes)'));
   assert.ok(v2.includes('nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes)'));
+});
+
+test('real Chromium egress acceptance covers ws, wss and zero private WebSocket hits', () => {
+  assert.match(chromiumAcceptance, /new WebSocket\(url\)/);
+  assert.match(chromiumAcceptance, /ws:\/\/public\.test:/);
+  assert.match(chromiumAcceptance, /ws:\/\/127\.0\.0\.1:/);
+  assert.match(chromiumAcceptance, /wss:\/\/tunnel\.test:/);
+  assert.match(chromiumAcceptance, /publicWebSocketHits, 1/);
+  assert.match(chromiumAcceptance, /privateWebSocketHits, 0/);
+  assert.match(chromiumAcceptance, /secureWebSocketUpgrades, 1/);
+  assert.match(chromiumAcceptance, /validatedConnectAttempts, 3/);
 });
