@@ -173,7 +173,7 @@ function decodeConfiguredNat64(ip: string, prefix: string): Nat64DecodeResult {
 /** Merge caller prefixes while keeping every operator-configured prefix active. */
 export function getEffectiveNat64Prefixes(additional?: readonly string[]): string[] {
   const configured = getConfiguredNat64Prefixes();
-  if (additional !== undefined && !Array.isArray(additional)) throw new Error('Invalid NAT64 prefix list.');
+  if (additional !== undefined && !Array.isArray(additional)) throw new Error('Invalid operator NAT64 prefix list.');
   const prefixes = [...new Set([...configured, ...(additional ?? [])])];
   for (const prefix of prefixes) {
     if (typeof prefix !== 'string' || !/^.+\/(32|40|48|56|64|96)$/.test(prefix) ||
