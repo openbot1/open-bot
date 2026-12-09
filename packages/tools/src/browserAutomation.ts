@@ -217,7 +217,7 @@ export interface BrowserAutomationOptions {
   defaultActionTimeoutMs?: number;
   /** Idle time with no tool call after which the browser closes (default 5 min, 0 = never). */
   idleCloseMs?: number;
-  /** Allow http(s) URLs to loopback/private hosts (default false — SSRF guard applies). */
+  /** Allow explicit loopback/localhost URLs only (default false); private LAN and metadata remain blocked. */
   allowLocalUrls?: boolean;
   /** DNS resolver for the SSRF check (tests inject a fake; default: real dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;

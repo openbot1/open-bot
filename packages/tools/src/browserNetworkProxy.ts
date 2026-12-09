@@ -27,7 +27,7 @@ export type BrowserProxyConnectFn = (options: {
 export type BrowserProxyRequestFn = (options: RequestOptions) => ClientRequest;
 
 export interface BrowserEgressProxyOptions {
-  /** Local/private targets are denied unless the browser session explicitly opts in. */
+  /** Explicit localhost/loopback only; RFC1918, link-local and metadata remain blocked. */
   allowLocalUrls?: boolean;
   /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
   nat64Prefixes?: string[];

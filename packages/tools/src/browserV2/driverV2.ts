@@ -171,7 +171,7 @@ export interface BrowserV2Options {
   defaultNavigationTimeoutMs?: number;
   defaultActionTimeoutMs?: number;
   idleCloseMs?: number;
-  /** Cho phép http(s) tới loopback/private (mặc định false — SSRF guard). */
+  /** Cho phép localhost/loopback tường minh chỉ; LAN riêng và metadata vẫn bị chặn. */
   allowLocalUrls?: boolean;
   /** DNS resolver cho SSRF check (test inject fake). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
