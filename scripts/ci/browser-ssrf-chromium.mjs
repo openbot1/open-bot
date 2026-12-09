@@ -103,12 +103,16 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
       '--disable-quic',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     ],
-    // Chromium implicitly bypasses proxies for loopback unless this explicit
-    // exception is present. The regression is designed to fail without it.
-    proxy: { server: proxy.server, bypass: '<-loopback>' },
   });
 
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  // Exercise the same explicit per-context proxy setting used by production.
+  // The browser proxy remains loopback-only and the implicit bypass is removed
+  // only for this isolated context.
+  assert.match(proxy.server, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    proxy: { server: proxy.server, bypass: '<-loopback>' },
+  });
   const unguardedPage = await context.newPage();
   assert.equal(await unguardedPage.evaluate(() => typeof window.RTCPeerConnection), 'function', 'native WebRTC is available before the guard');
   await unguardedPage.close();

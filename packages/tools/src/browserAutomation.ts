@@ -156,6 +156,7 @@ export async function launchPlaywrightBrowser(opts: {
     nat64Prefixes: opts.nat64Prefixes,
   });
   let browser;
+  let context;
   try {
     // Chromium must not bypass the proxy for loopback, direct DNS, QUIC or
     // non-proxied WebRTC UDP. The proxy itself listens on a numeric loopback IP.
@@ -164,12 +165,15 @@ export async function launchPlaywrightBrowser(opts: {
       '--disable-quic',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     ];
-    browser = await chromium.launch({
-      headless: opts.headless,
-      args: launchArgs,
+    browser = await chromium.launch({ headless: opts.headless, args: launchArgs });
+    // Configure the allowlisted proxy on the isolated BrowserContext itself.
+    // Playwright 1.65.0 sends this as proxyServer/proxyBypassList on
+    // Target.createBrowserContext; every page must use this exact context.
+    context = await browser.newContext({
       proxy: { server: egressProxy.server, bypass: '<-loopback>' },
     });
   } catch (err) {
+    await browser?.close().catch(() => undefined);
     await egressProxy.close().catch(() => undefined);
     throw new Error(
       `Failed to launch Chromium via Playwright: ${(err as Error).message} ` +
@@ -178,7 +182,7 @@ export async function launchPlaywrightBrowser(opts: {
   }
   return {
     async newPage(): Promise<BrowserPageDriver> {
-      const page = await browser.newPage();
+      const page = await context.newPage();
       await disablePageWebRtc(page);
       return {
         url: () => page.url(),
