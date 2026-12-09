@@ -314,10 +314,11 @@ function ProgressCard({ request }: GenerativeUiProps): React.ReactElement {
   const value = typeof request.props['value'] === 'number' ? request.props['value'] : 0;
   const clamped = Math.min(1, Math.max(0, value));
   const label = asString(request.props['label']);
+  const accessibleLabel = label?.trim() ? label : request.title;
   return (
     <div>
       {label ? <p>{label}</p> : null}
-      <div role="progressbar" aria-valuenow={Math.round(clamped * 100)} aria-valuemin={0} aria-valuemax={100}>
+      <div role="progressbar" aria-label={accessibleLabel} aria-valuenow={Math.round(clamped * 100)} aria-valuemin={0} aria-valuemax={100}>
         <div style={{ width: `${Math.round(clamped * 100)}%` }} />
       </div>
       <span>{Math.round(clamped * 100)}%</span>
