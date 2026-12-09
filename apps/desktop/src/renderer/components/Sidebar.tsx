@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -127,10 +127,14 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   // a wall of buttons. Esc closes the menu (and the thread-delete
   // modal below); picking a destination closes it too.
   const [navOpen, setNavOpen] = useState(false);
+  const navMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const navMenuRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (navOpen) navMenuButtonRef.current?.focus();
         setNavOpen(false);
         setDeleteTarget(null);
       }
@@ -138,6 +142,45 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen, deleteTarget]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    navMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+  }, [navOpen]);
+
+  const handleNavMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    if (items.length === 0) return;
+
+    if (e.key === 'Tab') {
+      setNavOpen(false);
+      return;
+    }
+
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    const current = currentIndex >= 0 ? currentIndex : 0;
+    let next = current;
+
+    switch (e.key) {
+      case 'ArrowDown':
+        next = (current + 1) % items.length;
+        break;
+      case 'ArrowUp':
+        next = (current - 1 + items.length) % items.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = items.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    e.preventDefault();
+    items[next].focus();
+  };
   const navItems = [
     { key: 'dashboard', label: `📊 ${t('sidebar.dashboard')}`, onOpen: onOpenDashboard },
     { key: 'plans', label: `🗺️ ${t('sidebar.plans')}`, onOpen: onOpenPlanner },
@@ -426,8 +469,10 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           className="btn secondary"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
+          ref={navMenuButtonRef}
           aria-expanded={navOpen}
           aria-haspopup="menu"
+          aria-controls="sidebar-nav-dropdown"
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
@@ -439,12 +484,21 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
             <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
-            <div className="sidebar-nav-dropdown" role="menu" data-testid="sidebar-nav-dropdown">
+            <div
+              id="sidebar-nav-dropdown"
+              ref={navMenuRef}
+              className="sidebar-nav-dropdown"
+              role="menu"
+              data-testid="sidebar-nav-dropdown"
+              onKeyDown={handleNavMenuKeyDown}
+            >
             {navItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 className="btn secondary"
+                role="menuitem"
+                tabIndex={-1}
                 data-nav-key={item.key}
                 onClick={() => {
                   setNavOpen(false);
