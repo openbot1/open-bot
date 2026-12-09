@@ -58,6 +58,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
+import { assertBrowserProcessEgressBoundaryReady } from './browserProcessEgressBoundary';
 import { disablePageWebRtc, startBrowserEgressProxy } from './browserNetworkProxy';
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { Tool, ToolContext } from '@open-bot/core';
@@ -150,6 +151,8 @@ export async function launchPlaywrightBrowser(opts: {
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   nat64Prefixes?: string[];
 }): Promise<BrowserDriver> {
+  // Do not start even the loopback listener until a native process-tree boundary exists.
+  assertBrowserProcessEgressBoundaryReady();
   const egressProxy = await startBrowserEgressProxy({
     allowLocalUrls: opts.allowLocalUrls,
     lookupFn: opts.lookupFn,
