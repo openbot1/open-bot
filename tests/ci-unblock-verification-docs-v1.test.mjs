@@ -26,20 +26,24 @@ test('the current workflow defines eight Linux shards', () => {
 
 test('the current run register records exact SSRF and UI heads', () => {
   for (const sha of [
-    '3d300090bf2a397e6f1bb1ddcac0db4ea83dfcca',
-    'cfe5df3c9eba0353f601fb5111ba328db7674d82',
-    '73ae413c118994dc9a9828d09922fb119ad7057f',
+    '8ee42f53bb861b7228b9137548f625143fc36b24',
+    'a64e3a49cf69ea472f28f05e7c284c7b11402712',
+    '3e516c4af422db616abc413f8313bc0ba2ec2840',
+    'bb3c2434afec04d3f679be20830fd4c0369b5ea5',
   ]) assert.ok(runbook.includes(sha));
 });
 
 test('the run register distinguishes push and pull-request runs', () => {
   for (const id of [
-    '48214731313', '48214739279',
-    '48214793375', '48214799258',
-    '48218717983', '48218727793',
+    '48234320178',
+    '48234344555',
+    '48235995750',
+    '48223541058',
   ]) assert.ok(runbook.includes(id));
   assert.match(runbook, /12\s+\|\s+queued/);
   assert.match(runbook, /11\s+\|\s+queued/);
+  assert.match(runbook, /285 queued workflow runs/);
+  assert.match(runbook, /#141 → #143 → #144/);
 });
 
 test('the runbook does not treat queued jobs as passing checks', () => {
@@ -70,6 +74,7 @@ test('the security acceptance sections cover browser, webhook and UI residuals',
   assert.match(runbook, /process-level egress boundary/);
   assert.match(runbook, /actual Node HTTP\(S\) transport path/);
   assert.match(runbook, /Electron accessibility-tree\/keyboard review/);
+  assert.match(runbook, /dynamic thread-search-result selection now has renderer test source coverage/);
 });
 
 test('the authoring boundary does not claim tests or runtime checks were executed', () => {
