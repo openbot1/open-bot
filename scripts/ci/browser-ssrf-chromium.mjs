@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as http from 'node:http';
 import * as net from 'node:net';
+import * as tls from 'node:tls';
 
 import { chromium } from 'playwright';
 import { disablePageWebRtc, startBrowserEgressProxy } from '../../packages/tools/dist/browserNetworkProxy.js';
+
+const TUNNEL_CERT = "-----BEGIN CERTIFICATE-----\nMIIDJTCCAg2gAwIBAgIUa8QmRqdEgHAUclX+605pqoKtS88wDQYJKoZIhvcNAQEL\nBQAwFjEUMBIGA1UEAwwLdHVubmVsLnRlc3QwHhcNMjYxMjA5MDk0NjQzWhcNMzYx\nMjA2MDk0NjQzWjAWMRQwEgYDVQQDDAt0dW5uZWwudGVzdDCCASIwDQYJKoZIhvcN\nAQEBBQADggEPADCCAQoCggEBAL3V5VytVkny3iLTQjGGrBF5Ff/Y29QOKGRPNngH\nHL4pw/+sHqrK0cFQmN73Dx2gqhFS0pWZ1BPn6XhKc7Z83ixbY1AdrkmTp5TLbv72\nwGy5kvK/Ps/l8IU2MzsJAP4UIwBoMBzKFS+vULaH1oy6oItCHOg3CjfLUY6gzK7H\nU7NrGvNsY5TBmRDUCBkFkJA1uXHxNDtqD7TOqRrX7YWQxDHuZMwVj6vgBiWpfXjb\nh4gF6cyM2qMDo8c+MKRB0xsDSWM+FztPVsKm3Cqi3T9Uuj4D5muHv/bAXx0Aobn5\ndp6Yz3tzTvlcjaNCp+roOp7ZDNioJIxkzlHH0LyJ9t7c24sCAwEAAaNrMGkwHQYD\nVR0OBBYEFO9Ybp42fOMqHwvLiuS4myI9a+WFMB8GA1UdIwQYMBaAFO9Ybp42fOMq\nHwvLiuS4myI9a+WFMA8GA1UdEwEB/wQFMAMBAf8wFgYDVR0RBA8wDYILdHVubmVs\nLnRlc3QwDQYJKoZIhvcNAQELBQADggEBABHc0W3Kxyfg9PVVLcJTrF8SOKcomeT4\nP/BQjNAdoEE88iHZMU4vQq0CRKnA2PbIr6X0VrEQWq54PAPBOdnu2NbBLTy77Fy4\nZ7PYIal98Y/3y9Pn870NQUdkgE3KZUq3gpm+d1fozyqjHVk+O+MBO5j1fbctZZzg\nxhev/7VNMFiUgb7GDaH4BcIXA2dCLQQ6pP1NPPsOZAGbq8JKWk6L7vb6BiTXsUYW\nWC0/OBv+jSPnJZlLfkX6yd89zF9YVpoZ721rKXQE2eboIt18YjMp5xloYHGVaq10\n8gzn9Oh43U+vwoCEwYYj/9Vl4GERnv6K3YVB94IObcjq5huM00/Cl4E=\n-----END CERTIFICATE-----";
+const TUNNEL_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQC91eVcrVZJ8t4i\n00IxhqwReRX/2NvUDihkTzZ4Bxy+KcP/rB6qytHBUJje9w8doKoRUtKVmdQT5+l4\nSnO2fN4sW2NQHa5Jk6eUy27+9sBsuZLyvz7P5fCFNjM7CQD+FCMAaDAcyhUvr1C2\nh9aMuqCLQhzoNwo3y1GOoMyux1OzaxrzbGOUwZkQ1AgZBZCQNblx8TQ7ag+0zqka\n1+2FkMQx7mTMFY+r4AYlqX1424eIBenMjNqjA6PHPjCkQdMbA0ljPhc7T1bCptwq\not0/VLo+A+Zrh7/2wF8dAKG5+XaemM97c075XI2jQqfq6Dqe2QzYqCSMZM5Rx9C8\nifbe3NuLAgMBAAECggEAR6gPtdXwNmWol/iqictN9CKCvVp8UCUv9f04kEIPBXD6\nfO3ZfZqlZpUnvzH+0K4uw+9BchroxMLLjA5+cynbK18rs7gga8GChlXsBe3aYLAD\n2gF6kjs3ePEmkWgqqb2sIKEzWAqnyKIik2PfBqwDoc1I4Ba2kqz6kh38ZRT0cUqb\ntYPx2sXmselQN5AQE0ijvGbMQjISKXSzTrfB2wqwrU8qPU2zmthw/TJ1MClVvjVE\ns1qpoc3JKdP9FmQkBgWOX3BSJrp+xEdbcMuWW1Tq4+hwn/ZgYJzSccx1ICv0nn6F\nAgGB6je9lyxQGMxeV6LPm0fdngYXqtQb6jqmgLb94QKBgQDtZifA5NFxJwXGS7xb\nEhOUCYzBTP8k/57SALy/CWpv2lP6xZ5G2zaht8xtXyRtYRG4PoHtvwg8GiXLKrb5\nluyR7CrOnRiN3i0aVqOieaUsqizMdHSz6oZtRWP7Szk+PSxLvleV9+3Ga8tWZ28P\nzlq8NMzPd5Tha6mcabjJ4Bt5IwKBgQDMtbFXl2owu2yBFX6cV6aDUc547FLnm63q\n+h5SUt/cAqorTwz0fYBE7qU3+hsMagWnANrgrK+aWJ6LU1K8b2VsQ1Ntd+W4Xkva\ntEdYq3MYV3lr9kxab/kXIbKO/0luudmXqhUfBgKji+PHGhRxvh+Sib4j8q+e50eB\n+YultL+eeQKBgErd+JOAlfyVTeDnaZNe9AWvrVAYtC463x9jVCL7GTIFLI7dW7kE\n0QnXKQUlCBvmjOwJ6nfL0xEBPgIAiovT6O9sB2P5bxDujFLOF/TZYBnh4RbpcxR6\nVcKIK6vIYVkbeai5cm29LqNww0OQgxn8/eh0zlJvZ+hfR7IoNTqVDpT5AoGACC1x\n6ifYTB4QlY+AQUqXEkPgVaBLJ4lmhy56q5s36hgJKDW+NL4Ws6o822GYVwSdOTCl\njbgYQ7gqjTJE6dYhXRPLb2IMwTKzIQd2miovLNfBt/hc0HgMoUntUh0Ml+nAsXhP\n469fx5y8+qUmD+0iYb4y5Ei7j0N57c1EMNhplzECgYA2f8wXyqGLZxyjO85hFU/0\nv9h9/uC8Mmo8rdTJiUrldZMf/OyxAV0QAOB2Gj9AbREu/yD74Wli51UFtY9qKJtO\nF4nVotCGkJVCQRZ98cigOGKvgzmaMSV+UjdV5m5BTtKyX/IVRN+gB5S7X2jSLDPL\nWz+m19/yjYGbAhetu80Eyg==\n-----END PRIVATE KEY-----";
 
 async function listen(server, host = '127.0.0.1') {
   await new Promise((resolve, reject) => {
@@ -31,11 +35,13 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
 
   let tunnelConnections = 0;
   let tunnelBytes = 0;
-  const tunnelTarget = net.createServer((socket) => {
+  // A real TLS endpoint prevents Chromium from retrying a deliberately broken
+  // echo tunnel. Count completed TLS handshakes, not raw TCP accept attempts.
+  const tunnelTarget = tls.createServer({ key: TUNNEL_KEY, cert: TUNNEL_CERT }, (socket) => {
     tunnelConnections += 1;
-    socket.on('data', (chunk) => {
+    socket.once('data', (chunk) => {
       tunnelBytes += chunk.length;
-      socket.write(chunk);
+      socket.end('HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok');
     });
   });
   const tunnelPort = await listen(tunnelTarget);
@@ -94,11 +100,12 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     proxy: { server: proxy.server, bypass: '<-loopback>' },
   });
 
-  const unguardedPage = await browser.newPage();
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const unguardedPage = await context.newPage();
   assert.equal(await unguardedPage.evaluate(() => typeof window.RTCPeerConnection), 'function', 'native WebRTC is available before the guard');
   await unguardedPage.close();
 
-  const page = await browser.newPage();
+  const page = await context.newPage();
   await disablePageWebRtc(page);
   const response = await page.goto('http://public.test:' + publicPort + '/redirect', {
     waitUntil: 'domcontentloaded',
@@ -117,12 +124,13 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   // and pin the destination itself. The echo fixture intentionally is not a
   // TLS server: after the CONNECT handshake, TLS fails, but the tunnel attempt
   // and its validated proxy lookup are the behavior under test.
-  await page.goto('https://tunnel.test:' + tunnelPort + '/', {
+  const tunnelResponse = await page.goto('https://tunnel.test:' + tunnelPort + '/', {
     waitUntil: 'domcontentloaded',
     timeout: 5_000,
-  }).catch(() => undefined);
+  });
   assert.ok(resolvedHosts.includes('tunnel.test'), 'Chromium must send tunnel.test to the mandatory proxy for DNS validation');
-  assert.equal(tunnelConnections, 1, 'validated CONNECT must open exactly one tunnel to the test connector');
+  assert.equal(tunnelResponse?.status(), 200, 'the TLS tunnel must complete a valid HTTP exchange');
+  assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS tunnel');
   assert.ok(tunnelBytes > 0, 'Chromium must send TLS handshake bytes through the established CONNECT tunnel');
   assert.deepEqual(
     await page.evaluate(() => {
