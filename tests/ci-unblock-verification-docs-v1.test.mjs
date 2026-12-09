@@ -33,7 +33,7 @@ test('the current run register records exact SSRF and UI heads', () => {
   ]) assert.ok(runbook.includes(sha));
 });
 
-test('the run register distinguishes push and pull-request runs', () => {
+test('the run register asserts current exact-head pull-request runs and queue status', () => {
   for (const id of [
     '48234320178',
     '48234344555',
