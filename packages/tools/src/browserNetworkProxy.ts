@@ -54,17 +54,39 @@ export interface BrowserEgressProxy {
 export async function disablePageWebRtc(page: { addInitScript(script: () => void): Promise<void> }): Promise<void> {
   await page.addInitScript(() => {
     for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
-      const current = Object.getOwnPropertyDescriptor(globalThis, name);
-      if (current?.configurable === false) {
-        if ('value' in current && current.value === undefined) continue;
-        throw new Error('Unable to disable the WebRTC peer-connection API.');
+      let target: object | null = globalThis;
+      let shadowedGlobal = false;
+      while (target && target !== Object.prototype) {
+        const current = Object.getOwnPropertyDescriptor(target, name);
+        if (current) {
+          if (current.configurable === false) {
+            if ('value' in current && current.value === undefined) {
+              target = Object.getPrototypeOf(target) as object | null;
+              continue;
+            }
+            throw new Error('Unable to disable the WebRTC peer-connection API.');
+          }
+          Object.defineProperty(target, name, {
+            configurable: false,
+            enumerable: current.enumerable ?? true,
+            writable: false,
+            value: undefined,
+          });
+          if (target === globalThis) shadowedGlobal = true;
+        }
+        target = Object.getPrototypeOf(target) as object | null;
       }
-      Object.defineProperty(globalThis, name, {
-        configurable: false,
-        enumerable: current?.enumerable ?? true,
-        writable: false,
-        value: undefined,
-      });
+      if (!shadowedGlobal && typeof globalThis[name as keyof typeof globalThis] !== 'undefined') {
+        throw new Error('Unable to shadow the WebRTC peer-connection API.');
+      }
+      if (!shadowedGlobal) {
+        Object.defineProperty(globalThis, name, {
+          configurable: false,
+          enumerable: true,
+          writable: false,
+          value: undefined,
+        });
+      }
     }
   });
 }

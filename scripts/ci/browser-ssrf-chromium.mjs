@@ -93,9 +93,20 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(privateHits, 0, 'loopback/private endpoint must receive zero requests');
   assert.deepEqual(resolvedHosts, ['public.test'], 'Chromium must not resolve or open the private redirect target');
   assert.deepEqual(
-    await page.evaluate(() => [typeof window.RTCPeerConnection, typeof window.webkitRTCPeerConnection]),
+    await page.evaluate(() => {
+      const names = ['RTCPeerConnection', 'webkitRTCPeerConnection'];
+      return names.map((name) => {
+        let target = Object.getPrototypeOf(window);
+        while (target && target !== Object.prototype) {
+          const descriptor = Object.getOwnPropertyDescriptor(target, name);
+          if (descriptor && 'value' in descriptor && typeof descriptor.value !== 'undefined') return 'prototype-exposed';
+          target = Object.getPrototypeOf(target);
+        }
+        return typeof window[name];
+      });
+    }),
     ['undefined', 'undefined'],
-    'WebRTC peer-connection APIs are disabled in the main document',
+    'WebRTC peer-connection APIs are disabled on the global and prototype chain',
   );
   await page.evaluate(() => new Promise((resolve) => {
     const frame = document.createElement('iframe');
@@ -106,9 +117,20 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   const childFrame = page.frames().find((frame) => frame !== page.mainFrame());
   assert.ok(childFrame, 'child frame loaded');
   assert.deepEqual(
-    await childFrame.evaluate(() => [typeof window.RTCPeerConnection, typeof window.webkitRTCPeerConnection]),
+    await childFrame.evaluate(() => {
+      const names = ['RTCPeerConnection', 'webkitRTCPeerConnection'];
+      return names.map((name) => {
+        let target = Object.getPrototypeOf(window);
+        while (target && target !== Object.prototype) {
+          const descriptor = Object.getOwnPropertyDescriptor(target, name);
+          if (descriptor && 'value' in descriptor && typeof descriptor.value !== 'undefined') return 'prototype-exposed';
+          target = Object.getPrototypeOf(target);
+        }
+        return typeof window[name];
+      });
+    }),
     ['undefined', 'undefined'],
-    'WebRTC peer-connection APIs are disabled in child frames',
+    'WebRTC peer-connection APIs are disabled in child-frame global and prototype chains',
   );
 
   for (const target of [
