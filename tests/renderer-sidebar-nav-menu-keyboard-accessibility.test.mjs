@@ -27,7 +27,7 @@ test('Sidebar navigation menu supports arrow, Home, End, Escape and Tab behavior
   assert.ok(source.includes("e.key === 'Escape'"), 'Escape closes the menu');
   assert.ok(source.includes("e.key === 'Tab'"), 'Tab closes the menu without preventing normal focus movement');
   assert.ok(
-    source.includes("navMenuRef.current?.parentElement?.querySelector<HTMLButtonElement>('[data-testid=\"sidebar-nav-menu\"]')?.focus();"),
+    source.includes("querySelector<HTMLButtonElement>(\n            '[data-testid=\"sidebar-nav-menu\"]',\n          );\n          trigger?.focus();"),
     'Escape restores focus to the existing trigger without owning its accessible-name attribute',
   );
   assert.ok(
