@@ -12,7 +12,7 @@ import type { ClientRequest, IncomingMessage, RequestOptions, ServerResponse } f
 import { connect as netConnect, isIP } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { getConfiguredNat64Prefixes } from '@open-bot/core/dist/egress/policy';
+import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import { isPrivateIp } from './ssrf';
 
 export type BrowserProxyLookupFn = (
@@ -289,7 +289,7 @@ export async function startBrowserEgressProxy(
 ): Promise<BrowserEgressProxy> {
   const policyOptions: BrowserEgressProxyOptions = {
     ...options,
-    nat64Prefixes: options.nat64Prefixes ?? getConfiguredNat64Prefixes(),
+    nat64Prefixes: getEffectiveNat64Prefixes(options.nat64Prefixes),
   };
   for (const prefix of policyOptions.nat64Prefixes ?? []) {
     if (!/^.+\/(32|40|48|56|64|96)$/.test(prefix) || isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6) {

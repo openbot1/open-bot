@@ -28,7 +28,7 @@
  */
 import { chromium } from 'playwright';
 import { disablePageWebRtc, startBrowserEgressProxy } from '../browserNetworkProxy';
-import { getConfiguredNat64Prefixes } from '@open-bot/core/dist/egress/policy';
+import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -273,7 +273,7 @@ export class BrowserV2Session {
       createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
-      nat64Prefixes: opts.nat64Prefixes ?? getConfiguredNat64Prefixes(),
+      nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes),
       workspaceDir: opts.workspaceDir,
     };
     this.gate = new BrowserEgressGate(opts.egress ?? {});
