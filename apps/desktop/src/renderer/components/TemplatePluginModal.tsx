@@ -83,6 +83,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const pendingConfirmOpenerRef = useRef<HTMLElement | null>(null);
+  const pendingConfirmRestoreToDialogRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -99,8 +100,13 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       nestedDialog?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
       return;
     }
-    const opener = pendingConfirmOpenerRef.current;
-    if (opener?.isConnected) opener.focus();
+    if (pendingConfirmRestoreToDialogRef.current) {
+      pendingConfirmRestoreToDialogRef.current = false;
+      dialogRef.current?.focus();
+    } else {
+      const opener = pendingConfirmOpenerRef.current;
+      if (opener?.isConnected) opener.focus();
+    }
     pendingConfirmOpenerRef.current = null;
   }, [pendingConfirm]);
 
@@ -522,6 +528,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             onCancel={() => setPendingConfirm(null)}
             onConfirm={() => {
               const c = pendingConfirm;
+              pendingConfirmRestoreToDialogRef.current = true;
               setPendingConfirm(null);
               c.onConfirm();
             }}

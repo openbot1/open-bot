@@ -301,3 +301,17 @@ test('renderer: nested delete confirmation owns Escape and restores focus to Del
   assert.equal(await evalJs("!!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape must leave the parent template dialog open');
   assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-delete'"), true, 'focus returns to the delete trigger');
 });
+
+test('renderer: confirming template deletion keeps focus in the parent after the Delete control is removed', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("!!document.querySelector('[data-testid=\"template-plugin-modal\"] select option[value=\"quick-notes\"]')", 10000, 'template option to load');
+  assert.equal(await evalJs("(() => { const s = document.querySelector('[data-testid=\"template-plugin-modal\"] select'); if (!s) return false; s.value = 'quick-notes'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"), true, 'select the sample plugin template');
+  await waitFor("!!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to appear');
+  await evalJs("document.querySelector('[data-testid=\"template-delete\"]')?.click()");
+  await waitFor("!!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to appear');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'", 10000, 'focus to enter nested confirmation');
+  await evalJs("document.querySelector('[data-testid=\"confirm-modal-confirm\"]')?.click()");
+  await waitFor("!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to be removed after successful deletion');
+  assert.equal(await evalJs("!document.querySelector('[role=\"alertdialog\"]')"), true, 'nested confirmation closes');
+  assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-plugin-modal'"), true, 'focus falls back to the parent dialog when the Delete control is removed');
+});
