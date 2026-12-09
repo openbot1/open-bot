@@ -79,6 +79,39 @@ async function rejectsEgress(promise, kind) {
 // Fail-closed mặc định
 // ---------------------------------------------------------------------------
 
+function nat64Address(prefixLength, ipv4) {
+  const prefixGroups = [0x2001, 0x4860, 0x0100, 0, 0, 0, 0, 0];
+  let value = prefixGroups.reduce((result, group) => (result << 16n) | BigInt(group), 0n);
+  value &= ((1n << BigInt(prefixLength)) - 1n) << BigInt(128 - prefixLength);
+  const octets = ipv4.split('.').map(Number);
+  const v4 = octets.reduce((result, octet) => (result << 8n) | BigInt(octet), 0n);
+  if (prefixLength === 96) value |= v4;
+  else {
+    const highBits = 64 - prefixLength;
+    const lowBits = 32 - highBits;
+    const high = v4 >> BigInt(lowBits);
+    const lowMask = lowBits === 0 ? 0n : (1n << BigInt(lowBits)) - 1n;
+    const low = v4 & lowMask;
+    value |= high << 64n;
+    if (lowBits > 0) value |= low << BigInt(128 - (72 + lowBits));
+  }
+  return Array.from({ length: 8 }, (_, index) =>
+    ((value >> BigInt((7 - index) * 16)) & 0xffffn).toString(16),
+  ).join(':');
+}
+
+function nat64Prefix(prefixLength) {
+  return nat64Address(prefixLength, '0.0.0.0') + '/' + prefixLength;
+}
+
+test('egress: operator-configured RFC 6052 NAT64 prefixes classify embedded IPv4 for every allowed prefix length', () => {
+  for (const prefixLength of [32, 40, 48, 56, 64, 96]) {
+    const prefix = nat64Prefix(prefixLength);
+    assert.equal(isPrivateIp(nat64Address(prefixLength, '169.254.169.254'), [prefix]), true, prefix);
+    assert.equal(isPrivateIp(nat64Address(prefixLength, '8.8.8.8'), [prefix]), false, prefix);
+  }
+});
+
 test('egress: mapped, NAT64, 6to4 and special IPv6 forms cannot bypass private IP checks', () => {
   for (const address of [
     '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1',

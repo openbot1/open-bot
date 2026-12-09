@@ -196,6 +196,47 @@ test('browser SSRF proxy denies private subresources, WebSocket upgrades, and HT
   assert.equal(tcpConnections, 0, 'private endpoint must receive no TCP connection');
 });
 
+test('browser SSRF proxy keeps private LAN, link-local and metadata blocked even when localhost opt-in is enabled', async (t) => {
+  let outboundCalls = 0;
+  const proxy = await startBrowserEgressProxy({
+    allowLocalUrls: true,
+    lookupFn: async (hostname) => {
+      if (hostname === 'lan.test') return [{ address: '10.0.0.8' }];
+      if (hostname === 'metadata.test' || hostname === 'localhost') return [{ address: '169.254.169.254' }];
+      throw new Error('Unexpected hostname: ' + hostname);
+    },
+    requestFn: () => {
+      outboundCalls += 1;
+      throw new Error('Private destinations must never reach the upstream transport.');
+    },
+  });
+  t.after(() => proxy.close());
+  for (const target of ['http://lan.test/resource', 'http://metadata.test/latest/meta-data/', 'http://localhost/latest/meta-data/']) {
+    const response = await proxiedRequest(proxy.server, target);
+    assert.equal(response.status, 403, target);
+  }
+  assert.equal(outboundCalls, 0);
+});
+
+test('browser SSRF proxy applies configured network-specific NAT64 prefixes before opening an upstream connection', async (t) => {
+  let outboundCalls = 0;
+  const proxy = await startBrowserEgressProxy({
+    nat64Prefixes: ['2001:4860:100::/96'],
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, 'nat64.test');
+      return [{ address: '2001:4860:100::a9fe:a9fe' }];
+    },
+    requestFn: () => {
+      outboundCalls += 1;
+      throw new Error('NAT64-embedded metadata destinations must not reach the upstream transport.');
+    },
+  });
+  t.after(() => proxy.close());
+  const response = await proxiedRequest(proxy.server, 'http://nat64.test/metadata');
+  assert.equal(response.status, 403);
+  assert.equal(outboundCalls, 0);
+});
+
 test('browser SSRF proxy preserves explicit localhost opt-in', async (t) => {
   const server = http.createServer((_req, res) => res.end('local development server'));
   const port = await listen(server);

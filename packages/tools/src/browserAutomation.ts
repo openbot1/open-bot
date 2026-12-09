@@ -139,6 +139,7 @@ export type BrowserLauncher = (opts: {
   headless: boolean;
   allowLocalUrls?: boolean;
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
 }) => Promise<BrowserDriver>;
 
 /** Real Playwright launcher (headless Chromium). */
@@ -146,10 +147,12 @@ export async function launchPlaywrightBrowser(opts: {
   headless: boolean;
   allowLocalUrls?: boolean;
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
 }): Promise<BrowserDriver> {
   const egressProxy = await startBrowserEgressProxy({
     allowLocalUrls: opts.allowLocalUrls,
     lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes,
   });
   let browser;
   try {
@@ -218,14 +221,16 @@ export interface BrowserAutomationOptions {
   allowLocalUrls?: boolean;
   /** DNS resolver for the SSRF check (tests inject a fake; default: real dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
   /** Override the browser launcher (tests inject a fake; default: real Playwright Chromium). */
   createBrowser?: BrowserLauncher;
 }
 
 type ResolvedBrowserOptions = Required<
-  Omit<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn'>
+  Omit<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>
 > &
-  Pick<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn'>;
+  Pick<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>;
 
 export interface BrowserSession {
   tools: Tool[];
@@ -343,6 +348,7 @@ async function ensurePage(
     headless: true,
     allowLocalUrls: opts.allowLocalUrls,
     lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes,
   });
   state.driver = driver;
   try {

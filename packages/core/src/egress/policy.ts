@@ -82,8 +82,43 @@ function ipv6Groups(raw: string): number[] | null {
   return parts.map((part) => Number.parseInt(part, 16));
 }
 
+type Nat64DecodeResult = { matched: false } | { matched: true; embeddedIPv4: string | null };
+
+/** Decode one operator-configured RFC 6052 prefix; malformed suffix/u-octet fails closed. */
+function decodeConfiguredNat64(ip: string, prefix: string): Nat64DecodeResult {
+  const match = /^(.+)\/(32|40|48|56|64|96)$/.exec(prefix);
+  if (!match || isIP(match[1]) !== 6) return { matched: false };
+  const prefixLength = Number(match[2]);
+  const groups = ipv6Groups(ip);
+  const network = parseCidr(prefix);
+  if (!groups || !network || network.bits !== 128) return { matched: false };
+  const addressValue = groups.reduce((value, group) => (value << 16n) | BigInt(group), 0n);
+  const shift = BigInt(128 - prefixLength);
+  if ((addressValue >> shift) !== (network.network >> shift)) return { matched: false };
+  let embedded: bigint;
+  if (prefixLength === 96) embedded = addressValue & 0xffffffffn;
+  else {
+    const highBits = 64 - prefixLength;
+    const lowBits = 32 - highBits;
+    const highMask = (1n << BigInt(highBits)) - 1n;
+    const lowMask = lowBits === 0 ? 0n : (1n << BigInt(lowBits)) - 1n;
+    const high = (addressValue >> 64n) & highMask;
+    const lowShift = BigInt(128 - (72 + lowBits));
+    const low = lowBits === 0 ? 0n : (addressValue >> lowShift) & lowMask;
+    const uOctet = (addressValue >> 56n) & 0xffn;
+    const suffixBits = 128 - (72 + lowBits);
+    const suffixMask = suffixBits === 0 ? 0n : (1n << BigInt(suffixBits)) - 1n;
+    if (uOctet !== 0n || (addressValue & suffixMask) !== 0n) return { matched: true, embeddedIPv4: null };
+    embedded = (high << BigInt(lowBits)) | low;
+  }
+  return { matched: true, embeddedIPv4: [
+    Number((embedded >> 24n) & 0xffn), Number((embedded >> 16n) & 0xffn),
+    Number((embedded >> 8n) & 0xffn), Number(embedded & 0xffn),
+  ].join('.') };
+}
+
 /** IP bị chặn: loopback, link-local, private, unspecified, CGNAT, TEST-NET, multicast, reserved. */
-export function isPrivateIp(ip: string): boolean {
+export function isPrivateIp(ip: string, nat64Prefixes: readonly string[] = []): boolean {
   const trimmed = ip.trim();
   if (trimmed.length === 0) return true;
   // Parse IPv6 once so alternate representations cannot bypass the same IPv4 policy.
@@ -99,6 +134,10 @@ export function isPrivateIp(ip: string): boolean {
     return isPrivateIp(embeddedV4(groups[6], groups[7]));
   }
   if (groups) {
+    for (const prefix of nat64Prefixes) {
+      const decoded = decodeConfiguredNat64(trimmed, prefix);
+      if (decoded.matched) return decoded.embeddedIPv4 === null || isPrivateIp(decoded.embeddedIPv4);
+    }
     // RFC 6052 well-known NAT64 prefix (64:ff9b::/96): classify the
     // embedded IPv4 address, preserving public destinations while blocking
     // private, loopback, link-local, metadata, and reserved IPv4 targets.

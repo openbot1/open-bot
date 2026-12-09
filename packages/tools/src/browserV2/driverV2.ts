@@ -79,6 +79,7 @@ export type BrowserV2Launcher = (opts: {
   headless: boolean;
   allowLocalUrls?: boolean;
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
 }) => Promise<BrowserDriverV2>;
 
 /** Launcher Playwright thật (headless Chromium). */
@@ -86,10 +87,12 @@ export async function launchPlaywrightBrowserV2(opts: {
   headless: boolean;
   allowLocalUrls?: boolean;
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
 }): Promise<BrowserDriverV2> {
   const egressProxy = await startBrowserEgressProxy({
     allowLocalUrls: opts.allowLocalUrls,
     lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes,
   });
   let browser;
   try {
@@ -172,6 +175,8 @@ export interface BrowserV2Options {
   allowLocalUrls?: boolean;
   /** DNS resolver cho SSRF check (test inject fake). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
   /** Override launcher (test inject fake; mặc định Playwright thật). */
   createBrowser?: BrowserV2Launcher;
   /** Cấu hình egress gate (allowlist domain). */
@@ -250,9 +255,9 @@ export class BrowserV2Session {
   readonly cache: SnapshotCache;
   readonly vision: VisionFallback;
   private readonly opts: Required<
-    Omit<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
+    Omit<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
   > &
-    Pick<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'workspaceDir'>;
+    Pick<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'workspaceDir'>;
   private readonly state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
   private stepCounter = 0;
   private stepLog: BrowserV2StepRecord[] = [];
@@ -266,6 +271,7 @@ export class BrowserV2Session {
       createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
+      nat64Prefixes: opts.nat64Prefixes,
       workspaceDir: opts.workspaceDir,
     };
     this.gate = new BrowserEgressGate(opts.egress ?? {});
@@ -324,6 +330,7 @@ export class BrowserV2Session {
       headless: true,
       allowLocalUrls: this.opts.allowLocalUrls,
       lookupFn: this.opts.lookupFn,
+      nat64Prefixes: this.opts.nat64Prefixes,
     });
     this.state.driver = driver;
     try {

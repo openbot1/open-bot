@@ -29,6 +29,8 @@ export type BrowserProxyRequestFn = (options: RequestOptions) => ClientRequest;
 export interface BrowserEgressProxyOptions {
   /** Local/private targets are denied unless the browser session explicitly opts in. */
   allowLocalUrls?: boolean;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
   /** DNS resolver injection for deterministic tests. */
   lookupFn?: BrowserProxyLookupFn;
   /** Socket connector injection for deterministic tests; production uses net.connect(). */
@@ -59,6 +61,15 @@ function normalizeHost(hostname: string): string {
 
 function isLocalHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname.endsWith('.localhost');
+}
+
+function isLoopbackAddress(address: string): boolean {
+  if (isIP(address) === 4) return address.split('.')[0] === '127';
+  if (isIP(address) === 6) {
+    const lower = address.toLowerCase();
+    return lower === '::1' || lower === '0:0:0:0:0:0:0:1';
+  }
+  return false;
 }
 
 function parsePort(raw: string): number {
@@ -110,14 +121,16 @@ async function resolveEndpoint(
     throw new Error('Destination did not resolve to an address.');
   }
 
-  // Reject mixed public/private answers as a whole. Resolver order must not
-  // choose whether a request is allowed.
+  // Reject mixed public/private answers as a whole. Local opt-in is limited
+  // to an explicit localhost/loopback target, never arbitrary private or metadata IPs.
+  const explicitLoopbackTarget = localName || isLoopbackAddress(host);
   for (const answer of addresses) {
     if (!answer || isIP(answer.address) === 0) {
       throw new Error('Destination DNS returned an invalid IP address.');
     }
-    if (!options.allowLocalUrls && (localName || isPrivateIp(answer.address))) {
-      throw new Error('Destination resolves to a local or non-public address.');
+    if (isPrivateIp(answer.address, options.nat64Prefixes)) {
+      const approvedLoopback = options.allowLocalUrls === true && explicitLoopbackTarget && isLoopbackAddress(answer.address);
+      if (!approvedLoopback) throw new Error('Destination resolves to a local or non-public address.');
     }
   }
 
@@ -230,6 +243,11 @@ function defaultConnect(options: { host: string; port: number; family: number })
 export async function startBrowserEgressProxy(
   options: BrowserEgressProxyOptions = {},
 ): Promise<BrowserEgressProxy> {
+  for (const prefix of options.nat64Prefixes ?? []) {
+    if (!/^.+\/(32|40|48|56|64|96)$/.test(prefix) || isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6) {
+      throw new Error('Invalid operator NAT64 prefix; expected an IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefix.');
+    }
+  }
   const sockets = new Set<Duplex>();
   const connectSocket = options.connectFn ?? defaultConnect;
   const request = options.requestFn ?? httpRequest;
