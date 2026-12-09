@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as http from 'node:http';
+import * as net from 'node:net';
 
 import { chromium } from 'playwright';
 import { disablePageWebRtc, startBrowserEgressProxy } from '../../packages/tools/dist/browserNetworkProxy.js';
@@ -27,6 +28,17 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     res.end('private metadata must not be returned');
   });
   const privatePort = await listen(privateServer);
+
+  let tunnelConnections = 0;
+  let tunnelBytes = 0;
+  const tunnelTarget = net.createServer((socket) => {
+    tunnelConnections += 1;
+    socket.on('data', (chunk) => {
+      tunnelBytes += chunk.length;
+      socket.write(chunk);
+    });
+  });
+  const tunnelPort = await listen(tunnelTarget);
   const privateV6Server = http.createServer((_req, res) => {
     privateHits += 1;
     res.end('private IPv6 endpoint must not be reached');
@@ -52,16 +64,23 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     await closeServer(publicServer);
     await closeServer(privateServer);
     await closeServer(privateV6Server);
+    await closeServer(tunnelTarget);
   });
 
   const resolvedHosts = [];
   proxy = await startBrowserEgressProxy({
     lookupFn: async (hostname) => {
       resolvedHosts.push(hostname);
-      assert.equal(hostname, 'public.test');
+      assert.ok(hostname === 'public.test' || hostname === 'tunnel.test', 'unexpected Chromium proxy DNS target: ' + hostname);
       return [{ address: '93.184.216.34' }];
     },
     requestFn: (options) => http.request({ ...options, hostname: '127.0.0.1' }),
+    connectFn: ({ host, port, family }) => {
+      assert.equal(host, '93.184.216.34', 'Chromium HTTPS CONNECT must use the validated address');
+      assert.equal(family, 4);
+      // Test-only connector: route the validated public address to a local TCP echo fixture.
+      return net.connect({ host: '127.0.0.1', port });
+    },
   });
 
   browser = await chromium.launch({
@@ -91,6 +110,20 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(publicHits, 1, 'only the controlled public endpoint may receive a request');
   assert.equal(privateHits, 0, 'loopback/private endpoint must receive zero requests');
   assert.deepEqual(resolvedHosts, ['public.test'], 'Chromium must not resolve or open the private redirect target');
+
+  // The old blanket MAP * ~NOTFOUND host-resolver rule also rewrote HTTPS
+  // proxy CONNECT endpoint names, preventing tunnel.test from reaching the
+  // proxy at all. Chromium must send CONNECT so the proxy can resolve, vet,
+  // and pin the destination itself. The echo fixture intentionally is not a
+  // TLS server: after the CONNECT handshake, TLS fails, but the tunnel attempt
+  // and its validated proxy lookup are the behavior under test.
+  await page.goto('https://tunnel.test:' + tunnelPort + '/', {
+    waitUntil: 'domcontentloaded',
+    timeout: 5_000,
+  }).catch(() => undefined);
+  assert.ok(resolvedHosts.includes('tunnel.test'), 'Chromium must send tunnel.test to the mandatory proxy for DNS validation');
+  assert.equal(tunnelConnections, 1, 'validated CONNECT must open exactly one tunnel to the test connector');
+  assert.ok(tunnelBytes > 0, 'Chromium must send TLS handshake bytes through the established CONNECT tunnel');
   assert.deepEqual(
     await page.evaluate(() => {
       const names = ['RTCPeerConnection', 'webkitRTCPeerConnection'];
