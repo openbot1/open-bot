@@ -649,7 +649,6 @@ test('tools v2: 8 tools, names + approval flags, snapshot needs navigation first
 });
 
 test('tools v2: snapshot without navigation errors; egress_check answers; status is read-only', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools, session } = createBrowserV2ToolsSessionForTesting({
     egress: { allowedHosts: ['example.com'] },
   }, makeFakeV2Launcher());
@@ -678,7 +677,6 @@ test('tools v2: snapshot without navigation errors; egress_check answers; status
 });
 
 test('tools v2: browser_v2_eval runs the fixture eval end to end', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools, session } = createBrowserV2ToolsSessionForTesting({
     egress: { allowedHosts: ['example.com'] },
   }, makeFakeV2Launcher());
@@ -732,7 +730,7 @@ test('session v2: default Chromium launch is fail-closed until process egress bo
   const session = new BrowserV2Session({ egress: { allowedHosts: ['example.com'] } });
   await assert.rejects(
     () => session.navigate('https://example.com/'),
-    /Browser automation is disabled: no verified OS-level process-tree TCP\\/UDP egress boundary is installed\\./,
+    /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed\./,
   );
   assert.equal(session.isOpen(), false, 'the gate must reject before creating a browser driver');
   await session.close();
