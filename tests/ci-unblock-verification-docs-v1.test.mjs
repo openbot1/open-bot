@@ -28,7 +28,7 @@ test('the current run register records exact SSRF and UI heads', () => {
   for (const sha of [
     '7b0ed7b0a4ddba8e09345092a620ec04b75b9e50',
     '8500fd58888cfb6b9ffd027688aea27385a793f1',
-    '3e516c4af422db616abc413f8313bc0ba2ec2840',
+    '2d2ae2e931155deee3b34e1e80432613f63c80e6',
   ]) assert.ok(runbook.includes(sha));
 });
 
@@ -36,7 +36,7 @@ test('the run register asserts current SSRF and UI exact-head pull-request runs 
   for (const id of [
     '48240521924',
     '48240591982',
-    '48235995750',
+    '48241023336',
   ]) assert.ok(runbook.includes(id));
   assert.match(runbook, /12\s+\|\s+queued/);
   assert.match(runbook, /11\s+\|\s+queued/);
@@ -77,7 +77,7 @@ test('the security acceptance sections cover browser, webhook and UI residuals',
   assert.match(runbook, /process-level egress boundary/);
   assert.match(runbook, /actual Node HTTP\(S\) transport path/);
   assert.match(runbook, /Electron accessibility-tree\/keyboard review/);
-  assert.match(runbook, /dynamic thread-search-result selection now has renderer test source coverage/);
+  assert.match(runbook, /dynamic thread-search-result selection now has renderer test source for both Enter and Space/);
 });
 
 test('the authoring boundary does not claim tests or runtime checks were executed', () => {
