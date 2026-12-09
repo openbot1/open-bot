@@ -148,7 +148,7 @@ export function getEffectiveNat64Prefixes(additional?: readonly string[]): strin
   if (additional !== undefined && !Array.isArray(additional)) throw new Error('Invalid NAT64 prefix list.');
   const prefixes = [...new Set([...configured, ...(additional ?? [])])];
   for (const prefix of prefixes) {
-    if (typeof prefix !== 'string' || !/^.+\\/(32|40|48|56|64|96)$/.test(prefix) ||
+    if (typeof prefix !== 'string' || !/^.+\/(32|40|48|56|64|96)$/.test(prefix) ||
         isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6 || prefix.includes('%')) {
       throw new Error('Invalid NAT64 prefix; expected an IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefix.');
     }
