@@ -596,6 +596,12 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             aria-valuenow={progress.percent}
             aria-valuemin={0}
             aria-valuemax={100}
+            aria-label={`${selectedPlan.title}: ${t('planner.progress', {
+              done: String(progress.done),
+              total: String(progress.total),
+              failed: String(progress.failed),
+              skipped: String(progress.skipped),
+            })}`}
             style={{
               height: 8,
               borderRadius: 4,
