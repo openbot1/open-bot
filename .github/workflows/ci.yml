@@ -95,6 +95,11 @@ jobs:
       - name: Platform tests
         run: node --test tests/platform.test.mjs
 
+      # This Darwin override test must remain safe on an actual macOS runner.
+      - name: Verify iMessage platform override is side-effect free
+        if: runner.os == 'macOS'
+        run: node --test --test-name-pattern="explicit darwin platform override" tests/connectors-v07.test.mjs
+
   browser-ssrf:
     name: browser SSRF Chromium boundary
     runs-on: ubuntu-latest
@@ -124,7 +129,3 @@ jobs:
       - name: Verify Chromium cannot bypass browser egress policy
         run: node --test scripts/ci/browser-ssrf-chromium.mjs
 
-      # This Darwin override test must remain safe on an actual macOS runner.
-      - name: Verify iMessage platform override is side-effect free
-        if: runner.os == 'macOS'
-        run: node --test --test-name-pattern="explicit darwin platform override" tests/connectors-v07.test.mjs
