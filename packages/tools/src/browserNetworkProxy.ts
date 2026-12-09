@@ -12,6 +12,7 @@ import type { ClientRequest, IncomingMessage, RequestOptions, ServerResponse } f
 import { connect as netConnect, isIP } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { getConfiguredNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import { isPrivateIp } from './ssrf';
 
 export type BrowserProxyLookupFn = (
@@ -43,6 +44,29 @@ export interface BrowserEgressProxy {
   /** Loopback proxy URL suitable for Playwright's Chromium proxy setting. */
   server: string;
   close(): Promise<void>;
+}
+
+/**
+ * Disable the renderer-facing WebRTC peer-connection API before page code runs.
+ * Playwright applies this init script to future documents and frames. This is
+ * browser-surface hardening, not an OS-level network sandbox.
+ */
+export async function disablePageWebRtc(page: { addInitScript(script: () => void): Promise<void> }): Promise<void> {
+  await page.addInitScript(() => {
+    for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+      const current = Object.getOwnPropertyDescriptor(globalThis, name);
+      if (current?.configurable === false) {
+        if ('value' in current && current.value === undefined) continue;
+        throw new Error('Unable to disable the WebRTC peer-connection API.');
+      }
+      Object.defineProperty(globalThis, name, {
+        configurable: false,
+        enumerable: current?.enumerable ?? true,
+        writable: false,
+        value: undefined,
+      });
+    }
+  });
 }
 
 interface ResolvedEndpoint {
@@ -243,7 +267,11 @@ function defaultConnect(options: { host: string; port: number; family: number })
 export async function startBrowserEgressProxy(
   options: BrowserEgressProxyOptions = {},
 ): Promise<BrowserEgressProxy> {
-  for (const prefix of options.nat64Prefixes ?? []) {
+  const policyOptions: BrowserEgressProxyOptions = {
+    ...options,
+    nat64Prefixes: options.nat64Prefixes ?? getConfiguredNat64Prefixes(),
+  };
+  for (const prefix of policyOptions.nat64Prefixes ?? []) {
     if (!/^.+\/(32|40|48|56|64|96)$/.test(prefix) || isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6) {
       throw new Error('Invalid operator NAT64 prefix; expected an IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefix.');
     }
@@ -267,7 +295,7 @@ export async function startBrowserEgressProxy(
     }
 
     const port = url.port ? parsePort(url.port) : 80;
-    void resolveEndpoint(url.hostname, port, options).then((endpoint) => {
+    void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
       const upstream = request({
         hostname: endpoint.address,
         family: endpoint.family,
@@ -308,7 +336,7 @@ export async function startBrowserEgressProxy(
       return;
     }
 
-    void resolveEndpoint(target.hostname, target.port, options).then((endpoint) => {
+    void resolveEndpoint(target.hostname, target.port, policyOptions).then((endpoint) => {
       const upstream = connectSocket({
         host: endpoint.address,
         port: endpoint.port,
@@ -348,7 +376,7 @@ export async function startBrowserEgressProxy(
     }
 
     const port = url.port ? parsePort(url.port) : 80;
-    void resolveEndpoint(url.hostname, port, options).then((endpoint) => {
+    void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
       const upstream = connectSocket({
         host: endpoint.address,
         port: endpoint.port,

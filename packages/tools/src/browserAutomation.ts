@@ -58,7 +58,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
-import { startBrowserEgressProxy } from './browserNetworkProxy';
+import { disablePageWebRtc, startBrowserEgressProxy } from './browserNetworkProxy';
+import { getConfiguredNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { Tool, ToolContext } from '@open-bot/core';
 import { MAX_OUTPUT_CHARS, resolveWithin } from './sandbox';
 import { MAX_TOOL_RESULT_CHARS, truncateText as truncate } from './truncate';
@@ -179,6 +180,7 @@ export async function launchPlaywrightBrowser(opts: {
   return {
     async newPage(): Promise<BrowserPageDriver> {
       const page = await browser.newPage();
+      await disablePageWebRtc(page);
       return {
         url: () => page.url(),
         title: () => page.title(),
@@ -880,6 +882,7 @@ export function createBrowserSession(opts: BrowserAutomationOptions = {}): Brows
     idleCloseMs: opts.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
     allowLocalUrls: opts.allowLocalUrls ?? false,
     lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes ?? getConfiguredNat64Prefixes(),
     createBrowser: opts.createBrowser,
   };
   const state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };

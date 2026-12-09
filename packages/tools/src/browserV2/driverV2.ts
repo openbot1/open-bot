@@ -27,7 +27,8 @@
  * diff đều chạy y hệt.
  */
 import { chromium } from 'playwright';
-import { startBrowserEgressProxy } from '../browserNetworkProxy';
+import { disablePageWebRtc, startBrowserEgressProxy } from '../browserNetworkProxy';
+import { getConfiguredNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -117,6 +118,7 @@ export async function launchPlaywrightBrowserV2(opts: {
   return {
     async newPage(): Promise<BrowserV2PageDriver> {
       const page = await browser.newPage();
+      await disablePageWebRtc(page);
       const base: BrowserPageDriver = {
         url: () => page.url(),
         title: () => page.title(),
@@ -271,7 +273,7 @@ export class BrowserV2Session {
       createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
-      nat64Prefixes: opts.nat64Prefixes,
+      nat64Prefixes: opts.nat64Prefixes ?? getConfiguredNat64Prefixes(),
       workspaceDir: opts.workspaceDir,
     };
     this.gate = new BrowserEgressGate(opts.egress ?? {});
