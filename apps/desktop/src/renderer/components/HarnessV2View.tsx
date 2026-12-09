@@ -189,10 +189,16 @@ export default function HarnessV2View({ bots, onBack }: Props) {
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<RoutineLike | null>(null);
+  const deleteTargetRef = useRef<RoutineLike | null>(null);
   const deleteDialogRef = useRef<HTMLDivElement | null>(null);
   const deleteCancelRef = useRef<HTMLButtonElement | null>(null);
   const deleteOpenerRef = useRef<HTMLElement | null>(null);
   const routinesTabRef = useRef<HTMLButtonElement | null>(null);
+
+  const dismissDeleteConfirmation = (): void => {
+    deleteTargetRef.current = null;
+    setDeleteTarget(null);
+  };
 
   // Create-form state (kept minimal: name, bot, trigger, action).
   const [formName, setFormName] = useState('');
@@ -272,7 +278,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
         if (event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
-        setDeleteTarget(null);
+        dismissDeleteConfirmation();
         return;
       }
       if (event.key !== 'Tab' || event.defaultPrevented) return;
@@ -423,14 +429,20 @@ export default function HarnessV2View({ bots, onBack }: Props) {
   };
 
   const deleteRoutine = async (): Promise<void> => {
-    if (!deleteTarget) return;
+    const target = deleteTarget;
+    if (!target) return;
     try {
-      await window.openBot.deleteHarnessRoutine(deleteTarget.id);
-      // The user may dismiss the modal via its backdrop while the IPC is pending.
-      // Keep focus stable after success even if the modal cleanup has already run.
-      deleteOpenerRef.current = null;
-      setDeleteTarget(null);
-      routinesTabRef.current?.focus();
+      await window.openBot.deleteHarnessRoutine(target.id);
+      // Do not let a late completion for an earlier request close a newer
+      // confirmation opened after the user dismissed the first modal.
+      const currentTarget = deleteTargetRef.current;
+      if (currentTarget === null || currentTarget.id === target.id) {
+        // The modal may have been dismissed via backdrop while IPC was pending.
+        deleteTargetRef.current = null;
+        deleteOpenerRef.current = null;
+        setDeleteTarget(null);
+        routinesTabRef.current?.focus();
+      }
       await loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('harness2.loadError'));
@@ -529,6 +541,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                       )}
                       <button type="button" onClick={(event) => {
                         deleteOpenerRef.current = event.currentTarget;
+                        deleteTargetRef.current = routine;
                         setDeleteTarget(routine);
                       }}>
                         {t('harness2.delete')}
@@ -540,7 +553,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
             </ul>
           )}
           {deleteTarget && (
-            <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
+            <div className="modal-backdrop" onClick={dismissDeleteConfirmation}>
               <div
                 ref={deleteDialogRef}
                 className="modal"
@@ -555,7 +568,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                 <h2 id="harness-v2-delete-confirm-title">{t('harness2.delete')}</h2>
                 <p id="harness-v2-delete-confirm-description">{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
                 <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-                  <button ref={deleteCancelRef} type="button" className="btn secondary" onClick={() => setDeleteTarget(null)}>
+                  <button ref={deleteCancelRef} type="button" className="btn secondary" onClick={dismissDeleteConfirmation}>
                     {t('harness2.cancel')}
                   </button>
                   <button type="button" onClick={() => void deleteRoutine()}>

@@ -52,5 +52,10 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
     source.indexOf('const deleteRoutine'),
     source.indexOf('const latestRunFor', source.indexOf('const deleteRoutine')),
   );
-  assert.match(deleteRoutine, /deleteOpenerRef\.current = null;\s*setDeleteTarget\(null\);\s*routinesTabRef\.current\?\.focus\(\)/, 'successful deletion restores stable focus even if the modal was already dismissed');
+  assert.match(source, /const deleteTargetRef = useRef<RoutineLike \| null>\(null\)/, 'open target identity is tracked independently of an async closure');
+  assert.match(source, /const dismissDeleteConfirmation = \(\): void => \{\s*deleteTargetRef\.current = null;\s*setDeleteTarget\(null\);/);
+  assert.match(source, /deleteTargetRef\.current = routine;\s*setDeleteTarget\(routine\)/, 'opening a new confirmation updates identity synchronously');
+  assert.match(deleteRoutine, /const target = deleteTarget;[\s\S]*?deleteHarnessRoutine\(target\.id\)/, 'delete IPC captures the selected target');
+  assert.match(deleteRoutine, /const currentTarget = deleteTargetRef\.current;\s*if \(currentTarget === null \|\| currentTarget\.id === target\.id\)/, 'late completion does not close a different confirmation opened meanwhile');
+  assert.match(deleteRoutine, /deleteOpenerRef\.current = null;\s*setDeleteTarget\(null\);\s*routinesTabRef\.current\?\.focus\(\)/, 'successful deletion restores stable focus after backdrop dismissal');
 });
