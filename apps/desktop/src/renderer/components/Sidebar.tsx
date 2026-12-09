@@ -473,6 +473,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           aria-expanded={navOpen}
           aria-haspopup="menu"
           aria-controls="sidebar-nav-dropdown"
+          aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
@@ -489,6 +490,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               ref={navMenuRef}
               className="sidebar-nav-dropdown"
               role="menu"
+              aria-label={t('sidebar.navMenu')}
               data-testid="sidebar-nav-dropdown"
               onKeyDown={handleNavMenuKeyDown}
             >
