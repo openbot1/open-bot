@@ -21,7 +21,7 @@ Source read-back: main SHA c4ec84843448e96ec626304d6383929a85b8a804; .github/wor
 
 The workflow topology describes expected jobs. It does not establish that a runner has been assigned or that any job has executed.
 
-## 3. Current exact-head queue snapshot — 2026-12-09 12:xx +07
+## 3. Current exact-head queue snapshot — 2026-12-09 (latest live read-back)
 
 Fresh GitHub API read-back was performed against the current immutable PR heads. All listed runs and every listed job were still queued; no job had started or completed, so no pass is claimed.
 
