@@ -383,15 +383,38 @@ test('renderer: thread search result exposes selected state and selects the matc
   assert.equal(await evalJs(resultState('Thread A')), 'true', 'current thread search result is pressed');
   assert.equal(await evalJs(resultState('Thread B')), 'false', 'other thread search result is not pressed');
 
-  await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]').click()`);
+  const threadBResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')`;
+  await evalJs(`${threadBResult}.focus()`);
+  await pressKey('Enter', 'Enter', 13);
   await waitFor(
     `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`,
     5_000,
-    'selecting the search result closes search and exposes the new selection in the thread list',
+    'Enter activates the focused search result, closes search, and exposes the new selection in the thread list',
   );
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed')`),
     'false',
-    'previous thread selection clears after choosing a search result',
+    'previous thread selection clears after choosing a search result with Enter',
+  );
+
+  await evalJs(`${search}.focus()`);
+  await insertText('Thread');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"] button[aria-pressed]').length === 2`,
+    5_000,
+    'thread search results to render again for Space-key activation',
+  );
+  const threadAResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')`;
+  await evalJs(`${threadAResult}.focus()`);
+  await pressKey(' ', 'Space', 32);
+  await waitFor(
+    `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed') === 'true'`,
+    5_000,
+    'Space activates the focused search result and updates the selected thread',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed')`),
+    'false',
+    'previous thread selection clears after choosing a search result with Space',
   );
 });
