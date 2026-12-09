@@ -313,3 +313,34 @@ test('renderer: bot and thread icon actions expose localized accessible names', 
   assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
   assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
 });
+
+
+test('renderer: bot and thread selection state updates aria-pressed in expanded and collapsed sidebars', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread B'), 10_000, 'both thread rows to mount');
+
+  const botState = (id) => `document.querySelector('[data-bot-id="${id}"] > button.bot-item')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(botState('bot-a')), 'true', 'initially selected Bot A is pressed');
+  assert.equal(await evalJs(botState('bot-b')), 'false', 'unselected Bot B is not pressed');
+  await evalJs(`document.querySelector('[data-bot-id="bot-b"] > button.bot-item').click()`);
+  await waitFor(`document.querySelector('[data-bot-id="bot-b"] > button.bot-item')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'Bot B selected state to update');
+  assert.equal(await evalJs(botState('bot-a')), 'false', 'previous bot selection clears');
+  assert.equal(await evalJs(botState('bot-b')), 'true', 'new bot selection is exposed');
+
+  const threadState = (title) => `document.querySelector('[data-testid="thread-row"] button.bot-item[title="${title}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(threadState('Thread A')), 'true', 'initially selected Thread A is pressed');
+  assert.equal(await evalJs(threadState('Thread B')), 'false', 'unselected Thread B is not pressed');
+  await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'Thread B selected state to update');
+  assert.equal(await evalJs(threadState('Thread A')), 'false', 'previous thread selection clears');
+  assert.equal(await evalJs(threadState('Thread B')), 'true', 'new thread selection is exposed');
+
+  assert.equal(await evalJs('window.__mountSidebar(true)'), true, 'mounting Sidebar collapsed');
+  await waitFor(bodyHas('Bot A'), 10_000, 'collapsed bot rail to mount');
+  const avatarState = (id) => `document.querySelector('button.bot-avatar[data-bot-id="${id}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(avatarState('bot-a')), 'true', 'collapsed selected avatar exposes pressed state');
+  assert.equal(await evalJs(avatarState('bot-b')), 'false', 'collapsed unselected avatar is not pressed');
+  await evalJs(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]').click()`);
+  await waitFor(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'collapsed Bot B selection state to update');
+  assert.equal(await evalJs(avatarState('bot-a')), 'false', 'collapsed previous bot selection clears');
+});
