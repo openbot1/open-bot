@@ -123,6 +123,8 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   // proxy at all. Chromium must send CONNECT so the proxy can resolve, vet,
   // and pin the destination itself. The local TLS fixture completes a real
   // handshake so browser retry behavior cannot inflate the tunnel count.
+  // Prevent the browser's independent favicon fetch from being counted as a second CONNECT.
+  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204, body: '' }));
   const tunnelResponse = await page.goto('https://tunnel.test:' + tunnelPort + '/', {
     waitUntil: 'domcontentloaded',
     timeout: 5_000,
