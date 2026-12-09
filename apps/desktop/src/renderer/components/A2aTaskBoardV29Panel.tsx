@@ -233,7 +233,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
             return (
               <li key={task.taskId}>
                 <button
-                  id={`a2a-task-progress-label-${task.taskId}`}
+                  id={`a2a-task-progress-label-${encodeURIComponent(task.taskId)}`}
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : task.taskId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
@@ -244,7 +244,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
                   {task.costCapBreached ? ` (${t('fleet.v29.costCapBreached')})` : ''}
                 </button>
                 {task.progress !== null && task.state === 'working' && (
-                  <div role="meter" aria-labelledby={`a2a-task-progress-label-${task.taskId}`} aria-valuenow={Math.round(task.progress * 100)} aria-valuemin={0} aria-valuemax={100} style={{ height: 8, borderRadius: 4, background: '#8883', overflow: 'hidden', marginTop: 4, maxWidth: 320 }}>
+                  <div role="meter" aria-labelledby={`a2a-task-progress-label-${encodeURIComponent(task.taskId)}`} aria-valuenow={Math.round(task.progress * 100)} aria-valuemin={0} aria-valuemax={100} style={{ height: 8, borderRadius: 4, background: '#8883', overflow: 'hidden', marginTop: 4, maxWidth: 320 }}>
                     <div style={{ width: `${Math.round(task.progress * 100)}%`, height: '100%', background: '#2563eb' }} />
                   </div>
                 )}
