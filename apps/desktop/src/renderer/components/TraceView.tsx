@@ -12,7 +12,7 @@
  * when preload has not exposed the method yet it returns null and
  * the UI reports "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -72,8 +72,13 @@ export default function TraceView({ onBack, botId }: Props) {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
+  const listRequestId = useRef(0);
+  const detailRequestId = useRef(0);
+  const mountedRef = useRef(false);
 
   const loadList = useCallback(async () => {
+    const requestId = ++listRequestId.current;
+    const isCurrent = () => mountedRef.current && listRequestId.current === requestId;
     setLoading(true);
     try {
       const list = await callOpenBot<TraceSummaryView[]>(
@@ -81,6 +86,7 @@ export default function TraceView({ onBack, botId }: Props) {
         'listTraces',
         botId ? { botId, limit: 100 } : { limit: 100 },
       );
+      if (!isCurrent()) return;
       if (list === null) {
         setError(t('trace.unavailable'));
         setTraces([]);
@@ -89,22 +95,41 @@ export default function TraceView({ onBack, botId }: Props) {
         setError('');
       }
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('trace.loadError'));
       setTraces([]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [botId, t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadList();
+    return () => {
+      mountedRef.current = false;
+      listRequestId.current += 1;
+      detailRequestId.current += 1;
+    };
   }, [loadList]);
 
+  useLayoutEffect(() => {
+    detailRequestId.current += 1;
+    setDetailLoading(false);
+    setSelected(null);
+    setTraces([]);
+    setLoading(true);
+    setError('');
+  }, [botId]);
+
   const openTrace = async (traceId: string) => {
+    const requestId = ++detailRequestId.current;
+    const isCurrent = () => mountedRef.current && detailRequestId.current === requestId;
     setDetailLoading(true);
     setError('');
     try {
       const detail = await callOpenBot<TraceDetailView>('traces:get', 'getTrace', { traceId });
+      if (!isCurrent()) return;
       if (detail === null) {
         setError(t('trace.notFound'));
         setSelected(null);
@@ -112,10 +137,11 @@ export default function TraceView({ onBack, botId }: Props) {
         setSelected(detail);
       }
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('trace.loadError'));
       setSelected(null);
     } finally {
-      setDetailLoading(false);
+      if (isCurrent()) setDetailLoading(false);
     }
   };
 
@@ -189,7 +215,14 @@ export default function TraceView({ onBack, botId }: Props) {
       {selected && (
         <section>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <button className="btn secondary" onClick={() => setSelected(null)}>
+            <button
+              className="btn secondary"
+              onClick={() => {
+                detailRequestId.current += 1;
+                setDetailLoading(false);
+                setSelected(null);
+              }}
+            >
               {t('trace.backToList')}
             </button>
             <button className="btn secondary" onClick={() => void openTrace(selected.traceId)} disabled={detailLoading}>
