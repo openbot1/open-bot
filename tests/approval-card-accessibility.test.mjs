@@ -10,7 +10,13 @@ const source = readFileSync(
 test('approval alert is named by its localized heading', () => {
   assert.ok(source.includes("import { useId, useState } from 'react'"));
   assert.ok(source.includes('const headingId = useId()'));
-  assert.ok(source.includes('role="alert" aria-labelledby={headingId}'));
+  assert.ok(source.includes('role="alert" aria-labelledby={headingId} aria-describedby={descriptionIds}'));
+  assert.ok(source.includes('const requestLineId = useId()'));
+  assert.ok(source.includes('const argsSummaryId = useId()'));
+  assert.ok(source.includes('id={requestLineId}'));
+  assert.ok(source.includes('id={argsSummaryId}'));
+  assert.ok(source.includes('approval.reason ? reasonId : null'));
+  assert.ok(source.includes('approval.risk ? riskId : null'));
   assert.ok(source.includes("<h3 id={headingId}>{t('approval.title')}</h3>"));
 });
 
