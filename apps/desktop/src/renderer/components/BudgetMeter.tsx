@@ -120,6 +120,11 @@ export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs 
         role="progressbar"
         aria-label={t('budget.title')}
         aria-valuenow={ariaValueNow}
+        aria-valuetext={
+          percent !== null && Number.isFinite(percent) && percent > 100
+            ? `${Math.round(percent)}% — ${t('budget.exceeded')}`
+            : undefined
+        }
         aria-valuemin={0}
         aria-valuemax={100}
         style={{ display: 'flex', height: 8, borderRadius: 4, background: '#e8e8e8', marginTop: 6, overflow: 'hidden' }}
