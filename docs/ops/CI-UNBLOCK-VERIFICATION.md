@@ -55,11 +55,18 @@ Build, typecheck, and platform/full-suite steps were skipped in those Windows jo
 
 The run checked out merge commit 9d227b016be8d8eb886af53ff942bb65583c1798 against the old base snapshot 2d14cc1b73c3f9fecb4b92614c180fb15a404aec. The live compare of current main c4ec84843448e96ec626304d6383929a85b8a804 with the old PR head c2560e110254665008bb965befd76f4f19cc00c3 reports 3 commits ahead, 4 behind, and diverged. Therefore the old Windows failure must be retained as historical evidence but must not be projected onto a rebased current-main candidate. Re-fetch new exact-head CI after any branch update.
 
-## 5. Branch protection observation
+## 5. Branch protection observation — 2026-12-10 read-back
 
-The available GitHub App integration could not read the main branch-protection endpoint: the API returned **403 FORBIDDEN**. The rulesets endpoint returned an empty list to this integration. Neither observation establishes that branch protection is disabled, nor does it establish that required checks or reviews are enforced. The effective protection state is therefore **UNKNOWN / NOT VERIFIED** from this integration.
+Fresh GitHub API read-back for `main` at `c4ec84843448e96ec626304d6383929a85b8a804`:
 
-This remains a separate production-governance acceptance item. A repository administrator must inspect the effective classic branch-protection and repository/organization rulesets in an authorized administrative context, then record the exact required status checks, review policy, bypass actors, and enforcement state before release GO. Do not infer disabled protection from an authorization failure or an empty rulesets response.
+- `GET /repos/openbot1/open-bot/branches/main` explicitly returned `protected: false`.
+- The same branch object returned `protection.enabled: false` and required-status-check enforcement `off`, with empty `contexts` and `checks`.
+- `GET /repos/openbot1/open-bot/rulesets?includes_parents=true` returned an empty array.
+- The separate `GET /branches/main/protection` detail endpoint still returned **403 FORBIDDEN** to this integration. That authorization failure does not override the explicit fields returned by the branch object.
+
+The effective main-branch protection state is therefore **OBSERVED UNPROTECTED** in this read-back, not unknown. No repository/parent rulesets were returned, so release-tag ruleset protection is also not evidenced.
+
+This remains a production-governance P0. An authorized repository administrator must configure a main-branch ruleset (PR requirement, required exact-head checks, no force-push/delete, narrowly scoped bypass) and a release-tag ruleset for `v*`, then provide API read-back of the actual enforcement/bypass policy. The connected integration exposes no ruleset create/update action. Do not infer successful configuration from an administrative request alone.
 
 ## 6. Safe diagnostic sequence
 
