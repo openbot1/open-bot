@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
 
+// Later-mounted modal dialogs are layered above earlier dialogs. Only the
+// topmost dialog may consume keyboard events or restore focus on teardown.
+const activeModalStack: HTMLElement[] = [];
+
 export interface ModalFocusOptions {
   fallbackTestId: string;
   onEscape: () => void;
@@ -28,6 +32,12 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
 
+    // A StrictMode effect replay must not leave duplicate stack entries.
+    const previousIndex = activeModalStack.indexOf(dialog);
+    if (previousIndex !== -1) activeModalStack.splice(previousIndex, 1);
+    activeModalStack.push(dialog);
+    const isTopmost = (): boolean => activeModalStack[activeModalStack.length - 1] === dialog;
+
     const canReceiveFocus = (element: HTMLElement | null): element is HTMLElement => {
       if (!element || !element.isConnected) return false;
       if (
@@ -54,11 +64,12 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
     dialog.focus();
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) return;
+      // Capture listeners are registered in mount order. Older parent dialogs
+      // must defer to a later-mounted child dialog instead of consuming Escape
+      // or trapping Tab before the visually topmost dialog can handle it.
+      if (!isTopmost() || event.defaultPrevented) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        // Suppress same-target window listeners so a parent modal cannot
-        // consume the same Escape after the topmost dialog has handled it.
         event.stopImmediatePropagation();
         onEscapeRef.current();
         return;
@@ -85,6 +96,12 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
+      const wasTopmost = isTopmost();
+      const stackIndex = activeModalStack.lastIndexOf(dialog);
+      if (stackIndex !== -1) activeModalStack.splice(stackIndex, 1);
+      // Removing a background dialog must not steal focus from an active child.
+      if (!wasTopmost) return;
+
       const opener = openerRef.current;
       if (!forceFallbackRef.current && canReceiveFocus(opener)) {
         opener.focus();
