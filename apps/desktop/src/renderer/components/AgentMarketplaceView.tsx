@@ -30,6 +30,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     | null
   >(null);
   const previewTitleId = useId();
+  const previewDescriptionId = useId();
   const previewDialogRef = useRef<HTMLDivElement | null>(null);
   const previewCloseRef = useRef<HTMLButtonElement | null>(null);
   const previewOpenerRef = useRef<HTMLElement | null>(null);
@@ -40,29 +41,42 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     previewCloseRef.current?.focus();
 
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
-        e.stopPropagation();
         e.preventDefault();
+        e.stopImmediatePropagation();
         setPreview(null);
         return;
       }
       if (e.key !== 'Tab') return;
       const dialog = previewDialogRef.current;
       if (!dialog) return;
-      const focusable = Array.from(
-        dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
-      );
+      const selector = [
+        'a[href]', 'area[href]', 'button:not([disabled])',
+        'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])',
+        'textarea:not([disabled])', '[contenteditable="true"]',
+        '[tabindex]:not([tabindex="-1"])',
+      ].join(', ');
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(selector))
+        .filter((element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+        );
       if (focusable.length === 0) {
         e.preventDefault();
+        dialog.focus();
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
-      if (e.shiftKey && (active === first || !dialog.contains(active))) {
+      if (e.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
+      } else if (!e.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
         e.preventDefault();
         first.focus();
       }
@@ -72,7 +86,22 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     return () => {
       window.removeEventListener('keydown', onKey, true);
       const opener = previewOpenerRef.current;
-      if (opener?.isConnected) opener.focus();
+      const canRestoreFocus = (element: HTMLElement | null): element is HTMLElement =>
+        Boolean(
+          element &&
+          element.isConnected &&
+          element !== document.body &&
+          element !== document.documentElement &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+        );
+      if (canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      document.querySelector<HTMLButtonElement>('[data-testid="marketplace-view-back"]')?.focus();
     };
   }, [preview]);
 
@@ -189,7 +218,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
 
   return (
     <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('marketplace.back')}</button>
+      <button type="button" className="btn secondary" data-testid="marketplace-view-back" onClick={onBack}>{t('marketplace.back')}</button>
       <h2>{t('marketplace.title')}</h2>
       <p className="hint">{t('marketplace.localNote')}</p>
       {error && (
@@ -310,11 +339,13 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
             role="dialog"
             aria-modal="true"
             aria-labelledby={previewTitleId}
+            aria-describedby={previewDescriptionId}
             data-testid="marketplace-preview"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id={previewTitleId}>{preview.kind === 'template' ? preview.tpl.name : preview.entry.name}</h2>
-            <p>
+            <p id={previewDescriptionId}>
               {preview.kind === 'template'
                 ? preview.tpl.description
                 : preview.entry.description || preview.entry.config.systemPrompt}
