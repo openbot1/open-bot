@@ -65,16 +65,6 @@ const STATUS_COLORS: Record<CodingV4TreeNodeStatus, string> = {
   cancelled: '#d29922',
 };
 
-interface FlatRow {
-  node: CodingV4TreeNodeView;
-  depth: number;
-}
-
-function flatten(node: CodingV4TreeNodeView, depth: number, out: FlatRow[]): void {
-  out.push({ node, depth });
-  for (const child of node.children) flatten(child, depth + 1, out);
-}
-
 function findNode(node: CodingV4TreeNodeView, id: string): CodingV4TreeNodeView | null {
   if (node.id === id) return node;
   for (const child of node.children) {
@@ -110,28 +100,6 @@ export default function CodingV4SubagentTree({ snapshot, modelSwitch = null, onS
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const rows = useMemo(() => {
-    if (!snapshot) return [];
-    const all: FlatRow[] = [];
-    flatten(snapshot.root, 0, all);
-    const hidden = new Set<string>();
-    const visible: FlatRow[] = [];
-    for (const row of all) {
-      if (hidden.has(row.node.id)) continue;
-      visible.push(row);
-      if (collapsed.has(row.node.id)) {
-        const markHidden = (n: CodingV4TreeNodeView): void => {
-          for (const child of n.children) {
-            hidden.add(child.id);
-            markHidden(child);
-          }
-        };
-        markHidden(row.node);
-      }
-    }
-    return visible;
-  }, [snapshot, collapsed]);
-
   const selected = useMemo(
     () => (snapshot && selectedId ? findNode(snapshot.root, selectedId) : null),
     [snapshot, selectedId],
@@ -160,6 +128,74 @@ export default function CodingV4SubagentTree({ snapshot, modelSwitch = null, onS
     if (onSelectTask) onSelectTask(id);
   };
 
+  const renderNode = (node: CodingV4TreeNodeView): JSX.Element => {
+    const isCollapsed = collapsed.has(node.id);
+    const childrenId = `coding-v4-children-${encodeURIComponent(node.id)}`;
+    return (
+      <li key={node.id}>
+        <div className="row" style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => select(node.id)}
+            aria-pressed={selectedId === node.id}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0 }}
+          >
+            <span style={{ color: STATUS_COLORS[node.status] }}>
+              {t(`codingV4.${node.status}`)}
+            </span>
+            {' '}
+            <strong>{node.title}</strong>
+            {` — ${node.progress}%`}
+            {node.model ? ` (${node.model})` : ''}
+            {node.tokensUsed !== undefined ? ` · ${t('codingV4.tokens', { used: node.tokensUsed })}` : ''}
+          </button>
+          <span
+            aria-hidden="true"
+            style={{
+              display: 'inline-block',
+              width: 80,
+              height: 6,
+              background: '#30363d',
+              verticalAlign: 'middle',
+            }}
+          >
+            <span
+              style={{
+                display: 'block',
+                width: `${Math.min(100, Math.max(0, node.progress))}%`,
+                height: '100%',
+                background: STATUS_COLORS[node.status],
+              }}
+            />
+          </span>
+          {node.children.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={!isCollapsed}
+              aria-controls={childrenId}
+              aria-label={t(
+                isCollapsed ? 'codingV4.expandTask' : 'codingV4.collapseTask',
+                { title: node.title },
+              )}
+              onClick={() => toggle(node.id)}
+            >
+              {isCollapsed ? '[+]' : '[-]'}
+            </button>
+          )}
+        </div>
+        {node.children.length > 0 && (
+          <ul
+            id={childrenId}
+            hidden={isCollapsed}
+            style={{ listStyle: 'none', paddingLeft: 16, margin: 0 }}
+          >
+            {node.children.map((child) => renderNode(child))}
+          </ul>
+        )}
+      </li>
+    );
+  };
+
   return (
     <div className="coding-v4-subagent-tree">
       <h3>{t('codingV4.subagentTree')}</h3>
@@ -181,50 +217,7 @@ export default function CodingV4SubagentTree({ snapshot, modelSwitch = null, onS
         {t('codingV4.cancelled')}: {snapshot.counts.cancelled}
       </p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
-        {rows.map(({ node, depth }) => (
-          <li key={node.id} style={{ marginLeft: depth * 16 }}>
-            <button
-              type="button"
-              onClick={() => select(node.id)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0 }}
-              aria-expanded={node.children.length > 0 ? !collapsed.has(node.id) : undefined}
-            >
-              <span style={{ color: STATUS_COLORS[node.status] }}>
-                {t(`codingV4.${node.status}`)}
-              </span>
-              {' '}
-              {node.children.length > 0 && (
-                <span onClick={(e) => { e.stopPropagation(); toggle(node.id); }}>
-                  {collapsed.has(node.id) ? '[+]' : '[-]'}
-                </span>
-              )}
-              {' '}
-              <strong>{node.title}</strong>
-              {` — ${node.progress}%`}
-              {node.model ? ` (${node.model})` : ''}
-              {node.tokensUsed !== undefined ? ` · ${t('codingV4.tokens', { used: node.tokensUsed })}` : ''}
-            </button>
-            <span
-              style={{
-                display: 'inline-block',
-                width: 80,
-                height: 6,
-                background: '#30363d',
-                marginLeft: 8,
-                verticalAlign: 'middle',
-              }}
-            >
-              <span
-                style={{
-                  display: 'block',
-                  width: `${Math.min(100, Math.max(0, node.progress))}%`,
-                  height: '100%',
-                  background: STATUS_COLORS[node.status],
-                }}
-              />
-            </span>
-          </li>
-        ))}
+        {renderNode(snapshot.root)}
       </ul>
       {selected && (
         <div className="coding-v4-task-detail">
