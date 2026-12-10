@@ -224,7 +224,7 @@ test('renderer: import with a conflict shows the modal and "only new" applies wi
   assert.equal(await evalJs(`(() => {
     const d = document.querySelector('[data-testid="team-import-conflict-dialog"]');
     const a = [...d.querySelectorAll('button:not([disabled])')].filter((el) =>
-      el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' &&
+      el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
       !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
     if (a.length < 2) return false;
     a[a.length - 1].focus();
