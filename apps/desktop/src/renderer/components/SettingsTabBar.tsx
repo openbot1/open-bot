@@ -51,7 +51,7 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
 
   return (
     <div>
-      <div className="settings-tabs" role="tablist">
+      <div className="settings-tabs" role="tablist" aria-label={t('settings.title')}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
