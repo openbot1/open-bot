@@ -132,7 +132,7 @@ export default function TraceView({ onBack, botId }: Props) {
       <h2>{t('trace.title')}</h2>
       <p>{t('trace.intro')}</p>
       {loading && <p>{t('trace.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" data-testid="trace-load-error">{error}</p>}
 
       {!selected && !loading && traces.length === 0 && !error && (
         <p className="empty">
