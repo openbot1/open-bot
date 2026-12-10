@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -128,7 +128,7 @@ export default function CodingV4SubagentTree({ snapshot, modelSwitch = null, onS
     if (onSelectTask) onSelectTask(id);
   };
 
-  const renderNode = (node: CodingV4TreeNodeView): JSX.Element => {
+  const renderNode = (node: CodingV4TreeNodeView): ReactElement => {
     const isCollapsed = collapsed.has(node.id);
     const childrenId = `coding-v4-children-${encodeURIComponent(node.id)}`;
     return (
