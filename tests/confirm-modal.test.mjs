@@ -121,6 +121,9 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   );
   assert.match(modalSrc, /cancelButtonRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
   assert.match(modalSrc, /element\.tabIndex >= 0/, 'exclude negative-tabindex controls from the Tab order');
+  assert.match(modalSrc, /!element\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'exclude directly aria-disabled Tab candidates');
+  assert.match(modalSrc, /!element\.closest\('\[inert\], \[aria-hidden="true"\], \[aria-disabled="true"\]'\)/, 'exclude candidates inside aria-disabled ancestors');
+  assert.match(modalSrc, /previouslyFocused\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'do not restore focus to an aria-disabled opener');
   assert.match(modalSrc, /getComputedStyle\(element\)\.visibility === 'visible'/, 'exclude hidden and collapsed Tab candidates');
   assert.match(modalSrc, /getComputedStyle\(previouslyFocused\)\.visibility === 'visible'/, 'do not restore to hidden or collapsed openers');
   assert.match(modalSrc, /event\.defaultPrevented/, 'do not compete with an owning parent dialog focus boundary');
