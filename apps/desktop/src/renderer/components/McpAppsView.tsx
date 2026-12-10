@@ -147,7 +147,7 @@ export default function McpAppsView({ onBack }: Props) {
         <span style={{ color: 'var(--text-dim)' }}>{t('mcpApps.appsCount', { count: String(apps.length) })}</span>
       </div>
       {showV11Panel && <McpAppsPanelV11 />}
-      {error !== '' && <p className="error">{error}</p>}
+      {error !== '' && <p className="error" role="alert" aria-atomic="true" data-testid="mcp-apps-view-error">{error}</p>}
       {loading ? (
         <p className="empty">{t('mcpApps.loading')}</p>
       ) : apps.length === 0 ? (
