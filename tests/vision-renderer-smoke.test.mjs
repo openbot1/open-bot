@@ -345,7 +345,9 @@ function readSavedAttachments(messageId) {
 }
 
 test.before(async () => {
-  if (!hasDisplay || !ollamaOk) return;
+  // The preview accessibility smoke needs Electron/Chromium only. Keep
+  // Ollama availability scoped to the end-to-end inference test below.
+  if (!hasDisplay) return;
   await launchApp();
 });
 
@@ -353,6 +355,100 @@ test.after(async () => {
   await quitApp();
   fs.rmSync(xdgDir, { recursive: true, force: true });
   fs.rmSync(wsDir, { recursive: true, force: true });
+});
+
+test('smoke vision preview focus: modal accessibility does not depend on Ollama availability', { skip: !hasDisplay }, async () => {
+  const botId = await evalJs(`(async () => {
+    const bot = await window.openBot.createBot({
+      name: 'SmokeVisionFocus',
+      providerId: 'ollama',
+      model: 'qwen2.5:0.5b',
+      systemPrompt: 'Test preview focus only.',
+      workspaceDir: ${JSON.stringify(wsDir)},
+      autoApprove: true,
+      smallModelGuard: false,
+    });
+    return bot.id;
+  })()`);
+  assert.ok(typeof botId === 'string' && botId.length > 0, 'createBot must return a bot id');
+  await waitFor(`!!document.querySelector('.chat-input textarea')`, 30_000, 'chat input for preview-focus bot');
+  await waitForChatReady(botId);
+
+  await attachPngViaUi();
+  await waitFor(
+    `[...document.querySelectorAll('.composer-chip')].some((chip) => chip.textContent.includes('test.png'))`,
+    15_000,
+    'composer chip for the test PNG',
+  );
+  await sendViaUi('Kiểm tra focus của ảnh đính kèm.');
+  await waitFor(
+    `!!document.querySelector('.msg.user img.msg-image-thumb')`,
+    15_000,
+    'optimistic user bubble thumbnail without waiting for provider inference',
+  );
+
+  assert.equal(await evalJs(`(() => {
+    const opener = document.querySelector('.msg.user .msg-image-thumb-btn');
+    if (!opener) return false;
+    window.__visionPreviewFocusOpener = opener;
+    opener.focus();
+    opener.click();
+    return true;
+  })()`), true, 'opening the preview from the optimistic user bubble');
+  await waitFor(
+    `!!document.querySelector('.image-preview-overlay img.image-preview-img')`,
+    15_000,
+    'image preview dialog to open',
+  );
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('.image-preview-overlay');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-label') === 'test.png';
+  })()`), true, 'preview dialog exposes modal semantics and image name');
+  assert.equal(await evalJs(`document.activeElement?.dataset.testid`), 'image-preview-close', 'initial focus moves to Close');
+  assert.equal(await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Tab stays inside the one-control dialog');
+  assert.equal(await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Shift+Tab stays inside the one-control dialog');
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
+    15_000,
+    'Escape closes preview and restores focus to the exact thumbnail opener',
+  );
+
+  // A connected opener that becomes disabled must fall back to the composer.
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__visionPreviewFocusOpener;
+    if (!opener?.isConnected || opener.disabled) return false;
+    opener.click();
+    return true;
+  })()`), true, 'reopening preview for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen');
+  await evalJs(`window.__visionPreviewFocusOpener.disabled = true`);
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement?.matches('.chat-input textarea')`,
+    15_000,
+    'disabled thumbnail opener falls back to the Composer textarea',
+  );
+  await evalJs(`window.__visionPreviewFocusOpener.disabled = false`);
+
+  // Explicit Close remains a working pointer action.
+  await evalJs(`window.__visionPreviewFocusOpener.click()`);
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen for Close');
+  await evalJs(`document.querySelector('[data-testid="image-preview-close"]')?.click()`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
+    15_000,
+    'Close button restores focus to the thumbnail opener',
+  );
+  assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
 });
 
 test('smoke vision renderer: attached PNG reaches the loop and the text-only model refuses it kindly', { skip: !hasDisplay || !ollamaOk }, async () => {
