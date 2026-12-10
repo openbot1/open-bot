@@ -386,6 +386,27 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     15_000,
     'optimistic user bubble thumbnail without waiting for provider inference',
   );
+  // The modal's fallback is the Composer textarea. Make sure it can receive
+  // focus before testing that path: if the local provider is still pending,
+  // stop the test-only turn rather than waiting for model inference.
+  await waitFor(
+    `!document.querySelector('.chat-input textarea')?.disabled || !!document.querySelector('[data-testid="stop-run-button"]')`,
+    15_000,
+    'Composer idle or a Stop control for the test-only pending turn',
+  );
+  const stoppedTestTurn = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="stop-run-button"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`);
+  if (stoppedTestTurn) {
+    await waitFor(
+      `!document.querySelector('.chat-input textarea')?.disabled`,
+      15_000,
+      'test-only chat turn to stop and re-enable Composer before focus fallback checks',
+    );
+  }
 
   assert.equal(await evalJs(`(() => {
     const opener = document.querySelector('.msg.user .msg-image-thumb-btn');
