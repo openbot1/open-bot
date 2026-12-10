@@ -19,6 +19,8 @@ test('shared modal focus hook contains keyboard focus and restores only usable t
   assert.match(focusHook, /event\.shiftKey/);
   assert.match(focusHook, /element\.isConnected/);
   assert.match(focusHook, /element\.getClientRects\(\)\.length === 0/);
+  assert.match(focusHook, /getComputedStyle\(element\)\.visibility !== 'visible'/);
+  assert.match(focusHook, /element\.tabIndex >= 0/);
   assert.match(focusHook, /\[inert\], \[aria-hidden="true"\], \[aria-disabled="true"\]/);
   assert.match(focusHook, /focusFallbackOnClose/);
   assert.match(focusHook, /element\.dataset\.testid === fallbackTestId/);
