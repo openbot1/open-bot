@@ -288,7 +288,13 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   assert.equal(await evalJsStrict(`(() => {
     const dialog = document.querySelector('[data-testid="command-palette"]');
     const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    const items = [...dialog.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
     if (items.length < 2) return false;
     items[items.length - 1].focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
@@ -298,7 +304,13 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     const dialog = document.querySelector('[data-testid="command-palette"]');
     const input = dialog?.querySelector('[data-testid="command-palette-input"]');
     const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    const items = [...dialog.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
     input?.focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     return document.activeElement === items[items.length - 1];
