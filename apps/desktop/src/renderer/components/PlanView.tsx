@@ -106,7 +106,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   const [templateVars, setTemplateVars] = useState<Record<string, string>>({});
   const [runPlanBotId, setRunPlanBotId] = useState('');
   const [runBusy, setRunBusy] = useState(false);
-  const runLoadedRef = useRef(false);
+  // Track plans updated by live events while the initial coordinator snapshot is in flight.
+  const observedRunPlanEventIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     try {
@@ -121,37 +122,49 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   // polling. Every step is guarded: if the coordinator API is
   // unavailable the local plans still work exactly as before.
   useEffect(() => {
-    if (runLoadedRef.current) return;
-    runLoadedRef.current = true;
     const api = window.openBot;
-    if (!api || typeof api.listRunPlans !== 'function') return;
+    if (!api || typeof api.listRunPlans !== 'function') return undefined;
+    let cancelled = false;
     let unsubscribe: (() => void) | undefined;
+
     void (async () => {
       try {
         const listed = await api.listRunPlans();
+        if (cancelled) return;
+
         let resumedIds = new Set<string>();
         let resumedViews: typeof listed.plans = [];
         let untouchedViews: typeof listed.plans = [];
         try {
           const resumed = await api.resumeRunPlans();
+          if (cancelled) return;
           resumedIds = new Set(resumed.resumed.map((v) => v.plan.id));
           resumedViews = resumed.resumed;
           untouchedViews = resumed.untouched;
         } catch {
           // Resume is best-effort — the list above is enough.
+          if (cancelled) return;
         }
+
+        const remoteViews = [...listed.plans, ...resumedViews, ...untouchedViews];
         setStore((prev) => {
-          const merged = mergeRunPlans(
-            prev,
-            [...listed.plans, ...resumedViews, ...untouchedViews],
-            resumedIds,
+          if (cancelled) return prev;
+
+          // A plan event may arrive while list/resume is pending. Its
+          // snapshot is newer than the initial read, so never overwrite
+          // that plan with the older hydration response.
+          const observedIds = observedRunPlanEventIdsRef.current;
+          const untouchedByEvents = remoteViews.filter(
+            (view) => !observedIds.has(view.plan.id),
           );
-          // Reconcile: a remote plan the coordinator no longer lists
-          // is stale — drop its live flags instead of showing a run
-          // that no longer exists.
-          const known = new Set(
-            [...listed.plans, ...resumedViews, ...untouchedViews].map((v) => v.plan.id),
-          );
+          const merged = mergeRunPlans(prev, untouchedByEvents, resumedIds);
+
+          // Reconcile only against the full server snapshot plus ids
+          // observed from events during this hydration window.
+          const known = new Set([
+            ...remoteViews.map((view) => view.plan.id),
+            ...observedIds,
+          ]);
           return {
             ...merged,
             plans: merged.plans.map((p) =>
@@ -162,25 +175,30 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           };
         });
       } catch {
-        setNotice(t('planner.loadError'));
+        if (!cancelled) setNotice(t('planner.loadError'));
       }
+
       try {
         const { templates: found } = await api.listPlanTemplates();
-        setTemplates(found);
+        if (!cancelled) setTemplates(found);
       } catch {
         // Templates are optional — manual plans still work.
       }
     })();
+
     try {
       if (typeof api.onPlanEvent === 'function') {
         unsubscribe = api.onPlanEvent((event) => {
+          observedRunPlanEventIdsRef.current.add(event.planId);
           setStore((prev) => applyPlanEvent(prev, event as unknown as UiPlanRunEvent));
         });
       }
     } catch {
       // Live events are optional — the list above is the fallback.
     }
+
     return () => {
+      cancelled = true;
       try {
         unsubscribe?.();
       } catch {
