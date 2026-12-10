@@ -9,7 +9,7 @@
  * `mcp-tasks:cancel` IPC plus the `mcp-tasks:changed` push. Polls
  * every 5s while any task is active.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { McpTaskStatusView, McpTaskViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import {
