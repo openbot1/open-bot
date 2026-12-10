@@ -1,6 +1,96 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
+import { useModalFocus } from './useModalFocus';
+
+interface HarnessRoutineDeleteDialogProps {
+  routineName: string;
+  onCancel: () => void;
+  onConfirm: () => Promise<boolean>;
+  onDeleted: () => void;
+}
+
+/** Modal confirmation for deleting a Harness V2 routine. */
+function HarnessRoutineDeleteDialog({
+  routineName,
+  onCancel,
+  onConfirm,
+  onDeleted,
+}: HarnessRoutineDeleteDialogProps) {
+  const t = useT();
+  const titleId = useId();
+  const descriptionId = useId();
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deletingRef = useRef(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const cancelIfIdle = (): void => {
+    if (!deletingRef.current) onCancel();
+  };
+  const { dialogRef, focusFallbackOnClose } = useModalFocus<HTMLDivElement>({
+    fallbackTestId: 'harness2-back',
+    onEscape: cancelIfIdle,
+  });
+
+  useEffect(() => {
+    cancelButtonRef.current?.focus();
+  }, []);
+
+  const handleConfirm = async (): Promise<void> => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    setIsDeleting(true);
+    const deleted = await onConfirm();
+    if (!deleted) {
+      deletingRef.current = false;
+      setIsDeleting(false);
+      return;
+    }
+    // The routine row disappears after deletion; return to the persistent view action.
+    focusFallbackOnClose();
+    onCancel();
+    onDeleted();
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={cancelIfIdle}>
+      <div
+        ref={dialogRef}
+        className="modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        data-testid="harness2-delete-dialog"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id={titleId}>{t('harness2.delete')}</h2>
+        <p id={descriptionId}>{t('harness2.deleteConfirm', { name: routineName })}</p>
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+          <button
+            ref={cancelButtonRef}
+            type="button"
+            className="btn secondary"
+            data-testid="harness2-delete-cancel"
+            disabled={isDeleting}
+            onClick={cancelIfIdle}
+          >
+            {t('harness2.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn danger"
+            data-testid="harness2-delete-confirm"
+            disabled={isDeleting}
+            onClick={() => void handleConfirm()}
+          >
+            {t('harness2.delete')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   bots: BotConfigLike[];
@@ -359,14 +449,13 @@ export default function HarnessV2View({ bots, onBack }: Props) {
     }
   };
 
-  const deleteRoutine = async (): Promise<void> => {
-    if (!deleteTarget) return;
+  const deleteRoutine = async (routineId: string): Promise<boolean> => {
     try {
-      await window.openBot.deleteHarnessRoutine(deleteTarget.id);
-      setDeleteTarget(null);
-      await loadAll();
+      await window.openBot.deleteHarnessRoutine(routineId);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      return false;
     }
   };
 
@@ -378,7 +467,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
   return (
     <div className="view">
       <div className="view-header">
-        <button type="button" className="btn-ghost" onClick={onBack}>
+        <button type="button" className="btn-ghost" data-testid="harness2-back" onClick={onBack}>
           {t('harness2.back')}
         </button>
         <h2>{t('harness2.title')}</h2>
@@ -459,7 +548,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                           {t('harness2.retryRun')}
                         </button>
                       )}
-                      <button type="button" onClick={() => setDeleteTarget(routine)}>
+                      <button type="button" data-testid="harness2-delete-trigger" onClick={() => setDeleteTarget(routine)}>
                         {t('harness2.delete')}
                       </button>
                     </div>
@@ -469,15 +558,12 @@ export default function HarnessV2View({ bots, onBack }: Props) {
             </ul>
           )}
           {deleteTarget && (
-            <div className="confirm-box" role="alertdialog">
-              <p>{t('harness2.deleteConfirm', { name: deleteTarget.name })}</p>
-              <button type="button" onClick={() => void deleteRoutine()}>
-                {t('harness2.delete')}
-              </button>
-              <button type="button" onClick={() => setDeleteTarget(null)}>
-                {t('harness2.cancel')}
-              </button>
-            </div>
+            <HarnessRoutineDeleteDialog
+              routineName={deleteTarget.name}
+              onCancel={() => setDeleteTarget(null)}
+              onConfirm={() => deleteRoutine(deleteTarget.id)}
+              onDeleted={() => void loadAll()}
+            />
           )}
           {formOpen ? (
             <fieldset>
