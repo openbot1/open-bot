@@ -1,5 +1,5 @@
 /**
- * Tests for coding agent v4 — i18n (v1.11, Doi T4): the 31 new
+ * Tests for coding agent v4 — i18n (v1.11, Doi T4): the 33 new
  * `codingV4.*` keys exist in all 6 locales with matching
  * {placeholders}, the locale totals move 4353 -> 4384, and the new
  * renderer component has no hard-coded Vietnamese and only uses
@@ -22,6 +22,7 @@ const CODING_V4_KEYS = [
   'codingV4.title',
   'codingV4.subagentTree',
   'codingV4.emptyTree',
+  'codingV4.expandTask',
   'codingV4.nodes',
   'codingV4.overallProgress',
   'codingV4.running',
@@ -29,6 +30,7 @@ const CODING_V4_KEYS = [
   'codingV4.failed',
   'codingV4.pending',
   'codingV4.cancelled',
+  'codingV4.collapseTask',
   'codingV4.progress',
   'codingV4.log',
   'codingV4.noLog',
@@ -61,7 +63,7 @@ const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(
 test('coding v4 keys exist in all 6 locales with matching placeholders', () => {
   const locales = LOCALE_NAMES.map(loadLocale);
   const en = locales[0];
-  assert.equal(CODING_V4_KEYS.length, 31);
+  assert.equal(CODING_V4_KEYS.length, 33);
   for (const key of CODING_V4_KEYS) {
     assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en ${key}`);
     for (let i = 1; i < locales.length; i += 1) {
@@ -89,7 +91,7 @@ test('renderer: CodingV4SubagentTree has no hard-coded Vietnamese and uses exist
   assert.ok(!vietnamese.test(src), 'CodingV4SubagentTree.tsx must not contain Vietnamese (i18n lives in vi.json)');
   const used = [...src.matchAll(/t\('([a-zA-Z0-9_.]+)'/g)].map((m) => m[1]);
   // Dynamic keys t(`codingV4.${status}`) resolve to the 5 status keys.
-  const dynamic = ['codingV4.pending', 'codingV4.running', 'codingV4.done', 'codingV4.failed', 'codingV4.cancelled'];
+  const dynamic = ['codingV4.pending', 'codingV4.running', 'codingV4.done', 'codingV4.failed', 'codingV4.cancelled', 'codingV4.expandTask', 'codingV4.collapseTask'];
   const en = loadLocale('en');
   assert.ok(used.length > 0);
   for (const key of used) {
