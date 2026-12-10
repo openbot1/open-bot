@@ -223,6 +223,11 @@ test('renderer: "Send test" shows the sent notice when main reports shown', { sk
   await waitFor(`!!document.querySelector('[data-testid="notifications-test"]')`, 10_000, 'test button to appear');
   assert.equal(await evalJs(clickTestId('notifications-test')), true, 'clicking Send test');
   await waitFor(bodyHas('Đã gửi thông báo thử.'), 10_000, 'sent notice to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="notifications-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'sent result is exposed as a polite atomic status',
+  );
 });
 
 test('renderer: "Send test" names the reason when main reports not shown', { skip: !hasDisplay }, async () => {
@@ -230,11 +235,21 @@ test('renderer: "Send test" names the reason when main reports not shown', { ski
   await waitFor(`!!document.querySelector('[data-testid="notifications-test"]')`, 10_000, 'test button to appear');
   assert.equal(await evalJs(clickTestId('notifications-test')), true, 'clicking Send test');
   await waitFor(bodyHas('Thông báo thử không hiện (unsupported).'), 10_000, 'not-shown notice to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="notifications-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'not-shown result is exposed as a polite atomic status',
+  );
   assert.equal(await evalJs(bodyHas('Đã gửi thông báo thử.')), false, 'no fake sent notice');
 });
 
 test('renderer: load failure shows the load error and does not crash', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountNotifications('load-fails')`), true, 'mounting NotificationsSection load-fails');
   await waitFor(bodyHas('settings failed'), 10_000, 'load error to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="notifications-error"][role="alert"]')`),
+    true,
+    'load failure is exposed as an assertive alert',
+  );
   assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="notifications-toggle-"]').length`), 0, 'no toggles on load failure');
 });
