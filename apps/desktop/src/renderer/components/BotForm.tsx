@@ -342,7 +342,7 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
           <p className="hint">{t('botForm.budgetCostLimitHint')}</p>
         </div>
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert" aria-atomic="true" data-testid="bot-form-error">{error}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn secondary" onClick={onCancel}>{t('botForm.cancel')}</button>
           <button className="btn" onClick={submit} disabled={saving}>{saving ? t('botForm.saving') : t('botForm.save')}</button>
