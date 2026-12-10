@@ -8,18 +8,18 @@ const source = readFileSync(
 );
 
 test('Planner progressbar is named by the visible localized progress summary', () => {
-  const progressbar = source.match(/<div\\s+role="progressbar"[^>]*>/)?.[0];
+  const progressbar = source.match(/<div\s+role="progressbar"[^>]*>/)?.[0];
   assert.ok(progressbar, 'Planner progressbar should be present');
   assert.match(progressbar, /aria-labelledby="planner-progress-summary"/);
 
-  const summary = source.match(/<p id="planner-progress-summary"[\\s\\S]*?<\\/p>/)?.[0];
+  const summary = source.match(/<p id="planner-progress-summary"[\s\S]*?<\/p>/)?.[0];
   assert.ok(summary, 'visible progress summary should provide the referenced label');
-  assert.match(summary, /t\\('planner\\.progress'/);
+  assert.match(summary, /t\('planner\.progress'/);
 });
 
 test('Planner progressbar retains its numeric range and live percentage value', () => {
-  const progressbar = source.match(/<div\\s+role="progressbar"[^>]*>/)?.[0] ?? '';
-  assert.match(progressbar, /aria-valuenow={progress\\.percent}/);
+  const progressbar = source.match(/<div\s+role="progressbar"[^>]*>/)?.[0] ?? '';
+  assert.match(progressbar, /aria-valuenow={progress\.percent}/);
   assert.match(progressbar, /aria-valuemin={0}/);
   assert.match(progressbar, /aria-valuemax={100}/);
 });
