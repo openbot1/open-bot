@@ -63,7 +63,7 @@ export default function OnboardingView({
             {t('onboarding.step3Text')}
           </li>
         </ol>
-        {sampleError && <p className="error">{t('common.error', { message: sampleError })}</p>}
+        {sampleError && <p className="error" role="alert">{t('common.error', { message: sampleError })}</p>}
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn" disabled={creatingSample} onClick={onCreateSample}>
             {creatingSample ? t('onboarding.creatingSample') : t('onboarding.createSample')}
