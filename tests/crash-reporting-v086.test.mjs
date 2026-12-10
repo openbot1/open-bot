@@ -348,7 +348,19 @@ test('collector: renderer error input is recorded as renderer-error', () => {
   });
   assert.ok(report);
   assert.equal(report.kind, 'renderer-error');
+  assert.equal(report.source, 'renderer', 'renderer IPC reports must not be mislabeled as main-process errors');
+  assert.equal(report.nodeVersion, undefined, 'renderer reports must not carry the main-process Node version');
   assert.ok(!JSON.stringify(report).includes(FAKE_HOME));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+
+test('collector: renderer errors remain unrecorded while crash reporting opt-in is OFF', () => {
+  const dir = makeTempDir('open-bot-crash-renderer-off-');
+  const store = new CrashReportStore(dir);
+  const collector = new CrashCollector({ store, isEnabled: () => false, source: 'main', redactOpts: REDACT });
+  assert.equal(collector.captureRendererError({ message: 'private renderer failure' }), null);
+  assert.deepEqual(store.list(), [], 'renderer IPC must respect the same opt-in gate');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

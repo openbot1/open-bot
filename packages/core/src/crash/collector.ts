@@ -109,7 +109,7 @@ export class CrashCollector {
    * Never throws. Dedups identical errors within 1s (same message +
    * stack) so one crash is not stored twice.
    */
-  capture(kind: CrashKind, error: unknown): CrashReport | null {
+  capture(kind: CrashKind, error: unknown, source: CrashSource = this.source): CrashReport | null {
     try {
       if (!this.isEnabled()) return null;
       const message = messageOf(error);
@@ -122,12 +122,12 @@ export class CrashCollector {
       this.lastAt = now;
       const report = buildCrashReport(
         {
-          source: this.source,
+          source,
           kind,
           message,
           ...(stack !== undefined ? { stack } : {}),
           ...(this.appVersion ? { appVersion: this.appVersion } : {}),
-          ...(this.source === 'main' ? { nodeVersion: process.version } : {}),
+          ...(source === 'main' ? { nodeVersion: process.version } : {}),
         },
         this.redactOpts,
       );
@@ -153,7 +153,7 @@ export class CrashCollector {
     return this.capture('renderer-error', {
       message: input.message,
       stack: input.stack,
-    });
+    }, 'renderer');
   }
 }
 

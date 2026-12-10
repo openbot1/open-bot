@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import RendererErrorBoundary from './components/RendererErrorBoundary';
 import { t } from './i18n';
 import './styles.css';
 
@@ -42,6 +43,8 @@ const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error(t('app.rootMissing'));
 createRoot(rootEl).render(
   <React.StrictMode>
-    <App />
+    <RendererErrorBoundary>
+      <App />
+    </RendererErrorBoundary>
   </React.StrictMode>,
 );
