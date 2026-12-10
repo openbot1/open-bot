@@ -43,6 +43,7 @@ function HarnessRoutineDeleteDialog({
     if (!deleted) {
       deletingRef.current = false;
       setIsDeleting(false);
+      cancelButtonRef.current?.focus();
       return;
     }
     // The routine row disappears after deletion; return to the persistent view action.

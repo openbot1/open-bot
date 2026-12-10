@@ -31,6 +31,7 @@ test('Harness V2 delete confirmation restores the stable view action only after 
   assert.match(source, /catch \(e\) \{\s*setError\(e instanceof Error \? e\.message : t\('harness2\.loadError'\)\);\s*return false;/);
   assert.match(source, /onConfirm=\{\(\) => deleteRoutine\(deleteTarget\.id\)\}/);
   assert.match(source, /onDeleted=\{\(\) => void loadAll\(\)\}/);
+  assert.match(source, /setIsDeleting\(false\);\s*cancelButtonRef\.current\?\.focus\(\);\s*return;/);
 });
 
 test('Harness V2 delete action buttons cannot submit an enclosing form', () => {
