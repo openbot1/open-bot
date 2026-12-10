@@ -10,7 +10,9 @@ const source = readFileSync(
 test('interrupt alert is named by its per-instance heading', () => {
   assert.ok(source.includes("import { useId, useState } from 'react'"));
   assert.ok(source.includes('const headingId = useId()'));
-  assert.ok(source.includes('role="alert" aria-labelledby={headingId}'));
+  assert.ok(source.includes('role="alert" aria-labelledby={headingId} aria-describedby={descriptionIds}'));
+  assert.ok(source.includes('const descriptionIds = request.question ?'));
+  assert.ok(source.includes('`${requestLineId} ${questionId}` : requestLineId'));
   assert.ok(source.includes('<h3 id={headingId}>'));
 });
 
