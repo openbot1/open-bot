@@ -57,7 +57,9 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
       if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        event.stopPropagation();
+        // Suppress same-target window listeners so a parent modal cannot
+        // consume the same Escape after the topmost dialog has handled it.
+        event.stopImmediatePropagation();
         onEscapeRef.current();
         return;
       }
