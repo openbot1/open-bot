@@ -196,23 +196,36 @@ export default function VoiceV24ToolTimersPanel({
       )}
 
       <h3>
-        <button type="button" onClick={() => setShowAlerts((v) => !v)} aria-expanded={showAlerts}>
+        <button
+          type="button"
+          id="voice-v24-timer-alerts-toggle"
+          onClick={() => setShowAlerts((v) => !v)}
+          aria-expanded={showAlerts}
+          aria-controls="voice-v24-timer-alerts-panel"
+        >
           {t('voice.v24.panel.alerts')} ({panel.alerts.length})
         </button>
       </h3>
-      {showAlerts && (
-        panel.alerts.length === 0 ? (
-          <p>{t('voice.v24.panel.noAlerts')}</p>
-        ) : (
-          <ul>
-            {panel.alerts.map((alert) => (
-              <li key={alert.id}>
-                [{alertKindLabel(alert.kind, t)}] {alert.message}
-              </li>
-            ))}
-          </ul>
-        )
-      )}
+      <div
+        id="voice-v24-timer-alerts-panel"
+        role="region"
+        aria-labelledby="voice-v24-timer-alerts-toggle"
+        hidden={!showAlerts}
+      >
+        {showAlerts && (
+          panel.alerts.length === 0 ? (
+            <p>{t('voice.v24.panel.noAlerts')}</p>
+          ) : (
+            <ul>
+              {panel.alerts.map((alert) => (
+                <li key={alert.id}>
+                  [{alertKindLabel(alert.kind, t)}] {alert.message}
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+      </div>
     </section>
   );
 }
