@@ -254,6 +254,8 @@ test('TemplatePluginModal: exposes a named modal dialog and restores contained k
   assert.match(modalSrc, /dialog\?\.focus\(\)/, 'place initial focus inside the dialog');
   assert.match(modalSrc, /getClientRects\(\)\.length > 0/, 'exclude hidden controls from the focus order');
   assert.match(modalSrc, /element\.tabIndex >= 0/, 'exclude negative-tabindex controls');
+  assert.match(modalSrc, /!element\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'exclude directly aria-disabled controls');
+  assert.match(modalSrc, /!element\.closest\('\[inert\], \[aria-hidden="true"\], \[aria-disabled="true"\]'\)/, 'exclude controls inside aria-disabled ancestors');
   assert.match(modalSrc, /getComputedStyle\(element\)\.visibility === 'visible'/, 'exclude hidden and collapsed controls');
   assert.match(modalSrc, /event\.shiftKey/, 'support reverse Tab');
   assert.match(modalSrc, /focusRoot/, 'keep focus within the nested confirmation when open');
@@ -359,4 +361,29 @@ test('renderer: disabled outer opener falls back to the persistent app shell', {
   await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"]')`, 10000, 'template modal to open');
   assert.equal(await evalJs(`(() => { const opener = document.getElementById('template-modal-opener'); if (!opener) return false; opener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disable the launch control and close the modal');
   await waitFor(`!document.querySelector('[data-testid="template-plugin-modal"]') && document.activeElement?.classList.contains('app-body')`, 10000, 'focus to move to the persistent app shell');
+});
+
+
+test('renderer: Tab trap skips an aria-disabled focus target', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"] select')`, 10000, 'template picker to load');
+  const skipsDisabled = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const visible = Array.from(dialog.querySelectorAll(selector)).filter((el) =>
+      el.tabIndex >= 0 &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"]'),
+    );
+    if (visible.length < 2) return false;
+    const ariaDisabled = visible[0];
+    const nextEnabled = visible.find((el) => el !== ariaDisabled);
+    if (!ariaDisabled || !nextEnabled) return false;
+    ariaDisabled.setAttribute('aria-disabled', 'true');
+    visible[visible.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === nextEnabled;
+  })()`);
+  assert.equal(skipsDisabled, true, 'Tab wrap must skip a directly aria-disabled candidate');
 });
