@@ -46,7 +46,7 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
         element.matches(':disabled, [hidden], [aria-disabled="true"]')
       ) return false;
       if (element.getClientRects().length === 0) return false;
-      if (getComputedStyle(element).visibility === 'hidden') return false;
+      if (getComputedStyle(element).visibility !== 'visible') return false;
       if (element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]')) return false;
       return true;
     };
@@ -58,7 +58,8 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
         'textarea:not([disabled])', '[contenteditable="true"]',
         '[tabindex]:not([tabindex="-1"])',
       ].join(', ');
-      return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(canReceiveFocus);
+      return Array.from(dialog.querySelectorAll<HTMLElement>(selector))
+        .filter((element) => element.tabIndex >= 0 && canReceiveFocus(element));
     };
 
     dialog.focus();
