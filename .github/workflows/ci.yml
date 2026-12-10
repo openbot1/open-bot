@@ -4,6 +4,12 @@
 
 name: CI
 
+# Keep checks attached to the newest commit for each PR or branch event.
+# Push and pull_request are intentionally separate groups; one cannot cancel the other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: ["**"]
