@@ -15,6 +15,7 @@ test('VoiceStateBadge announces changing call state and degraded mode politely',
   const stateText = source.indexOf('t(STATE_KEYS[callState])');
   const voiceText = source.indexOf("t('voice.v6.currentVoice'");
   const degradedText = source.indexOf("t('voice.v6.networkDegraded'");
+  const statusClose = source.indexOf('\n      </div>\n      {showSwitcher && (', degradedText);
   const selectLabel = source.indexOf('htmlFor="voice-v6-switch"');
 
   assert.notEqual(statusStart, -1, 'voice state must be exposed as a status');
@@ -25,7 +26,8 @@ test('VoiceStateBadge announces changing call state and degraded mode politely',
   assert.ok(stateText > statusStart, 'call state text must be inside the live region');
   assert.ok(voiceText > stateText, 'current voice context must be inside the live region');
   assert.ok(degradedText > voiceText, 'network degradation must be announced with the state');
-  assert.ok(selectLabel > degradedText, 'the interactive voice selector must remain outside the live region');
+  assert.ok(statusClose > degradedText, 'the live region must close after all status text');
+  assert.ok(selectLabel > statusClose, 'the interactive voice selector must remain outside the live region');
 });
 
 test('VoiceStateBadge keeps the decorative state dot hidden from assistive technology', () => {
