@@ -19,7 +19,7 @@ test('chat textarea announces the list autocomplete and active option', () => {
   assert.ok(textarea.includes('id="chat-composer-input"'));
   assert.ok(textarea.includes("aria-label={t('chat.inputPlaceholder')}"));
   assert.ok(textarea.includes('aria-autocomplete="list"'));
-  assert.ok(textarea.includes("aria-controls={autocomplete ? 'composer-autocomplete' : undefined}"));
+  assert.ok(textarea.includes("aria-controls={autocomplete && autocomplete.items.length > 0 ? 'composer-autocomplete' : undefined}"));
   assert.ok(textarea.includes('aria-activedescendant={'));
   assert.ok(textarea.includes('autocomplete.items.length > 0'));
   const activeIndex = '$' + '{autocomplete.activeIndex}';
@@ -29,6 +29,8 @@ test('chat textarea announces the list autocomplete and active option', () => {
 test('suggestion popup is a named listbox with non-focusable options', () => {
   assert.ok(autocomplete.includes('id="composer-autocomplete"'));
   assert.ok(autocomplete.includes('role="listbox"'));
+  assert.ok(autocomplete.includes('role="status"'));
+  assert.ok(autocomplete.includes('aria-live="polite"'));
   assert.ok(autocomplete.includes('aria-label={label}'));
   const tick = String.fromCharCode(96);
   const optionIndex = '$' + '{index}';
