@@ -126,8 +126,8 @@ export default function CrashReportsSection() {
       <p className="hint">{t('settings.crashReportsPrivacy')}</p>
       <p className="hint">{t('settings.crashReportsNoSend')}</p>
       {loading && <p data-testid="crash-reports-loading">{t('settings.crashReportsLoading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p>{notice}</p>}
+      {error && <p className="error" role="alert" data-testid="crash-reports-error">{error}</p>}
+      {notice && <p role="status" aria-live="polite" aria-atomic="true" data-testid="crash-reports-notice">{notice}</p>}
       {!loading && (
         <div className="field">
           <label>
