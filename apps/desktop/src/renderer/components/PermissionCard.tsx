@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { HarnessPermissionRequestView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -13,26 +14,32 @@ interface Props {
  * through the harness broker, an Allow/Deny card appears in chat — same
  * family as ApprovalCard, but for a permission (no args to edit, just
  * allow / deny one stated action). A method with no safe allow path
- * (`allowable: false`, e.g. Codex) only gets a deny button. No answer
+ * (\`allowable: false\`, e.g. Codex) only gets a deny button. No answer
  * within 120s and the broker denies by itself (fail-closed).
  */
 export default function PermissionCard({ request, botName, onRespond }: Props) {
   const t = useT();
+  const headingId = useId();
+  const contextId = useId();
+  const detailId = useId();
+  const descriptionIds = [contextId, request.detail ? detailId : null]
+    .filter((id) => id !== null)
+    .join(' ');
+
   return (
-    <div className="approval" role="alert">
-      <h3>{t('permission.title')}</h3>
-      <p style={{ margin: '0 0 4px' }}>
+    <div className="approval" role="alert" aria-labelledby={headingId} aria-describedby={descriptionIds}>
+      <h3 id={headingId}>{t('permission.title')}</h3>
+      <p id={contextId} style={{ margin: '0 0 4px' }}>
         <strong>{t('permission.botLabel')}: </strong>
         {botName ?? request.botId}
         {' · '}
         {request.engine}
-      </p>
-      <p style={{ margin: '0 0 4px' }}>
+        {' · '}
         <strong>{t('permission.methodLabel')}: </strong>
         {request.method}
       </p>
       {request.detail && (
-        <p style={{ margin: '0 0 10px', fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all' }}>
+        <p id={detailId} style={{ margin: '0 0 10px', fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all' }}>
           <strong>{t('permission.detailLabel')}: </strong>
           {request.detail}
         </p>
