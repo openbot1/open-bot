@@ -10,6 +10,8 @@
 import type { AutocompleteItem } from './composer';
 
 interface Props {
+  /** Accessible name announced for the suggestions list. */
+  label: string;
   items: AutocompleteItem[];
   activeIndex: number;
   /** Shown when the trigger is live but nothing matched (slash only). */
@@ -18,16 +20,16 @@ interface Props {
   onHover: (index: number) => void;
 }
 
-export default function ComposerAutocomplete({ items, activeIndex, emptyText, onSelect, onHover }: Props) {
+export default function ComposerAutocomplete({ label, items, activeIndex, emptyText, onSelect, onHover }: Props) {
   return (
-    <div className="composer-autocomplete" role="listbox" data-testid="composer-autocomplete">
+    <div id="composer-autocomplete" className="composer-autocomplete" role="listbox" aria-label={label} data-testid="composer-autocomplete">
       {items.length === 0 ? (
         <div className="composer-autocomplete-empty">{emptyText ?? ''}</div>
       ) : (
         items.map((item, index) => (
-          <button
+          <div
             key={item.key}
-            type="button"
+            id={`composer-autocomplete-option-${index}`}
             role="option"
             aria-selected={index === activeIndex}
             className={`composer-autocomplete-item${index === activeIndex ? ' active' : ''}`}
@@ -41,7 +43,7 @@ export default function ComposerAutocomplete({ items, activeIndex, emptyText, on
             {item.description ? (
               <span className="composer-autocomplete-desc">{item.description}</span>
             ) : null}
-          </button>
+          </div>
         ))
       )}
     </div>
