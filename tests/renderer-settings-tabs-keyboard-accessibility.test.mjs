@@ -9,7 +9,7 @@ const source = readFileSync(
 
 test('settings tabs use roving focus with one tab stop', () => {
   assert.match(source, /tabIndex=\{activeTab === tab\.id \? 0 : -1\}/);
-  assert.match(source, /role="tablist"/);
+  assert.match(source, /role="tablist" aria-label=\{t\('settings\.title'\)\}/);
   assert.match(source, /role="tab"/);
 });
 
