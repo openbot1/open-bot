@@ -29,6 +29,8 @@ test('shared modal focus hook contains keyboard focus and restores only usable t
 test('only the topmost mounted modal handles keyboard events', () => {
   assert.match(focusHook, /const activeModalStack: HTMLElement\[\] = \[\]/);
   assert.match(focusHook, /activeModalStack\.push\(dialog\)/);
+  assert.match(focusHook, /active\.closest<HTMLElement>\('\[role="dialog"\], \[role="alertdialog"\]'\)/);
+  assert.match(focusHook, /return !focusedDialog \|\| focusedDialog === dialog/);
   assert.match(
     focusHook,
     /const isTopmost = \(\): boolean => activeModalStack\[activeModalStack\.length - 1\] === dialog/,
