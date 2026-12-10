@@ -161,12 +161,12 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
         </label>
       </div>
       {error !== '' && (
-        <p className="error" data-testid="mcp-monitor-error">
+        <p className="error" role="alert" data-testid="mcp-monitor-error">
           {error}
         </p>
       )}
       {loading ? (
-        <p className="empty">{t('mcpMonitor.loading')}</p>
+        <p className="empty" role="status" data-testid="mcp-monitor-loading">{t('mcpMonitor.loading')}</p>
       ) : shown.length === 0 ? (
         <p className="empty" data-testid="mcp-monitor-empty">
           {tab === 'active' ? t('mcpMonitor.emptyActive') : t('mcpMonitor.emptyHistory')}
