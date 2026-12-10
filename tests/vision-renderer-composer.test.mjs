@@ -262,7 +262,14 @@ test('vision renderer: ChatView renders thumbnails + preview modal and never log
   assert.match(view, /getComputedStyle\(element\)\.visibility === 'visible'/);
   assert.match(view, /previewImageOpenerRef\.current = event\.currentTarget/);
   assert.match(view, /if \(canRestoreFocus\(opener\)\)/);
-  assert.match(view, /textareaRef\.current\?\.focus\(\)/);
+  assert.match(view, /const composer = textareaRef\.current;/);
+  assert.match(view, /if \(canRestoreFocus\(composer\)\)/);
+  assert.match(view, /previewImageFocusFallbackRef\.current\?\.focus\(\)/);
+  assert.match(
+    view,
+    /className="main"\s+ref=\{previewImageFocusFallbackRef\}\s+tabIndex=\{-1\}\s+data-testid="chat-preview-focus-fallback"/,
+  );
+  assert.doesNotMatch(view, /textareaRef\.current\?\.focus\(\)/);
   assert.match(view, /data-testid="image-preview-close"/);
   assert.match(view, /onSend\(text, vision\.length > 0 \? vision : undefined\)/);
   assert.match(view, /data:\$\{att\.mimeType\};base64,\$\{att\.data\}/);
