@@ -238,8 +238,14 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
                       className="btn secondary"
                       onClick={() => setSelectedId(event.id === selectedId ? null : event.id)}
                       data-testid={`memory-timeline-event-${event.id}`}
+                      id={`memory-timeline-event-${encodeURIComponent(event.id)}`}
                       style={{ textAlign: 'left', width: '100%' }}
                       aria-expanded={event.id === selectedId}
+                      aria-controls={
+                        event.id === selectedId
+                          ? `memory-timeline-detail-${encodeURIComponent(event.id)}`
+                          : undefined
+                      }
                     >
                       <span className="hint">{formatTime(event.at)}</span>{' '}
                       <strong>{event.title}</strong>{' '}
@@ -254,6 +260,9 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
                     </button>
                     {selected?.id === event.id && (
                       <div
+                        id={`memory-timeline-detail-${encodeURIComponent(event.id)}`}
+                        role="region"
+                        aria-labelledby={`memory-timeline-event-${encodeURIComponent(event.id)}`}
                         className="card"
                         data-testid="memory-timeline-detail"
                         style={{ marginTop: 6, padding: 10 }}
