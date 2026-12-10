@@ -33,7 +33,7 @@ test('only the topmost mounted modal handles keyboard events', () => {
   assert.match(focusHook, /return !focusedDialog \|\| focusedDialog === dialog/);
   assert.match(
     focusHook,
-    /const isTopmost = \(\): boolean => activeModalStack\[activeModalStack\.length - 1\] === dialog/,
+    /const isTopmost = \(\): boolean => \{\s*if \(activeModalStack\[activeModalStack\.length - 1\] !== dialog\) return false;[\s\S]*?return !focusedDialog \|\| focusedDialog === dialog;\s*\};/,
   );
   assert.match(focusHook, /if \(!isTopmost\(\) \|\| event\.defaultPrevented\) return/);
   assert.match(focusHook, /const wasTopmost = isTopmost\(\)/);
