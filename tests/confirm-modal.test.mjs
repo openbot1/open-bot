@@ -120,6 +120,9 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
     'latest cancellation callback is updated outside render',
   );
   assert.match(modalSrc, /cancelButtonRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
+  assert.match(modalSrc, /element\.tabIndex >= 0/, 'exclude negative-tabindex controls from the Tab order');
+  assert.match(modalSrc, /getComputedStyle\(element\)\.visibility === 'visible'/, 'exclude hidden and collapsed Tab candidates');
+  assert.match(modalSrc, /getComputedStyle\(previouslyFocused\)\.visibility === 'visible'/, 'do not restore to hidden or collapsed openers');
   assert.match(modalSrc, /event\.defaultPrevented/, 'do not compete with an owning parent dialog focus boundary');
   assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'Tab handler respects an existing owner');
   assert.match(modalSrc, /if \(event\.defaultPrevented\) return;/, 'Escape does not override another active keyboard owner');
