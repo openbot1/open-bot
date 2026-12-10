@@ -10,6 +10,8 @@
 import type { AutocompleteItem } from './composer';
 
 interface Props {
+  /** Accessible name announced for the suggestions list. */
+  label: string;
   items: AutocompleteItem[];
   activeIndex: number;
   /** Shown when the trigger is live but nothing matched (slash only). */
@@ -18,31 +20,40 @@ interface Props {
   onHover: (index: number) => void;
 }
 
-export default function ComposerAutocomplete({ items, activeIndex, emptyText, onSelect, onHover }: Props) {
+export default function ComposerAutocomplete({ label, items, activeIndex, emptyText, onSelect, onHover }: Props) {
   return (
-    <div className="composer-autocomplete" role="listbox" data-testid="composer-autocomplete">
+    <div className="composer-autocomplete" data-testid="composer-autocomplete">
       {items.length === 0 ? (
-        <div className="composer-autocomplete-empty">{emptyText ?? ''}</div>
+        <div
+          id="composer-autocomplete"
+          className="composer-autocomplete-empty"
+          role="status"
+          aria-live="polite"
+        >
+          {emptyText ?? ''}
+        </div>
       ) : (
-        items.map((item, index) => (
-          <button
-            key={item.key}
-            type="button"
-            role="option"
-            aria-selected={index === activeIndex}
-            className={`composer-autocomplete-item${index === activeIndex ? ' active' : ''}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              onSelect(item);
-            }}
-            onMouseEnter={() => onHover(index)}
-          >
-            <span className="composer-autocomplete-label">{item.label}</span>
-            {item.description ? (
-              <span className="composer-autocomplete-desc">{item.description}</span>
-            ) : null}
-          </button>
-        ))
+        <div id="composer-autocomplete" role="listbox" aria-label={label}>
+          {items.map((item, index) => (
+            <div
+              key={item.key}
+              id={`composer-autocomplete-option-${index}`}
+              role="option"
+              aria-selected={index === activeIndex}
+              className={`composer-autocomplete-item${index === activeIndex ? ' active' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onSelect(item);
+              }}
+              onMouseEnter={() => onHover(index)}
+            >
+              <span className="composer-autocomplete-label">{item.label}</span>
+              {item.description ? (
+                <span className="composer-autocomplete-desc">{item.description}</span>
+              ) : null}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
