@@ -64,7 +64,7 @@ export default function ConnectedAppsView({ onBack }: Props) {
         )}
         {appsError && (
           <>
-            <p className="error">{appsError}</p>
+            <p className="error" role="alert">{appsError}</p>
             <button className="btn secondary" data-testid="apps-retry" onClick={() => void reloadApps()}>
               {t('settings.appsRetry')}
             </button>
@@ -183,7 +183,7 @@ export default function ConnectedAppsView({ onBack }: Props) {
             </div>
           );
         })}
-        {appTokenError && <p className="error">{appTokenError}</p>}
+        {appTokenError && <p className="error" role="alert">{appTokenError}</p>}
         {connectorMessage && <p>{connectorMessage}</p>}
         {/* v0.57: Composio — key input (password, never stored in the
             renderer) + section with source/app toggles. The section
