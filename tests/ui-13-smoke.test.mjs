@@ -490,18 +490,32 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'initial focus to enter Cancel');
   assert.equal(await evalJsStrict(`(() => {
     const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    const candidates = [...dialog.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]')]
+      .filter((element) => element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
     const confirm = dialog?.querySelector('[data-testid="delete-bot-confirm"]');
-    confirm?.focus();
+    if (!confirm || candidates.length !== 2) return false;
+    confirm.focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     return document.activeElement?.dataset.testid === 'delete-bot-cancel';
-  })()`), true, 'Tab from Confirm wraps to Cancel');
+  })()`), true, 'Tab from Confirm wraps to Cancel using the production focus candidate rules');
   assert.equal(await evalJsStrict(`(() => {
     const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    const candidates = [...dialog.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]')]
+      .filter((element) => element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
     const cancel = dialog?.querySelector('[data-testid="delete-bot-cancel"]');
-    cancel?.focus();
+    if (!cancel || candidates.length !== 2) return false;
+    cancel.focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     return document.activeElement?.dataset.testid === 'delete-bot-confirm';
-  })()`), true, 'Shift+Tab from Cancel wraps to Confirm');
+  })()`), true, 'Shift+Tab from Cancel wraps to Confirm using the production focus candidate rules');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'pressing Esc with the modal open');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Esc');
   assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Escape restores focus to the exact Delete trigger');
