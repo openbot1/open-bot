@@ -117,7 +117,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       <h2>{t('skills.title')}</h2>
       <p>{t('skills.intro')}</p>
       {loading && <p data-testid="skills-loading">{t('skills.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" data-testid="skills-error">{error}</p>}
       {skills.map((s) => (
         <section key={s.name} className="card">
           <h3>{s.name} <span className="badge">v{s.version}</span> {s.source === 'builtin' && <span>{t('skills.builtin')}</span>}</h3>
@@ -165,8 +165,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       <section className="card">
         <h3>{t('skills.installTitle')}</h3>
         <p>{t('skills.installIntro')}</p>
-        {installError && <p className="error">{installError}</p>}
-        {installSuccess && <p>{installSuccess}</p>}
+        {installError && <p className="error" role="alert" data-testid="skills-install-error">{installError}</p>}
+        {installSuccess && <p role="status" aria-live="polite" aria-atomic="true" data-testid="skills-install-success">{installSuccess}</p>}
         <label>
           {t('skills.installName')}
           <input
