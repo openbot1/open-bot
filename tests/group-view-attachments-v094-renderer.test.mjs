@@ -242,3 +242,26 @@ test('renderer: chọn ảnh rồi Gửi khi không có text → gửi đúng by
   assert.equal(posted.attachments[0].data, PNG_1X1, 'sent bytes match the picked file');
   assert.equal(posted.attachments[0].name, 'anh-test.png');
 });
+
+test('renderer: unsupported group attachment is announced as an alert', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountGroup('loaded')`), true, 'mounting GroupView');
+  await waitFor(bodyHas('Nhóm 1'), 10_000, 'group list to load');
+  const setFile = await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="group-attach-input"]');
+    if (!input) return 'no-input';
+    const file = new File(['not an image'], 'notes.txt', { type: 'text/plain' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return 'ok';
+  })()`);
+  assert.equal(setFile, 'ok', 'setting unsupported file on the attach input');
+  const noticeText = await waitFor(
+    `(() => { const notice = document.querySelector('[data-testid="group-attach-notice"][role="alert"]'); return notice ? notice.textContent.trim() : null; })()`,
+    10_000,
+    'unsupported attachment alert to appear',
+  );
+  assert.ok(noticeText.length > 0, 'validation alert contains the localized explanation');
+  assert.equal(await evalJs(`!document.querySelector('[data-testid="group-attach-chips"]')`), true, 'unsupported file is not added as an attachment');
+});
