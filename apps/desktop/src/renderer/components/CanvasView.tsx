@@ -121,6 +121,8 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   // Ignore list responses that arrive after a different bot is selected or the view unmounts.
   const listRequestId = useRef(0);
+  // Ignore detail responses superseded by another open, bot switch, or unmount.
+  const viewRequestId = useRef(0);
 
   // Bot being viewed: the one selected in App, defaulting to the first bot.
   const effectiveBotId = botId ?? bots[0]?.id ?? null;
@@ -142,33 +144,41 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
   };
 
   useEffect(() => {
+    viewRequestId.current += 1;
+    setViewing(null);
+    setViewLoading(false);
     if (!effectiveBotId) {
       listRequestId.current += 1;
       setLoading(false);
       setSummaries([]);
       return;
     }
-    setViewing(null);
     setConfirmDeleteId('');
     void load(effectiveBotId);
     return () => {
       listRequestId.current += 1;
+      viewRequestId.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveBotId]);
 
   const openCanvas = async (id: string) => {
     if (!effectiveBotId) return;
+    const requestId = ++viewRequestId.current;
+    const requestedBotId = effectiveBotId;
     setViewLoading(true);
     setNotice('');
     try {
-      setViewing(await window.openBot.getCanvas(effectiveBotId, id));
+      const nextViewing = await window.openBot.getCanvas(requestedBotId, id);
+      if (requestId !== viewRequestId.current) return;
+      setViewing(nextViewing);
       setError('');
     } catch (e) {
+      if (requestId !== viewRequestId.current) return;
       setError(e instanceof Error ? e.message : t('canvas.readError'));
       setViewing(null);
     } finally {
-      setViewLoading(false);
+      if (requestId === viewRequestId.current) setViewLoading(false);
     }
   };
 
