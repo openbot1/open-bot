@@ -281,7 +281,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
           {doctorRunning ? t('doctorTeam.running') : t('doctorTeam.runDoctor')}
         </button>
       </div>
-      {doctorError !== '' && <p className="error">{doctorError}</p>}
+      {doctorError !== '' && <p className="error" role="alert" aria-atomic="true" data-testid="doctor-team-doctor-error">{doctorError}</p>}
       {checks === null ? (
         <p className="hint" data-testid="doctor-team-not-run">
           {t('doctorTeam.notRunYet')}
@@ -302,7 +302,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
       {teamLoading ? (
         <p className="hint">{t('team.loading')}</p>
       ) : teamError ? (
-        <p className="error" data-testid="doctor-team-error">
+        <p className="error" role="alert" aria-atomic="true" data-testid="doctor-team-error">
           {teamError}
         </p>
       ) : team ? (
@@ -357,7 +357,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
           {t('team.importTeam')}
         </button>
       </div>
-      {teamNotice !== '' && <p className="hint" data-testid="doctor-team-notice">{teamNotice}</p>}
+      {teamNotice !== '' && <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="doctor-team-notice">{teamNotice}</p>}
       {importPending && (
         <div className="card" data-testid="doctor-team-import-pending">
           <strong>{t('team.importConflictsTitle')}</strong>
@@ -399,9 +399,9 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
 
       <h3>{t('doctorTeam.engineTitle')}</h3>
       <p className="hint">{t('doctorTeam.engineIntro')}</p>
-      {railError !== '' && <p className="error">{railError}</p>}
-      {engineError !== '' && <p className="error">{engineError}</p>}
-      {engineNotice !== '' && <p className="hint" data-testid="doctor-team-engine-notice">{engineNotice}</p>}
+      {railError !== '' && <p className="error" role="alert" aria-atomic="true" data-testid="doctor-team-rail-error">{railError}</p>}
+      {engineError !== '' && <p className="error" role="alert" aria-atomic="true" data-testid="doctor-team-engine-error">{engineError}</p>}
+      {engineNotice !== '' && <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="doctor-team-engine-notice">{engineNotice}</p>}
       {!activeBot ? (
         <p className="hint">{t('doctorTeam.noBots')}</p>
       ) : entries.length === 0 ? (
