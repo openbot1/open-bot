@@ -238,12 +238,14 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes('aria-describedby={deleteBotDescriptionId}'), 'visible message describes the delete dialog');
   assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
   assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
-  assert.ok(appSrc.includes("if (opener?.isConnected) opener.focus()"), 'closing the dialog restores focus to its opener');
+  assert.ok(appSrc.includes('const canRestoreFocus = (element: HTMLElement): boolean =>'), 'focus restoration validates the opener');
+  assert.ok(appSrc.includes('!element.matches(\':disabled, [hidden], [aria-disabled="true"]\')'), 'disabled and hidden openers are rejected');
+  assert.ok(appSrc.includes('if (document.activeElement === opener) return;'), 'focus fallback runs if restoring the opener fails');
   const focusLifecycle = appSrc.slice(
     appSrc.indexOf('// v1.14: the root delete-bot alertdialog'),
     appSrc.indexOf('// v0.62 (UI-13): global shortcuts'),
   );
-  assert.ok(focusLifecycle.includes('if (opener?.isConnected) opener.focus()'), 'connected opener is restored on cancel');
+  assert.ok(focusLifecycle.includes('if (opener && canRestoreFocus(opener))'), 'only a usable opener is restored on cancel');
   assert.ok(
     focusLifecycle.includes(`else document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus();`),
     'detached opener uses the stable create-bot focus target',

@@ -487,8 +487,20 @@ export default function App() {
       // Keep the opener ref across React StrictMode's effect cleanup/replay.
       // The next delete action overwrites it; deleted triggers use the stable
       // Sidebar create action as the logical next focus target.
-      if (opener?.isConnected) opener.focus();
-      else document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus();
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (opener && canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus();
     };
   }, [deleteBotTarget]);
 
