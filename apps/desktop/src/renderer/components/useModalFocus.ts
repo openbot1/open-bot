@@ -36,7 +36,16 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
     const previousIndex = activeModalStack.indexOf(dialog);
     if (previousIndex !== -1) activeModalStack.splice(previousIndex, 1);
     activeModalStack.push(dialog);
-    const isTopmost = (): boolean => activeModalStack[activeModalStack.length - 1] === dialog;
+    const isTopmost = (): boolean => {
+      if (activeModalStack[activeModalStack.length - 1] !== dialog) return false;
+      // A nested dialog may use a different focus hook (for example the
+      // shared ConfirmModal). Its active element identifies the real owner.
+      const active = document.activeElement;
+      const focusedDialog = active instanceof HTMLElement
+        ? active.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')
+        : null;
+      return !focusedDialog || focusedDialog === dialog;
+    };
 
     const canReceiveFocus = (element: HTMLElement | null): element is HTMLElement => {
       if (!element || !element.isConnected) return false;
