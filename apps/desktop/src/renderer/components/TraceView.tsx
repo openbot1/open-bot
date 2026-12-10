@@ -12,7 +12,7 @@
  * when preload has not exposed the method yet it returns null and
  * the UI reports "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -113,10 +113,12 @@ export default function TraceView({ onBack, botId }: Props) {
     };
   }, [loadList]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     detailRequestId.current += 1;
     setDetailLoading(false);
     setSelected(null);
+    setTraces([]);
+    setLoading(true);
     setError('');
   }, [botId]);
 
