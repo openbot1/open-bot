@@ -22,7 +22,7 @@ export default function AskUserCard({ request, onRespond }: Props) {
   };
 
   return (
-    <div className="approval" role="alert" aria-labelledby={headingId}>
+    <div className="approval" role="alert" aria-labelledby={headingId} aria-describedby={questionId}>
       <h3 id={headingId}>❓ {t('askUser.title')}</h3>
       <p id={questionId} style={{ margin: '0 0 8px' }}>{request.question}</p>
       {request.options && request.options.length > 0 && (
