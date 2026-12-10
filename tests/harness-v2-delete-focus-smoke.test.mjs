@@ -215,8 +215,17 @@ test('Harness v2 routine-delete modal is named, keyboard-contained, and async-sa
 
   assert.equal(await evalJs(`(() => {
     const dialog = document.querySelector(${JSON.stringify(testId('harness-v2-delete-dialog'))});
-    const buttons = dialog?.querySelectorAll('button');
-    buttons?.[1]?.focus();
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const buttons = dialog
+      ? [...dialog.querySelectorAll(selector)].filter((element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'))
+      : [];
+    if (buttons.length !== 2) return false;
+    buttons[1].focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     return document.activeElement?.dataset.testid === 'harness2-delete-cancel';
   })()`), true, 'Tab from Confirm wraps to Cancel');
