@@ -105,7 +105,8 @@ function PlanCard({
     decisionPendingRef.current = true;
     setDecisionPending(true);
     setReviewError(null);
-    void fn()
+    void Promise.resolve()
+      .then(fn)
       .then(() => setDecided(t(noticeKey)))
       .catch(() => setReviewError(t('plan.reviewError')))
       .finally(() => {
