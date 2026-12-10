@@ -10,6 +10,17 @@ const source = readFileSync(
   'utf8',
 );
 
+test('MCP elicitation alert exposes its localized title and originating request context', () => {
+  assert.match(source, /const headingId = useId\(\)/);
+  assert.match(source, /const requestContextId = useId\(\)/);
+  assert.match(source, /const messageId = useId\(\)/);
+  assert.match(source, /role="alert" aria-labelledby=\{headingId\}/);
+  assert.match(source, /aria-describedby=\{.*requestContextId.*messageId/s);
+  assert.match(source, /<h3 id=\{headingId\}>\{t\('elicitation\.title'\)\}<\/h3>/);
+  assert.match(source, /<p id=\{requestContextId\} className="hint"/);
+  assert.match(source, /<p id=\{messageId\}[^>]*>\{request\.message\}<\/p>/);
+});
+
 test('MCP elicitation scalar fields expose explicit label-control associations', () => {
   assert.match(source, /import \{ useId, useState \} from 'react'/);
   assert.match(source, /const fieldIdPrefix = useId\(\)/);
