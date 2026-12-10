@@ -29,11 +29,12 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
   const headingId = useId();
   const requestLineId = useId();
   const questionId = useId();
+  const descriptionIds = request.question ? `${requestLineId} ${questionId}` : requestLineId;
   const toolName = request.toolCall?.name ?? '';
   const botLabel = botName ?? request.botId;
 
   return (
-    <div className="approval" role="alert" aria-labelledby={headingId}>
+    <div className="approval" role="alert" aria-labelledby={headingId} aria-describedby={descriptionIds}>
       <h3 id={headingId}>{t('interrupt.title')}</h3>
       <p id={requestLineId} style={{ margin: '0 0 4px' }}>
         {t('interrupt.requestLine', { bot: botLabel, step: request.stepIndex + 1 })}
