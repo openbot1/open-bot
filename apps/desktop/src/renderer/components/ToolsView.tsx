@@ -331,7 +331,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       )}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" aria-atomic="true" data-testid="tools-error">{error}</p>
           {/* v0.71 (audit): the tools load had a loading line and an
               error but no retry — switching bots was the only reload. */}
           <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && void load(botId)}>
@@ -389,7 +389,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       )}
       {skillsError && (
         <>
-          <p className="error">{skillsError}</p>
+          <p className="error" role="alert" aria-atomic="true" data-testid="tools-skills-error">{skillsError}</p>
           {/* v0.71 (audit): same retry as the tools load above — one
               load() reloads both lists. */}
           <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && void load(botId)}>
