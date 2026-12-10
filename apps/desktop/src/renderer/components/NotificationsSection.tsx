@@ -111,8 +111,8 @@ export default function NotificationsSection() {
       <p className="hint">{t('settings.notificationsIntro')}</p>
       <p className="hint">{t('settings.notificationsHeadlessNote')}</p>
       {loading && <p data-testid="notifications-loading">{t('settings.notificationsLoading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p>{notice}</p>}
+      {error && <p className="error" role="alert" data-testid="notifications-error">{error}</p>}
+      {notice && <p role="status" aria-live="polite" aria-atomic="true" data-testid="notifications-notice">{notice}</p>}
       {!loading && settings && (
         <>
           {toggles.map(({ key, labelKey, testId }) => (
