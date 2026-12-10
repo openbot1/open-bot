@@ -74,7 +74,7 @@ export default function SettingsGeneralTab({ s, onlySections }: Props) {
           )}
           {usageError && (
             <>
-              <p className="error">{usageError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="usage-error">{usageError}</p>
               <button className="btn secondary" data-testid="usage-retry" onClick={() => void reloadUsage()}>
                 {t('settings.retry')}
               </button>
@@ -169,7 +169,7 @@ export default function SettingsGeneralTab({ s, onlySections }: Props) {
             <p className="hint">{t('settings.updateTrackStubHint')}</p>
           )}
           {updateStatus?.updateRequiredByPolicy && (
-            <p className="error">{t('settings.updateRequired')}</p>
+            <p className="error" role="alert" aria-atomic="true" data-testid="update-required-error">{t('settings.updateRequired')}</p>
           )}
           {/* v0.71 (audit): the track selector above showed its
               'stable' default while the status was still loading —
@@ -182,7 +182,7 @@ export default function SettingsGeneralTab({ s, onlySections }: Props) {
               now reports the error with a retry. */}
           {updateStatusError && (
             <>
-              <p className="error">{updateStatusError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="update-status-error">{updateStatusError}</p>
               <button className="btn secondary" data-testid="update-status-retry" onClick={() => void reloadUpdateStatus()}>
                 {t('settings.retry')}
               </button>
@@ -205,7 +205,7 @@ export default function SettingsGeneralTab({ s, onlySections }: Props) {
             </div>
           )}
           {updateInfo && updateInfo.checkFailed && (
-            <p className="error">{updateInfo.error ?? t('settings.updateFailed')}</p>
+            <p className="error" role="alert" aria-atomic="true" data-testid="update-check-error">{updateInfo.error ?? t('settings.updateFailed')}</p>
           )}
         </section>
       )}
@@ -221,7 +221,7 @@ export default function SettingsGeneralTab({ s, onlySections }: Props) {
           )}
           {limitsError && (
             <>
-              <p className="error">{limitsError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="limits-error">{limitsError}</p>
               <button className="btn secondary" data-testid="limits-retry" onClick={() => void reloadLimits()}>
                 {t('settings.retry')}
               </button>
