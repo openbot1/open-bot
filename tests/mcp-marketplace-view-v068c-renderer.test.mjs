@@ -224,6 +224,11 @@ test('renderer: loading keeps the Back button + title next to the loading line',
 test('renderer: error shows a Retry button; clicking it loads the list', { skip: !hasDisplay }, async () => {
   await mountScenario('error');
   await waitFor(hasTestId('mcp-marketplace-retry'), 10_000, 'marketplace retry button to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="mcp-marketplace-error"][role="alert"]')`),
+    true,
+    'load failure is exposed as an assertive alert',
+  );
   assert.equal(await evalJs(bodyHas('list failed')), true, 'load error text surfaces');
   assert.equal(await evalJs(bodyHas('← Quay lại chat')), true, 'Back button stays visible on error');
   assert.equal(await evalJs(bodyHas('Fake Tools')), false, 'no server list while in the error state');
@@ -296,6 +301,11 @@ test('renderer: editing args before install sends the edited args (v0.84e)', { s
     'approval is recorded before the install runs (v0.90)',
   );
   await waitFor(bodyHas('Đã cài server “Memory”.'), 10_000, 'install notice to show');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="mcp-marketplace-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'install success is exposed as a polite atomic status',
+  );
   assert.equal(await evalJs(bodyHas('Đã cài')), true, 'Memory shows the installed badge');
 });
 
