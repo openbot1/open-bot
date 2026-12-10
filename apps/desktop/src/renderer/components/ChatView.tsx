@@ -1548,7 +1548,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             id="chat-composer-input"
             aria-label={t('chat.inputPlaceholder')}
             aria-autocomplete="list"
-            aria-controls={autocomplete ? 'composer-autocomplete' : undefined}
+            aria-controls={autocomplete && autocomplete.items.length > 0 ? 'composer-autocomplete' : undefined}
             aria-activedescendant={
               autocomplete && autocomplete.items.length > 0
                 ? `composer-autocomplete-option-${autocomplete.activeIndex}`
