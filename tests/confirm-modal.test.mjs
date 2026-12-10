@@ -408,3 +408,9 @@ test('core: a skipped run records its trigger too', async () => {
   assert.ok(stored.every((r) => r.trigger === 'interval'), 'every stored run has a trigger');
   fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
 });
+
+
+test('ConfirmModal actions never submit an enclosing form', () => {
+  assert.match(modalSrc, /<button ref=\{cancelButtonRef\} type="button"/, 'Cancel is an explicit button');
+  assert.match(modalSrc, /<button\s+type="button"\s+className=\{danger/, 'Confirm is an explicit button');
+});
