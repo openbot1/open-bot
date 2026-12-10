@@ -147,9 +147,10 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
         ),
       ).filter((element) =>
         element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
         element.getClientRects().length > 0 &&
         getComputedStyle(element).visibility === 'visible' &&
-        !element.closest('[inert], [aria-hidden="true"]'),
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
       );
     };
 
