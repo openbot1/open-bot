@@ -62,7 +62,7 @@ const SEGMENT_COLORS: Record<string, string> = {
  * steps (ok / watch / warning / critical / exceeded), and a
  * multi-model conversation shows the per-model breakdown. With no
  * caps it just counts (bar shows input/output shares, numbers
- * only). Cost stays `?` when a model has no known price — never a
+ * only). Cost stays '?' when a model has no known price — never a
  * fake $0.
  */
 export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs }: Props) {
@@ -70,6 +70,12 @@ export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs 
   if (!snapshot) return null;
   const view = toBudgetMeterView(snapshot);
   const percent = view.percentUsed;
+  // ARIA progress values must stay within the declared 0..100 range.
+  // Preserve indeterminate semantics for null/non-finite percentages.
+  const ariaValueNow =
+    percent !== null && Number.isFinite(percent)
+      ? Math.min(100, Math.max(0, Math.round(percent)))
+      : undefined;
   const barColor =
     view.level === 'exceeded' || view.level === 'critical'
       ? '#c0392b'
@@ -113,7 +119,7 @@ export default function BudgetMeter({ snapshot, botName, elapsedMs, timeLimitMs 
       <div
         role="progressbar"
         aria-label={t('budget.title')}
-        aria-valuenow={percent !== null ? Math.round(percent) : undefined}
+        aria-valuenow={ariaValueNow}
         aria-valuemin={0}
         aria-valuemax={100}
         style={{ display: 'flex', height: 8, borderRadius: 4, background: '#e8e8e8', marginTop: 6, overflow: 'hidden' }}
