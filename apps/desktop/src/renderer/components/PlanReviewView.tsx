@@ -29,7 +29,7 @@
  * changes-requested) is dropped from the list, as is a session plan for
  * the same projectId.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 export interface PendingPlan {
@@ -94,15 +94,25 @@ function PlanCard({
   // v0.20: the review RPC can fail (plan already decided elsewhere,
   // bot gone) — show the error and KEEP the buttons so the user can retry.
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [decisionPending, setDecisionPending] = useState(false);
+  const decisionPendingRef = useRef(false);
 
   // The "decided" notice only appears after the RPC succeeded; the
   // parent removes the plan from the list right after, so the notice is
   // mostly visible for stored plans while the list refreshes.
   const decide = (fn: () => Promise<void>, noticeKey: 'plan.approvedNotice' | 'plan.rejectedNotice' | 'plan.changesNotice') => {
+    if (decisionPendingRef.current || decided !== null) return;
+    decisionPendingRef.current = true;
+    setDecisionPending(true);
     setReviewError(null);
-    void fn()
+    void Promise.resolve()
+      .then(fn)
       .then(() => setDecided(t(noticeKey)))
-      .catch(() => setReviewError(t('plan.reviewError')));
+      .catch(() => setReviewError(t('plan.reviewError')))
+      .finally(() => {
+        decisionPendingRef.current = false;
+        setDecisionPending(false);
+      });
   };
 
   return (
@@ -215,7 +225,7 @@ function PlanCard({
         </ul>
       )}
       {decided ? (
-        <p className="notice summary" style={{ margin: '12px 0 0' }}>
+        <p className="notice summary" style={{ margin: '12px 0 0' }} role="status" aria-live="polite" aria-atomic="true">
           {decided}
         </p>
       ) : (
@@ -223,6 +233,7 @@ function PlanCard({
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            disabled={decisionPending}
             placeholder={t('plan.notePlaceholder')}
             rows={2}
             style={{ width: '100%', marginTop: 12, resize: 'vertical' }}
@@ -236,6 +247,7 @@ function PlanCard({
             <button
               type="button"
               className="btn ok"
+              disabled={decisionPending}
               onClick={() => decide(() => onApprove(plan), 'plan.approvedNotice')}
             >
               {t('plan.approve')}
@@ -243,6 +255,7 @@ function PlanCard({
             <button
               type="button"
               className="btn danger"
+              disabled={decisionPending}
               onClick={() => decide(() => onReject(plan), 'plan.rejectedNotice')}
             >
               {t('plan.reject')}
@@ -250,7 +263,7 @@ function PlanCard({
             <button
               type="button"
               className="btn secondary"
-              disabled={note.trim().length === 0}
+              disabled={decisionPending || note.trim().length === 0}
               onClick={() => decide(() => onRequestChanges(plan, note.trim()), 'plan.changesNotice')}
             >
               {t('plan.requestChanges')}
