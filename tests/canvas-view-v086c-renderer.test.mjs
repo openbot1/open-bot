@@ -315,6 +315,41 @@ test('renderer: a late canvas list from the previous bot cannot replace the curr
   assert.equal(await evalJsStrict(bodyHas('Stale Bot A Canvas')), false, 'late Bot A response is ignored');
 });
 
+test('renderer: a late canvas detail cannot replace a more recently opened canvas', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('detail-race')`), true, 'mounting CanvasView detail-race');
+  await waitFor(bodyHas('Ghi chú tuần'), 10_000, 'canvas list to load');
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-c1')), true, 'starting the slow first detail request');
+  await waitFor(`typeof window.__resolveBotACanvas === 'function'`, 10_000, 'deferred Bot A detail control');
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-c2')), true, 'opening the second canvas');
+  await waitFor(bodyHas('Trang HTML'), 10_000, 'second canvas detail to render');
+  assert.equal(await evalJsStrict(`window.__resolveBotACanvas({
+    id: 'c1', title: 'Stale Bot A Canvas', blocks: [{ type: 'text', text: 'stale detail' }],
+    version: 2, updatedAt: '2026-12-10T00:00:00.000Z', botId: 'bot-a',
+  })`), undefined, 'resolving the earlier detail request');
+  await sleep(300);
+  assert.equal(await evalJsStrict(bodyHas('Trang HTML')), true, 'newer canvas detail remains visible');
+  assert.equal(await evalJsStrict(bodyHas('Stale Bot A Canvas')), false, 'late earlier detail is ignored');
+});
+
+test('renderer: a pending detail from the previous bot cannot replace the new bot detail', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('detail-race')`), true, 'mounting CanvasView detail-race');
+  await waitFor(bodyHas('Ghi chú tuần'), 10_000, 'Bot A canvas list to load');
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-c1')), true, 'starting Bot A detail request');
+  await waitFor(`typeof window.__resolveBotACanvas === 'function'`, 10_000, 'deferred Bot A detail control');
+  assert.equal(await evalJsStrict(`window.__switchCanvasBot('bot-b')`), undefined, 'selecting Bot B');
+  await waitFor(`document.querySelector('[data-testid="canvas-bot-select"]')?.value === 'bot-b' && !!document.querySelector('[data-testid="canvas-item-c1"]')`, 10_000, 'Bot B selection to return to the canvas list');
+  await sleep(100);
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-c1')), true, 'opening Bot B canvas detail');
+  await waitFor(bodyHas('Bot B Canvas'), 10_000, 'Bot B detail to render');
+  assert.equal(await evalJsStrict(`window.__resolveBotACanvas({
+    id: 'c1', title: 'Stale Bot A Canvas', blocks: [{ type: 'text', text: 'stale detail' }],
+    version: 2, updatedAt: '2026-12-10T00:00:00.000Z', botId: 'bot-a',
+  })`), undefined, 'resolving Bot A after switching bots');
+  await sleep(300);
+  assert.equal(await evalJsStrict(bodyHas('Bot B Canvas')), true, 'Bot B detail remains visible');
+  assert.equal(await evalJsStrict(bodyHas('Stale Bot A Canvas')), false, 'late Bot A detail is ignored');
+});
+
 test('renderer: failed list shows the load error and does not crash', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJsStrict(`window.__mountCanvas('load-fails')`), true, 'mounting CanvasView load-fails');
   // The view shows the failure's message (same pattern as SkillsView:

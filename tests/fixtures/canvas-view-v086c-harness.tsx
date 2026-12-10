@@ -79,7 +79,18 @@ function installMock(scenario: string): void {
         ? Promise.reject(new Error('list failed'))
         : Promise.resolve(scenario === 'empty' ? [] : summaries());
     },
-    getCanvas: (_botId: string, id: string) => {
+    getCanvas: (botId: string, id: string) => {
+      if (scenario === 'detail-race' && botId === 'bot-a' && id === 'c1') {
+        return new Promise<unknown>((resolve) => {
+          (window as unknown as { __resolveBotACanvas?: (doc: unknown) => void }).__resolveBotACanvas = resolve;
+        });
+      }
+      if (scenario === 'detail-race' && botId === 'bot-b') {
+        return Promise.resolve({
+          id, title: 'Bot B Canvas', blocks: [], version: 1,
+          updatedAt: '2026-12-11T00:00:00.000Z', botId: 'bot-b',
+        });
+      }
       const doc = DOCS[id];
       if (!doc) return Promise.reject(new Error('not found'));
       return Promise.resolve(JSON.parse(JSON.stringify(doc)));
