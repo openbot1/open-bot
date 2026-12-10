@@ -45,6 +45,9 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
   assert.match(focusEffect[1], /event\.key !== 'Tab' \|\| event\.defaultPrevented/, 'an already-handled Tab is not intercepted');
   assert.match(focusEffect[1], /event\.shiftKey[\s\S]*?last\.focus\(\)/, 'reverse Tab wraps to the final control');
   assert.match(focusEffect[1], /!event\.shiftKey[\s\S]*?first\.focus\(\)/, 'forward Tab wraps to the first control');
+  assert.match(focusEffect[1], /element\.tabIndex >= 0/, 'negative tabindex controls are excluded from Tab traversal');
+  assert.match(focusEffect[1], /getComputedStyle\(element\)\.visibility === 'visible'/, 'hidden and collapsed controls are excluded');
+  assert.match(focusEffect[1], /!element\.closest\('\[inert\], \[aria-hidden="true"\], \[aria-disabled="true"\]'\)/, 'aria-disabled ancestors are excluded');
   assert.match(focusEffect[1], /if \(opener && canRestoreFocus\(opener\)\)/, 'cancel restores focus only to an available invoking control');
   assert.match(focusEffect[1], /!element\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'disabled and hidden openers are rejected');
   assert.match(focusEffect[1], /document\.activeElement === opener/, 'fallback runs when focus restoration does not take');
