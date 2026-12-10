@@ -144,7 +144,7 @@ export function ComposioPollingSection(props: ComposioPollingSectionProps) {
     <section className="card">
       <h3>{t('settings.composioPoll.title')}</h3>
       <p className="hint">{t('settings.composioPoll.intro')}</p>
-      {props.error && <p className="error">{props.error}</p>}
+      {props.error && <p className="error" role="alert">{props.error}</p>
       {props.loading && !props.statuses ? (
         <p className="hint" data-testid="composio-poll-loading">
           {t('settings.composioPoll.loading')}
