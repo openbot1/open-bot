@@ -314,5 +314,15 @@ test('renderer: marketplace preview of a published entry shows author/installs, 
     true,
     'Close restores focus to the published Preview trigger',
   );
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__previewOpener;
+    if (!opener || opener.disabled) return false;
+    opener.click();
+    return true;
+  })()`), true, 'reopening the published preview');
+  await waitFor(`!!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'published preview to reopen');
+  assert.equal(await evalJs(`(() => { window.__previewOpener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disabling opener before closing with Escape');
+  await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]') && document.activeElement?.dataset.testid === 'marketplace-view-back'`, 10_000, 'focus to fall back to persistent Marketplace Back action');
+  await evalJs(`window.__previewOpener.disabled = false`);
   assert.equal(await evalJs(`window.__installedBot`), null, 'nothing installed from a closed preview');
 });
