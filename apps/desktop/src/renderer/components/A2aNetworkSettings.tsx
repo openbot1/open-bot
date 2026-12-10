@@ -81,7 +81,7 @@ export default function A2aNetworkSettings() {
       </label>
       {allowExternal && (
         <>
-          <p className="error">{t('a2a.v097.networkWarning')}</p>
+          <p className="error" role="alert" aria-atomic="true" data-testid="a2a-network-warning">{t('a2a.v097.networkWarning')}</p>
           <label style={{ display: 'block', marginBottom: 8 }}>
             <input
               type="checkbox"
@@ -92,8 +92,8 @@ export default function A2aNetworkSettings() {
           </label>
         </>
       )}
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="notice ok">{notice}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="a2a-network-error">{error}</p>}
+      {notice && <p className="notice ok" role="status" aria-live="polite" aria-atomic="true" data-testid="a2a-network-saved">{notice}</p>}
       {loopbackNote && <p style={{ color: 'var(--text-dim)' }}>{t('a2a.v097.networkLoopbackNote')}</p>}
       <button className="btn" onClick={() => void save()} disabled={saving || (allowExternal && !acknowledged)}>
         {saving ? t('a2a.v097.networkSaving') : t('a2a.v097.networkSave')}
