@@ -66,9 +66,10 @@ export default function ConfirmModal({
         ),
       ).filter((element) =>
         element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
         element.getClientRects().length > 0 &&
         getComputedStyle(element).visibility === 'visible' &&
-        !element.closest('[inert], [aria-hidden="true"]'),
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
       );
     };
 
@@ -112,10 +113,10 @@ export default function ConfirmModal({
         else document.querySelector<HTMLElement>('[data-testid="app-main-focus-target"]')?.focus();
       } else if (
         previouslyFocused?.isConnected &&
-        !previouslyFocused.matches(':disabled, [hidden]') &&
+        !previouslyFocused.matches(':disabled, [hidden], [aria-disabled="true"]') &&
         previouslyFocused.getClientRects().length > 0 &&
         getComputedStyle(previouslyFocused).visibility === 'visible' &&
-        !previouslyFocused.closest('[inert], [aria-hidden="true"]')
+        !previouslyFocused.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]')
       ) {
         previouslyFocused.focus();
       } else if (parentDialog?.isConnected) {
