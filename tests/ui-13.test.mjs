@@ -237,6 +237,10 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes('aria-labelledby={deleteBotTitleId}'), 'visible title labels the delete dialog');
   assert.ok(appSrc.includes('aria-describedby={deleteBotDescriptionId}'), 'visible message describes the delete dialog');
   assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
+  assert.ok(appSrc.includes('element.tabIndex >= 0'), 'negative tabindex controls are excluded from Tab traversal');
+  assert.ok(appSrc.includes("getComputedStyle(element).visibility === 'visible'"), 'hidden and collapsed controls are excluded');
+  assert.ok(appSrc.includes("!element.closest('[inert], [aria-hidden=\"true\"], [aria-disabled=\"true\"]')"), 'aria-disabled ancestor controls are excluded');
+
   assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
   assert.ok(appSrc.includes('const canRestoreFocus = (element: HTMLElement): boolean =>'), 'focus restoration validates the opener');
   assert.ok(appSrc.includes('!element.matches(\':disabled, [hidden], [aria-disabled="true"]\')'), 'disabled and hidden openers are rejected');
