@@ -274,6 +274,32 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   })()`);
   assert.equal(reverseWrap, true, 'Shift+Tab from Cancel wraps to Confirm');
 
+  const skipsDirectlyDisabled = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="confirm-modal"]');
+    const cancel = dialog?.querySelector('[data-testid="confirm-modal-cancel"]');
+    const confirm = dialog?.querySelector('[data-testid="confirm-modal-confirm"]');
+    if (!cancel || !confirm) return false;
+    confirm.setAttribute('aria-disabled', 'true');
+    cancel.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === cancel;
+  })()`);
+  assert.equal(skipsDirectlyDisabled, true, 'Shift+Tab must not wrap into a directly aria-disabled Confirm control');
+
+  const skipsDisabledAncestor = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="confirm-modal"]');
+    const cancel = dialog?.querySelector('[data-testid="confirm-modal-cancel"]');
+    const confirm = dialog?.querySelector('[data-testid="confirm-modal-confirm"]');
+    const buttonGroup = cancel?.parentElement;
+    if (!dialog || !cancel || !confirm || !buttonGroup) return false;
+    buttonGroup.setAttribute('aria-disabled', 'true');
+    cancel.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === dialog;
+  })()`);
+  assert.equal(skipsDisabledAncestor, true, 'focus must fall back to the dialog when all actions are inside an aria-disabled ancestor');
+
+
   await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await waitFor(`!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'modal to close on Escape');
   assert.equal(await evalJs(`document.activeElement?.dataset.testid === 'automation-delete'`), true, 'Escape restores focus to the Delete trigger');
