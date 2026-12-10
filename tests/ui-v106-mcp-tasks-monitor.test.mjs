@@ -163,6 +163,19 @@ test('McpTasksMonitorPanel chỉ dùng key i18n đã tồn tại', () => {
   }
 });
 
+test('McpTasksMonitorPanel announces loading and load/cancel errors', () => {
+  const panel = read(['apps', 'desktop', 'src', 'renderer', 'components', 'McpTasksMonitorPanel.tsx']);
+  assert.match(
+    panel,
+    /error !== '' && \(\s*<p className="error" role="alert" data-testid="mcp-monitor-error">/,
+    'load and cancel failures must be exposed as alerts',
+  );
+  assert.ok(
+    panel.includes(`<p className="empty" role="status" data-testid="mcp-monitor-loading">{t('mcpMonitor.loading')}</p>`),
+    'the in-panel loading message must be exposed as a status update',
+  );
+});
+
 test('IPC the monitor needs exists in main + preload + global.d.ts', () => {
   const main = read(['apps', 'desktop', 'src', 'main', 'main.ts']);
   const preload = read(['apps', 'desktop', 'src', 'main', 'preload.ts']);
