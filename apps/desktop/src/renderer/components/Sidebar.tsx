@@ -220,7 +220,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           {collapsed ? '»' : '«'}
         </button>
       </div>
-      <button className="btn" onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
+      <button className="btn" data-testid="sidebar-create-bot" onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
       <h2>{t('sidebar.yourBots')}</h2>
       <input
         type="search"

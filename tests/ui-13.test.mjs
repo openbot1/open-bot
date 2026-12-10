@@ -233,6 +233,34 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes('deleteBotTarget'), 'App must track the bot awaiting delete confirmation');
   assert.ok(appSrc.includes('data-testid="delete-bot-modal"'), 'delete modal must be testable');
   assert.ok(appSrc.includes('data-testid="delete-bot-confirm"'), 'delete confirm button must be testable');
+  assert.ok(appSrc.includes('aria-modal="true"'), 'delete confirmation is a modal dialog');
+  assert.ok(appSrc.includes('aria-labelledby={deleteBotTitleId}'), 'visible title labels the delete dialog');
+  assert.ok(appSrc.includes('aria-describedby={deleteBotDescriptionId}'), 'visible message describes the delete dialog');
+  assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
+  assert.ok(appSrc.includes('element.tabIndex >= 0'), 'negative tabindex controls are excluded from Tab traversal');
+  assert.ok(appSrc.includes("getComputedStyle(element).visibility === 'visible'"), 'hidden and collapsed controls are excluded');
+  assert.ok(appSrc.includes("!element.closest('[inert], [aria-hidden=\"true\"], [aria-disabled=\"true\"]')"), 'aria-disabled ancestor controls are excluded');
+
+  assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
+  assert.ok(appSrc.includes('const canRestoreFocus = (element: HTMLElement): boolean =>'), 'focus restoration validates the opener');
+  assert.ok(appSrc.includes('!element.matches(\':disabled, [hidden], [aria-disabled="true"]\')'), 'disabled and hidden openers are rejected');
+  assert.ok(appSrc.includes('if (document.activeElement === opener) return;'), 'focus fallback runs if restoring the opener fails');
+  const focusLifecycle = appSrc.slice(
+    appSrc.indexOf('// v1.14: the root delete-bot alertdialog'),
+    appSrc.indexOf('// v0.62 (UI-13): global shortcuts'),
+  );
+  assert.ok(focusLifecycle.includes('if (opener && canRestoreFocus(opener))'), 'only a usable opener is restored on cancel');
+  assert.match(
+    focusLifecycle,
+    /if \(opener && canRestoreFocus\(opener\)\) \{\s*opener\.focus\(\);\s*if \(document\.activeElement === opener\) return;\s*\}\s*document\.querySelector<HTMLButtonElement>\('\[data-testid="sidebar-create-bot"\]'\)\?\.focus\(\);/,
+    'unavailable opener falls through to the stable create-bot focus target',
+  );
+  assert.ok(!focusLifecycle.includes('deleteBotOpenerRef.current = null'), 'StrictMode effect cleanup does not clear the opener');
+  assert.ok(
+    appSrc.includes('deleteBotOpenerRef.current = null;\n    setDeleteBotTarget(null);'),
+    'the successful delete path selects the stable fallback before closing',
+  );
+  assert.ok(sidebarSrc.includes('data-testid="sidebar-create-bot"'), 'the stable Sidebar create action is focusable and testable');
   assert.ok(appSrc.includes("t('app.deleteBotTitle')"), 'modal uses the i18n title');
   assert.ok(appSrc.includes("t('app.deleteBotConfirm'"), 'modal reuses the existing confirm body text');
   assert.ok(appSrc.includes('confirmDeleteBot'), 'the real delete runs from the modal confirm');

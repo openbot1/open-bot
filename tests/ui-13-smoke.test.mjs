@@ -469,36 +469,91 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Enter'), true, 'Enter on the bot row');
   await waitFor(`!!document.querySelector('.chat-input textarea')`, 15_000, 'chat to show again');
-  assert.equal(
-    await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const b = row?.querySelector('button[title="Xoá bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'clicking the bot delete button',
-  );
+  const openBotDelete = () => evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const b = row?.querySelector('button[title="Xoá bot"]');
+    if (!b) return false;
+    b.focus();
+    b.click();
+    return true;
+  })()`);
+  assert.equal(await openBotDelete(), true, 'clicking the bot delete button');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open');
   const modalText = await evalJsStrict(`document.querySelector('[data-testid="delete-bot-modal"]')?.textContent ?? ''`);
   assert.ok(modalText.includes('Trợ lý mẫu'), `modal must name the bot, got ${JSON.stringify(modalText)}`);
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    return dialog?.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id &&
+      dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
+  })()`), true, 'delete alertdialog has connected accessible name and description');
+  await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'initial focus to enter Cancel');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    const candidates = [...dialog.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]')]
+      .filter((element) => element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
+    const confirm = dialog?.querySelector('[data-testid="delete-bot-confirm"]');
+    if (!confirm || candidates.length !== 2) return false;
+    confirm.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid === 'delete-bot-cancel';
+  })()`), true, 'Tab from Confirm wraps to Cancel using the production focus candidate rules');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="delete-bot-modal"]');
+    const candidates = [...dialog.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]')]
+      .filter((element) => element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
+    const cancel = dialog?.querySelector('[data-testid="delete-bot-cancel"]');
+    if (!cancel || candidates.length !== 2) return false;
+    cancel.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid === 'delete-bot-confirm';
+  })()`), true, 'Shift+Tab from Cancel wraps to Confirm using the production focus candidate rules');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'pressing Esc with the modal open');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Esc');
+  assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Escape restores focus to the exact Delete trigger');
   assert.equal(
     await evalJsStrict(`document.body.textContent.includes('Trợ lý mẫu')`),
     true,
     'bot must still exist after Esc-cancel',
   );
-  assert.equal(
-    await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const b = row?.querySelector('button[title="Xoá bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'clicking the bot delete button again',
-  );
-  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen');
+
+  // Cancel is also non-destructive and restores focus.
+  assert.equal(await openBotDelete(), true, 'reopening delete confirmation');
+  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Cancel');
+  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`), true, 'Cancel receives initial focus on reopen');
+  assert.equal(await clickTestId('delete-bot-cancel'), true, 'clicking Cancel');
+  await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Cancel');
+  assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Cancel restores focus to the Delete trigger');
+
+  // A still-connected Delete opener can become unavailable while confirmation is open.
+  // Closing must use the stable Sidebar action rather than focus the disabled button.
+  assert.equal(await openBotDelete(), true, 'opening confirmation for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open for disabled-opener fallback');
+  assert.equal(await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = true; return button.disabled; })()`), true, 'disabling the still-connected opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing confirmation after opener is disabled');
+  await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]') && document.activeElement?.dataset.testid === 'sidebar-create-bot'`, 10_000, 'focus fallback to Sidebar Create Bot');
+  assert.equal(await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = false; return true; })()`), true, 'restoring the Delete opener for the confirm scenario');
+
+  // Confirm remains the only destructive path.
+  assert.equal(await openBotDelete(), true, 'reopening delete confirmation for Confirm');
+  await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Confirm');
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="delete-bot-confirm"]'); if (!b) return false; b.click(); return true; })()`),
     true,
     'confirming the delete',
   );
   await waitFor(
-    `!document.querySelector('[data-testid="delete-bot-modal"]') && !document.body.textContent.includes('Trợ lý mẫu')`,
+    `!document.querySelector('[data-testid="delete-bot-modal"]') && !document.body.textContent.includes('Trợ lý mẫu') && document.activeElement?.dataset.testid === 'sidebar-create-bot'`,
     15_000,
-    'bot to be gone after confirm',
+    'bot to be gone and focus to move to the stable create action after confirm',
   );
 
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
