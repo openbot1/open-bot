@@ -340,6 +340,16 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close on Esc');
   assert.equal(await evalJsStrict(`document.activeElement?.matches('.chat-input textarea')`), true, 'closing the palette restores focus to the previous chat control');
 
+  // If the previous control becomes unavailable while the palette is open,
+  // cleanup moves focus to the stable main landmark instead of the disabled opener.
+  assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening the palette for fallback focus coverage');
+  await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open for fallback focus coverage');
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = true; return input.disabled; })()`), true, 'making the previous chat control unavailable');
+  assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'closing the palette after its opener becomes disabled');
+  await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close after fallback focus coverage');
+  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'app-main-focus-target'`), true, 'unavailable opener falls back to the main landmark');
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = false; return true; })()`), true, 'restoring the chat control for later smoke steps');
+
   // --- Palette slash insert: a second bot with a real command seeded in
   // its explicit workspace; pick /hello in the palette, the composer
   // must get `/hello `. (The seam is the new externalInsert path — the

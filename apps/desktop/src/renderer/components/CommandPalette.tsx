@@ -160,7 +160,20 @@ export default function CommandPalette({
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (previouslyFocused && canRestoreFocus(previouslyFocused)) {
+        previouslyFocused.focus();
+        if (document.activeElement === previouslyFocused) return;
+      }
+      document.querySelector<HTMLElement>('[data-testid="app-main-focus-target"]')?.focus();
     };
   }, []);
 

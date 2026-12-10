@@ -1369,7 +1369,7 @@ export default function App() {
           just the chat pane, so the error never goes unnoticed. */}
       {/* v0.79c: `app-body` — the tray stacks UNDER the main pane on
           narrow windows (see the 720px breakpoint in styles.css). */}
-      <div className="app-body" style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+      <div className="app-body" role="main" tabIndex={-1} data-testid="app-main-focus-target" style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
         {a2aPersistStatus && !a2aPersistStatus.ok && !a2aPersistDismissed && (
           <A2aPersistAlert status={a2aPersistStatus} onDismiss={() => setA2aPersistDismissed(true)} />

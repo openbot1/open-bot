@@ -276,7 +276,9 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(paletteSrc.includes('aria-modal="true"'), 'palette declares modal semantics');
   assert.ok(paletteSrc.includes('const dialogRef = useRef<HTMLDivElement | null>(null)'), 'palette owns its focus boundary');
   assert.ok(paletteSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'palette handles Tab without competing with an owner');
-  assert.ok(paletteSrc.includes("previouslyFocused?.isConnected) previouslyFocused.focus()"), 'palette restores focus to the opener');
+  assert.ok(paletteSrc.includes('previouslyFocused && canRestoreFocus(previouslyFocused)'), 'palette restores focus only to a usable opener');
+  assert.ok(paletteSrc.includes("document.querySelector<HTMLElement>('[data-testid=\\\"app-main-focus-target\\\"]')?.focus()"), 'palette falls back to the stable main landmark');
+  assert.ok(appSrc.includes('role="main"') && appSrc.includes('data-testid="app-main-focus-target"') && appSrc.includes('tabIndex={-1}'), 'App exposes a stable programmatic focus target');
   assert.ok(paletteSrc.includes('data-testid="command-palette-input"'), 'palette input must be testable');
   assert.ok(paletteSrc.includes('listSlashCommands'), 'palette loads slash commands from the registry');
   assert.ok(paletteSrc.includes("t('palette.bots')"), 'palette groups bots');
