@@ -84,7 +84,7 @@ export default function CallView({
         <strong>
           {t('voice.callTitle', { name: botName })}
         </strong>
-        <span className="status" data-testid="call-status">
+        <span className="status" data-testid="call-status" role="status" aria-live="polite" aria-atomic="true">
           {statusText}
         </span>
       </div>
