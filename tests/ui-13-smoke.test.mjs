@@ -341,7 +341,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   assert.equal(await evalJsStrict(`document.activeElement?.matches('.chat-input textarea')`), true, 'closing the palette restores focus to the previous chat control');
 
   // If the previous control becomes unavailable while the palette is open,
-  // cleanup moves focus to the stable main landmark instead of the disabled opener.
+  // cleanup moves focus to the persistent app-body target instead of the disabled opener.
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening the palette for fallback focus coverage');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open for fallback focus coverage');
   assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = true; return input.disabled; })()`), true, 'making the previous chat control unavailable');
