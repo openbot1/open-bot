@@ -19,7 +19,7 @@ test('Planner progressbar is named by the visible localized progress summary', (
 
 test('Planner progressbar retains its numeric range and live percentage value', () => {
   const progressbar = source.match(/<div\s+role="progressbar"[^>]*>/)?.[0] ?? '';
-  assert.match(progressbar, /aria-valuenow={progress\.percent}/);
-  assert.match(progressbar, /aria-valuemin={0}/);
-  assert.match(progressbar, /aria-valuemax={100}/);
+  assert.match(progressbar, /aria-valuenow=\{progress\.percent\}/);
+  assert.match(progressbar, /aria-valuemin=\{0\}/);
+  assert.match(progressbar, /aria-valuemax=\{100\}/);
 });
