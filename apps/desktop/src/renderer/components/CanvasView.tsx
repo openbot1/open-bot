@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   BotConfigLike,
   CanvasBlockView,
@@ -119,24 +119,31 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
   const [viewLoading, setViewLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  // Ignore list responses that arrive after a different bot is selected or the view unmounts.
+  const listRequestId = useRef(0);
 
   // Bot being viewed: the one selected in App, defaulting to the first bot.
   const effectiveBotId = botId ?? bots[0]?.id ?? null;
 
   const load = async (id: string) => {
+    const requestId = ++listRequestId.current;
     setLoading(true);
     try {
-      setSummaries(await window.openBot.listCanvases(id));
+      const nextSummaries = await window.openBot.listCanvases(id);
+      if (requestId !== listRequestId.current) return;
+      setSummaries(nextSummaries);
       setError('');
     } catch (e) {
+      if (requestId !== listRequestId.current) return;
       setError(e instanceof Error ? e.message : t('canvas.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (!effectiveBotId) {
+      listRequestId.current += 1;
       setLoading(false);
       setSummaries([]);
       return;
@@ -144,6 +151,9 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
     setViewing(null);
     setConfirmDeleteId('');
     void load(effectiveBotId);
+    return () => {
+      listRequestId.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveBotId]);
 
