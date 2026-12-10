@@ -213,6 +213,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const previewImageDialogRef = useRef<HTMLDivElement | null>(null);
   const previewImageCloseRef = useRef<HTMLButtonElement | null>(null);
   const previewImageOpenerRef = useRef<HTMLElement | null>(null);
+  const previewImageFocusFallbackRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -288,7 +289,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         opener.focus();
         if (document.activeElement === opener) return;
       }
-      textareaRef.current?.focus();
+      const composer = textareaRef.current;
+      if (canRestoreFocus(composer)) {
+        composer.focus();
+        if (document.activeElement === composer) return;
+      }
+      previewImageFocusFallbackRef.current?.focus();
     };
   }, [previewImage]);
   // v0.59 (UI-2): Stop was pressed while a run is in flight. The button
@@ -1301,7 +1307,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
 
   return (
-    <div className="main">
+    <div
+      className="main"
+      ref={previewImageFocusFallbackRef}
+      tabIndex={-1}
+      data-testid="chat-preview-focus-fallback"
+    >
       <header className="chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
