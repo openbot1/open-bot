@@ -78,9 +78,16 @@ function mountTemplateModal(scenario: string): boolean {
     root.unmount();
     root = null;
   }
+  document.getElementById('template-modal-opener')?.focus();
   root = createRoot(el);
   root.render(
-    <TemplatePluginModal onClose={() => {}} onInstalled={() => {}} />,
+    <TemplatePluginModal
+      onClose={() => {
+        root?.unmount();
+        root = null;
+      }}
+      onInstalled={() => {}}
+    />,
   );
   return true;
 }

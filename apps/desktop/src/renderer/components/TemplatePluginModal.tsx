@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
@@ -58,6 +58,19 @@ interface Props {
   onInstalled: () => void;
 }
 
+function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(
+    element &&
+    element.isConnected &&
+    element !== document.body &&
+    element !== document.documentElement &&
+    !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === 'visible' &&
+    !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+  );
+}
+
 export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const t = useT();
   const [templates, setTemplates] = useState<PluginTemplateView[]>([]);
@@ -82,7 +95,114 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const templatesLoadedOnce = useRef(false);
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const pendingConfirmOpenerRef = useRef<HTMLElement | null>(null);
+  const pendingConfirmRestoreToDialogRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (pendingConfirm) {
+      const nestedDialog = dialogRef.current?.querySelector<HTMLElement>('[role="alertdialog"]');
+      nestedDialog?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+      return;
+    }
+    if (pendingConfirmRestoreToDialogRef.current) {
+      pendingConfirmRestoreToDialogRef.current = false;
+      dialogRef.current?.focus();
+    } else {
+      const opener = pendingConfirmOpenerRef.current;
+      if (canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) {
+          pendingConfirmOpenerRef.current = null;
+          return;
+        }
+      }
+      // The selected template can disappear or become unavailable while the
+      // confirmation is open. Keep focus in the still-mounted parent dialog.
+      dialogRef.current?.focus();
+    }
+    pendingConfirmOpenerRef.current = null;
+  }, [pendingConfirm]);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+
+    const getFocusable = (container: HTMLElement | null): HTMLElement[] => {
+      if (!container) return [];
+      return Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      // A nested confirmation dialog owns Escape and its own focus boundary.
+      const nestedAlertDialog = dialog?.querySelector('[role="alertdialog"]');
+      if (event.key === 'Escape') {
+        if (nestedAlertDialog || event.defaultPrevented) return;
+        event.stopPropagation();
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+
+      const focusRoot = nestedAlertDialog instanceof HTMLElement ? nestedAlertDialog : dialog;
+      const focusable = getFocusable(focusRoot);
+      if (!focusRoot || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === focusRoot || !focusRoot.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === focusRoot || !focusRoot.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (canRestoreFocus(previouslyFocused)) {
+        previouslyFocused.focus();
+        if (document.activeElement === previouslyFocused) return;
+      }
+
+      // The launch control may have been disabled, hidden, or unmounted while
+      // the modal was open. Return to the persistent app shell instead.
+      const fallback = document.querySelector<HTMLElement>('.app-body');
+      if (fallback) {
+        if (!fallback.hasAttribute('tabindex')) fallback.tabIndex = -1;
+        fallback.focus();
+      }
+    };
+  }, []);
 
   const loadTemplates = async () => {
     const showLoading = !templatesLoadedOnce.current;
@@ -249,6 +369,9 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setError(t('pluginTemplate.selectFirst'));
       return;
     }
+    pendingConfirmOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     setPendingConfirm({
       title: t('pluginTemplate.title'),
       message: t('pluginTemplate.deleteConfirm', { name: selected.name }),
@@ -276,9 +399,18 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
 
   return (
     <div className="modal-backdrop">
-      <div className="modal">
-        <h2>{t('pluginTemplate.title')}</h2>
-        <p className="hint">{t('pluginTemplate.intro')}</p>
+      <div
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        data-testid="template-plugin-modal"
+        tabIndex={-1}
+      >
+        <h2 id={titleId}>{t('pluginTemplate.title')}</h2>
+        <p id={descriptionId} className="hint">{t('pluginTemplate.intro')}</p>
         {message && <p className="success">{message}</p>}
         {error && <p className="error">{error}</p>}
 
@@ -332,7 +464,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             <button className="btn secondary" onClick={() => void exportTemplate()} disabled={busy}>
               {t('pluginTemplate.exportButton')}
             </button>{' '}
-            <button className="btn secondary" onClick={() => void deleteTemplate()} disabled={busy}>
+            <button className="btn secondary" data-testid="template-delete" onClick={() => void deleteTemplate()} disabled={busy}>
               {t('pluginTemplate.deleteButton')}
             </button>
             <label style={{ display: 'block', marginTop: 8 }}>
@@ -431,6 +563,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             onCancel={() => setPendingConfirm(null)}
             onConfirm={() => {
               const c = pendingConfirm;
+              pendingConfirmRestoreToDialogRef.current = true;
               setPendingConfirm(null);
               c.onConfirm();
             }}
