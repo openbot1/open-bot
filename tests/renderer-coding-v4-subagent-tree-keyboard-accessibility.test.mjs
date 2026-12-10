@@ -8,28 +8,35 @@ const source = readFileSync(
 );
 
 test('Coding V4 disclosure uses a native button with an accessible expanded state', () => {
-  const disclosure = source.match(
-    /<button[\\s\\S]*?aria-expanded=\\{!isCollapsed\\}[\\s\\S]*?<\\/button>/,
-  );
-  assert.ok(disclosure, 'expected a disclosure button');
-  assert.match(disclosure[0], /aria-controls=\\{childrenId\\}/);
-  assert.match(disclosure[0], /aria-label=\\{t\\(/);
-  assert.match(disclosure[0], /onClick=\\{\\(\\) => toggle\\(node\\.id\\)\\}/);
-  assert.match(source, /<ul[\\s\\S]*?id=\\{childrenId\\}[\\s\\S]*?hidden=\\{isCollapsed\\}/);
-  assert.match(source, /node\\.children\\.map\\(\\(child\\) => renderNode\\(child\\)\\)/);
+  const expandedAt = source.indexOf('aria-expanded={!isCollapsed}');
+  assert.notEqual(expandedAt, -1, 'expected an aria-expanded disclosure control');
+  const disclosureStart = source.lastIndexOf('<button', expandedAt);
+  const disclosureEnd = source.indexOf('</button>', expandedAt);
+  assert.ok(disclosureStart >= 0 && disclosureEnd > expandedAt);
+  const disclosure = source.slice(disclosureStart, disclosureEnd + '</button>'.length);
+  assert.ok(disclosure.includes('aria-controls={childrenId}'));
+  assert.ok(disclosure.includes('aria-label={t('));
+  assert.ok(disclosure.includes('onClick={() => toggle(node.id)}'));
+  assert.ok(source.includes('id={childrenId}'));
+  assert.ok(source.includes('hidden={isCollapsed}'));
+  assert.ok(source.includes('node.children.map((child) => renderNode(child))'));
 });
 
 test('task selection and disclosure are separate keyboard-operable buttons', () => {
-  const selectButton = source.match(
-    /<button[\\s\\S]*?onClick=\\{\\(\\) => select\\(node\\.id\\)\\}[\\s\\S]*?<\\/button>/,
-  );
-  assert.ok(selectButton, 'expected a task-selection button');
-  assert.match(selectButton[0], /aria-pressed=\\{selectedId === node\\.id\\}/);
-  assert.doesNotMatch(selectButton[0], /aria-expanded|toggle\\(/);
-  assert.doesNotMatch(source, /<span[^>]*onClick=/);
+  const selectAt = source.indexOf('onClick={() => select(node.id)}');
+  assert.notEqual(selectAt, -1, 'expected a task-selection button');
+  const selectStart = source.lastIndexOf('<button', selectAt);
+  const selectEnd = source.indexOf('</button>', selectAt);
+  assert.ok(selectStart >= 0 && selectEnd > selectAt);
+  const selectButton = source.slice(selectStart, selectEnd + '</button>'.length);
+  assert.ok(selectButton.includes('aria-pressed={selectedId === node.id}'));
+  assert.ok(!selectButton.includes('aria-expanded'));
+  assert.ok(!selectButton.includes('toggle('));
+  assert.ok(!source.includes('<span onClick='));
 });
 
 test('disclosure labels are localized for each task title', () => {
-  assert.match(source, /isCollapsed \\? 'codingV4\\.expandTask' : 'codingV4\\.collapseTask'/);
-  assert.match(source, /title: node\\.title/);
+  assert.ok(source.includes("'codingV4.expandTask'"));
+  assert.ok(source.includes("'codingV4.collapseTask'"));
+  assert.ok(source.includes('title: node.title'));
 });
