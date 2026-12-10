@@ -198,46 +198,57 @@ export default function VoiceV24ModelPicker({
             const reason = unusableReasonV24View(provider, t);
             const isCurrentProvider = provider.id === picker.current.providerId;
             const isOpen = expanded === provider.id;
+            const providerButtonId = `voice-v24-provider-${encodeURIComponent(provider.id)}`;
+            const modelsPanelId = `voice-v24-provider-models-${encodeURIComponent(provider.id)}`;
             return (
               <li key={provider.id} data-status={provider.status} aria-disabled={!usable}>
                 <button
+                  id={providerButtonId}
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : provider.id)}
                   aria-expanded={isOpen}
+                  aria-controls={modelsPanelId}
                 >
                   {provider.label} — {t(statusKey(provider.status))}
                   {isCurrentProvider ? ` (${t('voice.v24.panel.currentModel')})` : ''}
                 </button>
                 {provider.accountLabel !== undefined && <span> {provider.accountLabel}</span>}
                 {!usable && reason !== null && <span> — {reason}</span>}
-                {isOpen && (
-                  <ul>
-                    {provider.models.length === 0 ? (
-                      <li>{t('voice.v24.providers.unusableNoModels')}</li>
-                    ) : (
-                      provider.models.map((model) => {
-                        const isCurrent =
-                          isCurrentProvider && model.id === picker.current.model;
-                        const disabled = !usable || model.deprecated === true;
-                        return (
-                          <li key={model.id}>
-                            <button
-                              type="button"
-                              disabled={disabled || switching}
-                              onClick={() =>
-                                handleSelect({ providerId: provider.id, model: model.id })
-                              }
-                            >
-                              {model.label ?? model.id}
-                              {isCurrent ? ` (${t('voice.v24.panel.currentModel')})` : ''}
-                              {model.deprecated === true ? ' (deprecated)' : ''}
-                            </button>
-                          </li>
-                        );
-                      })
-                    )}
-                  </ul>
-                )}
+                <div
+                  id={modelsPanelId}
+                  role="region"
+                  aria-labelledby={providerButtonId}
+                  hidden={!isOpen}
+                >
+                  {isOpen && (
+                    <ul>
+                      {provider.models.length === 0 ? (
+                        <li>{t('voice.v24.providers.unusableNoModels')}</li>
+                      ) : (
+                        provider.models.map((model) => {
+                          const isCurrent =
+                            isCurrentProvider && model.id === picker.current.model;
+                          const disabled = !usable || model.deprecated === true;
+                          return (
+                            <li key={model.id}>
+                              <button
+                                type="button"
+                                disabled={disabled || switching}
+                                onClick={() =>
+                                  handleSelect({ providerId: provider.id, model: model.id })
+                                }
+                              >
+                                {model.label ?? model.id}
+                                {isCurrent ? ` (${t('voice.v24.panel.currentModel')})` : ''}
+                                {model.deprecated === true ? ' (deprecated)' : ''}
+                              </button>
+                            </li>
+                          );
+                        })
+                      )}
+                    </ul>
+                  )}
+                </div>
               </li>
             );
           })}
