@@ -64,6 +64,17 @@ function summaries() {
 function installMock(scenario: string): void {
   const api: Record<string, unknown> = {
     listCanvases: (botId: string) => {
+      if (scenario === 'delete-switch-race' && botId === 'bot-a') {
+        const win = window as unknown as { __botAListCalls?: number };
+        win.__botAListCalls = (win.__botAListCalls ?? 0) + 1;
+        return Promise.resolve(summaries());
+      }
+      if (scenario === 'delete-switch-race' && botId === 'bot-b') {
+        return Promise.resolve([{
+          id: 'b1', title: 'Bot B Canvas', version: 1,
+          updatedAt: '2026-12-11T00:00:00.000Z', blockCount: 0,
+        }]);
+      }
       if (scenario === 'switch-race' && botId === 'bot-a') {
         return new Promise<unknown[]>((resolve) => {
           (window as unknown as { __resolveBotACanvases?: (items: unknown[]) => void }).__resolveBotACanvases = resolve;
@@ -95,7 +106,15 @@ function installMock(scenario: string): void {
       if (!doc) return Promise.reject(new Error('not found'));
       return Promise.resolve(JSON.parse(JSON.stringify(doc)));
     },
-    deleteCanvas: (_botId: string, id: string) => {
+    deleteCanvas: (botId: string, id: string) => {
+      if (scenario === 'delete-switch-race' && botId === 'bot-a' && id === 'c2') {
+        return new Promise<{ deleted: boolean }>((resolve) => {
+          (window as unknown as { __resolveBotADelete?: () => void }).__resolveBotADelete = () => {
+            delete DOCS[id];
+            resolve({ deleted: true });
+          };
+        });
+      }
       delete DOCS[id];
       return Promise.resolve({ deleted: true });
     },
@@ -133,6 +152,9 @@ function mountCanvas(scenario: string): boolean {
     updatedAt: '2026-11-10T00:00:00.000Z',
     botId: 'bot-a',
   };
+  const globals = window as unknown as { __botAListCalls?: number; __resolveBotADelete?: () => void };
+  globals.__botAListCalls = 0;
+  delete globals.__resolveBotADelete;
   installMock(scenario);
   const el = document.getElementById('root');
   if (!el) return false;

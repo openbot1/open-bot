@@ -123,9 +123,20 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
   const listRequestId = useRef(0);
   // Ignore detail responses superseded by another open, bot switch, or unmount.
   const viewRequestId = useRef(0);
+  // Prevent mutations started for an old selection from updating the new view.
+  const effectiveBotIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(false);
 
   // Bot being viewed: the one selected in App, defaulting to the first bot.
   const effectiveBotId = botId ?? bots[0]?.id ?? null;
+  effectiveBotIdRef.current = effectiveBotId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = async (id: string) => {
     const requestId = ++listRequestId.current;
@@ -205,13 +216,16 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
 
   const deleteCanvas = async (id: string) => {
     if (!effectiveBotId) return;
+    const requestedBotId = effectiveBotId;
     try {
-      await window.openBot.deleteCanvas(effectiveBotId, id);
+      await window.openBot.deleteCanvas(requestedBotId, id);
+      if (!mountedRef.current || effectiveBotIdRef.current !== requestedBotId) return;
       setConfirmDeleteId('');
       if (viewing?.id === id) setViewing(null);
       setNotice(t('canvas.deleted'));
-      await load(effectiveBotId);
+      await load(requestedBotId);
     } catch (e) {
+      if (!mountedRef.current || effectiveBotIdRef.current !== requestedBotId) return;
       setError(e instanceof Error ? e.message : t('canvas.deleteError'));
     }
   };
