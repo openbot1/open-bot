@@ -45,7 +45,9 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
   assert.match(focusEffect[1], /event\.key !== 'Tab' \|\| event\.defaultPrevented/, 'an already-handled Tab is not intercepted');
   assert.match(focusEffect[1], /event\.shiftKey[\s\S]*?last\.focus\(\)/, 'reverse Tab wraps to the final control');
   assert.match(focusEffect[1], /!event\.shiftKey[\s\S]*?first\.focus\(\)/, 'forward Tab wraps to the first control');
-  assert.match(focusEffect[1], /opener\?\.isConnected[\s\S]*?opener\.focus\(\)/, 'cancel restores focus to the invoking control');
+  assert.match(focusEffect[1], /if \(opener && canRestoreFocus\(opener\)\)/, 'cancel restores focus only to an available invoking control');
+  assert.match(focusEffect[1], /!element\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'disabled and hidden openers are rejected');
+  assert.match(focusEffect[1], /document\.activeElement === opener/, 'fallback runs when focus restoration does not take');
   assert.match(focusEffect[1], /routinesTabRef\.current\?\.focus\(\)/, 'a deleted or detached trigger falls back to the Routines tab');
   assert.match(source, /deleteOpenerRef\.current = event\.currentTarget/);
   const deleteRoutine = source.slice(

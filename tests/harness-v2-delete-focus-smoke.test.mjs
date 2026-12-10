@@ -236,6 +236,27 @@ test('Harness v2 routine-delete modal is named, keyboard-contained, and async-sa
   await waitFor(`!document.querySelector(${JSON.stringify(testId('harness-v2-delete-dialog'))})`, 10_000, 'Cancel closed the dialog');
   assert.equal(await evalJs(`document.activeElement?.dataset.testid === 'harness2-routine-delete'`), true, 'Cancel restores the invoking control');
 
+  // A still-connected Delete opener may become disabled while the dialog is open.
+  // Closing must focus the stable Routines tab rather than the unavailable opener.
+  assert.equal(await openDelete('routine-one'), true, 'opening confirmation for disabled-opener fallback');
+  await waitFor(`!!document.querySelector(${JSON.stringify(testId('harness-v2-delete-dialog'))})`, 10_000, 'dialog open for disabled-opener fallback');
+  assert.equal(await evalJs(`(() => {
+    const row = [...document.querySelectorAll('.list-item')].find((item) => item.textContent.includes('Routine One'));
+    const button = row?.querySelector(${JSON.stringify(testId('harness2-routine-delete'))});
+    if (!button) return false;
+    button.disabled = true;
+    return button.isConnected && button.disabled;
+  })()`), true, 'disabling the still-connected invoking control');
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector(${JSON.stringify(testId('harness-v2-delete-dialog'))}) && document.activeElement?.dataset.testid === 'harness2-routines-tab'`, 10_000, 'unavailable opener falls back to Routines tab');
+  assert.equal(await evalJs(`(() => {
+    const row = [...document.querySelectorAll('.list-item')].find((item) => item.textContent.includes('Routine One'));
+    const button = row?.querySelector(${JSON.stringify(testId('harness2-routine-delete'))});
+    if (!button) return false;
+    button.disabled = false;
+    return true;
+  })()`), true, 'restoring Delete before async ordering scenarios');
+
   // A late completion for Routine One must not close an independently opened Routine Two dialog.
   assert.equal(await openDelete('routine-one'), true, 'opening Routine One confirm for asynchronous delete');
   await waitFor(`!!document.querySelector(${JSON.stringify(testId('harness-v2-delete-dialog'))})`, 10_000, 'Routine One dialog open');

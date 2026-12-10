@@ -306,8 +306,20 @@ export default function HarnessV2View({ bots, onBack }: Props) {
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       const opener = deleteOpenerRef.current;
-      if (opener?.isConnected) opener.focus();
-      else routinesTabRef.current?.focus();
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (opener && canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      routinesTabRef.current?.focus();
     };
   }, [deleteTarget]);
 
