@@ -282,7 +282,9 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     confirm.setAttribute('aria-disabled', 'true');
     cancel.focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
-    return document.activeElement === cancel;
+    const stayedOnCancel = document.activeElement === cancel;
+    confirm.removeAttribute('aria-disabled');
+    return stayedOnCancel;
   })()`);
   assert.equal(skipsDirectlyDisabled, true, 'Shift+Tab must not wrap into a directly aria-disabled Confirm control');
 
@@ -295,7 +297,9 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     buttonGroup.setAttribute('aria-disabled', 'true');
     cancel.focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    return document.activeElement === dialog;
+    const fellBackToDialog = document.activeElement === dialog;
+    buttonGroup.removeAttribute('aria-disabled');
+    return fellBackToDialog;
   })()`);
   assert.equal(skipsDisabledAncestor, true, 'focus must fall back to the dialog when all actions are inside an aria-disabled ancestor');
 
