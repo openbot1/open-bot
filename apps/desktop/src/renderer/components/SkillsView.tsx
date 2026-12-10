@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 interface SkillRow {
@@ -21,6 +21,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [viewing, setViewing] = useState('');
   const [viewContent, setViewContent] = useState('');
   const [viewLoading, setViewLoading] = useState(false);
+  // Ignore late detail responses after another skill is opened, the panel is closed, or unmount.
+  const viewLoadGeneration = useRef(0);
   // v0.66b: form to install a new skill from pasted text.
   const [installName, setInstallName] = useState('');
   const [installContent, setInstallContent] = useState('');
@@ -41,6 +43,10 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   };
   useEffect(() => {
     void load();
+  }, []);
+
+  useEffect(() => () => {
+    viewLoadGeneration.current += 1;
   }, []);
 
   const toggle = async (name: string, enabled: boolean) => {
@@ -70,22 +76,31 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   // The content loads on demand (not preloaded for every listed skill).
   const viewSkill = async (name: string) => {
     if (viewing === name) {
+      viewLoadGeneration.current += 1;
       setViewing('');
       setViewContent('');
+      setViewLoading(false);
       return;
     }
+
+    const requestId = ++viewLoadGeneration.current;
     setViewing(name);
     setViewContent('');
     setViewLoading(true);
     try {
       const res = await window.openBot.readSkill(name);
+      if (viewLoadGeneration.current !== requestId) return;
       setViewContent(res.content);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.readError'));
-      setViewing('');
+      if (viewLoadGeneration.current === requestId) {
+        setError(e instanceof Error ? e.message : t('skills.readError'));
+        setViewing('');
+      }
     } finally {
-      setViewLoading(false);
+      if (viewLoadGeneration.current === requestId) {
+        setViewLoading(false);
+      }
     }
   };
 
@@ -101,8 +116,10 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setInstallSuccess(t('skills.installSuccess', { name: installed.name }));
       setInstallName('');
       setInstallContent('');
+      viewLoadGeneration.current += 1;
       setViewing('');
       setViewContent('');
+      setViewLoading(false);
       await load();
     } catch (e) {
       setInstallError(e instanceof Error ? e.message : t('skills.installError'));
