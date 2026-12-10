@@ -53,18 +53,34 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
   const [status, setStatus] = useState<McpTaskStatusView | 'all'>('all');
   const [query, setQuery] = useState('');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  // A newer list refresh or push event supersedes every older snapshot.
+  const refreshRequestId = useRef(0);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      refreshRequestId.current += 1;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
     if (typeof window.openBot.listMcpTasks !== 'function') {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
       return;
     }
+    const requestId = ++refreshRequestId.current;
     try {
-      setTasks(await window.openBot.listMcpTasks());
+      const nextTasks = await window.openBot.listMcpTasks();
+      if (!mountedRef.current || requestId !== refreshRequestId.current) return;
+      setTasks(nextTasks);
+      setError('');
     } catch {
+      if (!mountedRef.current || requestId !== refreshRequestId.current) return;
       setError(t('mcpMonitor.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === refreshRequestId.current) setLoading(false);
     }
   }, [t]);
 
@@ -74,7 +90,14 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
 
   useEffect(() => {
     if (typeof window.openBot.onMcpTasksChanged !== 'function') return undefined;
-    return window.openBot.onMcpTasksChanged((next) => setTasks(next));
+    return window.openBot.onMcpTasksChanged((next) => {
+      if (!mountedRef.current) return;
+      // IPC push is the newer source of truth; invalidate any pending list snapshot.
+      refreshRequestId.current += 1;
+      setTasks(next);
+      setError('');
+      setLoading(false);
+    });
   }, []);
 
   useEffect(() => {
