@@ -23,6 +23,11 @@ test('PlanReviewView synchronously guards duplicate review RPC submissions', () 
     /\.finally\(\(\) => \{\s*decisionPendingRef\.current = false;\s*setDecisionPending\(false\);\s*\}\);/,
     'the guard is released on both success and failure so a failed decision can be retried',
   );
+  assert.match(
+    VIEW,
+    /void Promise\.resolve\(\)\s*\.then\(fn\)\s*\.then\(\(\) => setDecided/,
+    'synchronously thrown callbacks are converted to rejections and still release the guard',
+  );
 });
 
 test('PlanReviewView disables all decision controls while the RPC is pending', () => {
