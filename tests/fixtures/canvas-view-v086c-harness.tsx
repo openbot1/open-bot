@@ -18,6 +18,7 @@
  * contains a <script> on purpose: it must render inside the
  * sandboxed iframe and never execute (pageExceptions stays empty).
  */
+import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import CanvasView from '../../apps/desktop/src/renderer/components/CanvasView';
 import type { BotConfigLike } from '../../apps/desktop/src/renderer/types';
@@ -26,6 +27,7 @@ let root: Root | null = null;
 
 const BOTS: BotConfigLike[] = [
   { id: 'bot-a', name: 'Bot A', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
+  { id: 'bot-b', name: 'Bot B', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
 ];
 
 const DOCS: Record<string, unknown> = {
@@ -61,10 +63,22 @@ function summaries() {
 
 function installMock(scenario: string): void {
   const api: Record<string, unknown> = {
-    listCanvases: () =>
-      scenario === 'load-fails'
+    listCanvases: (botId: string) => {
+      if (scenario === 'switch-race' && botId === 'bot-a') {
+        return new Promise<unknown[]>((resolve) => {
+          (window as unknown as { __resolveBotACanvases?: (items: unknown[]) => void }).__resolveBotACanvases = resolve;
+        });
+      }
+      if (scenario === 'switch-race' && botId === 'bot-b') {
+        return Promise.resolve([{
+          id: 'b1', title: 'Bot B Canvas', version: 1,
+          updatedAt: '2026-12-11T00:00:00.000Z', blockCount: 0,
+        }]);
+      }
+      return scenario === 'load-fails'
         ? Promise.reject(new Error('list failed'))
-        : Promise.resolve(scenario === 'empty' ? [] : summaries()),
+        : Promise.resolve(scenario === 'empty' ? [] : summaries());
+    },
     getCanvas: (_botId: string, id: string) => {
       const doc = DOCS[id];
       if (!doc) return Promise.reject(new Error('not found'));
@@ -77,6 +91,12 @@ function installMock(scenario: string): void {
     openCanvasInEditor: () => Promise.resolve({ opened: true }),
   };
   (window as unknown as { openBot: unknown }).openBot = api;
+}
+
+function CanvasHarness({ scenario }: { scenario: string }) {
+  const [botId, setBotId] = useState('bot-a');
+  (window as unknown as { __switchCanvasBot?: (id: string) => void }).__switchCanvasBot = setBotId;
+  return <CanvasView bots={BOTS} botId={botId} onBack={() => undefined} onSelectBot={setBotId} />;
 }
 
 function mountCanvas(scenario: string): boolean {
@@ -110,7 +130,7 @@ function mountCanvas(scenario: string): boolean {
     root = null;
   }
   root = createRoot(el);
-  root.render(<CanvasView bots={BOTS} botId="bot-a" onBack={() => undefined} />);
+  root.render(<CanvasHarness scenario={scenario} />);
   return true;
 }
 

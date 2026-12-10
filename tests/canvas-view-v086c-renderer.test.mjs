@@ -300,6 +300,21 @@ test('renderer: empty list shows the empty message and does not crash', { skip: 
   assert.equal(await evalJsStrict(`document.querySelectorAll('[data-testid^="canvas-item-"]').length`), 0, 'no canvas rows');
 });
 
+test('renderer: a late canvas list from the previous bot cannot replace the current selection', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('switch-race')`), true, 'mounting CanvasView switch-race');
+  await waitFor(`typeof window.__switchCanvasBot === 'function' && typeof window.__resolveBotACanvases === 'function'`, 10_000, 'race controls to be ready');
+
+  // Bot A's list promise stays pending. Switch to Bot B, whose response is immediate.
+  assert.equal(await evalJsStrict(`window.__switchCanvasBot('bot-b')`), undefined, 'selecting Bot B');
+  await waitFor(bodyHas('Bot B Canvas'), 10_000, 'Bot B canvas list to load');
+
+  // Resolve Bot A after Bot B has already rendered; it must be ignored.
+  assert.equal(await evalJsStrict(`window.__resolveBotACanvases([{ id: 'a1', title: 'Stale Bot A Canvas', version: 1, updatedAt: '2026-12-10T00:00:00.000Z', blockCount: 0 }])`), undefined, 'resolving the stale Bot A request');
+  await sleep(300);
+  assert.equal(await evalJsStrict(bodyHas('Bot B Canvas')), true, 'Bot B list remains visible');
+  assert.equal(await evalJsStrict(bodyHas('Stale Bot A Canvas')), false, 'late Bot A response is ignored');
+});
+
 test('renderer: failed list shows the load error and does not crash', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJsStrict(`window.__mountCanvas('load-fails')`), true, 'mounting CanvasView load-fails');
   // The view shows the failure's message (same pattern as SkillsView:
