@@ -410,12 +410,96 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     `hourly summary must say so, got ${JSON.stringify(hourlySummary)}`,
   );
 
-  // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
-  assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('button[title="Sửa bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'opening the bot edit form',
+  // --- BotForm modal focus: normal opener, keyboard trap, Escape and disabled-opener fallback. ---
+  const openBotEdit = () => evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`);
+  const botEditOpener = () => evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    return row?.querySelector('button[title="Sửa bot"]') ?? null;
+  })()`);
+  assert.equal(await openBotEdit(), true, 'opening the sample bot form for focus coverage');
+  await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm dialog to open');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id;
+  })()`), true, 'BotForm exposes a named modal dialog');
+  await waitFor(`document.activeElement?.dataset.testid === 'bot-form-dialog'`, 10_000, 'initial focus to enter BotForm');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from BotForm final control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from BotForm first control wraps to the last');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing BotForm with Escape');
+  await waitFor(
+    `!document.querySelector('[data-testid="bot-form-dialog"]') && document.activeElement?.getAttribute('title') === 'Sửa bot'`,
+    10_000,
+    'Escape restores focus to the exact BotForm opener',
   );
+
+  // A connected edit button can become disabled while the dialog is open.
+  // The close path must choose the stable Create Bot fallback.
+  assert.equal(await openBotEdit(), true, 'reopening BotForm for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm to reopen');
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button) return false;
+    button.disabled = true;
+    return button.disabled;
+  })()`), true, 'disabling the still-connected BotForm opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing BotForm after its opener is disabled');
+  await waitFor(
+    `!document.querySelector('[data-testid="bot-form-dialog"]') && document.activeElement?.dataset.testid === 'sidebar-create-bot'`,
+    10_000,
+    'BotForm falls back to the stable Sidebar Create Bot target',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button) return false;
+    button.disabled = false;
+    return true;
+  })()`), true, 'restoring the Edit Bot opener');
+
+  // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
+  assert.equal(await openBotEdit(), true, 'opening the bot edit form');
   await waitFor(
     `[...document.querySelectorAll('.modal [data-color]')].length === 8`,
     10_000,
