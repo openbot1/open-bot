@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const source = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/HarnessV2View.tsx', import.meta.url),
+  'utf8',
+);
+
+test('Harness V2 tablist is labelled and contains only tabs', () => {
+  const tablist = source.match(
+    /<div className="tabs" role="tablist" aria-label=\{t\('harness2\\.title'\)\}>[\\s\\S]*?<\\/div>/,
+  );
+  assert.ok(tablist, 'expected a named tablist');
+  assert.equal((tablist[0].match(/role="tab"/g) ?? []).length, 4);
+  assert.doesNotMatch(tablist[0], /harness2\\.refresh/);
+});
+
+test('Harness V2 tabs expose one selected tab stop and a linked tabpanel', () => {
+  assert.match(source, /tabIndex=\{tab === key \? 0 : -1\}/);
+  assert.match(source, /id=\{\`harness-v2-tab-\$\{key\}\`\}/);
+  assert.match(source, /aria-controls="harness-v2-tabpanel"/);
+  assert.match(source, /role="tabpanel"/);
+  assert.match(source, /aria-labelledby=\{\`harness-v2-tab-\$\{tab\}\`\}/);
+});
+
+test('Harness V2 tabs support ArrowLeft/ArrowRight wrap and Home/End', () => {
+  assert.match(source, /case 'ArrowRight':[\\s\\S]*?nextIndex = \(currentIndex \+ 1\) % TAB_KEYS\.length/);
+  assert.match(source, /case 'ArrowLeft':[\\s\\S]*?nextIndex = \(currentIndex - 1 \+ TAB_KEYS\.length\) % TAB_KEYS\.length/);
+  assert.match(source, /case 'Home':[\\s\\S]*?nextIndex = 0/);
+  assert.match(source, /case 'End':[\\s\\S]*?nextIndex = TAB_KEYS\.length - 1/);
+  assert.match(source, /tabButtons\?\.\[nextIndex\]\?\.focus\(\)/);
+  assert.match(source, /setTab\(TAB_KEYS\[nextIndex\]\)/);
+});
