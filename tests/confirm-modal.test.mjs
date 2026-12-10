@@ -122,6 +122,8 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /cancelButtonRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
   assert.match(modalSrc, /event\.defaultPrevented/, 'do not compete with an owning parent dialog focus boundary');
   assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'Tab handler respects an existing owner');
+  assert.match(modalSrc, /if \(event\.defaultPrevented\) return;/, 'Escape does not override another active keyboard owner');
+  assert.match(modalSrc, /closest<HTMLElement>\('\[role="dialog"\], \[role="alertdialog"\]'\)/, 'focus restoration recognizes either parent dialog role');
   assert.match(
     modalSrc,
     /previouslyFocused\?\.isConnected &&[\\s\\S]*?previouslyFocused\.focus\(\)/,

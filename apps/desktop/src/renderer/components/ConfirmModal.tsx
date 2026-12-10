@@ -51,7 +51,7 @@ export default function ConfirmModal({
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    const parentDialog = previouslyFocused?.closest<HTMLElement>('[role="dialog"]') ?? null;
+    const parentDialog = previouslyFocused?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? null;
     const dialog = dialogRef.current;
 
     // Confirmation is a destructive decision surface: default to Cancel.
@@ -73,6 +73,7 @@ export default function ConfirmModal({
 
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) return;
         // Capture phase + stopPropagation: Esc closes only this modal,
         // never a layer underneath (e.g. the template modal behind it).
         event.stopPropagation();
