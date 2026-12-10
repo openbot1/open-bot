@@ -289,9 +289,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       </div>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {error && <p style={{ color: '#c00' }} role="alert" aria-atomic="true" data-testid="bot-marketplace-load-error">{error}</p>}
+      {notice && <p style={{ color: '#080' }} role="status" aria-live="polite" aria-atomic="true" data-testid="bot-marketplace-success">{notice}</p>}
+      {actionError && <p style={{ color: '#c00' }} role="alert" aria-atomic="true" data-testid="bot-marketplace-action-error">{actionError}</p>}
 
       {!loading && !error && entries.length === 0 && <p>{t('botMarketplace.noResults')}</p>}
       {!loading &&
