@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike, ChannelMessageView, ChannelView } from '../types';
 import { useT } from '../i18n/useT';
 import ConfirmModal from './ConfirmModal';
@@ -51,6 +51,10 @@ export default function ChannelsView({ bots, onBack }: Props) {
   const [instructionsDraft, setInstructionsDraft] = useState('');
   const [folderDraft, setFolderDraft] = useState('');
   const loadedOnce = useRef(false);
+  // Prevent a delayed message read/send from crossing channel selections.
+  const messageLoadGeneration = useRef(0);
+  const selectedChannelGeneration = useRef(0);
+  const selectedIdForGeneration = useRef<string | null>(null);
 
   const selected = useMemo(
     () => channels.find((c) => c.id === selectedId) ?? null,
@@ -81,13 +85,16 @@ export default function ChannelsView({ bots, onBack }: Props) {
   }, [selectedId, t]);
 
   const loadMessages = useCallback(
-    async (channelId: string) => {
+    async (channelId: string, requestId: number) => {
       try {
         const list = await window.openBot.listChannelMessages({ channelId, limit: 100 });
+        if (messageLoadGeneration.current !== requestId) return;
         if (!Array.isArray(list)) throw new Error('channel messages are not an array');
         setMessages(list);
       } catch {
-        setError(t('channels.loadError'));
+        if (messageLoadGeneration.current === requestId) {
+          setError(t('channels.loadError'));
+        }
       }
     },
     [t],
@@ -97,13 +104,30 @@ export default function ChannelsView({ bots, onBack }: Props) {
     void loadChannels();
   }, [loadChannels]);
 
-  useEffect(() => {
-    if (!selectedId) {
+  useLayoutEffect(() => {
+    const selectionChanged = selectedIdForGeneration.current !== selectedId;
+    if (selectionChanged) {
+      selectedIdForGeneration.current = selectedId;
+      selectedChannelGeneration.current += 1;
       setMessages([]);
-      return;
+      setError('');
+      setSending(false);
     }
-    void loadMessages(selectedId);
+
+    const requestId = ++messageLoadGeneration.current;
+    if (selectedId) void loadMessages(selectedId, requestId);
+
+    return () => {
+      if (messageLoadGeneration.current === requestId) {
+        messageLoadGeneration.current += 1;
+      }
+    };
   }, [selectedId, loadMessages]);
+
+  useEffect(() => () => {
+    selectedChannelGeneration.current += 1;
+    messageLoadGeneration.current += 1;
+  }, []);
 
   // Keep the drafts in sync when the user picks another channel.
   useEffect(() => {
@@ -193,10 +217,13 @@ export default function ChannelsView({ bots, onBack }: Props) {
   async function sendMessage(): Promise<void> {
     if (!selected || text.trim() === '' || sending) return;
     const body = text.trim();
+    const channelId = selected.id;
+    const selectionGeneration = selectedChannelGeneration.current;
     setText('');
     setSending(true);
     try {
-      const res = await window.openBot.postChannelMessage({ channelId: selected.id, text: body });
+      const res = await window.openBot.postChannelMessage({ channelId, text: body });
+      if (selectedChannelGeneration.current !== selectionGeneration) return;
       // The user message + replies (including `[error]` notes from bots
       // whose run failed).
       setMessages((prev) => [...prev, res.message, ...res.replies]);
@@ -207,10 +234,14 @@ export default function ChannelsView({ bots, onBack }: Props) {
         setError(t('channels.replyError', { names }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.sendError'));
-      setText(body);
+      if (selectedChannelGeneration.current === selectionGeneration) {
+        setError(err instanceof Error ? err.message : t('channels.sendError'));
+        setText(body);
+      }
     } finally {
-      setSending(false);
+      if (selectedChannelGeneration.current === selectionGeneration) {
+        setSending(false);
+      }
     }
   }
 
