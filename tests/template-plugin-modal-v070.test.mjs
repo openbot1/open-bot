@@ -253,6 +253,8 @@ test('TemplatePluginModal: exposes a named modal dialog and restores contained k
   assert.match(modalSrc, /const previouslyFocused = document\.activeElement/, 'capture the opener');
   assert.match(modalSrc, /dialog\?\.focus\(\)/, 'place initial focus inside the dialog');
   assert.match(modalSrc, /getClientRects\(\)\.length > 0/, 'exclude hidden controls from the focus order');
+  assert.match(modalSrc, /element\.tabIndex >= 0/, 'exclude negative-tabindex controls');
+  assert.match(modalSrc, /getComputedStyle\(element\)\.visibility === 'visible'/, 'exclude hidden and collapsed controls');
   assert.match(modalSrc, /event\.shiftKey/, 'support reverse Tab');
   assert.match(modalSrc, /focusRoot/, 'keep focus within the nested confirmation when open');
   assert.match(modalSrc, /nestedAlertDialog/, 'nested confirmation owns Escape');
@@ -274,7 +276,7 @@ test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener',
   const forwardWrap = await evalJs(`(() => {
     const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
     const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' && !el.closest('[inert], [aria-hidden="true"]'));
     items[items.length - 1].focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     return document.activeElement === items[0];
@@ -283,7 +285,7 @@ test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener',
   const reverseWrap = await evalJs(`(() => {
     const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
     const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert], [aria-hidden="true"]'));
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' && !el.closest('[inert], [aria-hidden="true"]'));
     items[0].focus();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     return document.activeElement === items[items.length - 1];
