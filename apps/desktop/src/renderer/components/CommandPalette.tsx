@@ -173,7 +173,7 @@ export default function CommandPalette({
         previouslyFocused.focus();
         if (document.activeElement === previouslyFocused) return;
       }
-      document.querySelector<HTMLElement>('[data-testid="app-main-focus-target"]')?.focus();
+      document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
     };
   }, []);
 
