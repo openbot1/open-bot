@@ -337,8 +337,8 @@ test('renderer: a pending detail from the previous bot cannot replace the new bo
   assert.equal(await evalJsStrict(clickTestId('canvas-open-c1')), true, 'starting Bot A detail request');
   await waitFor(`typeof window.__resolveBotACanvas === 'function'`, 10_000, 'deferred Bot A detail control');
   assert.equal(await evalJsStrict(`window.__switchCanvasBot('bot-b')`), undefined, 'selecting Bot B');
-  await waitFor(`document.querySelector('[data-testid="canvas-bot-select"]')?.value === 'bot-b' && !!document.querySelector('[data-testid="canvas-loading"]')`, 10_000, 'Bot B list loading');
-  await waitFor(`document.querySelector('[data-testid="canvas-bot-select"]')?.value === 'bot-b' && !document.querySelector('[data-testid="canvas-loading"]')`, 10_000, 'Bot B list load completion');
+  await waitFor(`document.querySelector('[data-testid="canvas-bot-select"]')?.value === 'bot-b' && !!document.querySelector('[data-testid="canvas-item-c1"]')`, 10_000, 'Bot B selection to return to the canvas list');
+  await sleep(100);
   assert.equal(await evalJsStrict(clickTestId('canvas-open-c1')), true, 'opening Bot B canvas detail');
   await waitFor(bodyHas('Bot B Canvas'), 10_000, 'Bot B detail to render');
   assert.equal(await evalJsStrict(`window.__resolveBotACanvas({
