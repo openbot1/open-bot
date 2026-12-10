@@ -100,6 +100,7 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <strong>{t('computerStatus.title')}</strong>
         <span
+          data-testid="computer-status-summary"
           className={status.status === 'ok' ? 'hint' : 'error'}
           role="status"
           aria-live="polite"
