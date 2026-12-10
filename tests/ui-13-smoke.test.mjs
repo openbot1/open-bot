@@ -523,10 +523,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   // Closing must use the stable Sidebar action rather than focus the disabled button.
   assert.equal(await openBotDelete(), true, 'opening confirmation for disabled-opener fallback');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open for disabled-opener fallback');
-  assert.equal(await evalJsStrict(`() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = true; return button.disabled; }`), true, 'disabling the still-connected opener');
+  assert.equal(await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = true; return button.disabled; })()`), true, 'disabling the still-connected opener');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'closing confirmation after opener is disabled');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]') && document.activeElement?.dataset.testid === 'sidebar-create-bot'`, 10_000, 'focus fallback to Sidebar Create Bot');
-  assert.equal(await evalJsStrict(`() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = false; return true; }`), true, 'restoring the Delete opener for the confirm scenario');
+  assert.equal(await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = false; return true; })()`), true, 'restoring the Delete opener for the confirm scenario');
 
   // Confirm remains the only destructive path.
   assert.equal(await openBotDelete(), true, 'reopening delete confirmation for Confirm');
