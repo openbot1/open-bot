@@ -300,6 +300,28 @@ test('renderer: empty list shows the empty message and does not crash', { skip: 
   assert.equal(await evalJsStrict(`document.querySelectorAll('[data-testid^="canvas-item-"]').length`), 0, 'no canvas rows');
 });
 
+test('renderer: a delayed delete from the previous bot cannot refresh over the new selection', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('delete-switch-race')`), true, 'mounting CanvasView delete-switch-race');
+  await waitFor(bodyHas('Trang HTML'), 10_000, 'Bot A canvas list to load');
+  assert.equal(await evalJsStrict(clickTestId('canvas-delete-c2')), true, 'starting delete confirmation for Bot A canvas');
+  await waitFor(`!!document.querySelector('[data-testid="canvas-delete-confirm-c2"]')`, 10_000, 'delete confirmation to appear');
+  assert.equal(await evalJsStrict(clickTestId('canvas-delete-confirm-c2')), true, 'starting the deferred Bot A delete');
+  await waitFor(`typeof window.__resolveBotADelete === 'function'`, 10_000, 'deferred Bot A delete control');
+
+  assert.equal(await evalJsStrict(`window.__switchCanvasBot('bot-b')`), undefined, 'switching to Bot B while delete is pending');
+  await waitFor(bodyHas('Bot B Canvas'), 10_000, 'Bot B list to render');
+
+  assert.equal(await evalJsStrict(`window.__resolveBotADelete()`), undefined, 'resolving Bot A delete after switch');
+  await sleep(300);
+  assert.equal(await evalJsStrict(bodyHas('Bot B Canvas')), true, 'Bot B list remains visible');
+  assert.equal(await evalJsStrict(bodyHas('Đã xoá canvas.')), false, 'stale Bot A completion does not announce in Bot B view');
+  assert.equal(
+    await evalJsStrict(`window.__botAListCalls`),
+    1,
+    'stale Bot A completion does not trigger a second Bot A list request',
+  );
+});
+
 test('renderer: a late canvas list from the previous bot cannot replace the current selection', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJsStrict(`window.__mountCanvas('switch-race')`), true, 'mounting CanvasView switch-race');
   await waitFor(`typeof window.__switchCanvasBot === 'function' && typeof window.__resolveBotACanvases === 'function'`, 10_000, 'race controls to be ready');
