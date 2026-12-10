@@ -74,6 +74,9 @@ export default function ElicitationModal({ request, onRespond }: Props) {
   const t = useT();
   const fields = request.mode === 'form' ? request.fields ?? [] : [];
   const fieldIdPrefix = useId();
+  const headingId = useId();
+  const requestContextId = useId();
+  const messageId = useId();
   const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(fields));
   const [error, setError] = useState('');
 
@@ -130,12 +133,13 @@ export default function ElicitationModal({ request, onRespond }: Props) {
   };
 
   return (
-    <div className="approval" role="alert">
-      <h3>{t('elicitation.title')}</h3>
-      <p className="hint" style={{ margin: '0 0 6px' }}>
+    <div className="approval" role="alert" aria-labelledby={headingId}
+      aria-describedby={`${requestContextId} ${messageId}`}>
+      <h3 id={headingId}>{t('elicitation.title')}</h3>
+      <p id={requestContextId} className="hint" style={{ margin: '0 0 6px' }}>
         {t('elicitation.fromServer', { server: request.serverName })}
       </p>
-      <p style={{ margin: '0 0 10px' }}>{request.message}</p>
+      <p id={messageId} style={{ margin: '0 0 10px' }}>{request.message}</p>
 
       {request.mode === 'url' ? (
         <>
