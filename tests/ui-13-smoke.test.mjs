@@ -420,11 +420,6 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     button.click();
     return true;
   })()`);
-  const botEditOpener = () => evalJsStrict(`(() => {
-    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
-      .find((el) => el.textContent.includes('Trợ lý mẫu'));
-    return row?.querySelector('button[title="Sửa bot"]') ?? null;
-  })()`);
   assert.equal(await openBotEdit(), true, 'opening the sample bot form for focus coverage');
   await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm dialog to open');
   assert.equal(await evalJsStrict(`(() => {
