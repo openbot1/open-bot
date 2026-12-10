@@ -117,6 +117,7 @@ export default function TraceView({ onBack, botId }: Props) {
     detailRequestId.current += 1;
     setDetailLoading(false);
     setSelected(null);
+    setError('');
   }, [botId]);
 
   const openTrace = async (traceId: string) => {
