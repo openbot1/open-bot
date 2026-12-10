@@ -46,7 +46,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {authError && (
             <>
-              <p className="error">{authError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="auth-error">{authError}</p>
               <button className="btn secondary" data-testid="auth-retry" onClick={() => void reloadAuth()}>
                 {t('settings.retry')}
               </button>
@@ -167,7 +167,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {vaultError && (
             <>
-              <p className="error">{vaultError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="vault-error">{vaultError}</p>
               <button className="btn secondary" data-testid="vault-retry" onClick={() => void reloadVault()}>
                 {t('settings.retry')}
               </button>
@@ -200,7 +200,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {noStorageError && (
             <>
-              <p className="error">{noStorageError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="nostorage-error">{noStorageError}</p>
               <button className="btn secondary" data-testid="nostorage-retry" onClick={() => void reloadNoStorage()}>
                 {t('settings.retry')}
               </button>
@@ -222,7 +222,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
         <section data-section="onePassword" className="card" data-testid="onepassword-section">
           <h3>{t('settings.onePasswordTitle')}</h3>
           <p className="hint">{t('settings.onePasswordIntro')}</p>
-          {onePasswordError && <p className="error">{onePasswordError}</p>}
+          {onePasswordError && <p className="error" role="alert" aria-atomic="true" data-testid="onepassword-error">{onePasswordError}</p>}
           {/* v0.68c: a failed status load used to read "Signed out"
               in the status line (the error only showed above it), and
               the Check button was disabled while the status was null,
