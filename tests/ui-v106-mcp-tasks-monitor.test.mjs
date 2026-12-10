@@ -189,3 +189,29 @@ test('monitor panel wired into App view + Sidebar nav (appended at the end)', ()
   const monitorIdx = sidebar.indexOf("t('sidebar.mcpTasksMonitor')");
   assert.ok(monitorIdx > settingsIdx, 'monitor nav entry phải nằm cuối danh sách, sau settings');
 });
+
+
+test('McpTasksMonitorPanel ignores stale list refreshes after newer requests, push events, and unmount', () => {
+  const panel = read(['apps', 'desktop', 'src', 'renderer', 'components', 'McpTasksMonitorPanel.tsx']);
+  assert.ok(panel.includes('const refreshRequestId = useRef(0);'));
+  assert.ok(panel.includes('const mountedRef = useRef(false);'));
+  assert.match(
+    panel,
+    /const requestId = \+\+refreshRequestId\.current;[\s\S]*?if \(!mountedRef\.current \|\| requestId !== refreshRequestId\.current\) return;[\s\S]*?setTasks\(nextTasks\);/,
+    'a list result is applied only when its request is current and the panel is mounted',
+  );
+  assert.match(
+    panel,
+    /mountedRef\.current = false;\s*refreshRequestId\.current \+= 1;/,
+    'unmount invalidates pending list requests',
+  );
+  assert.match(
+    panel,
+    /refreshRequestId\.current \+= 1;\s*setTasks\(next\);\s*setError\(''\);\s*setLoading\(false\);/,
+    'a newer IPC push invalidates a pending list result and replaces its stale feedback',
+  );
+  assert.ok(
+    panel.includes('if (mountedRef.current && requestId === refreshRequestId.current) setLoading(false);'),
+    'only the current request may finish the loading state',
+  );
+});
