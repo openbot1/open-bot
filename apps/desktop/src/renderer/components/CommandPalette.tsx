@@ -130,9 +130,11 @@ export default function CommandPalette({
           'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
         element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== 'hidden' &&
-        !element.closest('[inert], [aria-hidden="true"]'),
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
       );
     };
 
@@ -166,7 +168,7 @@ export default function CommandPalette({
         element !== document.documentElement &&
         !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
         element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== 'hidden' &&
+        getComputedStyle(element).visibility === 'visible' &&
         !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
 
       if (previouslyFocused && canRestoreFocus(previouslyFocused)) {
