@@ -65,8 +65,9 @@ export default function ConfirmModal({
           'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       ).filter((element) =>
+        element.tabIndex >= 0 &&
         element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== 'hidden' &&
+        getComputedStyle(element).visibility === 'visible' &&
         !element.closest('[inert], [aria-hidden="true"]'),
       );
     };
@@ -113,7 +114,7 @@ export default function ConfirmModal({
         previouslyFocused?.isConnected &&
         !previouslyFocused.matches(':disabled, [hidden]') &&
         previouslyFocused.getClientRects().length > 0 &&
-        getComputedStyle(previouslyFocused).visibility !== 'hidden' &&
+        getComputedStyle(previouslyFocused).visibility === 'visible' &&
         !previouslyFocused.closest('[inert], [aria-hidden="true"]')
       ) {
         previouslyFocused.focus();
