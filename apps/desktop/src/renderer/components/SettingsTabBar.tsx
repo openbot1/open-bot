@@ -19,18 +19,50 @@ interface Props {
 
 export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQueryChange }: Props) {
   const t = useT();
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+    if (tabs.length === 0) return;
+    const currentIndex = tabs.findIndex((tab) => tab.id === activeTab);
+    if (currentIndex < 0) return;
+
+    let nextIndex = currentIndex;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (currentIndex + 1) % tabs.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    const tabButtons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabButtons?.[nextIndex]?.focus();
+    onSelect(nextTab.id);
+  };
+
   return (
     <div>
-      <div className="settings-tabs" role="tablist">
+      <div className="settings-tabs" role="tablist" aria-label={t('settings.title')}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             role="tab"
+            tabIndex={activeTab === tab.id ? 0 : -1}
             data-tab={tab.id}
             aria-selected={activeTab === tab.id}
             className={`btn secondary settings-tab${activeTab === tab.id ? ' active' : ''}`}
             onClick={() => onSelect(tab.id)}
+            onKeyDown={handleTabKeyDown}
           >
             {t(tab.labelKey)}
           </button>

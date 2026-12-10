@@ -234,6 +234,29 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'picking Settings in the menu',
   );
   await waitFor(`!!document.querySelector('[data-testid="theme-select"]')`, 15_000, 'Settings General tab with the theme select');
+  // --- Settings tabs: real keyboard navigation + roving focus. ---
+  assert.equal(await evalJsStrict(`(() => [...document.querySelectorAll('[role="tablist"] [role="tab"]')].map((tab) => tab.getAttribute('data-tab')).join(','))()`), 'general,bot-model,connections,security,advanced', 'Settings exposes the five tabs in their visual order');
+  assert.equal(await evalJsStrict(`document.querySelector('[role="tab"][data-tab="general"]')?.getAttribute('aria-selected')`), 'true', 'General is the initially selected tab');
+  assert.equal(await evalJsStrict(`[...document.querySelectorAll('[role="tablist"] [role="tab"]')].filter((tab) => tab.tabIndex === 0).map((tab) => tab.getAttribute('data-tab')).join(',')`), 'general', 'exactly the selected tab participates in sequential focus');
+  assert.equal(await evalJsStrict(`(() => { const tab = document.querySelector('[role="tab"][data-tab="general"]'); tab?.focus(); return document.activeElement === tab; })()`), true, 'focus the selected General tab');
+  await dispatchKey('[role="tab"][data-tab="general"]', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'bot-model' && document.querySelector('[role="tab"][data-tab="bot-model"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight selects and focuses Bot model');
+  await dispatchKey('[role="tab"][data-tab="bot-model"]', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'connections' && document.querySelector('[role="tab"][data-tab="connections"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight selects and focuses Connections');
+  await dispatchKey('[role="tab"][data-tab="connections"]', 'ArrowLeft');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'bot-model' && document.querySelector('[role="tab"][data-tab="bot-model"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowLeft selects and focuses the previous tab');
+  await dispatchKey('[role="tab"][data-tab="bot-model"]', 'Home');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[role="tab"][data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'Home moves to the first tab');
+  await dispatchKey('[role="tab"][data-tab="general"]', 'End');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'advanced' && document.querySelector('[role="tab"][data-tab="advanced"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'End moves to the final tab');
+  await dispatchKey('[role="tab"][data-tab="advanced"]', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[role="tab"][data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight wraps from the final tab to General');
+  await dispatchKey('[role="tab"][data-tab="general"]', 'ArrowLeft');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'advanced' && document.querySelector('[role="tab"][data-tab="advanced"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowLeft wraps from General to the final tab');
+  await dispatchKey('[role="tab"][data-tab="advanced"]', 'Home');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[role="tab"][data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'restore General before the existing theme checks');
+  assert.equal(await evalJsStrict(`document.querySelectorAll('[role="tablist"] [role="tab"][tabindex="0"]').length`), 1, 'one and only one Settings tab remains tabbable');
+
   assert.equal(
     await evalJsStrict(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`),
     false,
