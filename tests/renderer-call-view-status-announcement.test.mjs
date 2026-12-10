@@ -11,15 +11,15 @@ const source = fs.readFileSync(
 );
 
 test('dedicated call status is announced politely and atomically', () => {
-  const statusNode = source.match(/<span\\b(?=[^>]*data-testid="call-status")[^>]*>/)?.[0];
+  const statusNode = source.match(/<span\b(?=[^>]*data-testid="call-status")[^>]*>/)?.[0];
   assert.ok(statusNode, 'call status element remains present');
-  assert.match(statusNode, /\\brole="status"/);
-  assert.match(statusNode, /\\baria-live="polite"/);
-  assert.match(statusNode, /\\baria-atomic="true"/);
+  assert.match(statusNode, /\brole="status"/);
+  assert.match(statusNode, /\baria-live="polite"/);
+  assert.match(statusNode, /\baria-atomic="true"/);
 });
 
 test('the call transcript remains separate from the status announcement', () => {
-  const transcriptNode = source.match(/<div\\b(?=[^>]*data-testid="call-transcript")[^>]*>/)?.[0];
+  const transcriptNode = source.match(/<div\b(?=[^>]*data-testid="call-transcript")[^>]*>/)?.[0];
   assert.ok(transcriptNode, 'call transcript element remains present');
-  assert.doesNotMatch(transcriptNode, /\\baria-live=/);
+  assert.doesNotMatch(transcriptNode, /\baria-live=/);
 });
