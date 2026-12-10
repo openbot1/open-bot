@@ -262,7 +262,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
       )}
       {hookCommandsError && (
         <>
-          <p className="error">{hookCommandsError}</p>
+          <p className="error" role="alert" data-testid="hooks-command-error">{hookCommandsError}</p>
           <button className="btn secondary" data-testid="hooks-command-retry" onClick={() => void reloadHookCommands()}>
             {t('settings.retry')}
           </button>
@@ -351,7 +351,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
               {testRun.result.decision.reason ? ` — ${testRun.result.decision.reason}` : ''}
             </p>
           ) : (
-            <p className="error">{testRun.result.error ?? t('settings.hooksCommandSaveError')}</p>
+            <p className="error" role="alert" data-testid="hooks-command-test-error">{testRun.result.error ?? t('settings.hooksCommandSaveError')}</p>
           )}
           {testRun.result.stdout.trim() && <pre>{testRun.result.stdout.trim()}</pre>}
           {testRun.result.stderr.trim() && <pre>{testRun.result.stderr.trim()}</pre>}
@@ -440,7 +440,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
             />
             {t('settings.hooksEnableLabel')}
           </label>
-          {formError && <p className="error">{formError}</p>}
+          {formError && <p className="error" role="alert" data-testid="hooks-command-form-error">{formError}</p>}
           <div className="row wrap">
             <button className="btn secondary" disabled={saving} onClick={() => void saveDraft()}>
               {t('settings.save')}
@@ -462,8 +462,8 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
       <h3>{t('settings.hooksTestGateTitle')}</h3>
       <p className="hint">{t('settings.hooksTestGateIntro')}</p>
       <p className="hint">{t('settings.hooksTestGateCommandsHint')}</p>
-      {testGateError && <p className="error">{testGateError}</p>}
-      {testGateSaved && <p className="success">{t('settings.hooksTestGateSaved')}</p>}
+      {testGateError && <p className="error" role="alert" data-testid="hooks-testgate-error">{testGateError}</p>}
+      {testGateSaved && <p className="success" role="status" aria-live="polite" aria-atomic="true" data-testid="hooks-testgate-saved">{t('settings.hooksTestGateSaved')}</p>}
       <div className="field">
         <label htmlFor="hook-testgate-command">{t('settings.hooksTestGateCommandLabel')}</label>
         <textarea
@@ -510,7 +510,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
       )}
       {hookLogError && (
         <>
-          <p className="error">{hookLogError}</p>
+          <p className="error" role="alert" data-testid="hooks-log-error">{hookLogError}</p>
           <button className="btn secondary" data-testid="hooks-log-retry" onClick={() => void reloadHookLog()}>
             {t('settings.retry')}
           </button>
