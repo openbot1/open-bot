@@ -107,6 +107,7 @@ export interface CodingV15PanelView {
 }
 
 type CodingV15Tab = 'profiles' | 'budget' | 'hooks' | 'verify';
+const CODING_V15_TABS: readonly CodingV15Tab[] = ['profiles', 'budget', 'hooks', 'verify'];
 
 const T0 = Date.UTC(2026, 11, 18, 0, 0, 0);
 
@@ -234,19 +235,52 @@ export default function CodingV15Panel({
       <p>{panel.summary}</p>
       <p>{t('codingV15.demo')}</p>
       <div role="tablist" aria-label={t('codingV15.title')}>
-        {(['profiles', 'budget', 'hooks', 'verify'] as CodingV15Tab[]).map((name) => (
+        {CODING_V15_TABS.map((name) => (
           <button
             key={name}
+            id={`coding-v15-tab-${name}`}
             role="tab"
+            aria-controls="coding-v15-tabpanel"
             aria-selected={tab === name}
+            tabIndex={tab === name ? 0 : -1}
             type="button"
             onClick={() => setTab(name)}
+            onKeyDown={(event) => {
+              const currentIndex = CODING_V15_TABS.indexOf(name);
+              let nextIndex = currentIndex;
+              switch (event.key) {
+                case 'ArrowRight':
+                  nextIndex = (currentIndex + 1) % CODING_V15_TABS.length;
+                  break;
+                case 'ArrowLeft':
+                  nextIndex = (currentIndex - 1 + CODING_V15_TABS.length) % CODING_V15_TABS.length;
+                  break;
+                case 'Home':
+                  nextIndex = 0;
+                  break;
+                case 'End':
+                  nextIndex = CODING_V15_TABS.length - 1;
+                  break;
+                default:
+                  return;
+              }
+              event.preventDefault();
+              const tabButtons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+              tabButtons?.[nextIndex]?.focus();
+              setTab(CODING_V15_TABS[nextIndex]);
+            }}
           >
             {t(`codingV15.panelTab${name[0].toUpperCase()}${name.slice(1)}`)}
             {name === 'hooks' && panel.hooksPending.length > 0 ? ` (${panel.hooksPending.length})` : ''}
           </button>
         ))}
       </div>
+      <div
+        id="coding-v15-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`coding-v15-tab-${tab}`}
+        tabIndex={0}
+      >
 
       {tab === 'profiles' && (
         <div>
@@ -401,6 +435,7 @@ export default function CodingV15Panel({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }
