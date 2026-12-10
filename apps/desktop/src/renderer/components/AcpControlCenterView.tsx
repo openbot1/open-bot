@@ -213,7 +213,7 @@ export default function AcpControlCenterView({
         </button>
       </div>
       <p className="view-subtitle">{t('acpControl.subtitle')}</p>
-      {error && <div className="error-banner">{error}</div>}
+      {error && <div className="error-banner" role="alert" data-testid="acp-control-error">{error}</div>}
       {loading && <p>{t('acpControl.refresh')}…</p>}
 
       {snapshot && (
