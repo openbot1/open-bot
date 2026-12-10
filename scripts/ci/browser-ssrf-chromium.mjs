@@ -264,6 +264,35 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(validatedWebSocketUpstreamAttempts, 1, 'WSS upgrades occur inside TLS and must not create a plain ws:// upstream socket');
   assert.equal(tunnelConnections, 2, 'the HTTPS request and WSS handshake must complete exactly two TLS sessions');
   assert.equal(tunnelRequests, 1, 'the WSS handshake must not be confused with the ordinary HTTPS request');
+
+  // The primary context above intentionally ignores this self-signed fixture
+  // certificate so the CONNECT/WSS routing assertions can reach the TLS
+  // application layer. Use a second default-strict context to prove Chromium
+  // still rejects an untrusted certificate; production launchers do not set
+  // ignoreHTTPSErrors.
+  const strictContext = await browser.newContext({
+    proxy: { server: proxy.server, bypass: '<-loopback>' },
+  });
+  try {
+    const strictPage = await strictContext.newPage();
+    const connectsBeforeStrictTls = validatedConnectAttempts;
+    await assert.rejects(
+      () => strictPage.goto('https://tunnel.test:' + tunnelPort + '/', {
+        waitUntil: 'domcontentloaded',
+        timeout: 5_000,
+      }),
+      /ERR_CERT_AUTHORITY_INVALID/,
+      'default Chromium TLS validation must reject the self-signed tunnel fixture certificate',
+    );
+    assert.equal(
+      validatedConnectAttempts,
+      connectsBeforeStrictTls + 1,
+      'strict TLS validation must still traverse exactly one proxy CONNECT before rejecting the certificate',
+    );
+  } finally {
+    await strictContext.close();
+  }
+
   assert.deepEqual(
     await page.evaluate(() => {
       const names = ['RTCPeerConnection', 'webkitRTCPeerConnection'];
