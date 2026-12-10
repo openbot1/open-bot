@@ -134,13 +134,13 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       // A nested confirmation dialog owns Escape and its own focus boundary.
       const nestedAlertDialog = dialog?.querySelector('[role="alertdialog"]');
       if (event.key === 'Escape') {
-        if (nestedAlertDialog) return;
+        if (nestedAlertDialog || event.defaultPrevented) return;
         event.stopPropagation();
         event.preventDefault();
         onCloseRef.current();
         return;
       }
-      if (event.key !== 'Tab') return;
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
 
       const focusRoot = nestedAlertDialog instanceof HTMLElement ? nestedAlertDialog : dialog;
       const focusable = getFocusable(focusRoot);

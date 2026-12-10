@@ -256,6 +256,8 @@ test('TemplatePluginModal: exposes a named modal dialog and restores contained k
   assert.match(modalSrc, /event\.shiftKey/, 'support reverse Tab');
   assert.match(modalSrc, /focusRoot/, 'keep focus within the nested confirmation when open');
   assert.match(modalSrc, /nestedAlertDialog/, 'nested confirmation owns Escape');
+  assert.match(modalSrc, /if \(nestedAlertDialog \|\| event\.defaultPrevented\) return;/, 'do not close over an Escape already owned by another layer');
+  assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'do not compete with another modal focus boundary');
   assert.match(modalSrc, /pendingConfirmOpenerRef/, 'capture and restore focus around nested confirmation');
   assert.match(modalSrc, /nestedDialog\?\.querySelector<HTMLElement>\('button:not\(\[disabled\]\)'\)\?\.focus\(\)/, 'focus the first nested confirmation action');
   assert.match(modalSrc, /onCloseRef\.current\(\)/, 'Escape closes the outer modal only when no child dialog is open');
