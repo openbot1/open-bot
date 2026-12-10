@@ -6472,6 +6472,9 @@
   "providers.v108.statusUnknown": "尚未检查",
   "providers.v108.statusUp": "正常",
   "providers.v108.title": "服务商",
+  "renderer.error.message": "渲染进程遇到意外错误。请重新加载应用后重试。",
+  "renderer.error.reload": "重新加载应用",
+  "renderer.error.title": "应用无法显示此视图",
   "repomapV5.ambiguous": "此名称有多个定义——见下文。",
   "repomapV5.build": "构建仓库地图",
   "repomapV5.buildTitle": "仓库地图 v5",
@@ -9575,8 +9578,5 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区",
-  "renderer.error.title": "应用无法显示此视图",
-  "renderer.error.message": "渲染进程遇到意外错误。请重新加载应用后重试。",
-  "renderer.error.reload": "重新加载应用"
+  "workspace.title": "工作区"
 }
