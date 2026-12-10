@@ -48,6 +48,7 @@ const vi = JSON.parse(read(path.join(renderer, 'i18n/locales/vi.json')));
 const en = JSON.parse(read(path.join(renderer, 'i18n/locales/en.json')));
 
 const modalSrc = read(path.join(components, 'ConfirmModal.tsx'));
+const appSrc = read(path.join(renderer, 'App.tsx'));
 const automationsSrc = read(path.join(components, 'AutomationsView.tsx'));
 
 /** Views that used to call window.confirm (none keeps a native call since v0.71). */
@@ -109,14 +110,55 @@ const vietnamese = /[À-ỹđĐ]/;
 test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', () => {
   assert.match(modalSrc, /className="modal-backdrop"/, 'backdrop');
   assert.match(modalSrc, /role="alertdialog"/, 'alertdialog role');
+  assert.match(modalSrc, /aria-modal="true"/, 'modal semantics');
+  assert.match(modalSrc, /aria-labelledby=\{titleId\}/, 'visible title labels the dialog');
+  assert.match(modalSrc, /aria-describedby=\{descriptionId\}/, 'visible message describes the dialog');
+  assert.match(modalSrc, /const titleId = useId\(\)/, 'unique accessible title id');
+  assert.match(
+    modalSrc,
+    /useEffect\(\(\) => \{\s*onCancelRef\.current = onCancel;\s*\}, \[onCancel\]\)/,
+    'latest cancellation callback is updated outside render',
+  );
+  assert.match(modalSrc, /cancelButtonRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
+  assert.match(modalSrc, /element\.tabIndex >= 0/, 'exclude negative-tabindex controls from the Tab order');
+  assert.match(modalSrc, /!element\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'exclude directly aria-disabled Tab candidates');
+  assert.match(modalSrc, /!element\.closest\('\[inert\], \[aria-hidden="true"\], \[aria-disabled="true"\]'\)/, 'exclude candidates inside aria-disabled ancestors');
+  assert.match(modalSrc, /previouslyFocused\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'do not restore focus to an aria-disabled opener');
+  assert.match(modalSrc, /getComputedStyle\(element\)\.visibility === 'visible'/, 'exclude hidden and collapsed Tab candidates');
+  assert.match(modalSrc, /getComputedStyle\(previouslyFocused\)\.visibility === 'visible'/, 'do not restore to hidden or collapsed openers');
+  assert.match(modalSrc, /event\.defaultPrevented/, 'do not compete with an owning parent dialog focus boundary');
+  assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'Tab handler respects an existing owner');
+  assert.match(modalSrc, /if \(event\.defaultPrevented\) return;/, 'Escape does not override another active keyboard owner');
+  assert.match(modalSrc, /closest<HTMLElement>\('\[role="dialog"\], \[role="alertdialog"\]'\)/, 'focus restoration recognizes either parent dialog role');
+  assert.match(
+    modalSrc,
+    /previouslyFocused\?\.isConnected &&[\\s\\S]*?previouslyFocused\.focus\(\)/,
+    'restore focus to an opener that remains connected, enabled and visible',
+  );
+  assert.match(modalSrc, /parentDialog\?\.isConnected\) parentDialog\.focus\(\)/, 'fall back to a containing dialog if the opener was removed');
+  assert.match(modalSrc, /const confirmedRef = useRef\(false\)/, 'Confirm has a distinct focus lifecycle from Cancel');
+  assert.match(
+    modalSrc,
+    /confirmedRef\.current = false;\s*cancelButtonRef\.current\?\.focus\(\);[\s\S]*?\}, \[title, message, confirmLabel\]\)/,
+    'a new confirmation step resets the confirmed state and defaults focus to Cancel',
+  );
+  assert.ok(
+    modalSrc.indexOf('const previouslyFocused = document.activeElement') < modalSrc.indexOf('// ConfirmModal can remain mounted'),
+    'capture the original opener before the step-reset effect can focus Cancel',
+  );
+  assert.match(modalSrc, /confirmedRef\.current = true;[\s\S]*?onConfirm\(\)/, 'the Confirm action selects the post-action focus target');
+  assert.match(modalSrc, /app-main-focus-target/, 'root confirmations fall back to the stable app main landmark');
+  assert.match(modalSrc, /previouslyFocused\.matches\(':disabled, \[hidden\]'\)/, 'do not restore focus to a disabled or hidden opener');
+  assert.match(appSrc, /role="main"\s+tabIndex=\{-1\}\s+data-testid="app-main-focus-target"/, 'App exposes a stable programmatic main focus target');
   assert.match(modalSrc, /data-testid="confirm-modal"/, 'modal test id');
   assert.match(modalSrc, /data-testid="confirm-modal-confirm"/, 'confirm button test id');
   assert.match(modalSrc, /data-testid="confirm-modal-cancel"/, 'cancel button test id');
   assert.match(modalSrc, /t\('botForm\.cancel'\)/, 'Cancel label comes from i18n');
   assert.match(modalSrc, /onClick=\{onCancel\}/, 'backdrop click cancels');
   assert.match(modalSrc, /e\.stopPropagation\(\)/, 'click inside the modal does not cancel');
-  assert.match(modalSrc, /addEventListener\('keydown', onKey, true\)/, 'Esc listener (capture)');
-  assert.match(modalSrc, /if \(e\.key !== 'Escape'\) return;/, 'only Esc cancels');
+  assert.match(modalSrc, /addEventListener\('keydown', onKey, true\)/, 'Esc and Tab listener (capture)');
+  assert.match(modalSrc, /event\.key === 'Escape'/, 'Escape cancels');
+  assert.match(modalSrc, /event\.key !== 'Tab'/, 'Tab boundary is handled');
   assert.ok(!modalSrc.includes('window.confirm('), 'ConfirmModal itself never calls window.confirm');
   assert.ok(!vietnamese.test(modalSrc), 'no hard-coded Vietnamese in ConfirmModal');
   assert.match(modalSrc, /export interface PendingConfirm/, 'shared pending-confirm state type');
@@ -371,4 +413,10 @@ test('core: a skipped run records its trigger too', async () => {
   assert.equal(stored.length, 2, 'both runs are persisted');
   assert.ok(stored.every((r) => r.trigger === 'interval'), 'every stored run has a trigger');
   fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
+});
+
+
+test('ConfirmModal actions never submit an enclosing form', () => {
+  assert.match(modalSrc, /<button ref=\{cancelButtonRef\} type="button"/, 'Cancel is an explicit button');
+  assert.match(modalSrc, /<button\s+type="button"\s+className=\{danger/, 'Confirm is an explicit button');
 });
