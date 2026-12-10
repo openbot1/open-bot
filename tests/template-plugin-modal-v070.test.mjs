@@ -140,7 +140,7 @@ app.whenReady().then(() => {
 <meta charset="utf-8">
 <title>Template plugin modal v0.70 harness</title>
 <button id="template-modal-opener" type="button">Open template modal</button>
-<div id="root"></div>
+<div class="app-body" id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
   await build({
@@ -261,7 +261,11 @@ test('TemplatePluginModal: exposes a named modal dialog and restores contained k
   assert.match(modalSrc, /pendingConfirmOpenerRef/, 'capture and restore focus around nested confirmation');
   assert.match(modalSrc, /nestedDialog\?\.querySelector<HTMLElement>\('button:not\(\[disabled\]\)'\)\?\.focus\(\)/, 'focus the first nested confirmation action');
   assert.match(modalSrc, /onCloseRef\.current\(\)/, 'Escape closes the outer modal only when no child dialog is open');
-  assert.match(modalSrc, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/, 'restore the opener after close');
+  assert.match(modalSrc, /function canRestoreFocus\(element: HTMLElement \| null\): element is HTMLElement/, 'shared focus availability predicate');
+  assert.match(modalSrc, /if \(canRestoreFocus\(opener\)\)/, 'nested confirmation restores only to an available Delete trigger');
+  assert.match(modalSrc, /dialogRef\.current\?\.focus\(\)/, 'nested confirmation falls back to its still-open parent dialog');
+  assert.match(modalSrc, /if \(canRestoreFocus\(previouslyFocused\)\)/, 'outer close restores only to an available launch control');
+  assert.match(modalSrc, /document\.querySelector<HTMLElement>\('\.app-body'\)/, 'outer close falls back to the persistent application shell');
 });
 
 test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener', { skip: !hasDisplay }, async () => {
@@ -332,4 +336,25 @@ test('renderer: confirming template deletion keeps focus in the parent after the
   await waitFor("!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to be removed after successful deletion');
   assert.equal(await evalJs("!document.querySelector('[role=\"alertdialog\"]')"), true, 'nested confirmation closes');
   assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-plugin-modal'"), true, 'focus falls back to the parent dialog when the Delete control is removed');
+});
+
+
+test('renderer: nested confirmation falls back to the parent when Delete becomes unavailable', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("!!document.querySelector('[data-testid=\\"template-plugin-modal\"] select option[value=\\"quick-notes\\"]')", 10000, 'template option to load');
+  assert.equal(await evalJs("(() => { const s = document.querySelector('[data-testid=\\"template-plugin-modal\\"] select'); if (!s) return false; s.value = 'quick-notes'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"), true, 'select the sample template');
+  await waitFor("!!document.querySelector('[data-testid=\\"template-delete\\"]')", 10000, 'Delete action to appear');
+  assert.equal(await evalJs("(() => { const b = document.querySelector('[data-testid=\\"template-delete\\"]'); if (!b) return false; b.click(); return true; })()"), true, 'open nested confirmation');
+  await waitFor("!!document.querySelector('[role=\\"alertdialog\\"]')", 10000, 'nested confirmation to appear');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'", 10000, 'focus to enter nested confirmation');
+  assert.equal(await evalJs("(() => { const b = document.querySelector('[data-testid=\\"template-delete\\"]'); if (!b) return false; b.disabled = true; return true; })()"), true, 'disable the still-connected Delete opener');
+  await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await waitFor("!document.querySelector('[role=\\"alertdialog\\"]') && document.activeElement?.dataset.testid === 'template-plugin-modal'", 10000, 'focus to fall back to the parent template dialog');
+});
+
+test('renderer: disabled outer opener falls back to the persistent app shell', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("!!document.querySelector('[data-testid=\\"template-plugin-modal\\"]')", 10000, 'template modal to open');
+  assert.equal(await evalJs("(() => { const opener = document.getElementById('template-modal-opener'); if (!opener) return false; opener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()"), true, 'disable the launch control and close the modal');
+  await waitFor("!document.querySelector('[data-testid=\\"template-plugin-modal\\"]') && document.activeElement?.classList.contains('app-body')", 10000, 'focus to move to the persistent app shell');
 });
