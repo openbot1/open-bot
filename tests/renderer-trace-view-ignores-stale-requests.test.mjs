@@ -27,6 +27,6 @@ test('TraceView ignores stale list and detail requests', () => {
   assert.match(source, /if \(isCurrent\(\)\) setDetailLoading\(false\)/, 'stale detail completion cannot clear current loading state');
 
   assert.match(source, /mountedRef\.current = false;[\s\S]*?listRequestId\.current \+= 1;[\s\S]*?detailRequestId\.current \+= 1;/, 'unmount invalidates pending requests');
-  assert.match(source, /setSelected\(null\);\s+setError\(''\);\s+\}, \[botId\]\);/, 'changing bot clears the previous selection and its error');
+  assert.match(source, /useLayoutEffect\([\s\S]*?setSelected\(null\);[\s\S]*?setTraces\(\[\]\);[\s\S]*?setLoading\(true\);[\s\S]*?setError\(''\);[\s\S]*?\}, \[botId\]\);/, 'changing bot clears stale list, detail and error before paint while marking the new list loading');
   assert.match(source, /detailRequestId\.current \+= 1;[\s\S]*?setDetailLoading\(false\);[\s\S]*?setSelected\(null\);/, 'returning to the list invalidates pending detail loads');
 });
