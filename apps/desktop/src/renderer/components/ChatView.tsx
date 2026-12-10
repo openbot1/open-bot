@@ -1545,6 +1545,15 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           )}
           <textarea
             ref={textareaRef}
+            id="chat-composer-input"
+            aria-label={t('chat.inputPlaceholder')}
+            aria-autocomplete="list"
+            aria-controls={autocomplete ? 'composer-autocomplete' : undefined}
+            aria-activedescendant={
+              autocomplete && autocomplete.items.length > 0
+                ? `composer-autocomplete-option-${autocomplete.activeIndex}`
+                : undefined
+            }
             value={input}
             onChange={(e) => {
               onInputChange(e.target.value);
@@ -1575,6 +1584,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           />
           {autocomplete && (
             <ComposerAutocomplete
+              label={t('chat.inputPlaceholder')}
               items={autocomplete.items}
               activeIndex={autocomplete.activeIndex}
               emptyText={
