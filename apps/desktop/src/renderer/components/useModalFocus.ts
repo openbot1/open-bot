@@ -1,0 +1,98 @@
+import { useEffect, useRef } from 'react';
+
+export interface ModalFocusOptions {
+  fallbackTestId: string;
+  onEscape: () => void;
+}
+
+/** Contain keyboard focus in a modal and restore it to a still-usable target. */
+export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
+  fallbackTestId,
+  onEscape,
+}: ModalFocusOptions) {
+  const dialogRef = useRef<T | null>(null);
+  const openerRef = useRef<HTMLElement | null>(
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  const forceFallbackRef = useRef(false);
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+
+  const focusFallbackOnClose = (): void => {
+    forceFallbackRef.current = true;
+  };
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+
+    const canReceiveFocus = (element: HTMLElement | null): element is HTMLElement => {
+      if (!element || !element.isConnected) return false;
+      if (
+        element === document.body ||
+        element === document.documentElement ||
+        element.matches(':disabled, [hidden], [aria-disabled="true"]')
+      ) return false;
+      if (element.getClientRects().length === 0) return false;
+      if (getComputedStyle(element).visibility === 'hidden') return false;
+      if (element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]')) return false;
+      return true;
+    };
+
+    const getFocusable = (): HTMLElement[] => {
+      const selector = [
+        'a[href]', 'area[href]', 'button:not([disabled])',
+        'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])',
+        'textarea:not([disabled])', '[contenteditable="true"]',
+        '[tabindex]:not([tabindex="-1"])',
+      ].join(', ');
+      return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(canReceiveFocus);
+    };
+
+    dialog.focus();
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onEscapeRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      const opener = openerRef.current;
+      if (!forceFallbackRef.current && canReceiveFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      const fallback = Array.from(document.querySelectorAll<HTMLElement>('[data-testid]'))
+        .find((element) => element.dataset.testid === fallbackTestId) ?? null;
+      if (canReceiveFocus(fallback)) fallback.focus();
+    };
+  }, [fallbackTestId]);
+
+  return { dialogRef, focusFallbackOnClose };
+}
