@@ -114,9 +114,69 @@ export default function CommandPalette({
   const [automations, setAutomations] = useState<Array<{ id: string; name: string }>>([]);
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const dialog = dialogRef.current;
     inputRef.current?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        inputRef.current?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (previouslyFocused && canRestoreFocus(previouslyFocused)) {
+        previouslyFocused.focus();
+        if (document.activeElement === previouslyFocused) return;
+      }
+      document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
+    };
   }, []);
 
   useEffect(() => {
@@ -352,8 +412,10 @@ export default function CommandPalette({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
+        aria-modal="true"
         aria-label={t('palette.title')}
         data-testid="command-palette"
         onClick={(e) => e.stopPropagation()}

@@ -272,6 +272,16 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   const insertEffectAt = chatSrc.indexOf('appliedInsertNonceRef.current === externalInsert.nonce');
   assert.ok(earlyReturnAt !== -1 && insertEffectAt !== -1 && insertEffectAt < earlyReturnAt, 'the externalInsert effect must be above the early return');
   assert.ok(paletteSrc.includes('data-testid="command-palette"'), 'palette must be testable');
+  assert.ok(paletteSrc.includes('role="dialog"'), 'palette is a dialog');
+  assert.ok(paletteSrc.includes('aria-modal="true"'), 'palette declares modal semantics');
+  assert.ok(paletteSrc.includes('const dialogRef = useRef<HTMLDivElement | null>(null)'), 'palette owns its focus boundary');
+  assert.ok(paletteSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'palette handles Tab without competing with an owner');
+  assert.ok(paletteSrc.includes('element.tabIndex >= 0'), 'negative tabindex controls are excluded from Tab traversal');
+  assert.ok(paletteSrc.includes("getComputedStyle(element).visibility === 'visible'"), 'hidden and collapsed controls are excluded');
+  assert.ok(paletteSrc.includes("!element.closest('[inert], [aria-hidden=\"true\"], [aria-disabled=\"true\"]')"), 'aria-disabled ancestors are excluded');
+  assert.ok(paletteSrc.includes('previouslyFocused && canRestoreFocus(previouslyFocused)'), 'palette restores focus only to a usable opener');
+  assert.ok(paletteSrc.includes('[data-testid="command-palette-focus-fallback"]'), 'palette falls back to the persistent app-body focus target');
+  assert.ok(appSrc.includes('className="app-body" tabIndex={-1} data-testid="command-palette-focus-fallback"'), 'App exposes a persistent, programmatically focusable fallback outside the primary main landmark');
   assert.ok(paletteSrc.includes('data-testid="command-palette-input"'), 'palette input must be testable');
   assert.ok(paletteSrc.includes('listSlashCommands'), 'palette loads slash commands from the registry');
   assert.ok(paletteSrc.includes("t('palette.bots')"), 'palette groups bots');
