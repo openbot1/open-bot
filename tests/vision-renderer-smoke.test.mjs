@@ -443,7 +443,8 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     'Escape closes preview and restores focus to the exact thumbnail opener',
   );
 
-  // A connected opener that becomes disabled must fall back to the composer.
+  // A disabled thumbnail opener and disabled Composer must fall back to
+  // the persistent ChatView container, not leave focus on <body>.
   assert.equal(await evalJs(`(() => {
     const opener = window.__visionPreviewFocusOpener;
     if (!opener?.isConnected || opener.disabled) return false;
@@ -451,14 +452,25 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     return true;
   })()`), true, 'reopening preview for disabled-opener fallback');
   await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen');
-  await evalJs(`window.__visionPreviewFocusOpener.disabled = true`);
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__visionPreviewFocusOpener;
+    const composer = document.querySelector('.chat-input textarea');
+    if (!opener || !composer) return false;
+    opener.disabled = true;
+    composer.disabled = true;
+    return opener.disabled && composer.disabled;
+  })()`), true, 'making both the thumbnail opener and Composer unavailable');
   await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await waitFor(
-    `!document.querySelector('.image-preview-overlay') && document.activeElement?.matches('.chat-input textarea')`,
+    `!document.querySelector('.image-preview-overlay') && document.activeElement?.dataset.testid === 'chat-preview-focus-fallback'`,
     15_000,
-    'disabled thumbnail opener falls back to the Composer textarea',
+    'unavailable thumbnail and Composer fall back to the persistent ChatView container',
   );
-  await evalJs(`window.__visionPreviewFocusOpener.disabled = false`);
+  await evalJs(`(() => {
+    if (window.__visionPreviewFocusOpener) window.__visionPreviewFocusOpener.disabled = false;
+    const composer = document.querySelector('.chat-input textarea');
+    if (composer) composer.disabled = false;
+  })()`);
 
   // Explicit Close remains a working pointer action.
   await evalJs(`window.__visionPreviewFocusOpener.click()`);
