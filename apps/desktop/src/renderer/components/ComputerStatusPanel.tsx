@@ -79,7 +79,7 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
   if (error) {
     return (
       <div>
-        <p className="error">{error}</p>
+        <p className="error" role="alert">{error}</p>
         <button type="button" className="btn secondary" onClick={() => void load()}>
           {t('computerStatus.retry')}
         </button>
@@ -99,7 +99,15 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
     <div data-testid="computer-status-panel">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <strong>{t('computerStatus.title')}</strong>
-        <span className={status.status === 'ok' ? 'hint' : 'error'}>{statusText}</span>
+        <span
+          data-testid="computer-status-summary"
+          className={status.status === 'ok' ? 'hint' : 'error'}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {statusText}
+        </span>
       </div>
       {!status.quota && <p className="hint">{t('computerStatus.noQuota')}</p>}
       {status.quota && (
