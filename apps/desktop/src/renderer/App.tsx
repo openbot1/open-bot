@@ -454,9 +454,10 @@ export default function App() {
           'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       ).filter((element) =>
+        element.tabIndex >= 0 &&
         element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== 'hidden' &&
-        !element.closest('[inert], [aria-hidden="true"]'),
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
       );
     };
 
@@ -493,7 +494,7 @@ export default function App() {
         element !== document.documentElement &&
         !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
         element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== 'hidden' &&
+        getComputedStyle(element).visibility === 'visible' &&
         !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
 
       if (opener && canRestoreFocus(opener)) {
