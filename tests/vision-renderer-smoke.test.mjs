@@ -399,16 +399,54 @@ test('smoke vision renderer: attached PNG reaches the loop and the text-only mod
   assert.equal(thumb.alt, 'test.png');
 
   // 3. Click the thumbnail: the large preview modal opens, then closes.
-  await evalJs(`document.querySelector('.msg.user .msg-image-thumb-btn').click()`);
+  await evalJs(`(() => {
+    const opener = document.querySelector('.msg.user .msg-image-thumb-btn');
+    if (!opener) return false;
+    window.__visionPreviewOpener = opener;
+    opener.focus();
+    opener.click();
+    return true;
+  })()`);
   await waitFor(`!!document.querySelector('.image-preview-overlay img.image-preview-img')`, 15_000, 'preview modal');
   const previewSrc = await evalJs(`document.querySelector('.image-preview-overlay img.image-preview-img')?.src?.slice(0, 30) ?? null`);
   assert.equal(previewSrc, 'data:image/png;base64,iVBORw0K', 'preview shows the same attached PNG');
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('.image-preview-overlay');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-label') === 'test.png';
+  })()`), true, 'image preview exposes modal semantics and its image name');
+  assert.equal(await evalJs(`document.activeElement?.dataset.testid`), 'image-preview-close', 'initial focus moves to Close');
+  assert.equal(await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Tab remains inside the one-control preview dialog');
+  assert.equal(await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Shift+Tab remains inside the preview dialog');
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewOpener`, 15_000, 'Escape closes preview and restores focus to thumbnail');
+
+  // A still-connected opener can become disabled while the preview is open;
+  // Escape must fall back to the persistent Composer textarea.
   await evalJs(`(() => {
-    const btn = [...document.querySelectorAll('.image-preview-overlay button')].find((b) => b.textContent.includes('Đóng') || b.textContent.includes('Close'));
-    if (btn) btn.click();
+    const opener = window.__visionPreviewOpener;
+    if (!opener || opener.disabled) return false;
+    opener.click();
     return true;
   })()`);
-  await waitFor(`!document.querySelector('.image-preview-overlay')`, 15_000, 'preview modal to close');
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview reopens for unavailable-opener fallback');
+  await evalJs(`window.__visionPreviewOpener.disabled = true`);
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('.image-preview-overlay') && document.activeElement?.matches('.chat-input textarea')`, 15_000, 'disabled thumbnail opener falls back to Composer textarea');
+  await evalJs(`window.__visionPreviewOpener.disabled = false`);
+
+  // Explicit Close remains a working pointer action and restores the opener.
+  await evalJs(`window.__visionPreviewOpener.click()`);
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview reopens for button close');
+  await evalJs(`document.querySelector('[data-testid="image-preview-close"]')?.click()`);
+  await waitFor(`!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewOpener`, 15_000, 'Close button restores focus to thumbnail');
 
   // 4. The run must end with the friendly refusal: the vision gate in
   //    the loop refuses qwen2.5:0.5b BEFORE any provider call, so the
