@@ -1,9 +1,19 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import RendererErrorBoundary from './components/RendererErrorBoundary';
 import { t } from './i18n';
 import './styles.css';
+
+// Remove the static HTML fallback only after React has committed its first
+// tree. createRoot().render() is asynchronous; removing it immediately after
+// scheduling the render can briefly expose a blank window before the commit.
+function RemoveBootFallbackAfterCommit(): null {
+  useLayoutEffect(() => {
+    document.getElementById('boot-fallback')?.remove();
+  }, []);
+  return null;
+}
 
 // v0.86 (P2-7): renderer error hook — forwards uncaught errors to the
 // main process via IPC `crash-report:renderer`; main applies the opt-in
@@ -43,6 +53,7 @@ const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error(t('app.rootMissing'));
 createRoot(rootEl).render(
   <React.StrictMode>
+    <RemoveBootFallbackAfterCommit />
     <RendererErrorBoundary>
       <App />
     </RendererErrorBoundary>
