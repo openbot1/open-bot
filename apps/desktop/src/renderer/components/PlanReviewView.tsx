@@ -228,7 +228,7 @@ function PlanCard({
             style={{ width: '100%', marginTop: 12, resize: 'vertical' }}
           />
           {reviewError && (
-            <p className="notice" style={{ margin: '8px 0 0' }}>
+            <p className="notice" style={{ margin: '8px 0 0' }} role="alert" aria-atomic="true">
               {reviewError}
             </p>
           )}
@@ -378,7 +378,7 @@ export default function PlanReviewView({
         {t('plan.intro')}
       </p>
       {loadingStored && <p className="empty">{t('plan.loading')}</p>}
-      {storedError && <p className="notice">{t('plan.loadError')}</p>}
+      {storedError && <p className="notice" role="alert" aria-atomic="true">{t('plan.loadError')}</p>}
       {mergedPlans.length === 0 && !loadingStored && (
         <p className="empty">
           {t('plan.emptyLine1')}
