@@ -58,6 +58,19 @@ interface Props {
   onInstalled: () => void;
 }
 
+function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(
+    element &&
+    element.isConnected &&
+    element !== document.body &&
+    element !== document.documentElement &&
+    !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility !== 'hidden' &&
+    !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+  );
+}
+
 export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const t = useT();
   const [templates, setTemplates] = useState<PluginTemplateView[]>([]);
@@ -105,7 +118,16 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       dialogRef.current?.focus();
     } else {
       const opener = pendingConfirmOpenerRef.current;
-      if (opener?.isConnected) opener.focus();
+      if (canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) {
+          pendingConfirmOpenerRef.current = null;
+          return;
+        }
+      }
+      // The selected template can disappear or become unavailable while the
+      // confirmation is open. Keep focus in the still-mounted parent dialog.
+      dialogRef.current?.focus();
     }
     pendingConfirmOpenerRef.current = null;
   }, [pendingConfirm]);
@@ -165,7 +187,18 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+      if (canRestoreFocus(previouslyFocused)) {
+        previouslyFocused.focus();
+        if (document.activeElement === previouslyFocused) return;
+      }
+
+      // The launch control may have been disabled, hidden, or unmounted while
+      // the modal was open. Return to the persistent app shell instead.
+      const fallback = document.querySelector<HTMLElement>('.app-body');
+      if (fallback) {
+        if (!fallback.hasAttribute('tabindex')) fallback.tabIndex = -1;
+        fallback.focus();
+      }
     };
   }, []);
 
