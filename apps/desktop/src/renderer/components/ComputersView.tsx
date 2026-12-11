@@ -451,7 +451,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <p>{t('computers.allBotsHaveComputers')}</p>
         ) : (
           <div>
-            <button type="button" onClick={() => void handlePlan()} disabled={planLoading}>
+            <button type="button" onClick={() => void handlePlan()} disabled={planLoading || busyAction !== null}>
               {planLoading ? t('computers.planning') : t('computers.planButton')}
             </button>
             {plan ? (
@@ -570,7 +570,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     <button
                       type="button"
                       onClick={() => void handleSetPriority(entry.botId)}
-                      disabled={busyAction === `priority:${entry.botId}`}
+                      disabled={busyAction !== null}
                     >
                       {t('computers.priorityApply')}
                     </button>
