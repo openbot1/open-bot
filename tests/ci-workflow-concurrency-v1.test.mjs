@@ -33,3 +33,16 @@ test('CI retains both push and pull-request validation triggers', () => {
   assert.match(triggers, /^on:\n  push:\n    branches: \[\"main\"\]\n/m, 'push CI remains enabled on main');
   assert.match(triggers, /^  pull_request:\n    branches: \[\"\*\*\"\]\n/m, 'PR CI validates branches regardless of source ref');
 });
+
+
+test('Linux full-suite is pinned while the platform smoke matrix stays cross-platform', () => {
+  const buildTestIndex = lines.indexOf('  build-test:');
+  const platformIndex = lines.indexOf('  platform:');
+  assert.ok(buildTestIndex >= 0 && platformIndex > buildTestIndex, 'both CI jobs must remain present');
+  const buildTest = lines.slice(buildTestIndex, platformIndex).join('\n');
+  const platform = lines.slice(platformIndex).join('\n');
+
+  assert.match(buildTest, /name: build \+ typecheck \+ test \(ubuntu-24\\.04, shard \$\{\{ matrix\.shard \/8\}\}/);
+  assert.match(buildTest, /runs-on: ubuntu-24\.04/);
+  assert.match(platform, /os: \[ubuntu-latest, windows-latest, macos-latest\]/);
+});
