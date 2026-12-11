@@ -1275,7 +1275,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               />
             </div>
           )}
-          <button className="btn" data-testid="automation-create" onClick={() => void create()} disabled={creating}>
+          <button className="btn" data-testid="automation-create" onClick={() => void create()} disabled={creating || credentialActionBusy !== null}>
             {t('automations.createButton')}
           </button>
         </section>
