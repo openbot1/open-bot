@@ -889,7 +889,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               ) : (
                 <button
                   className="btn"
-                  disabled={busyId === server.id}
+                  disabled={busyId !== null}
                   onClick={() => void install(server)}
                 >
                   {t('mcp.install')}
@@ -898,7 +898,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               {installedNow && updateInfo?.updateAvailable && updateInfo.compatible && (
                 <button
                   className="btn"
-                  disabled={busyId === server.id}
+                  disabled={busyId !== null}
                   onClick={() => void update(server)}
                 >
                   {t('mcp.update')}
