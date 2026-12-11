@@ -105,6 +105,19 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
       res.end('<!doctype html><img src="http://public.test:' + publicPort + '/subresource-redirect">');
       return;
     }
+    if (req.url === '/redirect-chain-start') {
+      res.writeHead(302, { location: '/redirect-chain-private', connection: 'close' });
+      res.end('relative redirect hop');
+      return;
+    }
+    if (req.url === '/redirect-chain-private') {
+      res.writeHead(302, {
+        location: 'http://127.0.0.1:' + privatePort + '/metadata-chain',
+        connection: 'close',
+      });
+      res.end('redirecting to a private target after a relative hop');
+      return;
+    }
     res.writeHead(302, {
       location: 'http://127.0.0.1:' + privatePort + '/metadata',
       connection: 'close',
@@ -213,6 +226,23 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(privateHits, 0, 'both top-level and subresource private redirects must receive zero requests');
   assert.equal(publicHits, 3, 'only the top-level entry, subresource page and redirecting image may reach the public fixture');
   assert.deepEqual(resolvedHosts, ['public.test', 'public.test', 'public.test'], 'all public browser requests are resolved by the proxy');
+
+  // Exercise a two-hop redirect chain: the first Location is relative and
+  // points to another public URL; the second redirects to a private loopback
+  // address. Every hop must traverse the proxy independently.
+  const redirectChainResponse = await page.goto('http://public.test:' + publicPort + '/redirect-chain-start', {
+    waitUntil: 'domcontentloaded',
+    timeout: 5_000,
+  });
+  assert.ok(redirectChainResponse, 'multi-hop navigation must return the proxy denial response');
+  assert.equal(redirectChainResponse.status(), 403, 'the final private redirect hop must be denied');
+  assert.equal(publicHits, 5, 'both public hops in the redirect chain must reach the public fixture exactly once');
+  assert.equal(privateHits, 0, 'the private endpoint after the relative redirect hop must receive zero requests');
+  assert.deepEqual(
+    resolvedHosts,
+    ['public.test', 'public.test', 'public.test', 'public.test', 'public.test'],
+    'the proxy must revalidate each public hop without resolving the private IP literal',
+  );
 
   // The old blanket MAP * ~NOTFOUND host-resolver rule also rewrote HTTPS
   // proxy CONNECT endpoint names, preventing tunnel.test from reaching the
