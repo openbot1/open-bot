@@ -36,10 +36,10 @@ test('SkillsView invalidates pending detail work on close, install completion an
     /if \(viewing === name\) \{\s*viewLoadGeneration\.current \+= 1;\s*setViewing\(''\);/,
     'closing the selected skill invalidates its pending read',
   );
-  assert.match(
-    VIEW,
-    /useEffect\(\(\) => \(\) => \{\s*viewLoadGeneration\.current \+= 1;/,
-    'unmount invalidates any pending read',
+  assert.ok(
+    /useEffect\(\(\) => \(\) => \{\s*viewLoadGeneration\.current \+= 1;/.test(VIEW)
+      || /useEffect\(\(\) => \{[\s\S]*?return \(\) => \{[\s\S]*?viewLoadGeneration\.current \+= 1;/.test(VIEW),
+    'unmount invalidates pending detail work in either the concise or combined effect cleanup',
   );
   assert.match(
     VIEW,
