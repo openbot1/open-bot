@@ -65,6 +65,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const [versionsByEntry, setVersionsByEntry] = useState<Record<string, MarketplaceEntryVersionView[]>>({});
   const [expandedVersionsId, setExpandedVersionsId] = useState<string | null>(null);
   const [installingCollectionId, setInstallingCollectionId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const actionGeneration = useRef(0);
+  const actionInFlight = useRef(false);
   const mountedRef = useRef(false);
   const catalogGeneration = useRef(0);
   const searchGeneration = useRef(0);
@@ -119,11 +122,33 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
     }
   }, [query, category, sort, t]);
 
+  const searchRef = useRef(search);
+  searchRef.current = search;
+
+  const beginAction = (label: string): number | null => {
+    if (!mountedRef.current || actionInFlight.current) return null;
+    actionInFlight.current = true;
+    const requestId = ++actionGeneration.current;
+    setActionBusy(label);
+    return requestId;
+  };
+
+  const isCurrentAction = (requestId: number): boolean =>
+    mountedRef.current && requestId === actionGeneration.current;
+
+  const finishAction = (requestId: number) => {
+    if (requestId !== actionGeneration.current) return;
+    actionInFlight.current = false;
+    if (mountedRef.current) setActionBusy(null);
+  };
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       catalogGeneration.current += 1;
+      actionGeneration.current += 1;
+      actionInFlight.current = false;
       searchGeneration.current += 1;
       for (const entryId of Object.keys(versionsGeneration.current)) {
         versionsGeneration.current[entryId] += 1;
@@ -140,23 +165,31 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   }, [search]);
 
   async function handleInstall(entry: MarketplaceV2EntryView) {
+    const requestId = beginAction(`install:${entry.id}`);
+    if (requestId === null) return;
     setActionError(null);
     setNotice(null);
     setInstallingId(entry.id);
     try {
       const bot = await callOpenBot<BotConfigLike>('marketplace-v2:install', 'installMarketplaceV2', entry.id);
       if (!bot) throw new Error(t('botMarketplace.installError'));
+      if (!isCurrentAction(requestId)) return;
       setNotice(t('marketplace.installedOk', { name: entry.name }));
       onBotInstalled(bot);
-      await search();
+      await searchRef.current();
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      if (isCurrentAction(requestId)) {
+        setActionError((err as Error).message || t('botMarketplace.installError'));
+      }
     } finally {
-      setInstallingId(null);
+      if (mountedRef.current) setInstallingId(null);
+      finishAction(requestId);
     }
   }
 
   async function handleRate(entry: MarketplaceV2EntryView, stars: number) {
+    const requestId = beginAction(`rate:${entry.id}`);
+    if (requestId === null) return;
     setActionError(null);
     setNotice(null);
     setRatingId(entry.id);
@@ -168,6 +201,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
         stars,
       );
       if (!summary) throw new Error(t('botMarketplace.installError'));
+      if (!isCurrentAction(requestId)) return;
       setEntries((prev) =>
         prev.map((e) =>
           e.id === entry.id ? { ...e, ratingAverage: summary.average, ratingCount: summary.count } : e,
@@ -175,9 +209,12 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       );
       setNotice(t('botMarketplace.rateSaved'));
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      if (isCurrentAction(requestId)) {
+        setActionError((err as Error).message || t('botMarketplace.installError'));
+      }
     } finally {
-      setRatingId(null);
+      if (mountedRef.current) setRatingId(null);
+      finishAction(requestId);
     }
   }
 
@@ -209,27 +246,36 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
 
   async function handleInstallToWorkspace(entry: MarketplaceV2EntryView) {
     if (!installWorkspaceId) return;
+    const requestId = beginAction(`workspace-install:${entry.id}`);
+    if (requestId === null) return;
     setActionError(null);
     setNotice(null);
     setInstallingId(entry.id);
+    const targetWorkspaceId = installWorkspaceId;
     try {
       const result = await callOpenBot<{ config: BotConfigLike }>(
         'marketplace-v3:install-to-workspace',
         'installMarketplaceToWorkspace',
-        { entryId: entry.id, workspaceId: installWorkspaceId },
+        { entryId: entry.id, workspaceId: targetWorkspaceId },
       );
       if (!result) throw new Error(t('botMarketplace.installError'));
+      if (!isCurrentAction(requestId)) return;
       setNotice(t('marketplace.installedOk', { name: entry.name }));
       onBotInstalled(result.config);
-      await search();
+      await searchRef.current();
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      if (isCurrentAction(requestId)) {
+        setActionError((err as Error).message || t('botMarketplace.installError'));
+      }
     } finally {
-      setInstallingId(null);
+      if (mountedRef.current) setInstallingId(null);
+      finishAction(requestId);
     }
   }
 
   async function handleInstallCollection(collection: MarketplaceCollectionView) {
+    const requestId = beginAction(`collection:${collection.id}`);
+    if (requestId === null) return;
     setActionError(null);
     setNotice(null);
     setInstallingCollectionId(collection.id);
@@ -237,17 +283,22 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       let installed = 0;
       for (const entryId of collection.entryIds) {
         const bot = await callOpenBot<BotConfigLike>('marketplace-v2:install', 'installMarketplaceV2', entryId);
+        if (!isCurrentAction(requestId)) return;
         if (bot) {
           installed += 1;
           onBotInstalled(bot);
         }
       }
+      if (!isCurrentAction(requestId)) return;
       setNotice(t('botMarketplace.collectionInstalled', { name: collection.name, count: installed }));
-      await search();
+      await searchRef.current();
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      if (isCurrentAction(requestId)) {
+        setActionError((err as Error).message || t('botMarketplace.installError'));
+      }
     } finally {
-      setInstallingCollectionId(null);
+      if (mountedRef.current) setInstallingCollectionId(null);
+      finishAction(requestId);
     }
   }
 
@@ -258,7 +309,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
           {t('marketplace.back')}
         </button>
         <h2 style={{ margin: 0, flex: 1 }}>{t('botMarketplace.title')}</h2>
-        <button className="btn secondary" onClick={() => void search()} disabled={loading}>
+        <button className="btn secondary" onClick={() => void search()} disabled={loading || actionBusy !== null}>
           {t('fleet.refresh')}
         </button>
       </div>
@@ -279,7 +330,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                 </div>
                 <button
                   className="btn secondary"
-                  disabled={installingCollectionId === collection.id}
+                  disabled={actionBusy !== null || installingCollectionId === collection.id}
                   onClick={() => void handleInstallCollection(collection)}
                 >
                   {t('botMarketplace.installCollection')}
@@ -350,7 +401,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
             <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <button
                 className="btn"
-                disabled={installingId === entry.id}
+                disabled={actionBusy !== null || installingId === entry.id}
                 onClick={() => void handleInstall(entry)}
               >
                 {installingId === entry.id ? t('botMarketplace.installing') : t('marketplace.install')}
@@ -361,7 +412,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                   key={stars}
                   className="btn secondary"
                   style={{ padding: '2px 8px' }}
-                  disabled={ratingId === entry.id}
+                  disabled={actionBusy !== null || ratingId === entry.id}
                   title={`${stars}`}
                   onClick={() => void handleRate(entry, stars)}
                 >
@@ -387,7 +438,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                   </label>
                   <button
                     className="btn secondary"
-                    disabled={installingId === entry.id || !installWorkspaceId}
+                    disabled={actionBusy !== null || installingId === entry.id || !installWorkspaceId}
                     onClick={() => void handleInstallToWorkspace(entry)}
                   >
                     {t('botMarketplace.installToWorkspaceButton')}
