@@ -10,7 +10,7 @@
  * onSelectBot + onBack). Inline edit: value + tags (comma-separated).
  * Delete asks for confirmation in two steps (no window.confirm).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { BotConfigLike, MemoryEntryView } from '../types';
 import MemoryBlocksView from './MemoryBlocksView';
@@ -76,11 +76,17 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   const [tab, setTab] = useState<'memories' | 'blocks' | 'blocks-editor' | 'v2' | 'graph' | 'verbatim' | 'notes' | 'v3' | 'v5' | 'timeline' | 'letta' | 'v10' | 'v11' | 'v11-panel'>('memories');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const loadGeneration = useRef(0);
 
   const load = async (id: string | null, q: string) => {
+    const requestId = ++loadGeneration.current;
     if (!id) {
       setEntries([]);
       setStatus(null);
+      setError('');
+      setSelectedId(null);
       setLoading(false);
       return;
     }
@@ -91,17 +97,22 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
         window.openBot.listMemories({ botId: id, ...(q.trim() ? { query: q.trim() } : {}) }),
         window.openBot.getMemoryStatus({ botId: id }),
       ]);
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setEntries(list);
       setStatus(st);
     } catch (e) {
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setError(e instanceof Error ? e.message : t('memory.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load(activeBot?.id ?? null, '');
+    return () => {
+      loadGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
