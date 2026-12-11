@@ -90,6 +90,8 @@ export default function ComputersView({ bots, onBack }: Props) {
   // Guards overlapping polls (a slow IPC reply must not pile up).
   const listInFlight = useRef(false);
   const probeInFlight = useRef(false);
+  // A slower queue poll must not overwrite a newer poll or publish after unmount.
+  const queueRequestGeneration = useRef(0);
 
   const botName = useCallback(
     (botId: string): string => bots.find((b) => b.id === botId)?.name ?? botId,
@@ -129,10 +131,13 @@ export default function ComputersView({ bots, onBack }: Props) {
   }, [t]);
 
   const loadQueue = useCallback(async () => {
+    const requestId = ++queueRequestGeneration.current;
     try {
       const data = await callOpenBot<ComputerQueueView>('computers:queue', 'getComputerQueue');
+      if (requestId !== queueRequestGeneration.current) return;
       if (data) setQueue((prev) => (sameJson(prev, data) ? prev : data));
     } catch (err) {
+      if (requestId !== queueRequestGeneration.current) return;
       setActionError((err as Error).message || t('computers.actionError'));
     }
   }, [t]);
@@ -164,6 +169,7 @@ export default function ComputersView({ bots, onBack }: Props) {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      queueRequestGeneration.current += 1;
       clearInterval(listTimer);
       clearInterval(probeTimer);
       document.removeEventListener('visibilitychange', onVisibility);
