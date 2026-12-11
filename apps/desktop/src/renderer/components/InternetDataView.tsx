@@ -16,7 +16,7 @@
  * Every display string goes through i18n (`internet.*`); the file
  * contains no hard-coded Vietnamese (see tests/i18n.test.mjs).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   InternetDataStateView,
   InternetFeedItemView,
@@ -55,16 +55,35 @@ export default function InternetDataView({ onBack }: Props) {
   const [readingFeedId, setReadingFeedId] = useState<string | null>(null);
   const [checkingWatchId, setCheckingWatchId] = useState<string | null>(null);
   const [lastChange, setLastChange] = useState<InternetWatchChangedPayloadView | null>(null);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const feedReadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      feedReadGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    if (!mountedRef.current) return;
     setLoading(true);
     setError('');
     try {
-      setData(await window.openBot.getInternetData());
+      const nextData = await window.openBot.getInternetData();
+      if (!mountedRef.current || generation !== loadGenerationRef.current) return;
+      setData(nextData);
     } catch (e) {
+      if (!mountedRef.current || generation !== loadGenerationRef.current) return;
       setError(e instanceof Error ? e.message : t('internet.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && generation === loadGenerationRef.current) {
+        setLoading(false);
+      }
     }
   }, [t]);
 
@@ -75,6 +94,7 @@ export default function InternetDataView({ onBack }: Props) {
   useEffect(() => {
     if (typeof window.openBot.onInternetWatchChanged !== 'function') return undefined;
     return window.openBot.onInternetWatchChanged((payload) => {
+      if (!mountedRef.current) return;
       setLastChange(payload);
       void load();
     });
@@ -115,22 +135,29 @@ export default function InternetDataView({ onBack }: Props) {
 
   const readFeed = async (feed: string) => {
     if (openFeedId === feed) {
+      feedReadGenerationRef.current += 1;
+      setReadingFeedId(null);
       setOpenFeedId(null);
       return;
     }
+    const generation = ++feedReadGenerationRef.current;
+    const isCurrentRead = () =>
+      mountedRef.current && generation === feedReadGenerationRef.current;
     setReadingFeedId(feed);
     setError('');
     try {
       const result = await window.openBot.readInternetFeed(feed, 10);
+      if (!isCurrentRead()) return;
       setFeedItems((prev) => ({ ...prev, [feed]: result.items }));
       setFeedItemsTitle((prev) => ({ ...prev, [feed]: result.title }));
       setOpenFeedId(feed);
-      const fresh = await window.openBot.getInternetData();
-      setData(fresh);
+      await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      if (isCurrentRead()) {
+        setError(e instanceof Error ? e.message : t('internet.loadError'));
+      }
     } finally {
-      setReadingFeedId(null);
+      if (isCurrentRead()) setReadingFeedId(null);
     }
   };
 
