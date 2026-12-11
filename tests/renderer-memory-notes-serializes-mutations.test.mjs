@@ -27,7 +27,7 @@ test('Memory Notes state-changing operations share one synchronous mutation lock
 test('Memory Notes mutation results/errors are scoped to the initiating bot and mounted view', () => {
   assert.match(source, /const mountedRef = useRef\(false\)/);
   assert.match(source, /const isCurrentMutation = \(requestId: number, targetBotId: string\): boolean =>/);
-  assert.match(source, /mountedRef\.current = false;\s*mutationGeneration\.current \+= 1;\s*mutationInFlight\.current = false;/);
+  assert.match(source, /mountedRef\.current = false;\s*mutationGeneration\.current \+= 1;\s*mutationInFlight\.current = false;\s*mutationOwner\.current = null;/);
   assert.match(source, /if \(isCurrentMutation\(requestId, targetBotId\)\) \{\s*setError/);
 });
 
