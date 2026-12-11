@@ -113,7 +113,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 {selected.teamName} — {selected.goal}
               </h3>
               <p>
-                {t('teamsV3.leadMode')}{' '}
+                {t('teamsV3.leadMode')}:{' '}
                 {selected.leadMode === 'delegate' ? t('teamsV3.delegateMode') : t('teamsV3.implementMode')}.{' '}
                 {t('teamsV3.switchModeHint')}
               </p>
