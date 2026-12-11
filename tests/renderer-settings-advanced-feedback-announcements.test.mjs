@@ -54,5 +54,4 @@ test('Announcements preserve existing Advanced Settings retry and refresh action
   assert.match(VIEW, /data-testid="plugins-retry" onClick=\{\(\) => void loadPlugins\(\)\}/);
   assert.match(VIEW, /data-testid="hooks-retry" onClick=\{\(\) => void reloadHooks\(\)\}/);
   assert.match(VIEW, /data-testid="api-retry" onClick=\{\(\) => void reloadApi\(\)\}/);
-  assert.match(VIEW, /const result = await window\.openBot\.testNotification|/);
 });
