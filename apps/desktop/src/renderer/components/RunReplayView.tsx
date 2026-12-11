@@ -285,6 +285,24 @@ export default function RunReplayView({ onBack }: Props) {
     [activeTypes, t],
   );
 
+  // Verification and replay share the same generation as the selected event page.
+  // Refresh uses this helper too, so invalidating stale responses never leaves their
+  // cleared detail panels permanently empty.
+  const loadRunDetails = useCallback((runId: string, gen: number): void => {
+    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId })
+      .then((v) => {
+        if (gen !== loadGenRef.current) return;
+        if (v !== null) setVerification(v);
+      })
+      .catch(() => undefined);
+    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId })
+      .then((r) => {
+        if (gen !== loadGenRef.current) return;
+        if (r !== null) setReplay(r);
+      })
+      .catch(() => undefined);
+  }, []);
+
   // Load events + verify + replay when the run or filter changes.
   useEffect(() => {
     if (!selectedRunId) return;
@@ -293,18 +311,7 @@ export default function RunReplayView({ onBack }: Props) {
     setPageOffset(0);
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
-    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
-      .then((v) => {
-        if (gen !== loadGenRef.current) return;
-        if (v !== null) setVerification(v);
-      })
-      .catch(() => undefined);
-    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
-      .then((r) => {
-        if (gen !== loadGenRef.current) return;
-        if (r !== null) setReplay(r);
-      })
-      .catch(() => undefined);
+    loadRunDetails(selectedRunId, gen);
   }, [selectedRunId, loadPage]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
@@ -314,9 +321,11 @@ export default function RunReplayView({ onBack }: Props) {
     void loadRuns();
     if (selectedRunId) {
       loadGenRef.current += 1;
+      const gen = loadGenRef.current;
       void loadPage(selectedRunId, 0, false);
+      loadRunDetails(selectedRunId, gen);
     }
-  }, [loadRuns, loadPage, selectedRunId]);
+  }, [loadRuns, loadPage, loadRunDetails, selectedRunId]);
 
   const doPauseResume = useCallback(
     async (action: 'pause' | 'resume') => {
