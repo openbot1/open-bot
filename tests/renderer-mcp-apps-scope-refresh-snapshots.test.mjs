@@ -14,7 +14,7 @@ test('MCP Apps refresh publishes only the newest mounted list snapshot', () => {
 });
 
 test('MCP Apps push events supersede older in-flight list snapshots', () => {
-  assert.match(source, /onMcpAppsChanged\(\(next\) => \{\s*\/\/ IPC push state is newer than every outstanding list snapshot\.\s*appsLoadGeneration\.current \+= 1;\s*setApps\(next\)/);
+  assert.match(source, /onMcpAppsChanged\(\(next\) => \{\s*if \(!mountedRef\.current\) return;\s*\/\/ IPC push state is newer than every outstanding list snapshot\.\s*appsLoadGeneration\.current \+= 1;\s*setApps\(next\)/);
 });
 
 test('MCP Apps refresh errors and loading completion are protected against stale requests', () => {
