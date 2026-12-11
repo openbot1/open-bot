@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   EventStreamBucketView,
   EventStreamSummaryView,
@@ -67,7 +67,7 @@ export default function EventStreamView({ onBack }: Props) {
   const streamRequestId = useRef(0);
   const mountedRef = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -75,6 +75,15 @@ export default function EventStreamView({ onBack }: Props) {
       streamRequestId.current += 1;
     };
   }, []);
+
+  // Invalidate the previous filter's IPC read during commit, before paint.
+  // A passive-effect cleanup leaves a window in which an older response can
+  // update the newly rendered filter view before the next load effect runs.
+  useLayoutEffect(() => {
+    return () => {
+      streamRequestId.current += 1;
+    };
+  }, [selectedRunIds, typeFilter, text, t]);
 
   const loadRuns = useCallback(async () => {
     const requestId = ++runsRequestId.current;
