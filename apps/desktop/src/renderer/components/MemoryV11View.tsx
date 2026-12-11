@@ -22,7 +22,7 @@
  * botId + onSelectBot). All user-facing strings go through i18n
  * (`memoryV11.*` keys) — no hardcoded Vietnamese in this file.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -62,14 +62,22 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
   const [notice, setNotice] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const historyBlockIdRef = useRef(historyBlockId);
+  historyBlockIdRef.current = historyBlockId;
+  const dashboardLoadGeneration = useRef(0);
+  const historyLoadGeneration = useRef(0);
 
   const load = async (id: string | null) => {
+    const requestId = ++dashboardLoadGeneration.current;
     if (!id) {
       setShared([]);
       setRendered([]);
       setRenderedXml('');
       setHistory([]);
       setSleepStatus(null);
+      setError('');
       setLoading(false);
       return;
     }
@@ -81,35 +89,63 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
         window.openBot.renderMemoryV11Blocks({ botId: id }),
         window.openBot.getMemoryV11SleepStatus({ botId: id }),
       ]);
+      if (requestId !== dashboardLoadGeneration.current || id !== activeBotIdRef.current) return;
       setShared(sh);
       setRendered(ren.blocks);
       setRenderedXml(ren.xml);
       setSleepStatus(st);
-      if (sh.length > 0 && historyBlockId === '') {
-        setHistoryBlockId(sh[0].blockId);
-      }
-    } catch (err) {
+      setHistoryBlockId((currentId) => {
+        if (sh.length === 0) return '';
+        return sh.some((block) => block.blockId === currentId) ? currentId : sh[0].blockId;
+      });
+    } catch {
+      if (requestId !== dashboardLoadGeneration.current || id !== activeBotIdRef.current) return;
       setError(t('memoryV11.loadError'));
-      void err;
     } finally {
-      setLoading(false);
+      if (requestId === dashboardLoadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load(activeBot?.id ?? null);
+    return () => {
+      dashboardLoadGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
 
   useEffect(() => {
+    const requestId = ++historyLoadGeneration.current;
     if (!historyBlockId || !activeBot) {
       setHistory([]);
-      return;
+      return () => {
+        historyLoadGeneration.current += 1;
+      };
     }
-    window.openBot
-      .listMemoryV11History({ botId: activeBot.id, blockId: historyBlockId, limit: 20 })
-      .then(setHistory)
-      .catch(() => setHistory([]));
+    const requestBotId = activeBot.id;
+    void window.openBot
+      .listMemoryV11History({ botId: requestBotId, blockId: historyBlockId, limit: 20 })
+      .then((list) => {
+        if (
+          requestId === historyLoadGeneration.current &&
+          requestBotId === activeBotIdRef.current &&
+          historyBlockId === historyBlockIdRef.current
+        ) {
+          setHistory(list);
+        }
+      })
+      .catch(() => {
+        if (
+          requestId === historyLoadGeneration.current &&
+          requestBotId === activeBotIdRef.current &&
+          historyBlockId === historyBlockIdRef.current
+        ) {
+          setHistory([]);
+        }
+      });
+    return () => {
+      historyLoadGeneration.current += 1;
+    };
   }, [historyBlockId, activeBot]);
 
   const handleDiff = async () => {
