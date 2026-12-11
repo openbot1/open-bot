@@ -633,16 +633,28 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const api = window.openBot;
     if (typeof api.voiceSurfaceRegister !== 'function') return;
     let alive = true;
+    const unregister = (surfaceId: string): void => {
+      if (typeof api.voiceSurfaceUnregister !== 'function') return;
+      void api.voiceSurfaceUnregister(surfaceId).catch(() => {
+        // Surface cleanup is best-effort; it must not create an unhandled rejection.
+      });
+    };
     void api.voiceSurfaceRegister(bot.id, voiceSurface, 'chat').then((r) => {
-      if (alive && r.ok && r.surfaceId) voiceSurfaceIdRef.current = r.surfaceId;
+      if (!r.ok || !r.surfaceId) return;
+      if (!alive) {
+        // Registration may finish after the bot, surface, or ChatView has changed.
+        unregister(r.surfaceId);
+        return;
+      }
+      voiceSurfaceIdRef.current = r.surfaceId;
+    }).catch(() => {
+      // A surface registration failure must not disrupt the chat composer.
     });
     return () => {
       alive = false;
       const id = voiceSurfaceIdRef.current;
       voiceSurfaceIdRef.current = null;
-      if (id && typeof api.voiceSurfaceUnregister === 'function') {
-        void api.voiceSurfaceUnregister(id);
-      }
+      if (id) unregister(id);
     };
   }, [bot?.id, voiceSurface]);
 
