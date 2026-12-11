@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const source = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/MemoryBlocksView.tsx', import.meta.url),
+  'utf8',
+);
+
+test('MemoryBlocks mutations share one synchronous action lock and a bot-scoped generation', () => {
+  assert.match(source, /const actionInFlight = useRef\(false\)/);
+  assert.match(source, /const actionGeneration = useRef\(0\)/);
+  assert.match(source, /const beginAction = \(label: string\): \{ requestId: number; botId: string \} \| null =>/);
+  assert.match(source, /const isCurrentAction = \(action: \{ requestId: number; botId: string \}\)/);
+  assert.match(source, /const finishAction = \(requestId: number\) =>/);
+});
+
+test('all memory block mutation/export/import/consolidate handlers use the shared lock', () => {
+  const names = ['create','saveEdit','remove','toggleAttach','share','toggleReadOnly','exportAll','importAll','runConsolidate'];
+  for (const name of names) {
+    const start = source.indexOf(`const ${name} = async`);
+    assert.ok(start >= 0, `expected ${name}`);
+    const next = source.indexOf('\n  const ', start + 10);
+    const end = next < 0 ? source.indexOf('\n\n  return (', start) : next;
+    const handler = source.slice(start, end);
+    assert.match(handler, /beginAction\(/);
+    assert.match(handler, /finishAction\(action\.requestId\)/);
+  }
+});
+
+test('late mutation successes, errors and destructive confirmation cleanup are bot/mount scoped', () => {
+  assert.match(source, /if \(isCurrentAction\(action\)\) setError/);
+  assert.match(source, /if \(!isCurrentAction\(action\)\) return;/);
+  assert.match(source, /if \(isCurrentAction\(action\)\) setConfirmDeleteId\(''\)/);
+});
+
+test('all MemoryBlocks mutation controls share the busy state', () => {
+  assert.match(source, /const \[actionBusy, setActionBusy\] = useState<string \| null>\(null\)/);
+  assert.match(source, /disabled=\{actionBusy !== null/);
+  assert.match(source, /busy=\{actionBusy !== null\}/);
+});
