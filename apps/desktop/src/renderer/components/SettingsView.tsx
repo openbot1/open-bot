@@ -658,6 +658,17 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
   };
 
+  const reloadApi = async () => {
+    setApiLoading(true);
+    setApiError('');
+    setWebhooksError('');
+    try {
+      await loadApi();
+    } finally {
+      setApiLoading(false);
+    }
+  };
+
   const loadNoStorage = async () => {
     const showLoading = !noStorageLoadedOnce.current;
     if (showLoading) {
@@ -2064,7 +2075,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     testGate, testGateError, testGateSaved, saveTestGate,
     hookLog, hookLogError, hookLogLoading, reloadHookLog: loadHookLog,
     apiStatus, setApiStatus, apiPort, setApiPort, apiError, apiSaved, saveApi,
-    apiLoading, reloadApi: loadApi, webhooksError,
+    apiLoading, reloadApi, webhooksError,
     apiToken, setApiToken, showApiToken, setShowApiToken, showToken, regenerateToken,
     copied, copyAndMark, webhooks, webhookUrl, setWebhookUrl, webhookEvents, setWebhookEvents,
     addWebhook, removeWebhook,
