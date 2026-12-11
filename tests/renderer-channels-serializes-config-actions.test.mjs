@@ -41,3 +41,16 @@ test('all channel-configuration controls disable while the mutation queue is pen
   assert.match(source, /disabled=\{mutationPending > 0\}/);
   assert.match(source, /mutationPending > 0/);
 });
+
+test('Channels configuration controls disable while mutations are pending', () => {
+  assert.match(source, /disabled=\{mutationPending > 0\}/);
+  assert.match(source, /disabled=\{mutationPending > 0 \|\| newName\.trim\(\) === ''\}/);
+  assert.match(source, /disabled=\{mutationPending > 0 \|\| addBotId === ''\}/);
+  assert.match(source, /disabled=\{mutationPending > 0 \|\| moveBotId === '' \|\| moveToId === ''\}/);
+  assert.match(source, /disabled=\{mutationPending > 0\}\s*onChange=/);
+});
+
+test('Channels delete confirmation uses the same queued mutation helper', () => {
+  assert.match(source, /async function deleteChannel\(target: ChannelView\): Promise<void> \{\s*await runChannelMutation/);
+  assert.match(source, /if \(target\) void deleteChannel\(target\)/);
+});
