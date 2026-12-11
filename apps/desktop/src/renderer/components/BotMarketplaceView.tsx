@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BotConfigLike,
   FleetStatusView,
@@ -65,14 +65,22 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const [versionsByEntry, setVersionsByEntry] = useState<Record<string, MarketplaceEntryVersionView[]>>({});
   const [expandedVersionsId, setExpandedVersionsId] = useState<string | null>(null);
   const [installingCollectionId, setInstallingCollectionId] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const catalogGeneration = useRef(0);
+  const searchGeneration = useRef(0);
+  const versionsGeneration = useRef<Record<string, number>>({});
 
   const loadCatalog = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++catalogGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === catalogGeneration.current;
     try {
       const [catalog, cols, fleet] = await Promise.all([
         callOpenBot<MarketplaceV2EntryView[]>('marketplace-v2:catalog', 'listMarketplaceV2'),
         callOpenBot<MarketplaceCollectionView[]>('marketplace-v3:collections', 'listMarketplaceCollections'),
         callOpenBot<FleetStatusView[]>('fleet:list', 'listFleet'),
       ]);
+      if (!isCurrent()) return;
       if (catalog) {
         setCategories([...new Set(catalog.map((e) => e.category))].sort());
       }
@@ -87,6 +95,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   }, [installWorkspaceId]);
 
   const search = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++searchGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === searchGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -95,17 +106,30 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
         'searchMarketplaceV2',
         { query, category: category || undefined, sort },
       );
+      if (!isCurrent()) return;
       if (!results) {
         setError(t('marketplace.loadError'));
         return;
       }
       setEntries(results);
     } catch (err) {
-      setError((err as Error).message || t('marketplace.loadError'));
+      if (isCurrent()) setError((err as Error).message || t('marketplace.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [query, category, sort, t]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      catalogGeneration.current += 1;
+      searchGeneration.current += 1;
+      for (const entryId of Object.keys(versionsGeneration.current)) {
+        versionsGeneration.current[entryId] += 1;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     void loadCatalog();
@@ -159,20 +183,27 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
 
   async function handleToggleVersions(entry: MarketplaceV2EntryView) {
     if (expandedVersionsId === entry.id) {
+      versionsGeneration.current[entry.id] = (versionsGeneration.current[entry.id] ?? 0) + 1;
       setExpandedVersionsId(null);
       return;
     }
     setExpandedVersionsId(entry.id);
     if (versionsByEntry[entry.id]) return;
+    const requestId = (versionsGeneration.current[entry.id] ?? 0) + 1;
+    versionsGeneration.current[entry.id] = requestId;
+    const isCurrent = () =>
+      mountedRef.current && requestId === versionsGeneration.current[entry.id];
     try {
       const versions = await callOpenBot<MarketplaceEntryVersionView[]>(
         'marketplace-v3:versions',
         'listMarketplaceEntryVersions',
         entry.id,
       );
-      if (versions) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      if (isCurrent() && versions) {
+        setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      }
     } catch {
-      setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
+      if (isCurrent()) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
     }
   }
 
