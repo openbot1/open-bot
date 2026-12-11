@@ -123,6 +123,8 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     setGroup('all');
     setQuery('');
     setEnabledOnly(false);
+    setData(null);
+    setSkillsData(null);
     void load(botId);
     // Reload whenever the selected bot changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
