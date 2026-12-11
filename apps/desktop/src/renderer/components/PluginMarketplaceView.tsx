@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PermissionReviewView,
   PluginCatalogEntryView,
@@ -65,8 +65,15 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const [updates, setUpdates] = useState<PluginUpdateInfoView[]>([]);
   const [depChecks, setDepChecks] = useState<PluginDependencyCheckView[]>([]);
   const [queue, setQueue] = useState<QueuedPluginInstallView[]>([]);
+  const mountedRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+  const loadGeneration = useRef(0);
+  const reviewGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -82,6 +89,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         ),
         callOpenBot<QueuedPluginInstallView[]>('plugin-marketplace-v3:queue', 'listPluginInstallQueue'),
       ]);
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       if (!catalog) {
         setError(t('pluginMarketplace.loadError'));
         return;
@@ -91,20 +99,30 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (deps) setDepChecks(deps);
       if (q) setQueue(q);
     } catch (err) {
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       setError((err as Error).message || t('pluginMarketplace.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadGeneration.current) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+      reviewGeneration.current += 1;
+    };
   }, [load]);
 
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
   async function handleSelect(entry: PluginCatalogEntryView) {
+    const requestId = ++reviewGeneration.current;
+    selectedIdRef.current = entry.id;
     setSelectedId(entry.id);
+    setReview(null);
     setActionError(null);
     try {
       const result = await callOpenBot<{ reviews: PermissionReviewView[]; risk: string }>(
@@ -112,8 +130,18 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         'reviewPluginMarketplacePermissions',
         entry.permissions,
       );
+      if (
+        !mountedRef.current ||
+        requestId !== reviewGeneration.current ||
+        entry.id !== selectedIdRef.current
+      ) return;
       setReview(result);
     } catch {
+      if (
+        !mountedRef.current ||
+        requestId !== reviewGeneration.current ||
+        entry.id !== selectedIdRef.current
+      ) return;
       setReview(null);
     }
   }
