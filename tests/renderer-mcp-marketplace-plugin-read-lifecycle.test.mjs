@@ -59,6 +59,7 @@ test('trusted-key refresh and retry cannot publish after unmount or replace a ne
   assert.match(trustedKeyLoader, /requestId === trustedKeysGeneration\.current/);
   assert.match(trustedKeyLoader, /if \(isCurrent\(\)\) setTrustedKeys\(keys\)/);
   assert.match(trustedKeyLoader, /if \(isCurrent\(\)\) setTrustedKeysLoading\(false\)/);
+  assert.match(trustedKeyLoader, /setTrustedKeysError[\s\S]*?if \(isCurrent\(\)\) \{/);
 });
 
 test('initial plugin reads start only after the mounted lifecycle is established', () => {
@@ -67,6 +68,6 @@ test('initial plugin reads start only after the mounted lifecycle is established
   assert.ok(source.indexOf('useEffect(() => {\n    mountedRef.current = true;') <
     source.indexOf('useEffect(() => {\n    void loadPlugins();'));
   for (const generation of ['pluginLoadGeneration', 'pluginDowngradeGeneration', 'trustedKeysGeneration']) {
-    assert.match(mountLifecycle, new RegExp(generation + '\\.current \\+= 1'));
+    assert.ok(mountLifecycle.includes(generation + '.current += 1'), generation + ' must be invalidated during cleanup');
   }
 });
