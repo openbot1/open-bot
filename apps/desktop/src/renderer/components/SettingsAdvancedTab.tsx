@@ -290,7 +290,14 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
           <h3>{t('settings.apiWebhooksTitle')}</h3>
           {/* v0.68c: a failed webhook list used to look exactly like
               "no webhooks yet" — it now reports its own error line. */}
-          {webhooksError && <p className="error" role="alert" aria-atomic="true" data-testid="webhooks-error">{webhooksError}</p>}
+          {webhooksError && (
+            <>
+              <p className="error" role="alert" aria-atomic="true" data-testid="webhooks-error">{webhooksError}</p>
+              <button className="btn secondary" data-testid="webhooks-retry" disabled={apiLoading} onClick={() => void reloadApi()}>
+                {t('settings.retry')}
+              </button>
+            </>
+          )}
           {!apiLoading && !webhooksError && webhooks.length === 0 && <p>{t('settings.apiWebhooksEmpty')}</p>}
           <ul>
             {webhooks.map((w) => (
