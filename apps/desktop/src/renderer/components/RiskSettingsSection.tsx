@@ -305,7 +305,7 @@ export default function RiskSettingsSection() {
       {error && (
         <>
           <p className="error">{error}</p>
-          <button className="btn secondary" data-testid="risk-retry" onClick={() => void load()}>
+          <button className="btn secondary" data-testid="risk-retry" disabled={busy || loading} onClick={() => void load()}>
             {t('settings.risk.retry')}
           </button>
         </>
@@ -344,6 +344,7 @@ export default function RiskSettingsSection() {
         <input
           id="risk-rule-description"
           value={ruleDescription}
+          disabled={busy}
           placeholder={t('settings.risk.formDescriptionPlaceholder')}
           onChange={(e) => setRuleDescription(e.target.value)}
         />
@@ -354,6 +355,7 @@ export default function RiskSettingsSection() {
           <select
             id="risk-rule-level"
             value={ruleLevel}
+            disabled={busy}
             onChange={(e) => setRuleLevel(e.target.value as 'low' | 'medium' | 'high')}
           >
             <option value="low">{t('risk.low')}</option>
@@ -366,6 +368,7 @@ export default function RiskSettingsSection() {
           <input
             id="risk-rule-score"
             type="number"
+            disabled={busy}
             min={0}
             max={100}
             value={ruleScore}
@@ -378,6 +381,7 @@ export default function RiskSettingsSection() {
         <input
           id="risk-rule-tool"
           value={ruleTool}
+          disabled={busy}
           placeholder={t('settings.risk.formToolPlaceholder')}
           onChange={(e) => setRuleTool(e.target.value)}
         />
@@ -387,6 +391,7 @@ export default function RiskSettingsSection() {
         <input
           id="risk-rule-args-pattern"
           value={ruleArgsPattern}
+          disabled={busy}
           placeholder={t('settings.risk.formArgsPatternPlaceholder')}
           onChange={(e) => setRuleArgsPattern(e.target.value)}
         />
@@ -395,7 +400,7 @@ export default function RiskSettingsSection() {
         <button className="btn" data-testid="risk-rule-add" disabled={busy} onClick={() => void addRule()}>
           {t('settings.risk.formAdd')}
         </button>
-        <button className="btn secondary" data-testid="risk-refresh" disabled={busy} onClick={() => void load()}>
+        <button className="btn secondary" data-testid="risk-refresh" disabled={busy || loading} onClick={() => void load()}>
           {t('settings.risk.refresh')}
         </button>
       </div>
@@ -449,6 +454,7 @@ export default function RiskSettingsSection() {
       <div className="row">
         <input
           value={allowDraft}
+          disabled={busy}
           placeholder={t('settings.risk.entryPlaceholder')}
           onChange={(e) => setAllowDraft(e.target.value)}
         />
@@ -486,6 +492,7 @@ export default function RiskSettingsSection() {
       <div className="row">
         <input
           value={denyDraft}
+          disabled={busy}
           placeholder={t('settings.risk.entryPlaceholder')}
           onChange={(e) => setDenyDraft(e.target.value)}
         />
