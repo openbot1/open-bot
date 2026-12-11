@@ -68,6 +68,43 @@ function evalJs(expression) {
   });
 }
 
+function pressKey(key, shiftKey = false) {
+  const virtualKeyCode = key === 'Tab' ? 9 : key === 'Escape' ? 27 : null;
+  assert.ok(virtualKeyCode !== null, `unsupported CDP key: ${key}`);
+  const modifiers = shiftKey ? 8 : 0;
+  const dispatch = (type) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP input timed out after ${JS_TIMEOUT_MS}ms: ${type} ${key}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) {
+        reject(new Error(`CDP input ${message.error.message ?? JSON.stringify(message.error)}`));
+        return;
+      }
+      resolve();
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Input.dispatchKeyEvent',
+      params: {
+        type,
+        key,
+        code: key,
+        windowsVirtualKeyCode: virtualKeyCode,
+        nativeVirtualKeyCode: virtualKeyCode,
+        modifiers,
+      },
+    }));
+  });
+  return (async () => {
+    await dispatch('rawKeyDown');
+    await dispatch('keyUp');
+  })();
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -246,22 +283,25 @@ test('renderer: marketplace preview shows the template system prompt, install fr
     'marketplace-preview-close',
     'initial focus moves to Close',
   );
+  await pressKey('Tab');
   assert.equal(
-    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
     'marketplace-preview-action',
-    'Tab advances to the primary action',
+    'real Tab input advances to the primary action',
   );
+  await pressKey('Tab');
   assert.equal(
-    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
     'marketplace-preview-close',
-    'Tab wraps to Close',
+    'real Tab input wraps from the last action to Close',
   );
+  await pressKey('Tab', true);
   assert.equal(
-    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
     'marketplace-preview-action',
-    'Shift+Tab wraps to the primary action',
+    'real Shift+Tab wraps from Close to the final action',
   );
-  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await pressKey('Escape');
   await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'preview closed with Escape');
   assert.equal(
     await evalJs(`document.activeElement === window.__previewOpener`),
@@ -321,7 +361,8 @@ test('renderer: marketplace preview of a published entry shows author/installs, 
     return true;
   })()`), true, 'reopening the published preview');
   await waitFor(`!!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'published preview to reopen');
-  assert.equal(await evalJs(`(() => { window.__previewOpener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disabling opener before closing with Escape');
+  assert.equal(await evalJs(`(() => { window.__previewOpener.disabled = true; return true; })()`), true, 'disabling opener before closing with Escape');
+  await pressKey('Escape');
   await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]') && document.activeElement?.dataset.testid === 'marketplace-view-back'`, 10_000, 'focus to fall back to persistent Marketplace Back action');
   await evalJs(`window.__previewOpener.disabled = false`);
   assert.equal(await evalJs(`window.__installedBot`), null, 'nothing installed from a closed preview');

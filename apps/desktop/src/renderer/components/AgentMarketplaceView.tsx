@@ -36,6 +36,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   const previewOpenerRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(false);
   const catalogLoadGeneration = useRef(0);
+  const actionInFlight = useRef(false);
 
   // Treat the preview as a keyboard-contained modal and return focus to its opener.
   useEffect(() => {
@@ -72,15 +73,15 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         dialog.focus();
         return;
       }
-      const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
-      e.preventDefault();
-      if (e.shiftKey) {
-        const previousIndex = activeIndex <= 0 ? focusable.length - 1 : activeIndex - 1;
-        focusable[previousIndex].focus();
-      } else {
-        const nextIndex =
-          activeIndex < 0 || activeIndex >= focusable.length - 1 ? 0 : activeIndex + 1;
-        focusable[nextIndex].focus();
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        e.preventDefault();
+        first.focus();
       }
     };
 
@@ -141,6 +142,8 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   }, []);
 
   const useTemplate = async (tpl: AgentTemplateLike) => {
+    if (!mountedRef.current || actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusyId(`tpl:${tpl.id}`);
     setError('');
     setNotice('');
@@ -151,28 +154,37 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         model: tpl.model ?? '',
         systemPrompt: tpl.systemPrompt,
       });
+      if (!mountedRef.current) return;
       setNotice(t('marketplace.createdOk', { name: bot.name }));
       onBotInstalled(bot);
     } catch (e) {
+      if (!mountedRef.current) return;
       setError(e instanceof Error ? e.message : t('marketplace.loadError'));
     } finally {
-      setBusyId(null);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
   const install = async (entry: PublishedAgentLike) => {
+    if (!mountedRef.current || actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusyId(`pub:${entry.id}`);
     setError('');
     setNotice('');
     try {
       const bot = await window.openBot.installMarketplace(entry.id);
+      if (!mountedRef.current) return;
       setNotice(t('marketplace.installedOk', { name: bot.name }));
       await load();
+      if (!mountedRef.current) return;
       onBotInstalled(bot);
     } catch (e) {
+      if (!mountedRef.current) return;
       setError(e instanceof Error ? e.message : t('marketplace.loadError'));
     } finally {
-      setBusyId(null);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
@@ -186,22 +198,28 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   };
 
   const doUninstall = async (entry: PublishedAgentLike) => {
+    if (!mountedRef.current || actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusyId(`pub:${entry.id}`);
     setError('');
     setNotice('');
     try {
       await window.openBot.uninstallMarketplace(entry.id);
+      if (!mountedRef.current) return;
       await load();
     } catch (e) {
+      if (!mountedRef.current) return;
       setError(e instanceof Error ? e.message : t('marketplace.loadError'));
     } finally {
-      setBusyId(null);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
   const publish = async () => {
     const bot = bots.find((b) => b.id === publishBotId);
-    if (!bot) return;
+    if (!bot || !mountedRef.current || actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusyId('publish');
     setError('');
     setNotice('');
@@ -209,13 +227,16 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       const entry = await window.openBot.publishAgent(bot.id, {
         description: publishDescription.trim(),
       });
+      if (!mountedRef.current) return;
       setNotice(t('marketplace.publishOk', { name: entry.name }));
       setPublishDescription('');
       await load();
     } catch (e) {
+      if (!mountedRef.current) return;
       setError(e instanceof Error ? e.message : t('marketplace.loadError'));
     } finally {
-      setBusyId(null);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
@@ -268,7 +289,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
               </button>
               <button
                 className="btn"
-                disabled={busyId === `tpl:${tpl.id}`}
+                disabled={busyId !== null}
                 onClick={() => void useTemplate(tpl)}
               >
                 {t('marketplace.useTemplate')}
@@ -301,7 +322,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
               </button>
               <button
                 className="btn"
-                disabled={busyId === `pub:${entry.id}`}
+                disabled={busyId !== null}
                 onClick={() => void install(entry)}
               >
                 {t('marketplace.install')}
@@ -336,7 +357,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         </div>
         <button
           className="btn"
-          disabled={!publishBotId || busyId === 'publish'}
+          disabled={!publishBotId || busyId !== null}
           onClick={() => void publish()}
         >
           {t('marketplace.publishButton')}
@@ -384,11 +405,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
               <button
                 className="btn"
                 data-testid="marketplace-preview-action"
-                disabled={
-                  preview.kind === 'template'
-                    ? busyId === `tpl:${preview.tpl.id}`
-                    : busyId === `pub:${preview.entry.id}`
-                }
+                disabled={busyId !== null}
                 onClick={() => {
                   const p = preview;
                   setPreview(null);

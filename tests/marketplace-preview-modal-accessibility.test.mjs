@@ -27,17 +27,17 @@ test('both marketplace preview triggers retain their opener for focus restoratio
 });
 
 test('marketplace preview moves focus inside, contains Tab navigation and closes on Escape', () => {
-  assert.match(source, /previewCloseRef\.current\?\.focus\(\)/);
-  assert.match(source, /if \(e\.defaultPrevented\) return/);
-  assert.match(source, /e\.stopImmediatePropagation\(\)/);
-  assert.match(source, /element\.tabIndex >= 0/);
-  assert.match(source, /getComputedStyle\(element\)\.visibility === 'visible'/);
+  assert.ok(source.includes('previewCloseRef.current?.focus()'));
+  assert.ok(source.includes('if (e.defaultPrevented) return'));
+  assert.ok(source.includes('e.stopImmediatePropagation()'));
+  assert.ok(source.includes('element.tabIndex >= 0'));
+  assert.ok(source.includes("getComputedStyle(element).visibility === 'visible'"));
   assert.ok(source.includes('const selector = ['), 'focus trap builds a generalized focusable selector');
   assert.ok(source.includes("'button:not([disabled])'"), 'enabled buttons are focusable');
   assert.ok(source.includes('Array.from(dialog.querySelectorAll<HTMLElement>(selector))'), 'focusables are collected as HTMLElements');
-  assert.ok(source.includes('const activeIndex = focusable.indexOf(document.activeElement as HTMLElement)'), 'current focus position is identified');
-  assert.ok(source.includes('const previousIndex = activeIndex <= 0 ? focusable.length - 1 : activeIndex - 1'), 'Shift+Tab moves backward and wraps');
-  assert.ok(source.includes('const nextIndex =\n          activeIndex < 0 || activeIndex >= focusable.length - 1 ? 0 : activeIndex + 1'), 'Tab moves forward and wraps');
-  assert.match(source, /if \(e\.key === 'Escape'\)[\s\S]*?setPreview\(null\)/);
-  assert.match(source, /removeEventListener\('keydown', onKey, true\)/);
+  assert.ok(source.includes('active === dialog'), 'dialog itself is handled as an out-of-range focus position');
+  assert.ok(source.includes('e.shiftKey && (active === first || active === dialog || !dialog.contains(active))'), 'Shift+Tab wraps only from the first/outside position');
+  assert.ok(source.includes('!e.shiftKey && (active === last || active === dialog || !dialog.contains(active))'), 'Tab wraps only from the last/outside position');
+  assert.ok(source.includes("if (e.key === 'Escape')") && source.includes('setPreview(null)'), 'Escape closes the preview');
+  assert.ok(source.includes("removeEventListener('keydown', onKey, true)"), 'keyboard listener is cleaned up');
 });
