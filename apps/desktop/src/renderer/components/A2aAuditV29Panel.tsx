@@ -104,7 +104,12 @@ export default function A2aAuditV29Panel({ audit, pending, decided, onApprove, o
     <section aria-label={t('fleet.v29.auditTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h2 style={{ margin: 0 }}>{t('fleet.v29.auditTitle')}</h2>
       <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{view.summary}</p>
-      <p style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>
+      <p
+        role={view.chainOk ? 'status' : 'alert'}
+        aria-atomic="true"
+        data-testid="a2a-audit-chain-status"
+        style={{ margin: 0, fontSize: 13, fontWeight: 600 }}
+      >
         {view.chainOk ? t('fleet.v29.chainIntact') : `${t('fleet.v29.chainBroken')} (#${view.brokenSeq ?? '?'})`}
       </p>
       <div style={{ fontSize: 13 }}>
