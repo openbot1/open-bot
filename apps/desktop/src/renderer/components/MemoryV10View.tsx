@@ -62,6 +62,10 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   const activeBotIdRef = useRef(botId);
   activeBotIdRef.current = botId;
   const loadGeneration = useRef(0);
+  const recallRequestGeneration = useRef(0);
+  const timelineRequestGeneration = useRef(0);
+  const quarantineRequestGeneration = useRef(0);
+  const rollbackRequestGeneration = useRef(0);
 
   const load = async (id: string | null) => {
     const requestId = ++loadGeneration.current;
@@ -94,9 +98,18 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   };
 
   useEffect(() => {
+    setRecallHits([]);
+    setTimeline([]);
+    setSearching('');
+    setRollbackForId('');
+    setRollbackVersion('');
     void load(botId);
     return () => {
       loadGeneration.current += 1;
+      recallRequestGeneration.current += 1;
+      timelineRequestGeneration.current += 1;
+      quarantineRequestGeneration.current += 1;
+      rollbackRequestGeneration.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
@@ -104,71 +117,98 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
 
   const runRecall = async () => {
     if (!activeBot || recallQuery.trim() === '') return;
+    const requestBotId = activeBot.id;
+    const requestId = ++recallRequestGeneration.current;
     setSearching('recall');
     setError('');
     try {
       const res = await window.openBot.searchMemoryV10({
-        botId: activeBot.id,
+        botId: requestBotId,
         query: recallQuery.trim(),
         asOf: recallAsOf.trim() === '' ? undefined : recallAsOf.trim(),
       });
+      if (requestId !== recallRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setRecallHits(res.hits);
       setNotice(t('memoryV10.recallFound', { count: String(res.hits.length) }));
     } catch (err) {
+      if (requestId !== recallRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError((err as Error).message);
     } finally {
-      setSearching('');
+      if (requestId === recallRequestGeneration.current && requestBotId === activeBotIdRef.current) {
+        setSearching('');
+      }
     }
   };
 
   const runTimeline = async () => {
     if (!activeBot || timelineSubject.trim() === '') return;
+    const requestBotId = activeBot.id;
+    const requestId = ++timelineRequestGeneration.current;
     setSearching('timeline');
     setError('');
     try {
-      const entries = await window.openBot.getMemoryV10Timeline({ botId: activeBot.id, subject: timelineSubject.trim() });
+      const entries = await window.openBot.getMemoryV10Timeline({
+        botId: requestBotId,
+        subject: timelineSubject.trim(),
+      });
+      if (requestId !== timelineRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setTimeline(entries);
     } catch (err) {
+      if (requestId !== timelineRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError((err as Error).message);
     } finally {
-      setSearching('');
+      if (requestId === timelineRequestGeneration.current && requestBotId === activeBotIdRef.current) {
+        setSearching('');
+      }
     }
   };
 
   const decideQuarantine = async (id: string, approve: boolean) => {
     if (!activeBot) return;
+    const requestBotId = activeBot.id;
+    const requestId = ++quarantineRequestGeneration.current;
     setSearching(`quarantine-${id}`);
     setError('');
     try {
-      const res = await window.openBot.decideMemoryV10Quarantine({ botId: activeBot.id, id, approve });
+      const res = await window.openBot.decideMemoryV10Quarantine({ botId: requestBotId, id, approve });
+      if (requestId !== quarantineRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setNotice(t('memoryV10.quarantineDecided', { status: res.status }));
-      await load(activeBot.id);
+      await load(requestBotId);
     } catch (err) {
+      if (requestId !== quarantineRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError((err as Error).message);
     } finally {
-      setSearching('');
+      if (requestId === quarantineRequestGeneration.current && requestBotId === activeBotIdRef.current) {
+        setSearching('');
+      }
     }
   };
 
   const doRollback = async (blockId: string) => {
     if (!activeBot || rollbackVersion.trim() === '') return;
+    const requestBotId = activeBot.id;
     const toVersion = Number(rollbackVersion);
     if (!Number.isInteger(toVersion) || toVersion < 1) {
       setError(t('memoryV10.rollbackInvalidVersion'));
       return;
     }
+    const requestId = ++rollbackRequestGeneration.current;
     setSearching(`rollback-${blockId}`);
     setError('');
     try {
-      const report = await window.openBot.rollbackMemoryV10Block({ botId: activeBot.id, blockId, toVersion });
+      const report = await window.openBot.rollbackMemoryV10Block({ botId: requestBotId, blockId, toVersion });
+      if (requestId !== rollbackRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setNotice(t('memoryV10.rollbackDone', { version: String(report.newVersion) }));
       setRollbackForId('');
       setRollbackVersion('');
-      await load(activeBot.id);
+      await load(requestBotId);
     } catch (err) {
+      if (requestId !== rollbackRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError((err as Error).message);
     } finally {
-      setSearching('');
+      if (requestId === rollbackRequestGeneration.current && requestBotId === activeBotIdRef.current) {
+        setSearching('');
+      }
     }
   };
 
