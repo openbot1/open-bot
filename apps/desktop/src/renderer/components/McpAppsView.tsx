@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { McpAppFullViewLike, McpAppViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import { MCP_APP_SANDBOX, SAMPLE_APP_HTML, buildRendererAppSrcdoc, formatAppBytes } from './mcpApps';
@@ -34,30 +34,48 @@ export default function McpAppsView({ onBack }: Props) {
   // v1.14 (Team T6): toggle the MCP Apps panel v11 (gallery, template,
   // permissions, CSP). Hidden by default (progressive disclosure).
   const [showV11Panel, setShowV11Panel] = useState(false);
+  const mountedRef = useRef(false);
+  const appsLoadGeneration = useRef(0);
 
   const refresh = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++appsLoadGeneration.current;
     if (typeof window.openBot.listMcpApps !== 'function') {
-      setLoading(false);
-      setError(t('mcpApps.openFailed', { message: 'listMcpApps' }));
+      if (mountedRef.current && requestId === appsLoadGeneration.current) {
+        setLoading(false);
+        setError(t('mcpApps.openFailed', { message: 'listMcpApps' }));
+      }
       return;
     }
     try {
-      setApps(await window.openBot.listMcpApps());
+      const next = await window.openBot.listMcpApps();
+      if (!mountedRef.current || requestId !== appsLoadGeneration.current) return;
+      setApps(next);
+      setError('');
     } catch (err) {
+      if (!mountedRef.current || requestId !== appsLoadGeneration.current) return;
       setError(t('mcpApps.openFailed', { message: (err as Error).message }));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === appsLoadGeneration.current) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void refresh();
+    return () => {
+      mountedRef.current = false;
+      appsLoadGeneration.current += 1;
+    };
   }, [refresh]);
 
   useEffect(() => {
     if (typeof window.openBot.onMcpAppsChanged !== 'function') return undefined;
     return window.openBot.onMcpAppsChanged((next) => {
+      // IPC push state is newer than every outstanding list snapshot.
+      appsLoadGeneration.current += 1;
       setApps(next);
+      setError('');
       setSelectedId((current) =>
         current !== null && next.some((a) => a.id === current) ? current : null,
       );
