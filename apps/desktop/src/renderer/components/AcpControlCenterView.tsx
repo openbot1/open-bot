@@ -91,6 +91,7 @@ export default function AcpControlCenterView({
   const [discovering, setDiscovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const actionInFlight = useRef(false);
   const [budgetEditor, setBudgetEditor] = useState<string | null>(null);
   const [budgetForm, setBudgetForm] = useState({ maxTokensPerDay: '', maxCostUsdPerDay: '', maxCallsPerDay: '', maxWallMsPerDay: '' });
   const [history, setHistory] = useState<Record<string, AcpControlTurnView[]>>({});
@@ -138,6 +139,18 @@ export default function AcpControlCenterView({
     if (!snapshotProp) void load();
   }, [snapshotProp, load]);
 
+  const beginAction = (agentId: string): boolean => {
+    if (!mountedRef.current || actionInFlight.current) return false;
+    actionInFlight.current = true;
+    setBusy(agentId);
+    return true;
+  };
+
+  const finishAction = () => {
+    actionInFlight.current = false;
+    if (mountedRef.current) setBusy(null);
+  };
+
   const discover = useCallback(async () => {
     if (!mountedRef.current) return;
     const requestId = ++discoveryGeneration.current;
@@ -158,15 +171,16 @@ export default function AcpControlCenterView({
 
   const runAction = useCallback(
     async (agentId: string, channel: string, camel: string, ...args: unknown[]) => {
-      setBusy(agentId);
+      if (!beginAction(agentId)) return;
       setError(null);
       try {
         await callOpenBot(channel, camel, ...args);
+        if (!mountedRef.current) return;
         await load();
       } catch (err) {
-        setError((err as Error).message || t('acpControl.actionError'));
+        if (mountedRef.current) setError((err as Error).message || t('acpControl.actionError'));
       } finally {
-        setBusy(null);
+        finishAction();
       }
     },
     [load, t],
@@ -183,6 +197,7 @@ export default function AcpControlCenterView({
   };
 
   const saveBudget = async (agentId: string) => {
+    if (!beginAction(agentId)) return;
     const parse = (raw: string): number | undefined => {
       const trimmed = raw.trim();
       if (trimmed === '') return undefined;
@@ -195,16 +210,16 @@ export default function AcpControlCenterView({
       maxCallsPerDay: parse(budgetForm.maxCallsPerDay),
       maxWallMsPerDay: parse(budgetForm.maxWallMsPerDay),
     };
-    setBusy(agentId);
     setError(null);
     try {
       await callOpenBot('acp-control:set-budget', 'setAcpControlBudget', { agentId, budget });
+      if (!mountedRef.current) return;
       setBudgetEditor(null);
       await load();
     } catch (err) {
-      setError((err as Error).message || t('acpControl.actionError'));
+      if (mountedRef.current) setError((err as Error).message || t('acpControl.actionError'));
     } finally {
-      setBusy(null);
+      finishAction();
     }
   };
 
@@ -315,15 +330,15 @@ export default function AcpControlCenterView({
           </div>
 
           <div className="acp-control-actions">
-            <button type="button" disabled={busy === agent.id} onClick={() => void runAction(agent.id, 'acp-control:set-enabled', 'setAcpControlEnabled', { agentId: agent.id, enabled: !agent.enabled })}>
+            <button type="button" disabled={busy !== null}>
               {agent.enabled ? t('acpControl.disable') : t('acpControl.enable')}
             </button>
             {agent.status !== 'running' ? (
-              <button type="button" disabled={busy === agent.id || !agent.enabled} onClick={() => void runAction(agent.id, 'acp-control:start', 'startAcpControlAgent', agent.id)}>
+              <button type="button" disabled={busy !== null || !agent.enabled} onClick={() => void runAction(agent.id, 'acp-control:start', 'startAcpControlAgent', agent.id)}>
                 {busy === agent.id ? t('acpControl.starting') : t('acpControl.start')}
               </button>
             ) : (
-              <button type="button" disabled={busy === agent.id} onClick={() => void runAction(agent.id, 'acp-control:stop', 'stopAcpControlAgent', agent.id)}>
+              <button type="button" disabled={busy !== null}>
                 {busy === agent.id ? t('acpControl.stopping') : t('acpControl.stop')}
               </button>
             )}
@@ -350,7 +365,7 @@ export default function AcpControlCenterView({
                 {t('acpControl.wallPerDay')}
                 <input type="number" min="1" value={budgetForm.maxWallMsPerDay} onChange={(e) => setBudgetForm((f) => ({ ...f, maxWallMsPerDay: e.target.value }))} />
               </label>
-              <button type="button" disabled={busy === agent.id} onClick={() => void saveBudget(agent.id)}>{t('acpControl.setBudget')}</button>
+              <button type="button" disabled={busy !== null}</button>
             </div>
           )}
 
@@ -428,7 +443,7 @@ export default function AcpControlCenterView({
                   <span> — {t('acpControl.registered')}</span>
                 ) : (
                   found.installed && (
-                    <button type="button" disabled={busy === found.backendId} onClick={() => void runAction(found.backendId, 'acp-control:register', 'registerAcpControlAgent', found.backendId)}>
+                    <button type="button" disabled={busy !== null}>
                       {t('acpControl.register')}
                     </button>
                   )
