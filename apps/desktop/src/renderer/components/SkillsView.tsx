@@ -30,6 +30,9 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const mountedRef = useRef(false);
   const listGeneration = useRef(0);
   const viewGeneration = useRef(0);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const actionGeneration = useRef(0);
+  const actionInFlight = useRef(false);
 
   const load = async () => {
     if (!mountedRef.current) return;
@@ -54,30 +57,60 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       mountedRef.current = false;
       listGeneration.current += 1;
       viewGeneration.current += 1;
+      actionGeneration.current += 1;
+      actionInFlight.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const beginAction = (label: string): number | null => {
+    if (!mountedRef.current || loading || actionInFlight.current) return null;
+    actionInFlight.current = true;
+    const requestId = ++actionGeneration.current;
+    setActionBusy(label);
+    return requestId;
+  };
+
+  const isCurrentAction = (requestId: number): boolean =>
+    mountedRef.current && requestId === actionGeneration.current;
+
+  const finishAction = (requestId: number) => {
+    if (requestId !== actionGeneration.current) return;
+    actionInFlight.current = false;
+    if (mountedRef.current) setActionBusy(null);
+  };
+
   const toggle = async (name: string, enabled: boolean) => {
+    const requestId = beginAction('toggle');
+    if (requestId === null) return;
     try {
       await window.openBot.toggleSkill(name, enabled);
-      setSkills((prev) => prev.map((s) => (s.name === name ? { ...s, enabled } : s)));
+      if (isCurrentAction(requestId)) {
+        setSkills((prev) => prev.map((s) => (s.name === name ? { ...s, enabled } : s)));
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.toggleError'));
+      if (isCurrentAction(requestId)) setError(e instanceof Error ? e.message : t('skills.toggleError'));
+    } finally {
+      finishAction(requestId);
     }
   };
 
   // Reload from disk, then refresh the list. A reload error count is shown
   // after the refresh because load() clears the error on success.
   const reload = async () => {
+    const requestId = beginAction('reload');
+    if (requestId === null) return;
     try {
       const res = await window.openBot.reloadSkills();
+      if (!isCurrentAction(requestId)) return;
       await load();
-      if (res.errors.length > 0) {
+      if (isCurrentAction(requestId) && res.errors.length > 0) {
         setError(t('skills.reloadErrors', { count: String(res.errors.length) }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.loadError'));
+      if (isCurrentAction(requestId)) setError(e instanceof Error ? e.message : t('skills.loadError'));
+    } finally {
+      finishAction(requestId);
     }
   };
 
@@ -115,21 +148,26 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   // validate (name, frontmatter, builtin clash, secret) before writing
   // the file; any error is shown, nothing is half-written.
   const install = async () => {
+    const requestId = beginAction('install');
+    if (requestId === null) return;
     setInstallError('');
     setInstallSuccess('');
     setInstalling(true);
     try {
       const installed = await window.openBot.installSkill(installName.trim(), installContent);
+      if (!isCurrentAction(requestId)) return;
       setInstallSuccess(t('skills.installSuccess', { name: installed.name }));
       setInstallName('');
       setInstallContent('');
+      viewGeneration.current += 1;
       setViewing('');
       setViewContent('');
       await load();
     } catch (e) {
-      setInstallError(e instanceof Error ? e.message : t('skills.installError'));
+      if (isCurrentAction(requestId)) setInstallError(e instanceof Error ? e.message : t('skills.installError'));
     } finally {
-      setInstalling(false);
+      if (mountedRef.current) setInstalling(false);
+      finishAction(requestId);
     }
   };
 
@@ -148,7 +186,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           {s.tools.length > 0 && <p>{t('skills.tools')}: {s.tools.join(', ')}</p>}
           {s.pluginId && <p>{t('skills.fromPlugin')}: {s.pluginId}</p>}
           <label>
-            <input type="checkbox" checked={s.enabled} onChange={(e) => void toggle(s.name, e.target.checked)} />
+            <input type="checkbox" checked={s.enabled} disabled={actionBusy !== null} onChange={(e) => void toggle(s.name, e.target.checked)} />
             {t('skills.enabled')}
           </label>
           <button
@@ -183,7 +221,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           finished load without an error. The Reload button below
           already doubles as the retry after a load error. */}
       {skills.length === 0 && !loading && !error && <p>{t('skills.empty')}</p>}
-      <button className="btn secondary" onClick={() => void reload()}>{t('skills.reload')}</button>
+      <button className="btn secondary" disabled={actionBusy !== null} onClick={() => void reload()}>{t('skills.reload')}</button>
       <section className="card">
         <h3>{t('skills.installTitle')}</h3>
         <p>{t('skills.installIntro')}</p>
@@ -212,7 +250,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
         <button
           className="btn"
           data-testid="skill-install"
-          disabled={installing || installName.trim() === '' || installContent.trim() === ''}
+          disabled={actionBusy !== null || installing || installName.trim() === '' || installContent.trim() === ''}
           onClick={() => void install()}
         >
           {installing ? t('skills.installing') : t('skills.installButton')}
