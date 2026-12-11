@@ -40,6 +40,7 @@ export default function MediaKeysSection() {
   const [error, setError] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
   // Provider display names — literal t() calls so the i18n key scan
   // finds them (a dynamic lookup would not be collected).
@@ -66,6 +67,7 @@ export default function MediaKeysSection() {
   const load = async () => {
     setLoading(true);
     setError('');
+    setAnnouncement('');
     try {
       const res = await window.openBot.getMediaKeyStatus();
       if (res) setStatus(res);
@@ -87,11 +89,13 @@ export default function MediaKeysSection() {
     if (!draft || busy) return;
     setBusy(providerId);
     setError('');
+    setAnnouncement('');
     try {
       const res = await window.openBot.setMediaKey(providerId, draft);
       if (res) {
         setStatus(res);
         setDrafts((prev) => ({ ...prev, [providerId]: '' }));
+        setAnnouncement(`${labels[providerId] ?? providerId}: ${t('settings.mediaKeys.configured', { suffix: res[providerId]?.suffix ?? '' })}`);
       } else {
         setError(t('settings.mediaKeys.saveError'));
       }
@@ -106,11 +110,13 @@ export default function MediaKeysSection() {
     if (busy) return;
     setBusy(providerId);
     setError('');
+    setAnnouncement('');
     try {
       const res = await window.openBot.clearMediaKey(providerId);
       if (res) {
         setStatus(res);
         setDrafts((prev) => ({ ...prev, [providerId]: '' }));
+        setAnnouncement(`${labels[providerId] ?? providerId}: ${t('settings.mediaKeys.missing')}`);
       } else {
         setError(t('settings.mediaKeys.saveError'));
       }
@@ -130,9 +136,12 @@ export default function MediaKeysSection() {
           {t('settings.mediaKeys.loading')}
         </p>
       )}
+      <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="media-keys-announcement">
+        {announcement}
+      </p>
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" aria-atomic="true" data-testid="media-keys-error">{error}</p>
           <button className="btn secondary" data-testid="media-keys-retry" onClick={() => void load()}>
             {t('settings.retry')}
           </button>

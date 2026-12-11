@@ -248,6 +248,16 @@ test('renderer: save a typed key shows its suffix and clears the input', { skip:
     '',
     'the input is cleared after a successful save',
   );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-announcement"]').getAttribute('role')`),
+    'status',
+    'a successful key save uses a polite status region',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('Gemini') && document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('7777')`),
+    true,
+    'the announcement identifies the provider and suffix without exposing the full key',
+  );
   assert.equal(await evalJs(bodyHas('AIzaFake-test-7777')), false, 'the full typed key never appears');
 });
 
@@ -266,6 +276,11 @@ test('renderer: clear removes the configured key and flips it back to missing', 
     false,
     'the clear button disappears once the key is gone',
   );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('OpenAI') && document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('Chưa có khóa')`),
+    true,
+    'clearing a key announces the provider and its missing state',
+  );
 });
 
 test('renderer: load failure shows the load error and does not crash', { skip: !hasDisplay }, async () => {
@@ -276,5 +291,15 @@ test('renderer: load failure shows the load error and does not crash', { skip: !
     await evalJs(`document.querySelectorAll('[data-testid^="media-key-input-"]').length`),
     0,
     'no provider inputs on load failure',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').getAttribute('role')`),
+    'alert',
+    'load failure is exposed through an alert region',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').getAttribute('aria-atomic')`),
+    'true',
+    'the full error message is announced atomically',
   );
 });
