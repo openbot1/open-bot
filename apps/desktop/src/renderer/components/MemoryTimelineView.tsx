@@ -14,7 +14,7 @@
  * over the existing `memory:*`, `memory-blocks:*`, `memory-v3:*` and
  * `memory-v5:*` IPC channels — no new backend needed.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -72,10 +72,17 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
   const [restoring, setRestoring] = useState(false);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const loadGeneration = useRef(0);
+  const restoreGeneration = useRef(0);
 
   const load = async (id: string | null) => {
+    const requestId = ++loadGeneration.current;
     if (!id) {
       setEvents([]);
+      setError('');
+      setSelectedId(null);
       setLoading(false);
       return;
     }
@@ -108,16 +115,22 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
           }
         }),
       );
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setEvents(buildTimelineEvents({ entries, blocks, versionsByBlock, runs }));
     } catch (e) {
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setError(e instanceof Error ? e.message : t('memory.timeline.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load(activeBot?.id ?? null);
+    return () => {
+      loadGeneration.current += 1;
+      restoreGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
@@ -131,23 +144,27 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
   };
 
   const restoreVersion = async (event: TimelineEvent) => {
-    if (!activeBot || event.kind !== 'block-version' || !event.blockLabel || event.version === undefined) return;
+    const restoreBotId = activeBot?.id;
+    if (!restoreBotId || event.kind !== 'block-version' || !event.blockLabel || event.version === undefined) return;
+    const requestId = ++restoreGeneration.current;
     setRestoring(true);
     setError('');
     setNotice('');
     try {
       await window.openBot.getMemoryV3BlockHistory({
-        botId: activeBot.id,
+        botId: restoreBotId,
         action: 'restore',
         block: event.blockLabel,
         version: event.version,
       });
+      if (requestId !== restoreGeneration.current || restoreBotId !== activeBotIdRef.current) return;
       setNotice(t('memory.timeline.restoredOk'));
-      await load(activeBot.id);
+      await load(restoreBotId);
     } catch (e) {
+      if (requestId !== restoreGeneration.current || restoreBotId !== activeBotIdRef.current) return;
       setError(e instanceof Error ? e.message : t('memory.timeline.restoreError'));
     } finally {
-      setRestoring(false);
+      if (requestId === restoreGeneration.current && restoreBotId === activeBotIdRef.current) setRestoring(false);
     }
   };
 
