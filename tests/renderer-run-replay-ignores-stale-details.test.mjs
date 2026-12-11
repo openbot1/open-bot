@@ -64,3 +64,15 @@ test('unmount invalidates pending run-list and selected-run IPC continuations', 
   assert.match(cleanup, /loadGenRef\.current\s*\+=\s*1;/);
   assert.match(cleanup, /runsLoadGenRef\.current\s*\+=\s*1;/);
 });
+test('selection and filter changes invalidate pending RunReplay reads during layout cleanup', () => {
+  assert.match(
+    source,
+    /useLayoutEffect\(\(\) => \(\) => \{\s*loadGenRef\.current \+= 1;\s*\}, \[selectedRunId, loadPage, loadRunDetails\]\)/,
+    'selection and event-filter changes invalidate page/detail generations before passive effects',
+  );
+  assert.match(
+    source,
+    /useLayoutEffect\(\(\) => \(\) => \{\s*runsLoadGenRef\.current \+= 1;\s*\}, \[selectedRunId, t\]\)/,
+    'selected-run changes invalidate a pending run-list callback before passive effects',
+  );
+});
