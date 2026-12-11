@@ -8,7 +8,7 @@ import { useT } from '../i18n/useT';
  * Team board: team list (lead, status, tasks done/total, idle vs
  * working teammates, unread messages) + detail of the selected team
  * (each teammate's status, task list by status, mailbox, file
- * conflicts). Data is read over IPC `agent-teams-v109:* ` (read-only
+ * conflicts). Data is read over IPC `agent-teams-v109:*` (read-only
  * — teams are created and tasks claimed by agents through the team_*
  * tools); when IPC is unavailable (running outside Electron) it
  * shows the empty state instead of crashing.
