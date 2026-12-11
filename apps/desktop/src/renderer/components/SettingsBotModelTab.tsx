@@ -493,7 +493,6 @@ export default function SettingsBotModelTab({ s, onlySections }: Props) {
             </section>
           );
         })}
-      }
       {show('providers') && <VoiceDiagnosticsPanel t={t} />}
 
       {show('providers') && (
