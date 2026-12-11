@@ -364,10 +364,10 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         <button className="btn secondary" data-testid="memory-blocks-export" onClick={() => void exportAll()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.export')}
         </button>
-        <button className="btn secondary" data-testid="memory-blocks-import" onClick={() => void importAll()} disabled={!activeBot}>
+        <button className="btn secondary" data-testid="memory-blocks-import" onClick={() => void importAll()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.import')}
         </button>
-        <button className="btn secondary" data-testid="memory-blocks-consolidate" onClick={() => void runConsolidate()} disabled={!activeBot}>
+        <button className="btn secondary" data-testid="memory-blocks-consolidate" onClick={() => void runConsolidate()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.consolidateRun')}
         </button>
       </div>
@@ -466,6 +466,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
                     attached={false}
                     bots={bots}
                     activeBotId={activeBot.id}
+                    busy={actionBusy !== null}
                     shareTargetId={shareTargetId}
                     onShareTarget={setShareTargetId}
                     editingId={editingId}
