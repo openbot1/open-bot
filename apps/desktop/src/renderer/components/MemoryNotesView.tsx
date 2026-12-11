@@ -99,6 +99,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   const [mutationBusy, setMutationBusy] = useState<string | null>(null);
   const mutationGeneration = useRef(0);
   const mutationInFlight = useRef(false);
+  const mutationOwner = useRef<number | null>(null);
   const activeBotIdRef = useRef(botId);
   activeBotIdRef.current = botId;
   const selectedIdRef = useRef(selectedId);
@@ -193,13 +194,14 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       mountedRef.current = false;
       mutationGeneration.current += 1;
       mutationInFlight.current = false;
+      mutationOwner.current = null;
     };
   }, []);
 
   useEffect(() => {
+    // Invalidate stale UI publication on bot changes, but keep the lock
+    // until the already-running IPC operation reaches its finally block.
     mutationGeneration.current += 1;
-    mutationInFlight.current = false;
-    setMutationBusy(null);
   }, [botId]);
 
   const beginMutation = (label: string, targetBotId: string): number | null => {
@@ -210,6 +212,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     ) return null;
     mutationInFlight.current = true;
     const requestId = ++mutationGeneration.current;
+    mutationOwner.current = requestId;
     setMutationBusy(label);
     return requestId;
   };
@@ -220,7 +223,8 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     activeBotIdRef.current === targetBotId;
 
   const finishMutation = (requestId: number) => {
-    if (requestId !== mutationGeneration.current) return;
+    if (mutationOwner.current !== requestId) return;
+    mutationOwner.current = null;
     mutationInFlight.current = false;
     if (mountedRef.current) setMutationBusy(null);
   };
@@ -552,13 +556,14 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         <select
           aria-label="bot"
           value={botId ?? ''}
+          disabled={mutationBusy !== null}
           onChange={(e) => onSelectBot(e.target.value)}
         >
           {bots.map((b) => (
             <option key={b.id} value={b.id}>{b.name ?? b.id}</option>
           ))}
         </select>
-        <button className="btn secondary" data-testid="notes-import" onClick={() => void doImport()} disabled={!botId}>
+        <button className="btn secondary" data-testid="notes-import" onClick={() => void doImport()} disabled={mutationBusy !== null || !botId}>
           {t('notes.import')}
         </button>
         <button className="btn secondary" data-testid="notes-graph-toggle" onClick={() => void doToggleGraph()} disabled={!botId}>
@@ -588,10 +593,10 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
               <p><strong>{c.noteTitle}</strong> — {c.detail}</p>
               <p className="hint">{c.newText}</p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn secondary" onClick={() => void doResolveConflict(c.id, 'supersede')}>{t('notes.resolve')} (supersede)</button>
-                <button className="btn secondary" onClick={() => void doResolveConflict(c.id, 'merge')}>{t('notes.resolve')} (merge)</button>
-                <button className="btn secondary" onClick={() => void doResolveConflict(c.id, 'keep-both')}>{t('notes.resolve')} (keep-both)</button>
-                <button className="btn secondary" onClick={() => void doDismissConflict(c.id)}>{t('notes.dismiss')}</button>
+                <button className="btn secondary" onClick={() => void doResolveConflict(c.id, 'supersede')} disabled={mutationBusy !== null}>{t('notes.resolve')} (supersede)</button>
+                <button className="btn secondary" onClick={() => void doResolveConflict(c.id, 'merge')} disabled={mutationBusy !== null}>{t('notes.resolve')} (merge)</button>
+                <button className="btn secondary" onClick={() => void doResolveConflict(c.id, 'keep-both')} disabled={mutationBusy !== null}>{t('notes.resolve')} (keep-both)</button>
+                <button className="btn secondary" onClick={() => void doDismissConflict(c.id)} disabled={mutationBusy !== null}>{t('notes.dismiss')}</button>
               </div>
             </div>
           ))}
@@ -605,17 +610,19 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
             aria-label={t('notes.titleLabel')}
             placeholder={t('notes.titlePlaceholder')}
             value={newTitle}
+            disabled={mutationBusy !== null}
             onChange={(e) => setNewTitle(e.target.value)}
           />
           <textarea
             aria-label={t('notes.bodyLabel')}
             placeholder={t('notes.bodyPlaceholder')}
             value={newBody}
+            disabled={mutationBusy !== null}
             onChange={(e) => setNewBody(e.target.value)}
             rows={3}
           />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <select aria-label={t('notes.kindLabel')} value={newKind} onChange={(e) => setNewKind(e.target.value)}>
+            <select aria-label={t('notes.kindLabel')} value={newKind} disabled={mutationBusy !== null} onChange={(e) => setNewKind(e.target.value)}>
               {NOTE_KINDS.map((k) => (
                 <option key={k} value={k}>{kindLabel(t, k)}</option>
               ))}
@@ -624,12 +631,13 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
               aria-label={t('notes.tagsLabel')}
               placeholder={t('notes.tagsLabel')}
               value={newTags}
+              disabled={mutationBusy !== null}
               onChange={(e) => setNewTags(e.target.value)}
             />
             <label>
-              <input type="checkbox" checked={newAutoLink} onChange={(e) => setNewAutoLink(e.target.checked)} /> {t('notes.autoLink')}
+              <input type="checkbox" checked={newAutoLink} disabled={mutationBusy !== null} onChange={(e) => setNewAutoLink(e.target.checked)} /> {t('notes.autoLink')}
             </label>
-            <button className="btn" data-testid="notes-save" onClick={() => void doCreate()} disabled={!botId || newTitle.trim() === '' || newBody.trim() === ''}>
+            <button className="btn" data-testid="notes-save" onClick={() => void doCreate()} disabled={mutationBusy !== null || !botId || newTitle.trim() === '' || newBody.trim() === ''}>
               {t('notes.save')}
             </button>
           </div>
@@ -656,7 +664,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         <ul>
           {visibleNotes.map((note) => (
             <li key={note.id} data-testid={`notes-item-${note.id}`}>
-              <button className="btn secondary" onClick={() => void doSelect(note.id)}>
+              <button className="btn secondary" disabled={mutationBusy !== null} onClick={() => void doSelect(note.id)}>
                 {note.title}
               </button>{' '}
               <span className="hint">
@@ -695,19 +703,19 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
           <ul>
             {selected.backlinks.map((b) => (
               <li key={b.fromId}>
-                <button className="btn secondary" onClick={() => void doSelect(b.fromId)}>{b.fromTitle}</button>{' '}
+                <button className="btn secondary" disabled={mutationBusy !== null} onClick={() => void doSelect(b.fromId)}>{b.fromTitle}</button>{' '}
                 <span className="hint">{linkKindLabel(t, b.kind)}</span>
               </li>
             ))}
           </ul>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn secondary" data-testid="notes-suggest-links" onClick={() => void doSuggestLinks()}>{t('notes.suggestLinks')}</button>
+            <button className="btn secondary" data-testid="notes-suggest-links" onClick={() => void doSuggestLinks()} disabled={mutationBusy !== null}>{t('notes.suggestLinks')}</button>
             {selected.note.status === 'deleted' ? (
-              <button className="btn secondary" onClick={() => void doRestore(selected.note.id)}>{t('notes.restore')}</button>
+              <button className="btn secondary" onClick={() => void doRestore(selected.note.id)} disabled={mutationBusy !== null}>{t('notes.restore')}</button>
             ) : (
               <>
                 {confirmDeleteId === selected.note.id ? (
-                  <button className="btn" onClick={() => void doDelete(selected.note.id)}>{t('notes.delete')}?</button>
+                  <button className="btn" onClick={() => void doDelete(selected.note.id)} disabled={mutationBusy !== null}>{t('notes.delete')}?</button>
                 ) : (
                   <button className="btn secondary" onClick={() => setConfirmDeleteId(selected.note.id)}>{t('notes.delete')}</button>
                 )}
@@ -720,7 +728,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
               {suggestions.map((s) => (
                 <li key={s.targetId}>
                   {s.targetTitle} ({s.score.toFixed(2)} — {s.reason})
-                  <button className="btn secondary" onClick={() => void doAddLink(s.targetId, s.kind)}>{t('notes.linkAdded')}</button>
+                  <button className="btn secondary" onClick={() => void doAddLink(s.targetId, s.kind)} disabled={mutationBusy !== null}>{t('notes.linkAdded')}</button>
                 </li>
               ))}
             </ul>
@@ -743,12 +751,13 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
               aria-label={t('notes.revisitPlaceholder')}
               placeholder={t('notes.revisitPlaceholder')}
               value={revisitText}
+              disabled={mutationBusy !== null}
               onChange={(e) => setRevisitText(e.target.value)}
               rows={2}
             />
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn secondary" onClick={() => void doRevisit('analyze')}>{t('notes.analyze')}</button>
-              <button className="btn" onClick={() => void doRevisit('apply')} disabled={revisitText.trim() === ''}>{t('notes.revisitApply')}</button>
+              <button className="btn secondary" onClick={() => void doRevisit('analyze')} disabled={mutationBusy !== null}>{t('notes.analyze')}</button>
+              <button className="btn" onClick={() => void doRevisit('apply')} disabled={mutationBusy !== null || revisitText.trim() === ''}>{t('notes.revisitApply')}</button>
             </div>
           </div>
         </section>
