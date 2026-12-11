@@ -9,6 +9,7 @@
  * marker and the `onlySections` search filter were added.
  */
 import EngineStatusView from './EngineStatusView';
+import VoiceDiagnosticsPanel from './VoiceDiagnosticsPanel';
 import MediaKeysSection from './MediaKeysSection';
 import RouterPanel from './RouterPanel';
 import { MODEL_FEATURES, PROVIDER_META } from './SettingsView';
@@ -492,6 +493,8 @@ export default function SettingsBotModelTab({ s, onlySections }: Props) {
             </section>
           );
         })}
+        <VoiceDiagnosticsPanel t={t} />
+      )}
 
       {show('providers') && (
         <div className="row">
