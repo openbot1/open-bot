@@ -313,6 +313,18 @@ export default function RunReplayView({ onBack }: Props) {
       .catch(() => undefined);
   }, []);
 
+  // Invalidate page, verification and replay reads during commit, before the
+  // next passive effect can start requests for the newly rendered selection.
+  useLayoutEffect(() => () => {
+    loadGenRef.current += 1;
+  }, [selectedRunId, loadPage, loadRunDetails]);
+
+  // A selected-run change must also invalidate a pending run-list callback
+  // before its replacement passive effect runs.
+  useLayoutEffect(() => () => {
+    runsLoadGenRef.current += 1;
+  }, [selectedRunId, t]);
+
   // Load events + verify + replay when the run or filter changes.
   useEffect(() => {
     if (!selectedRunId) return;
