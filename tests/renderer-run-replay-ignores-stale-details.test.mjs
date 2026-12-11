@@ -36,6 +36,7 @@ test('run changes and explicit refresh both reload detail data under a fresh gen
   const refresh = source.slice(refreshStart, actionsEnd);
   assert.match(effect, /loadGenRef\.current\s*\+=\s*1;\s*const gen = loadGenRef\.current;/);
   assert.match(effect, /loadRunDetails\(selectedRunId, gen\);/);
+  assert.match(effect, /\[selectedRunId, loadPage, loadRunDetails\]/);
   assert.match(refresh, /loadGenRef\.current\s*\+=\s*1;\s*const gen = loadGenRef\.current;/);
   assert.match(refresh, /loadRunDetails\(selectedRunId, gen\);/);
   assert.match(refresh, /\[loadRuns, loadPage, loadRunDetails, selectedRunId\]/);
