@@ -9590,9 +9590,11 @@
   "voiceDiagnostics.localSttHeading": "Nhận diện giọng nói cục bộ (STT)",
   "voiceDiagnostics.sttReady": "Đã phát hiện bộ STT cục bộ.",
   "voiceDiagnostics.sttMissing": "Chưa phát hiện bộ STT cục bộ.",
-  "voiceDiagnostics.nextStep": "Bước tiếp theo: {step}",
   "voiceDiagnostics.localError": "Không thể tải chẩn đoán Voice cục bộ.",
   "voiceDiagnostics.liveError": "Không thể xác minh khả năng sẵn sàng của Gemini Live.",
   "voiceDiagnostics.unavailable": "Bản preload hiện tại không cung cấp API chẩn đoán Voice.",
-  "voiceDiagnostics.geminiHeading": "Kết quả kiểm tra Gemini Live"
+  "voiceDiagnostics.geminiHeading": "Kết quả kiểm tra Gemini Live",
+  "voiceDiagnostics.nextStepProvider": "Thêm API key của provider trong Settings → API keys để bật live voice (mock mode vẫn hoạt động).",
+  "voiceDiagnostics.nextStepStt": "Cài whisper.cpp (xem docs/voice-live-v096.md) để bật nhận diện giọng nói cục bộ.",
+  "voiceDiagnostics.nextStepMeasure": "Bắt đầu realtime session và ngắt lời bot một lần để đo khả năng ngắt lời."
 }
