@@ -187,6 +187,8 @@ export default function FleetConsoleView({ onBack }: Props) {
   async function handleSetRole(userId: string, role: FleetConsoleRoleView) {
     setActionError(null);
     setNotice(null);
+    // The shared busy guard disables every role selector while this mutation is in flight.
+    setBusy(true);
     try {
       const updated = await callOpenBot<FleetConsoleUserView>('fleet:console-set-role', 'setFleetConsoleRole', {
         userId,
@@ -196,6 +198,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       setUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
     } catch (err) {
       setActionError((err as Error).message || t('fleetConsole.addUserError'));
+    } finally {
+      setBusy(false);
     }
   }
 
