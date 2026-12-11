@@ -17,7 +17,7 @@
  * Props follow the MemoryBlocksView pattern (bots + botId +
  * onSelectBot). Mounted inside MemoryView under the "Memory v2" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -46,15 +46,33 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
   const [notice, setNotice] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+
+  const mountedRef = useRef(false);
+  const loadRequestRef = useRef(0);
+  const searchRequestRef = useRef(0);
+  const sleepToggleRequestRef = useRef(0);
+  const sleepRunRequestRef = useRef(0);
 
   const load = async (id: string | null) => {
+    const requestId = ++loadRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === id &&
+      loadRequestRef.current === requestId;
+
     if (!id) {
-      setGraph(null);
-      setSleep(null);
-      setProvenance(null);
-      setLoading(false);
+      if (isCurrent()) {
+        setGraph(null);
+        setSleep(null);
+        setProvenance(null);
+        setLoading(false);
+        setError('');
+      }
       return;
     }
+
     setLoading(true);
     setError('');
     try {
@@ -63,17 +81,40 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
         window.openBot.getMemoryV2Sleep({ botId: id, action: 'status' }),
         window.openBot.getMemoryV2Provenance({ botId: id }),
       ]);
+      if (!isCurrent()) return;
       setGraph(g);
       setSleep(s);
       setProvenance(p);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('memoryV2.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadRequestRef.current += 1;
+      searchRequestRef.current += 1;
+      sleepToggleRequestRef.current += 1;
+      sleepRunRequestRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    searchRequestRef.current += 1;
+    sleepToggleRequestRef.current += 1;
+    sleepRunRequestRef.current += 1;
+    setGraph(null);
+    setSleep(null);
+    setProvenance(null);
+    setSearch(null);
+    setSearching(false);
+    setError('');
+    setNotice('');
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
@@ -85,42 +126,73 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
 
   const runSearch = async () => {
     if (!activeBot || query.trim() === '') return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++searchRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      searchRequestRef.current === requestId;
+
     setSearching(true);
     setError('');
     try {
-      const result = await window.openBot.searchMemoryV2({ botId: activeBot.id, query: query.trim(), topK: 10 });
+      const result = await window.openBot.searchMemoryV2({
+        botId: requestedBotId,
+        query: query.trim(),
+        topK: 10,
+      });
+      if (!isCurrent()) return;
       setSearch(result);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('memoryV2.searchError'));
     } finally {
-      setSearching(false);
+      if (isCurrent()) setSearching(false);
     }
   };
 
   const toggleSleep = async () => {
     if (!activeBot || !sleep?.config) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++sleepToggleRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      sleepToggleRequestRef.current === requestId;
+
     setError('');
     try {
       const next = await window.openBot.getMemoryV2Sleep({
-        botId: activeBot.id,
+        botId: requestedBotId,
         action: 'configure',
         enabled: !sleep.config.enabled,
       });
+      if (!isCurrent()) return;
       setSleep((prev) => (prev ? { ...prev, config: next.config } : prev));
       setNotice(t('memoryV2.sleepUpdated'));
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('memoryV2.saveError'));
     }
   };
 
   const runSleepNow = async () => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++sleepRunRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      sleepRunRequestRef.current === requestId;
+
     setError('');
     try {
-      const result = await window.openBot.getMemoryV2Sleep({ botId: activeBot.id, action: 'run' });
+      const result = await window.openBot.getMemoryV2Sleep({ botId: requestedBotId, action: 'run' });
+      if (!isCurrent()) return;
       setSleep((prev) => (prev ? { ...prev, lastReport: result.report ?? prev.lastReport, stepsSinceLastRun: 0 } : prev));
       setNotice(t('memoryV2.sleepRan', { stored: result.report?.factsStored ?? 0 }));
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('memoryV2.saveError'));
     }
   };
