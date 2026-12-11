@@ -174,11 +174,18 @@ export function useConnectedApps(): ConnectedAppsData {
   const [appTokenBusy, setAppTokenBusy] = useState<string | null>(null);
   const [appTokenError, setAppTokenError] = useState('');
 
+  const mountedRef = useRef(false);
+  const appsLoadGeneration = useRef(0);
+  const composioLoadGeneration = useRef(0);
+  const composioPollLoadGeneration = useRef(0);
+
   // M7: load the connected-apps catalog + auth status (IPC 'apps:list').
   // v0.67b: the loading flag covers the first load only (and a retry
   // after a failed first load); the error is cleared when such a load
   // starts so the view shows loading instead of a stale error.
   const loadConnectedApps = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++appsLoadGeneration.current;
     const showLoading = !appsLoadedOnce.current;
     if (showLoading) {
       setAppsLoading(true);
@@ -186,15 +193,17 @@ export function useConnectedApps(): ConnectedAppsData {
     }
     try {
       const list = await callOpenBot<ConnectedAppView[]>('apps:list', 'listConnectedApps');
+      if (!mountedRef.current || requestId !== appsLoadGeneration.current) return;
       if (list) {
         setConnectedApps(list);
         setAppsError('');
       }
       appsLoadedOnce.current = true;
     } catch {
+      if (!mountedRef.current || requestId !== appsLoadGeneration.current) return;
       setAppsError(t('settings.appsLoadError'));
     } finally {
-      if (showLoading) setAppsLoading(false);
+      if (mountedRef.current && requestId === appsLoadGeneration.current && showLoading) setAppsLoading(false);
     }
   };
 
@@ -241,6 +250,8 @@ export function useConnectedApps(): ConnectedAppsData {
   // Every mutation refreshes `apps:list` too, because enabling or
   // disabling Composio registers or unregisters apps in the catalog.
   const loadComposioState = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++composioLoadGeneration.current;
     const showLoading = !composioLoadedOnce.current;
     if (showLoading) {
       setComposioLoading(true);
@@ -248,15 +259,17 @@ export function useConnectedApps(): ConnectedAppsData {
     }
     try {
       const state = await callOpenBot<ComposioStateView>('composio:get-state', 'getComposioState');
+      if (!mountedRef.current || requestId !== composioLoadGeneration.current) return;
       if (state) {
         setComposioState(state);
         setComposioError('');
       }
       composioLoadedOnce.current = true;
     } catch {
+      if (!mountedRef.current || requestId !== composioLoadGeneration.current) return;
       setComposioError(t('settings.composioLoadError'));
     } finally {
-      if (showLoading) setComposioLoading(false);
+      if (mountedRef.current && requestId === composioLoadGeneration.current && showLoading) setComposioLoading(false);
     }
   };
 
@@ -289,6 +302,8 @@ export function useConnectedApps(): ConnectedAppsData {
   // (e.g. a missing key on manual poll) surface via composioPollError
   // instead of crashing the screen.
   const loadComposioPollStatus = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++composioPollLoadGeneration.current;
     const showLoading = !composioPollLoadedOnce.current;
     if (showLoading) {
       setComposioPollLoading(true);
@@ -296,15 +311,17 @@ export function useConnectedApps(): ConnectedAppsData {
     }
     try {
       const statuses = await callOpenBot<ComposioPollStatusView[]>('composio:get-poll-status', 'getComposioPollStatus');
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       if (statuses) {
         setComposioPollStatus(statuses);
         setComposioPollError('');
       }
       composioPollLoadedOnce.current = true;
     } catch {
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       setComposioPollError(t('settings.composioPoll.loadError'));
     } finally {
-      if (showLoading) setComposioPollLoading(false);
+      if (mountedRef.current && requestId === composioPollLoadGeneration.current && showLoading) setComposioPollLoading(false);
     }
   };
 
@@ -486,9 +503,16 @@ export function useConnectedApps(): ConnectedAppsData {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadConnectedApps();
     void loadComposioState();
     void loadComposioPollStatus();
+    return () => {
+      mountedRef.current = false;
+      appsLoadGeneration.current += 1;
+      composioLoadGeneration.current += 1;
+      composioPollLoadGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
