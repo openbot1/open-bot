@@ -85,6 +85,11 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   const [remoteServers, setRemoteServers] = useState<McpMarketplaceServerLike[]>([]);
   /** v0.89a: installed plugins (plugin tab). */
   const [plugins, setPlugins] = useState<PluginMarketplaceViewLike[]>([]);
+  const [pluginLoading, setPluginLoading] = useState(true);
+  const [pluginLoadError, setPluginLoadError] = useState('');
+  const pluginLoadGeneration = useRef(0);
+  const pluginDowngradeGeneration = useRef(0);
+  const trustedKeysGeneration = useRef(0);
   const [pluginQuery, setPluginQuery] = useState('');
   /** v0.89a: source typed for a plugin install (URL / git URL / local path). */
   const [pluginSource, setPluginSource] = useState('');
@@ -159,36 +164,60 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
 
   /** v0.89a: load the installed-plugin list (plugin tab, bot-independent). */
   const loadPlugins = async () => {
-    if (typeof window.openBot.listPluginMarketplace !== 'function') return;
+    if (!mountedRef.current) return;
+    const requestId = ++pluginLoadGeneration.current;
+    // A newer list read invalidates downgrade metadata tied to the old list.
+    pluginDowngradeGeneration.current += 1;
+    const isCurrent = () =>
+      mountedRef.current && requestId === pluginLoadGeneration.current;
+    setPluginLoading(true);
+    setPluginLoadError('');
+    setDowngradeInfoById({});
     try {
+      if (typeof window.openBot.listPluginMarketplace !== 'function') {
+        throw new Error(t('mcp.loadError'));
+      }
       const list = await window.openBot.listPluginMarketplace();
+      if (!isCurrent()) return;
       setPlugins(list);
       // v0.94a: refresh which rows can actually downgrade (the
       // snapshot may have been removed since the last load).
-      await loadDowngradeInfos(list);
+      await loadDowngradeInfos(list, requestId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrent()) {
+        setPluginLoadError(e instanceof Error ? e.message : t('mcp.loadError'));
+      }
+    } finally {
+      if (isCurrent()) setPluginLoading(false);
     }
   };
 
   /** v0.94a: fetch downgrade-info for every listed plugin that
       records a previous version. Best-effort per plugin: one bad row
-      never blocks the others, and a missing IPC (older preload mock)
-      leaves the list-driven fallback in place. */
-  const loadDowngradeInfos = async (list: PluginMarketplaceViewLike[]) => {
-    if (typeof window.openBot.getPluginDowngradeInfo !== 'function') return;
+      never blocks the others, and a missing IPC leaves the list-driven fallback. */
+  const loadDowngradeInfos = async (
+    list: PluginMarketplaceViewLike[],
+    pluginRequestId: number,
+  ) => {
+    const requestId = ++pluginDowngradeGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      pluginRequestId === pluginLoadGeneration.current &&
+      requestId === pluginDowngradeGeneration.current;
     const rows = list.filter((p) => p.previousVersion != null);
-    if (rows.length === 0) return;
+    if (typeof window.openBot.getPluginDowngradeInfo !== 'function' || rows.length === 0) {
+      if (isCurrent()) setDowngradeInfoById({});
+      return;
+    }
     const settled = await Promise.allSettled(
-      rows.map((p) => window.openBot.getPluginDowngradeInfo(p.id)),
+      rows.map((p) => Promise.resolve().then(() => window.openBot.getPluginDowngradeInfo(p.id))),
     );
-    setDowngradeInfoById((prev) => {
-      const next = { ...prev };
-      settled.forEach((r, i) => {
-        if (r.status === 'fulfilled') next[rows[i].id] = r.value;
-      });
-      return next;
+    if (!isCurrent()) return;
+    const next: Record<string, PluginDowngradeInfoLike> = {};
+    settled.forEach((result, index) => {
+      if (result.status === 'fulfilled') next[rows[index].id] = result.value;
     });
+    setDowngradeInfoById(next);
   };
 
   /** v0.94a: the version a Downgrade button would restore to, or null
@@ -204,26 +233,29 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
 
   /** v0.94a: load the trusted-keys store (public keys only). */
   const loadTrustedKeys = async () => {
-    if (typeof window.openBot.listTrustedMarketplaceKeys !== 'function') return;
+    if (!mountedRef.current) return;
+    const requestId = ++trustedKeysGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && requestId === trustedKeysGeneration.current;
+    if (typeof window.openBot.listTrustedMarketplaceKeys !== 'function') {
+      setTrustedKeysError(t('plugin.trustedKeysLoadError'));
+      return;
+    }
     setTrustedKeysLoading(true);
     setTrustedKeysError('');
     try {
-      setTrustedKeys(await window.openBot.listTrustedMarketplaceKeys());
+      const keys = await window.openBot.listTrustedMarketplaceKeys();
+      if (isCurrent()) setTrustedKeys(keys);
     } catch (e) {
-      setTrustedKeysError(
-        e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
-      );
+      if (isCurrent()) {
+        setTrustedKeysError(
+          e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
+        );
+      }
     } finally {
-      setTrustedKeysLoading(false);
+      if (isCurrent()) setTrustedKeysLoading(false);
     }
   };
-
-  useEffect(() => {
-    void loadPlugins();
-    void loadTrustedKeys();
-    // Plugin list loads once (bot-independent).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -235,10 +267,20 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       serverActionGeneration.current += 1;
       serverActionInFlight.current = false;
       serverLoadGeneration.current += 1;
+      pluginLoadGeneration.current += 1;
+      pluginDowngradeGeneration.current += 1;
+      trustedKeysGeneration.current += 1;
       for (const serverId of Object.keys(probeGeneration.current)) {
         probeGeneration.current[serverId] += 1;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    void loadPlugins();
+    void loadTrustedKeys();
+    // Plugin list and trusted-key store load once (bot-independent).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -1071,11 +1113,32 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               </div>
             </div>
           )}
-          {plugins.length === 0 && <p className="empty">{t('plugin.empty')}</p>}
-          {plugins.length > 0 && filteredPlugins.length === 0 && (
+          {pluginLoading && (
+            <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="plugin-marketplace-loading">
+              {t('mcp.loading')}
+            </p>
+          )}
+          {!pluginLoading && pluginLoadError && (
+            <>
+              <p className="error" role="alert" aria-atomic="true" data-testid="plugin-marketplace-load-error">
+                {pluginLoadError}
+              </p>
+              <button
+                className="btn secondary"
+                data-testid="plugin-marketplace-retry"
+                onClick={() => void loadPlugins()}
+              >
+                {t('mcp.retry')}
+              </button>
+            </>
+          )}
+          {!pluginLoading && !pluginLoadError && plugins.length === 0 && (
+            <p className="empty">{t('plugin.empty')}</p>
+          )}
+          {!pluginLoading && !pluginLoadError && plugins.length > 0 && filteredPlugins.length === 0 && (
             <p className="empty">{t('mcp.noResults')}</p>
           )}
-          {filteredPlugins.map((plugin) => {
+          {!pluginLoading && !pluginLoadError && filteredPlugins.map((plugin) => {
             // v0.94a: the downgrade target (null = no button) and the
             // info row that explains why when a previous version was
             // recorded but cannot be restored.
