@@ -99,9 +99,9 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
-  const refresh = () => {
+  const refresh = async () => {
     setNotice('');
-    void load(activeBot?.id ?? null);
+    await load(activeBot?.id ?? null);
   };
 
   const beginAction = (label: string): { requestId: number; botId: string } | null => {
@@ -242,7 +242,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       }
       if (!isCurrentAction(action)) return;
       setNotice(t('memoryBlock.sharedMsg'));
-      refresh();
+      await refresh();
     } catch (e) {
       if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
     } finally {
@@ -299,7 +299,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
           skipped: res.blocks.skipped,
         }),
       );
-      refresh();
+      await refresh();
     } catch (e) {
       if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.importError'));
     } finally {
@@ -323,7 +323,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
           archived: res.archived ?? 0,
         }),
       );
-      refresh();
+      await refresh();
     } catch (e) {
       if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.consolidateError'));
     } finally {
