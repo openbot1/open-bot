@@ -10,7 +10,7 @@
  * Props follow the GraphView pattern (bots + botId + onSelectBot).
  * Mounted inside MemoryView under the "Evolving notes" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BenchmarkReportView,
@@ -95,8 +95,23 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   const [showTimeline, setShowTimeline] = useState(false);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef(botId);
+  activeBotIdRef.current = botId;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const orphansOnlyRef = useRef(orphansOnly);
+  orphansOnlyRef.current = orphansOnly;
+  const loadGeneration = useRef(0);
+  const searchGeneration = useRef(0);
+  const detailGeneration = useRef(0);
+  const graphGeneration = useRef(0);
+  const timelineGeneration = useRef(0);
 
   const load = async (id: string | null) => {
+    const requestId = ++loadGeneration.current;
+    const requestOrphansOnly = orphansOnly;
     if (!id) {
       setNotes([]);
       setStats(null);
@@ -105,7 +120,9 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setTimeline([]);
       setSelected(null);
       setSelectedId('');
+      selectedIdRef.current = '';
       setSearchHits(null);
+      setError('');
       setLoading(false);
       return;
     }
@@ -113,9 +130,14 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     setError('');
     try {
       const [list, conflictsRes] = await Promise.all([
-        window.openBot.listMemoryNotes({ botId: id, orphans: orphansOnly }),
+        window.openBot.listMemoryNotes({ botId: id, orphans: requestOrphansOnly }),
         window.openBot.reviewMemoryNoteConflicts({ botId: id, action: 'list' }),
       ]);
+      if (
+        requestId !== loadGeneration.current ||
+        id !== activeBotIdRef.current ||
+        requestOrphansOnly !== orphansOnlyRef.current
+      ) return;
       if ('notes' in list) {
         setNotes(list.notes);
         setStats(list.stats);
@@ -125,29 +147,96 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       }
       setConflicts(conflictsRes.conflicts ?? []);
     } catch (e) {
+      if (
+        requestId !== loadGeneration.current ||
+        id !== activeBotIdRef.current ||
+        requestOrphansOnly !== orphansOnlyRef.current
+      ) return;
       setError(e instanceof Error ? e.message : t('notes.loadError'));
     } finally {
-      setLoading(false);
+      if (
+        requestId === loadGeneration.current &&
+        id === activeBotIdRef.current &&
+        requestOrphansOnly === orphansOnlyRef.current
+      ) setLoading(false);
     }
   };
 
   useEffect(() => {
+    setSearchHits(null);
+    setSelected(null);
+    setSelectedId('');
+    selectedIdRef.current = '';
+    setSuggestions([]);
+    setGraph(null);
+    setTimeline([]);
+    setShowGraph(false);
+    setShowTimeline(false);
     void load(botId);
+    return () => {
+      loadGeneration.current += 1;
+      searchGeneration.current += 1;
+      detailGeneration.current += 1;
+      graphGeneration.current += 1;
+      timelineGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, orphansOnly]);
 
   const reload = () => load(botId);
 
   const doSearch = async () => {
-    if (!botId || query.trim() === '') {
+    const requestBotId = botId;
+    const requestQuery = query.trim();
+    if (!requestBotId || requestQuery === '') {
+      searchGeneration.current += 1;
       setSearchHits(null);
       return;
     }
+    const requestId = ++searchGeneration.current;
     setError('');
     try {
-      const result = await window.openBot.searchMemoryNotes({ botId, query: query.trim() });
+      const result = await window.openBot.searchMemoryNotes({ botId: requestBotId, query: requestQuery });
+      if (
+        requestId !== searchGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestQuery !== queryRef.current.trim()
+      ) return;
       setSearchHits(result.hits);
     } catch (e) {
+      if (
+        requestId !== searchGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestQuery !== queryRef.current.trim()
+      ) return;
+      setError(e instanceof Error ? e.message : t('notes.loadError'));
+    }
+  };
+
+  const doSelect = async (id: string) => {
+    const requestBotId = botId;
+    if (!requestBotId) return;
+    const requestId = ++detailGeneration.current;
+    selectedIdRef.current = id;
+    setSelectedId(id);
+    setSelected(null);
+    setSuggestions([]);
+    setRevisitText('');
+    setError('');
+    try {
+      const detail = await window.openBot.getMemoryNote({ botId: requestBotId, noteId: id, includeVersions: true });
+      if (
+        requestId !== detailGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        id !== selectedIdRef.current
+      ) return;
+      setSelected(detail);
+    } catch (e) {
+      if (
+        requestId !== detailGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        id !== selectedIdRef.current
+      ) return;
       setError(e instanceof Error ? e.message : t('notes.loadError'));
     }
   };
@@ -290,33 +379,43 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   };
 
   const doToggleGraph = async () => {
-    if (!botId) return;
+    const requestBotId = botId;
+    if (!requestBotId) return;
     if (showGraph) {
+      graphGeneration.current += 1;
       setShowGraph(false);
       return;
     }
+    const requestId = ++graphGeneration.current;
     setError('');
     try {
-      const g = await window.openBot.getMemoryNotesGraph({ botId });
+      const g = await window.openBot.getMemoryNotesGraph({ botId: requestBotId });
+      if (requestId !== graphGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setGraph(g);
       setShowGraph(true);
     } catch (e) {
+      if (requestId !== graphGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError(e instanceof Error ? e.message : t('notes.loadError'));
     }
   };
 
   const doToggleTimeline = async () => {
-    if (!botId) return;
+    const requestBotId = botId;
+    if (!requestBotId) return;
     if (showTimeline) {
+      timelineGeneration.current += 1;
       setShowTimeline(false);
       return;
     }
+    const requestId = ++timelineGeneration.current;
     setError('');
     try {
-      const res = await window.openBot.getMemoryNotesTimeline({ botId });
+      const res = await window.openBot.getMemoryNotesTimeline({ botId: requestBotId });
+      if (requestId !== timelineGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setTimeline(res.events);
       setShowTimeline(true);
     } catch (e) {
+      if (requestId !== timelineGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError(e instanceof Error ? e.message : t('notes.loadError'));
     }
   };
