@@ -34,6 +34,8 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   const previewDialogRef = useRef<HTMLDivElement | null>(null);
   const previewCloseRef = useRef<HTMLButtonElement | null>(null);
   const previewOpenerRef = useRef<HTMLElement | null>(null);
+  const mountedRef = useRef(false);
+  const catalogLoadGeneration = useRef(0);
 
   // Treat the preview as a keyboard-contained modal and return focus to its opener.
   useEffect(() => {
@@ -106,6 +108,8 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   }, [preview]);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++catalogLoadGeneration.current;
     setLoading(true);
     setError('');
     try {
@@ -113,18 +117,25 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         window.openBot.listTemplates(),
         window.openBot.listMarketplace(),
       ]);
+      if (!mountedRef.current || requestId !== catalogLoadGeneration.current) return;
       setTemplates(tpls);
       setPublished(pubs);
       if (bots.length > 0) setPublishBotId((prev) => prev || bots[0].id);
     } catch (e) {
+      if (!mountedRef.current || requestId !== catalogLoadGeneration.current) return;
       setError(e instanceof Error ? e.message : t('marketplace.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === catalogLoadGeneration.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      catalogLoadGeneration.current += 1;
+    };
     // Load once on mount; bots are passed in as props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
