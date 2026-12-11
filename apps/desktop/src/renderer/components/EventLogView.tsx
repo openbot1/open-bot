@@ -351,7 +351,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
    * only closes the gap between "persisted" and "displayed".
    * Best-effort: a failed tick is silent, the next tick retries.
    */
-    const resyncFromLog = useCallback(
+  const resyncFromLog = useCallback(
     async (baselineAt: string) => {
       const gen = loadGenRef.current;
       const botId = selectedBotId;
