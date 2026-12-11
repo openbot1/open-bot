@@ -12,7 +12,7 @@
  * onSelectBot). Mounted inside MemoryView under the "Knowledge graph"
  * tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -55,7 +55,10 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
 
+  const loadRequestId = useRef(0);
+
   const load = async (id: string | null) => {
+    const requestId = ++loadRequestId.current;
     if (!id) {
       setFacts([]);
       setEntities([]);
@@ -79,6 +82,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         window.openBot.shareMemoryGraph({ botId: id, action: 'list' }),
         window.openBot.getMemoryGraphSleep({ botId: id, action: 'status' }),
       ]);
+      if (requestId !== loadRequestId.current) return;
       setFacts(factList);
       setEntities(entityList);
       setStats(st);
@@ -89,14 +93,17 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         setSleepRuns(sleep.runs ?? []);
       }
     } catch (e) {
+      if (requestId !== loadRequestId.current) return;
       setError(e instanceof Error ? e.message : t('memoryGraph.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   };
-
   useEffect(() => {
     void load(botId);
+    return () => {
+      loadRequestId.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, statusFilter]);
 
