@@ -27,15 +27,17 @@ test('both marketplace preview triggers retain their opener for focus restoratio
 });
 
 test('marketplace preview moves focus inside, contains Tab navigation and closes on Escape', () => {
-  assert.match(source, /previewCloseRef\.current\?\.focus\(\)/);
-  assert.match(source, /if \(e\.defaultPrevented\) return/);
-  assert.match(source, /e\.stopImmediatePropagation\(\)/);
-  assert.match(source, /element\.tabIndex >= 0/);
-  assert.match(source, /getComputedStyle\(element\)\.visibility === 'visible'/);
-  assert.match(source, /active === dialog/);
-  assert.match(source, /querySelectorAll<HTMLButtonElement>\('button:not\(\[disabled\]\)'\)/);
-  assert.match(source, /e\.shiftKey && \(active === first \|\| !dialog\.contains\(active\)\)/);
-  assert.match(source, /!e\.shiftKey && \(active === last \|\| !dialog\.contains\(active\)\)/);
-  assert.match(source, /if \(e\.key === 'Escape'\)[\s\S]*?setPreview\(null\)/);
-  assert.match(source, /removeEventListener\('keydown', onKey, true\)/);
-});
+  assert.match(source, /previewCloseRef\\.current\\?\\.focus\\(\\)/);
+  assert.match(source, /if \\(e\\.defaultPrevented\\) return/);
+  assert.match(source, /e\\.stopImmediatePropagation\\(\\)/);
+  assert.match(source, /element\\.tabIndex >= 0/);
+  assert.match(source, /getComputedStyle\\(element\\)\\.visibility === 'visible'/);
+  assert.ok(source.includes('const selector = ['), 'focus trap builds a generalized focusable selector');
+  assert.ok(source.includes("'button:not([disabled])'"), 'enabled buttons are focusable');
+  assert.ok(source.includes('Array.from(dialog.querySelectorAll<HTMLElement>(selector))'), 'focusables are collected as HTMLElements');
+  assert.ok(source.includes('active === dialog'), 'dialog itself is handled as an out-of-range focus position');
+  assert.ok(source.includes('e.shiftKey && (active === first || active === dialog || !dialog.contains(active))'), 'Shift+Tab wraps only from the first/outside position');
+  assert.ok(source.includes('!e.shiftKey && (active === last || active === dialog || !dialog.contains(active))'), 'Tab wraps only from the last/outside position');
+  assert.match(source, /if \\(e\\.key === 'Escape'\\)[\\s\\S]*?setPreview\\(null\\)/);
+  assert.match(source, /removeEventListener\\('keydown', onKey, true\\)/);
+});;
