@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   EventStreamBucketView,
   EventStreamSummaryView,
@@ -61,10 +61,26 @@ export default function EventStreamView({ onBack }: Props) {
   const [buckets, setBuckets] = useState<EventStreamBucketView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Keep only the newest IPC result for each resource. Filter changes and
+  // manual refreshes can overlap while the main process is still responding.
+  const runsRequestId = useRef(0);
+  const streamRequestId = useRef(0);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      runsRequestId.current += 1;
+      streamRequestId.current += 1;
+    };
+  }, []);
 
   const loadRuns = useCallback(async () => {
+    const requestId = ++runsRequestId.current;
     try {
       const list = await callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs');
+      if (!mountedRef.current || runsRequestId.current !== requestId) return;
       if (list) setRuns(list);
     } catch {
       // Runs are best-effort; the stream still works with no filter.
@@ -76,6 +92,8 @@ export default function EventStreamView({ onBack }: Props) {
   }, [loadRuns]);
 
   const loadStream = useCallback(async () => {
+    const requestId = ++streamRequestId.current;
+    const isCurrent = () => mountedRef.current && streamRequestId.current === requestId;
     setLoading(true);
     setError(null);
     try {
@@ -89,6 +107,7 @@ export default function EventStreamView({ onBack }: Props) {
         ...(text.trim() ? { text: text.trim() } : {}),
         limit: 500,
       });
+      if (!isCurrent()) return;
       if (!result) {
         setError(t('eventStream.loadError'));
         return;
@@ -97,9 +116,9 @@ export default function EventStreamView({ onBack }: Props) {
       setSummary(result.summary);
       setBuckets(result.buckets);
     } catch (err) {
-      setError((err as Error).message || t('eventStream.loadError'));
+      if (isCurrent()) setError((err as Error).message || t('eventStream.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [selectedRunIds, typeFilter, text, t]);
 
