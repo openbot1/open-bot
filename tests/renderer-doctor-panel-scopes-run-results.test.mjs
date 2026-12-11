@@ -23,4 +23,9 @@ test('DoctorPanel ignores stale success and failure after unmount or invalidatio
 test('DoctorPanel cleanup invalidates pending diagnostics and prevents stale loading completion', () => {
   assert.match(source, /mountedRef\.current = false;\s*runGeneration\.current \+= 1;\s*runInFlight\.current = false;/);
   assert.match(source, /if \(mountedRef\.current && requestId === runGeneration\.current\) setRunning\(false\)/);
+  assert.match(
+    source,
+    /if \(requestId === runGeneration\.current\) \{\s*runInFlight\.current = false;\s*if \(mountedRef\.current\) setRunning\(false\);\s*\}/,
+    'a stale run completion cannot release a newer run after remount',
+  );
 });

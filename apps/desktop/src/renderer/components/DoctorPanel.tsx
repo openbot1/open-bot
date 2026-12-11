@@ -64,8 +64,12 @@ export default function DoctorPanel() {
       setReport(null);
       setError(t('doctor.error'));
     } finally {
-      runInFlight.current = false;
-      if (mountedRef.current && requestId === runGeneration.current) setRunning(false);
+      // An older request may settle after StrictMode remount has started a newer run.
+      // It must not release the newer run's single-flight guard.
+      if (requestId === runGeneration.current) {
+        runInFlight.current = false;
+        if (mountedRef.current) setRunning(false);
+      }
     }
   };
 
