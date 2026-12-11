@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   McpMarketplaceProbeResultLike,
   McpMarketplaceServerLike,
@@ -48,6 +48,11 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef(botId);
+  activeBotIdRef.current = botId;
+  const serverActionGeneration = useRef(0);
+  const serverActionInFlight = useRef(false);
   /** Next-steps shown after a successful install, keyed by marketplace id. */
   const [nextSteps, setNextSteps] = useState<Record<string, string[]>>({});
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
@@ -212,6 +217,15 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      serverActionGeneration.current += 1;
+      serverActionInFlight.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!botId) {
       setLoading(false);
       return;
@@ -305,9 +319,36 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
     });
   };
 
+  const beginServerAction = (
+    serverId: string,
+    targetBotId: string,
+  ): { requestId: number; botId: string } | null => {
+    if (
+      !mountedRef.current ||
+      serverActionInFlight.current ||
+      activeBotIdRef.current !== targetBotId
+    ) return null;
+    serverActionInFlight.current = true;
+    const requestId = ++serverActionGeneration.current;
+    setBusyId(serverId);
+    return { requestId, botId: targetBotId };
+  };
+
+  const isCurrentServerAction = (action: { requestId: number; botId: string }): boolean =>
+    mountedRef.current &&
+    action.requestId === serverActionGeneration.current &&
+    activeBotIdRef.current === action.botId;
+
+  const finishServerAction = (requestId: number) => {
+    if (requestId !== serverActionGeneration.current) return;
+    serverActionInFlight.current = false;
+    if (mountedRef.current) setBusyId(null);
+  };
+
   const doInstall = async (server: McpMarketplaceServerLike) => {
     if (!botId) return;
-    setBusyId(server.id);
+    const action = beginServerAction(server.id, botId);
+    if (!action) return;
     setError('');
     setNotice('');
     try {
@@ -317,6 +358,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         server.version,
         server.source ?? 'local',
       );
+      if (!isCurrentServerAction(action)) return;
       // v0.84e: only send overrides when the user actually changed
       // the args — untouched servers install exactly as catalogued.
       const edited = parseArgs(argsText(server));
@@ -326,11 +368,12 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         edited.some((arg, i) => arg !== defaults[i]);
       const result = await window.openBot.installMcpServer(
         server.id,
-        botId,
+        action.botId,
         changed ? edited : undefined,
         remoteEntryOf(server),
         server.version,
       );
+      if (!isCurrentServerAction(action)) return;
       setInstalled((prev) =>
         prev.some((c) => c.name === server.id) ? prev : [...prev, result.config],
       );
@@ -339,16 +382,18 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       // Refresh update info: the just-installed version is now current.
       if (typeof window.openBot.checkMcpUpdates === 'function') {
         try {
-          const rows = await window.openBot.checkMcpUpdates(botId);
-          setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+          const rows = await window.openBot.checkMcpUpdates(action.botId);
+          if (isCurrentServerAction(action)) {
+            setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+          }
         } catch {
           // Ignore — the install itself succeeded.
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrentServerAction(action)) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setBusyId(null);
+      finishServerAction(action.requestId);
     }
   };
 
@@ -367,7 +412,8 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
 
   const doUpdate = async (server: McpMarketplaceServerLike, latestVersion: string) => {
     if (!botId) return;
-    setBusyId(server.id);
+    const action = beginServerAction(server.id, botId);
+    if (!action) return;
     setError('');
     setNotice('');
     try {
@@ -377,14 +423,18 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         latestVersion,
         server.source ?? 'local',
       );
-      const result = await window.openBot.updateMcpServer(server.id, botId, latestVersion);
+      if (!isCurrentServerAction(action)) return;
+      const result = await window.openBot.updateMcpServer(server.id, action.botId, latestVersion);
+      if (!isCurrentServerAction(action)) return;
       setNotice(t('mcp.updatedOk', { name: server.name, version: result.toVersion }));
-      const rows = await window.openBot.checkMcpUpdates(botId);
-      setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+      const rows = await window.openBot.checkMcpUpdates(action.botId);
+      if (isCurrentServerAction(action)) {
+        setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrentServerAction(action)) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setBusyId(null);
+      finishServerAction(action.requestId);
     }
   };
 
@@ -618,11 +668,13 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
 
   const doUninstall = async (server: McpMarketplaceServerLike) => {
     if (!botId) return;
-    setBusyId(server.id);
+    const action = beginServerAction(server.id, botId);
+    if (!action) return;
     setError('');
     setNotice('');
     try {
-      await window.openBot.uninstallMcpServer(server.id, botId);
+      await window.openBot.uninstallMcpServer(server.id, action.botId);
+      if (!isCurrentServerAction(action)) return;
       setInstalled((prev) => prev.filter((c) => c.name !== server.id));
       setNextSteps((prev) => {
         const next = { ...prev };
@@ -631,9 +683,9 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       });
       setNotice(t('mcp.uninstalledOk', { name: server.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrentServerAction(action)) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setBusyId(null);
+      finishServerAction(action.requestId);
     }
   };
 
@@ -829,7 +881,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               {installedNow ? (
                 <button
                   className="btn secondary"
-                  disabled={busyId === server.id}
+                  disabled={busyId !== null}
                   onClick={() => void uninstall(server)}
                 >
                   {t('mcp.uninstall')}
@@ -837,7 +889,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               ) : (
                 <button
                   className="btn"
-                  disabled={busyId === server.id}
+                  disabled={busyId !== null}
                   onClick={() => void install(server)}
                 >
                   {t('mcp.install')}
@@ -846,7 +898,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               {installedNow && updateInfo?.updateAvailable && updateInfo.compatible && (
                 <button
                   className="btn"
-                  disabled={busyId === server.id}
+                  disabled={busyId !== null}
                   onClick={() => void update(server)}
                 >
                   {t('mcp.update')}
