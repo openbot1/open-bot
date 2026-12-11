@@ -23,6 +23,9 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [viewLoading, setViewLoading] = useState(false);
   // Ignore late detail responses after another skill is opened, the panel is closed, or unmount.
   const viewLoadGeneration = useRef(0);
+  const mountedRef = useRef(false);
+  const listLoadGeneration = useRef(0);
+  const reloadGeneration = useRef(0);
   // v0.66b: form to install a new skill from pasted text.
   const [installName, setInstallName] = useState('');
   const [installContent, setInstallContent] = useState('');
@@ -31,22 +34,31 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [installSuccess, setInstallSuccess] = useState('');
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++listLoadGeneration.current;
     setLoading(true);
     try {
-      setSkills(await window.openBot.listSkills());
+      const list = await window.openBot.listSkills();
+      if (!mountedRef.current || requestId !== listLoadGeneration.current) return;
+      setSkills(list);
       setError('');
     } catch (e) {
+      if (!mountedRef.current || requestId !== listLoadGeneration.current) return;
       setError(e instanceof Error ? e.message : t('skills.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === listLoadGeneration.current) setLoading(false);
     }
   };
   useEffect(() => {
+    mountedRef.current = true;
     void load();
-  }, []);
-
-  useEffect(() => () => {
-    viewLoadGeneration.current += 1;
+    return () => {
+      mountedRef.current = false;
+      listLoadGeneration.current += 1;
+      reloadGeneration.current += 1;
+      viewLoadGeneration.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggle = async (name: string, enabled: boolean) => {
@@ -61,13 +73,18 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   // Reload from disk, then refresh the list. A reload error count is shown
   // after the refresh because load() clears the error on success.
   const reload = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++reloadGeneration.current;
     try {
       const res = await window.openBot.reloadSkills();
+      if (!mountedRef.current || requestId !== reloadGeneration.current) return;
       await load();
+      if (!mountedRef.current || requestId !== reloadGeneration.current) return;
       if (res.errors.length > 0) {
         setError(t('skills.reloadErrors', { count: String(res.errors.length) }));
       }
     } catch (e) {
+      if (!mountedRef.current || requestId !== reloadGeneration.current) return;
       setError(e instanceof Error ? e.message : t('skills.loadError'));
     }
   };
