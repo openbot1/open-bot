@@ -53,16 +53,28 @@ export default function CallView({
     const api = window.openBot;
     if (typeof api.voiceSurfaceRegister !== 'function') return;
     let alive = true;
+    const unregister = (surfaceId: string): void => {
+      if (typeof api.voiceSurfaceUnregister !== 'function') return;
+      void api.voiceSurfaceUnregister(surfaceId).catch(() => {
+        // Surface cleanup is best-effort; it must not create an unhandled rejection.
+      });
+    };
     void api.voiceSurfaceRegister(botId, surface, 'call').then((r) => {
-      if (alive && r.ok && r.surfaceId) surfaceIdRef.current = r.surfaceId;
+      if (!r.ok || !r.surfaceId) return;
+      if (!alive) {
+        // Registration may finish after unmount or a bot/surface change.
+        unregister(r.surfaceId);
+        return;
+      }
+      surfaceIdRef.current = r.surfaceId;
+    }).catch(() => {
+      // A surface registration failure must not break the dedicated call UI.
     });
     return () => {
       alive = false;
       const id = surfaceIdRef.current;
       surfaceIdRef.current = null;
-      if (id && typeof api.voiceSurfaceUnregister === 'function') {
-        void api.voiceSurfaceUnregister(id);
-      }
+      if (id) unregister(id);
     };
   }, [botId, surface]);
 
