@@ -42,7 +42,7 @@ test('Linux full-suite is pinned while the platform smoke matrix stays cross-pla
   const buildTest = lines.slice(buildTestIndex, platformIndex).join('\n');
   const platform = lines.slice(platformIndex).join('\n');
 
-  assert.match(buildTest, /name: build \+ typecheck \+ test \(ubuntu-24\\.04, shard \$\{\{ matrix\.shard \/8\}\}/);
-  assert.match(buildTest, /runs-on: ubuntu-24\.04/);
-  assert.match(platform, /os: \[ubuntu-latest, windows-latest, macos-latest\]/);
+  assert.ok(buildTest.includes('name: build + typecheck + test (ubuntu-24.04, shard ${{ matrix.shard }}/8)'));
+  assert.ok(buildTest.includes('runs-on: ubuntu-24.04'));
+  assert.ok(platform.includes('os: [ubuntu-latest, windows-latest, macos-latest]'));
 });
