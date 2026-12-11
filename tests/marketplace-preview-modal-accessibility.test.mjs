@@ -32,10 +32,12 @@ test('marketplace preview moves focus inside, contains Tab navigation and closes
   assert.match(source, /e\.stopImmediatePropagation\(\)/);
   assert.match(source, /element\.tabIndex >= 0/);
   assert.match(source, /getComputedStyle\(element\)\.visibility === 'visible'/);
-  assert.match(source, /active === dialog/);
-  assert.match(source, /querySelectorAll<HTMLButtonElement>\('button:not\(\[disabled\]\)'\)/);
-  assert.match(source, /e\.shiftKey && \(active === first \|\| !dialog\.contains\(active\)\)/);
-  assert.match(source, /!e\.shiftKey && \(active === last \|\| !dialog\.contains\(active\)\)/);
+  assert.ok(source.includes('const selector = ['), 'focus trap builds a generalized focusable selector');
+  assert.ok(source.includes("'button:not([disabled])'"), 'enabled buttons are focusable');
+  assert.ok(source.includes('Array.from(dialog.querySelectorAll<HTMLElement>(selector))'), 'focusables are collected as HTMLElements');
+  assert.ok(source.includes('const activeIndex = focusable.indexOf(document.activeElement as HTMLElement)'), 'current focus position is identified');
+  assert.ok(source.includes('const previousIndex = activeIndex <= 0 ? focusable.length - 1 : activeIndex - 1'), 'Shift+Tab moves backward and wraps');
+  assert.ok(source.includes('const nextIndex =\n          activeIndex < 0 || activeIndex >= focusable.length - 1 ? 0 : activeIndex + 1'), 'Tab moves forward and wraps');
   assert.match(source, /if \(e\.key === 'Escape'\)[\s\S]*?setPreview\(null\)/);
   assert.match(source, /removeEventListener\('keydown', onKey, true\)/);
 });

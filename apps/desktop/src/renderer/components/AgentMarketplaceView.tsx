@@ -70,15 +70,15 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         dialog.focus();
         return;
       }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
-        e.preventDefault();
-        first.focus();
+      const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault();
+      if (e.shiftKey) {
+        const previousIndex = activeIndex <= 0 ? focusable.length - 1 : activeIndex - 1;
+        focusable[previousIndex].focus();
+      } else {
+        const nextIndex =
+          activeIndex < 0 || activeIndex >= focusable.length - 1 ? 0 : activeIndex + 1;
+        focusable[nextIndex].focus();
       }
     };
 
