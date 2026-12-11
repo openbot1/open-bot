@@ -369,7 +369,7 @@ export default function RealtimeVoicePanel({
     >
       <div className="row">
         <strong>{t('voice.realtime.title')}</strong>
-        <span className="status" data-testid="realtime-state">
+        <span className="status" data-testid="realtime-state" role="status" aria-live="polite" aria-atomic="true">
           {stateText}
         </span>
       </div>
