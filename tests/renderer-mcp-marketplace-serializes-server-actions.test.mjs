@@ -36,6 +36,7 @@ test('MCP server install approval, update check and uninstall cannot publish to 
 
 test('MCP server row controls use the global busy slot while preserving plugin/key busy states', () => {
   assert.equal((source.match(/disabled=\{busyId !== null\}/g) || []).length, 3);
+  assert.doesNotMatch(source, /disabled=\{busyId === server\.id\}/);
   assert.match(source, /disabled=\{pluginBusy \|\|/);
   assert.match(source, /disabled=\{removeKeyBusyId === key\.keyId\}/);
 });
