@@ -365,8 +365,11 @@ export default function TeamView({ bots, onBack }: Props) {
 
   const copyAndMark = async (text: string, flag: string) => {
     if (await copyText(text)) {
+      if (!mountedRef.current) return;
       setCopied(flag);
-      window.setTimeout(() => setCopied((prev) => (prev === flag ? '' : prev)), 2000);
+      window.setTimeout(() => {
+        if (mountedRef.current) setCopied((prev) => (prev === flag ? '' : prev));
+      }, 2000);
     }
   };
 
@@ -513,7 +516,7 @@ export default function TeamView({ bots, onBack }: Props) {
             placeholder={t('team.workspaceDirPlaceholder')}
           />
         </div>
-        <button className="btn" disabled={busy === 'workspace' || !workspaceDir.trim()} onClick={() => void saveWorkspace()}>
+        <button className="btn" disabled={busy !== null || !workspaceDir.trim()}>
           {t('team.workspaceSave')}
         </button>
       </section>
@@ -527,7 +530,7 @@ export default function TeamView({ bots, onBack }: Props) {
           <button
             className="btn"
             data-testid="team-export"
-            disabled={busy === 'portable-export'}
+            disabled={busy !== null}
             onClick={() => void doExportTeam()}
           >
             {t('team.exportTeam')}
@@ -535,7 +538,7 @@ export default function TeamView({ bots, onBack }: Props) {
           <button
             className="btn secondary"
             data-testid="team-import"
-            disabled={busy === 'portable-import'}
+            disabled={busy !== null}
             onClick={() => void doImportTeam()}
           >
             {t('team.importTeam')}
@@ -558,7 +561,7 @@ export default function TeamView({ bots, onBack }: Props) {
             </p>
             <button
               className="btn secondary"
-              disabled={busy === `sa-delete:${account.id}`}
+              disabled={busy !== null}
               onClick={() => void deleteServiceAccount(account)}
             >
               {t('team.serviceAccountDelete')}
@@ -599,7 +602,7 @@ export default function TeamView({ bots, onBack }: Props) {
           </select>
         </div>
         {saFormError && <p className="error">{saFormError}</p>}
-        <button className="btn" disabled={busy === 'sa-create'} onClick={() => void createServiceAccount()}>
+        <button className="btn" disabled={busy !== null}>
           {t('team.serviceAccountCreate')}
         </button>
       </section>
@@ -617,7 +620,7 @@ export default function TeamView({ bots, onBack }: Props) {
             <div className="row wrap">
               <select
                 value={member.role}
-                disabled={busy === `role:${member.userId}`}
+                disabled={busy !== null}
                 onChange={(e) => void changeRole(member.userId, e.target.value as TeamRoleLike)}
                 aria-label={t('team.roleLabel')}
               >
@@ -627,7 +630,7 @@ export default function TeamView({ bots, onBack }: Props) {
               </select>
               <button
                 className="btn secondary"
-                disabled={busy === `remove:${member.userId}`}
+                disabled={busy !== null}
                 onClick={() => void removeMember(member.userId, member.name)}
               >
                 {t('team.removeButton')}
@@ -664,7 +667,7 @@ export default function TeamView({ bots, onBack }: Props) {
           </select>
         </div>
         {formError && <p className="error">{formError}</p>}
-        <button className="btn" disabled={busy === 'add'} onClick={() => void addMember()}>
+        <button className="btn" disabled={busy !== null}>
           {t('team.addButton')}
         </button>
       </section>
@@ -693,7 +696,7 @@ export default function TeamView({ bots, onBack }: Props) {
                 {shared ? (
                   <button
                     className="btn secondary"
-                    disabled={busy === `share:${bot.id}`}
+                    disabled={busy !== null}
                     onClick={() => void unshare(bot)}
                   >
                     {t('team.unshare')}
@@ -701,7 +704,7 @@ export default function TeamView({ bots, onBack }: Props) {
                 ) : (
                   <button
                     className="btn"
-                    disabled={busy === `share:${bot.id}`}
+                    disabled={busy !== null}
                     onClick={() => void share(bot)}
                   >
                     {t('team.share')}
