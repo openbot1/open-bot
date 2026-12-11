@@ -70,6 +70,8 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   selectedIdRef.current = selectedId;
   const loadGeneration = useRef(0);
   const reviewGeneration = useRef(0);
+  // Serialize install/enable mutations because busyId is a single shared UI slot.
+  const actionInFlight = useRef(false);
 
   const load = useCallback(async () => {
     if (!mountedRef.current) return;
@@ -147,6 +149,8 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   }
 
   async function handleToggle(entry: PluginCatalogEntryView) {
+    if (!mountedRef.current || actionInFlight.current) return;
+    actionInFlight.current = true;
     setActionError(null);
     setNotice(null);
     setBusyId(entry.id);
@@ -156,16 +160,21 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         'togglePlugin',
         { id: entry.id, enabled: !(entry.enabled ?? false) },
       );
+      if (!mountedRef.current) return;
       if (!result) throw new Error(t('pluginMarketplace.toggleError'));
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, enabled: result.enabled } : e)));
     } catch (err) {
+      if (!mountedRef.current) return;
       setActionError((err as Error).message || t('pluginMarketplace.toggleError'));
     } finally {
-      setBusyId(null);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusyId(null);
     }
   }
 
   async function handleInstall(entry: PluginCatalogEntryView) {
+    if (!mountedRef.current || actionInFlight.current) return;
+    actionInFlight.current = true;
     setActionError(null);
     setNotice(null);
     setBusyId(entry.id);
@@ -173,13 +182,16 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       const result = await callOpenBot<unknown>('plugin-templates:apply', 'applyPluginTemplate', {
         id: entry.id,
       });
+      if (!mountedRef.current) return;
       if (!result) throw new Error(t('pluginMarketplace.installError'));
       setNotice(t('plugin.installedOk', { name: entry.name }));
       await load();
     } catch (err) {
+      if (!mountedRef.current) return;
       setActionError((err as Error).message || t('pluginMarketplace.installError'));
     } finally {
-      setBusyId(null);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusyId(null);
     }
   }
 
@@ -325,7 +337,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               {entry.source === 'installed' ? (
                 <button
                   className="btn secondary"
-                  disabled={busyId === entry.id}
+                  disabled={busyId !== null}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleToggle(entry);
@@ -336,7 +348,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               ) : (
                 <button
                   className="btn"
-                  disabled={busyId === entry.id || !entry.hasEntry}
+                  disabled={busyId !== null || !entry.hasEntry}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleInstall(entry);
