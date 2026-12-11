@@ -79,24 +79,44 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const loadCatalog = useCallback(async () => {
     if (!mountedRef.current) return;
     const requestId = ++catalogLoadGeneration.current;
-    try {
-      const [catalog, cols, fleet] = await Promise.all([
-        callOpenBot<MarketplaceV2EntryView[]>('marketplace-v2:catalog', 'listMarketplaceV2'),
-        callOpenBot<MarketplaceCollectionView[]>('marketplace-v3:collections', 'listMarketplaceCollections'),
-        callOpenBot<FleetStatusView[]>('fleet:list', 'listFleet'),
-      ]);
-      if (!mountedRef.current || requestId !== catalogLoadGeneration.current) return;
-      if (catalog) {
-        setCategories([...new Set(catalog.map((e) => e.category))].sort());
-      }
-      if (cols) setCollections(cols);
-      if (fleet) {
-        setWorkspaces(fleet);
-        if (!installWorkspaceId && fleet.length > 0) setInstallWorkspaceId(fleet[0].workspace.id);
-      }
-    } catch {
-      // Categories are best-effort; search still works without them.
-    }
+    const isCurrent = () =>
+      mountedRef.current && requestId === catalogLoadGeneration.current;
+
+    // These are independent, optional data sources. Publish each successful
+    // result as soon as it arrives; one failed or slow IPC must not suppress
+    // categories, collections, or workspace discovery from the other calls.
+    const catalogTask = callOpenBot<MarketplaceV2EntryView[]>(
+      'marketplace-v2:catalog',
+      'listMarketplaceV2',
+    ).then((catalog) => {
+      if (!isCurrent() || !catalog) return;
+      setCategories([...new Set(catalog.map((e) => e.category))].sort());
+    }).catch(() => {
+      // Category metadata is best-effort; marketplace search remains usable.
+    });
+
+    const collectionsTask = callOpenBot<MarketplaceCollectionView[]>(
+      'marketplace-v3:collections',
+      'listMarketplaceCollections',
+    ).then((cols) => {
+      if (!isCurrent() || !cols) return;
+      setCollections(cols);
+    }).catch(() => {
+      // Collections are optional and must not suppress the other data sources.
+    });
+
+    const workspacesTask = callOpenBot<FleetStatusView[]>(
+      'fleet:list',
+      'listFleet',
+    ).then((fleet) => {
+      if (!isCurrent() || !fleet) return;
+      setWorkspaces(fleet);
+      if (!installWorkspaceId && fleet.length > 0) setInstallWorkspaceId(fleet[0].workspace.id);
+    }).catch(() => {
+      // Workspace discovery is optional and must not suppress the other data sources.
+    });
+
+    await Promise.all([catalogTask, collectionsTask, workspacesTask]);
   }, [installWorkspaceId]);
 
   const search = useCallback(async () => {
