@@ -42,3 +42,14 @@ test('all MemoryBlocks mutation controls share the busy state', () => {
   assert.match(source, /disabled=\{props\.busy\}/);
   assert.match(source, /disabled=\{props\.busy \|\| props\.shareTargetId === ''\}/);
 });
+
+test('MemoryBlocks import/share/consolidation refresh finishes before the mutation lock is released', () => {
+  assert.match(source, /const refresh = async \(\) => \{\s*setNotice\(''\);\s*await load\(activeBot\?\.id \?\? null\);/);
+  assert.equal((source.match(/await refresh\(\);/g) || []).length, 3);
+});
+
+test('MemoryBlocks controls in both attached and detached rows receive the shared busy state', () => {
+  assert.equal((source.match(/busy=\{actionBusy !== null\}/g) || []).length, 2);
+  assert.equal((source.match(/disabled=\{props\.busy\}/g) || []).length, 6);
+  assert.equal((source.match(/disabled=\{props\.busy \|\|/g) || []).length, 3);
+});
