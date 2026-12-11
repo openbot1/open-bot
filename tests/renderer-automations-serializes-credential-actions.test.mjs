@@ -13,7 +13,7 @@ test('Automation credential mutations share one synchronous single-flight lock',
   assert.match(source, /const beginCredentialAction = \(label: string\): number \| null =>/);
   assert.match(source, /if \(!mountedRef\.current \|\| credentialActionInFlight\.current\) return null;/);
   const names = [
-    'createWebhookKey','rotateWebhookKey','doDeleteWebhookKey',
+    'create','createWebhookKey','rotateWebhookKey','doDeleteWebhookKey',
     'saveSlackSecret','doDeleteSlackSecret','saveComposioSecret','doDeleteComposioSecret',
     'createComposioToken','rotateComposioToken','deleteComposioToken',
   ];
@@ -43,7 +43,8 @@ test('all credential buttons and secret inputs respect the shared busy lock', ()
   assert.doesNotMatch(source, /keyBusy|composioBusy/);
   assert.match(source, /disabled=\{credentialActionBusy !== null\}/);
   assert.match(source, /disabled=\{credentialActionBusy !== null \|\|/);
-  assert.equal((source.match(/disabled=\{credentialActionBusy !== null\}/g) || []).length, 8);
+  assert.equal((source.match(/disabled=\{credentialActionBusy !== null\}/g) || []).length, 10);
+  assert.match(source, /disabled=\{creating \|\| credentialActionBusy !== null\}/);
   assert.equal((source.match(/disabled=\{credentialActionBusy !== null \|\|/g) || []).length, 2);
 });
 
@@ -51,4 +52,15 @@ test('parent Automations async-load generations remain intact', () => {
   assert.match(source, /automationLoadGeneration\.current/);
   assert.match(source, /runLoadGeneration\.current/);
   assert.match(source, /composioDefsGeneration\.current/);
+});
+
+test('creating webhook/Composio automations serializes nested credential setup', () => {
+  const start = source.indexOf('const create = async');
+  const end = source.indexOf('\n  const toggleEnabled', start);
+  const handler = source.slice(start, end);
+  assert.match(handler, /const requestId = beginCredentialAction\('automation-create'\)/);
+  assert.match(handler, /await window\.openBot\.createAutomationWebhookKey\(created\.id\)/);
+  assert.match(handler, /await window\.openBot\.setComposioTriggerSecret\(created\.id, composioSecret\.trim\(\)\)/);
+  assert.match(handler, /if \(isCurrentCredentialAction\(requestId\)\) \{\s*setNewKey/);
+  assert.match(handler, /if \(mountedRef\.current\) setCreating\(false\)/);
 });
