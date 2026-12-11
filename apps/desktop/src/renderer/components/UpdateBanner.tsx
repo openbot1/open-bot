@@ -19,15 +19,20 @@ interface Props {
 export default function UpdateBanner({ status, onCheckAgain, onOpenDownload }: Props) {
   const t = useT();
   const [dismissed, setDismissed] = useState(false);
-  if (dismissed) return null;
-  if (!status.available && !status.updateRequiredByPolicy) return null;
   const required = status.updateRequiredByPolicy;
+
+  // A session dismissal applies only to optional updates. If server policy
+  // changes while the app is open, a mandatory update must become visible.
+  if (dismissed && !required) return null;
+  if (!status.available && !required) return null;
+
   return (
     <div
       className="notice"
       role={required ? 'alert' : 'status'}
       aria-live={required ? 'assertive' : 'polite'}
       aria-atomic="true"
+      data-testid="update-banner"
       style={{ margin: '0 20px 12px' }}
     >
       <strong>{required ? t('update.requiredTitle') : t('update.availableTitle')}</strong>{' '}
@@ -44,7 +49,7 @@ export default function UpdateBanner({ status, onCheckAgain, onOpenDownload }: P
           {t('update.checkAgain')}
         </button>
         {!required && (
-          <button className="btn secondary" onClick={() => setDismissed(true)}>
+          <button className="btn secondary" data-testid="update-banner-dismiss" onClick={() => setDismissed(true)}>
             {t('update.dismiss')}
           </button>
         )}
