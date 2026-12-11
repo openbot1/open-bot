@@ -210,6 +210,7 @@ test('renderer: export with an oversize skill names it with its size (v0.82)', {
 test('renderer: import with a conflict shows the modal and "only new" applies without overwrite', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountTeamPortable('import-conflict')`), true, 'mounting TeamView import-conflict');
   await waitFor(bodyHas('Xuất / nhập team'), 10_000, 'portable section to load');
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="team-import"]'); button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()`), true, 'programmatic activation starts from the focused import opener');
   await evalJs(`document.querySelector('[data-testid="team-import"]').click()`);
   await waitFor(bodyHas('Đã có dữ liệu trùng'), 10_000, 'conflict modal to appear');
   assert.equal(await evalJs(bodyHas('Bot bot-a đã có')), true, 'conflict list names the existing bot');
