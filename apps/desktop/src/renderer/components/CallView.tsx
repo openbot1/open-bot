@@ -79,7 +79,7 @@ export default function CallView({
         : t('voice.callEnded');
 
   return (
-    <section className="card call-view" data-testid="call-view" aria-label={t('voice.callTitle')}>
+    <section className="card call-view" data-testid="call-view" aria-label={t('voice.callTitle', { name: botName })}>
       <div className="row">
         <strong>
           {t('voice.callTitle', { name: botName })}
