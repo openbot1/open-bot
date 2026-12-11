@@ -42,3 +42,16 @@ test('ACP parent snapshot, discovery, history and report latest-wins read guards
   assert.match(source, /historyGeneration\.current\[agentId\]/);
   assert.match(source, /reportGeneration\.current\[agentId\]/);
 });
+
+test('ACP lifecycle patch retains enable/disable, stop, budget-save and register button actions', () => {
+  assert.match(source, /runAction\(agent\.id, 'acp-control:set-enabled', 'setAcpControlEnabled'/);
+  assert.match(source, /runAction\(agent\.id, 'acp-control:stop', 'stopAcpControlAgent'/);
+  assert.match(source, /onClick=\{\(\) => void saveBudget\(agent\.id\)\}/);
+  assert.match(source, /runAction\(found\.backendId, 'acp-control:register', 'registerAcpControlAgent'/);
+});
+
+test('ACP runAction useCallback declares stable shared-action callbacks as dependencies', () => {
+  assert.match(source, /const beginAction = useCallback/);
+  assert.match(source, /const finishAction = useCallback/);
+  assert.match(source, /\[beginAction, finishAction, load, t\]/);
+});
