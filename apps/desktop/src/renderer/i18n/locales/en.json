@@ -768,6 +768,7 @@
   "channels.previewNote": "Messages sent here stay in this session for now — bot replies arrive once the channel is wired to the coordinator.",
   "channels.removeBot": "Remove",
   "channels.removeBotError": "Could not remove the bot.",
+  "channels.retry": "Retry",
   "channels.replyError": "Some bots could not reply: {names}.",
   "channels.responderMode": "Who replies",
   "channels.roster": "Bot roster",

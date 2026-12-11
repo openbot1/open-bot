@@ -768,6 +768,7 @@
   "channels.previewNote": "Tin nhắn gửi ở đây hiện chỉ ở trong phiên này — bot sẽ trả lời khi channel được nối vào coordinator.",
   "channels.removeBot": "Bớt",
   "channels.removeBotError": "Không bớt được bot.",
+  "channels.retry": "Thử lại",
   "channels.replyError": "Một số bot không trả lời được: {names}.",
   "channels.responderMode": "Bot nào trả lời",
   "channels.roster": "Danh sách bot",

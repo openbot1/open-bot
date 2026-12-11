@@ -39,7 +39,9 @@ export default function ChannelsView({ bots, onBack }: Props) {
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<'work' | 'personal' | 'project'>('work');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [channelsLoaded, setChannelsLoaded] = useState(false);
+  const [channelLoadError, setChannelLoadError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ChannelView | null>(null);
   const [addBotId, setAddBotId] = useState('');
   const [moveBotId, setMoveBotId] = useState('');
@@ -76,25 +78,24 @@ export default function ChannelsView({ bots, onBack }: Props) {
     };
   }, []);
 
-  const loadChannels = useCallback(async () => {
+  const loadChannels = useCallback(async (forceLoading = false) => {
     if (!mountedRef.current) return;
     const requestId = ++channelLoadGeneration.current;
-    const showLoading = !loadedOnce.current;
-    if (showLoading) {
-      setLoading(true);
-      setError('');
-    }
+    const showLoading = !loadedOnce.current || forceLoading;
+    setChannelLoadError('');
+    if (showLoading) setLoading(true);
     try {
       const list = await window.openBot.listChannels();
       if (!mountedRef.current || requestId !== channelLoadGeneration.current) return;
       if (!Array.isArray(list)) throw new Error('channel list is not an array');
       setChannels(list);
-      setError('');
+      setChannelsLoaded(true);
+      setChannelLoadError('');
       loadedOnce.current = true;
       if (list.length > 0 && !selectedId) setSelectedId(list[0].id);
     } catch {
       if (mountedRef.current && requestId === channelLoadGeneration.current) {
-        setError(t('channels.loadError'));
+        setChannelLoadError(t('channels.loadError'));
       }
     } finally {
       if (mountedRef.current && requestId === channelLoadGeneration.current && showLoading) {
@@ -329,7 +330,21 @@ export default function ChannelsView({ bots, onBack }: Props) {
         <h2>{t('channels.title')}</h2>
       </div>
       <p className="channels-note">{t('channels.sessionNote')}</p>
-      {loading && <p className="channels-hint">{t('channels.loading')}</p>}
+      {loading && <p className="channels-hint" data-testid="channels-loading">{t('channels.loading')}</p>}
+      {channelLoadError !== '' && (
+        <div className="channels-error" role="alert" data-testid="channels-load-error">
+          <p>{channelLoadError}</p>
+          <button
+            type="button"
+            className="btn-ghost"
+            data-testid="channels-retry"
+            disabled={loading}
+            onClick={() => void loadChannels(true)}
+          >
+            {t('channels.retry')}
+          </button>
+        </div>
+      )}
       {error !== '' && <div className="channels-error" role="alert" data-testid="channels-error">{error}</div>}
 
       <div className="channels-create">
@@ -349,7 +364,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         <button type="button" className="btn-primary" disabled={mutationPending > 0 || newName.trim() === ''} onClick={() => void createChannel()}>{t('channels.create')}</button>
       </div>
 
-      {channels.length === 0 && !loading ? (
+      {channelsLoaded && channels.length === 0 && !loading && channelLoadError === '' ? (
         <p className="channels-empty">{t('channels.empty')}</p>
       ) : (
         <div className="channels-layout">
