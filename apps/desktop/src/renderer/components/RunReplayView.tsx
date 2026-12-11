@@ -312,7 +312,7 @@ export default function RunReplayView({ onBack }: Props) {
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
     loadRunDetails(selectedRunId, gen);
-  }, [selectedRunId, loadPage]);
+  }, [selectedRunId, loadPage, loadRunDetails]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
 
