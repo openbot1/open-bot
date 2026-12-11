@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -52,24 +52,41 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
   const [status, setStatus] = useState<ComputerStatus | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  // Only the newest request for the current mounted view may publish state.
+  const requestGeneration = useRef(0);
 
   const load = async () => {
-    if (typeof window.openBot.getComputerStatus !== 'function') return;
+    const requestId = ++requestGeneration.current;
     setLoading(true);
+    setError('');
+    if (typeof window.openBot.getComputerStatus !== 'function') {
+      setStatus(null);
+      setError(t('computerStatus.error'));
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await window.openBot.getComputerStatus({ botId, workspaceDir });
+      if (requestId !== requestGeneration.current) return;
       setStatus(res);
       setError('');
     } catch {
+      if (requestId !== requestGeneration.current) return;
       setStatus(null);
       setError(t('computerStatus.error'));
     } finally {
-      setLoading(false);
+      if (requestId === requestGeneration.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load();
+    return () => {
+      // Invalidate work from the old bot/workspace and on unmount.
+      requestGeneration.current += 1;
+    };
+    // Load whenever the selected bot or workspace changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, workspaceDir]);
 
