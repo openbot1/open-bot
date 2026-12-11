@@ -11,9 +11,11 @@ const source = fs.readFileSync(
 );
 
 test('event-log tail resync is scoped to the current bot and filter before mutating state', () => {
+  assert.match(source, /import \{[^}]*useLayoutEffect[^}]*\} from 'react'/);
   assert.match(
     source,
-    /const resyncScopeRef = useRef\(\{ botId: selectedBotId, kinds: activeKinds \}\);\s*resyncScopeRef\.current = \{ botId: selectedBotId, kinds: activeKinds \};/,
+    /const resyncScopeRef = useRef\(\{ botId: selectedBotId, kinds: activeKinds \}\);\s*useLayoutEffect\(\(\) => \{\s*resyncScopeRef\.current = \{ botId: selectedBotId, kinds: activeKinds \};\s*\}, \[selectedBotId, activeKinds\]\);/,
+    'resync scope is mirrored after commit, not mutated during render',
   );
   const start = source.indexOf('  const resyncFromLog = useCallback(');
   const end = source.indexOf('\n\n  // Harness status line', start);
