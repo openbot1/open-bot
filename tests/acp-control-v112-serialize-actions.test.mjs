@@ -9,9 +9,9 @@ const source = readFileSync(
 
 test('ACP agent actions and budget saves share one synchronous in-flight guard', () => {
   assert.match(source, /const actionInFlight = useRef\(false\)/);
-  assert.match(source, /const beginAction = \(agentId: string\): boolean => \{/);
+  assert.match(source, /const beginAction = useCallback\(\(agentId: string\): boolean => \{/);
   assert.match(source, /if \(!mountedRef\.current \|\| actionInFlight\.current\) return false;/);
-  assert.match(source, /const finishAction = \(\) => \{/);
+  assert.match(source, /const finishAction = useCallback\(\(\) => \{/);
 });
 
 test('ACP runAction and saveBudget use the shared lock and mounted guards', () => {
