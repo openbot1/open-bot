@@ -410,12 +410,91 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     `hourly summary must say so, got ${JSON.stringify(hourlySummary)}`,
   );
 
-  // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
-  assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('button[title="Sửa bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'opening the bot edit form',
+  // --- BotForm modal focus: normal opener, keyboard trap, Escape and disabled-opener fallback. ---
+  const openBotEdit = () => evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`);
+  assert.equal(await openBotEdit(), true, 'opening the sample bot form for focus coverage');
+  await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm dialog to open');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id;
+  })()`), true, 'BotForm exposes a named modal dialog');
+  await waitFor(`document.activeElement?.dataset.testid === 'bot-form-dialog'`, 10_000, 'initial focus to enter BotForm');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from BotForm final control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from BotForm first control wraps to the last');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing BotForm with Escape');
+  await waitFor(
+    `!document.querySelector('[data-testid="bot-form-dialog"]') && document.activeElement?.getAttribute('title') === 'Sửa bot'`,
+    10_000,
+    'Escape restores focus to the exact BotForm opener',
   );
+
+  // A connected edit button can become disabled while the dialog is open.
+  // The close path must choose the stable Create Bot fallback.
+  assert.equal(await openBotEdit(), true, 'reopening BotForm for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm to reopen');
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button) return false;
+    button.disabled = true;
+    return button.disabled;
+  })()`), true, 'disabling the still-connected BotForm opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing BotForm after its opener is disabled');
+  await waitFor(
+    `!document.querySelector('[data-testid="bot-form-dialog"]') && document.activeElement?.dataset.testid === 'sidebar-create-bot'`,
+    10_000,
+    'BotForm falls back to the stable Sidebar Create Bot target',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button) return false;
+    button.disabled = false;
+    return true;
+  })()`), true, 'restoring the Edit Bot opener');
+
+  // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
+  assert.equal(await openBotEdit(), true, 'opening the bot edit form');
   await waitFor(
     `[...document.querySelectorAll('.modal [data-color]')].length === 8`,
     10_000,
@@ -454,6 +533,96 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     await evalJsStrict(`(() => { const av = document.querySelector('.chat-header .bot-avatar'); return av ? getComputedStyle(av).backgroundColor : null; })()`),
     'rgb(124, 58, 237)',
     'chat header avatar must match the picked colour',
+  );
+
+  // --- Thread-delete modal: cancel, Escape, disabled opener and confirmed removal. ---
+  const threadCountBefore = await evalJsStrict(`document.querySelectorAll('[data-testid="thread-row"]').length`);
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="thread-new"]'); if (!b || b.disabled) return false; b.click(); return true; })()`), true, 'creating a fresh thread for delete-modal coverage');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"]').length > ${threadCountBefore} && [...document.querySelectorAll('[data-testid="thread-row"]')].some((row) => row.classList.contains('active'))`,
+    15_000,
+    'new thread to appear and become selected',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="thread-row"]')].find((item) => item.classList.contains('active'));
+    const button = row?.querySelector('[data-testid="thread-delete"]');
+    if (!button || button.disabled) return false;
+    window.__ui176ThreadDeleteButton = button;
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'opening deletion for the newly created thread');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete alertdialog to open');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    return dialog?.getAttribute('role') === 'alertdialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id &&
+      dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
+  })()`), true, 'thread-delete exposes a named and described alertdialog');
+  await waitFor(`document.activeElement?.dataset.testid === 'thread-delete-dialog'`, 10_000, 'initial focus to enter thread-delete dialog');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    const items = [...dialog.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) =>
+      el.tabIndex >= 0 && !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length !== 2) return false;
+    items[1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from Confirm wraps to Cancel');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    const items = [...dialog.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) =>
+      el.tabIndex >= 0 && !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length !== 2) return false;
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[1];
+  })()`), true, 'Shift+Tab from Cancel wraps to Confirm');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing thread-delete with Escape');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && document.activeElement === window.__ui176ThreadDeleteButton`,
+    10_000,
+    'Escape restores focus to the exact thread-delete opener',
+  );
+
+  // Cancel is a separate non-destructive close path.
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b?.isConnected) return false; b.click(); return true; })()`), true, 'reopening thread-delete for Cancel');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete to reopen for Cancel');
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="thread-delete-cancel"]'); if (!b) return false; b.click(); return true; })()`), true, 'clicking thread-delete Cancel');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && document.activeElement === window.__ui176ThreadDeleteButton`,
+    10_000,
+    'Cancel restores focus to the exact thread-delete opener',
+  );
+
+  // If the opener becomes unavailable, Escape must use the stable New Thread action.
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b?.isConnected) return false; b.click(); return true; })()`), true, 'reopening thread-delete for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete to open for disabled-opener fallback');
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b) return false; b.disabled = true; return b.disabled; })()`), true, 'disabling the still-connected thread-delete opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing after thread-delete opener is disabled');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && document.activeElement?.dataset.testid === 'thread-new'`,
+    10_000,
+    'disabled thread-delete opener falls back to New Thread',
+  );
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b) return false; b.disabled = false; return true; })()`), true, 'restoring the thread-delete opener');
+
+  // Confirm removes only the newly created thread and focuses New Thread,
+  // because the opener is removed as part of the destructive action.
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b?.isConnected) return false; b.click(); return true; })()`), true, 'reopening thread-delete for Confirm');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete to open for Confirm');
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="thread-delete-confirm"]'); if (!b) return false; b.click(); return true; })()`), true, 'confirming the new thread deletion');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && !window.__ui176ThreadDeleteButton.isConnected && document.activeElement?.dataset.testid === 'thread-new'`,
+    15_000,
+    'confirmed thread is removed and focus falls back to New Thread',
   );
 
   // --- Delete-bot modal: Esc cancels (bot stays), confirm deletes. ---

@@ -210,9 +210,35 @@ test('renderer: export with an oversize skill names it with its size (v0.82)', {
 test('renderer: import with a conflict shows the modal and "only new" applies without overwrite', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountTeamPortable('import-conflict')`), true, 'mounting TeamView import-conflict');
   await waitFor(bodyHas('Xuất / nhập team'), 10_000, 'portable section to load');
-  await evalJs(`document.querySelector('[data-testid="team-import"]').click()`);
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="team-import"]'); button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()`), true, 'programmatic activation starts from the focused import opener');
   await waitFor(bodyHas('Đã có dữ liệu trùng'), 10_000, 'conflict modal to appear');
   assert.equal(await evalJs(bodyHas('Bot bot-a đã có')), true, 'conflict list names the existing bot');
+  await waitFor(`document.activeElement?.dataset.testid === 'team-import-conflict-dialog'`, 10_000, 'initial focus in conflict alertdialog');
+  assert.equal(await evalJs(`(() => {
+    const d = document.querySelector('[data-testid="team-import-conflict-dialog"]');
+    const describedBy = d?.getAttribute('aria-describedby');
+    return d?.getAttribute('role') === 'alertdialog' && d.getAttribute('aria-modal') === 'true' &&
+      d.getAttribute('aria-labelledby') === d.querySelector('h2')?.id &&
+      !!d.querySelector('[id="' + describedBy + '"]');
+  })()`), true, 'conflict choice has a named and described modal alertdialog');
+  assert.equal(await evalJs(`(() => {
+    const d = document.querySelector('[data-testid="team-import-conflict-dialog"]');
+    const a = [...d.querySelectorAll('button:not([disabled])')].filter((el) =>
+      el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
+    if (a.length < 2) return false;
+    a[a.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    if (document.activeElement !== a[0]) return false;
+    a[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === a[a.length - 1];
+  })()`), true, 'forward and reverse Tab stay inside the dialog');
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('[data-testid="team-import-conflict-dialog"]') && document.activeElement?.dataset.testid === 'team-import'`, 10_000, 'Escape restores the import opener');
+  assert.equal(await evalJs(`window.__applied.length`), 0, 'Escape never applies a conflicting import');
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="team-import"]'); button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()`), true, 'programmatic activation starts from the focused import opener');
+  await waitFor(`!!document.querySelector('[data-testid="team-import-conflict-dialog"]')`, 10_000, 'conflict dialog to reopen');
   await evalJs(`document.querySelector('[data-testid="team-import-keep"]').click()`);
   // The one bot already exists, so keep-existing adds 0 bots (it is
   // skipped) but still imports the automation and the skill.
