@@ -63,6 +63,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const [workspaces, setWorkspaces] = useState<FleetStatusView[]>([]);
   const [installWorkspaceId, setInstallWorkspaceId] = useState('');
   const [versionsByEntry, setVersionsByEntry] = useState<Record<string, MarketplaceEntryVersionView[]>>({});
+  const [versionLoadStatus, setVersionLoadStatus] = useState<Record<string, 'loading' | 'error'>>({});
   const [expandedVersionsId, setExpandedVersionsId] = useState<string | null>(null);
   const [installingCollectionId, setInstallingCollectionId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -267,30 +268,50 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
     }
   }
 
-  async function handleToggleVersions(entry: MarketplaceV2EntryView) {
-    if (expandedVersionsId === entry.id) {
-      versionsGeneration.current[entry.id] = (versionsGeneration.current[entry.id] ?? 0) + 1;
-      setExpandedVersionsId(null);
-      return;
-    }
-    setExpandedVersionsId(entry.id);
-    if (versionsByEntry[entry.id]) return;
+  async function loadEntryVersions(entry: MarketplaceV2EntryView) {
     const requestId = (versionsGeneration.current[entry.id] ?? 0) + 1;
     versionsGeneration.current[entry.id] = requestId;
     const isCurrent = () =>
       mountedRef.current && requestId === versionsGeneration.current[entry.id];
+    setVersionLoadStatus((prev) => ({ ...prev, [entry.id]: 'loading' }));
     try {
       const versions = await callOpenBot<MarketplaceEntryVersionView[]>(
         'marketplace-v3:versions',
         'listMarketplaceEntryVersions',
         entry.id,
       );
-      if (isCurrent() && versions) {
-        setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      if (!isCurrent()) return;
+      if (!versions) {
+        setVersionLoadStatus((prev) => ({ ...prev, [entry.id]: 'error' }));
+        return;
       }
+      setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      setVersionLoadStatus((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
     } catch {
-      if (isCurrent()) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
+      if (isCurrent()) {
+        setVersionLoadStatus((prev) => ({ ...prev, [entry.id]: 'error' }));
+      }
     }
+  }
+
+  async function handleToggleVersions(entry: MarketplaceV2EntryView) {
+    if (expandedVersionsId === entry.id) {
+      versionsGeneration.current[entry.id] = (versionsGeneration.current[entry.id] ?? 0) + 1;
+      setVersionLoadStatus((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
+      setExpandedVersionsId(null);
+      return;
+    }
+    setExpandedVersionsId(entry.id);
+    if (versionsByEntry[entry.id]) return;
+    await loadEntryVersions(entry);
   }
 
   async function handleInstallToWorkspace(entry: MarketplaceV2EntryView) {
@@ -493,7 +514,22 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
             </div>
             {expandedVersionsId === entry.id && (
               <div style={{ marginTop: 8, fontSize: 13, color: '#555' }}>
-                {(versionsByEntry[entry.id] ?? []).length === 0 && <div>{t('botMarketplace.noVersions')}</div>}
+                {versionLoadStatus[entry.id] === 'loading' && (
+                  <div role="status" aria-live="polite" aria-atomic="true" data-testid="bot-marketplace-version-loading">
+                    {t('botMarketplace.versionsLoading')}
+                  </div>
+                )}
+                {versionLoadStatus[entry.id] === 'error' && (
+                  <div role="alert" aria-atomic="true" data-testid="bot-marketplace-version-error">
+                    <span>{t('botMarketplace.versionsLoadError')}</span>{' '}
+                    <button className="btn secondary" onClick={() => void loadEntryVersions(entry)}>
+                      {t('botMarketplace.retryVersions')}
+                    </button>
+                  </div>
+                )}
+                {!versionLoadStatus[entry.id] && versionsByEntry[entry.id]?.length === 0 && (
+                  <div>{t('botMarketplace.noVersions')}</div>
+                )}
                 {(versionsByEntry[entry.id] ?? []).map((v) => (
                   <div key={v.version}>
                     <strong>v{v.version}</strong> · {new Date(v.at).toLocaleDateString()}
