@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AcpControlAgentView,
   AcpControlBudgetView,
@@ -95,36 +95,64 @@ export default function AcpControlCenterView({
   const [budgetForm, setBudgetForm] = useState({ maxTokensPerDay: '', maxCostUsdPerDay: '', maxCallsPerDay: '', maxWallMsPerDay: '' });
   const [history, setHistory] = useState<Record<string, AcpControlTurnView[]>>({});
   const [reports, setReports] = useState<Record<string, AcpControlReportView>>({});
+  const mountedRef = useRef(false);
+  const snapshotLoadGeneration = useRef(0);
+  const discoveryGeneration = useRef(0);
+  const historyGeneration = useRef<Record<string, number>>({});
+  const reportGeneration = useRef<Record<string, number>>({});
 
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++snapshotLoadGeneration.current;
     setLoading(true);
     setError(null);
     try {
       const data = await callOpenBot<AcpControlSnapshot>('acp-control:list', 'getAcpControlSnapshot');
+      if (!mountedRef.current || requestId !== snapshotLoadGeneration.current) return;
       if (data) setSnapshot(data);
       else setError(t('acpControl.loadError'));
     } catch (err) {
+      if (!mountedRef.current || requestId !== snapshotLoadGeneration.current) return;
       setError((err as Error).message || t('acpControl.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === snapshotLoadGeneration.current) setLoading(false);
     }
   }, [t]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      snapshotLoadGeneration.current += 1;
+      discoveryGeneration.current += 1;
+      for (const agentId of Object.keys(historyGeneration.current)) {
+        historyGeneration.current[agentId] += 1;
+      }
+      for (const agentId of Object.keys(reportGeneration.current)) {
+        reportGeneration.current[agentId] += 1;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!snapshotProp) void load();
   }, [snapshotProp, load]);
 
   const discover = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++discoveryGeneration.current;
     setDiscovering(true);
     setError(null);
     try {
       const found = await callOpenBot<AcpControlDiscoveredView[]>('acp-control:discover', 'discoverAcpControlAgents', { probeAcp: false });
+      if (!mountedRef.current || requestId !== discoveryGeneration.current) return;
       if (found) setDiscovered(found);
       else setError(t('acpControl.loadError'));
     } catch (err) {
+      if (!mountedRef.current || requestId !== discoveryGeneration.current) return;
       setError((err as Error).message || t('acpControl.loadError'));
     } finally {
-      setDiscovering(false);
+      if (mountedRef.current && requestId === discoveryGeneration.current) setDiscovering(false);
     }
   }, [t]);
 
@@ -181,8 +209,15 @@ export default function AcpControlCenterView({
   };
 
   const loadHistory = async (agentId: string) => {
+    if (!mountedRef.current) return;
+    const requestId = (historyGeneration.current[agentId] ?? 0) + 1;
+    historyGeneration.current[agentId] = requestId;
     try {
       const turns = await callOpenBot<AcpControlTurnView[]>('acp-control:usage', 'getAcpControlUsage', agentId);
+      if (
+        !mountedRef.current ||
+        requestId !== historyGeneration.current[agentId]
+      ) return;
       if (turns) setHistory((prev) => ({ ...prev, [agentId]: turns }));
     } catch {
       // History is advisory; a failure must not break the panel.
@@ -190,8 +225,15 @@ export default function AcpControlCenterView({
   };
 
   const loadReport = async (agentId: string) => {
+    if (!mountedRef.current) return;
+    const requestId = (reportGeneration.current[agentId] ?? 0) + 1;
+    reportGeneration.current[agentId] = requestId;
     try {
       const report = await callOpenBot<AcpControlReportView>('acp-control:report', 'getAcpControlReport', agentId, 7);
+      if (
+        !mountedRef.current ||
+        requestId !== reportGeneration.current[agentId]
+      ) return;
       if (report) setReports((prev) => ({ ...prev, [agentId]: report }));
     } catch {
       // Report is advisory; a failure must not break the panel.
