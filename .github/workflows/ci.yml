@@ -12,8 +12,8 @@ on:
 
 jobs:
   build-test:
-    name: build + typecheck + test (ubuntu-latest, shard ${{ matrix.shard }}/8)
-    runs-on: ubuntu-latest
+    name: build + typecheck + test (ubuntu-24.04, shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-24.04
     timeout-minutes: 330
     strategy:
       # A failed shard must not hide the result of any other shard.
@@ -102,7 +102,7 @@ jobs:
 
   browser-ssrf:
     name: browser SSRF Chromium boundary
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
