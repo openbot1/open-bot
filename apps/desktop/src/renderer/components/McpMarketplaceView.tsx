@@ -227,6 +227,9 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
 
   useEffect(() => {
     mountedRef.current = true;
+    // StrictMode may run cleanup/setup again while preserving component state.
+    // Do not leave a probe spinner locked from the previous effect lifecycle.
+    setToolsLoadingIds([]);
     return () => {
       mountedRef.current = false;
       serverActionGeneration.current += 1;
