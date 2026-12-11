@@ -31,6 +31,22 @@ test('event-log tail resync is scoped to the current bot and filter before mutat
   assert.match(resync, /activeKindsAtStart !== resyncScopeRef\.current\.kinds/);
 });
 
+test('live subscriptions reject callbacks from a prior committed bot/filter scope', () => {
+  assert.match(source, /const liveSubscriptionGenRef = useRef\(0\)/);
+  assert.match(
+    source,
+    /useLayoutEffect\(\(\) => \{\s*liveSubscriptionGenRef\.current \+= 1;\s*return \(\) => \{\s*liveSubscriptionGenRef\.current \+= 1;/,
+    'live subscription generations are invalidated in layout cleanup before passive cleanup',
+  );
+  const liveStart = source.indexOf('  useEffect(() => {\n    if (!liveTail || !selectedBotId)');
+  const liveEnd = source.indexOf('  // Periodic + focus resync', liveStart);
+  assert.ok(liveStart >= 0 && liveEnd > liveStart, 'live subscription effect remains identifiable');
+  const live = source.slice(liveStart, liveEnd);
+  assert.match(live, /const subscriptionGen = liveSubscriptionGenRef\.current;/);
+  assert.match(live, /const isCurrentSubscription = \(\) => !stopped && liveSubscriptionGenRef\.current === subscriptionGen;/);
+  assert.match(live, /if \(!isCurrentSubscription\(\) \|\| event\.threadId !== selectedBotId\) return;/);
+});
+
 test('a stale resync cannot block or release a newer generation lock', () => {
   const start = source.indexOf('  const resyncFromLog = useCallback(');
   const end = source.indexOf('\n\n  // Harness status line', start);
