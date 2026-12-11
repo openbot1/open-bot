@@ -45,11 +45,11 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
               Dream being disabled. Loading and error + retry are
               explicit now. */}
           {dreamLoading && (
-            <p className="hint" data-testid="dream-loading">{t('settings.dreamLoading')}</p>
+            <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="dream-loading">{t('settings.dreamLoading')}</p>
           )}
           {dreamError && (
             <>
-              <p className="error">{dreamError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="dream-error">{dreamError}</p>
               <button className="btn secondary" data-testid="dream-retry" onClick={() => void reloadDream()}>
                 {t('settings.retry')}
               </button>
@@ -87,9 +87,9 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
               arrived, and the Refresh button only lived inside the
               loaded block — so a failed load had no retry at all. */}
           {perfLoading && (
-            <p className="hint" data-testid="perf-loading">{t('perf.loading')}</p>
+            <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="perf-loading">{t('perf.loading')}</p>
           )}
-          {perfError && <p className="error">{perfError}</p>}
+          {perfError && <p className="error" role="alert" aria-atomic="true" data-testid="perf-error">{perfError}</p>}
           {!perf && !perfLoading && (
             <div className="row">
               <button className="btn secondary" data-testid="perf-retry" onClick={() => void loadPerf()}>{t('perf.refresh')}</button>
@@ -132,17 +132,17 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
           )}
           {pluginsError && (
             <>
-              <p className="error">{pluginsError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="plugins-error">{pluginsError}</p>
               <button className="btn secondary" data-testid="plugins-retry" onClick={() => void loadPlugins()}>
                 {t('settings.retry')}
               </button>
             </>
           )}
-          {pluginNotice && <p className="success">{pluginNotice}</p>}
+          {pluginNotice && <p className="success" role="status" aria-live="polite" aria-atomic="true" data-testid="plugins-notice">{pluginNotice}</p>}
           {/* v0.68c: the empty line used to show while the list was
               still loading — it now waits for a finished load. */}
           {pluginsLoading && (
-            <p className="hint" data-testid="plugins-loading">{t('settings.pluginsLoading')}</p>
+            <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="plugins-loading">{t('settings.pluginsLoading')}</p>
           )}
           {!pluginsLoading && !pluginsError && plugins.length === 0 && <p>{t('settings.pluginsEmpty')}</p>}
           {plugins.map((p) => (
@@ -187,11 +187,11 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
               loading, and a failed load had no retry (the reload
               function was never exposed to the tab before). */}
           {hooksLoading && (
-            <p className="hint" data-testid="hooks-loading">{t('settings.hooksLoading')}</p>
+            <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="hooks-loading">{t('settings.hooksLoading')}</p>
           )}
           {hooksError && (
             <>
-              <p className="error">{hooksError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="hooks-error">{hooksError}</p>
               <button className="btn secondary" data-testid="hooks-retry" onClick={() => void reloadHooks()}>
                 {t('settings.retry')}
               </button>
@@ -231,17 +231,17 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
               as if that were the real state — loading and error +
               retry are explicit now. */}
           {apiLoading && (
-            <p className="hint" data-testid="api-loading">{t('settings.apiLoading')}</p>
+            <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="api-loading">{t('settings.apiLoading')}</p>
           )}
           {apiError && (
             <>
-              <p className="error">{apiError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="api-error">{apiError}</p>
               <button className="btn secondary" data-testid="api-retry" onClick={() => void reloadApi()}>
                 {t('settings.retry')}
               </button>
             </>
           )}
-          {apiSaved && <p className="success">{t('settings.apiSaved')}</p>}
+          {apiSaved && <p className="success" role="status" aria-live="polite" aria-atomic="true" data-testid="api-saved">{t('settings.apiSaved')}</p>}
           <label>
             <input
               type="checkbox"
@@ -290,7 +290,7 @@ export default function SettingsAdvancedTab({ s, onlySections }: Props) {
           <h3>{t('settings.apiWebhooksTitle')}</h3>
           {/* v0.68c: a failed webhook list used to look exactly like
               "no webhooks yet" — it now reports its own error line. */}
-          {webhooksError && <p className="error">{webhooksError}</p>}
+          {webhooksError && <p className="error" role="alert" aria-atomic="true" data-testid="webhooks-error">{webhooksError}</p>}
           {!apiLoading && !webhooksError && webhooks.length === 0 && <p>{t('settings.apiWebhooksEmpty')}</p>}
           <ul>
             {webhooks.map((w) => (
