@@ -16,7 +16,7 @@
  * preload is not ready yet it returns null and the UI reports
  * "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   RunLogEventView,
   RunLogMetaView,
@@ -216,6 +216,12 @@ export default function RunReplayView({ onBack }: Props) {
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
   const runsLoadGenRef = useRef(0);
+
+  useLayoutEffect(() => () => {
+    // Ignore any run-list, event-page, verification or replay IPC that resolves after unmount.
+    loadGenRef.current += 1;
+    runsLoadGenRef.current += 1;
+  }, []);
 
   const loadRuns = useCallback(async () => {
     const gen = ++runsLoadGenRef.current;
