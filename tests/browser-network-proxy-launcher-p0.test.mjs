@@ -11,7 +11,7 @@ test('Browser v1 and v2 launch Chromium only through the mandatory SSRF proxy', 
   for (const [name, source] of [['v1', v1], ['v2', v2]]) {
     assert.match(source, /startBrowserEgressProxy/);
     assert.ok(source.includes('disablePageWebRtc(page)'), name + ' must disable WebRTC before page scripts execute');
-    assert.match(source, /context = await browser\.newContext\(\{\s*proxy:\s*\{\s*server:\s*egressProxy\.server,\s*bypass:\s*'<-loopback>'\s*\}\s*\}\)/, name + ' must set the mandatory proxy on the isolated BrowserContext');
+    assert.match(source, /context\s*=\s*await browser\.newContext\(\{\s*proxy:\s*\{\s*server:\s*egressProxy\.server,\s*bypass:\s*'<-loopback>'\s*\},?\s*\}\s*\);?/, name + ' must set the mandatory proxy on the isolated BrowserContext');
     assert.match(source, /--disable-quic/);
     // Chromium applies host-resolver-rules to proxy CONNECT endpoint hosts too.
     // MAP * ~NOTFOUND blocks legitimate HTTPS CONNECT targets (for example tunnel.test)
