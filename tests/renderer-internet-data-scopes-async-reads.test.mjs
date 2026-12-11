@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const VIEW = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/InternetDataView.tsx'),
+  'utf8',
+);
+
+test('Internet Data list reloads publish only the latest mounted snapshot', () => {
+  assert.match(VIEW, /const mountedRef = useRef\(false\)/);
+  assert.match(VIEW, /const loadGenerationRef = useRef\(0\)/);
+  assert.match(VIEW, /const generation = \+\+loadGenerationRef\.current/);
+  assert.match(
+    VIEW,
+    /const nextData = await window\.openBot\.getInternetData\(\);\s*if \(!mountedRef\.current \|\| generation !== loadGenerationRef\.current\) return;\s*setData\(nextData\);/,
+  );
+  assert.match(
+    VIEW,
+    /catch \(e\) \{\s*if \(!mountedRef\.current \|\| generation !== loadGenerationRef\.current\) return;/,
+  );
+  assert.match(
+    VIEW,
+    /finally \{\s*if \(mountedRef\.current && generation === loadGenerationRef\.current\) \{\s*setLoading\(false\);/,
+  );
+});
+
+test('Internet Data feed detail reads ignore stale, closed, switched, and unmounted results', () => {
+  assert.match(VIEW, /const feedReadGenerationRef = useRef\(0\)/);
+  assert.match(
+    VIEW,
+    /if \(openFeedId === feed\) \{\s*feedReadGenerationRef\.current \+= 1;\s*setReadingFeedId\(null\);\s*setOpenFeedId\(null\);/,
+  );
+  assert.match(
+    VIEW,
+    /const isCurrentRead = \(\) =>\s*mountedRef\.current && generation === feedReadGenerationRef\.current;/,
+  );
+  assert.match(
+    VIEW,
+    /const result = await window\.openBot\.readInternetFeed\(feed, 10\);\s*if \(!isCurrentRead\(\)\) return;\s*setFeedItems\(/,
+  );
+  assert.match(VIEW, /await load\(\);/);
+  assert.match(
+    VIEW,
+    /catch \(e\) \{\s*if \(isCurrentRead\(\)\) \{\s*setError\(/,
+  );
+  assert.match(VIEW, /finally \{\s*if \(isCurrentRead\(\)\) setReadingFeedId\(null\);/);
+});
+
+test('Internet Data invalidates outstanding reads at unmount and guards late watch events', () => {
+  assert.match(
+    VIEW,
+    /mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*feedReadGenerationRef\.current \+= 1;/,
+  );
+  assert.match(
+    VIEW,
+    /onInternetWatchChanged\(\(payload\) => \{\s*if \(!mountedRef\.current\) return;\s*setLastChange\(payload\);\s*void load\(\);/,
+  );
+});
