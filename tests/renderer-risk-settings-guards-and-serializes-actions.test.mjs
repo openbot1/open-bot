@@ -43,6 +43,7 @@ test('risk add/remove inputs and retry/refresh respect busy/loading state', () =
   assert.match(source, /data-testid="risk-refresh" disabled=\{busy \|\| loading\}/);
   assert.match(source, /disabled=\{busy\} onChange=/);
   assert.ok((source.match(/disabled=\{busy\}/g) || []).length >= 10);
+  assert.match(source, /disabled=\{busy\}\\s*onChange=/);
 });
 
 test('risk list data remains best-effort for individual sections', () => {
