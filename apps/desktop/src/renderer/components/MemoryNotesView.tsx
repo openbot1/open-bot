@@ -183,7 +183,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, orphansOnly]);
 
-  const reload = () => load(botId);
+  const reload = () => load(activeBotIdRef.current);
 
   const doSearch = async () => {
     const requestBotId = botId;
@@ -215,7 +215,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
 
   const doSelect = async (id: string) => {
     const requestBotId = botId;
-    if (!requestBotId) return;
+    if (!requestBotId || requestBotId !== activeBotIdRef.current) return;
     const requestId = ++detailGeneration.current;
     selectedIdRef.current = id;
     setSelectedId(id);
