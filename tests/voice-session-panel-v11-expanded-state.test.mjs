@@ -8,10 +8,16 @@ const source = readFileSync(
 );
 
 test('Voice V11 disclosure button exposes its current expanded state', () => {
-  const trigger = source.match(
-    /<button\\b[^>]*aria-expanded=\\{showV11Panel\\}[^>]*>[\\s\\S]*?t\\('voicePanelV11\\.title'\\)[\\s\\S]*?<\\/button>/,
-  );
-  assert.ok(trigger, 'the Voice V11 trigger must bind aria-expanded to showV11Panel');
-  assert.match(trigger[0], /setShowV11Panel/);
-  assert.match(source, /\\{showV11Panel && <VoicePanelV11 \\/>}/);
+  const marker = 'aria-expanded={showV11Panel}';
+  const markerIndex = source.indexOf(marker);
+  assert.notEqual(markerIndex, -1, 'the Voice V11 trigger must expose aria-expanded');
+
+  const buttonStart = source.lastIndexOf('<button', markerIndex);
+  const buttonEnd = source.indexOf('</button>', markerIndex);
+  assert.ok(buttonStart !== -1 && buttonEnd !== -1, 'the expanded-state marker belongs to a button');
+  const trigger = source.slice(buttonStart, buttonEnd);
+
+  assert.ok(trigger.includes('setShowV11Panel'), 'the expanded button keeps its toggle handler');
+  assert.ok(trigger.includes("t('voicePanelV11.title')"), 'the expanded button keeps its label');
+  assert.ok(source.includes('{showV11Panel && <VoicePanelV11 />}'));
 });
