@@ -139,17 +139,17 @@ export default function AcpControlCenterView({
     if (!snapshotProp) void load();
   }, [snapshotProp, load]);
 
-  const beginAction = (agentId: string): boolean => {
+  const beginAction = useCallback((agentId: string): boolean => {
     if (!mountedRef.current || actionInFlight.current) return false;
     actionInFlight.current = true;
     setBusy(agentId);
     return true;
-  };
+  }, []);
 
-  const finishAction = () => {
+  const finishAction = useCallback(() => {
     actionInFlight.current = false;
     if (mountedRef.current) setBusy(null);
-  };
+  }, []);
 
   const discover = useCallback(async () => {
     if (!mountedRef.current) return;
@@ -183,7 +183,7 @@ export default function AcpControlCenterView({
         finishAction();
       }
     },
-    [load, t],
+    [beginAction, finishAction, load, t],
   );
 
   const openBudgetEditor = (agent: AcpControlAgentView) => {
