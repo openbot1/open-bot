@@ -54,6 +54,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
 
   let validatedConnectAttempts = 0;
   let validatedWebSocketUpstreamAttempts = 0;
+  const connectAttemptDetails = [];
   let tunnelConnections = 0;
   let tunnelRequests = 0;
   let publicWebSocketHits = 0;
@@ -130,8 +131,22 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     },
     requestFn: (options) => http.request({ ...options, hostname: '127.0.0.1' }),
     connectFn: ({ host, port, family, purpose }) => {
-      if (purpose === 'connect') validatedConnectAttempts += 1;
-      else validatedWebSocketUpstreamAttempts += 1;
+      if (purpose === 'connect') {
+        validatedConnectAttempts += 1;
+        const detail = { host, port, family, connected: false, closed: false, hadError: false };
+        connectAttemptDetails.push(detail);
+        assert.equal(host, '93.184.216.34', 'Chromium upstream connections must use the validated address');
+        assert.equal(family, 4);
+        // Test-only connector: route the validated public address to the local HTTP/TLS/WS fixtures on their assigned ports.
+        const socket = net.connect({ host: '127.0.0.1', port });
+        socket.once('connect', () => { detail.connected = true; });
+        socket.once('close', (hadError) => {
+          detail.closed = true;
+          detail.hadError = hadError;
+        });
+        return socket;
+      }
+      validatedWebSocketUpstreamAttempts += 1;
       assert.equal(host, '93.184.216.34', 'Chromium upstream connections must use the validated address');
       assert.equal(family, 4);
       // Test-only connector: route the validated public address to the local HTTP/TLS/WS fixtures on their assigned ports.
@@ -202,7 +217,14 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   });
   assert.ok(resolvedHosts.includes('tunnel.test'), 'Chromium must send tunnel.test to the mandatory proxy for DNS validation');
   assert.equal(tunnelResponse?.status(), 200, 'the TLS tunnel must complete a valid HTTP exchange');
-  assert.equal(validatedConnectAttempts, 1, 'one HTTPS navigation must cause exactly one validated proxy CONNECT upstream attempt');
+  assert.equal(
+    validatedConnectAttempts,
+    1,
+    'one HTTPS navigation must cause exactly one validated proxy CONNECT upstream attempt; ' +
+      'upstream sockets=' + JSON.stringify(connectAttemptDetails) +
+      ', completed TLS handshakes=' + tunnelConnections +
+      ', HTTP requests=' + tunnelRequests,
+  );
   assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS tunnel');
   assert.equal(tunnelRequests, 1, 'the established CONNECT tunnel must carry exactly one HTTP request');
 
