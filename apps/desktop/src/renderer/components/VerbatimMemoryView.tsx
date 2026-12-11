@@ -19,7 +19,7 @@
  * Props follow the MemoryV2View pattern. Mounted inside MemoryView
  * under the "Verbatim" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -66,14 +66,38 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const [confirmDedup, setConfirmDedup] = useState(false);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+
+  const mountedRef = useRef(false);
+  const loadRequestRef = useRef(0);
+  const searchRequestRef = useRef(0);
+  const loadMoreRequestRef = useRef(0);
+  const deleteRequestsRef = useRef<Map<string, number>>(new Map());
+  const exportRequestRef = useRef(0);
+  const backfillRequestRef = useRef(0);
+  const consolidateRequestRef = useRef(0);
+  const dedupRequestRef = useRef(0);
 
   const load = async (id: string | null, w: string, r: string) => {
+    const requestId = ++loadRequestRef.current;
+    searchRequestRef.current += 1;
+    loadMoreRequestRef.current += 1;
+    setSearching(false);
+    setLoadingMore(false);
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === id &&
+      loadRequestRef.current === requestId;
+
     if (!id) {
+      if (!isCurrent()) return;
       setStats(null);
       setRows([]);
       setTotal(0);
       setSearchResult(null);
       setLoading(false);
+      setError('');
       return;
     }
     setLoading(true);
@@ -89,17 +113,53 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
           ...(r.trim() ? { room: r.trim() } : {}),
         }),
       ]);
+      if (!isCurrent()) return;
       setStats(st);
       setRows(list.records);
       setTotal(list.total);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadRequestRef.current += 1;
+      searchRequestRef.current += 1;
+      loadMoreRequestRef.current += 1;
+      deleteRequestsRef.current.clear();
+      exportRequestRef.current += 1;
+      backfillRequestRef.current += 1;
+      consolidateRequestRef.current += 1;
+      dedupRequestRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    searchRequestRef.current += 1;
+    loadMoreRequestRef.current += 1;
+    deleteRequestsRef.current.clear();
+    exportRequestRef.current += 1;
+    backfillRequestRef.current += 1;
+    consolidateRequestRef.current += 1;
+    dedupRequestRef.current += 1;
+    setStats(null);
+    setRows([]);
+    setTotal(0);
+    setSearchResult(null);
+    setSearching(false);
+    setLoadingMore(false);
+    setConfirmDeleteId('');
+    setConsolidate(null);
+    setConsolidating(false);
+    setConfirmDedup(false);
+    setError('');
+    setNotice('');
     void load(activeBot?.id ?? null, wing, room);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
@@ -117,22 +177,35 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
 
   const runSearch = async () => {
     if (!activeBot || query.trim() === '') return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++searchRequestRef.current;
+    loadRequestRef.current += 1;
+    loadMoreRequestRef.current += 1;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      searchRequestRef.current === requestId;
+
+    setLoading(false);
+    setLoadingMore(false);
     setSearching(true);
     setError('');
     try {
       const result = await window.openBot.searchVerbatimMemories({
-        botId: activeBot.id,
+        botId: requestedBotId,
         query: query.trim(),
         limit: 10,
         ...(wing.trim() ? { wing: wing.trim() } : {}),
         ...(room.trim() ? { room: room.trim() } : {}),
       });
+      if (!isCurrent()) return;
       setSearchResult(result);
       setRows(result.hits);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.searchError'));
     } finally {
-      setSearching(false);
+      if (isCurrent()) setSearching(false);
     }
   };
 
@@ -144,30 +217,52 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
 
   const loadMore = async () => {
     if (!activeBot || searchResult) return;
+    const requestedBotId = activeBot.id;
+    const loadGeneration = loadRequestRef.current;
+    const requestId = ++loadMoreRequestRef.current;
+    const offset = rows.length;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      loadRequestRef.current === loadGeneration &&
+      loadMoreRequestRef.current === requestId;
+
     setLoadingMore(true);
     setError('');
     try {
       const list = await window.openBot.listVerbatimMemories({
-        botId: activeBot.id,
+        botId: requestedBotId,
         limit: PAGE_SIZE,
-        offset: rows.length,
+        offset,
         ...(wing.trim() ? { wing: wing.trim() } : {}),
         ...(room.trim() ? { room: room.trim() } : {}),
       });
+      if (!isCurrent()) return;
       setRows((prev) => [...prev, ...list.records]);
       setTotal(list.total);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.loadError'));
     } finally {
-      setLoadingMore(false);
+      if (isCurrent()) setLoadingMore(false);
     }
   };
 
   const deleteRecord = async (id: string) => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestKey = `${requestedBotId}:${id}`;
+    const requestId = (deleteRequestsRef.current.get(requestKey) ?? 0) + 1;
+    deleteRequestsRef.current.set(requestKey, requestId);
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      deleteRequestsRef.current.get(requestKey) === requestId;
+
     setError('');
     try {
-      const result = await window.openBot.deleteVerbatimMemory({ botId: activeBot.id, id });
+      const result = await window.openBot.deleteVerbatimMemory({ botId: requestedBotId, id });
+      if (!isCurrent()) return;
       if (result.deleted) {
         setRows((prev) => prev.filter((r) => r.id !== id));
         setTotal((prev) => Math.max(0, prev - 1));
@@ -176,34 +271,55 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       }
       setConfirmDeleteId('');
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.deleteError'));
+    } finally {
+      if (deleteRequestsRef.current.get(requestKey) === requestId) deleteRequestsRef.current.delete(requestKey);
     }
   };
 
   const exportAll = async () => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++exportRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      exportRequestRef.current === requestId;
+
     setError('');
     try {
-      const json = await window.openBot.exportVerbatimMemories({ botId: activeBot.id });
+      const json = await window.openBot.exportVerbatimMemories({ botId: requestedBotId });
+      // Export was explicitly requested, so complete the download even if
+      // the user changed bots while the IPC request was pending.
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `verbatim-memories-${activeBot.id}.json`;
+      a.download = `verbatim-memories-${requestedBotId}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setNotice(t('verbatim.exported'));
+      if (isCurrent()) setNotice(t('verbatim.exported'));
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.exportError'));
     }
   };
 
   const backfillAll = async () => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++backfillRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      backfillRequestRef.current === requestId;
+
     setError('');
     setNotice('');
     try {
-      const result = await window.openBot.backfillVerbatimMemories({ botId: activeBot.id });
+      const result = await window.openBot.backfillVerbatimMemories({ botId: requestedBotId });
+      if (!isCurrent()) return;
       setNotice(
         t('verbatim.backfilled', {
           embedded: String(result.embedded),
@@ -211,44 +327,65 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
           failed: String(result.failed),
         }),
       );
-      void load(activeBot.id, wing, room);
+      void load(requestedBotId, wing, room);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.backfillError'));
     }
   };
 
   const runConsolidate = async () => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++consolidateRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      consolidateRequestRef.current === requestId;
+
     setConsolidating(true);
     setError('');
     setNotice('');
     setConfirmDedup(false);
     try {
       const report = await window.openBot.consolidateVerbatimMemories({
-        botId: activeBot.id,
+        botId: requestedBotId,
         ...(wing.trim() ? { wing: wing.trim() } : {}),
       });
+      if (!isCurrent()) return;
       setConsolidate(report);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.consolidateError'));
     } finally {
-      setConsolidating(false);
+      if (isCurrent()) setConsolidating(false);
     }
   };
 
   const applyDedup = async () => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++dedupRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      dedupRequestRef.current === requestId;
+
+    consolidateRequestRef.current += 1;
+    setConsolidating(false);
     setError('');
     try {
       const result = await window.openBot.applyVerbatimDedup({
-        botId: activeBot.id,
+        botId: requestedBotId,
         ...(wing.trim() ? { wing: wing.trim() } : {}),
       });
+      if (!isCurrent()) return;
       setNotice(t('verbatim.dedupApplied', { deleted: String(result.deleted) }));
       setConsolidate(null);
       setConfirmDedup(false);
-      void load(activeBot.id, wing, room);
+      void load(requestedBotId, wing, room);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.dedupError'));
     }
   };
