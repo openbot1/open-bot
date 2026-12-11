@@ -160,6 +160,7 @@ export function useConnectedApps(): ConnectedAppsData {
   const composioPollLoadedOnce = useRef(false);
   const [composioPollBusy, setComposioPollBusy] = useState(false);
   const [composioPollError, setComposioPollError] = useState('');
+  const composioPollActionInFlight = useRef(false);
   // W11b: per-connector OAuth (Slack / Gmail / Teams). Client
   // credentials are kept per connector, never prefilled from the
   // Vault, and the secret input is cleared after a successful login.
@@ -326,41 +327,59 @@ export function useConnectedApps(): ConnectedAppsData {
   };
 
   const pollComposioNow = async (name: string) => {
+    if (!mountedRef.current || composioPollActionInFlight.current) return;
+    composioPollActionInFlight.current = true;
+    const requestId = ++composioPollLoadGeneration.current;
     setComposioPollBusy(true);
     setComposioPollError('');
     try {
       const statuses = await callOpenBot<ComposioPollStatusView[]>('composio:poll-now', 'pollComposioNow', name);
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       if (statuses) setComposioPollStatus(statuses);
     } catch (e) {
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       setComposioPollError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioPollBusy(false);
+      composioPollActionInFlight.current = false;
+      if (mountedRef.current) setComposioPollBusy(false);
     }
   };
 
   const setComposioPollEnabled = async (name: string, enabled: boolean) => {
+    if (!mountedRef.current || composioPollActionInFlight.current) return;
+    composioPollActionInFlight.current = true;
+    const requestId = ++composioPollLoadGeneration.current;
     setComposioPollBusy(true);
     setComposioPollError('');
     try {
       const statuses = await callOpenBot<ComposioPollStatusView[]>('composio:set-poll-config', 'setComposioPollConfig', { name, enabled });
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       if (statuses) setComposioPollStatus(statuses);
     } catch (e) {
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       setComposioPollError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioPollBusy(false);
+      composioPollActionInFlight.current = false;
+      if (mountedRef.current) setComposioPollBusy(false);
     }
   };
 
   const setComposioPollInterval = async (name: string, intervalMinutes: number) => {
+    if (!mountedRef.current || composioPollActionInFlight.current) return;
+    composioPollActionInFlight.current = true;
+    const requestId = ++composioPollLoadGeneration.current;
     setComposioPollBusy(true);
     setComposioPollError('');
     try {
       const statuses = await callOpenBot<ComposioPollStatusView[]>('composio:set-poll-config', 'setComposioPollConfig', { name, intervalMinutes });
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       if (statuses) setComposioPollStatus(statuses);
     } catch (e) {
+      if (!mountedRef.current || requestId !== composioPollLoadGeneration.current) return;
       setComposioPollError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioPollBusy(false);
+      composioPollActionInFlight.current = false;
+      if (mountedRef.current) setComposioPollBusy(false);
     }
   };
 
