@@ -19,6 +19,12 @@ test('EventStreamView ignores stale run-list and event-stream requests', () => {
   const source = fs.readFileSync(COMPONENT, 'utf8');
 
   assert.match(source, /import \{[^}]*useRef[^}]*\} from 'react'/, 'request generations use stable refs');
+  assert.match(source, /import \{[^}]*useLayoutEffect[^}]*\} from 'react'/, 'layout effects close the post-commit stale-response window');
+  assert.match(
+    source,
+    /useLayoutEffect\(\(\) => \{\\s*return \(\) => \{\\s*streamRequestId\.current \+= 1;[\\s\\S]*?\}, \[selectedRunIds, typeFilter, text, t\]\)/,
+    'filter changes invalidate the previous stream generation during layout cleanup',
+  );
   assert.match(source, /const runsRequestId = useRef\(0\)/, 'run-list refreshes have a generation counter');
   assert.match(source, /runsRequestId\.current !== requestId/, 'stale run-list responses cannot replace current runs');
   assert.match(source, /const streamRequestId = useRef\(0\)/, 'event-stream loads have a generation counter');
