@@ -193,6 +193,11 @@ test('renderer: a mandatory update reappears after an optional banner was dismis
     true,
     'optional update banner is visible',
   );
+  assert.deepEqual(
+    await evalJs(`(() => { const banner = document.querySelector('[data-testid="update-banner"]'); return banner ? { role: banner.getAttribute('role'), ariaLive: banner.getAttribute('aria-live'), ariaAtomic: banner.getAttribute('aria-atomic') } : null; })()`),
+    { role: 'status', ariaLive: 'polite', ariaAtomic: 'true' },
+    'optional update uses a polite atomic status live region',
+  );
   assert.equal(
     await evalJs(`(() => { const button = document.querySelector('[data-testid="update-banner-dismiss"]'); if (!button) return false; button.click(); return true; })()`),
     true,
@@ -202,6 +207,11 @@ test('renderer: a mandatory update reappears after an optional banner was dismis
 
   assert.equal(await evalJs('window.__requireUpdateByPolicy()'), true, 'switching the same mounted component to a mandatory update');
   await waitFor(`!!document.querySelector('[data-testid="update-banner"]')`, 10_000, 'mandatory update banner to reappear');
+  assert.deepEqual(
+    await evalJs(`(() => { const banner = document.querySelector('[data-testid="update-banner"]'); return banner ? { role: banner.getAttribute('role'), ariaLive: banner.getAttribute('aria-live'), ariaAtomic: banner.getAttribute('aria-atomic') } : null; })()`),
+    { role: 'alert', ariaLive: 'assertive', ariaAtomic: 'true' },
+    'mandatory update uses an assertive atomic alert',
+  );
   assert.equal(
     await evalJs(`!!document.querySelector('[data-testid="update-banner-dismiss"]')`),
     false,
