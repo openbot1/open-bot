@@ -215,12 +215,15 @@ export default function RunReplayView({ onBack }: Props) {
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
+  const runsLoadGenRef = useRef(0);
 
   const loadRuns = useCallback(async () => {
+    const gen = ++runsLoadGenRef.current;
     setRunsLoading(true);
     setError('');
     try {
       const list = await callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs');
+      if (gen !== runsLoadGenRef.current) return;
       if (list === null) {
         setError(t('runlog.unavailable'));
         return;
@@ -228,9 +231,10 @@ export default function RunReplayView({ onBack }: Props) {
       setRuns(list);
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
+      if (gen !== runsLoadGenRef.current) return;
       setError(e instanceof Error ? e.message : t('runlog.loadError'));
     } finally {
-      setRunsLoading(false);
+      if (gen === runsLoadGenRef.current) setRunsLoading(false);
     }
   }, [selectedRunId, t]);
 
