@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BotConfigLike,
   FleetStatusView,
@@ -66,13 +66,22 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const [expandedVersionsId, setExpandedVersionsId] = useState<string | null>(null);
   const [installingCollectionId, setInstallingCollectionId] = useState<string | null>(null);
 
+  const mountedRef = useRef(false);
+  const catalogLoadGeneration = useRef(0);
+  const searchGeneration = useRef(0);
+  const searchParamsRef = useRef({ query, category, sort });
+  searchParamsRef.current = { query, category, sort };
+
   const loadCatalog = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++catalogLoadGeneration.current;
     try {
       const [catalog, cols, fleet] = await Promise.all([
         callOpenBot<MarketplaceV2EntryView[]>('marketplace-v2:catalog', 'listMarketplaceV2'),
         callOpenBot<MarketplaceCollectionView[]>('marketplace-v3:collections', 'listMarketplaceCollections'),
         callOpenBot<FleetStatusView[]>('fleet:list', 'listFleet'),
       ]);
+      if (!mountedRef.current || requestId !== catalogLoadGeneration.current) return;
       if (catalog) {
         setCategories([...new Set(catalog.map((e) => e.category))].sort());
       }
@@ -87,32 +96,76 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   }, [installWorkspaceId]);
 
   const search = useCallback(async () => {
+    const requestParams = { query, category, sort };
+    const latestParams = searchParamsRef.current;
+    if (
+      !mountedRef.current ||
+      requestParams.query !== latestParams.query ||
+      requestParams.category !== latestParams.category ||
+      requestParams.sort !== latestParams.sort
+    ) return;
+    const requestId = ++searchGeneration.current;
     setLoading(true);
     setError(null);
     try {
       const results = await callOpenBot<MarketplaceV2EntryView[]>(
         'marketplace-v2:search',
         'searchMarketplaceV2',
-        { query, category: category || undefined, sort },
+        { query: requestParams.query, category: requestParams.category || undefined, sort: requestParams.sort },
       );
+      if (
+        !mountedRef.current ||
+        requestId !== searchGeneration.current ||
+        requestParams.query !== searchParamsRef.current.query ||
+        requestParams.category !== searchParamsRef.current.category ||
+        requestParams.sort !== searchParamsRef.current.sort
+      ) return;
       if (!results) {
         setError(t('marketplace.loadError'));
         return;
       }
       setEntries(results);
     } catch (err) {
+      if (
+        !mountedRef.current ||
+        requestId !== searchGeneration.current ||
+        requestParams.query !== searchParamsRef.current.query ||
+        requestParams.category !== searchParamsRef.current.category ||
+        requestParams.sort !== searchParamsRef.current.sort
+      ) return;
       setError((err as Error).message || t('marketplace.loadError'));
     } finally {
-      setLoading(false);
+      if (
+        mountedRef.current &&
+        requestId === searchGeneration.current &&
+        requestParams.query === searchParamsRef.current.query &&
+        requestParams.category === searchParamsRef.current.category &&
+        requestParams.sort === searchParamsRef.current.sort
+      ) setLoading(false);
     }
   }, [query, category, sort, t]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      catalogLoadGeneration.current += 1;
+      searchGeneration.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
     void loadCatalog();
+    return () => {
+      catalogLoadGeneration.current += 1;
+    };
   }, [loadCatalog]);
 
   useEffect(() => {
     void search();
+    return () => {
+      searchGeneration.current += 1;
+    };
   }, [search]);
 
   async function handleInstall(entry: MarketplaceV2EntryView) {
