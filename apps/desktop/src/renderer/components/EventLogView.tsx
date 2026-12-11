@@ -29,7 +29,7 @@
  * preload has not exposed the method yet it returns null and the UI
  * reports "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStatusView, HarnessThreadLogEntryView, HarnessThreadLogView } from '../types';
 import { useT } from '../i18n/useT';
 import { appendLiveEventLogEntries, eventLogEntryKey, mergeEventLogEntries } from './eventLogMerge';
@@ -219,6 +219,25 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   // dropped. (v0.93b — before this, a slow first page could win the
   // race and show the previous bot's log under the new bot's name.)
   const loadGenRef = useRef(0);
+  // Live IPC callbacks are invalidated during commit, before passive subscription cleanup.
+  const liveSubscriptionGenRef = useRef(0);
+  useLayoutEffect(() => {
+    liveSubscriptionGenRef.current += 1;
+    return () => {
+      liveSubscriptionGenRef.current += 1;
+    };
+  }, [liveTail, selectedBotId, activeKinds]);
+  // Keep the last committed bot/filter scope visible to async resync continuations.
+  // A layout effect updates the mirror during commit (before passive load effects),
+  // without mutating a ref during a render that React may abandon.
+  const resyncScopeRef = useRef({ botId: selectedBotId, kinds: activeKinds });
+  useLayoutEffect(() => {
+    resyncScopeRef.current = { botId: selectedBotId, kinds: activeKinds };
+    return () => {
+      // Invalidate pending page/resync IPC when this scope is replaced or the view unmounts.
+      loadGenRef.current += 1;
+    };
+  }, [selectedBotId, activeKinds]);
   // Mirror of `total` for callbacks/intervals that cannot read state.
   const totalRef = useRef(0);
   // Newest `at` seen through the LIVE channel for this bot (ISO
@@ -230,8 +249,10 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   // this are paged history, not a gap, and must NOT be auto-loaded
   // (that would defeat the 100-row first page).
   const downSinceRef = useRef('');
-  // Resyncs never overlap: a slow tick does not stack another fetch.
-  const resyncingRef = useRef(false);
+  // A resync lock belongs to one load generation. A newer bot/filter load can start
+  // its own resync while an older IPC read is still pending; the stale finally block
+  // must not release the newer generation's lock.
+  const resyncingGenRef = useRef<number | null>(null);
   // Keys of the entries currently DISPLAYED (mirrored from state by
   // effect below). The live callback consults it so an event already
   // shown via paging is not appended a second time. It mirrors the
@@ -346,23 +367,36 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
    */
   const resyncFromLog = useCallback(
     async (baselineAt: string) => {
-      if (!selectedBotId || baselineAt === '') return;
-      if (resyncingRef.current) return;
-      resyncingRef.current = true;
+      const gen = loadGenRef.current;
+      const botId = selectedBotId;
+      const activeKindsAtStart = activeKinds;
+      if (!botId || baselineAt === '') return;
+      if (resyncingGenRef.current === gen) return;
+      resyncingGenRef.current = gen;
       try {
-        const kinds = activeKinds.size === ALL_KINDS.length ? undefined : [...activeKinds];
+        const kinds =
+          activeKindsAtStart.size === ALL_KINDS.length ? undefined : [...activeKindsAtStart];
         let offset = Math.max(0, totalRef.current - PAGE_LIMIT);
         for (let page = 0; page < RESYNC_MAX_PAGES; page += 1) {
           const res = await callOpenBot<HarnessThreadLogView>(
             'harness:thread-log',
             'getHarnessThreadLog',
             {
-              threadId: selectedBotId,
+              threadId: botId,
               limit: PAGE_LIMIT,
               offset,
               ...(kinds !== undefined ? { kinds } : {}),
             },
           );
+          // Do not let a prior bot/filter/refresh append into the current view.
+          // The committed-scope layout effect closes the gap before passive load effects run.
+          if (
+            gen !== loadGenRef.current ||
+            botId !== resyncScopeRef.current.botId ||
+            activeKindsAtStart !== resyncScopeRef.current.kinds
+          ) {
+            return;
+          }
           if (res === null) return;
           setTotal(res.total);
           totalRef.current = res.total;
@@ -382,7 +416,9 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
       } catch {
         // Best-effort: the next tick / focus / reconnect retries.
       } finally {
-        resyncingRef.current = false;
+        if (resyncingGenRef.current === gen) {
+          resyncingGenRef.current = null;
+        }
       }
     },
     [selectedBotId, activeKinds],
@@ -429,10 +465,12 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
       onHarnessEvent?: (cb: (event: HarnessEventView) => void) => () => void;
     };
     let stopped = false;
+    const subscriptionGen = liveSubscriptionGenRef.current;
+    const isCurrentSubscription = () => !stopped && liveSubscriptionGenRef.current === subscriptionGen;
     let unsubscribe: (() => void) | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const trySubscribe = (): void => {
-      if (stopped) return;
+      if (!isCurrentSubscription()) return;
       if (typeof api.onHarnessEvent !== 'function') {
         setLiveConnected(false);
         if (downSinceRef.current === '') downSinceRef.current = new Date().toISOString();
@@ -440,7 +478,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
         return;
       }
       unsubscribe = api.onHarnessEvent((event) => {
-        if (event.threadId !== selectedBotId) return;
+        if (!isCurrentSubscription() || event.threadId !== selectedBotId) return;
         if (event.at > lastLiveAtRef.current) lastLiveAtRef.current = event.at;
         if (!activeKinds.has(event.kind)) return;
         const entry: HarnessThreadLogEntryView = {
