@@ -69,6 +69,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const mountedRef = useRef(false);
   const catalogLoadGeneration = useRef(0);
   const searchGeneration = useRef(0);
+  const versionsGeneration = useRef<Record<string, number>>({});
   const searchParamsRef = useRef({ query, category, sort });
   searchParamsRef.current = { query, category, sort };
 
@@ -151,6 +152,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       mountedRef.current = false;
       catalogLoadGeneration.current += 1;
       searchGeneration.current += 1;
+      for (const entryId of Object.keys(versionsGeneration.current)) {
+        versionsGeneration.current[entryId] += 1;
+      }
     };
   }, []);
 
@@ -212,20 +216,27 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
 
   async function handleToggleVersions(entry: MarketplaceV2EntryView) {
     if (expandedVersionsId === entry.id) {
+      versionsGeneration.current[entry.id] = (versionsGeneration.current[entry.id] ?? 0) + 1;
       setExpandedVersionsId(null);
       return;
     }
     setExpandedVersionsId(entry.id);
     if (versionsByEntry[entry.id]) return;
+    const requestId = (versionsGeneration.current[entry.id] ?? 0) + 1;
+    versionsGeneration.current[entry.id] = requestId;
+    const isCurrent = () =>
+      mountedRef.current && requestId === versionsGeneration.current[entry.id];
     try {
       const versions = await callOpenBot<MarketplaceEntryVersionView[]>(
         'marketplace-v3:versions',
         'listMarketplaceEntryVersions',
         entry.id,
       );
-      if (versions) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      if (isCurrent() && versions) {
+        setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      }
     } catch {
-      setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
+      if (isCurrent()) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
     }
   }
 
