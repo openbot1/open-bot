@@ -36,4 +36,5 @@ test('keyboard support preserves mouse and touch press/release behavior', () => 
   assert.match(button, /onMouseLeave=/);
   assert.match(button, /onTouchStart=\{\(\) => onTalkHold\(true\)\}/);
   assert.match(button, /onTouchEnd=\{\(\) => onTalkHold\(false\)\}/);
+  assert.match(button, /onTouchCancel=\{\(\) => onTalkHold\(false\)\}/);
 });
