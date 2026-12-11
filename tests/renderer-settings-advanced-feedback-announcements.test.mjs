@@ -9,6 +9,10 @@ const VIEW = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/SettingsAdvancedTab.tsx'),
   'utf8',
 );
+const SETTINGS = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/SettingsView.tsx'),
+  'utf8',
+);
 
 test('Advanced Settings loading states are polite atomic status updates', () => {
   for (const id of ['dream-loading', 'perf-loading', 'plugins-loading', 'hooks-loading', 'api-loading']) {
@@ -54,4 +58,17 @@ test('Announcements preserve existing Advanced Settings retry and refresh action
   assert.match(VIEW, /data-testid="plugins-retry" onClick=\{\(\) => void loadPlugins\(\)\}/);
   assert.match(VIEW, /data-testid="hooks-retry" onClick=\{\(\) => void reloadHooks\(\)\}/);
   assert.match(VIEW, /data-testid="api-retry" onClick=\{\(\) => void reloadApi\(\)\}/);
+});
+
+
+test('Advanced Settings webhook errors expose a retry control and refresh feedback state', () => {
+  assert.match(
+    VIEW,
+    /data-testid="webhooks-retry" disabled=\{apiLoading\} onClick=\{\(\) => void reloadApi\(\)\}/,
+  );
+  assert.match(
+    SETTINGS,
+    /const reloadApi = async \(\) => \{\s*setApiLoading\(true\);\s*setApiError\(''\);\s*setWebhooksError\(''\);\s*try \{\s*await loadApi\(\);\s*\} finally \{\s*setApiLoading\(false\);\s*\}\s*\};/,
+  );
+  assert.match(SETTINGS, /apiLoading, reloadApi, webhooksError,/);
 });
