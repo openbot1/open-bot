@@ -61,6 +61,7 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
     setLocalBusy(true);
     setLocalError('');
     setReport(null);
+    setGemini(null);
     try {
       if (typeof window.openBot.voiceRealtimeKeyStatus !== 'function') {
         throw new Error(t('voiceDiagnostics.unavailable'));
@@ -138,11 +139,11 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
       <p className="hint">{t('voiceDiagnostics.liveProbeHint')}</p>
       {localError && <p className="error" role="alert">{localError}</p>}
       {geminiError && <p className="error" role="alert">{geminiError}</p>}
-      {!report && !localError && (
+      {!report && !localError && !localBusy && (
         <p className="hint" role="status">{t('voiceDiagnostics.notRun')}</p>
       )}
       {report && (
-        <div data-testid="voice-diagnostics-local-result">
+        <div data-testid="voice-diagnostics-local-result" role="status" aria-live="polite">
           <h4>{t('voiceDiagnostics.providersHeading')}</h4>
           <ul>
             {Object.entries(report.realtime?.providers ?? {}).map(([provider, decision]) => (
