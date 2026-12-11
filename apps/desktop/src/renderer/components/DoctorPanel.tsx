@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -32,19 +32,40 @@ export default function DoctorPanel() {
   const [report, setReport] = useState<DoctorReportView | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
+  const mountedRef = useRef(false);
+  const runInFlight = useRef(false);
+  const runGeneration = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      runGeneration.current += 1;
+      runInFlight.current = false;
+    };
+  }, []);
 
   const run = async () => {
-    if (typeof window.openBot.runDoctor !== 'function') return;
+    if (
+      !mountedRef.current ||
+      runInFlight.current ||
+      typeof window.openBot.runDoctor !== 'function'
+    ) return;
+    runInFlight.current = true;
+    const requestId = ++runGeneration.current;
     setRunning(true);
     setError('');
     try {
       const res = await window.openBot.runDoctor();
+      if (!mountedRef.current || requestId !== runGeneration.current) return;
       setReport(res);
     } catch {
+      if (!mountedRef.current || requestId !== runGeneration.current) return;
       setReport(null);
       setError(t('doctor.error'));
     } finally {
-      setRunning(false);
+      runInFlight.current = false;
+      if (mountedRef.current && requestId === runGeneration.current) setRunning(false);
     }
   };
 
