@@ -225,6 +225,10 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   const resyncScopeRef = useRef({ botId: selectedBotId, kinds: activeKinds });
   useLayoutEffect(() => {
     resyncScopeRef.current = { botId: selectedBotId, kinds: activeKinds };
+    return () => {
+      // Invalidate pending page/resync IPC when this scope is replaced or the view unmounts.
+      loadGenRef.current += 1;
+    };
   }, [selectedBotId, activeKinds]);
   // Mirror of `total` for callbacks/intervals that cannot read state.
   const totalRef = useRef(0);
