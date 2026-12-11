@@ -95,6 +95,10 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   const [showTimeline, setShowTimeline] = useState(false);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const mountedRef = useRef(false);
+  const [mutationBusy, setMutationBusy] = useState<string | null>(null);
+  const mutationGeneration = useRef(0);
+  const mutationInFlight = useRef(false);
   const activeBotIdRef = useRef(botId);
   activeBotIdRef.current = botId;
   const selectedIdRef = useRef(selectedId);
@@ -183,6 +187,44 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, orphansOnly]);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      mutationGeneration.current += 1;
+      mutationInFlight.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    mutationGeneration.current += 1;
+    mutationInFlight.current = false;
+    setMutationBusy(null);
+  }, [botId]);
+
+  const beginMutation = (label: string, targetBotId: string): number | null => {
+    if (
+      !mountedRef.current ||
+      mutationInFlight.current ||
+      activeBotIdRef.current !== targetBotId
+    ) return null;
+    mutationInFlight.current = true;
+    const requestId = ++mutationGeneration.current;
+    setMutationBusy(label);
+    return requestId;
+  };
+
+  const isCurrentMutation = (requestId: number, targetBotId: string): boolean =>
+    mountedRef.current &&
+    requestId === mutationGeneration.current &&
+    activeBotIdRef.current === targetBotId;
+
+  const finishMutation = (requestId: number) => {
+    if (requestId !== mutationGeneration.current) return;
+    mutationInFlight.current = false;
+    if (mountedRef.current) setMutationBusy(null);
+  };
+
   const reload = () => load(activeBotIdRef.current);
 
   const doSearch = async () => {
@@ -242,20 +284,26 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   };
 
   const doCreate = async () => {
-    if (!botId || newTitle.trim() === '' || newBody.trim() === '') return;
+    const targetBotId = botId;
+    const title = newTitle.trim();
+    const body = newBody.trim();
+    if (!targetBotId || title === '' || body === '') return;
+    const requestId = beginMutation('create', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
       const result = await window.openBot.createMemoryNote({
-        botId,
-        title: newTitle.trim(),
-        body: newBody.trim(),
+        botId: targetBotId,
+        title,
+        body,
         kind: newKind,
         tags: newTags.split(',').map((s) => s.trim()).filter(Boolean),
         autoLink: newAutoLink,
       });
-      setNewTitle('');
-      setNewBody('');
-      setNewTags('');
+      if (!isCurrentMutation(requestId, targetBotId)) return;
+      if (newTitle.trim() === title) setNewTitle('');
+      if (newBody.trim() === body) setNewBody('');
+      if (newTags.trim() !== '') setNewTags('');
       setNotice(
         result.linkSuggestions.length > 0
           ? `${t('notes.createdOk')} (${result.linkSuggestions.length} link suggestions)`
@@ -263,7 +311,11 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       );
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
@@ -279,88 +331,139 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   };
 
   const doAddLink = async (targetId: string, kind: string) => {
-    if (!botId || !selectedId) return;
+    const targetBotId = botId;
+    const targetNoteId = selectedId;
+    if (!targetBotId || !targetNoteId) return;
+    const requestId = beginMutation('link', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      await window.openBot.linkMemoryNote({ botId, noteId: selectedId, targetId, kind });
+      await window.openBot.linkMemoryNote({ botId: targetBotId, noteId: targetNoteId, targetId, kind });
+      if (!isCurrentMutation(requestId, targetBotId)) return;
       setNotice(t('notes.linkAdded'));
-      await doSelect(selectedId);
-      await reload();
+      if (selectedIdRef.current === targetNoteId) await doSelect(targetNoteId);
+      if (isCurrentMutation(requestId, targetBotId)) await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
   const doRevisit = async (mode: 'apply' | 'analyze') => {
-    if (!botId || !selectedId || revisitText.trim() === '') return;
+    const targetBotId = botId;
+    const targetNoteId = selectedId;
+    const text = revisitText.trim();
+    if (!targetBotId || !targetNoteId || text === '') return;
+    const requestId = beginMutation(mode === 'apply' ? 'revisit' : 'analyze', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      const result = await window.openBot.revisitMemoryNote({ botId, noteId: selectedId, newText: revisitText.trim(), mode });
+      const result = await window.openBot.revisitMemoryNote({
+        botId: targetBotId,
+        noteId: targetNoteId,
+        newText: text,
+        mode,
+      });
+      if (!isCurrentMutation(requestId, targetBotId)) return;
       if (mode === 'analyze') {
         setNotice(result.analysis ? `${result.analysis.decision}: ${result.analysis.explanation}` : '');
         return;
       }
-      if (result.decision === 'contradiction') {
-        setNotice(t('notes.conflictCreated'));
-      } else {
-        setNotice(t('notes.revisitOk'));
-      }
-      setRevisitText('');
-      await doSelect(selectedId);
-      await reload();
+      setNotice(result.decision === 'contradiction' ? t('notes.conflictCreated') : t('notes.revisitOk'));
+      if (revisitText.trim() === text) setRevisitText('');
+      if (selectedIdRef.current === targetNoteId) await doSelect(targetNoteId);
+      if (isCurrentMutation(requestId, targetBotId)) await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
   const doDelete = async (id: string) => {
-    if (!botId) return;
+    const targetBotId = botId;
+    if (!targetBotId) return;
+    const requestId = beginMutation('delete', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      await window.openBot.deleteMemoryNote({ botId, noteId: id });
+      await window.openBot.deleteMemoryNote({ botId: targetBotId, noteId: id });
+      if (!isCurrentMutation(requestId, targetBotId)) return;
       setConfirmDeleteId('');
       setNotice(t('notes.deletedOk'));
-      if (selectedId === id) {
+      if (selectedIdRef.current === id) {
+        selectedIdRef.current = '';
         setSelected(null);
         setSelectedId('');
       }
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
   const doRestore = async (id: string) => {
-    if (!botId) return;
+    const targetBotId = botId;
+    if (!targetBotId) return;
+    const requestId = beginMutation('restore', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      await window.openBot.restoreMemoryNote({ botId, noteId: id });
-      await reload();
+      await window.openBot.restoreMemoryNote({ botId: targetBotId, noteId: id });
+      if (isCurrentMutation(requestId, targetBotId)) await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
   const doResolveConflict = async (id: string, resolution: 'supersede' | 'merge' | 'keep-both') => {
-    if (!botId) return;
+    const targetBotId = botId;
+    if (!targetBotId) return;
+    const requestId = beginMutation('resolve-conflict', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      await window.openBot.reviewMemoryNoteConflicts({ botId, action: 'resolve', id, resolution });
+      await window.openBot.reviewMemoryNoteConflicts({ botId: targetBotId, action: 'resolve', id, resolution });
+      if (!isCurrentMutation(requestId, targetBotId)) return;
       setNotice(t('notes.revisitOk'));
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
   const doDismissConflict = async (id: string) => {
-    if (!botId) return;
+    const targetBotId = botId;
+    if (!targetBotId) return;
+    const requestId = beginMutation('dismiss-conflict', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      await window.openBot.reviewMemoryNoteConflicts({ botId, action: 'dismiss', id });
-      await reload();
+      await window.openBot.reviewMemoryNoteConflicts({ botId: targetBotId, action: 'dismiss', id });
+      if (isCurrentMutation(requestId, targetBotId)) await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
@@ -420,14 +523,22 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   };
 
   const doImport = async () => {
-    if (!botId) return;
+    const targetBotId = botId;
+    if (!targetBotId) return;
+    const requestId = beginMutation('import', targetBotId);
+    if (requestId === null) return;
     setError('');
     try {
-      await window.openBot.importMemoryNotes({ botId, source: 'both' });
+      await window.openBot.importMemoryNotes({ botId: targetBotId, source: 'both' });
+      if (!isCurrentMutation(requestId, targetBotId)) return;
       setNotice(t('notes.imported'));
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      if (isCurrentMutation(requestId, targetBotId)) {
+        setError(e instanceof Error ? e.message : t('notes.loadError'));
+      }
+    } finally {
+      finishMutation(requestId);
     }
   };
 
