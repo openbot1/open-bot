@@ -74,6 +74,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const searchRequestRef = useRef(0);
   const loadMoreRequestRef = useRef(0);
   const deleteRequestsRef = useRef<Map<string, number>>(new Map());
+  const exportRequestRef = useRef(0);
   const backfillRequestRef = useRef(0);
   const consolidateRequestRef = useRef(0);
   const dedupRequestRef = useRef(0);
@@ -82,6 +83,8 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
     const requestId = ++loadRequestRef.current;
     searchRequestRef.current += 1;
     loadMoreRequestRef.current += 1;
+    setSearching(false);
+    setLoadingMore(false);
     const isCurrent = () =>
       mountedRef.current &&
       activeBotIdRef.current === id &&
@@ -130,6 +133,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       searchRequestRef.current += 1;
       loadMoreRequestRef.current += 1;
       deleteRequestsRef.current.clear();
+      exportRequestRef.current += 1;
       backfillRequestRef.current += 1;
       consolidateRequestRef.current += 1;
       dedupRequestRef.current += 1;
@@ -140,6 +144,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
     searchRequestRef.current += 1;
     loadMoreRequestRef.current += 1;
     deleteRequestsRef.current.clear();
+    exportRequestRef.current += 1;
     backfillRequestRef.current += 1;
     consolidateRequestRef.current += 1;
     dedupRequestRef.current += 1;
@@ -246,12 +251,13 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const deleteRecord = async (id: string) => {
     if (!activeBot) return;
     const requestedBotId = activeBot.id;
-    const requestId = (deleteRequestsRef.current.get(id) ?? 0) + 1;
-    deleteRequestsRef.current.set(id, requestId);
+    const requestKey = `${requestedBotId}:${id}`;
+    const requestId = (deleteRequestsRef.current.get(requestKey) ?? 0) + 1;
+    deleteRequestsRef.current.set(requestKey, requestId);
     const isCurrent = () =>
       mountedRef.current &&
       activeBotIdRef.current === requestedBotId &&
-      deleteRequestsRef.current.get(id) === requestId;
+      deleteRequestsRef.current.get(requestKey) === requestId;
 
     setError('');
     try {
@@ -268,24 +274,34 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.deleteError'));
     } finally {
-      if (deleteRequestsRef.current.get(id) === requestId) deleteRequestsRef.current.delete(id);
+      if (deleteRequestsRef.current.get(requestKey) === requestId) deleteRequestsRef.current.delete(requestKey);
     }
   };
 
   const exportAll = async () => {
     if (!activeBot) return;
+    const requestedBotId = activeBot.id;
+    const requestId = ++exportRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === requestedBotId &&
+      exportRequestRef.current === requestId;
+
     setError('');
     try {
-      const json = await window.openBot.exportVerbatimMemories({ botId: activeBot.id });
+      const json = await window.openBot.exportVerbatimMemories({ botId: requestedBotId });
+      // Export was explicitly requested, so complete the download even if
+      // the user changed bots while the IPC request was pending.
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `verbatim-memories-${activeBot.id}.json`;
+      a.download = `verbatim-memories-${requestedBotId}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setNotice(t('verbatim.exported'));
+      if (isCurrent()) setNotice(t('verbatim.exported'));
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('verbatim.exportError'));
     }
   };
@@ -355,6 +371,8 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       activeBotIdRef.current === requestedBotId &&
       dedupRequestRef.current === requestId;
 
+    consolidateRequestRef.current += 1;
+    setConsolidating(false);
     setError('');
     try {
       const result = await window.openBot.applyVerbatimDedup({
