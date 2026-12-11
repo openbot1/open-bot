@@ -330,7 +330,7 @@ export default function AcpControlCenterView({
           </div>
 
           <div className="acp-control-actions">
-            <button type="button" disabled={busy !== null}>
+            <button type="button" disabled={busy !== null} onClick={() => void runAction(agent.id, 'acp-control:set-enabled', 'setAcpControlEnabled', { agentId: agent.id, enabled: !agent.enabled })}>
               {agent.enabled ? t('acpControl.disable') : t('acpControl.enable')}
             </button>
             {agent.status !== 'running' ? (
@@ -338,7 +338,7 @@ export default function AcpControlCenterView({
                 {busy === agent.id ? t('acpControl.starting') : t('acpControl.start')}
               </button>
             ) : (
-              <button type="button" disabled={busy !== null}>
+              <button type="button" disabled={busy !== null} onClick={() => void runAction(agent.id, 'acp-control:stop', 'stopAcpControlAgent', agent.id)}>
                 {busy === agent.id ? t('acpControl.stopping') : t('acpControl.stop')}
               </button>
             )}
@@ -365,7 +365,7 @@ export default function AcpControlCenterView({
                 {t('acpControl.wallPerDay')}
                 <input type="number" min="1" value={budgetForm.maxWallMsPerDay} onChange={(e) => setBudgetForm((f) => ({ ...f, maxWallMsPerDay: e.target.value }))} />
               </label>
-              <button type="button" disabled={busy !== null}</button>
+              <button type="button" disabled={busy !== null} onClick={() => void saveBudget(agent.id)}>{t('acpControl.setBudget')}</button>
             </div>
           )}
 
@@ -443,7 +443,7 @@ export default function AcpControlCenterView({
                   <span> — {t('acpControl.registered')}</span>
                 ) : (
                   found.installed && (
-                    <button type="button" disabled={busy !== null}>
+                    <button type="button" disabled={busy !== null} onClick={() => void runAction(found.backendId, 'acp-control:register', 'registerAcpControlAgent', found.backendId)}>
                       {t('acpControl.register')}
                     </button>
                   )
