@@ -36,9 +36,9 @@ test('late mutation successes, errors and destructive confirmation cleanup are b
 
 test('all MemoryBlocks mutation controls share the busy state', () => {
   assert.match(source, /const \[actionBusy, setActionBusy\] = useState<string \| null>\(null\)/);
-  assert.match(source, /disabled=\{actionBusy !== null \|\| !activeBot\}/);
+  assert.equal((source.match(/disabled=\{actionBusy !== null \|\| !activeBot\}/g) || []).length, 3);
   assert.match(source, /disabled=\{actionBusy !== null \|\| newLabel\.trim\(\) === ''\}/);
-  assert.match(source, /busy=\{actionBusy !== null\}/);
+  assert.equal((source.match(/busy=\{actionBusy !== null\}/g) || []).length, 2);
   assert.match(source, /disabled=\{props\.busy\}/);
   assert.match(source, /disabled=\{props\.busy \|\| props\.shareTargetId === ''\}/);
 });
