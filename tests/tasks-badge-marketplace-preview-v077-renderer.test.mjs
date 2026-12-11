@@ -217,13 +217,59 @@ test('renderer: tasks toggle shows a running badge with the count', { skip: !has
 test('renderer: marketplace preview shows the template system prompt, install from preview works', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMarketplace()`), true, 'mounting marketplace');
   await waitFor(bodyHas('Mẫu code'), 10_000, 'templates to load');
-  assert.equal(await evalJs(clickNthButton('Xem trước', 0)), true, 'opening template preview');
+  assert.equal(
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === 'Xem trước')[0];
+      if (!b) return false;
+      window.__previewOpener = b;
+      b.focus();
+      b.click();
+      return true;
+    })()`),
+    true,
+    'opening template preview from a focused trigger',
+  );
   await waitFor(bodyHas('Bạn là trợ lý viết code.'), 10_000, 'system prompt in preview');
   assert.equal(
-    await evalJs(`!!document.querySelector('[data-testid="marketplace-preview"]')`),
+    await evalJs(`(() => {
+      const dialog = document.querySelector('[data-testid="marketplace-preview"]');
+      const labelId = dialog?.getAttribute('aria-labelledby');
+      return dialog?.getAttribute('aria-modal') === 'true'
+        && !!labelId
+        && document.getElementById(labelId)?.textContent === 'Mẫu code';
+    })()`),
     true,
-    'preview modal is open',
+    'preview exposes a named modal dialog',
   );
+  assert.equal(
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
+    'marketplace-preview-close',
+    'initial focus moves to Close',
+  );
+  assert.equal(
+    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    'marketplace-preview-action',
+    'Tab advances to the primary action',
+  );
+  assert.equal(
+    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    'marketplace-preview-close',
+    'Tab wraps to Close',
+  );
+  assert.equal(
+    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    'marketplace-preview-action',
+    'Shift+Tab wraps to the primary action',
+  );
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'preview closed with Escape');
+  assert.equal(
+    await evalJs(`document.activeElement === window.__previewOpener`),
+    true,
+    'Escape restores focus to the exact Preview trigger',
+  );
+  assert.equal(await evalJs(clickNthButton('Xem trước', 0)), true, 'reopening template preview');
+  await waitFor(bodyHas('Bạn là trợ lý viết code.'), 10_000, 'system prompt in reopened preview');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-testid="marketplace-preview-action"]'); if (!b) return false; b.click(); return true; })()`),
     true,
@@ -241,10 +287,42 @@ test('renderer: marketplace preview shows the template system prompt, install fr
 test('renderer: marketplace preview of a published entry shows author/installs, close installs nothing', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMarketplace()`), true, 'mounting marketplace');
   await waitFor(bodyHas('Bot đã chia sẻ'), 10_000, 'published list to load');
-  assert.equal(await evalJs(clickNthButton('Xem trước', 1)), true, 'opening published preview');
+  assert.equal(
+    await evalJs(`(() => {
+      const bs = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === 'Xem trước');
+      const b = bs[1];
+      if (!b) return false;
+      window.__previewOpener = b;
+      b.focus();
+      b.click();
+      return true;
+    })()`),
+    true,
+    'opening published preview from a focused trigger',
+  );
   await waitFor(bodyHas('Bạn là bot chia sẻ.'), 10_000, 'published system prompt in preview');
   assert.equal(await evalJs(bodyHas('alice')), true, 'author shown in preview');
+  assert.equal(
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
+    'marketplace-preview-close',
+    'published preview moves focus to Close',
+  );
   assert.equal(await evalJs(clickButton('Đóng')), true, 'closing preview');
   await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'preview closed');
+  assert.equal(
+    await evalJs(`document.activeElement === window.__previewOpener`),
+    true,
+    'Close restores focus to the published Preview trigger',
+  );
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__previewOpener;
+    if (!opener || opener.disabled) return false;
+    opener.click();
+    return true;
+  })()`), true, 'reopening the published preview');
+  await waitFor(`!!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'published preview to reopen');
+  assert.equal(await evalJs(`(() => { window.__previewOpener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disabling opener before closing with Escape');
+  await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]') && document.activeElement?.dataset.testid === 'marketplace-view-back'`, 10_000, 'focus to fall back to persistent Marketplace Back action');
+  await evalJs(`window.__previewOpener.disabled = false`);
   assert.equal(await evalJs(`window.__installedBot`), null, 'nothing installed from a closed preview');
 });
