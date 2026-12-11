@@ -18,6 +18,7 @@ test('ToolsView list and skill snapshots are latest-wins for the currently selec
 
 test('ToolsView invalidates both reads when bot selection changes or the view unmounts', () => {
   assert.match(source, /loadGeneration\.current \+= 1;\s*setData\(null\)/);
+  assert.match(source, /setGroup\('all'\);\s*setQuery\(''\);\s*setEnabledOnly\(false\);\s*setData\(null\);\s*setSkillsData\(null\);\s*void load\(botId\)/);
   assert.match(source, /mountedRef\.current = false;\s*loadGeneration\.current \+= 1;\s*actionGeneration\.current \+= 1;/);
 });
 
