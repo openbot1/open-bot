@@ -29,7 +29,7 @@
  * preload has not exposed the method yet it returns null and the UI
  * reports "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStatusView, HarnessThreadLogEntryView, HarnessThreadLogView } from '../types';
 import { useT } from '../i18n/useT';
 import { appendLiveEventLogEntries, eventLogEntryKey, mergeEventLogEntries } from './eventLogMerge';
@@ -219,11 +219,13 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   // dropped. (v0.93b — before this, a slow first page could win the
   // race and show the previous bot's log under the new bot's name.)
   const loadGenRef = useRef(0);
-  // Resyncs capture the bot/filter identity at render time as well as the load generation.
-  // Updating this mirror during render prevents a just-switched view from accepting an old tail read
-  // before the fresh-load effect has had a chance to bump the generation.
+  // Keep the last committed bot/filter scope visible to async resync continuations.
+  // A layout effect updates the mirror during commit (before passive load effects),
+  // without mutating a ref during a render that React may abandon.
   const resyncScopeRef = useRef({ botId: selectedBotId, kinds: activeKinds });
-  resyncScopeRef.current = { botId: selectedBotId, kinds: activeKinds };
+  useLayoutEffect(() => {
+    resyncScopeRef.current = { botId: selectedBotId, kinds: activeKinds };
+  }, [selectedBotId, activeKinds]);
   // Mirror of `total` for callbacks/intervals that cannot read state.
   const totalRef = useRef(0);
   // Newest `at` seen through the LIVE channel for this bot (ISO
@@ -375,7 +377,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
             },
           );
           // Do not let a prior bot/filter/refresh append into the current view.
-          // The render-time scope mirror closes the gap before the fresh-load effect runs.
+          // The committed-scope layout effect closes the gap before passive load effects run.
           if (
             gen !== loadGenRef.current ||
             botId !== resyncScopeRef.current.botId ||
