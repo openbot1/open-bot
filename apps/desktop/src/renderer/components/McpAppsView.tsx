@@ -34,6 +34,7 @@ export default function McpAppsView({ onBack }: Props) {
   // v1.14 (Team T6): toggle the MCP Apps panel v11 (gallery, template,
   // permissions, CSP). Hidden by default (progressive disclosure).
   const [showV11Panel, setShowV11Panel] = useState(false);
+  const actionInFlight = useRef(false);
   const mountedRef = useRef(false);
   const appsLoadGeneration = useRef(0);
 
@@ -72,6 +73,7 @@ export default function McpAppsView({ onBack }: Props) {
   useEffect(() => {
     if (typeof window.openBot.onMcpAppsChanged !== 'function') return undefined;
     return window.openBot.onMcpAppsChanged((next) => {
+      if (!mountedRef.current) return;
       // IPC push state is newer than every outstanding list snapshot.
       appsLoadGeneration.current += 1;
       setApps(next);
@@ -102,7 +104,12 @@ export default function McpAppsView({ onBack }: Props) {
   }, [selectedId, t]);
 
   const openSample = async () => {
-    if (typeof window.openBot.openMcpApp !== 'function') return;
+    if (
+      !mountedRef.current ||
+      actionInFlight.current ||
+      typeof window.openBot.openMcpApp !== 'function'
+    ) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError('');
     try {
@@ -112,28 +119,39 @@ export default function McpAppsView({ onBack }: Props) {
         html: SAMPLE_APP_HTML,
         origin: 'sample',
       });
+      if (!mountedRef.current) return;
       setSelectedId(opened.id);
       await refresh();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(t('mcpApps.openFailed', { message: (err as Error).message }));
     } finally {
-      setBusy(false);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusy(false);
     }
   };
 
   const closeApp = async (id: string) => {
-    if (typeof window.openBot.closeMcpApp !== 'function') return;
+    if (
+      !mountedRef.current ||
+      actionInFlight.current ||
+      typeof window.openBot.closeMcpApp !== 'function'
+    ) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError('');
     try {
       await window.openBot.closeMcpApp(id);
+      if (!mountedRef.current) return;
       if (selectedId === id) setSelectedId(null);
       if (approvedId === id) setApprovedId(null);
       await refresh();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(t('mcpApps.closeFailed', { message: (err as Error).message }));
     } finally {
-      setBusy(false);
+      actionInFlight.current = false;
+      if (mountedRef.current) setBusy(false);
     }
   };
 
