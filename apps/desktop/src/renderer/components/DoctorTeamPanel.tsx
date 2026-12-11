@@ -17,7 +17,7 @@
  *   drivers (entries with a `detectedKind`) plus Ollama; picking a
  *   driver + model for a bot saves it with `bots:update`.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -61,6 +61,12 @@ function engineEntries(rail: ProviderRailView | null): ProviderRailEntryView[] {
 export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated, onBack }: Props) {
   const t = useT();
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const doctorGeneration = useRef(0);
+  const teamLoadGeneration = useRef(0);
+  const railGeneration = useRef(0);
 
   // ---- Doctor ----
   const [checks, setChecks] = useState<DoctorCheckResult[] | null>(null);
@@ -68,14 +74,23 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   const [doctorError, setDoctorError] = useState('');
 
   const runDoctor = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++doctorGeneration.current;
+    const targetBotId = activeBotIdRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      requestId === doctorGeneration.current &&
+      activeBotIdRef.current === targetBotId;
     setDoctorRunning(true);
     setDoctorError('');
     try {
-      setChecks(await runDoctorChecks(window.openBot, activeBot?.id ?? null));
+      const result = await runDoctorChecks(window.openBot, targetBotId);
+      if (!isCurrent()) return;
+      setChecks(result);
     } catch (e) {
-      setDoctorError(e instanceof Error ? e.message : t('doctorTeam.loadError'));
+      if (isCurrent()) setDoctorError(e instanceof Error ? e.message : t('doctorTeam.loadError'));
     } finally {
-      setDoctorRunning(false);
+      if (isCurrent()) setDoctorRunning(false);
     }
   };
 
@@ -93,6 +108,9 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   } | null>(null);
 
   const loadTeam = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++teamLoadGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === teamLoadGeneration.current;
     setTeamLoading(true);
     setTeamError('');
     try {
@@ -100,14 +118,25 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
         window.openBot.getTeam(),
         window.openBot.listSharedBots(),
       ]);
+      if (!isCurrent()) return;
       setTeam(teamConfig);
       setSharedBotIds(shared);
     } catch {
-      setTeamError(t('team.loadError'));
+      if (isCurrent()) setTeamError(t('team.loadError'));
     } finally {
-      setTeamLoading(false);
+      if (isCurrent()) setTeamLoading(false);
     }
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      doctorGeneration.current += 1;
+      teamLoadGeneration.current += 1;
+      railGeneration.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     void loadTeam();
@@ -199,11 +228,15 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   const [engineError, setEngineError] = useState('');
 
   const loadRail = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++railGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === railGeneration.current;
     setRailError('');
     try {
-      setRail(await window.openBot.listModelRail());
+      const nextRail = await window.openBot.listModelRail();
+      if (isCurrent()) setRail(nextRail);
     } catch {
-      setRailError(t('doctorTeam.loadError'));
+      if (isCurrent()) setRailError(t('doctorTeam.loadError'));
     }
   };
 
@@ -213,6 +246,10 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   }, []);
 
   useEffect(() => {
+    doctorGeneration.current += 1;
+    setChecks(null);
+    setDoctorError('');
+    setDoctorRunning(false);
     if (activeBot) {
       setPickedProviderId(activeBot.providerId);
       setPickedModel(activeBot.model);
@@ -228,15 +265,17 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
     (pickedProviderId !== activeBot.providerId || pickedModel !== activeBot.model);
 
   const redetect = async () => {
+    if (!mountedRef.current) return;
     setRedetecting(true);
     setEngineError('');
     try {
       await window.openBot.redetectEngines();
+      if (!mountedRef.current) return;
       await loadRail();
     } catch {
-      setEngineError(t('doctorTeam.loadError'));
+      if (mountedRef.current) setEngineError(t('doctorTeam.loadError'));
     } finally {
-      setRedetecting(false);
+      if (mountedRef.current) setRedetecting(false);
     }
   };
 
