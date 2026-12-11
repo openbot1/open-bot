@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 test('MCP Apps serializes open-sample and close-app mutations through one synchronous guard', () => {
-  assert.match(source, /const actionInFlight = useRef\(false\)/);
+  assert.match(source, /const actionInFlight = useRefassert.match(source, /if \(\\s*!mountedRef\\.current\\s*\\|\\|\\s*actionInFlight\\.current\\s*\\|\\|/);(false\)/);
   assert.match(source, /if \(!mountedRef\.current \|\| actionInFlight\.current \|\|/);
   assert.match(source, /actionInFlight\.current = true;/);
   assert.match(source, /actionInFlight\.current = false;/);
