@@ -35,6 +35,7 @@ test('Computers async reads and mutations avoid state updates after unmount', ()
 });
 
 test('Computers action controls all respect the shared busy slot', () => {
+  assert.match(source, /disabled=\{planLoading \|\| busyAction !== null\}/);
   assert.match(source, /disabled=\{busyAction !== null\}/);
   assert.doesNotMatch(source, /disabled=\{busyAction ===/);
 });
