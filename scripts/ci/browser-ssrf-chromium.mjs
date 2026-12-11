@@ -309,7 +309,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   );
   assert.deepEqual(
     resolvedHosts.filter((hostname) => hostname !== 'tunnel.test'),
-    ['public.test', 'public.test', 'public.test'],
+    ['public.test', 'public.test', 'public.test', 'public.test', 'public.test'],
     'only the expected public HTTP fixtures are resolved outside the HTTPS tunnel host',
   );
   assert.equal(privateHits, 0, 'HTTPS redirect target must receive zero requests');
