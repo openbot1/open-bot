@@ -97,6 +97,7 @@ export default function TeamView({ bots, onBack }: Props) {
   } | null>(null);
   const mountedRef = useRef(false);
   const loadGeneration = useRef(0);
+  const actionInFlight = useRef(false);
 
   const load = async () => {
     if (!mountedRef.current) return;
@@ -159,6 +160,18 @@ export default function TeamView({ bots, onBack }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const beginTeamAction = (name: string): boolean => {
+    if (!mountedRef.current || actionInFlight.current) return false;
+    actionInFlight.current = true;
+    setBusy(name);
+    return true;
+  };
+
+  const finishTeamAction = () => {
+    actionInFlight.current = false;
+    if (mountedRef.current) setBusy(null);
+  };
+
   const applyTeam = (next: TeamConfigLike) => {
     setTeam(next);
     setSharedBotIds(next.sharedBots.map((b) => b.botId));
@@ -168,28 +181,29 @@ export default function TeamView({ bots, onBack }: Props) {
     const userId = newUserId.trim();
     const name = newName.trim();
     if (!USER_ID_RE.test(userId)) {
-      setFormError(t('team.userIdInvalid'));
+      if (mountedRef.current) setFormError(t('team.userIdInvalid'));
       return;
     }
     if (!name) {
-      setFormError(t('team.nameRequired'));
+      if (mountedRef.current) setFormError(t('team.nameRequired'));
       return;
     }
+    if (!beginTeamAction('add')) return;
     setFormError('');
-    setBusy('add');
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.addTeamMember({ userId, name, role: newRole });
+      if (!mountedRef.current) return;
       applyTeam(next);
       setNewUserId('');
       setNewName('');
       setNewRole('member');
       setNotice(t('team.addedOk', { name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
@@ -203,74 +217,76 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const doRemoveMember = async (userId: string, name: string) => {
-    setBusy(`remove:${userId}`);
+    if (!beginTeamAction(`remove:${userId}`)) return;
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.removeTeamMember(userId);
+      if (!mountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.removedOk', { name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
   const changeRole = async (userId: string, role: TeamRoleLike) => {
-    setBusy(`role:${userId}`);
+    if (!beginTeamAction(`role:${userId}`)) return;
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.setTeamRole(userId, role);
+      if (!mountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.roleChangedOk', { name: userId }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
   const share = async (bot: BotConfigLike) => {
-    setBusy(`share:${bot.id}`);
+    if (!beginTeamAction(`share:${bot.id}`)) return;
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.shareBot(bot.id);
+      if (!mountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.sharedOk', { name: bot.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
   const unshare = async (bot: BotConfigLike) => {
-    setBusy(`share:${bot.id}`);
+    if (!beginTeamAction(`share:${bot.id}`)) return;
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.unshareBot(bot.id);
+      if (!mountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.unsharedOk', { name: bot.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
-  // ---- v0.80: portable team bundle (export/import one file) ----
-
   const doExportTeam = async () => {
-    setBusy('portable-export');
+    if (!beginTeamAction('portable-export')) return;
     setError('');
     setNotice('');
     try {
       const res = await window.openBot.exportTeam();
-      if (res.cancelled) return;
+      if (!mountedRef.current || res.cancelled) return;
       let msg = t('team.exportSaved', { path: res.path });
       if (res.skippedSkills.length > 0) {
         const parts = res.skippedSkills.map((s) =>
@@ -286,19 +302,24 @@ export default function TeamView({ bots, onBack }: Props) {
       }
       setNotice(msg);
     } catch {
-      setError(t('team.exportError'));
+      if (mountedRef.current) setError(t('team.exportError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
-  const applyImport = async (bundle: TeamBundleView, overwrite: boolean) => {
+  const applyImport = async (bundle: TeamBundleView, overwrite: boolean, lockAlreadyHeld = false) => {
+    if (!lockAlreadyHeld && !beginTeamAction('portable-import')) return;
+    if (!mountedRef.current) {
+      if (!lockAlreadyHeld) finishTeamAction();
+      return;
+    }
     setImportPending(null);
-    setBusy('portable-import');
     setError('');
     setNotice('');
     try {
       const res = await window.openBot.importTeamApply({ bundle, overwrite });
+      if (!mountedRef.current) return;
       const r = res.report;
       let msg = t('team.importDone', {
         bots: String(r.botsAdded + r.botsReplaced),
@@ -311,51 +332,50 @@ export default function TeamView({ bots, onBack }: Props) {
       if (r.webhookDisabled > 0) {
         msg += ` ${t('team.importWebhooksDisabled', { count: String(r.webhookDisabled) })}`;
       }
-      if (res.failures.length > 0) {
-        setError(res.failures.join('\n'));
-      }
+      if (res.failures.length > 0) setError(res.failures.join('\\n'));
       setNotice(msg);
       await load();
     } catch (e) {
-      setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      if (mountedRef.current) setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
     } finally {
-      setBusy(null);
+      if (!lockAlreadyHeld) finishTeamAction();
     }
   };
 
   const doImportTeam = async () => {
-    setBusy('portable-import');
+    if (!beginTeamAction('portable-import')) return;
     setError('');
     setNotice('');
     try {
       const res = await window.openBot.importTeam();
-      if (res.cancelled) return;
+      if (!mountedRef.current || res.cancelled) return;
       if (res.conflicts.length === 0) {
-        await applyImport(res.bundle, false);
+        // This call inherits the lock acquired for the file-picker flow.
+        await applyImport(res.bundle, false, true);
       } else {
         // Conflicts: wait for the user to choose — never overwrite silently.
         setImportPending({ summary: res.summary, conflicts: res.conflicts, bundle: res.bundle });
       }
     } catch (e) {
-      setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      if (mountedRef.current) setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
-  // ---- v0.5: shared workspace + service accounts ----
-
   const copyAndMark = async (text: string, flag: string) => {
     if (await copyText(text)) {
+      if (!mountedRef.current) return;
       setCopied(flag);
-      window.setTimeout(() => setCopied((prev) => (prev === flag ? '' : prev)), 2000);
+      window.setTimeout(() => {
+        if (mountedRef.current) setCopied((prev) => (prev === flag ? '' : prev));
+      }, 2000);
     }
   };
 
   const saveWorkspace = async () => {
     const dir = workspaceDir.trim();
-    if (!dir) return;
-    setBusy('workspace');
+    if (!dir || !beginTeamAction('workspace')) return;
     setError('');
     setNotice('');
     try {
@@ -364,6 +384,7 @@ export default function TeamView({ bots, onBack }: Props) {
         'setTeamWorkspaceDir',
         dir,
       );
+      if (!mountedRef.current) return;
       if (next) {
         setWorkspace(next);
         setWorkspaceDir(next.dir);
@@ -372,20 +393,20 @@ export default function TeamView({ bots, onBack }: Props) {
         setError(t('team.workspaceSaveError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.workspaceSaveError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.workspaceSaveError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
   const createServiceAccount = async () => {
     const name = saName.trim();
     if (!name) {
-      setSaFormError(t('team.serviceAccountNameRequired'));
+      if (mountedRef.current) setSaFormError(t('team.serviceAccountNameRequired'));
       return;
     }
+    if (!beginTeamAction('sa-create')) return;
     setSaFormError('');
-    setBusy('sa-create');
     setError('');
     setNotice('');
     try {
@@ -394,21 +415,20 @@ export default function TeamView({ bots, onBack }: Props) {
         'createServiceAccount',
         { name, scope: saScope },
       );
+      if (!mountedRef.current) return;
       if (!created) {
         setError(t('team.serviceAccountCreateError'));
         return;
       }
       setServiceAccounts((prev) => [...prev, created]);
-      // Keep the returned token in state only: it is shown once below and
-      // never fetched again or logged anywhere.
       setNewSaToken(created);
       setSaName('');
       setSaScope('run');
       setNotice(t('team.serviceAccountCreatedOk', { name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
@@ -422,7 +442,7 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const doDeleteServiceAccount = async (account: ServiceAccountView) => {
-    setBusy(`sa-delete:${account.id}`);
+    if (!beginTeamAction(`sa-delete:${account.id}`)) return;
     setError('');
     setNotice('');
     try {
@@ -431,15 +451,16 @@ export default function TeamView({ bots, onBack }: Props) {
         'deleteServiceAccount',
         account.id,
       );
+      if (!mountedRef.current) return;
       if (ok !== false) {
         setServiceAccounts((prev) => prev.filter((a) => a.id !== account.id));
         if (newSaToken?.id === account.id) setNewSaToken(null);
         setNotice(t('team.serviceAccountDeletedOk', { name: account.name }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
     } finally {
-      setBusy(null);
+      finishTeamAction();
     }
   };
 
@@ -495,7 +516,7 @@ export default function TeamView({ bots, onBack }: Props) {
             placeholder={t('team.workspaceDirPlaceholder')}
           />
         </div>
-        <button className="btn" disabled={busy === 'workspace' || !workspaceDir.trim()} onClick={() => void saveWorkspace()}>
+        <button className="btn" disabled={busy !== null || !workspaceDir.trim()}>
           {t('team.workspaceSave')}
         </button>
       </section>
@@ -509,7 +530,7 @@ export default function TeamView({ bots, onBack }: Props) {
           <button
             className="btn"
             data-testid="team-export"
-            disabled={busy === 'portable-export'}
+            disabled={busy !== null}
             onClick={() => void doExportTeam()}
           >
             {t('team.exportTeam')}
@@ -517,7 +538,7 @@ export default function TeamView({ bots, onBack }: Props) {
           <button
             className="btn secondary"
             data-testid="team-import"
-            disabled={busy === 'portable-import'}
+            disabled={busy !== null}
             onClick={() => void doImportTeam()}
           >
             {t('team.importTeam')}
@@ -540,7 +561,7 @@ export default function TeamView({ bots, onBack }: Props) {
             </p>
             <button
               className="btn secondary"
-              disabled={busy === `sa-delete:${account.id}`}
+              disabled={busy !== null}
               onClick={() => void deleteServiceAccount(account)}
             >
               {t('team.serviceAccountDelete')}
@@ -581,7 +602,7 @@ export default function TeamView({ bots, onBack }: Props) {
           </select>
         </div>
         {saFormError && <p className="error">{saFormError}</p>}
-        <button className="btn" disabled={busy === 'sa-create'} onClick={() => void createServiceAccount()}>
+        <button className="btn" disabled={busy !== null}>
           {t('team.serviceAccountCreate')}
         </button>
       </section>
@@ -599,7 +620,7 @@ export default function TeamView({ bots, onBack }: Props) {
             <div className="row wrap">
               <select
                 value={member.role}
-                disabled={busy === `role:${member.userId}`}
+                disabled={busy !== null}
                 onChange={(e) => void changeRole(member.userId, e.target.value as TeamRoleLike)}
                 aria-label={t('team.roleLabel')}
               >
@@ -609,7 +630,7 @@ export default function TeamView({ bots, onBack }: Props) {
               </select>
               <button
                 className="btn secondary"
-                disabled={busy === `remove:${member.userId}`}
+                disabled={busy !== null}
                 onClick={() => void removeMember(member.userId, member.name)}
               >
                 {t('team.removeButton')}
@@ -646,7 +667,7 @@ export default function TeamView({ bots, onBack }: Props) {
           </select>
         </div>
         {formError && <p className="error">{formError}</p>}
-        <button className="btn" disabled={busy === 'add'} onClick={() => void addMember()}>
+        <button className="btn" disabled={busy !== null}>
           {t('team.addButton')}
         </button>
       </section>
@@ -675,7 +696,7 @@ export default function TeamView({ bots, onBack }: Props) {
                 {shared ? (
                   <button
                     className="btn secondary"
-                    disabled={busy === `share:${bot.id}`}
+                    disabled={busy !== null}
                     onClick={() => void unshare(bot)}
                   >
                     {t('team.unshare')}
@@ -683,7 +704,7 @@ export default function TeamView({ bots, onBack }: Props) {
                 ) : (
                   <button
                     className="btn"
-                    disabled={busy === `share:${bot.id}`}
+                    disabled={busy !== null}
                     onClick={() => void share(bot)}
                   >
                     {t('team.share')}
