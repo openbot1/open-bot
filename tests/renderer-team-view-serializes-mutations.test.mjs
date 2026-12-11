@@ -15,7 +15,7 @@ test('TeamView mutations share one synchronous in-flight guard', () => {
 });
 
 test('TeamView membership, role, sharing, workspace, service-account and export actions use the shared lock', () => {
-  const names = ['addMember','doRemoveMember','changeRole','share','unshare','doExportTeam','saveWorkspace','createServiceAccount','doDeleteServiceAccount'];
+  const names = ['addMember','doRemoveMember','changeRole','share','unshare','doExportTeam','applyImport','doImportTeam','saveWorkspace','createServiceAccount','doDeleteServiceAccount'];
   for (const name of names) {
     const start = source.indexOf(`const ${name} = async`);
     assert.ok(start >= 0, `expected ${name}`);
