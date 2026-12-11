@@ -335,17 +335,18 @@ export default function ChannelsView({ bots, onBack }: Props) {
       <div className="channels-create">
         <input
           value={newName}
+          disabled={mutationPending > 0}
           onChange={(e) => setNewName(e.target.value)}
           placeholder={t('channels.createPlaceholder')}
           maxLength={80}
           aria-label={t('channels.createPlaceholder')}
         />
-        <select value={newKind} onChange={(e) => setNewKind(e.target.value as 'work' | 'personal' | 'project')} aria-label={t('channels.kind')}>
+        <select value={newKind} disabled={mutationPending > 0} onChange={(e) => setNewKind(e.target.value as 'work' | 'personal' | 'project')} aria-label={t('channels.kind')}>
           <option value="work">{t('channels.kindWork')}</option>
           <option value="personal">{t('channels.kindPersonal')}</option>
           <option value="project">{t('channels.kindProject')}</option>
         </select>
-        <button type="button" className="btn-primary" onClick={() => void createChannel()}>{t('channels.create')}</button>
+        <button type="button" className="btn-primary" disabled={mutationPending > 0 || newName.trim() === ''} onClick={() => void createChannel()}>{t('channels.create')}</button>
       </div>
 
       {channels.length === 0 && !loading ? (
@@ -358,6 +359,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                 <button
                   type="button"
                   className={c.id === selectedId ? 'channels-item selected' : 'channels-item'}
+                  disabled={mutationPending > 0}
                   onClick={() => setSelectedId(c.id)}
                 >
                   <span className="channels-item-name">{c.name}</span>
@@ -375,7 +377,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
             <div className="channels-detail">
               <div className="channels-detail-head">
                 <h3>{selected.name}</h3>
-                <button type="button" className="btn-danger-ghost" onClick={() => setDeleteTarget(selected)}>
+                <button type="button" className="btn-danger-ghost" disabled={mutationPending > 0} onClick={() => setDeleteTarget(selected)}>
                   {t('channels.delete')}
                 </button>
               </div>
@@ -384,6 +386,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                 <span>{t('channels.sharedInstructions')}</span>
                 <textarea
                   value={instructionsDraft}
+                  disabled={mutationPending > 0}
                   onChange={(e) => setInstructionsDraft(e.target.value)}
                   onBlur={() => {
                     if (instructionsDraft !== selected.sharedInstructions) {
@@ -399,6 +402,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                 <span>{t('channels.workingFolder')}</span>
                 <input
                   value={folderDraft}
+                  disabled={mutationPending > 0}
                   onChange={(e) => setFolderDraft(e.target.value)}
                   onBlur={() => {
                     if (folderDraft !== selected.workingFolder) {
@@ -414,6 +418,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                 <span>{t('channels.responderMode')}</span>
                 <select
                   value={selected.responderRules.mode}
+                  disabled={mutationPending > 0}
                   onChange={(e) => {
                     if (isResponderMode(e.target.value)) {
                       void updateSelected({ responderRules: { mode: e.target.value } });
@@ -442,6 +447,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                             <input
                               type="checkbox"
                               checked={(selected.responderRules.requireMentionFor ?? []).includes(botId)}
+                              disabled={mutationPending > 0}
                               onChange={() => void updateSelected({
                                 responderRules: {
                                   requireMentionFor: toggleInList(selected.responderRules.requireMentionFor, botId),
@@ -454,6 +460,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                             <input
                               type="checkbox"
                               checked={(selected.responderRules.onlyBotIds ?? []).includes(botId)}
+                              disabled={mutationPending > 0}
                               onChange={() => void updateSelected({
                                 responderRules: {
                                   onlyBotIds: toggleInList(selected.responderRules.onlyBotIds, botId),
@@ -462,7 +469,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                             />
                             {t('channels.allowedToReply')}
                           </label>
-                          <button type="button" className="btn-ghost" onClick={() => void removeBot(botId)}>
+                          <button type="button" className="btn-ghost" disabled={mutationPending > 0} onClick={() => void removeBot(botId)}>
                             {t('channels.removeBot')}
                           </button>
                         </li>
@@ -472,32 +479,32 @@ export default function ChannelsView({ bots, onBack }: Props) {
                 )}
                 {availableBots.length > 0 && (
                   <div className="channels-add-bot">
-                    <select value={addBotId} onChange={(e) => setAddBotId(e.target.value)} aria-label={t('channels.addBot')}>
+                    <select value={addBotId} disabled={mutationPending > 0} onChange={(e) => setAddBotId(e.target.value)} aria-label={t('channels.addBot')}>
                       <option value="">{t('channels.addBot')}</option>
                       {availableBots.map((b) => (
                         <option key={b.id} value={b.id}>{b.name}</option>
                       ))}
                     </select>
-                    <button type="button" className="btn-primary" disabled={addBotId === ''} onClick={() => void addBot()}>
+                    <button type="button" className="btn-primary" disabled={mutationPending > 0 || addBotId === ''} onClick={() => void addBot()}>
                       {t('channels.add')}
                     </button>
                   </div>
                 )}
                 {selected.botIds.length > 0 && otherChannels.length > 0 && (
                   <div className="channels-add-bot">
-                    <select value={moveBotId} onChange={(e) => setMoveBotId(e.target.value)} aria-label={t('channels.moveBot')}>
+                    <select value={moveBotId} disabled={mutationPending > 0} onChange={(e) => setMoveBotId(e.target.value)} aria-label={t('channels.moveBot')}>
                       <option value="">{t('channels.moveBot')}</option>
                       {selected.botIds.map((botId) => (
                         <option key={botId} value={botId}>{botsById.get(botId)?.name ?? botId}</option>
                       ))}
                     </select>
-                    <select value={moveToId} onChange={(e) => setMoveToId(e.target.value)} aria-label={t('channels.moveTo')}>
+                    <select value={moveToId} disabled={mutationPending > 0} onChange={(e) => setMoveToId(e.target.value)} aria-label={t('channels.moveTo')}>
                       <option value="">{t('channels.moveTo')}</option>
                       {otherChannels.map((c) => (
                         <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
                     </select>
-                    <button type="button" className="btn-primary" disabled={moveBotId === '' || moveToId === ''} onClick={() => void moveBot()}>
+                    <button type="button" className="btn-primary" disabled={mutationPending > 0 || moveBotId === '' || moveToId === ''} onClick={() => void moveBot()}>
                       {t('channels.move')}
                     </button>
                   </div>
