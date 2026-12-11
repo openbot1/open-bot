@@ -42,7 +42,7 @@ test('all six supported locales include the complete Voice diagnostics copy', ()
   const required = [
     'title', 'intro', 'refresh', 'checking', 'liveCheck', 'liveChecking',
     'liveProbeHint', 'notRun', 'providersHeading', 'providerLive', 'providerMock',
-    'localSttHeading', 'sttReady', 'sttMissing', 'nextStep', 'localError',
+    'localSttHeading', 'sttReady', 'sttMissing', 'nextStepProvider', 'nextStepStt', 'nextStepMeasure', 'localError',
     'liveError', 'unavailable', 'geminiHeading',
   ].map((key) => `voiceDiagnostics.${key}`);
   for (const locale of ['vi', 'en', 'zh', 'ja', 'es', 'fr']) {
