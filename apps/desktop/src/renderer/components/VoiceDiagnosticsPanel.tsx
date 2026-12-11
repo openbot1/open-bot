@@ -60,6 +60,11 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
     const requestId = ++localRequestRef.current;
     setLocalBusy(true);
     setLocalError('');
+    // A fresh local check invalidates any older Gemini request. A Gemini
+    // check started after this point remains independent and may complete.
+    geminiRequestRef.current += 1;
+    setGeminiBusy(false);
+    setGeminiError('');
     setReport(null);
     setGemini(null);
     try {
@@ -74,7 +79,6 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
         return;
       }
       setReport(next);
-      setGemini(null);
     } catch {
       if (mountedRef.current && localRequestRef.current === requestId) {
         setLocalError(t('voiceDiagnostics.localError'));

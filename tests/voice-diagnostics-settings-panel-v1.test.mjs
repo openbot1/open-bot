@@ -68,3 +68,14 @@ test('the panel displays readiness metadata only, never provider secrets or loca
   assert.doesNotMatch(PANEL, /decision\.apiKey|decision\.key\b|binaryPath|modelPath/);
   assert.match(PANEL, /role="alert"/);
 });
+
+test('a local refresh invalidates an older Gemini check but preserves a later concurrent result', () => {
+  const localStart = PANEL.indexOf('const refreshLocalStatus = async () => {');
+  const geminiStart = PANEL.indexOf('const checkGeminiLive = async () => {');
+  assert.ok(localStart >= 0 && geminiStart > localStart, 'expected both explicit diagnostic actions');
+  const localAction = PANEL.slice(localStart, geminiStart);
+  assert.match(localAction, /geminiRequestRef\\.current \\+= 1/);
+  assert.match(localAction, /setGeminiBusy\\(false\\)/);
+  const afterLocalResult = localAction.slice(localAction.indexOf('setReport(next);'));
+  assert.doesNotMatch(afterLocalResult, /setGemini\\(null\\)/);
+});
