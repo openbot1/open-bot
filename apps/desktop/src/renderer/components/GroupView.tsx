@@ -60,6 +60,12 @@ export default function GroupView({ bots, onBack }: Props) {
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
   const [thumbMissing, setThumbMissing] = useState<Record<string, true>>({});
   const thumbLoading = useRef<Set<string>>(new Set());
+  // Keep async group-list, message, and live-status reads scoped to the active view.
+  const selectedGroupIdRef = useRef(selectedId);
+  selectedGroupIdRef.current = selectedId;
+  const groupListRequestGeneration = useRef(0);
+  const groupMessagesRequestGeneration = useRef(0);
+  const groupStatusRequestGeneration = useRef(0);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // v0.71 (audit): the two mount loads had no loading state at all —
   // while they were in flight the view showed "no groups yet" /
@@ -85,12 +91,15 @@ export default function GroupView({ bots, onBack }: Props) {
   // the bot runs again or the user dismisses it.
   const [interrupted, setInterrupted] = useState<GroupBotInterruptedView[]>([]);
   const loadStatus = useCallback(async (groupId: string) => {
+    if (groupId !== selectedGroupIdRef.current) return;
+    const requestId = ++groupStatusRequestGeneration.current;
     const api = window.openBot as unknown as {
       getGroupBotStatus?: (payload: { groupId: string }) => Promise<{ running: GroupBotStatusView[]; interrupted?: GroupBotInterruptedView[] }>;
     };
     if (typeof api.getGroupBotStatus !== 'function') return;
     try {
       const res = await api.getGroupBotStatus({ groupId });
+      if (requestId !== groupStatusRequestGeneration.current || groupId !== selectedGroupIdRef.current) return;
       if (Array.isArray(res?.running)) setStatuses(res.running);
       if (Array.isArray(res?.interrupted)) setInterrupted(res.interrupted);
     } catch {
@@ -106,6 +115,7 @@ export default function GroupView({ bots, onBack }: Props) {
       if (typeof api.dismissGroupBotInterrupted !== 'function') return;
       try {
         await api.dismissGroupBotInterrupted({ groupId, botId });
+        if (groupId !== selectedGroupIdRef.current) return;
         setInterrupted((prev) => prev.filter((e) => e.botId !== botId));
       } catch {
         // A failed dismiss leaves the line in place; the next poll retries.
@@ -116,16 +126,21 @@ export default function GroupView({ bots, onBack }: Props) {
 
   useEffect(() => {
     if (!selectedId) {
+      groupStatusRequestGeneration.current += 1;
       setStatuses([]);
       setInterrupted([]);
       return undefined;
     }
     void loadStatus(selectedId);
     const timer = window.setInterval(() => void loadStatus(selectedId), 2000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      groupStatusRequestGeneration.current += 1;
+    };
   }, [selectedId, loadStatus]);
 
   const loadGroups = useCallback(async () => {
+    const requestId = ++groupListRequestGeneration.current;
     const showLoading = !groupsLoadedOnce.current;
     if (showLoading) {
       setGroupsLoading(true);
@@ -133,32 +148,43 @@ export default function GroupView({ bots, onBack }: Props) {
     }
     try {
       const list = await window.openBot.listGroupChats();
+      if (requestId !== groupListRequestGeneration.current) return;
       // Defensive: a non-array payload (e.g. a raw RPC envelope) must
       // never white-screen the app — show the load error instead.
       if (!Array.isArray(list)) throw new Error('group list is not an array');
       setGroups(list);
       setLoadError('');
       groupsLoadedOnce.current = true;
-      if (list.length > 0 && !selectedId) setSelectedId(list[0].id);
+      setSelectedId((currentId) => {
+        if (list.length > 0 && !list.some((group) => group.id === currentId)) return list[0].id;
+        return list.length === 0 ? null : currentId;
+      });
     } catch {
+      if (requestId !== groupListRequestGeneration.current) return;
       setLoadError(t('group.loadError'));
     } finally {
-      if (showLoading) setGroupsLoading(false);
+      if (requestId === groupListRequestGeneration.current && showLoading) setGroupsLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   const loadMessages = useCallback(
     async (groupId: string) => {
+      if (groupId !== selectedGroupIdRef.current) return;
+      const requestId = ++groupMessagesRequestGeneration.current;
       setMessagesLoading(true);
       try {
         const list = await window.openBot.listGroupMessages({ groupId, limit: 100 });
+        if (requestId !== groupMessagesRequestGeneration.current || groupId !== selectedGroupIdRef.current) return;
         if (!Array.isArray(list)) throw new Error('group messages are not an array');
         setMessages(list);
         setLoadError('');
       } catch {
+        if (requestId !== groupMessagesRequestGeneration.current || groupId !== selectedGroupIdRef.current) return;
         setLoadError(t('group.loadError'));
       } finally {
-        setMessagesLoading(false);
+        if (requestId === groupMessagesRequestGeneration.current && groupId === selectedGroupIdRef.current) {
+          setMessagesLoading(false);
+        }
       }
     },
     [t],
@@ -167,16 +193,27 @@ export default function GroupView({ bots, onBack }: Props) {
   /** Retry after a load failure: reload the list and the open thread. */
   const reloadGroups = useCallback(async () => {
     await loadGroups();
-    if (selectedId) await loadMessages(selectedId);
-  }, [loadGroups, loadMessages, selectedId]);
+    const currentGroupId = selectedGroupIdRef.current;
+    if (currentGroupId) await loadMessages(currentGroupId);
+  }, [loadGroups, loadMessages]);
 
   useEffect(() => {
     void loadGroups();
+    return () => {
+      groupListRequestGeneration.current += 1;
+    };
   }, [loadGroups]);
 
   useEffect(() => {
-    if (selectedId) void loadMessages(selectedId);
-    else setMessages([]);
+    if (selectedId) {
+      void loadMessages(selectedId);
+      return () => {
+        groupMessagesRequestGeneration.current += 1;
+      };
+    }
+    groupMessagesRequestGeneration.current += 1;
+    setMessages([]);
+    setMessagesLoading(false);
   }, [selectedId, loadMessages]);
 
   // v0.94c: lazily load thumbnails for messages with images — each
