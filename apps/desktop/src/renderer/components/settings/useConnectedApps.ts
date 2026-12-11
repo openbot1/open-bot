@@ -136,6 +136,7 @@ export function useConnectedApps(): ConnectedAppsData {
   // this component except through the set-key IPC into the Vault).
   const [composioState, setComposioState] = useState<ComposioStateView | null>(null);
   const [composioBusy, setComposioBusy] = useState(false);
+  const composioMutationInFlight = useRef(false);
   const [composioError, setComposioError] = useState('');
   const [composioLoading, setComposioLoading] = useState(true);
   const composioLoadedOnce = useRef(false);
@@ -383,65 +384,83 @@ export function useConnectedApps(): ConnectedAppsData {
     }
   };
 
+  const beginComposioMutation = (): boolean => {
+    if (!mountedRef.current || composioMutationInFlight.current) return false;
+    composioMutationInFlight.current = true;
+    setComposioBusy(true);
+    setComposioError('');
+    return true;
+  };
+
+  const finishComposioMutation = () => {
+    composioMutationInFlight.current = false;
+    if (mountedRef.current) setComposioBusy(false);
+  };
+
   const applyComposioState = async (next: ComposioStateView | null) => {
+    if (!mountedRef.current) return;
     if (next) setComposioState(next);
     await loadConnectedApps();
   };
 
   const toggleComposioEnabled = async (next: boolean) => {
-    setComposioBusy(true);
-    setComposioError('');
+    if (!beginComposioMutation()) return;
     try {
       const state = await callOpenBot<ComposioStateView>('composio:set-enabled', 'setComposioEnabled', next);
+      if (!mountedRef.current) return;
       await applyComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      finishComposioMutation();
     }
   };
 
   const toggleComposioApp = async (toolkit: string, next: boolean) => {
-    setComposioBusy(true);
-    setComposioError('');
+    if (!beginComposioMutation()) return;
     try {
       const state = await callOpenBot<ComposioStateView>('composio:set-app-enabled', 'setComposioAppEnabled', toolkit, next);
+      if (!mountedRef.current) return;
       await applyComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      finishComposioMutation();
     }
   };
 
   const saveComposioKey = async () => {
     if (!composioKeyDraft.trim()) {
-      setComposioError(t('settings.composioKeyEmpty'));
+      if (mountedRef.current) setComposioError(t('settings.composioKeyEmpty'));
       return;
     }
-    setComposioBusy(true);
-    setComposioError('');
+    if (!beginComposioMutation()) return;
     try {
       const state = await callOpenBot<ComposioStateView>('composio:set-key', 'setComposioKey', composioKeyDraft);
+      if (!mountedRef.current) return;
       setComposioKeyDraft('');
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      finishComposioMutation();
     }
   };
 
   const clearComposioKey = async () => {
-    setComposioBusy(true);
-    setComposioError('');
+    if (!beginComposioMutation()) return;
     try {
       const state = await callOpenBot<ComposioStateView>('composio:clear-key', 'clearComposioKey');
+      if (!mountedRef.current) return;
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      finishComposioMutation();
     }
   };
 
@@ -452,38 +471,41 @@ export function useConnectedApps(): ConnectedAppsData {
   // no app restart needed).
   const saveComposioUserId = async () => {
     if (!composioUserIdDraft.trim()) {
-      setComposioError(t('settings.composioUserIdEmpty'));
+      if (mountedRef.current) setComposioError(t('settings.composioUserIdEmpty'));
       return;
     }
-    setComposioBusy(true);
-    setComposioError('');
+    if (!beginComposioMutation()) return;
     try {
       const state = await callOpenBot<ComposioStateView>('composio:set-user-id', 'setComposioUserId', composioUserIdDraft);
+      if (!mountedRef.current) return;
       setComposioUserIdDraft('');
       // v0.89c: changing the user id = changing the account, so the old connection status no longer applies.
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      finishComposioMutation();
     }
   };
 
   const clearComposioUserId = async () => {
-    setComposioBusy(true);
-    setComposioError('');
+    if (!beginComposioMutation()) return;
     try {
       const state = await callOpenBot<ComposioStateView>('composio:clear-user-id', 'clearComposioUserId');
+      if (!mountedRef.current) return;
       // v0.89c: back to 'local-user' — the old connection status no longer applies.
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      finishComposioMutation();
     }
   };
+
 
   // W11b: connect one connector through the shared OAuth login
   // (same 'auth:oauth-start' channel as the Google login, plus
