@@ -54,3 +54,13 @@ test('run-list refreshes ignore stale responses and settle state only for the ne
   assert.match(loader, /catch \(e\) \{\s*if \(gen !== runsLoadGenRef\.current\) return;/);
   assert.match(loader, /finally \{\s*if \(gen === runsLoadGenRef\.current\) setRunsLoading\(false\);/);
 });
+
+test('unmount invalidates pending run-list and selected-run IPC continuations', () => {
+  assert.match(source, /import \{[^}]*useLayoutEffect[^}]*\} from 'react'/);
+  const start = source.indexOf('  useLayoutEffect(() => () => {');
+  const end = source.indexOf('  }, []);', start);
+  assert.ok(start >= 0 && end > start, 'unmount invalidation layout effect is present');
+  const cleanup = source.slice(start, end);
+  assert.match(cleanup, /loadGenRef\.current\s*\+=\s*1;/);
+  assert.match(cleanup, /runsLoadGenRef\.current\s*\+=\s*1;/);
+});
