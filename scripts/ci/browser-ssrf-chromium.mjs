@@ -255,16 +255,28 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   });
   assert.ok(resolvedHosts.includes('tunnel.test'), 'Chromium must send tunnel.test to the mandatory proxy for DNS validation');
   assert.equal(tunnelResponse?.status(), 200, 'the TLS tunnel must complete a valid HTTP exchange');
-  assert.equal(
-    validatedConnectAttempts,
-    1,
-    'one HTTPS navigation must cause exactly one validated proxy CONNECT upstream attempt; ' +
+  assert.ok(
+    validatedConnectAttempts >= 1,
+    'HTTPS navigation must create at least one validated proxy CONNECT attempt; ' +
       'upstream sockets=' + JSON.stringify(connectAttemptDetails) +
       ', completed TLS handshakes=' + tunnelConnections +
       ', HTTP requests=' + tunnelRequests,
   );
-  assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS tunnel');
+  assert.ok(
+    connectAttemptDetails.every((attempt) =>
+      attempt.host === '93.184.216.34' &&
+      attempt.family === 4
+    ),
+    'every speculative/retry TCP socket must still use the validated public IP and remain pinned',
+  );
+  assert.equal(
+    resolvedHosts.filter((hostname) => hostname === 'tunnel.test').length,
+    validatedConnectAttempts,
+    'each CONNECT upstream attempt must have its own proxy-side DNS validation',
+  );
+  assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS handshake');
   assert.equal(tunnelRequests, 1, 'the established CONNECT tunnel must carry exactly one HTTP request');
+  const connectAttemptsBeforePrivateRedirect = validatedConnectAttempts;
 
   // A TLS-protected public origin may itself redirect to an HTTPS private
   // destination. Chromium must issue a second CONNECT, which the proxy rejects
@@ -278,14 +290,29 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     'an HTTPS redirect to a private IP must fail at the proxy CONNECT gate',
   );
   assert.equal(tunnelRequests, 2, 'the public HTTPS redirect response is reached once');
-  assert.equal(tunnelConnections, 2, 'the public redirect response uses one successful TLS tunnel');
-  assert.equal(validatedConnectAttempts, 2, 'one public HTTPS redirect request adds exactly one validated CONNECT');
-  assert.equal(privateHits, 0, 'HTTPS redirect target must receive zero requests');
-  assert.deepEqual(
-    resolvedHosts,
-    ['public.test', 'public.test', 'public.test', 'tunnel.test', 'tunnel.test'],
-    'the proxy resolves the public HTTPS origin for each tunnel and never resolves the private redirect target',
+  assert.equal(tunnelConnections, 2, 'the public redirect response uses one successful TLS handshake');
+  assert.ok(
+    validatedConnectAttempts > connectAttemptsBeforePrivateRedirect,
+    'the public HTTPS redirect must create another proxy-validated CONNECT attempt',
   );
+  assert.ok(
+    connectAttemptDetails.every((attempt) =>
+      attempt.host === '93.184.216.34' &&
+      attempt.family === 4
+    ),
+    'all CONNECT retries/speculative sockets remain pinned to the validated public IP',
+  );
+  assert.equal(
+    resolvedHosts.filter((hostname) => hostname === 'tunnel.test').length,
+    validatedConnectAttempts,
+    'each CONNECT attempt, including Chromium preconnects/retries, must be resolved and validated by the proxy',
+  );
+  assert.deepEqual(
+    resolvedHosts.filter((hostname) => hostname !== 'tunnel.test'),
+    ['public.test', 'public.test', 'public.test'],
+    'only the expected public HTTP fixtures are resolved outside the HTTPS tunnel host',
+  );
+  assert.equal(privateHits, 0, 'HTTPS redirect target must receive zero requests');
 
   // Real Chromium WebSocket traffic must use the same egress proxy. First
   // prove a public ws:// handshake/message succeeds through a validated
