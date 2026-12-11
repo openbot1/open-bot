@@ -947,13 +947,13 @@ export function shouldAutoRefreshV30(
   return { should: true, reason: 'stale entries present' };
 }
 
-/** Entry nao stale (qua maxAgeMs ke tu updatedAt). */
+/** Entry stale khi tuoi dat hoac vuot maxAgeMs ke tu updatedAt. */
 export function staleCatalogEntriesV30(
   catalog: ModelCatalogV30,
   maxAgeMs: number,
   now = Date.now(),
 ): ModelCatalogEntryV30[] {
-  return catalog.entries.filter((e) => now - e.updatedAt > maxAgeMs);
+  return catalog.entries.filter((e) => now - e.updatedAt >= maxAgeMs);
 }
 
 /** Uoc tinh chi phi USD cho 1 lan goi (input + output token). */
