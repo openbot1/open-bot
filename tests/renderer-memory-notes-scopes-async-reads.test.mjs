@@ -44,3 +44,9 @@ test('Memory Notes post-mutation reload and detail selection use the current bot
   assert.match(source, /if \(!requestBotId \|\| requestBotId !== activeBotIdRef\.current\) return;/);
   assert.match(source, /selectedIdRef\.current = '';/);
 });
+
+test('Memory Notes has one guarded detail-selection handler', () => {
+  assert.equal((source.match(/const doSelect = async/g) || []).length, 1);
+  assert.match(source, /const requestId = \+\+detailGeneration\.current/);
+  assert.match(source, /requestId !== detailGeneration\.current/);
+});
