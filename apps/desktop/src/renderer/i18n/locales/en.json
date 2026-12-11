@@ -9590,9 +9590,11 @@
   "voiceDiagnostics.localSttHeading": "Local speech recognition (STT)",
   "voiceDiagnostics.sttReady": "A local STT engine was detected.",
   "voiceDiagnostics.sttMissing": "No local STT engine was detected.",
-  "voiceDiagnostics.nextStep": "Next step: {step}",
   "voiceDiagnostics.localError": "Could not load local voice diagnostics.",
   "voiceDiagnostics.liveError": "Could not verify Gemini Live readiness.",
   "voiceDiagnostics.unavailable": "The current preload does not expose the voice diagnostics API.",
-  "voiceDiagnostics.geminiHeading": "Gemini Live check result"
+  "voiceDiagnostics.geminiHeading": "Gemini Live check result",
+  "voiceDiagnostics.nextStepProvider": "Add a provider API key in Settings → API keys to enable live voice (mock mode remains available).",
+  "voiceDiagnostics.nextStepStt": "Install whisper.cpp (see docs/voice-live-v096.md) to enable local speech recognition.",
+  "voiceDiagnostics.nextStepMeasure": "Start a realtime session and interrupt the bot once to measure turn-taking."
 }
