@@ -16,6 +16,7 @@ interface VoiceDiagnosticsReport {
     readiness?: string;
   };
   nextStep?: string;
+  turnTaking?: { count?: number };
 }
 
 interface GeminiReadinessReport {
@@ -114,6 +115,19 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
     }
   };
 
+  const hasLiveProvider = Object.values(report?.realtime?.providers ?? {}).some(
+    (decision) => decision.mode === 'live',
+  );
+  const nextStepKey = !report?.nextStep
+    ? null
+    : !hasLiveProvider
+      ? 'voiceDiagnostics.nextStepProvider'
+      : !report.localStt?.available
+        ? 'voiceDiagnostics.nextStepStt'
+        : (report.turnTaking?.count ?? 0) === 0
+          ? 'voiceDiagnostics.nextStepMeasure'
+          : null;
+
   return (
     <section className="card" data-testid="voice-diagnostics-panel" aria-busy={localBusy || geminiBusy}>
       <h3>{t('voiceDiagnostics.title')}</h3>
@@ -163,9 +177,9 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
               ? t('voiceDiagnostics.sttReady')
               : t('voiceDiagnostics.sttMissing')}
           </p>
-          {report.nextStep && (
+          {nextStepKey && (
             <p className="hint" data-testid="voice-diagnostics-next-step">
-              {t('voiceDiagnostics.nextStep', { step: report.nextStep })}
+              {t(nextStepKey)}
             </p>
           )}
         </div>
