@@ -62,8 +62,16 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   let secureWebSocketUpgrades = 0;
   // A real TLS endpoint prevents Chromium from retrying a deliberately broken
   // echo tunnel. Count completed TLS handshakes, not raw TCP accept attempts.
-  const tunnelTarget = https.createServer({ key: TUNNEL_KEY, cert: TUNNEL_CERT }, (_req, res) => {
+  const tunnelTarget = https.createServer({ key: TUNNEL_KEY, cert: TUNNEL_CERT }, (req, res) => {
     tunnelRequests += 1;
+    if (req.url === '/redirect-private-https') {
+      res.writeHead(302, {
+        location: 'https://127.0.0.1:' + privatePort + '/metadata',
+        connection: 'close',
+      });
+      res.end('redirecting to a private HTTPS destination');
+      return;
+    }
     res.writeHead(200, { 'content-length': '2', connection: 'close' });
     res.end('ok');
   });
@@ -228,6 +236,27 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(tunnelConnections, 1, 'one successful HTTPS navigation must complete exactly one TLS tunnel');
   assert.equal(tunnelRequests, 1, 'the established CONNECT tunnel must carry exactly one HTTP request');
 
+  // A TLS-protected public origin may itself redirect to an HTTPS private
+  // destination. Chromium must issue a second CONNECT, which the proxy rejects
+  // before creating an upstream socket or reaching the private listener.
+  await assert.rejects(
+    () => page.goto('https://tunnel.test:' + tunnelPort + '/redirect-private-https', {
+      waitUntil: 'domcontentloaded',
+      timeout: 5_000,
+    }),
+    /ERR_TUNNEL_CONNECTION_FAILED/,
+    'an HTTPS redirect to a private IP must fail at the proxy CONNECT gate',
+  );
+  assert.equal(tunnelRequests, 2, 'the public HTTPS redirect response is reached once');
+  assert.equal(tunnelConnections, 2, 'the public redirect response uses one successful TLS tunnel');
+  assert.equal(validatedConnectAttempts, 2, 'one public HTTPS redirect request adds exactly one validated CONNECT');
+  assert.equal(privateHits, 0, 'HTTPS redirect target must receive zero requests');
+  assert.deepEqual(
+    resolvedHosts,
+    ['public.test', 'public.test', 'public.test', 'tunnel.test', 'tunnel.test'],
+    'the proxy resolves the public HTTPS origin for each tunnel and never resolves the private redirect target',
+  );
+
   // Real Chromium WebSocket traffic must use the same egress proxy. First
   // prove a public ws:// handshake/message succeeds through a validated
   // numeric address; then prove a direct loopback ws:// target is rejected
@@ -246,7 +275,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }), 'ws://public.test:' + publicPort + '/ws');
   assert.equal(publicWsResult, 'public-ws-ok', 'public WebSocket must complete its proxied handshake and message');
   assert.equal(publicWebSocketHits, 1, 'the public WebSocket endpoint must receive exactly one upgrade');
-  assert.equal(validatedConnectAttempts, 1, 'plain ws:// upgrades must not inflate the HTTPS CONNECT count');
+  assert.equal(validatedConnectAttempts, 2, 'plain ws:// upgrades must not inflate the HTTPS CONNECT count');
   assert.equal(validatedWebSocketUpstreamAttempts, 1, 'one public ws:// upgrade must create exactly one validated WebSocket upstream connection');
 
   const privateWsResult = await page.evaluate((url) => new Promise((resolve) => {
@@ -263,7 +292,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }), 'ws://127.0.0.1:' + privateWebSocketPort + '/private');
   assert.equal(privateWsResult, 'error', 'private WebSocket destination must fail at the proxy');
   assert.equal(privateWebSocketHits, 0, 'loopback WebSocket listener must receive zero upgrade attempts');
-  assert.equal(validatedConnectAttempts, 1, 'a rejected private WebSocket must not create an HTTPS CONNECT');
+  assert.equal(validatedConnectAttempts, 2, 'a rejected private WebSocket must not create an HTTPS CONNECT');
   assert.equal(validatedWebSocketUpstreamAttempts, 1, 'a rejected private WebSocket must not create a WebSocket upstream socket');
 
   // WSS is a separate HTTPS CONNECT path followed by a WebSocket upgrade
@@ -282,10 +311,10 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }), 'wss://tunnel.test:' + tunnelPort + '/ws');
   assert.equal(secureWsResult, 'secure-ws-ok', 'WSS must complete CONNECT, TLS and WebSocket handshake');
   assert.equal(secureWebSocketUpgrades, 1, 'the secure WebSocket TLS fixture must receive exactly one upgrade');
-  assert.equal(validatedConnectAttempts, 2, 'WSS must create exactly one additional validated HTTPS CONNECT upstream connection');
+  assert.equal(validatedConnectAttempts, 3, 'WSS must create exactly one additional validated HTTPS CONNECT upstream connection');
   assert.equal(validatedWebSocketUpstreamAttempts, 1, 'WSS upgrades occur inside TLS and must not create a plain ws:// upstream socket');
-  assert.equal(tunnelConnections, 2, 'the HTTPS request and WSS handshake must complete exactly two TLS sessions');
-  assert.equal(tunnelRequests, 1, 'the WSS handshake must not be confused with the ordinary HTTPS request');
+  assert.equal(tunnelConnections, 3, 'the HTTPS request, blocked-redirect source and WSS handshake must complete exactly three public TLS sessions');
+  assert.equal(tunnelRequests, 2, 'the WSS handshake must not be confused with the two public HTTPS requests');
 
   // The primary context above intentionally ignores this self-signed fixture
   // certificate so the CONNECT/WSS routing assertions can reach the TLS
