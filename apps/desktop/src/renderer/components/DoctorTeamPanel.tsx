@@ -135,6 +135,8 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
       doctorGeneration.current += 1;
       teamLoadGeneration.current += 1;
       railGeneration.current += 1;
+      engineActionGeneration.current += 1;
+      engineActionInFlight.current = false;
     };
   }, []);
 
@@ -226,6 +228,9 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   const [savingEngine, setSavingEngine] = useState(false);
   const [engineNotice, setEngineNotice] = useState('');
   const [engineError, setEngineError] = useState('');
+  const [engineActionBusy, setEngineActionBusy] = useState<string | null>(null);
+  const engineActionGeneration = useRef(0);
+  const engineActionInFlight = useRef(false);
 
   const loadRail = async () => {
     if (!mountedRef.current) return;
@@ -264,38 +269,69 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
     !!activeBot &&
     (pickedProviderId !== activeBot.providerId || pickedModel !== activeBot.model);
 
+  const beginEngineAction = (label: string): number | null => {
+    if (!mountedRef.current || engineActionInFlight.current) return null;
+    engineActionInFlight.current = true;
+    const requestId = ++engineActionGeneration.current;
+    setEngineActionBusy(label);
+    return requestId;
+  };
+
+  const isCurrentEngineAction = (requestId: number): boolean =>
+    mountedRef.current && requestId === engineActionGeneration.current;
+
+  const finishEngineAction = (requestId: number) => {
+    if (requestId !== engineActionGeneration.current) return;
+    engineActionInFlight.current = false;
+    if (mountedRef.current) setEngineActionBusy(null);
+  };
+
   const redetect = async () => {
-    if (!mountedRef.current) return;
+    const requestId = beginEngineAction('redetect');
+    if (requestId === null) return;
     setRedetecting(true);
     setEngineError('');
     try {
       await window.openBot.redetectEngines();
-      if (!mountedRef.current) return;
+      if (!isCurrentEngineAction(requestId)) return;
       await loadRail();
     } catch {
-      if (mountedRef.current) setEngineError(t('doctorTeam.loadError'));
+      if (isCurrentEngineAction(requestId)) setEngineError(t('doctorTeam.loadError'));
     } finally {
       if (mountedRef.current) setRedetecting(false);
+      finishEngineAction(requestId);
     }
   };
 
   const saveEngine = async () => {
     if (!activeBot || !engineChanged) return;
+    const botToSave = activeBot;
+    const providerToSave = pickedProviderId;
+    const modelToSave = pickedModel;
+    const requestId = beginEngineAction('save');
+    if (requestId === null) return;
     setSavingEngine(true);
     setEngineError('');
     setEngineNotice('');
     try {
       const saved = await window.openBot.updateBot({
-        ...activeBot,
-        providerId: pickedProviderId,
-        model: pickedModel,
+        ...botToSave,
+        providerId: providerToSave,
+        model: modelToSave,
       });
+      if (!isCurrentEngineAction(requestId)) return;
+      // Persist the updated bot in the parent even if the user selected another bot meanwhile.
       onBotUpdated(saved);
-      setEngineNotice(t('doctorTeam.savedOk'));
+      if (activeBotIdRef.current === botToSave.id) {
+        setEngineNotice(t('doctorTeam.savedOk'));
+      }
     } catch (e) {
-      setEngineError(e instanceof Error ? e.message : t('doctorTeam.saveError'));
+      if (isCurrentEngineAction(requestId)) {
+        setEngineError(e instanceof Error ? e.message : t('doctorTeam.saveError'));
+      }
     } finally {
-      setSavingEngine(false);
+      if (mountedRef.current) setSavingEngine(false);
+      finishEngineAction(requestId);
     }
   };
 
@@ -506,7 +542,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
             <button
               type="button"
               onClick={() => void saveEngine()}
-              disabled={!engineChanged || savingEngine}
+              disabled={!engineChanged || engineActionBusy !== null || savingEngine}
               data-testid="doctor-team-save-engine"
             >
               {savingEngine ? t('doctorTeam.saving') : t('doctorTeam.saveEngine')}
@@ -515,7 +551,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
               type="button"
               className="btn secondary"
               onClick={() => void redetect()}
-              disabled={redetecting}
+              disabled={engineActionBusy !== null || redetecting}
               data-testid="doctor-team-redetect"
             >
               {redetecting ? t('settings.enginesRedetecting') : t('settings.enginesRedetect')}
