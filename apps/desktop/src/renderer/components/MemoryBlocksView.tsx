@@ -361,7 +361,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
             ))}
           </select>
         </label>
-        <button className="btn secondary" data-testid="memory-blocks-export" onClick={() => void exportAll()} disabled={!activeBot}>
+        <button className="btn secondary" data-testid="memory-blocks-export" onClick={() => void exportAll()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.export')}
         </button>
         <button className="btn secondary" data-testid="memory-blocks-import" onClick={() => void importAll()} disabled={!activeBot}>
@@ -411,7 +411,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
             />
           </label>
           <div className="row">
-            <button className="btn" data-testid="memory-blocks-create" onClick={() => void create()} disabled={newLabel.trim() === ''}>
+            <button className="btn" data-testid="memory-blocks-create" onClick={() => void create()} disabled={actionBusy !== null || newLabel.trim() === ''}>
               {t('memoryBlock.create')}
             </button>
           </div>
@@ -429,6 +429,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
                     attached
                     bots={bots}
                     activeBotId={activeBot.id}
+                    busy={actionBusy !== null}
                     shareTargetId={shareTargetId}
                     onShareTarget={setShareTargetId}
                     editingId={editingId}
@@ -499,6 +500,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
 interface BlockRowProps {
   block: MemoryBlockView;
   attached: boolean;
+  busy: boolean;
   bots: BotConfigLike[];
   activeBotId: string;
   shareTargetId: string;
@@ -568,7 +570,7 @@ function BlockRow(props: BlockRowProps) {
             />
           </label>
           <div className="row">
-            <button className="btn" data-testid={`memory-block-save-${block.id}`} onClick={props.onSaveEdit}>
+            <button className="btn" data-testid={`memory-block-save-${block.id}`} onClick={props.onSaveEdit} disabled={props.busy}>
               {t('memoryBlock.save')}
             </button>
             <button className="btn secondary" onClick={props.onCancelEdit}>
@@ -595,7 +597,7 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-edit-${block.id}`}
               onClick={props.onStartEdit}
-              disabled={block.readOnly}
+              disabled={props.busy || block.readOnly}
             >
               {t('memoryBlock.edit')}
             </button>
@@ -603,6 +605,7 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-attach-${block.id}`}
               onClick={props.onToggleAttach}
+              disabled={props.busy}
             >
               {props.attached ? t('memoryBlock.detach') : t('memoryBlock.attach')}
             </button>
@@ -610,6 +613,7 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-share-all-${block.id}`}
               onClick={props.onShareAll}
+              disabled={props.busy}
             >
               {t('memoryBlock.shareAll')}
             </button>
@@ -619,6 +623,7 @@ function BlockRow(props: BlockRowProps) {
                 <select
                   value={props.shareTargetId}
                   data-testid={`memory-block-share-target-${block.id}`}
+                  disabled={props.busy}
                   onChange={(e) => props.onShareTarget(e.target.value)}
                 >
                   <option value="">{t('memoryBlock.chooseBot')}</option>
@@ -635,7 +640,7 @@ function BlockRow(props: BlockRowProps) {
                 className="btn secondary"
                 data-testid={`memory-block-share-one-${block.id}`}
                 onClick={props.onShareOne}
-                disabled={props.shareTargetId === ''}
+                disabled={props.busy || props.shareTargetId === ''}
               >
                 {t('memoryBlock.share')}
               </button>
@@ -644,12 +649,13 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-readonly-${block.id}`}
               onClick={props.onToggleReadOnly}
+              disabled={props.busy}
             >
               {block.readOnly ? t('memoryBlock.unsetReadOnly') : t('memoryBlock.setReadOnly')}
             </button>
             {props.confirmDeleteId === block.id ? (
               <>
-                <button className="btn" data-testid={`memory-block-delete-confirm-${block.id}`} onClick={props.onDelete}>
+                <button className="btn" data-testid={`memory-block-delete-confirm-${block.id}`} onClick={props.onDelete} disabled={props.busy}>
                   {t('memoryBlock.deleteConfirm')}
                 </button>
                 <button className="btn secondary" onClick={props.onCancelDelete}>
@@ -661,7 +667,7 @@ function BlockRow(props: BlockRowProps) {
                 className="btn secondary"
                 data-testid={`memory-block-delete-${block.id}`}
                 onClick={props.onConfirmDelete}
-                disabled={block.readOnly}
+                disabled={props.busy || block.readOnly}
               >
                 {t('memoryBlock.delete')}
               </button>
