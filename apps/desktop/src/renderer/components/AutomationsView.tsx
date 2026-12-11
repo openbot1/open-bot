@@ -1304,10 +1304,10 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                 )}
                 {keyExists[a.id] && (
                   <>
-                    <button className="btn secondary" onClick={() => void rotateWebhookKey(a)} disabled={keyBusy}>
+                    <button className="btn secondary" onClick={() => void rotateWebhookKey(a)} disabled={credentialActionBusy !== null}>
                       {t('automations.webhookKeyRotate')}
                     </button>
-                    <button className="btn secondary" onClick={() => void deleteWebhookKey(a)} disabled={keyBusy}>
+                    <button className="btn secondary" onClick={() => void deleteWebhookKey(a)} disabled={credentialActionBusy !== null}>
                       {t('automations.webhookKeyDelete')}
                     </button>
                     <button className="btn secondary" onClick={() => void testWebhook(a)} disabled={!a.enabled}>
@@ -1388,16 +1388,16 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               )}
               <div className="row wrap">
                 {!composioTokenExists[a.id] && (
-                  <button className="btn secondary" onClick={() => void createComposioToken(a)} disabled={composioBusy}>
+                  <button className="btn secondary" onClick={() => void createComposioToken(a)} disabled={credentialActionBusy !== null}>
                     {t('automations.composioTokenCreate')}
                   </button>
                 )}
                 {composioTokenExists[a.id] && (
                   <>
-                    <button className="btn secondary" onClick={() => void rotateComposioToken(a)} disabled={composioBusy}>
+                    <button className="btn secondary" onClick={() => void rotateComposioToken(a)} disabled={credentialActionBusy !== null}>
                       {t('automations.composioTokenRotate')}
                     </button>
-                    <button className="btn secondary" onClick={() => void deleteComposioToken(a)} disabled={composioBusy}>
+                    <button className="btn secondary" onClick={() => void deleteComposioToken(a)} disabled={credentialActionBusy !== null}>
                       {t('automations.composioTokenDelete')}
                     </button>
                   </>
@@ -1439,7 +1439,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                   )}
                   {slackSecretExists[a.id] && (
                     <div className="row wrap">
-                      <button className="btn secondary" onClick={() => void deleteSlackSecret(a)} disabled={composioBusy}>
+                      <button className="btn secondary" onClick={() => void deleteSlackSecret(a)} disabled={credentialActionBusy !== null}>
                         {t('automations.slackSecretDelete')}
                       </button>
                       <button className="btn secondary" onClick={() => void testSlackInbound(a)} disabled={!a.enabled}>
