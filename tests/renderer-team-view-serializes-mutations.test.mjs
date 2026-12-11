@@ -40,5 +40,12 @@ test('TeamView mutation results and notices are guarded after unmount', () => {
 
 test('TeamView action buttons all respect the global busy slot', () => {
   assert.match(source, /disabled=\{busy !== null/);
+  assert.match(source, /disabled=\{busy !== null \|\| !workspaceDir\.trim\(\)\}/);
   assert.doesNotMatch(source, /disabled=\{busy ===/);
+});
+
+test('TeamView nested portable import reuses the lock already acquired by file selection', () => {
+  assert.match(source, /const applyImport = async \(bundle: TeamBundleView, overwrite: boolean, lockAlreadyHeld = false\)/);
+  assert.match(source, /await applyImport\(res\.bundle, false, true\)/);
+  assert.match(source, /if \(!lockAlreadyHeld\) finishTeamAction\(\)/);
 });
