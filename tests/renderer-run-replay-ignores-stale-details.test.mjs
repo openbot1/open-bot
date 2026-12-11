@@ -41,3 +41,16 @@ test('run changes and explicit refresh both reload detail data under a fresh gen
   assert.match(refresh, /loadRunDetails\(selectedRunId, gen\);/);
   assert.match(refresh, /\[loadRuns, loadPage, loadRunDetails, selectedRunId\]/);
 });
+
+test('run-list refreshes ignore stale responses and settle state only for the newest request', () => {
+  const start = source.indexOf('  const loadRuns = useCallback(async () => {');
+  const end = source.indexOf('\n\n  useEffect(() => {', start);
+  assert.ok(start >= 0 && end > start, 'run-list loader remains identifiable');
+  const loader = source.slice(start, end);
+  assert.match(loader, /const gen = \+\+runsLoadGenRef\.current;/);
+  const awaitAt = loader.indexOf("await callOpenBot<RunLogMetaView[]>('runlog:list'");
+  const responseGuardAt = loader.indexOf('if (gen !== runsLoadGenRef.current) return;', awaitAt);
+  assert.ok(awaitAt >= 0 && responseGuardAt > awaitAt, 'stale list responses are discarded before state mutation');
+  assert.match(loader, /catch \(e\) \{\s*if \(gen !== runsLoadGenRef\.current\) return;/);
+  assert.match(loader, /finally \{\s*if \(gen === runsLoadGenRef\.current\) setRunsLoading\(false\);/);
+});
