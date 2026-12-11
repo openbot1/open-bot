@@ -68,6 +68,9 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
   historyBlockIdRef.current = historyBlockId;
   const dashboardLoadGeneration = useRef(0);
   const historyLoadGeneration = useRef(0);
+  const diffRequestGeneration = useRef(0);
+  const rollbackRequestGeneration = useRef(0);
+  const sleepRequestGeneration = useRef(0);
 
   const load = async (id: string | null) => {
     const requestId = ++dashboardLoadGeneration.current;
@@ -148,21 +151,52 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
     };
   }, [historyBlockId, activeBot]);
 
+  useEffect(() => {
+    setDiff(null);
+    setConfirmRollbackVersion(null);
+    return () => {
+      diffRequestGeneration.current += 1;
+      rollbackRequestGeneration.current += 1;
+    };
+  }, [historyBlockId, activeBot?.id]);
+
+  useEffect(() => {
+    setRunningSleep(false);
+    setSleepRun(null);
+    return () => {
+      sleepRequestGeneration.current += 1;
+    };
+  }, [activeBot?.id]);
+
   const handleDiff = async () => {
     if (!activeBot || !historyBlockId) return;
+    const requestBotId = activeBot.id;
+    const requestBlockId = historyBlockId;
     const from = Number.parseInt(diffFrom, 10);
     const to = Number.parseInt(diffTo, 10);
     if (!Number.isInteger(from) || !Number.isInteger(to)) return;
+    const requestId = ++diffRequestGeneration.current;
+    setDiff(null);
     try {
       const result = await window.openBot.diffMemoryV11History({
-        botId: activeBot.id,
-        blockId: historyBlockId,
+        botId: requestBotId,
+        blockId: requestBlockId,
         fromVersion: from,
         toVersion: to,
       });
+      if (
+        requestId !== diffRequestGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestBlockId !== historyBlockIdRef.current
+      ) return;
       setDiff(result);
       setError('');
     } catch {
+      if (
+        requestId !== diffRequestGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestBlockId !== historyBlockIdRef.current
+      ) return;
       setError(t('memoryV11.loadError'));
     }
   };
@@ -176,42 +210,67 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryV11.historyRollbackConfirm'));
       return;
     }
+    const requestBotId = activeBot.id;
+    const requestBlockId = historyBlockId;
+    const requestId = ++rollbackRequestGeneration.current;
     setConfirmRollbackVersion(null);
     try {
       const result = await window.openBot.rollbackMemoryV11Block({
-        botId: activeBot.id,
-        blockId: historyBlockId,
+        botId: requestBotId,
+        blockId: requestBlockId,
         toVersion,
       });
+      if (
+        requestId !== rollbackRequestGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestBlockId !== historyBlockIdRef.current
+      ) return;
       setNotice(`v${result.fromVersion} -> v${result.newVersion}`);
       const fresh = await window.openBot.listMemoryV11History({
-        botId: activeBot.id,
-        blockId: historyBlockId,
+        botId: requestBotId,
+        blockId: requestBlockId,
         limit: 20,
       });
+      if (
+        requestId !== rollbackRequestGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestBlockId !== historyBlockIdRef.current
+      ) return;
       setHistory(fresh);
     } catch {
+      if (
+        requestId !== rollbackRequestGeneration.current ||
+        requestBotId !== activeBotIdRef.current ||
+        requestBlockId !== historyBlockIdRef.current
+      ) return;
       setError(t('memoryV11.loadError'));
     }
   };
 
   const handleSleepRun = async () => {
     if (!activeBot) return;
+    const requestBotId = activeBot.id;
+    const requestId = ++sleepRequestGeneration.current;
     setRunningSleep(true);
     setError('');
     try {
       const report = await window.openBot.runMemoryV11Sleep({
-        botId: activeBot.id,
+        botId: requestBotId,
         dryRun: sleepDryRun,
         force: sleepForce,
       });
+      if (requestId !== sleepRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setSleepRun(report);
-      const st = await window.openBot.getMemoryV11SleepStatus({ botId: activeBot.id });
+      const st = await window.openBot.getMemoryV11SleepStatus({ botId: requestBotId });
+      if (requestId !== sleepRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setSleepStatus(st);
     } catch {
+      if (requestId !== sleepRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
       setError(t('memoryV11.loadError'));
     } finally {
-      setRunningSleep(false);
+      if (requestId === sleepRequestGeneration.current && requestBotId === activeBotIdRef.current) {
+        setRunningSleep(false);
+      }
     }
   };
 
