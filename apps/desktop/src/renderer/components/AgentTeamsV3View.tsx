@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 
@@ -35,8 +35,16 @@ export default function AgentTeamsV3View({ onBack }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const loadGeneration = useRef(0);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
 
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && requestId === loadGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -44,19 +52,29 @@ export default function AgentTeamsV3View({ onBack }: Props) {
         'agent-teams-v3:dashboard',
         'agentTeamsV3Dashboard',
       );
-      const next = list ?? [];
-      setDashboards(next);
-      if (next.length > 0 && !next.some((d) => d.teamId === selectedId)) {
-        setSelectedId(next[0].teamId);
-      } else if (next.length === 0) {
+      if (!isCurrent()) return;
+      const dashboardsNext = list ?? [];
+      setDashboards(dashboardsNext);
+      const currentSelection = selectedIdRef.current;
+      if (dashboardsNext.length > 0 && !dashboardsNext.some((d) => d.teamId === currentSelection)) {
+        setSelectedId(dashboardsNext[0].teamId);
+      } else if (dashboardsNext.length === 0) {
         setSelectedId(null);
       }
     } catch {
-      setError(t('teamsV3.loadError'));
+      if (isCurrent()) setError(t('teamsV3.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     void load();
