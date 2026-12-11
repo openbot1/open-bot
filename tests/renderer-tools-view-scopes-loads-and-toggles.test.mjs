@@ -25,7 +25,7 @@ test('Tool and per-bot skill toggles serialize through one synchronous action lo
   assert.match(source, /const actionInFlight = useRef\(false\)/);
   assert.match(source, /if \(!botId \|\| !mountedRef\.current \|\| actionInFlight\.current\) return;/);
   assert.equal((source.match(/actionInFlight\.current = true;/g) || []).length, 2);
-  assert.equal((source.match(/actionInFlight\.current = false;/g) || []).length, 2);
+  assert.equal((source.match(/actionInFlight\.current = false;/g) || []).length, 3);
 });
 
 test('Late toggle failures only roll back the still-selected bot and current action', () => {
