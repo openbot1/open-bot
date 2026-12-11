@@ -97,7 +97,13 @@ export default function CallView({
         ))}
       </div>
       {lastTool && (
-        <p className="hint">
+        <p
+          className="hint"
+          data-testid="call-last-tool"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           {t('voice.toolCalled', { name: lastTool })}
         </p>
       )}
