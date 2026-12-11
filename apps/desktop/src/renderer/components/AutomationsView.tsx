@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -138,6 +138,11 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   // v0.74d: "Load sample data" button — seed status (success/error).
   const [seedMessage, setSeedMessage] = useState('');
   const [seeding, setSeeding] = useState(false);
+
+  const mountedRef = useRef(false);
+  const loadGeneration = useRef(0);
+  const runsGeneration = useRef(0);
+  const composioDefsGeneration = useRef(0);
   // Webhook keys: existence per automation, plus a secret shown exactly
   // once right after creation/rotation (never stored in state longer).
   const [keyExists, setKeyExists] = useState<Record<string, boolean>>({});
@@ -157,20 +162,26 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const [newComposioToken, setNewComposioToken] = useState<{ automationId: string; keyId: string; secret: string } | null>(null);
   const [composioBusy, setComposioBusy] = useState(false);
   const loadComposioDefs = async () => {
-    if (composioDefsLoaded) return;
+    if (composioDefsLoaded || !mountedRef.current) return;
+    const requestId = ++composioDefsGeneration.current;
     try {
       const defs = await window.openBot.listComposioTriggerDefs();
+      if (!mountedRef.current || requestId !== composioDefsGeneration.current) return;
       if (Array.isArray(defs)) setComposioDefs(defs as typeof composioDefs);
       setComposioDefsLoaded(true);
     } catch {
+      if (!mountedRef.current || requestId !== composioDefsGeneration.current) return;
       setComposioDefsError(true);
       setComposioDefsLoaded(true);
     }
   };
 
   const loadRuns = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++runsGeneration.current;
     try {
       const all = asRunList(await window.openBot.listAutomationRuns());
+      if (!mountedRef.current || requestId !== runsGeneration.current) return;
       all.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
       // The store keeps the newest 100 runs (MAX_RUN_HISTORY); the
       // history tab shows all of them, the per-automation lists the
@@ -185,19 +196,23 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         grouped[key].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
         grouped[key] = grouped[key].slice(0, 10);
       }
-      setRuns(grouped);
+      if (mountedRef.current && requestId === runsGeneration.current) setRuns(grouped);
     } catch {
       // Run history is best-effort; the automation list still renders.
     }
   };
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGeneration.current;
     setLoading(true);
     try {
       const list = asAutomationList(await window.openBot.listAutomations());
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       setAutomations(list);
       setError('');
       await loadRuns();
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       const exists: Record<string, boolean> = {};
       const compSecretExists: Record<string, boolean> = {};
       const compTokenExists: Record<string, boolean> = {};
@@ -232,18 +247,28 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           }
         }
       }
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       setKeyExists(exists);
       setComposioSecretExists(compSecretExists);
       setComposioTokenExists(compTokenExists);
       setSlackSecretExists(slackExists);
     } catch (e) {
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       setError(e instanceof Error ? e.message : t('automations.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadGeneration.current) setLoading(false);
     }
   };
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+      runsGeneration.current += 1;
+      composioDefsGeneration.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // v0.83b: load the curated Composio trigger defs the first time the
