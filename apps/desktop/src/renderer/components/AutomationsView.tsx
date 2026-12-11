@@ -142,7 +142,6 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   // once right after creation/rotation (never stored in state longer).
   const [keyExists, setKeyExists] = useState<Record<string, boolean>>({});
   const [newKey, setNewKey] = useState<{ automationId: string; keyId: string; secret: string } | null>(null);
-  const [keyBusy, setKeyBusy] = useState(false);
   // v0.83b: Composio trigger — curated defs for the picker (loaded
   // lazily when the kind is first picked), the slug to fire on, the
   // pasted signing secret, and the optional URL token (shown once).
@@ -159,7 +158,9 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const runLoadGeneration = useRef(0);
   const composioDefsGeneration = useRef(0);
   const [newComposioToken, setNewComposioToken] = useState<{ automationId: string; keyId: string; secret: string } | null>(null);
-  const [composioBusy, setComposioBusy] = useState(false);
+  const [credentialActionBusy, setCredentialActionBusy] = useState<string | null>(null);
+  const credentialActionGeneration = useRef(0);
+  const credentialActionInFlight = useRef(false);
   const loadComposioDefs = async () => {
     if (composioDefsLoaded || !mountedRef.current) return;
     const requestId = ++composioDefsGeneration.current;
@@ -271,6 +272,8 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       automationLoadGeneration.current += 1;
       runLoadGeneration.current += 1;
       composioDefsGeneration.current += 1;
+      credentialActionGeneration.current += 1;
+      credentialActionInFlight.current = false;
     };
   }, []);
 
@@ -293,6 +296,23 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       unsubscribe();
     };
   }, []);
+
+  const beginCredentialAction = (label: string): number | null => {
+    if (!mountedRef.current || credentialActionInFlight.current) return null;
+    credentialActionInFlight.current = true;
+    const requestId = ++credentialActionGeneration.current;
+    setCredentialActionBusy(label);
+    return requestId;
+  };
+
+  const isCurrentCredentialAction = (requestId: number): boolean =>
+    mountedRef.current && requestId === credentialActionGeneration.current;
+
+  const finishCredentialAction = (requestId: number) => {
+    if (requestId !== credentialActionGeneration.current) return;
+    credentialActionInFlight.current = false;
+    if (mountedRef.current) setCredentialActionBusy(null);
+  };
 
   /**
    * v0.74d: seed the sample automations (SAMPLE_AUTOMATIONS) into the
@@ -536,28 +556,36 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   };
 
   const createWebhookKey = async (a: AutomationLike) => {
-    setKeyBusy(true);
+    const requestId = beginCredentialAction(`webhook-create:${a.id}`);
+    if (requestId === null) return;
     try {
       const key = await window.openBot.createAutomationWebhookKey(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setNewKey({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setKeyExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      }
     } finally {
-      setKeyBusy(false);
+      finishCredentialAction(requestId);
     }
   };
 
   const rotateWebhookKey = async (a: AutomationLike) => {
-    setKeyBusy(true);
+    const requestId = beginCredentialAction(`webhook-rotate:${a.id}`);
+    if (requestId === null) return;
     try {
       const key = await window.openBot.rotateAutomationWebhookKey(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setNewKey({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setKeyExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      }
     } finally {
-      setKeyBusy(false);
+      finishCredentialAction(requestId);
     }
   };
 
@@ -571,15 +599,19 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   };
 
   const doDeleteWebhookKey = async (a: AutomationLike) => {
-    setKeyBusy(true);
+    const requestId = beginCredentialAction(`webhook-delete:${a.id}`);
+    if (requestId === null) return;
     try {
       await window.openBot.deleteAutomationWebhookKey(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setKeyExists((prev) => ({ ...prev, [a.id]: false }));
       setNewKey((prev) => (prev?.automationId === a.id ? null : prev));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      }
     } finally {
-      setKeyBusy(false);
+      finishCredentialAction(requestId);
     }
   };
 
@@ -603,15 +635,19 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const saveSlackSecret = async (a: AutomationLike) => {
     const secret = (slackSecretDraft[a.id] ?? '').trim();
     if (!secret) return;
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`slack-secret-save:${a.id}`);
+    if (requestId === null) return;
     try {
       await window.openBot.setSlackSigningSecret(a.id, secret);
+      if (!isCurrentCredentialAction(requestId)) return;
       setSlackSecretExists((prev) => ({ ...prev, [a.id]: true }));
       setSlackSecretDraft((prev) => ({ ...prev, [a.id]: '' }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const deleteSlackSecret = (a: AutomationLike) => {
@@ -623,14 +659,18 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     });
   };
   const doDeleteSlackSecret = async (a: AutomationLike) => {
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`slack-secret-delete:${a.id}`);
+    if (requestId === null) return;
     try {
       await window.openBot.deleteSlackSigningSecret(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setSlackSecretExists((prev) => ({ ...prev, [a.id]: false }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const testSlackInbound = async (a: AutomationLike) => {
@@ -647,15 +687,19 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const saveComposioSecret = async (a: AutomationLike) => {
     const secret = (composioSecretDraft[a.id] ?? '').trim();
     if (!secret) return;
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`composio-secret-save:${a.id}`);
+    if (requestId === null) return;
     try {
       await window.openBot.setComposioTriggerSecret(a.id, secret);
+      if (!isCurrentCredentialAction(requestId)) return;
       setComposioSecretExists((prev) => ({ ...prev, [a.id]: true }));
       setComposioSecretDraft((prev) => ({ ...prev, [a.id]: '' }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const deleteComposioSecret = (a: AutomationLike) => {
@@ -667,50 +711,66 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     });
   };
   const doDeleteComposioSecret = async (a: AutomationLike) => {
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`composio-secret-delete:${a.id}`);
+    if (requestId === null) return;
     try {
       await window.openBot.deleteComposioTriggerSecret(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setComposioSecretExists((prev) => ({ ...prev, [a.id]: false }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const createComposioToken = async (a: AutomationLike) => {
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`composio-token-create:${a.id}`);
+    if (requestId === null) return;
     try {
       const key = await window.openBot.createComposioTriggerToken(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setNewComposioToken({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const rotateComposioToken = async (a: AutomationLike) => {
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`composio-token-rotate:${a.id}`);
+    if (requestId === null) return;
     try {
       const key = await window.openBot.rotateComposioTriggerToken(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setNewComposioToken({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const deleteComposioToken = async (a: AutomationLike) => {
-    setComposioBusy(true);
+    const requestId = beginCredentialAction(`composio-token-delete:${a.id}`);
+    if (requestId === null) return;
     try {
       await window.openBot.deleteComposioTriggerToken(a.id);
+      if (!isCurrentCredentialAction(requestId)) return;
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: false }));
       setNewComposioToken((prev) => (prev?.automationId === a.id ? null : prev));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      }
     } finally {
-      setComposioBusy(false);
+      finishCredentialAction(requestId);
     }
   };
   const testComposioTrigger = async (a: AutomationLike) => {
@@ -1238,7 +1298,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               )}
               <div className="row wrap">
                 {!keyExists[a.id] && (
-                  <button className="btn secondary" onClick={() => void createWebhookKey(a)} disabled={keyBusy}>
+                  <button className="btn secondary" onClick={() => void createWebhookKey(a)} disabled={credentialActionBusy !== null}>
                     {t('automations.webhookKeyCreate')}
                   </button>
                 )}
@@ -1281,6 +1341,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                     type="password"
                     aria-label={t('automations.composioSecretLabel')}
                     value={composioSecretDraft[a.id] ?? ''}
+                    disabled={credentialActionBusy !== null}
                     onChange={(e) =>
                       setComposioSecretDraft((prev) => ({ ...prev, [a.id]: e.target.value }))
                     }
@@ -1289,7 +1350,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                   <button
                     className="btn secondary"
                     onClick={() => void saveComposioSecret(a)}
-                    disabled={composioBusy || !(composioSecretDraft[a.id] ?? '').trim()}
+                    disabled={credentialActionBusy !== null || !(composioSecretDraft[a.id] ?? '').trim()}
                   >
                     {t('automations.composioSecretSave')}
                   </button>
@@ -1297,7 +1358,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               )}
               {composioSecretExists[a.id] && (
                 <div className="row wrap">
-                  <button className="btn secondary" onClick={() => void deleteComposioSecret(a)} disabled={composioBusy}>
+                  <button className="btn secondary" onClick={() => void deleteComposioSecret(a)} disabled={credentialActionBusy !== null}>
                     {t('automations.composioSecretDelete')}
                   </button>
                   <button className="btn secondary" onClick={() => void testComposioTrigger(a)} disabled={!a.enabled}>
@@ -1361,6 +1422,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                         type="password"
                         aria-label={t('automations.slackSecretLabel')}
                         value={slackSecretDraft[a.id] ?? ''}
+                        disabled={credentialActionBusy !== null}
                         onChange={(e) =>
                           setSlackSecretDraft((prev) => ({ ...prev, [a.id]: e.target.value }))
                         }
@@ -1369,7 +1431,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                       <button
                         className="btn secondary"
                         onClick={() => void saveSlackSecret(a)}
-                        disabled={composioBusy || !(slackSecretDraft[a.id] ?? '').trim()}
+                        disabled={credentialActionBusy !== null || !(slackSecretDraft[a.id] ?? '').trim()}
                       >
                         {t('automations.slackSecretSave')}
                       </button>
