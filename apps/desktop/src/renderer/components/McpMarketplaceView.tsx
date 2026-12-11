@@ -66,7 +66,8 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   /** Probe results per server id (ok / needs-key / error). */
   const [toolsById, setToolsById] = useState<Record<string, McpMarketplaceProbeResultLike>>({});
   /** Server id whose tools are currently being probed. */
-  const [toolsLoadingId, setToolsLoadingId] = useState<string | null>(null);
+  const [toolsLoadingIds, setToolsLoadingIds] = useState<string[]>([]);
+  const probeGeneration = useRef<Record<string, number>>({});
   /** v0.84e: install-time args edits, keyed by server id — one arg per
       line. Absent means "untouched": the catalogue defaults are used.
       Env/keys are deliberately NOT editable here (the core install
@@ -231,6 +232,9 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       serverActionGeneration.current += 1;
       serverActionInFlight.current = false;
       serverLoadGeneration.current += 1;
+      for (const serverId of Object.keys(probeGeneration.current)) {
+        probeGeneration.current[serverId] += 1;
+      }
     };
   }, []);
 
@@ -295,12 +299,16 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
     setExpandedId(server.id);
     // A previous probe result (cached in this view; the main process
     // also caches per session) is reused — no second probe.
-    if (toolsById[server.id] || toolsLoadingId === server.id) return;
-    setToolsLoadingId(server.id);
+    if (toolsById[server.id] || toolsLoadingIds.includes(server.id)) return;
+    const requestId = (probeGeneration.current[server.id] ?? 0) + 1;
+    probeGeneration.current[server.id] = requestId;
+    setToolsLoadingIds((prev) => [...prev, server.id]);
     try {
       const result = await window.openBot.listMcpServerTools(server.id);
+      if (!mountedRef.current || requestId !== probeGeneration.current[server.id]) return;
       setToolsById((prev) => ({ ...prev, [server.id]: result }));
     } catch (e) {
+      if (!mountedRef.current || requestId !== probeGeneration.current[server.id]) return;
       setToolsById((prev) => ({
         ...prev,
         [server.id]: {
@@ -312,7 +320,9 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         },
       }));
     } finally {
-      setToolsLoadingId(null);
+      if (mountedRef.current && requestId === probeGeneration.current[server.id]) {
+        setToolsLoadingIds((prev) => prev.filter((id) => id !== server.id));
+      }
     }
   };
 
@@ -828,7 +838,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         const steps = nextSteps[server.id] ?? [];
         const expanded = expandedId === server.id;
         const probe = toolsById[server.id];
-        const probing = toolsLoadingId === server.id;
+        const probing = toolsLoadingIds.includes(server.id);
         const updateInfo = updateOf(server);
         return (
           <div key={server.id} className="card">
