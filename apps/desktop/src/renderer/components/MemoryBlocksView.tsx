@@ -42,6 +42,9 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   const activeBotIdRef = useRef(activeBot?.id ?? null);
   activeBotIdRef.current = activeBot?.id ?? null;
   const loadGeneration = useRef(0);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const actionGeneration = useRef(0);
+  const actionInFlight = useRef(false);
 
   const load = async (id: string | null) => {
     if (!mountedRef.current || activeBotIdRef.current !== id) return;
@@ -81,38 +84,67 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
     return () => {
       mountedRef.current = false;
       loadGeneration.current += 1;
+      actionGeneration.current += 1;
+      actionInFlight.current = false;
     };
   }, []);
 
   useEffect(() => {
     setBlocks([]);
     setConsolidateStatus(null);
+    setEditingId('');
+    setConfirmDeleteId('');
+    setShareTargetId('');
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
-  const refresh = () => {
+  const refresh = async () => {
     setNotice('');
-    void load(activeBot?.id ?? null);
+    await load(activeBot?.id ?? null);
+  };
+
+  const beginAction = (label: string): { requestId: number; botId: string } | null => {
+    if (!mountedRef.current || actionInFlight.current || !activeBot) return null;
+    actionInFlight.current = true;
+    const requestId = ++actionGeneration.current;
+    setActionBusy(label);
+    return { requestId, botId: activeBot.id };
+  };
+
+  const isCurrentAction = (action: { requestId: number; botId: string }): boolean =>
+    mountedRef.current &&
+    action.requestId === actionGeneration.current &&
+    activeBotIdRef.current === action.botId;
+
+  const finishAction = (requestId: number) => {
+    if (requestId !== actionGeneration.current) return;
+    actionInFlight.current = false;
+    if (mountedRef.current) setActionBusy(null);
   };
 
   const create = async () => {
-    if (!activeBot) return;
+    const action = beginAction('create');
+    if (!action) return;
     setError('');
+    setNotice('');
     try {
       const created = await window.openBot.createMemoryBlock({
-        botId: activeBot.id,
+        botId: action.botId,
         label: newLabel.trim(),
         description: newDescription.trim(),
         content: newContent,
       });
+      if (!isCurrentAction(action)) return;
       setBlocks((prev) => [...prev, created].sort((a, b) => a.label.localeCompare(b.label)));
       setNewLabel('');
       setNewDescription('');
       setNewContent('');
       setNotice(t('memoryBlock.created'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.createError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.createError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
@@ -126,30 +158,36 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   };
 
   const saveEdit = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const action = beginAction('save');
+    if (!action) return;
     setError('');
     try {
       const limit = Number(editCharLimit);
       const updated = await window.openBot.updateMemoryBlock({
-        botId: activeBot.id,
+        botId: action.botId,
         id: block.id,
         content: editContent,
         description: editDescription,
         ...(Number.isFinite(limit) && limit > 0 ? { charLimit: Math.floor(limit) } : {}),
       });
+      if (!isCurrentAction(action)) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setEditingId('');
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
   const remove = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const action = beginAction('delete');
+    if (!action) return;
     setError('');
     try {
-      const res = await window.openBot.deleteMemoryBlock({ botId: activeBot.id, id: block.id });
+      const res = await window.openBot.deleteMemoryBlock({ botId: action.botId, id: block.id });
+      if (!isCurrentAction(action)) return;
       if (res.deleted) {
         setBlocks((prev) => prev.filter((b) => b.id !== block.id));
         setNotice(t('memoryBlock.deleted'));
@@ -157,84 +195,103 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         setError(t('memoryBlock.deleteError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.deleteError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.deleteError'));
     } finally {
-      setConfirmDeleteId('');
+      if (isCurrentAction(action)) setConfirmDeleteId('');
+      finishAction(action.requestId);
     }
   };
 
   const toggleAttach = async (block: MemoryBlockView, attached: boolean) => {
-    if (!activeBot) return;
+    const action = beginAction(attached ? 'detach' : 'attach');
+    if (!action) return;
     setError('');
     try {
       const updated = attached
-        ? await window.openBot.detachMemoryBlock({ botId: activeBot.id, blockId: block.id })
-        : await window.openBot.attachMemoryBlock({ botId: activeBot.id, blockId: block.id });
+        ? await window.openBot.detachMemoryBlock({ botId: action.botId, blockId: block.id })
+        : await window.openBot.attachMemoryBlock({ botId: action.botId, blockId: block.id });
+      if (!isCurrentAction(action)) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(attached ? t('memoryBlock.detachedMsg') : t('memoryBlock.attachedMsg'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
   const share = async (block: MemoryBlockView, all: boolean) => {
-    if (!activeBot) return;
+    if (!all && !shareTargetId) return;
+    const action = beginAction(all ? 'share-all' : 'share-one');
+    if (!action) return;
     setError('');
     try {
       if (all) {
         await window.openBot.shareMemoryBlock({
-          botId: activeBot.id,
+          botId: action.botId,
           blockId: block.id,
           all: true,
           botIds: bots.map((b) => b.id),
         });
       } else {
-        if (!shareTargetId) return;
         await window.openBot.shareMemoryBlock({
-          botId: activeBot.id,
+          botId: action.botId,
           blockId: block.id,
           targetBotId: shareTargetId,
         });
       }
+      if (!isCurrentAction(action)) return;
       setNotice(t('memoryBlock.sharedMsg'));
-      refresh();
+      await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
   const toggleReadOnly = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const action = beginAction('read-only');
+    if (!action) return;
     setError('');
     try {
       const updated = await window.openBot.setMemoryBlockReadOnly({
-        botId: activeBot.id,
+        botId: action.botId,
         id: block.id,
         readOnly: !block.readOnly,
       });
+      if (!isCurrentAction(action)) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
   const exportAll = async () => {
-    if (!activeBot) return;
+    const action = beginAction('export');
+    if (!action) return;
     setError('');
     try {
-      const res = await window.openBot.exportMemoryBlocks({ botId: activeBot.id });
+      const res = await window.openBot.exportMemoryBlocks({ botId: action.botId });
+      if (!isCurrentAction(action)) return;
       setNotice(t('memoryBlock.exported', { count: res.files.length, dir: res.dir }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.exportError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.exportError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
   const importAll = async () => {
-    if (!activeBot) return;
+    const action = beginAction('import');
+    if (!action) return;
     setError('');
     try {
-      const res = await window.openBot.importMemoryBlocks({ botId: activeBot.id });
+      const res = await window.openBot.importMemoryBlocks({ botId: action.botId });
+      if (!isCurrentAction(action)) return;
       setNotice(
         t('memoryBlock.imported', {
           imported: res.blocks.imported,
@@ -242,17 +299,21 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
           skipped: res.blocks.skipped,
         }),
       );
-      refresh();
+      await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.importError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.importError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
 
   const runConsolidate = async () => {
-    if (!activeBot) return;
+    const action = beginAction('consolidate');
+    if (!action) return;
     setError('');
     try {
-      const res = await window.openBot.consolidateMemory({ botId: activeBot.id, action: 'run' });
+      const res = await window.openBot.consolidateMemory({ botId: action.botId, action: 'run' });
+      if (!isCurrentAction(action)) return;
       setConsolidateStatus(res);
       setNotice(
         t('memoryBlock.consolidateDone', {
@@ -262,17 +323,13 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
           archived: res.archived ?? 0,
         }),
       );
-      refresh();
+      await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.consolidateError'));
+      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.consolidateError'));
+    } finally {
+      finishAction(action.requestId);
     }
   };
-
-  const isAttached = (block: MemoryBlockView): boolean =>
-    activeBot !== null && block.attachedBots.includes(activeBot.id);
-  const attached = blocks.filter(isAttached);
-  const detached = blocks.filter((b) => !isAttached(b));
-  const botName = (id: string): string => bots.find((b) => b.id === id)?.name ?? id;
 
   return (
     <div>
@@ -304,13 +361,13 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
             ))}
           </select>
         </label>
-        <button className="btn secondary" data-testid="memory-blocks-export" onClick={() => void exportAll()} disabled={!activeBot}>
+        <button className="btn secondary" data-testid="memory-blocks-export" onClick={() => void exportAll()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.export')}
         </button>
-        <button className="btn secondary" data-testid="memory-blocks-import" onClick={() => void importAll()} disabled={!activeBot}>
+        <button className="btn secondary" data-testid="memory-blocks-import" onClick={() => void importAll()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.import')}
         </button>
-        <button className="btn secondary" data-testid="memory-blocks-consolidate" onClick={() => void runConsolidate()} disabled={!activeBot}>
+        <button className="btn secondary" data-testid="memory-blocks-consolidate" onClick={() => void runConsolidate()} disabled={actionBusy !== null || !activeBot}>
           {t('memoryBlock.consolidateRun')}
         </button>
       </div>
@@ -354,7 +411,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
             />
           </label>
           <div className="row">
-            <button className="btn" data-testid="memory-blocks-create" onClick={() => void create()} disabled={newLabel.trim() === ''}>
+            <button className="btn" data-testid="memory-blocks-create" onClick={() => void create()} disabled={actionBusy !== null || newLabel.trim() === ''}>
               {t('memoryBlock.create')}
             </button>
           </div>
@@ -372,6 +429,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
                     attached
                     bots={bots}
                     activeBotId={activeBot.id}
+                    busy={actionBusy !== null}
                     shareTargetId={shareTargetId}
                     onShareTarget={setShareTargetId}
                     editingId={editingId}
@@ -408,6 +466,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
                     attached={false}
                     bots={bots}
                     activeBotId={activeBot.id}
+                    busy={actionBusy !== null}
                     shareTargetId={shareTargetId}
                     onShareTarget={setShareTargetId}
                     editingId={editingId}
@@ -442,6 +501,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
 interface BlockRowProps {
   block: MemoryBlockView;
   attached: boolean;
+  busy: boolean;
   bots: BotConfigLike[];
   activeBotId: string;
   shareTargetId: string;
@@ -511,7 +571,7 @@ function BlockRow(props: BlockRowProps) {
             />
           </label>
           <div className="row">
-            <button className="btn" data-testid={`memory-block-save-${block.id}`} onClick={props.onSaveEdit}>
+            <button className="btn" data-testid={`memory-block-save-${block.id}`} onClick={props.onSaveEdit} disabled={props.busy}>
               {t('memoryBlock.save')}
             </button>
             <button className="btn secondary" onClick={props.onCancelEdit}>
@@ -538,7 +598,7 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-edit-${block.id}`}
               onClick={props.onStartEdit}
-              disabled={block.readOnly}
+              disabled={props.busy || block.readOnly}
             >
               {t('memoryBlock.edit')}
             </button>
@@ -546,6 +606,7 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-attach-${block.id}`}
               onClick={props.onToggleAttach}
+              disabled={props.busy}
             >
               {props.attached ? t('memoryBlock.detach') : t('memoryBlock.attach')}
             </button>
@@ -553,6 +614,7 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-share-all-${block.id}`}
               onClick={props.onShareAll}
+              disabled={props.busy}
             >
               {t('memoryBlock.shareAll')}
             </button>
@@ -562,6 +624,7 @@ function BlockRow(props: BlockRowProps) {
                 <select
                   value={props.shareTargetId}
                   data-testid={`memory-block-share-target-${block.id}`}
+                  disabled={props.busy}
                   onChange={(e) => props.onShareTarget(e.target.value)}
                 >
                   <option value="">{t('memoryBlock.chooseBot')}</option>
@@ -578,7 +641,7 @@ function BlockRow(props: BlockRowProps) {
                 className="btn secondary"
                 data-testid={`memory-block-share-one-${block.id}`}
                 onClick={props.onShareOne}
-                disabled={props.shareTargetId === ''}
+                disabled={props.busy || props.shareTargetId === ''}
               >
                 {t('memoryBlock.share')}
               </button>
@@ -587,12 +650,13 @@ function BlockRow(props: BlockRowProps) {
               className="btn secondary"
               data-testid={`memory-block-readonly-${block.id}`}
               onClick={props.onToggleReadOnly}
+              disabled={props.busy}
             >
               {block.readOnly ? t('memoryBlock.unsetReadOnly') : t('memoryBlock.setReadOnly')}
             </button>
             {props.confirmDeleteId === block.id ? (
               <>
-                <button className="btn" data-testid={`memory-block-delete-confirm-${block.id}`} onClick={props.onDelete}>
+                <button className="btn" data-testid={`memory-block-delete-confirm-${block.id}`} onClick={props.onDelete} disabled={props.busy}>
                   {t('memoryBlock.deleteConfirm')}
                 </button>
                 <button className="btn secondary" onClick={props.onCancelDelete}>
@@ -604,7 +668,7 @@ function BlockRow(props: BlockRowProps) {
                 className="btn secondary"
                 data-testid={`memory-block-delete-${block.id}`}
                 onClick={props.onConfirmDelete}
-                disabled={block.readOnly}
+                disabled={props.busy || block.readOnly}
               >
                 {t('memoryBlock.delete')}
               </button>
