@@ -219,6 +219,14 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   // dropped. (v0.93b — before this, a slow first page could win the
   // race and show the previous bot's log under the new bot's name.)
   const loadGenRef = useRef(0);
+  // Live IPC callbacks are invalidated during commit, before passive subscription cleanup.
+  const liveSubscriptionGenRef = useRef(0);
+  useLayoutEffect(() => {
+    liveSubscriptionGenRef.current += 1;
+    return () => {
+      liveSubscriptionGenRef.current += 1;
+    };
+  }, [liveTail, selectedBotId, activeKinds]);
   // Keep the last committed bot/filter scope visible to async resync continuations.
   // A layout effect updates the mirror during commit (before passive load effects),
   // without mutating a ref during a render that React may abandon.
@@ -457,10 +465,12 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
       onHarnessEvent?: (cb: (event: HarnessEventView) => void) => () => void;
     };
     let stopped = false;
+    const subscriptionGen = liveSubscriptionGenRef.current;
+    const isCurrentSubscription = () => !stopped && liveSubscriptionGenRef.current === subscriptionGen;
     let unsubscribe: (() => void) | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const trySubscribe = (): void => {
-      if (stopped) return;
+      if (!isCurrentSubscription()) return;
       if (typeof api.onHarnessEvent !== 'function') {
         setLiveConnected(false);
         if (downSinceRef.current === '') downSinceRef.current = new Date().toISOString();
@@ -468,7 +478,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
         return;
       }
       unsubscribe = api.onHarnessEvent((event) => {
-        if (event.threadId !== selectedBotId) return;
+        if (!isCurrentSubscription() || event.threadId !== selectedBotId) return;
         if (event.at > lastLiveAtRef.current) lastLiveAtRef.current = event.at;
         if (!activeKinds.has(event.kind)) return;
         const entry: HarnessThreadLogEntryView = {
