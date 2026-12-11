@@ -38,3 +38,9 @@ test('Memory Notes graph and timeline reads are scoped to current bot and invali
 test('Memory Notes invalidates all read families when bot/filter changes or view unmounts', () => {
   assert.match(source, /loadGeneration\.current \+= 1;\s*searchGeneration\.current \+= 1;\s*detailGeneration\.current \+= 1;\s*graphGeneration\.current \+= 1;\s*timelineGeneration\.current \+= 1/);
 });
+
+test('Memory Notes post-mutation reload and detail selection use the current bot ref', () => {
+  assert.match(source, /const reload = \(\) => load\(activeBotIdRef\.current\)/);
+  assert.match(source, /if \(!requestBotId \|\| requestBotId !== activeBotIdRef\.current\) return;/);
+  assert.match(source, /selectedIdRef\.current = '';/);
+});
