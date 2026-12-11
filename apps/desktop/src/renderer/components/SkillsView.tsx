@@ -32,6 +32,9 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState('');
   const [installSuccess, setInstallSuccess] = useState('');
+  const [toggleBusy, setToggleBusy] = useState<Record<string, boolean>>({});
+  const toggleInFlight = useRef(new Set<string>());
+  const installGeneration = useRef(0);
 
   const load = async () => {
     if (!mountedRef.current) return;
@@ -57,16 +60,29 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       listLoadGeneration.current += 1;
       reloadGeneration.current += 1;
       viewLoadGeneration.current += 1;
+      installGeneration.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggle = async (name: string, enabled: boolean) => {
+    if (!mountedRef.current || toggleInFlight.current.has(name)) return;
+    // Serialize changes per skill; two pending IPC calls for the same
+    // skill could otherwise complete out of order and leave stale UI.
+    toggleInFlight.current.add(name);
+    setToggleBusy((prev) => ({ ...prev, [name]: true }));
     try {
       await window.openBot.toggleSkill(name, enabled);
+      if (!mountedRef.current) return;
       setSkills((prev) => prev.map((s) => (s.name === name ? { ...s, enabled } : s)));
     } catch (e) {
+      if (!mountedRef.current) return;
       setError(e instanceof Error ? e.message : t('skills.toggleError'));
+    } finally {
+      toggleInFlight.current.delete(name);
+      if (mountedRef.current) {
+        setToggleBusy((prev) => ({ ...prev, [name]: false }));
+      }
     }
   };
 
@@ -125,11 +141,14 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   // validate (name, frontmatter, builtin clash, secret) before writing
   // the file; any error is shown, nothing is half-written.
   const install = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++installGeneration.current;
     setInstallError('');
     setInstallSuccess('');
     setInstalling(true);
     try {
       const installed = await window.openBot.installSkill(installName.trim(), installContent);
+      if (!mountedRef.current || requestId !== installGeneration.current) return;
       setInstallSuccess(t('skills.installSuccess', { name: installed.name }));
       setInstallName('');
       setInstallContent('');
@@ -139,9 +158,10 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setViewLoading(false);
       await load();
     } catch (e) {
+      if (!mountedRef.current || requestId !== installGeneration.current) return;
       setInstallError(e instanceof Error ? e.message : t('skills.installError'));
     } finally {
-      setInstalling(false);
+      if (mountedRef.current && requestId === installGeneration.current) setInstalling(false);
     }
   };
 
@@ -160,7 +180,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           {s.tools.length > 0 && <p>{t('skills.tools')}: {s.tools.join(', ')}</p>}
           {s.pluginId && <p>{t('skills.fromPlugin')}: {s.pluginId}</p>}
           <label>
-            <input type="checkbox" checked={s.enabled} onChange={(e) => void toggle(s.name, e.target.checked)} />
+            <input type="checkbox" checked={s.enabled} disabled={Boolean(toggleBusy[s.name])} onChange={(e) => void toggle(s.name, e.target.checked)} />
             {t('skills.enabled')}
           </label>
           <button
