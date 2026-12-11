@@ -53,6 +53,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   activeBotIdRef.current = botId;
   const serverActionGeneration = useRef(0);
   const serverActionInFlight = useRef(false);
+  const serverLoadGeneration = useRef(0);
   /** Next-steps shown after a successful install, keyed by marketplace id. */
   const [nextSteps, setNextSteps] = useState<Record<string, string[]>>({});
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
@@ -122,6 +123,12 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       .filter((line) => line.length > 0);
 
   const load = async (id: string) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++serverLoadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      requestId === serverLoadGeneration.current &&
+      activeBotIdRef.current === id;
     setLoading(true);
     setError('');
     try {
@@ -129,6 +136,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         window.openBot.listMcpMarketplace(),
         window.openBot.listMcpInstalled(id),
       ]);
+      if (!isCurrent()) return;
       setServers(available);
       setInstalled(installedList);
       // v0.89a: update check is best-effort (older preload mocks in
@@ -136,15 +144,15 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       if (typeof window.openBot.checkMcpUpdates === 'function') {
         try {
           const rows = await window.openBot.checkMcpUpdates(id);
-          setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+          if (isCurrent()) setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
         } catch {
           // No update info; the list still renders without badges.
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
@@ -222,11 +230,16 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       mountedRef.current = false;
       serverActionGeneration.current += 1;
       serverActionInFlight.current = false;
+      serverLoadGeneration.current += 1;
     };
   }, []);
 
   useEffect(() => {
+    serverLoadGeneration.current += 1;
+    setInstalled([]);
+    setUpdates({});
     if (!botId) {
+      setError('');
       setLoading(false);
       return;
     }
