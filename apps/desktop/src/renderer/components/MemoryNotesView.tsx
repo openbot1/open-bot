@@ -267,20 +267,6 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     }
   };
 
-  const doSelect = async (id: string) => {
-    if (!botId) return;
-    setSelectedId(id);
-    setSuggestions([]);
-    setRevisitText('');
-    setError('');
-    try {
-      const detail = await window.openBot.getMemoryNote({ botId, noteId: id, includeVersions: true });
-      setSelected(detail);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
-    }
-  };
-
   const doSuggestLinks = async () => {
     if (!botId || !selectedId) return;
     setError('');
