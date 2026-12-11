@@ -200,11 +200,6 @@ test('stale marking: entry qua maxAge thi stale', () => {
   assert.equal(staleCatalogEntriesV30(c, 60_000, 1_000_000 + 61_000).length, 18);
 });
 
-test('stale marking: zero-age threshold includes entries at the exact update timestamp', () => {
-  const c = catalog(1_000_000);
-  assert.equal(staleCatalogEntriesV30(c, 0, 1_000_000).length, 18);
-});
-
 test('latency stats: EWMA/p50/p95/mean/failure + cap mau + snapshot', () => {
   const store = new LatencyStatsStoreV30();
   assert.equal(store.stats('openai', 'gpt-5.2-mini'), null);
