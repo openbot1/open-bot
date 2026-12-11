@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { readdirSync } from 'node:fs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PANEL = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/VoiceDiagnosticsPanel.tsx'),
   'utf8',
 );
+const LOCALES = path.join(REPO, 'apps/desktop/src/renderer/i18n/locales');
 const TAB = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/SettingsBotModelTab.tsx'),
   'utf8',
@@ -35,6 +37,19 @@ test('the Gemini connector/network readiness probe is a separate explicit action
   assert.match(PANEL, /can take up to 30 seconds|voiceDiagnostics\.liveProbeHint/);
   const mountEffect = PANEL.slice(PANEL.indexOf('useEffect(() => {'), PANEL.indexOf('const refreshLocalStatus'));
   assert.doesNotMatch(mountEffect, /voiceGeminiLiveReadiness\(/);
+});
+
+test('all six supported locales include the complete Voice diagnostics copy', () => {
+  const required = [
+    'title', 'intro', 'refresh', 'checking', 'liveCheck', 'liveChecking',
+    'liveProbeHint', 'notRun', 'providersHeading', 'providerLive', 'providerMock',
+    'localSttHeading', 'sttReady', 'sttMissing', 'nextStep', 'localError',
+    'liveError', 'unavailable', 'geminiHeading',
+  ].map((key) => `voiceDiagnostics.${key}`);
+  for (const locale of ['vi', 'en', 'zh', 'ja', 'es', 'fr']) {
+    const dictionary = JSON.parse(readFileSync(path.join(LOCALES, `${locale}.json`), 'utf8'));
+    for (const key of required) assert.equal(typeof dictionary[key], 'string', `${locale} is missing ${key}`);
+  }
 });
 
 test('late IPC results are ignored after unmount or a newer request', () => {
