@@ -12,7 +12,7 @@ test('MCP tools probes keep independent loading state and generations per server
   assert.match(source, /const probeGeneration = useRef<Record<string, number>>\(\{\}\)/);
   assert.match(source, /const requestId = \(probeGeneration\.current\[server\.id\] \?\? 0\) \+ 1/);
   assert.match(source, /toolsLoadingIds\.includes\(server\.id\)/);
-  assert.match(source, /toolsLoadingIds\.includes\(server\.id\);/);
+  assert.match(source, /setToolsLoadingIds\(\(prev\) => prev\.filter\(\(id\) => id !== server\.id\)\)/);
 });
 
 test('MCP probe success/error only publishes from the current mounted request', () => {
