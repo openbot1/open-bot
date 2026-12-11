@@ -9594,6 +9594,8 @@
   "voiceDiagnostics.liveError": "No se pudo verificar la disponibilidad de Gemini Live.",
   "voiceDiagnostics.unavailable": "El preload actual no expone la API de diagnóstico de voz.",
   "voiceDiagnostics.geminiHeading": "Resultado de la comprobación de Gemini Live",
+  "voiceDiagnostics.geminiReady": "Gemini Live está disponible para esta cuenta.",
+  "voiceDiagnostics.geminiNotReady": "Gemini Live no está disponible. Comprueba la conectividad y el acceso al conector.",
   "voiceDiagnostics.nextStepProvider": "Añade una clave API del proveedor en Settings → API keys para habilitar la voz en tiempo real (el modo simulado seguirá disponible).",
   "voiceDiagnostics.nextStepStt": "Instala whisper.cpp (consulta docs/voice-live-v096.md) para habilitar el reconocimiento de voz local.",
   "voiceDiagnostics.nextStepMeasure": "Inicia una sesión en tiempo real e interrumpe el bot una vez para medir la toma de turnos."

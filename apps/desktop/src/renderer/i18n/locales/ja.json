@@ -9594,6 +9594,8 @@
   "voiceDiagnostics.liveError": "Gemini Live の準備状況を確認できませんでした。",
   "voiceDiagnostics.unavailable": "現在の preload では音声診断 API を利用できません。",
   "voiceDiagnostics.geminiHeading": "Gemini Live のチェック結果",
+  "voiceDiagnostics.geminiReady": "このアカウントでは Gemini Live を利用できます。",
+  "voiceDiagnostics.geminiNotReady": "Gemini Live を利用できません。接続とコネクターへのアクセスを確認してください。",
   "voiceDiagnostics.nextStepProvider": "ライブ音声を有効にするには、Settings → API keys でプロバイダーの API キーを追加してください（モックモードは引き続き使用できます）。",
   "voiceDiagnostics.nextStepStt": "ローカル音声認識を有効にするには whisper.cpp をインストールしてください（docs/voice-live-v096.md を参照）。",
   "voiceDiagnostics.nextStepMeasure": "リアルタイムセッションを開始し、ボットを一度中断してターンテイキングを測定してください。"

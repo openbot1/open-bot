@@ -21,7 +21,6 @@ interface VoiceDiagnosticsReport {
 
 interface GeminiReadinessReport {
   liveReady: boolean;
-  detail: string;
   liveModels?: Array<{ id: string }>;
 }
 
@@ -99,7 +98,7 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
       const result = await window.openBot.voiceGeminiLiveReadiness();
       if (!mountedRef.current || geminiRequestRef.current !== requestId) return;
       const next = result.readiness as GeminiReadinessReport | undefined;
-      if (!result.ok || !next || typeof next.detail !== 'string') {
+      if (!result.ok || !next || typeof next.liveReady !== 'boolean') {
         setGeminiError(result.error ?? t('voiceDiagnostics.liveError'));
         return;
       }
@@ -187,7 +186,7 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
       {gemini && (
         <div data-testid="voice-diagnostics-gemini-result" role="status" aria-live="polite" aria-atomic="true">
           <h4>{t('voiceDiagnostics.geminiHeading')}</h4>
-          <p>{gemini.detail}</p>
+          <p>{gemini.liveReady ? t('voiceDiagnostics.geminiReady') : t('voiceDiagnostics.geminiNotReady')}</p>
           {gemini.liveModels && gemini.liveModels.length > 0 && (
             <ul>
               {gemini.liveModels.map((model) => <li key={model.id}>{model.id}</li>)}

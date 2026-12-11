@@ -9594,6 +9594,8 @@
   "voiceDiagnostics.liveError": "Không thể xác minh khả năng sẵn sàng của Gemini Live.",
   "voiceDiagnostics.unavailable": "Bản preload hiện tại không cung cấp API chẩn đoán Voice.",
   "voiceDiagnostics.geminiHeading": "Kết quả kiểm tra Gemini Live",
+  "voiceDiagnostics.geminiReady": "Gemini Live đã sẵn sàng cho tài khoản này.",
+  "voiceDiagnostics.geminiNotReady": "Gemini Live chưa sẵn sàng. Hãy kiểm tra kết nối và quyền truy cập connector.",
   "voiceDiagnostics.nextStepProvider": "Thêm API key của provider trong Settings → API keys để bật live voice (mock mode vẫn hoạt động).",
   "voiceDiagnostics.nextStepStt": "Cài whisper.cpp (xem docs/voice-live-v096.md) để bật nhận diện giọng nói cục bộ.",
   "voiceDiagnostics.nextStepMeasure": "Bắt đầu realtime session và ngắt lời bot một lần để đo khả năng ngắt lời."

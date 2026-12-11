@@ -9594,6 +9594,8 @@
   "voiceDiagnostics.liveError": "无法验证 Gemini Live 是否就绪。",
   "voiceDiagnostics.unavailable": "当前 preload 未提供语音诊断 API。",
   "voiceDiagnostics.geminiHeading": "Gemini Live 检查结果",
+  "voiceDiagnostics.geminiReady": "此账号已具备使用 Gemini Live 的条件。",
+  "voiceDiagnostics.geminiNotReady": "Gemini Live 尚未就绪。请检查网络连接和连接器访问权限。",
   "voiceDiagnostics.nextStepProvider": "在 Settings → API keys 中添加提供方 API 密钥以启用实时语音（模拟模式仍可用）。",
   "voiceDiagnostics.nextStepStt": "安装 whisper.cpp（参见 docs/voice-live-v096.md）以启用本地语音识别。",
   "voiceDiagnostics.nextStepMeasure": "启动实时会话并打断机器人一次，以测量轮流发言响应。"

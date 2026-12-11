@@ -43,7 +43,7 @@ test('all six supported locales include the complete Voice diagnostics copy', ()
     'title', 'intro', 'refresh', 'checking', 'liveCheck', 'liveChecking',
     'liveProbeHint', 'notRun', 'providersHeading', 'providerLive', 'providerMock',
     'localSttHeading', 'sttReady', 'sttMissing', 'nextStepProvider', 'nextStepStt', 'nextStepMeasure', 'localError',
-    'liveError', 'unavailable', 'geminiHeading',
+    'liveError', 'unavailable', 'geminiHeading', 'geminiReady', 'geminiNotReady',
   ].map((key) => `voiceDiagnostics.${key}`);
   for (const locale of ['vi', 'en', 'zh', 'ja', 'es', 'fr']) {
     const dictionary = JSON.parse(readFileSync(path.join(LOCALES, `${locale}.json`), 'utf8'));
@@ -61,6 +61,10 @@ test('the panel displays readiness metadata only, never provider secrets or loca
   assert.match(PANEL, /decision\.mode === 'live'/);
   assert.match(PANEL, /decision\.source/);
   assert.match(PANEL, /report\.localStt\?\.available/);
+  assert.match(PANEL, /typeof next\.liveReady === 'boolean'/);
+  assert.ok(PANEL.includes("t('voiceDiagnostics.geminiReady')"));
+  assert.ok(PANEL.includes("t('voiceDiagnostics.geminiNotReady')"));
+  assert.doesNotMatch(PANEL, /gemini\.detail/);
   assert.doesNotMatch(PANEL, /decision\.apiKey|decision\.key\b|binaryPath|modelPath/);
   assert.match(PANEL, /role="alert"/);
 });

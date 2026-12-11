@@ -9594,6 +9594,8 @@
   "voiceDiagnostics.liveError": "Could not verify Gemini Live readiness.",
   "voiceDiagnostics.unavailable": "The current preload does not expose the voice diagnostics API.",
   "voiceDiagnostics.geminiHeading": "Gemini Live check result",
+  "voiceDiagnostics.geminiReady": "Gemini Live is ready for this account.",
+  "voiceDiagnostics.geminiNotReady": "Gemini Live is not ready. Check connectivity and connector access.",
   "voiceDiagnostics.nextStepProvider": "Add a provider API key in Settings → API keys to enable live voice (mock mode remains available).",
   "voiceDiagnostics.nextStepStt": "Install whisper.cpp (see docs/voice-live-v096.md) to enable local speech recognition.",
   "voiceDiagnostics.nextStepMeasure": "Start a realtime session and interrupt the bot once to measure turn-taking."
