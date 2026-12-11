@@ -9590,9 +9590,11 @@
   "voiceDiagnostics.localSttHeading": "本地语音识别（STT）",
   "voiceDiagnostics.sttReady": "已检测到本地 STT 引擎。",
   "voiceDiagnostics.sttMissing": "未检测到本地 STT 引擎。",
-  "voiceDiagnostics.nextStep": "下一步：{step}",
   "voiceDiagnostics.localError": "无法读取本地语音诊断。",
   "voiceDiagnostics.liveError": "无法验证 Gemini Live 是否就绪。",
   "voiceDiagnostics.unavailable": "当前 preload 未提供语音诊断 API。",
-  "voiceDiagnostics.geminiHeading": "Gemini Live 检查结果"
+  "voiceDiagnostics.geminiHeading": "Gemini Live 检查结果",
+  "voiceDiagnostics.nextStepProvider": "在 Settings → API keys 中添加提供方 API 密钥以启用实时语音（模拟模式仍可用）。",
+  "voiceDiagnostics.nextStepStt": "安装 whisper.cpp（参见 docs/voice-live-v096.md）以启用本地语音识别。",
+  "voiceDiagnostics.nextStepMeasure": "启动实时会话并打断机器人一次，以测量轮流发言响应。"
 }
