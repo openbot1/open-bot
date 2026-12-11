@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AgentTemplateLike, BotConfigLike, PublishedAgentLike } from '../types';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -29,6 +29,8 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     | { kind: 'published'; entry: PublishedAgentLike }
     | null
   >(null);
+  const mountedRef = useRef(false);
+  const loadGeneration = useRef(0);
 
   // Esc closes the preview (same pattern as ConfirmModal).
   useEffect(() => {
@@ -44,6 +46,9 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   }, [preview]);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === loadGeneration.current;
     setLoading(true);
     setError('');
     try {
@@ -51,18 +56,24 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         window.openBot.listTemplates(),
         window.openBot.listMarketplace(),
       ]);
+      if (!isCurrent()) return;
       setTemplates(tpls);
       setPublished(pubs);
       if (bots.length > 0) setPublishBotId((prev) => prev || bots[0].id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('marketplace.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('marketplace.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+    };
     // Load once on mount; bots are passed in as props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
