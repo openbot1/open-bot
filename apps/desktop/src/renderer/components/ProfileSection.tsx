@@ -96,8 +96,8 @@ export default function ProfileSection() {
       <p className="hint">{t('profile.intro')}</p>
       <p className="hint">{t('profile.localOnly')}</p>
       {loading && <p className="hint" data-testid="profile-loading">{t('profile.loading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {saved && <p className="hint" data-testid="profile-saved">{t('profile.saved')}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="profile-error">{error}</p>}
+      {saved && <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="profile-saved">{t('profile.saved')}</p>}
       {!loading && (
         <>
           <label>
