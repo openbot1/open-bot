@@ -14,7 +14,9 @@ test('event-log tail resync is scoped to the current bot and filter before mutat
   assert.match(source, /import \{[^}]*useLayoutEffect[^}]*\} from 'react'/);
   assert.match(
     source,
-    /const resyncScopeRef = useRef\(\{ botId: selectedBotId, kinds: activeKinds \}\);\s*useLayoutEffect\(\(\) => \{\s*resyncScopeRef\.current = \{ botId: selectedBotId, kinds: activeKinds \};\s*return \(\) => \{\s*loadGenRef\.current \+= 1;/,
+    /const resyncScopeRef = useRef\(\{ botId: selectedBotId, kinds: activeKinds \}\);\s*useLayoutEffect\(\(\) => \{\s*resyncScopeRef\.current = \{ botId: selectedBotId, kinds: activeKinds \};\s*return \(\) => \{\s*(?:\/\/[^
+]*
+\s*)*loadGenRef\.current \+= 1;/,
     'resync scope is mirrored after commit and pending loads are invalidated when that scope is cleaned up',
   );
   const start = source.indexOf('  const resyncFromLog = useCallback(');
