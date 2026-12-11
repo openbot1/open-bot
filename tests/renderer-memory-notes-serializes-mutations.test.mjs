@@ -48,3 +48,19 @@ test('parent read-generation guards and unique guarded detail selector remain in
   }
   assert.equal((source.match(/const doSelect = async/g) || []).length, 1);
 });
+
+test('Memory Notes keeps the mutation lock owned until its IPC finally block after bot changes', () => {
+  assert.match(source, /const mutationOwner = useRef<number \| null>\(null\)/);
+  assert.match(source, /mutationOwner\.current = requestId/);
+  assert.match(source, /if \(mutationOwner\.current !== requestId\) return;/);
+  assert.match(source, /mutationGeneration\.current \+= 1;\s*\}, \[botId\]\);/);
+  assert.match(source, /mutationOwner\.current = null;\s*mutationInFlight\.current = false;/);
+});
+
+test('Memory Notes form fields and all mutation controls disable while shared lock is active', () => {
+  assert.match(source, /disabled=\{mutationBusy !== null \|\| !botId\}/);
+  assert.match(source, /disabled=\{mutationBusy !== null \|\| !botId \|\| newTitle\.trim\(\) === '' \|\| newBody\.trim\(\) === ''\}/);
+  assert.match(source, /disabled=\{mutationBusy !== null \|\| revisitText\.trim\(\) === ''\}/);
+  assert.match(source, /disabled=\{mutationBusy !== null\} onChange=/);
+  assert.ok((source.match(/disabled=\{mutationBusy !== null\}/g) || []).length >= 10);
+});
