@@ -26,7 +26,7 @@ test('Harness v2 delete alertdialog exposes its localized question as its access
   assert.ok(source.includes("t('harness2.cancel')"), 'the cancel action remains localized');
 });
 test('Harness v2 delete confirmation is a labelled modal alertdialog', () => {
-  assert.match(source, /className="modal-backdrop" onClick=\{\(\) => setDeleteTarget\(null\)\}/);
+  assert.match(source, /className="modal-backdrop" onClick=\{dismissDeleteConfirmation\}/, 'backdrop dismissal uses the shared confirmation cleanup');
   assert.match(source, /role="alertdialog"\s+aria-modal="true"/);
   assert.match(source, /aria-labelledby="harness-v2-delete-confirm-title"/);
   assert.match(source, /aria-describedby="harness-v2-delete-confirm-description"/);
@@ -41,7 +41,7 @@ test('Harness v2 delete modal moves focus safely and contains its keyboard lifec
   );
   assert.ok(focusEffect, 'delete target owns a dedicated modal focus lifecycle');
   assert.match(focusEffect[1], /deleteCancelRef\.current\?\.focus\(\)/, 'initial focus defaults to Cancel');
-  assert.match(focusEffect[1], /event\.key === 'Escape'[\s\S]*?setDeleteTarget\(null\)/, 'Escape cancels the confirmation');
+  assert.match(focusEffect[1], /event\.key === 'Escape'[\s\S]*?dismissDeleteConfirmation\(\)/, 'Escape uses the shared confirmation cleanup');
   assert.match(focusEffect[1], /event\.key !== 'Tab' \|\| event\.defaultPrevented/, 'an already-handled Tab is not intercepted');
   assert.match(focusEffect[1], /event\.shiftKey[\s\S]*?last\.focus\(\)/, 'reverse Tab wraps to the final control');
   assert.match(focusEffect[1], /!event\.shiftKey[\s\S]*?first\.focus\(\)/, 'forward Tab wraps to the first control');
