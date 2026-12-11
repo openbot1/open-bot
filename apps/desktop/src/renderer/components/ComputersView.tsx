@@ -344,6 +344,9 @@ export default function ComputersView({ bots, onBack }: Props) {
     }
   }
 
+  const profile = probe?.profile ?? null;
+  const busy = probe?.busy || plan?.busy || false;
+
   return (
     <div>
       <button type="button" onClick={onBack}>
