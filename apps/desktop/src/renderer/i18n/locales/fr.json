@@ -9590,9 +9590,11 @@
   "voiceDiagnostics.localSttHeading": "Reconnaissance vocale locale (STT)",
   "voiceDiagnostics.sttReady": "Un moteur STT local a été détecté.",
   "voiceDiagnostics.sttMissing": "Aucun moteur STT local détecté.",
-  "voiceDiagnostics.nextStep": "Étape suivante : {step}",
   "voiceDiagnostics.localError": "Impossible de charger les diagnostics vocaux locaux.",
   "voiceDiagnostics.liveError": "Impossible de vérifier la disponibilité de Gemini Live.",
   "voiceDiagnostics.unavailable": "Le preload actuel n’expose pas l’API de diagnostic vocal.",
-  "voiceDiagnostics.geminiHeading": "Résultat du contrôle Gemini Live"
+  "voiceDiagnostics.geminiHeading": "Résultat du contrôle Gemini Live",
+  "voiceDiagnostics.nextStepProvider": "Ajoutez une clé API de fournisseur dans Settings → API keys pour activer la voix temps réel (le mode simulé reste disponible).",
+  "voiceDiagnostics.nextStepStt": "Installez whisper.cpp (voir docs/voice-live-v096.md) pour activer la reconnaissance vocale locale.",
+  "voiceDiagnostics.nextStepMeasure": "Démarrez une session temps réel et interrompez le bot une fois pour mesurer la gestion des tours de parole."
 }
