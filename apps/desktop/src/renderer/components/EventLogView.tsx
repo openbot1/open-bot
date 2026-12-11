@@ -219,6 +219,11 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   // dropped. (v0.93b — before this, a slow first page could win the
   // race and show the previous bot's log under the new bot's name.)
   const loadGenRef = useRef(0);
+  // Resyncs capture the bot/filter identity at render time as well as the load generation.
+  // Updating this mirror during render prevents a just-switched view from accepting an old tail read
+  // before the fresh-load effect has had a chance to bump the generation.
+  const resyncScopeRef = useRef({ botId: selectedBotId, kinds: activeKinds });
+  resyncScopeRef.current = { botId: selectedBotId, kinds: activeKinds };
   // Mirror of `total` for callbacks/intervals that cannot read state.
   const totalRef = useRef(0);
   // Newest `at` seen through the LIVE channel for this bot (ISO
@@ -230,8 +235,10 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
   // this are paged history, not a gap, and must NOT be auto-loaded
   // (that would defeat the 100-row first page).
   const downSinceRef = useRef('');
-  // Resyncs never overlap: a slow tick does not stack another fetch.
-  const resyncingRef = useRef(false);
+  // A resync lock belongs to one load generation. A newer bot/filter load can start
+  // its own resync while an older IPC read is still pending; the stale finally block
+  // must not release the newer generation's lock.
+  const resyncingGenRef = useRef<number | null>(null);
   // Keys of the entries currently DISPLAYED (mirrored from state by
   // effect below). The live callback consults it so an event already
   // shown via paging is not appended a second time. It mirrors the
@@ -344,25 +351,38 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
    * only closes the gap between "persisted" and "displayed".
    * Best-effort: a failed tick is silent, the next tick retries.
    */
-  const resyncFromLog = useCallback(
+    const resyncFromLog = useCallback(
     async (baselineAt: string) => {
-      if (!selectedBotId || baselineAt === '') return;
-      if (resyncingRef.current) return;
-      resyncingRef.current = true;
+      const gen = loadGenRef.current;
+      const botId = selectedBotId;
+      const activeKindsAtStart = activeKinds;
+      if (!botId || baselineAt === '') return;
+      if (resyncingGenRef.current === gen) return;
+      resyncingGenRef.current = gen;
       try {
-        const kinds = activeKinds.size === ALL_KINDS.length ? undefined : [...activeKinds];
+        const kinds =
+          activeKindsAtStart.size === ALL_KINDS.length ? undefined : [...activeKindsAtStart];
         let offset = Math.max(0, totalRef.current - PAGE_LIMIT);
         for (let page = 0; page < RESYNC_MAX_PAGES; page += 1) {
           const res = await callOpenBot<HarnessThreadLogView>(
             'harness:thread-log',
             'getHarnessThreadLog',
             {
-              threadId: selectedBotId,
+              threadId: botId,
               limit: PAGE_LIMIT,
               offset,
               ...(kinds !== undefined ? { kinds } : {}),
             },
           );
+          // Do not let a prior bot/filter/refresh append into the current view.
+          // The render-time scope mirror closes the gap before the fresh-load effect runs.
+          if (
+            gen !== loadGenRef.current ||
+            botId !== resyncScopeRef.current.botId ||
+            activeKindsAtStart !== resyncScopeRef.current.kinds
+          ) {
+            return;
+          }
           if (res === null) return;
           setTotal(res.total);
           totalRef.current = res.total;
@@ -382,7 +402,9 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
       } catch {
         // Best-effort: the next tick / focus / reconnect retries.
       } finally {
-        resyncingRef.current = false;
+        if (resyncingGenRef.current === gen) {
+          resyncingGenRef.current = null;
+        }
       }
     },
     [selectedBotId, activeKinds],
