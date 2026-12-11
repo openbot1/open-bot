@@ -50,6 +50,10 @@ export default function ChannelsView({ bots, onBack }: Props) {
   // update fires on blur (one round-trip per edit, not per keystroke).
   const [instructionsDraft, setInstructionsDraft] = useState('');
   const [folderDraft, setFolderDraft] = useState('');
+  const [mutationPending, setMutationPending] = useState(0);
+  const mountedRef = useRef(false);
+  const mutationQueue = useRef<Promise<void>>(Promise.resolve());
+  const channelLoadGeneration = useRef(0);
   const loadedOnce = useRef(false);
   // Prevent a delayed message read/send from crossing channel selections.
   const messageLoadGeneration = useRef(0);
@@ -64,7 +68,17 @@ export default function ChannelsView({ bots, onBack }: Props) {
   const availableBots = bots.filter((b) => selected && !selected.botIds.includes(b.id));
   const otherChannels = channels.filter((c) => selected && c.id !== selected.id);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      channelLoadGeneration.current += 1;
+    };
+  }, []);
+
   const loadChannels = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++channelLoadGeneration.current;
     const showLoading = !loadedOnce.current;
     if (showLoading) {
       setLoading(true);
@@ -72,15 +86,20 @@ export default function ChannelsView({ bots, onBack }: Props) {
     }
     try {
       const list = await window.openBot.listChannels();
+      if (!mountedRef.current || requestId !== channelLoadGeneration.current) return;
       if (!Array.isArray(list)) throw new Error('channel list is not an array');
       setChannels(list);
       setError('');
       loadedOnce.current = true;
       if (list.length > 0 && !selectedId) setSelectedId(list[0].id);
     } catch {
-      setError(t('channels.loadError'));
+      if (mountedRef.current && requestId === channelLoadGeneration.current) {
+        setError(t('channels.loadError'));
+      }
     } finally {
-      if (showLoading) setLoading(false);
+      if (mountedRef.current && requestId === channelLoadGeneration.current && showLoading) {
+        setLoading(false);
+      }
     }
   }, [selectedId, t]);
 
@@ -135,25 +154,51 @@ export default function ChannelsView({ bots, onBack }: Props) {
     setFolderDraft(selected?.workingFolder ?? '');
   }, [selected?.id]);
 
+  const runChannelMutation = (operation: () => Promise<void>): Promise<void> => {
+    if (!mountedRef.current) return Promise.resolve();
+    setMutationPending((count) => count + 1);
+    const execute = async () => {
+      if (!mountedRef.current) return;
+      try {
+        await operation();
+      } catch (err) {
+        if (mountedRef.current) {
+          setError(err instanceof Error ? err.message : t('channels.updateError'));
+        }
+      } finally {
+        if (mountedRef.current) {
+          setMutationPending((count) => Math.max(0, count - 1));
+        }
+      }
+    };
+    const queued = mutationQueue.current.then(execute, execute);
+    mutationQueue.current = queued.then(() => undefined, () => undefined);
+    return queued;
+  };
+
   function refreshSelected(updated: ChannelView): void {
     setChannels((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   }
 
   async function createChannel(): Promise<void> {
     const name = newName.trim();
+    const kind = newKind;
     if (name === '') {
       setError(t('channels.nameRequired'));
       return;
     }
-    try {
-      const { channel } = await window.openBot.createChannel({ name, kind: newKind });
-      setChannels((prev) => [...prev, channel]);
-      setSelectedId(channel.id);
-      setNewName('');
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.createError'));
-    }
+    await runChannelMutation(async () => {
+      try {
+        const { channel } = await window.openBot.createChannel({ name, kind });
+        if (!mountedRef.current) return;
+        setChannels((prev) => [...prev, channel]);
+        setSelectedId(channel.id);
+        if (newName.trim() === name) setNewName('');
+        setError('');
+      } catch (err) {
+        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.createError'));
+      }
+    });
   }
 
   async function updateSelected(patch: {
@@ -163,13 +208,16 @@ export default function ChannelsView({ bots, onBack }: Props) {
     workingFolder?: string;
     responderRules?: Partial<ChannelView['responderRules']>;
   }): Promise<void> {
-    if (!selected) return;
-    try {
-      const { channel } = await window.openBot.updateChannel({ channelId: selected.id, ...patch });
-      refreshSelected(channel);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.updateError'));
-    }
+    const channelId = selected?.id;
+    if (!channelId) return;
+    await runChannelMutation(async () => {
+      try {
+        const { channel } = await window.openBot.updateChannel({ channelId, ...patch });
+        if (mountedRef.current) refreshSelected(channel);
+      } catch (err) {
+        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.updateError'));
+      }
+    });
   }
 
   function toggleInList(list: string[] | undefined, botId: string): string[] {
@@ -178,40 +226,69 @@ export default function ChannelsView({ bots, onBack }: Props) {
   }
 
   async function addBot(): Promise<void> {
-    if (!selected || addBotId === '') return;
-    try {
-      await window.openBot.addBotToChannel({ channelId: selected.id, botId: addBotId });
-      await loadChannels();
-      setAddBotId('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.addBotError'));
-    }
+    const channelId = selected?.id;
+    const targetBotId = addBotId;
+    if (!channelId || targetBotId === '') return;
+    await runChannelMutation(async () => {
+      try {
+        await window.openBot.addBotToChannel({ channelId, botId: targetBotId });
+        if (!mountedRef.current) return;
+        await loadChannels();
+        if (mountedRef.current && addBotId === targetBotId) setAddBotId('');
+      } catch (err) {
+        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.addBotError'));
+      }
+    });
   }
 
   async function removeBot(botId: string): Promise<void> {
-    if (!selected) return;
-    try {
-      await window.openBot.removeBotFromChannel({ channelId: selected.id, botId });
-      await loadChannels();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.removeBotError'));
-    }
+    const channelId = selected?.id;
+    if (!channelId) return;
+    await runChannelMutation(async () => {
+      try {
+        await window.openBot.removeBotFromChannel({ channelId, botId });
+        if (mountedRef.current) await loadChannels();
+      } catch (err) {
+        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.removeBotError'));
+      }
+    });
   }
 
   async function moveBot(): Promise<void> {
-    if (!selected || moveBotId === '' || moveToId === '') return;
-    try {
-      await window.openBot.moveBotBetweenChannels({
-        fromChannelId: selected.id,
-        toChannelId: moveToId,
-        botId: moveBotId,
-      });
-      await loadChannels();
-      setMoveBotId('');
-      setMoveToId('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.moveBotError'));
-    }
+    const fromChannelId = selected?.id;
+    const targetBotId = moveBotId;
+    const targetChannelId = moveToId;
+    if (!fromChannelId || targetBotId === '' || targetChannelId === '') return;
+    await runChannelMutation(async () => {
+      try {
+        await window.openBot.moveBotBetweenChannels({
+          fromChannelId,
+          toChannelId: targetChannelId,
+          botId: targetBotId,
+        });
+        if (!mountedRef.current) return;
+        await loadChannels();
+        if (mountedRef.current && moveBotId === targetBotId && moveToId === targetChannelId) {
+          setMoveBotId('');
+          setMoveToId('');
+        }
+      } catch (err) {
+        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.moveBotError'));
+      }
+    });
+  }
+
+  async function deleteChannel(target: ChannelView): Promise<void> {
+    await runChannelMutation(async () => {
+      try {
+        await window.openBot.deleteChannel({ channelId: target.id });
+        if (!mountedRef.current) return;
+        setChannels((prev) => prev.filter((c) => c.id !== target.id));
+        setSelectedId((current) => (current === target.id ? null : current));
+      } catch (err) {
+        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.deleteError'));
+      }
+    });
   }
 
   async function sendMessage(): Promise<void> {
@@ -465,14 +542,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
           onConfirm={() => {
             const target = deleteTarget;
             setDeleteTarget(null);
-            void window.openBot.deleteChannel({ channelId: target.id })
-              .then(() => {
-                setChannels((prev) => prev.filter((c) => c.id !== target.id));
-                if (selectedId === target.id) setSelectedId(null);
-              })
-              .catch((err: unknown) => {
-                setError(err instanceof Error ? err.message : t('channels.deleteError'));
-              });
+            if (target) void deleteChannel(target);
           }}
         />
       )}
