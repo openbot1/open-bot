@@ -18,7 +18,7 @@
  * Vietnamese characters in renderer files.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /** Local mirror of the core RiskRule shape (see global.d.ts). */
@@ -94,6 +94,11 @@ export default function RiskSettingsSection() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(false);
+  const loadGeneration = useRef(0);
+  const mutationGeneration = useRef(0);
+  const mutationInFlight = useRef(false);
+  const mutationOwner = useRef<number | null>(null);
 
   // Add-rule form drafts.
   const [ruleDescription, setRuleDescription] = useState('');
@@ -127,6 +132,8 @@ export default function RiskSettingsSection() {
   };
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGeneration.current;
     setLoading(true);
     setError('');
     try {
@@ -138,6 +145,7 @@ export default function RiskSettingsSection() {
           window.openBot.getConfirmationAudit(),
           window.openBot.listBudgetHistory(),
         ]);
+      if (!mountedRef.current || requestId !== loadGeneration.current) return;
       if (rulesRes.status === 'fulfilled') setRulesData(rulesRes.value);
       else setError(t('settings.risk.loadError'));
       if (builtinRes.status === 'fulfilled') setBuiltinRules(builtinRes.value.rules);
@@ -154,18 +162,47 @@ export default function RiskSettingsSection() {
         setError(t('settings.risk.loadError'));
       }
     } catch {
-      setError(t('settings.risk.loadError'));
+      if (mountedRef.current && requestId === loadGeneration.current) {
+        setError(t('settings.risk.loadError'));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadGeneration.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+      mutationGeneration.current += 1;
+      mutationInFlight.current = false;
+      mutationOwner.current = null;
+    };
     // Load once on mount; refresh is manual (button) so the page
     // never re-renders under the user's typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const beginMutation = (): number | null => {
+    if (!mountedRef.current || mutationInFlight.current) return null;
+    mutationInFlight.current = true;
+    const requestId = ++mutationGeneration.current;
+    mutationOwner.current = requestId;
+    setBusy(true);
+    return requestId;
+  };
+
+  const isCurrentMutation = (requestId: number): boolean =>
+    mountedRef.current && requestId === mutationGeneration.current;
+
+  const finishMutation = (requestId: number) => {
+    if (mutationOwner.current !== requestId) return;
+    mutationOwner.current = null;
+    mutationInFlight.current = false;
+    if (mountedRef.current) setBusy(false);
+  };
 
   const addRule = async () => {
     const description = ruleDescription.trim();
@@ -178,7 +215,8 @@ export default function RiskSettingsSection() {
       setError(t('settings.risk.formInvalid'));
       return;
     }
-    setBusy(true);
+    const requestId = beginMutation();
+    if (requestId === null) return;
     setError('');
     setNotice('');
     try {
@@ -191,64 +229,71 @@ export default function RiskSettingsSection() {
         ...(ruleArgsPattern.trim() ? { argsPattern: ruleArgsPattern.trim() } : {}),
       };
       await window.openBot.addRiskRule(rule);
-      setRuleDescription('');
-      setRuleTool('');
-      setRuleArgsPattern('');
+      if (!isCurrentMutation(requestId)) return;
+      if (ruleDescription.trim() === description) setRuleDescription('');
+      if (ruleTool.trim() === (rule.tool ?? '')) setRuleTool('');
+      if (ruleArgsPattern.trim() === (rule.argsPattern ?? '')) setRuleArgsPattern('');
       setNotice(t('settings.risk.ruleAdded'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      if (isCurrentMutation(requestId)) setError(errorMessage(err));
     } finally {
-      setBusy(false);
+      finishMutation(requestId);
     }
   };
 
   const removeRule = async (id: string) => {
-    setBusy(true);
+    const requestId = beginMutation();
+    if (requestId === null) return;
     setError('');
     setNotice('');
     try {
       await window.openBot.removeRiskRule(id);
+      if (!isCurrentMutation(requestId)) return;
       setNotice(t('settings.risk.ruleRemoved'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      if (isCurrentMutation(requestId)) setError(errorMessage(err));
     } finally {
-      setBusy(false);
+      finishMutation(requestId);
     }
   };
 
   const toggleBuiltinRule = async (id: string, enabled: boolean) => {
-    setBusy(true);
+    const requestId = beginMutation();
+    if (requestId === null) return;
     setError('');
     setNotice('');
     try {
       await window.openBot.setBuiltinRiskRuleEnabled(id, enabled);
+      if (!isCurrentMutation(requestId)) return;
       setNotice(enabled ? t('settings.risk.builtinEnabled') : t('settings.risk.builtinDisabled'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      if (isCurrentMutation(requestId)) setError(errorMessage(err));
     } finally {
-      setBusy(false);
+      finishMutation(requestId);
     }
   };
 
   const setListEntry = async (list: 'allow' | 'deny', action: 'add' | 'remove', entry: string) => {
     const trimmed = entry.trim();
     if (action === 'add' && !trimmed) return;
-    setBusy(true);
+    const requestId = beginMutation();
+    if (requestId === null) return;
     setError('');
     setNotice('');
     try {
       await window.openBot.setRiskListEntry(list, action, trimmed);
-      if (list === 'allow') setAllowDraft('');
-      else setDenyDraft('');
+      if (!isCurrentMutation(requestId)) return;
+      if (list === 'allow' && allowDraft.trim() === trimmed) setAllowDraft('');
+      else if (list === 'deny' && denyDraft.trim() === trimmed) setDenyDraft('');
       setNotice(t('settings.risk.entrySaved'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      if (isCurrentMutation(requestId)) setError(errorMessage(err));
     } finally {
-      setBusy(false);
+      finishMutation(requestId);
     }
   };
 
