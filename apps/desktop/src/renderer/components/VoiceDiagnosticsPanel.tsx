@@ -60,6 +60,7 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
     const requestId = ++localRequestRef.current;
     setLocalBusy(true);
     setLocalError('');
+    setReport(null);
     try {
       if (typeof window.openBot.voiceRealtimeKeyStatus !== 'function') {
         throw new Error(t('voiceDiagnostics.unavailable'));
@@ -88,6 +89,7 @@ export default function VoiceDiagnosticsPanel({ t }: Props) {
     const requestId = ++geminiRequestRef.current;
     setGeminiBusy(true);
     setGeminiError('');
+    setGemini(null);
     try {
       if (typeof window.openBot.voiceGeminiLiveReadiness !== 'function') {
         throw new Error(t('voiceDiagnostics.unavailable'));
