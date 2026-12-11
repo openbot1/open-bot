@@ -10,20 +10,33 @@ const source = fs.readFileSync(
   'utf8',
 );
 
-test('run replay verification results are scoped to the selected-run generation', () => {
-  const start = source.indexOf('// Load events + verify + replay when the run or filter changes.');
-  const end = source.indexOf('  const selectedRun =', start);
-  assert.ok(start >= 0 && end > start, 'selected-run load effect remains identifiable');
-  const effect = source.slice(start, end);
-  assert.match(effect, /loadGenRef\.current\s*\+=\s*1;\s*const gen = loadGenRef\.current;/);
+test('run replay verification and replay responses are scoped to the selected-run generation', () => {
+  const helperStart = source.indexOf('  const loadRunDetails = useCallback(');
+  const effectStart = source.indexOf('// Load events + verify + replay when the run or filter changes.');
+  assert.ok(helperStart >= 0 && effectStart > helperStart, 'shared detail loader precedes selected-run effect');
+  const helper = source.slice(helperStart, effectStart);
 
-  const verifyStart = effect.indexOf("callOpenBot<RunLogVerificationView | null>('runlog:verify'");
-  const replayStart = effect.indexOf("callOpenBot<RunReplayStateView | null>('runlog:replay'");
+  const verifyStart = helper.indexOf("callOpenBot<RunLogVerificationView | null>('runlog:verify'");
+  const replayStart = helper.indexOf("callOpenBot<RunReplayStateView | null>('runlog:replay'");
   assert.ok(verifyStart >= 0 && replayStart > verifyStart, 'both asynchronous detail requests remain present');
-  const verify = effect.slice(verifyStart, replayStart);
-  const replay = effect.slice(replayStart);
+  const verify = helper.slice(verifyStart, replayStart);
+  const replay = helper.slice(replayStart);
   assert.match(verify, /if \(gen !== loadGenRef\.current\) return;/);
   assert.match(verify, /if \(v !== null\) setVerification\(v\);/);
   assert.match(replay, /if \(gen !== loadGenRef\.current\) return;/);
   assert.match(replay, /if \(r !== null\) setReplay\(r\);/);
+});
+
+test('run changes and explicit refresh both reload detail data under a fresh generation', () => {
+  const effectStart = source.indexOf('// Load events + verify + replay when the run or filter changes.');
+  const refreshStart = source.indexOf('  const refreshAll = useCallback(', effectStart);
+  const actionsEnd = source.indexOf('  const doPauseResume = useCallback(', refreshStart);
+  assert.ok(effectStart >= 0 && refreshStart > effectStart && actionsEnd > refreshStart);
+  const effect = source.slice(effectStart, refreshStart);
+  const refresh = source.slice(refreshStart, actionsEnd);
+  assert.match(effect, /loadGenRef\.current\s*\+=\s*1;\s*const gen = loadGenRef\.current;/);
+  assert.match(effect, /loadRunDetails\(selectedRunId, gen\);/);
+  assert.match(refresh, /loadGenRef\.current\s*\+=\s*1;\s*const gen = loadGenRef\.current;/);
+  assert.match(refresh, /loadRunDetails\(selectedRunId, gen\);/);
+  assert.match(refresh, /\[loadRuns, loadPage, loadRunDetails, selectedRunId\]/);
 });
