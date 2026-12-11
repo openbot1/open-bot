@@ -60,12 +60,15 @@ export default function DoctorPanel() {
       >
         {running ? t('doctor.running') : t('doctor.run')}
       </button>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true">{error}</p>}
       {report && (
         <div style={{ marginTop: 12 }}>
           <p
             className={report.ok ? 'hint' : 'error'}
             data-testid="doctor-verdict"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
           >
             {report.ok
               ? t('doctor.verdictOk', { ok: report.summary.ok, warn: report.summary.warn })
