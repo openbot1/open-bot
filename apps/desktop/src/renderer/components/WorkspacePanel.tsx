@@ -47,7 +47,11 @@ export default function WorkspacePanel({ workspaces, lastError, onCreate, onSnap
   return (
     <section>
       <h2>{t('workspace.title')}</h2>
-      {lastError ? <p>{t('workspace.execDenied', { reason: lastError })}</p> : null}
+      {lastError ? (
+        <p role="alert" aria-atomic="true" data-testid="workspace-exec-error">
+          {t('workspace.execDenied', { reason: lastError })}
+        </p>
+      ) : null}
       <div>
         <button type="button" onClick={() => onCreate?.('local')}>
           {t('workspace.create')} — {t('workspace.backendLocal')}
