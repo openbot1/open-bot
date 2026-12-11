@@ -451,57 +451,73 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     };
     if (Object.keys(condition).length > 0) payload.condition = condition;
 
+    const requestId = beginCredentialAction('automation-create');
+    if (requestId === null) return;
     setCreating(true);
     try {
       const created = asAutomation(await window.openBot.createAutomation(payload));
       if (!created) throw new Error(t('automations.createError'));
-      setAutomations((prev) => [...prev, created]);
-      setError('');
-      // Webhook automations need a key before they can receive anything:
-      // create it now and show the secret exactly once.
+      if (isCurrentCredentialAction(requestId)) {
+        setAutomations((prev) => [...prev, created]);
+        setError('');
+      }
+      // Webhook automations need a key before they can receive anything.
+      // Complete the backend setup even if the panel unmounts, but only
+      // publish the one-time secret in the still-current mounted view.
       if (triggerKind === 'webhook') {
         try {
           const key = await window.openBot.createAutomationWebhookKey(created.id);
-          setNewKey({ automationId: created.id, keyId: key.keyId, secret: key.secret });
-          setKeyExists((prev) => ({ ...prev, [created.id]: true }));
+          if (isCurrentCredentialAction(requestId)) {
+            setNewKey({ automationId: created.id, keyId: key.keyId, secret: key.secret });
+            setKeyExists((prev) => ({ ...prev, [created.id]: true }));
+          }
         } catch (e) {
-          setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+          if (isCurrentCredentialAction(requestId)) {
+            setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+          }
         }
       }
-      // Composio automations need the signing secret (pasted in the
-      // form) before Composio can deliver anything: store it now. An
-      // empty secret is NOT an error here — the row shows "secret
-      // missing" and the user can paste it later.
+      // Composio automations store their supplied signing secret as part
+      // of creation; preserve that side effect if the user leaves the view.
       if (triggerKind === 'composio') {
         if (composioSecret.trim()) {
           try {
             await window.openBot.setComposioTriggerSecret(created.id, composioSecret.trim());
-            setComposioSecretExists((prev) => ({ ...prev, [created.id]: true }));
+            if (isCurrentCredentialAction(requestId)) {
+              setComposioSecretExists((prev) => ({ ...prev, [created.id]: true }));
+            }
           } catch (e) {
-            setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+            if (isCurrentCredentialAction(requestId)) {
+              setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+            }
           }
         }
-        setComposioSecret('');
-        setComposioSlugCustom('');
+        if (isCurrentCredentialAction(requestId)) {
+          setComposioSecret('');
+          setComposioSlugCustom('');
+        }
       }
-      setName('');
-      setPrompt('');
-      setTool('');
-      setArgsJson('{}');
-      setTaskTitle('');
-      setMessage('');
-      setTextContains('');
-      setPathPattern('');
-      setWindowMinutes('');
-      // v0.61 (UI-13 fix): reset the cron builder too — every other
-      // field above is cleared, so the next automation must not silently
-      // inherit the previous one's schedule.
-      setCronFields({ ...CRON_DEFAULT_FIELDS, weekdays: [...CRON_DEFAULT_FIELDS.weekdays] });
-      setCronExpression(buildCronExpression(CRON_DEFAULT_FIELDS));
+      if (isCurrentCredentialAction(requestId)) {
+        setName('');
+        setPrompt('');
+        setTool('');
+        setArgsJson('{}');
+        setTaskTitle('');
+        setMessage('');
+        setTextContains('');
+        setPathPattern('');
+        setWindowMinutes('');
+        // v0.61 (UI-13 fix): reset the cron builder too.
+        setCronFields({ ...CRON_DEFAULT_FIELDS, weekdays: [...CRON_DEFAULT_FIELDS.weekdays] });
+        setCronExpression(buildCronExpression(CRON_DEFAULT_FIELDS));
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.createError'));
+      if (isCurrentCredentialAction(requestId)) {
+        setError(e instanceof Error ? e.message : t('automations.createError'));
+      }
     } finally {
-      setCreating(false);
+      if (mountedRef.current) setCreating(false);
+      finishCredentialAction(requestId);
     }
   };
 
