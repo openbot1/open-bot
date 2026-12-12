@@ -393,7 +393,7 @@ test('v108 codeact loop: classify timeout / not_found / permission / validation'
       timedOut: false,
       exitCode: 1,
       stderr: sandboxDiagnostic,
-      stdout: 'Traceback (most recent call last):\\n  File "<string>", line 1, in <module>\\nRuntimeError: boom',
+      stdout: 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nRuntimeError: boom',
       writeCapExceeded: false,
     },
   };
@@ -404,7 +404,7 @@ test('v108 codeact loop: classify timeout / not_found / permission / validation'
       timedOut: false,
       exitCode: 1,
       stderr: sandboxDiagnostic,
-      stdout: 'Traceback (most recent call last):\\n  File "<string>", line 1, in <module>\\nPermissionError: [Errno 13] Permission denied',
+      stdout: 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nPermissionError: [Errno 13] Permission denied',
       writeCapExceeded: false,
     },
   };
@@ -415,7 +415,7 @@ test('v108 codeact loop: classify timeout / not_found / permission / validation'
       timedOut: false,
       exitCode: 1,
       stderr: sandboxDiagnostic,
-      stdout: 'Traceback (most recent call last):\\n  File "<string>", line 1, in <module>\\nFileNotFoundError: [Errno 2] No such file or directory',
+      stdout: 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nFileNotFoundError: [Errno 2] No such file or directory',
       writeCapExceeded: false,
     },
   };
