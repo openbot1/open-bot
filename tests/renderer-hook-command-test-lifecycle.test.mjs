@@ -8,12 +8,27 @@ const source = readFileSync(
 );
 
 test('Hook Command test runner is globally single-flight before React rerenders', () => {
+  assert.match(source, /let activeHookCommandTestToken: object \| null = null/);
   assert.match(source, /const testRunInFlight = useRef\(false\)/);
   assert.match(source, /const testRunGeneration = useRef\(0\)/);
-  assert.match(source, /if \(!mountedRef\.current \|\| testRunInFlight\.current\) return;\s*const requestId = \+\+testRunGeneration\.current;\s*testRunInFlight\.current = true;\s*setTestRun\(null\);\s*setTestingName\(view\.name\)/);
-  assert.match(source, /disabled=\{testingName !== null\}/);
+  assert.match(source, /activeHookCommandTestToken !== null/);
+  assert.match(source, /activeHookCommandTestToken = requestToken/);
+  assert.match(source, /disabled=\{testingName !== null \|\| globalTestInFlight\}/);
   assert.doesNotMatch(source, /disabled=\{testingName === c\.name\}/);
   assert.match(source, /testHookCommand\(view, view\.events\[0\]\)/);
+});
+
+test('Hook Command single-flight lease survives unmount until the original IPC settles', () => {
+  const start = source.indexOf('useEffect(() => {');
+  const end = source.indexOf('  const doTestRun = async', start);
+  const lifecycle = source.slice(start, end);
+  assert.match(lifecycle, /hookCommandTestListeners\.add\(syncGlobalTestState\)/);
+  assert.match(lifecycle, /hookCommandTestListeners\.delete\(syncGlobalTestState\)/);
+  assert.doesNotMatch(lifecycle, /activeHookCommandTestToken\s*=\s*null/);
+  const handlerStart = source.indexOf('const doTestRun = async');
+  const handlerEnd = source.indexOf('\n  const startAdd', handlerStart);
+  const handler = source.slice(handlerStart, handlerEnd);
+  assert.match(handler, /finally \{[\s\S]*?if \(activeHookCommandTestToken === requestToken\) \{[\s\S]*?activeHookCommandTestToken = null/);
 });
 
 test('Hook Command test results ignore late IPC completions after unmount', () => {

@@ -18,6 +18,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { HookCommandView, HookTestRunView, TestGateView } from '../types';
 import type { SettingsShared } from './settings/settingsShared';
 
+/**
+ * One renderer-wide lease prevents a still-running shell hook from being
+ * duplicated when Settings unmounts and mounts again before its IPC settles.
+ * The lease is released only by the request that acquired it.
+ */
+let activeHookCommandTestToken: object | null = null;
+const hookCommandTestListeners = new Set<() => void>();
+
+function publishHookCommandTestState(): void {
+  for (const listener of hookCommandTestListeners) listener();
+}
+
 /** All lifecycle events a command hook can attach to (see core hooks). */
 const ALL_EVENTS = [
   'PreToolUse',
@@ -151,21 +163,38 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
   const mountedRef = useRef(false);
   const testRunInFlight = useRef(false);
   const testRunGeneration = useRef(0);
+  const [globalTestInFlight, setGlobalTestInFlight] = useState(
+    activeHookCommandTestToken !== null,
+  );
 
   useEffect(() => {
+    const syncGlobalTestState = () => {
+      setGlobalTestInFlight(activeHookCommandTestToken !== null);
+    };
+    hookCommandTestListeners.add(syncGlobalTestState);
     mountedRef.current = true;
+    syncGlobalTestState();
     return () => {
       mountedRef.current = false;
       testRunGeneration.current += 1;
       testRunInFlight.current = false;
+      // Keep the module-level lease until the original IPC promise settles.
+      hookCommandTestListeners.delete(syncGlobalTestState);
     };
   }, []);
 
   const doTestRun = async (view: HookCommandView) => {
     // A ref closes the pre-render gap where rapid clicks can start two
     // shell-hook tests (including tests for different hook names).
-    if (!mountedRef.current || testRunInFlight.current) return;
+    if (
+      !mountedRef.current ||
+      testRunInFlight.current ||
+      activeHookCommandTestToken !== null
+    ) return;
     const requestId = ++testRunGeneration.current;
+    const requestToken = {};
+    activeHookCommandTestToken = requestToken;
+    publishHookCommandTestState();
     testRunInFlight.current = true;
     setTestRun(null);
     setTestingName(view.name);
@@ -175,10 +204,15 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
         setTestRun({ name: view.name, result });
       }
     } finally {
-      // A late request from a previous mount must not release a newer test's guard.
+      // A late request from a previous mount must not publish into this mount.
       if (requestId === testRunGeneration.current) {
         testRunInFlight.current = false;
         if (mountedRef.current) setTestingName(null);
+      }
+      // Unmount never releases the shared lock; only its owning request does.
+      if (activeHookCommandTestToken === requestToken) {
+        activeHookCommandTestToken = null;
+        publishHookCommandTestState();
       }
     }
   };
@@ -323,7 +357,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
           </button>{' '}
           <button
             className="btn secondary"
-            disabled={testingName !== null}
+            disabled={testingName !== null || globalTestInFlight}
             onClick={() => void doTestRun(c)}
           >
             {testingName === c.name
