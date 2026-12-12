@@ -68,3 +68,21 @@ test('ApprovalCard only initializes the editor from redacted args and restores p
   assert.ok(cardSource.includes('argsText !== editorInitialArgs'));
   assert.ok(cardSource.includes('restoreRedactedApprovalArgs(parsed, callArgs)'));
 });
+
+test('JSON special keys remain own data properties and never alter object prototypes', () => {
+  const original = JSON.parse('{"__proto__":{"password":"PROTO_SECRET"},"constructor":{"apiKey":"CTOR_SECRET"}}');
+  const redacted = maskApprovalArgs(original);
+  assert.equal(Object.getPrototypeOf(redacted), Object.prototype);
+  assert.equal(Object.getPrototypeOf(redacted.__proto__), Object.prototype);
+  assert.equal(redacted.__proto__.password, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.constructor.apiKey, REDACTED_SECRET_VALUE);
+  assert.ok(!JSON.stringify(redacted).includes('PROTO_SECRET'));
+  assert.ok(!JSON.stringify(redacted).includes('CTOR_SECRET'));
+
+  const restored = restoreRedactedApprovalArgs(redacted, original);
+  assert.equal(Object.getPrototypeOf(restored), Object.prototype);
+  assert.equal(Object.getPrototypeOf(restored.__proto__), Object.prototype);
+  assert.equal(restored.__proto__.password, 'PROTO_SECRET');
+  assert.equal(restored.constructor.apiKey, 'CTOR_SECRET');
+  assert.equal(Object.prototype.hasOwnProperty.call(restored, '__proto__'), true);
+});
