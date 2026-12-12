@@ -566,3 +566,10 @@ test('restore rollback checks backup entries with lstat so dangling symlinks are
   assert.match(source, /if \(pathEntryExistsIncludingSymlink\(backupPath\)\)/);
   assert.doesNotMatch(source, /if \(fs\.existsSync\(backupPath\)\)/);
 });
+
+test('snapshot creation enforces the same file-count limit as manifest verification', () => {
+  const source = read('packages/core/src/workspace/snapshot.ts');
+  assert.match(source, /const MAX_SNAPSHOT_FILES = 10_000/);
+  assert.match(source, /if \(out\.length >= MAX_SNAPSHOT_FILES\)/);
+  assert.match(source, /workspace snapshot exceeds the \$\{MAX_SNAPSHOT_FILES\} file limit/);
+});
