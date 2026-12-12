@@ -81,7 +81,7 @@ function validateManifest(
       typeof relPath !== 'string' ||
       relPath.length === 0 ||
       relPath.length > 4096 ||
-      relPath.includes('\\\\') ||
+      relPath.includes('\\') ||
       relPath.includes('\\0') ||
       path.isAbsolute(relPath) ||
       path.win32.isAbsolute(relPath) ||
@@ -348,19 +348,20 @@ export class WorkspaceSnapshotStore {
     fs.mkdirSync(filesDir, { recursive: true });
     fs.mkdirSync(backupDir, { recursive: true });
 
-    const rollback = (): void => {
-      clearDirContents(filesDir);
-      for (const backupEntry of fs.readdirSync(backupDir)) {
-        fs.renameSync(path.join(backupDir, backupEntry), path.join(filesDir, backupEntry));
-      }
-    };
+    const originalEntries = fs.readdirSync(filesDir);
+    const backedUpEntries: string[] = [];
+    let backupComplete = false;
+    let preserveBackup = false;
 
     try {
       try {
-        for (const entry of fs.readdirSync(filesDir)) {
+        for (const entry of originalEntries) {
           fs.renameSync(path.join(filesDir, entry), path.join(backupDir, entry));
+          backedUpEntries.push(entry);
         }
-        for (const { entry, source } of prepared) {
+        backupComplete = true;
+
+        for (const { entry } of prepared) {
           // Re-check containment immediately before each copy; never trust
           // a path merely because it was present in a previously read manifest.
           const src = resolveSnapshotPath(snapshotFilesDir, entry.relPath, true);
@@ -372,12 +373,26 @@ export class WorkspaceSnapshotStore {
           }
         }
       } catch (err) {
-        // Any path or copy failure rolls the workspace back before returning.
-        rollback();
+        try {
+          // During a partial backup move, leave files that were not moved in place.
+          // After the full backup, remove partial snapshot files before restoring all originals.
+          if (backupComplete) clearDirContents(filesDir);
+          for (const backupEntry of backedUpEntries) {
+            const backupPath = path.join(backupDir, backupEntry);
+            if (fs.existsSync(backupPath)) {
+              fs.renameSync(backupPath, path.join(filesDir, backupEntry));
+            }
+          }
+        } catch (rollbackErr) {
+          preserveBackup = true;
+          throw new Error(
+            `restore failed and rollback was incomplete; backup preserved at ${backupDir}: ${(rollbackErr as Error).message}`,
+          );
+        }
         throw new Error(`restore failed, workspace rolled back: ${(err as Error).message}`);
       }
     } finally {
-      fs.rmSync(backupDir, { recursive: true, force: true });
+      if (!preserveBackup) fs.rmSync(backupDir, { recursive: true, force: true });
     }
     return snapMeta;
   }
