@@ -55,6 +55,7 @@ import {
   type UiModelContext,
 } from './appsUiDialect';
 import { buildHostContextV15, type UiHostContextV15 } from './appsUiV15';
+import { sanitizeHarnessPayload } from '../harness/ndjson';
 
 /** Method app → host được phép trong bridge v15. */
 export const UI_V15_BRIDGE_METHODS = [
@@ -744,9 +745,11 @@ export class UiBridgeHostV15 {
           const result = await this.options.onToolsCall(session.sessionId, toolName, args);
           return ok({ ok: true, tool: toolName, result });
         } catch (err) {
+          const rawMessage = err instanceof Error ? err.message : String(err);
+          const safeMessage = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
           return deny(
             UI_JSONRPC_ERROR_CODES.internalError,
-            `Tool "${toolName}" lỗi: ${err instanceof Error ? err.message : String(err)}`,
+            `Tool "${toolName}" lỗi: ${typeof safeMessage === 'string' ? safeMessage : 'Tool call failed.'}`,
           );
         }
       }
@@ -865,10 +868,12 @@ export class UiBridgeHostV15 {
       const result = await this.options.onToolsCall(sessionId, pending.toolName, pending.args ?? {});
       return uiJsonRpcResult(requestId, { ok: true, tool: pending.toolName, result });
     } catch (err) {
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      const safeMessage = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
       return uiJsonRpcError(
         requestId,
         UI_JSONRPC_ERROR_CODES.internalError,
-        `Tool "${pending.toolName}" lỗi: ${err instanceof Error ? err.message : String(err)}`,
+        `Tool "${pending.toolName}" lỗi: ${typeof safeMessage === 'string' ? safeMessage : 'Tool call failed.'}`,
       );
     }
   }
