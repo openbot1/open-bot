@@ -687,7 +687,7 @@ test('restore preserves the original backup if its workspace root becomes a syml
     syncBuiltinESMExports();
 
     assert.throws(
-      () => workspace.restore(snapshot.id),
+      () => workspace.restoreSnapshot(snapshot.id),
       /restore failed and rollback was incomplete; backup preserved at /,
     );
   } finally {
