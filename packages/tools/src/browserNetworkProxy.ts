@@ -364,7 +364,18 @@ export async function startBrowserEgressProxy(
         agent: false,
       });
       upstream = outgoing;
-      outgoing.on('socket', trackSocket);
+      const connectTimer = setTimeout(() => {
+        outgoing.destroy(new Error('Browser HTTP upstream TCP connection exceeded its deadline.'));
+      }, connectTimeoutMs);
+      connectTimer.unref?.();
+      const clearConnectTimer = (): void => clearTimeout(connectTimer);
+      outgoing.on('socket', (socket) => {
+        trackSocket(socket);
+        // Node emits this socket before its TCP connection completes. Enforce
+        // the shorter connect budget independently of the full HTTP deadline.
+        if (socket.connecting) socket.once('connect', clearConnectTimer);
+        else clearConnectTimer();
+      });
       const requestTimer = setTimeout(() => {
         outgoing.destroy(new Error('Browser HTTP upstream exceeded its absolute request deadline.'));
       }, upstreamTimeoutMs);
@@ -375,8 +386,9 @@ export async function startBrowserEgressProxy(
       outgoing.setTimeout(upstreamTimeoutMs, () => {
         outgoing.destroy(new Error('Browser HTTP upstream was idle beyond its deadline.'));
       });
-      outgoing.once('close', clearRequestTimer);
+      outgoing.once('close', () => { clearConnectTimer(); clearRequestTimer(); });
       outgoing.once('response', (upstreamRes) => {
+        clearConnectTimer();
         if (clientGone || res.destroyed) {
           clearRequestTimer();
           upstreamRes.destroy();
@@ -400,6 +412,7 @@ export async function startBrowserEgressProxy(
         upstreamRes.pipe(res);
       });
       outgoing.once('error', () => {
+        clearConnectTimer();
         clearRequestTimer();
         if (!clientGone && !res.destroyed) badGatewayResponse(res);
       });

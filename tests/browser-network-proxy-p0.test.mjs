@@ -941,6 +941,50 @@ test('browser proxy bounds upstream TCP connection establishment for CONNECT and
 });
 
 
+test('browser proxy enforces the shorter TCP connect deadline for ordinary HTTP upstream requests', async (t) => {
+  let pendingRequest;
+  let pendingSocket;
+  const proxy = await startBrowserEgressProxy({
+    connectTimeoutMs: 25,
+    upstreamTimeoutMs: 500,
+    lookupFn: async () => [{ address: '93.184.216.34' }],
+    requestFn: () => {
+      pendingRequest = new (class extends EventEmitter {
+        destroyed = false;
+        setTimeout() {}
+        write() { return true; }
+        end() {}
+        destroy(error) {
+          if (this.destroyed) return this;
+          this.destroyed = true;
+          pendingSocket?.destroy();
+          if (error) this.emit('error', error);
+          this.emit('close');
+          return this;
+        }
+      })();
+      pendingSocket = new EventEmitter();
+      pendingSocket.connecting = true;
+      pendingSocket.destroyed = false;
+      pendingSocket.destroy = () => {
+        pendingSocket.destroyed = true;
+        pendingSocket.emit('close');
+      };
+      setImmediate(() => pendingRequest.emit('socket', pendingSocket));
+      return pendingRequest;
+    },
+  });
+  t.after(() => proxy.close());
+
+  const startedAt = Date.now();
+  const response = await proxiedRequest(proxy.server, 'http://pending-http-connect.test/resource');
+  assert.equal(response.status, 502);
+  assert.equal(pendingRequest.destroyed, true, 'HTTP request must be destroyed at the connect deadline');
+  assert.equal(pendingSocket.destroyed, true, 'stalled HTTP TCP socket must be destroyed');
+  assert.ok(Date.now() - startedAt < 300, 'HTTP TCP connect budget must be shorter than the 500 ms upstream deadline');
+});
+
+
 test('browser SSRF proxy enforces the absolute HTTP deadline while a response body keeps making progress', async (t) => {
   let requestSeenResolve;
   const requestSeen = new Promise((resolve) => { requestSeenResolve = resolve; });
