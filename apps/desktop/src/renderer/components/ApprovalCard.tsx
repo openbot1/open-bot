@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ApprovalRequest } from '../types';
 import { useT } from '../i18n/useT';
-import { maskApprovalArgs, restoreRedactedApprovalArgs } from './approvalArgs';
+import { maskApprovalArgs, maskApprovalSummary, restoreRedactedApprovalArgs } from './approvalArgs';
 
 interface Props {
   approval: ApprovalRequest;
@@ -46,7 +46,7 @@ export default function ApprovalCard({ approval, botName, onRespond }: Props) {
   const toolName = String(approval.call.name ?? approval.call.tool ?? t('chat.unknownTool'));
   const botLabel = botName ?? approval.botId;
   const callArgs = (approval.call.args ?? approval.call.arguments ?? {}) as Record<string, unknown>;
-  const argsSummary = approval.argsSummary ?? fallbackArgsSummary(callArgs);
+  const argsSummary = maskApprovalSummary(approval.argsSummary ?? fallbackArgsSummary(callArgs));
   const descriptionIds = [
     requestLineId,
     approval.reason ? reasonId : null,
