@@ -1018,3 +1018,34 @@ test('snapshot restore rejects Windows device names, ADS and normalized path seg
     );
   }
 });
+
+
+test('snapshot restore refuses a manager root replaced with a symlink', { skip: process.platform === 'win32' }, () => {
+  const { root, manager, workspace, snapshot } = makeWorkspace();
+  const managerRoot = manager.rootDir;
+  const redirectedRoot = path.join(root, 'redirected-workspaces');
+  const archivedRoot = path.join(root, 'archived-workspaces');
+
+  // Keep a valid copy of metadata, snapshots and backend files behind the
+  // replacement symlink so a check that follows the root would reach it.
+  fs.cpSync(managerRoot, redirectedRoot, { recursive: true });
+  fs.renameSync(managerRoot, archivedRoot);
+  fs.symlinkSync(redirectedRoot, managerRoot, 'dir');
+
+  const relativeFilesDir = path.relative(managerRoot, workspace.meta.filesDir);
+  const redirectedFilesDir = path.join(redirectedRoot, relativeFilesDir);
+  const canary = path.join(redirectedFilesDir, 'outside-root-canary.txt');
+  fs.writeFileSync(canary, 'must-remain-unchanged');
+
+  assert.throws(
+    () => workspace.restoreSnapshot(snapshot.id),
+    /workspace snapshot directory root is not a regular directory/,
+  );
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
+
+  assert.throws(
+    () => new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET }),
+    /workspace manager root must be a regular directory/,
+  );
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
+});
