@@ -5,8 +5,10 @@
 name: CI
 
 on:
+  # Open PRs receive the full matrix through pull_request. Keep push CI for
+  # main only, so every PR commit does not schedule the same 11-job matrix twice.
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
     branches: ["**"]
 
