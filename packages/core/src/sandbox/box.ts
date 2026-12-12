@@ -441,6 +441,8 @@ export class BotBoxManager {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (setupRetryTimer) clearTimeout(setupRetryTimer);
+        setupRetryTimer = undefined;
         if (capPoll) clearInterval(capPoll);
         const workspaceBytes = monitorWorkspace ? dirSizeBytes(box.workspaceDir) : 0;
         resolve({
@@ -467,6 +469,7 @@ export class BotBoxManager {
       let child: ChildProcess | undefined;
       let fellBack = false;
       let setupRetries = 0;
+      let setupRetryTimer: ReturnType<typeof setTimeout> | undefined;
       const attachIO = (c: ChildProcess): void => {
         c.stdout?.on('data', (chunk: Buffer) => {
           if (stdout.length < maxOutputChars) stdout += chunk.toString('utf8');
@@ -479,6 +482,11 @@ export class BotBoxManager {
       };
       const fallbackToPlain = (): void => {
         if (fellBack || settled) return;
+        // Once the total execution budget expires, never start a host fallback.
+        if (timedOut) {
+          if (child) finish(child);
+          return;
+        }
         if (opts.requireIsolation) {
           settled = true;
           clearTimeout(timer);
@@ -510,6 +518,10 @@ export class BotBoxManager {
       };
       const spawnAttempt = (): void => {
         if (settled || fellBack) return;
+        if (timedOut) {
+          if (child) finish(child);
+          return;
+        }
         let next: ChildProcess;
         try {
           next = this.spawnProcess(spawnArgv[0] as string, spawnArgv.slice(1), {
@@ -531,6 +543,10 @@ export class BotBoxManager {
         this.fireSpawnHook(botId, next);
         attachIO(next);
         next.on('error', (err) => {
+          if (timedOut) {
+            finish(next);
+            return;
+          }
           // Binary không chạy được (vd bwrap thiếu dù detect báo có):
           // fallback chạy thường một lần, giống đường spawn lỗi.
           if (
@@ -546,6 +562,10 @@ export class BotBoxManager {
         });
         next.on('close', () => {
           if (settled) return;
+          if (timedOut) {
+            finish(next);
+            return;
+          }
           // Chỉ tiến trình đang active mới được kết thúc lần chạy. Khi
           // spawn backend lỗi (vd hết tài nguyên lúc fork) và đã fallback
           // sang tiến trình khác, tiến trình cũ đóng lại không được kết
@@ -569,7 +589,12 @@ export class BotBoxManager {
               this.warn(
                 `box ${box.id}: backend ${isolation.kind} lỗi setup (exit ${next.exitCode}) — thử lại sau ${BACKEND_SETUP_RETRY_DELAY_MS}ms.`,
               );
-              setTimeout(() => {
+              setupRetryTimer = setTimeout(() => {
+                setupRetryTimer = undefined;
+                if (timedOut) {
+                  finish(next);
+                  return;
+                }
                 if (!settled && !fellBack) spawnAttempt();
               }, BACKEND_SETUP_RETRY_DELAY_MS);
               return;
@@ -583,6 +608,16 @@ export class BotBoxManager {
       };
       const timer = setTimeout(() => {
         timedOut = true;
+        // A completed backend waiting for its scheduled retry must settle now;
+        // do not allow the retry callback to spawn after the deadline.
+        if (setupRetryTimer) {
+          clearTimeout(setupRetryTimer);
+          setupRetryTimer = undefined;
+          if (child) {
+            finish(child);
+            return;
+          }
+        }
         if (child) killProcessGroup(child);
       }, timeoutMs);
       const capPoll = monitorWorkspace ? setInterval(() => {
