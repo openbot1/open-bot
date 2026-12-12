@@ -9575,5 +9575,6 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces"
+  "workspace.title": "Workspaces",
+  "chat.responseReady": "New response from {name}."
 }
