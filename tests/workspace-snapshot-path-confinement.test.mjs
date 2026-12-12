@@ -233,3 +233,32 @@ test('snapshot create and restore refuse to race with an active exec across fres
 
   assert.doesNotThrow(() => separateManagerInstance.restoreSnapshot(snapshot.id));
 });
+
+
+test('snapshot creation fails closed and removes partial metadata when a workspace subtree cannot be read', (t) => {
+  if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
+    t.skip('directory permission denial is not reliable on Windows or a root test runner');
+    return;
+  }
+
+  const { workspace, snapshot } = makeWorkspace();
+  const unreadableDir = path.join(workspace.meta.filesDir, 'zz-unreadable');
+  fs.mkdirSync(unreadableDir);
+  fs.chmodSync(unreadableDir, 0);
+
+  try {
+    assert.throws(
+      () => workspace.createSnapshot('must-not-be-partial'),
+      (error) => error && ['EACCES', 'EPERM'].includes(error.code),
+      'an unreadable subtree must abort snapshot creation instead of being silently omitted',
+    );
+  } finally {
+    fs.chmodSync(unreadableDir, 0o700);
+  }
+
+  const snapshotDirs = fs.readdirSync(path.join(workspace.meta.dir, 'snapshots'))
+    .filter((entry) => entry.startsWith('snap-'))
+    .sort();
+  assert.deepEqual(snapshotDirs, [snapshot.id], 'failed creation must remove its partial snapshot directory');
+  assert.deepEqual(workspace.listSnapshots().map((entry) => entry.id), [snapshot.id]);
+});

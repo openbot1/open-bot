@@ -168,12 +168,9 @@ function resolveSnapshotPath(root: string, relPath: string, mustExist: boolean):
 function walkFiles(root: string): string[] {
   const out: string[] = [];
   const walk = (dir: string): void => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
+    // A partial walk must never produce a successful, incomplete snapshot.
+    // Let permission/I/O failures abort creation so callers know data was omitted.
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
@@ -210,34 +207,45 @@ export class WorkspaceSnapshotStore {
     const snapshotsRoot = resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, false);
     fs.mkdirSync(snapshotsRoot, { recursive: true });
     const dir = path.join(snapshotsRoot, id);
+    // Create a fresh snapshot directory without recursive reuse: a random-id
+    // collision must fail rather than overwrite an existing snapshot.
+    fs.mkdirSync(dir);
     const snapFilesDir = path.join(dir, 'files');
-    fs.mkdirSync(snapFilesDir, { recursive: true });
-    const files = walkFiles(filesDir);
-    const manifest: WorkspaceSnapshotManifestEntry[] = [];
-    let totalBytes = 0;
-    for (const file of files) {
-      const relPath = toRelPath(filesDir, file);
-      const dest = path.join(snapFilesDir, relPath);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(file, dest);
-      const sizeBytes = fs.statSync(file).size;
-      totalBytes += sizeBytes;
-      manifest.push({ relPath, sizeBytes, sha256: sha256File(file) });
+    let snapMeta: WorkspaceSnapshotMeta;
+    try {
+      fs.mkdirSync(snapFilesDir);
+      const files = walkFiles(filesDir);
+      const manifest: WorkspaceSnapshotManifestEntry[] = [];
+      let totalBytes = 0;
+      for (const file of files) {
+        const relPath = toRelPath(filesDir, file);
+        const dest = path.join(snapFilesDir, relPath);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(file, dest);
+        const sizeBytes = fs.statSync(file).size;
+        totalBytes += sizeBytes;
+        manifest.push({ relPath, sizeBytes, sha256: sha256File(file) });
+      }
+      const manifestDigest = manifestSha256(manifest);
+      snapMeta = {
+        id,
+        workspaceId: meta.id,
+        name: name?.trim() ? name.trim() : id,
+        backend: meta.backend,
+        quota: { ...meta.quota },
+        fileCount: manifest.length,
+        totalBytes,
+        manifestSha256: manifestDigest,
+        createdAt: new Date().toISOString(),
+      };
+      fs.writeFileSync(path.join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+      fs.writeFileSync(path.join(dir, 'snapshot.json'), `${JSON.stringify(snapMeta, null, 2)}\n`, 'utf8');
+    } catch (err) {
+      // Never leave a partial directory that could be mistaken for a snapshot
+      // or accumulate after an unreadable subtree / disk I/O failure.
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw err;
     }
-    const manifestDigest = manifestSha256(manifest);
-    const snapMeta: WorkspaceSnapshotMeta = {
-      id,
-      workspaceId: meta.id,
-      name: name?.trim() ? name.trim() : id,
-      backend: meta.backend,
-      quota: { ...meta.quota },
-      fileCount: manifest.length,
-      totalBytes,
-      manifestSha256: manifestDigest,
-      createdAt: new Date().toISOString(),
-    };
-    fs.writeFileSync(path.join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    fs.writeFileSync(path.join(dir, 'snapshot.json'), `${JSON.stringify(snapMeta, null, 2)}\n`, 'utf8');
     this.prune(meta, this.maxSnapshots);
     return snapMeta;
   }
