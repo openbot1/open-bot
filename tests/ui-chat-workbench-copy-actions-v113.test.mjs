@@ -30,6 +30,9 @@ test('chat workbench: clipboard helper falls back when async clipboard is unavai
   assert.match(source, /textarea\.select\(\)/);
   assert.match(source, /document\.execCommand\('copy'\)/);
   assert.match(source, /textarea\?\.remove\(\)/);
+  assert.match(source, /activeBeforeFallback = document\.activeElement/);
+  assert.match(source, /activeBeforeFallback\?\.isConnected/);
+  assert.match(source, /activeBeforeFallback\.focus\(\{ preventScroll: true \}\)/);
   assert.match(source, /return false/);
 });
 
