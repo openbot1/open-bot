@@ -172,12 +172,13 @@ export default function ChatView({ bot, messages, threadId, status, toolEvents, 
   const responseConversationKeyRef = useRef(responseConversationKey);
 
   useEffect(() => {
-    if (responseConversationKeyRef.current === responseConversationKey) return;
-    responseConversationKeyRef.current = responseConversationKey;
-    responseAnnouncementPendingRef.current = false;
-    responseRunStartedRef.current = false;
-    responseStartMessageIdRef.current = null;
-    setResponseAnnouncement('');
+    if (responseConversationKeyRef.current !== responseConversationKey) {
+      responseConversationKeyRef.current = responseConversationKey;
+      responseAnnouncementPendingRef.current = false;
+      responseRunStartedRef.current = false;
+      responseStartMessageIdRef.current = null;
+      setResponseAnnouncement('');
+    }
   }, [responseConversationKey]);
 
   // Keep the streamed message tree out of aria-live: announce one completed
