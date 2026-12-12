@@ -276,6 +276,33 @@ function assertWorkspaceFilesRoot(meta: WorkspaceMeta): void {
   }
 }
 
+/** Read the authoritative on-disk quota so stale Workspace handles cannot bypass updateQuota(). */
+function readCurrentWorkspaceDiskQuota(meta: WorkspaceMeta): number {
+  assertWorkspaceDirectory(meta);
+  const metaPath = resolveSnapshotPath(meta.dir, 'workspace.json', true);
+  const persisted: unknown = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+  if (!persisted || typeof persisted !== 'object' || Array.isArray(persisted)) {
+    throw new Error('current workspace metadata is invalid; reopen the workspace before restoring');
+  }
+  const record = persisted as Record<string, unknown>;
+  const quota = record.quota;
+  if (
+    record.id !== meta.id ||
+    typeof record.dir !== 'string' ||
+    path.resolve(record.dir) !== path.resolve(meta.dir) ||
+    typeof record.filesDir !== 'string' ||
+    path.resolve(record.filesDir) !== path.resolve(meta.filesDir) ||
+    !quota || typeof quota !== 'object' || Array.isArray(quota)
+  ) {
+    throw new Error('current workspace metadata identity or paths changed; reopen before restoring');
+  }
+  const diskBytes = (quota as Record<string, unknown>).diskBytes;
+  if (typeof diskBytes !== 'number' || !Number.isSafeInteger(diskBytes) || diskBytes <= 0) {
+    throw new Error('current workspace disk quota is invalid; refusing snapshot restore');
+  }
+  return diskBytes;
+}
+
 function clearDirContents(dir: string): void {
   let stat: fs.Stats;
   try {
@@ -505,12 +532,13 @@ export class WorkspaceSnapshotStore {
   restore(meta: WorkspaceMeta, snapshotId: string): WorkspaceSnapshotMeta {
     assertWorkspaceFilesRoot(meta);
     const { snapMeta, manifest } = this.get(meta, snapshotId);
-    // A snapshot may have been created before the workspace disk quota was
-    // reduced. Restoring it must not bypass the current workspace's limit.
+    // Read the persisted quota, not only this handle's cached metadata:
+    // WorkspaceManager.updateQuota() may have changed it after this handle opened.
+    const currentDiskQuotaBytes = readCurrentWorkspaceDiskQuota(meta);
     // Reject before verification/copy/backup so live files remain untouched.
-    if (snapMeta.totalBytes > meta.quota.diskBytes) {
+    if (snapMeta.totalBytes > currentDiskQuotaBytes) {
       throw new Error(
-        `snapshot "${snapshotId}" exceeds current workspace disk quota (${snapMeta.totalBytes} > ${meta.quota.diskBytes} bytes)`,
+        `snapshot "${snapshotId}" exceeds current workspace disk quota (${snapMeta.totalBytes} > ${currentDiskQuotaBytes} bytes)`,
       );
     }
     const verified = this.verify(meta, snapshotId);
