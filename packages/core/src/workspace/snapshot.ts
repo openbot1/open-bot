@@ -204,7 +204,19 @@ function pathEntryExistsIncludingSymlink(target: string): boolean {
 }
 
 function clearDirContents(dir: string): void {
-  if (!fs.existsSync(dir)) return;
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(dir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return;
+    throw err;
+  }
+  // Rollback must never enumerate an external tree if the workspace root
+  // was replaced with a symlink after the initial restore preflight.
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new Error('workspace restore rollback root is no longer a regular directory');
+  }
   for (const entry of fs.readdirSync(dir)) {
     fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
   }
