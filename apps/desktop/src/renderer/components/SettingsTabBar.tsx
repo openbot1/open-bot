@@ -58,7 +58,9 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
             type="button"
             role="tab"
             tabIndex={activeTab === tab.id ? 0 : -1}
+            id={`settings-tab-${tab.id}`}
             data-tab={tab.id}
+            aria-controls={`settings-tabpanel-${tab.id}`}
             aria-selected={activeTab === tab.id}
             className={`btn secondary settings-tab${activeTab === tab.id ? ' active' : ''}`}
             onClick={() => onSelect(tab.id)}
