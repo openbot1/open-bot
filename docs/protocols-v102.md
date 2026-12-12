@@ -9,7 +9,8 @@ The MCP spec defines no standard call log, so open-bot defines its own.
 
 **Entry** (`McpAuditEntry`, schema version 1): `seq`, `at` (ISO),
 `direction` (`client` | `server`), `server`, `method`, `tool` /
-`resourceUri` / `promptName` (when applicable), `caller`, `sessionId`,
+`resourceUri` / `promptName` (when applicable), `caller`, `sessionId`
+(as a stable `sha256:` fingerprint, never the raw session identifier),
 `requestId`, `args` (**redacted**), `resultSummary`, `outcome`
 (`ok` | `tool-error` | `error` | `cancelled`), `errorCode`,
 `errorMessage`, `durationMs`, plus `prevHash` / `hash` (SHA-256 chain).
