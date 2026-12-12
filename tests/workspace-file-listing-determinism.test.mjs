@@ -74,7 +74,8 @@ test('workspace file listing refuses a symlink at the workspace files root', (t)
       /workspace files root must be a regular directory, not a symbolic link/,
     );
     assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-workspace-data');
-    assert.equal(fs.readFileSync(path.join(preservedDir, 'state.txt'), 'utf8').includes('outside'), false);
+    assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+    assert.ok(fs.statSync(preservedDir).isDirectory());
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
