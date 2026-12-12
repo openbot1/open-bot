@@ -22,6 +22,8 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { sanitizeHarnessPayload } from '../harness/ndjson';
+
 /** Schema version of one audit entry — bump when the shape changes. */
 export const MCP_AUDIT_LOG_VERSION = 1;
 
@@ -391,7 +393,13 @@ export class McpAuditLog {
       ...(input.resultSummary !== undefined ? { resultSummary: input.resultSummary } : {}),
       outcome: input.outcome,
       ...(input.errorCode !== undefined ? { errorCode: input.errorCode } : {}),
-      ...(input.errorMessage !== undefined ? { errorMessage: truncateString(input.errorMessage) } : {}),
+      ...(input.errorMessage !== undefined
+        ? {
+            errorMessage: truncateString(
+              String(sanitizeHarnessPayload('result', { errorMessage: input.errorMessage })['errorMessage'] ?? ''),
+            ),
+          }
+        : {}),
       durationMs: Math.max(0, Math.round(input.durationMs)),
       prevHash: this.lastHash,
     };
