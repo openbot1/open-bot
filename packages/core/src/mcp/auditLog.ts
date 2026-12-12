@@ -69,7 +69,7 @@ export interface McpAuditEntry {
   promptName?: string;
   /** Who made the call: bot id / caller label supplied by the caller. */
   caller?: string;
-  /** MCP session id when one exists (Streamable HTTP). */
+  /** Short non-reversible SHA-256 fingerprint of the MCP session ID. */
   sessionId?: string;
   /** JSON-RPC request id when one exists. */
   requestId?: string | number;
@@ -201,6 +201,10 @@ function looksLikeSecretValue(value: string): boolean {
 function truncateString(value: string): string {
   if (value.length <= MCP_AUDIT_MAX_STRING_CHARS) return value;
   return `${value.slice(0, MCP_AUDIT_MAX_STRING_CHARS)}…[truncated ${value.length - MCP_AUDIT_MAX_STRING_CHARS} chars]`;
+}
+
+function fingerprintAuditSessionId(value: string): string {
+  return `sha256:${crypto.createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 16)}`;
 }
 
 function sanitizeAuditText(value: string): string {
@@ -392,7 +396,7 @@ export class McpAuditLog {
       ...(input.resourceUri !== undefined ? { resourceUri: truncateString(sanitizeAuditText(input.resourceUri)) } : {}),
       ...(input.promptName !== undefined ? { promptName: input.promptName } : {}),
       ...(input.caller !== undefined ? { caller: input.caller } : {}),
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+      ...(input.sessionId !== undefined ? { sessionId: fingerprintAuditSessionId(input.sessionId) } : {}),
       ...(input.requestId !== undefined ? { requestId: input.requestId } : {}),
       ...(args !== undefined ? { args } : {}),
       ...(argsTruncated !== undefined ? { argsTruncated } : {}),
