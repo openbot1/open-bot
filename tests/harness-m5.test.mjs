@@ -328,7 +328,7 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
     assert.ok(!payload.text.includes(secret), 'credential leaked into harness log: ' + secret);
   }
   assert.match(payload.text, /<redacted>/);
-  assert.match(payload.presignedUrl, /https:\/\/<redacted>@mcp\\.example/);
+  assert.match(payload.presignedUrl, /https:\/\/<redacted>@mcp\.example/);
   assert.match(payload.presignedUrl, /view=summary/, 'benign URL query parameters remain visible');
 });
 
