@@ -345,7 +345,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
               className="btn secondary"
               data-testid="templates-retry"
               onClick={() => void loadTemplates()}
-              disabled={templatesLoading}
+              disabled={templatesLoading || busy}
             >
               {t('settings.retry')}
             </button>
@@ -382,7 +382,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
               {t('pluginTemplate.deleteButton')}
             </button>
             <label style={{ display: 'block', marginTop: 8 }}>
-              <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
+              <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} disabled={busy} />
               {t('pluginTemplate.overwriteLabel')}
             </label>
           </div>
@@ -406,11 +406,11 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
         <h3>{t('pluginTemplate.createButton')}</h3>
         <label>
           {t('pluginTemplate.idLabel')}
-          <input value={formId} onChange={(e) => setFormId(e.target.value)} placeholder={t('pluginTemplate.idPlaceholder')} />
+          <input value={formId} onChange={(e) => setFormId(e.target.value)} placeholder={t('pluginTemplate.idPlaceholder')} disabled={busy} />
         </label>
         <label>
           {t('pluginTemplate.nameLabel')}
-          <input value={formName} onChange={(e) => setFormName(e.target.value)} placeholder={t('pluginTemplate.namePlaceholder')} />
+          <input value={formName} onChange={(e) => setFormName(e.target.value)} placeholder={t('pluginTemplate.namePlaceholder')} disabled={busy} />
         </label>
         <label>
           {t('pluginTemplate.descriptionLabel')}
@@ -418,23 +418,24 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             value={formDescription}
             onChange={(e) => setFormDescription(e.target.value)}
             placeholder={t('pluginTemplate.descriptionPlaceholder')}
+            disabled={busy}
           />
         </label>
         <label>
           {t('pluginTemplate.versionLabel')}
-          <input value={formVersion} onChange={(e) => setFormVersion(e.target.value)} />
+          <input value={formVersion} onChange={(e) => setFormVersion(e.target.value)} disabled={busy} />
         </label>
         <label>
           {t('pluginTemplate.authorLabel')}
-          <input value={formAuthor} onChange={(e) => setFormAuthor(e.target.value)} />
+          <input value={formAuthor} onChange={(e) => setFormAuthor(e.target.value)} disabled={busy} />
         </label>
         <label>
           {t('pluginTemplate.mainLabel')}
-          <input value={formMain} onChange={(e) => setFormMain(e.target.value)} />
+          <input value={formMain} onChange={(e) => setFormMain(e.target.value)} disabled={busy} />
         </label>
         <label>
           {t('pluginTemplate.toolsLabel')}
-          <input value={formTools} onChange={(e) => setFormTools(e.target.value)} />
+          <input value={formTools} onChange={(e) => setFormTools(e.target.value)} disabled={busy} />
         </label>
         <p className="hint">{t('pluginTemplate.toolsHint')}</p>
         <fieldset>
@@ -445,6 +446,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
                 type="checkbox"
                 checked={formPermissions.includes(opt.id)}
                 onChange={() => togglePermission(opt.id)}
+                disabled={busy}
               />
               {t(opt.labelKey)}
             </label>
@@ -458,6 +460,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             placeholder={t('pluginTemplate.entrySourcePlaceholder')}
             rows={6}
             style={{ width: '100%' }}
+            disabled={busy}
           />
         </label>
         <p className="hint">{t('pluginTemplate.entrySourceHint')}</p>
@@ -465,7 +468,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
           <button className="btn" onClick={() => void saveTemplate()} disabled={busy || !formId.trim() || !formName.trim()}>
             {t('pluginTemplate.createButton')}
           </button>{' '}
-          <button className="btn secondary" onClick={onClose}>
+          <button className="btn secondary" onClick={onClose} disabled={busy}>
             {t('pluginTemplate.close')}
           </button>
         </div>
