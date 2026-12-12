@@ -90,6 +90,8 @@ export type ChatMessageWithVision = ChatMessageView & {
 interface Props {
   bot: BotConfigLike | null;
   messages: ChatMessageWithVision[];
+  /** Current conversation identity; prevents announcements leaking across thread switches. */
+  threadId: string | null;
   status: ChatStatus;
   toolEvents: ToolEvent[];
   /**
@@ -159,10 +161,50 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
-export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
+export default function ChatView({ bot, messages, threadId, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
   const [input, setInput] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [responseAnnouncement, setResponseAnnouncement] = useState('');
+  const responseAnnouncementPendingRef = useRef(false);
+  const responseRunStartedRef = useRef(false);
+  const responseStartMessageIdRef = useRef<string | null>(null);
+  const responseConversationKey = `${bot?.id ?? ''}:${threadId ?? ''}`;
+  const responseConversationKeyRef = useRef(responseConversationKey);
+
+  // A live announcement is scoped to the conversation that submitted the
+  // request. Switching bots or threads cancels the pending announcement.
+  useEffect(() => {
+    if (responseConversationKeyRef.current === responseConversationKey) return;
+    responseConversationKeyRef.current = responseConversationKey;
+    responseAnnouncementPendingRef.current = false;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = null;
+  }, [responseConversationKey]);
+
+  // Do not put aria-live on the streamed message tree: that can repeat every
+  // token/chunk. Announce once, after a submitted turn returns to idle and a
+  // new assistant message is present in the same conversation.
+  useEffect(() => {
+    if (!responseAnnouncementPendingRef.current) return;
+    if (status !== 'idle') {
+      responseRunStartedRef.current = true;
+      return;
+    }
+    if (!responseRunStartedRef.current) return;
+    const latestMessage = messages[messages.length - 1];
+    if (
+      !latestMessage ||
+      latestMessage.role !== 'assistant' ||
+      latestMessage.id === responseStartMessageIdRef.current
+    ) {
+      return;
+    }
+    responseAnnouncementPendingRef.current = false;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = null;
+    setResponseAnnouncement(t('chat.responseReady', { name: bot?.name ?? '' }));
+  }, [status, messages, bot?.name, t]);
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -739,6 +781,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setAttachments([]);
     setAttachNotice(null);
     setAutocomplete(null);
+    responseAnnouncementPendingRef.current = true;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = messages[messages.length - 1]?.id ?? null;
+    setResponseAnnouncement('');
     onSend(text, vision.length > 0 ? vision : undefined);
   };
 
@@ -1407,6 +1453,16 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
         {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
+      </div>
+
+      <div
+        className="chat-response-announcement"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="chat-response-announcement"
+      >
+        {responseAnnouncement}
       </div>
 
       <div className="chat-input">
