@@ -14,6 +14,8 @@
  */
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as net from 'node:net';
@@ -259,6 +261,75 @@ test('M6 run: requireIsolation never falls back to a host spawn after backend fa
   // On hosts without bwrap preflight rejects before spawn; otherwise only
   // the requested backend may be attempted. The plain host command is never retried.
   assert.ok(spawnAttempts <= 1);
+});
+
+test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requireIsolation stays fail-closed', async (t) => {
+  if (detectIsolation().kind !== 'bwrap') {
+    t.skip('bwrap must be available so the injected backend command path is selected');
+    return;
+  }
+
+  const makeSpawnProcess = (calls) => (command) => {
+    calls.push(command);
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.stdin = new PassThrough();
+    child.exitCode = null;
+    child.signalCode = null;
+    child.kill = () => true;
+    setImmediate(() => {
+      if (command === 'bwrap') {
+        child.stderr.end('bwrap: setting up uid map: Permission denied\\n');
+        child.exitCode = 1;
+        child.emit('close', 1, null);
+      } else {
+        child.stdout.end('plain-fallback-ok\\n');
+        child.exitCode = 0;
+        child.emit('close', 0, null);
+      }
+    });
+    return child;
+  };
+
+  const fallbackCalls = [];
+  const fallbackRoot = makeTempDir();
+  const fallbackManager = new BotBoxManager({
+    rootDir: fallbackRoot,
+    spawnProcess: makeSpawnProcess(fallbackCalls),
+  });
+  fallbackManager.createBox('bot-bwrap-uid-map', { isolation: 'bwrap' });
+  const fallback = await fallbackManager.runInBox(
+    'bot-bwrap-uid-map',
+    '/bin/sh',
+    ['-c', 'echo should-run-only-after-explicit-fallback'],
+    { timeoutMs: 5_000 },
+  );
+  assert.deepEqual(fallbackCalls, ['bwrap', 'bwrap', '/bin/sh'], 'retry the backend once, then use the documented plain fallback');
+  assert.equal(fallback.isolation.kind, 'none');
+  assert.equal(fallback.isolation.isolated, false);
+  assert.match(fallback.isolation.warning ?? '', /fallback.*không cách ly|không cách ly.*fallback/i);
+  assert.equal(fallback.exitCode, 0);
+  assert.match(fallback.stdout, /plain-fallback-ok/);
+  assert.match(fallback.stderr, /bwrap: setting up uid map: Permission denied/);
+
+  const strictCalls = [];
+  const strictRoot = makeTempDir();
+  const strictManager = new BotBoxManager({
+    rootDir: strictRoot,
+    spawnProcess: makeSpawnProcess(strictCalls),
+  });
+  strictManager.createBox('bot-bwrap-uid-map-required', { isolation: 'bwrap' });
+  await assert.rejects(
+    () => strictManager.runInBox(
+      'bot-bwrap-uid-map-required',
+      '/bin/sh',
+      ['-c', 'touch must-not-run'],
+      { timeoutMs: 5_000, requireIsolation: true },
+    ),
+    /Sandbox isolation required/,
+  );
+  assert.deepEqual(strictCalls, ['bwrap', 'bwrap'], 'requireIsolation must never start the plain host command');
 });
 
 test('M6 turn: resetPerTurn xoá workspace nhưng giữ auth', async () => {
