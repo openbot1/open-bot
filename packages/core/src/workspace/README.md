@@ -20,8 +20,12 @@ ws.restoreSnapshot(snap.id);
 
 ## Backend
 
-- `local` (mặc định): `BotBoxManager` — thư mục riêng + env
-  allow-list + bwrap/unshare khi có, chạy thường + cảnh báo rõ khi không có.
+- `local` (mặc định): `BotBoxManager` — env allow-list, timeout/cap ghi;
+  `Workspace.exec` yêu cầu filesystem isolation thật: Linux `bwrap` hoặc
+  macOS `sandbox-exec`. Linux `unshare` chỉ tạo user/PID namespace, không
+  cô lập filesystem; chạy thường/host fallback cũng không được chấp nhận cho
+  workspace commands. Nếu không có isolation hoặc backend lỗi, exec bị từ
+  chối trước khi chạy lệnh thay vì âm thầm chạy trên host.
 - `container`: mỗi workspace là một container docker/podman chạy nền
   (`sleep infinity`), file bind-mount vào `/workspace`, exec qua
   `docker exec` / `podman exec`, quota CPU/RAM bằng `--cpus` / `--memory`.
@@ -38,6 +42,21 @@ Không có docker/podman thì `create({ backend: 'container' })` chọn local ng
   khi vượt quota cửa sổ.
 - Số liệu "đang dùng" đo thật từ đĩa (`dirSizeBytes`); số đã cấp ghi
   riêng.
+
+## Workspace execution trust boundary
+
+Workspace commands are treated as untrusted filesystem writers. The local
+backend therefore passes `requireIsolation: true`: only a filesystem boundary
+(`bwrap` mount namespace or the macOS Seatbelt profile) can execute them.
+The Linux `unshare` fallback is not a filesystem boundary and is reported as
+`isolated: false`; plain-host fallback is refused for `Workspace.exec`.
+Container workspaces use their container mount boundary.
+
+Snapshot path checks defend against workspace-launched commands within these
+supported isolation boundaries. They do not claim protection from another
+host process running with the same OS account/administrator authority and
+concurrently rewriting the manager's directories; that requires OS-level
+descriptor-relative filesystem primitives beyond Node's path-based APIs.
 
 ## Snapshot / restore
 
