@@ -16,7 +16,13 @@ test('sidebar destination menu is exposed as one named navigation landmark', () 
   assert.match(sidebar, landmark);
   assert.equal((sidebar.match(/<nav\b/g) ?? []).length, 1, 'Sidebar exposes one navigation landmark');
   assert.match(sidebar, /data-testid="sidebar-nav-menu"[\s\S]*?aria-haspopup="menu"/);
-  assert.match(sidebar, /<div className="sidebar-nav-dropdown" role="menu"/);
+  assert.ok(sidebar.includes('data-testid="sidebar-nav-menu"'));
+  assert.ok(sidebar.includes('aria-expanded={navOpen}'));
+  assert.ok(!sidebar.includes('aria-haspopup="menu"'), 'disclosure button must not claim an unimplemented menu widget');
+  assert.ok(!sidebar.includes('role="menu"'), 'navigation destinations are not an ARIA menu widget');
+  assert.ok(!sidebar.includes('role="menuitem"'));
+  assert.ok(sidebar.includes('<div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown">'));
+  assert.ok(sidebar.includes("e.key === 'Escape'"), 'Escape closes the disclosure');
   assert.match(sidebar, /<nav className="sidebar-nav" aria-label=\{t\('sidebar\.navigation'\)\}>[\s\S]*?<\/nav>/);
 });
 
