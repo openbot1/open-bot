@@ -10,6 +10,9 @@ import * as path from 'node:path';
 import { WorkspaceManager, WorkspaceSnapshotStore } from '../packages/core/dist/index.js';
 
 const tempDirs = [];
+
+// Read repository source files relative to this test module for source-contract assertions.
+const read = (relativePath) => fs.readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8');
 const HOST_BUDGET = {
   cpuCores: 8,
   ramBytes: 8 * 1024 ** 3,
