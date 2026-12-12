@@ -14,6 +14,7 @@ test('ChatView announces one completed assistant response without making the str
   assert.match(chatView, /responseStartMessageIdRef\.current = messages\[messages\.length - 1\]\?\.id \?\? null/);
   assert.match(chatView, /if \(status !== 'idle'\) \{\s*responseRunStartedRef\.current = true;/);
   assert.match(chatView, /latestMessage\.role !== 'assistant'/);
+  assert.match(chatView, /latestMessage\.text\.trim\(\)\.length === 0/);
   assert.match(chatView, /latestMessage\.id === responseStartMessageIdRef\.current/);
   assert.match(chatView, /setResponseAnnouncement\(t\('chat\.responseReady'/);
   assert.match(chatView, /className="chat-response-announcement"\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"/);
