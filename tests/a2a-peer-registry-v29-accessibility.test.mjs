@@ -17,7 +17,7 @@ const source = readFileSync(
 );
 
 test('A2A peer registry disclosure exposes its expanded state', () => {
-  assert.match(source, /aria-expanded=\\{isOpen\\}/);
+  assert.match(source, /aria-expanded=\{isOpen\}/);
   assert.ok(source.includes('onClick={() => setExpanded(isOpen ? null : peer.peerId)}'));
 });
 
