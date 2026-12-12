@@ -953,3 +953,27 @@ test('snapshot restore rejects canonically equivalent Unicode paths on macOS', {
     'rejected normalization collision must leave workspace data unchanged',
   );
 });
+
+
+test('snapshot restore rejects case-insensitive path collisions on Windows and macOS', { skip: process.platform !== 'win32' && process.platform !== 'darwin' }, () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+
+  // Windows and default macOS volumes commonly compare path components
+  // case-insensitively. A validly re-hashed manifest must still reject aliases.
+  writeManifest(workspace, snapshot, (manifest) => {
+    manifest[0].relPath = 'Readme.txt';
+    manifest.push({ ...manifest[0], relPath: 'README.txt' });
+  });
+
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /duplicate path/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /duplicate path/);
+  assert.equal(
+    workspace.readFile('state.txt'),
+    'live-state',
+    'rejected case collision must leave workspace data unchanged',
+  );
+});
