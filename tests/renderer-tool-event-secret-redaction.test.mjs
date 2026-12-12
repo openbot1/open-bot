@@ -16,6 +16,7 @@ test('tool-event display redacts secret keys and nested credential values withou
     },
     nested: [{
       password: 'two word password',
+      pwd: 'INLINE_PWD_FIELD_SECRET',
       apiToken: 'INLINE_API_TOKEN_SECRET',
       awsAccessKeyId: 'AKIAABCDEFGHIJKLMNOP',
       auth: 'INLINE_AUTH_SECRET',
@@ -36,6 +37,7 @@ test('tool-event display redacts secret keys and nested credential values withou
     },
     nested: [{
       password: REDACTED_TOOL_EVENT_VALUE,
+      pwd: REDACTED_TOOL_EVENT_VALUE,
       apiToken: REDACTED_TOOL_EVENT_VALUE,
       awsAccessKeyId: REDACTED_TOOL_EVENT_VALUE,
       auth: REDACTED_TOOL_EVENT_VALUE,
@@ -61,6 +63,7 @@ test('tool-event display redacts common provider tokens and private-key blocks i
     'X-Amz-Security-Token: AWS_HEADER_SESSION_TOKEN_SECRET',
     '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
     "password: 'a multi word secret'",
+    'pwd=INLINE_PWD_ASSIGNMENT_SECRET',
   ];
 
   for (const value of values) {
