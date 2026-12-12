@@ -9,7 +9,8 @@ const source = readFileSync(
 
 test('Hook Command test runner is globally single-flight before React rerenders', () => {
   assert.match(source, /const testRunInFlight = useRef\(false\)/);
-  assert.match(source, /if \(!mountedRef\.current \|\| testRunInFlight\.current\) return;\s*testRunInFlight\.current = true;\s*setTestRun\(null\);\s*setTestingName\(view\.name\)/);
+  assert.match(source, /const testRunGeneration = useRef\(0\)/);
+  assert.match(source, /if \(!mountedRef\.current \|\| testRunInFlight\.current\) return;\s*const requestId = \+\+testRunGeneration\.current;\s*testRunInFlight\.current = true;\s*setTestRun\(null\);\s*setTestingName\(view\.name\)/);
   assert.match(source, /disabled=\{testingName !== null\}/);
   assert.doesNotMatch(source, /disabled=\{testingName === c\.name\}/);
   assert.match(source, /testHookCommand\(view, view\.events\[0\]\)/);
@@ -17,9 +18,9 @@ test('Hook Command test runner is globally single-flight before React rerenders'
 
 test('Hook Command test results ignore late IPC completions after unmount', () => {
   assert.match(source, /const mountedRef = useRef\(false\)/);
-  assert.match(source, /useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*testRunInFlight\.current = false;/);
-  assert.match(source, /if \(mountedRef\.current && result\) setTestRun/);
-  assert.match(source, /finally \{\s*testRunInFlight\.current = false;\s*if \(mountedRef\.current\) setTestingName\(null\);\s*\}/);
+  assert.match(source, /useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*testRunGeneration\.current \+= 1;\s*testRunInFlight\.current = false;/);
+  assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\) setTestRun/);
+  assert.match(source, /finally \{\s*if \(requestId === testRunGeneration\.current\) \{\s*testRunInFlight\.current = false;\s*if \(mountedRef\.current\) setTestingName\(null\);\s*\}\s*\}/);
 });
 
 test('Hook Command test outcomes are announced accessibly', () => {
@@ -32,4 +33,9 @@ test('Hook Command retry clears any previous result before starting a new IPC te
   const end = source.indexOf('\n  const startAdd', start);
   const handler = source.slice(start, end);
   assert.ok(handler.indexOf('setTestRun(null);') < handler.indexOf('await testHookCommand('));
+});
+
+test('late Hook Command completions from a previous mount cannot publish or release a new request', () => {
+  assert.match(source, /testRunGeneration\.current \+= 1;[\s\S]*?testRunInFlight\.current = false;/);
+  assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)[\s\S]*?finally \{\s*if \(requestId === testRunGeneration\.current\)/);
 });
