@@ -13,8 +13,17 @@ export default function TaskPanel({ tasks, loading, onRefresh }: Props) {
     <div className="panel">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2>{t('task.title')}</h2>
+        <span
+          className="hint"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="task-panel-loading"
+        >
+          {loading ? t('task.loading') : ''}
+        </span>
         <button className="btn secondary" onClick={onRefresh} disabled={loading}>
-          {loading ? t('task.loading') : t('task.refresh')}
+          {t('task.refresh')}
         </button>
       </div>
       {tasks.length === 0 && (
@@ -24,7 +33,7 @@ export default function TaskPanel({ tasks, loading, onRefresh }: Props) {
           {t('task.emptyLine2')}
         </p>
       )}
-      <ul className="task-list">
+      <ul className="task-list" aria-busy={loading}>
         {tasks.map((task) => (
           <li key={task.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
