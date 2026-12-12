@@ -329,3 +329,55 @@ test('snapshot manifest measures the copied payload rather than the mutable live
     /fs\.copyFileSync\(file, dest\);[\s\S]*?const sizeBytes = fs\.statSync\(dest\)\.size;[\s\S]*?sha256: sha256File\(dest\)/,
   );
 });
+
+
+test('workspace manager rejects persisted metadata paths redirected outside its root', () => {
+  const cases = [
+    ['id', 'different-workspace'],
+    ['dir', path.join(os.tmpdir(), 'open-bot-metadata-outside-dir')],
+    ['filesDir', path.join(os.tmpdir(), 'open-bot-metadata-outside-files')],
+  ];
+
+  for (const [field, value] of cases) {
+    const { root, manager, workspace } = makeWorkspace();
+    const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+    const stored = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    stored[field] = value;
+    fs.writeFileSync(metaPath, JSON.stringify(stored, null, 2) + '\n');
+
+    const reopened = new WorkspaceManager({
+      rootDir: path.join(root, 'workspaces'),
+      hostBudget: HOST_BUDGET,
+    });
+    assert.throws(
+      () => reopened.get(workspace.id),
+      /unknown workspace|invalid|metadata|path/i,
+      `tampered ${field} must be rejected before opening a Workspace`,
+    );
+    assert.equal(reopened.list().some((meta) => meta.id === workspace.id), false);
+    assert.equal(manager.destroy(workspace.id), false, 'destroy must not follow tampered metadata paths');
+  }
+});
+
+
+test('workspace manager refuses to prepare a workspace through a symlinked id directory', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-root-symlink-'));
+  tempDirs.push(root);
+  const workspacesRoot = path.join(root, 'workspaces');
+  fs.mkdirSync(workspacesRoot);
+  const outside = path.join(root, 'outside');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.join(workspacesRoot, 'linked-workspace'), 'dir');
+
+  const manager = new WorkspaceManager({ rootDir: workspacesRoot, hostBudget: HOST_BUDGET });
+  assert.throws(
+    () => manager.create({ id: 'linked-workspace', backend: 'local' }),
+    /symbolic link/,
+  );
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
