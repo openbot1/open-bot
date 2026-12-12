@@ -15,9 +15,9 @@
       này khỏi HTML khi chạy dev server, nên dev không còn bị chặn HMR;
       bản build không qua plugin nên meta vẫn còn nguyên.
       v0.55: KHÔNG thêm `worker-src blob:` ở đây — AudioWorklet ghi âm
-      (pcm-capture) trước đây load từ blob URL và bị `script-src
-      'self'` chặn lúc load app (xác minh bằng smoke Electron + CDP:
-      `worker-src 'self' blob:` KHÔNG cứu được — Chromium kiểm tra
+      (pcm-capture) trước đây load từ blob URL và bị
+      `script-src 'self'` chặn lúc load app (xác minh bằng smoke Electron
+      + CDP: `worker-src 'self' blob:` KHÔNG cứu được — Chromium kiểm tra
       `AudioWorklet.addModule` theo `script-src`, không theo
       `worker-src`; còn `script-src blob:` thì nới lỏng chung nên
       không dùng). Sửa đúng cách: worklet load từ file asset do Vite
@@ -36,6 +36,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
+    <link rel="stylesheet" href="./forced-colors.css" />
     <title>Open Bot</title>
   </head>
   <body>
