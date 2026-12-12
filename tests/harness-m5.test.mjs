@@ -305,6 +305,8 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
       pem,
       'api_key="INLINE_API_KEY_SECRET"',
       'apiToken=INLINE_API_TOKEN_SECRET',
+      'AWS_SESSION_TOKEN=AWS_SESSION_TOKEN_SECRET_MATERIAL',
+      'X-Amz-Security-Token: AWS_HEADER_SESSION_TOKEN_SECRET',
       "password='two word password'",
     ].join('\\n'),
     awsAccessKeyId: credentials.awsAccessKey,
@@ -319,7 +321,7 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
   assert.equal(payload.nested.refreshToken, '<redacted>');
   assert.equal(payload.nested.visible, 'safe value');
   assert.equal(payload.inputTokens, 20);
-  for (const secret of [...Object.values(credentials), 'PRIVATE_KEY_MATERIAL', 'INLINE_API_KEY_SECRET', 'INLINE_API_TOKEN_SECRET', 'two word password']) {
+  for (const secret of [...Object.values(credentials), 'PRIVATE_KEY_MATERIAL', 'INLINE_API_KEY_SECRET', 'INLINE_API_TOKEN_SECRET', 'AWS_SESSION_TOKEN_SECRET_MATERIAL', 'AWS_HEADER_SESSION_TOKEN_SECRET', 'two word password']) {
     assert.ok(!payload.text.includes(secret), 'credential leaked into harness log: ' + secret);
   }
   assert.match(payload.text, /<redacted>/);
