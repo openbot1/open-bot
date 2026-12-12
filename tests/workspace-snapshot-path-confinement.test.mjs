@@ -865,3 +865,24 @@ test('snapshot lifecycle revalidates manager-owned roots before reads, writes, r
   assert.ok(deleteStart >= 0 && source.indexOf('assertWorkspaceDirectory(meta);', deleteStart) > deleteStart);
   assert.match(source, /finally\s*\{[\s\S]*?assertWorkspaceFilesRoot\(meta\);[\s\S]*?fs\.rmSync\(safeBackupDir/);
 });
+
+test('snapshot creation refuses to scan more than 12000 total directory entries', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  for (let index = 0; index < 12_001; index += 1) {
+    fs.mkdirSync(path.join(workspace.filesDir, `empty-dir-${String(index).padStart(5, '0')}`));
+  }
+
+  assert.throws(
+    () => workspace.createSnapshot('over-scan-budget'),
+    /workspace snapshot exceeds the 12000 scanned-entry limit/,
+  );
+  assert.deepEqual(
+    workspace.listSnapshots().map((entry) => entry.id),
+    [snapshot.id],
+    'scan-budget rejection must not leave a partial snapshot visible',
+  );
+  const snapshotDirs = fs.readdirSync(path.join(workspace.meta.dir, 'snapshots'))
+    .filter((entry) => entry.startsWith('snap-'))
+    .sort();
+  assert.deepEqual(snapshotDirs, [snapshot.id]);
+});
