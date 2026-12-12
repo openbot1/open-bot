@@ -24,8 +24,8 @@ import * as path from 'node:path';
 
 import { sanitizeHarnessPayload } from '../harness/ndjson';
 
-/** Schema version of one audit entry — bump when the shape changes. */
-export const MCP_AUDIT_LOG_VERSION = 1;
+/** Schema version of one audit entry — bump when its shape or field semantics change. */
+export const MCP_AUDIT_LOG_VERSION = 2;
 
 /** Marker written in place of a redacted value. */
 export const MCP_AUDIT_REDACTED = '[REDACTED]';
