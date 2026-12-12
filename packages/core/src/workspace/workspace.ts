@@ -324,6 +324,13 @@ export class Workspace {
 
   /** Liệt kê file/thư mục trong workspace (đệ quy, tối đa 200 entry). */
   listFiles(relPath = '.'): WorkspaceEntry[] {
+    // A live workspace command can replace path components between lstat
+    // and opendir. Use the process-shared lease already used by snapshot /
+    // restore / destroy to keep agent-controlled filesystem mutation out of
+    // this metadata traversal.
+    if (activeExecCountFor(this.meta) > 0) {
+      throw new Error('cannot list workspace files while workspace commands are running');
+    }
     // resolveWithinRoot protects descendants, but a symlink used as the
     // root itself would become the trusted root. Reject it before readdir.
     // Metadata is manager-owned; also verify every component from the
