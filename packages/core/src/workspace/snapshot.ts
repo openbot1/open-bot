@@ -488,13 +488,28 @@ export class WorkspaceSnapshotStore {
   /** Kiểm tra toàn vẹn snapshot: manifest, path containment, size và hash từng file. */
   verify(meta: WorkspaceMeta, snapshotId: string): { ok: boolean; problems: string[] } {
     let manifest: WorkspaceSnapshotManifestEntry[];
+    let snapMeta: WorkspaceSnapshotMeta;
     try {
-      manifest = this.get(meta, snapshotId).manifest;
+      const snapshot = this.get(meta, snapshotId);
+      manifest = snapshot.manifest;
+      snapMeta = snapshot.snapMeta;
     } catch (err) {
       return { ok: false, problems: [err instanceof Error ? err.message : String(err)] };
     }
 
     const problems: string[] = [];
+    try {
+      const currentDiskQuotaBytes = readCurrentWorkspaceDiskQuota(meta);
+      if (snapMeta.totalBytes > currentDiskQuotaBytes) {
+        problems.push(
+          `snapshot exceeds current workspace disk quota (${snapMeta.totalBytes} > ${currentDiskQuotaBytes} bytes)`,
+        );
+      }
+    } catch (err) {
+      problems.push(
+        `current workspace disk quota could not be verified: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
     for (const entry of manifest) {
       try {
         assertWorkspaceDirectory(meta);
