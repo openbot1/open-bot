@@ -623,12 +623,16 @@ export class WorkspaceManager {
       isFiniteNumber(value) && Number.isSafeInteger(value) && value >= 0;
     const isValidTimestamp = (value: unknown): value is string =>
       typeof value === 'string' && value.trim().length > 0 && Number.isFinite(Date.parse(value));
+    // Older persisted workspaces predate the profile field. Preserve the
+    // Workspace constructor's documented standard-profile fallback while
+    // still rejecting malformed or unknown explicit profile values.
+    const profileName: unknown = meta.profile === undefined ? 'standard' : meta.profile;
 
     if (
       typeof meta.name !== 'string' ||
       typeof meta.botId !== 'string' ||
-      typeof meta.profile !== 'string' ||
-      !getBuiltinSandboxProfile(meta.profile) ||
+      typeof profileName !== 'string' ||
+      !getBuiltinSandboxProfile(profileName) ||
       !['active', 'degraded', 'stopped', 'destroyed'].includes(meta.status) ||
       !isValidTimestamp(meta.createdAt) ||
       !isValidTimestamp(meta.updatedAt) ||
@@ -711,7 +715,7 @@ export class WorkspaceManager {
 
     assertNoSymlinkComponents(this.rootDir, expectedDir, 'workspace directory');
     assertNoSymlinkComponents(this.rootDir, expectedFilesDir, 'workspace files directory');
-    return meta;
+    return meta.profile === undefined ? { ...meta, profile: 'standard' } : meta;
   }
 
   private readMeta(id: string): WorkspaceMeta {
