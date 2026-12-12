@@ -451,7 +451,7 @@ test('container: không có runtime → available=false; manager fallback local 
     assert.equal(run.exitCode, 0);
     assert.match(run.stdout, /fallback-works/);
   } catch (err) {
-    assert.match((err as Error).message, /Sandbox isolation required/);
+    assert.match(err instanceof Error ? err.message : String(err), /Sandbox isolation required/);
   }
 });
 
