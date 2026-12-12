@@ -127,6 +127,19 @@ test('record: free-form args use shared credential sanitization before storage a
   assert.equal(entry.args.visible, 'ordinary argument');
 });
 
+
+test('record: resource URI credentials are redacted before audit storage and file export', () => {
+  const log = new McpAuditLog();
+  const sessionToken = 'URI_AWS_SESSION_TOKEN_SECRET';
+  const resourceUri = `https://mcp.example/resource?AWS_SESSION_TOKEN=${sessionToken}&view=summary`;
+
+  const entry = record(log, { outcome: 'ok', resourceUri });
+  assert.ok(entry.resourceUri.includes(MCP_AUDIT_REDACTED));
+  assert.ok(!entry.resourceUri.includes(sessionToken));
+  assert.ok(!log.exportJsonLines().includes(sessionToken));
+  assert.ok(entry.resourceUri.includes('view=summary'));
+});
+
 test('audit result summaries redact provider credentials before storage and export', () => {
   const log = new McpAuditLog();
   const providerToken = 'ghp_' + 'R'.repeat(36);
