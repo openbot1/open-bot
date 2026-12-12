@@ -9587,6 +9587,7 @@
   "workspace.loading": "正在加载工作区…",
   "workspace.name": "名称",
   "workspace.notIsolated": "未隔离",
+  "workspace.operationInProgress": "正在应用工作区更改…",
   "workspace.profile": "沙盒配置",
   "workspace.quota": "配额",
   "workspace.quotaExceeded": "超出工作区配额：{reason}",

@@ -9587,6 +9587,7 @@
   "workspace.loading": "ワークスペースを読み込み中…",
   "workspace.name": "名前",
   "workspace.notIsolated": "未分離",
+  "workspace.operationInProgress": "ワークスペースの変更を適用中…",
   "workspace.profile": "サンドボックスプロファイル",
   "workspace.quota": "クォータ",
   "workspace.quotaExceeded": "ワークスペースのクォータを超えました：{reason}",

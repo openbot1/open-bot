@@ -90,10 +90,17 @@ export default function WorkspacePanel({
       </section>
 
       {error ? <p className="workspace-error" role="alert">{error}</p> : null}
-      {loading && workspaces.length === 0 ? <p className="workspace-empty" role="status">{t('workspace.loading')}</p> : null}
+      <div className="workspace-sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {loading ? t('workspace.loading') : busy ? t('workspace.operationInProgress') : ''}
+      </div>
+      {loading || busy ? (
+        <p className="workspace-empty" aria-hidden="true">
+          {loading ? t('workspace.loading') : t('workspace.operationInProgress')}
+        </p>
+      ) : null}
       {!loading && workspaces.length === 0 ? <p className="workspace-empty">{t('workspace.empty')}</p> : null}
 
-      <section className="workspace-grid" aria-label={t('workspace.title')}>
+      <section className="workspace-grid" aria-label={t('workspace.title')} aria-busy={loading || busy}>
         {workspaces.map((workspace) => {
           const snapshots = snapshotsByWorkspace[workspace.id] ?? [];
           const selectedId = selectedSnapshots[workspace.id] ?? '';

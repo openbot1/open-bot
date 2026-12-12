@@ -9587,6 +9587,7 @@
   "workspace.loading": "Chargement des espaces…",
   "workspace.name": "Nom",
   "workspace.notIsolated": "non isolé",
+  "workspace.operationInProgress": "Application des modifications à l’espace de travail…",
   "workspace.profile": "Profil du bac à sable",
   "workspace.quota": "Quota",
   "workspace.quotaExceeded": "Quota de l’espace de travail dépassé : {reason}",

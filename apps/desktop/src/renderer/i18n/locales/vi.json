@@ -9587,6 +9587,7 @@
   "workspace.loading": "Đang tải workspace…",
   "workspace.name": "Tên",
   "workspace.notIsolated": "chưa cách ly",
+  "workspace.operationInProgress": "Đang áp dụng thay đổi cho workspace…",
   "workspace.profile": "Hồ sơ sandbox",
   "workspace.quota": "Quota",
   "workspace.quotaExceeded": "Vượt quota workspace: {reason}",

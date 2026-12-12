@@ -9587,6 +9587,7 @@
   "workspace.loading": "Cargando espacios…",
   "workspace.name": "Nombre",
   "workspace.notIsolated": "sin aislamiento",
+  "workspace.operationInProgress": "Aplicando cambios al espacio de trabajo…",
   "workspace.profile": "Perfil de sandbox",
   "workspace.quota": "Cuota",
   "workspace.quotaExceeded": "Cuota del espacio de trabajo superada: {reason}",

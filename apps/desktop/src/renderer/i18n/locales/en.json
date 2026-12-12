@@ -9587,6 +9587,7 @@
   "workspace.loading": "Loading workspaces…",
   "workspace.name": "Name",
   "workspace.notIsolated": "not isolated",
+  "workspace.operationInProgress": "Applying workspace changes…",
   "workspace.profile": "Sandbox profile",
   "workspace.quota": "Quota",
   "workspace.quotaExceeded": "Workspace quota exceeded: {reason}",
