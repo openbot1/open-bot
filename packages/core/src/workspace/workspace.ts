@@ -462,8 +462,11 @@ export class WorkspaceManager {
     validateWorkspaceId(id);
     // Never prepare a new workspace through a pre-existing symlinked directory.
     assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, id), 'workspace directory');
-    const metaPath = path.join(this.rootDir, id, WORKSPACE_META_FILE);
-    if (fs.existsSync(metaPath)) {
+    const workspaceDir = path.join(this.rootDir, id);
+    const metaPath = path.join(workspaceDir, WORKSPACE_META_FILE);
+    if (fs.existsSync(workspaceDir) || fs.existsSync(metaPath)) {
+      // Orphaned snapshots/backups without workspace.json are still user data;
+      // never adopt them silently under a newly created workspace identity.
       throw new Error(`workspace "${id}" already exists`);
     }
     const quota = resolveWorkspaceQuota(opts.quota ?? {}, this.ledger.hostBudget);

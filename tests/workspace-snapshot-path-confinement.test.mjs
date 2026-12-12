@@ -444,3 +444,25 @@ test('reopening a persisted container workspace without its runtime fails closed
   const localFilesDir = path.join(workspacesRoot, 'boxes', 'ws-container-reopen', 'workspace');
   assert.equal(fs.existsSync(localFilesDir), false, 'do not create a second empty execution tree');
 });
+
+
+test('workspace create refuses to adopt an orphaned workspace directory without metadata', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-orphan-'));
+  tempDirs.push(root);
+  const workspacesRoot = path.join(root, 'workspaces');
+  const orphanDir = path.join(workspacesRoot, 'orphaned-id');
+  const snapshotsDir = path.join(orphanDir, 'snapshots');
+  fs.mkdirSync(snapshotsDir, { recursive: true });
+  fs.writeFileSync(path.join(snapshotsDir, 'preserve.txt'), 'orphaned-user-data');
+
+  const manager = new WorkspaceManager({ rootDir: workspacesRoot, hostBudget: HOST_BUDGET });
+  assert.throws(
+    () => manager.create({ id: 'orphaned-id', backend: 'local' }),
+    /workspace "orphaned-id" already exists/,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(snapshotsDir, 'preserve.txt'), 'utf8'),
+    'orphaned-user-data',
+    'orphaned workspace contents must not be adopted or removed',
+  );
+});
