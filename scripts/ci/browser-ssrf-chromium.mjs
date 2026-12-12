@@ -325,6 +325,8 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   // prove a public ws:// handshake/message succeeds through a validated
   // numeric address; then prove a direct loopback ws:// target is rejected
   // before the private WebSocket listener receives any upgrade.
+  const connectAttemptsBeforePublicWs = validatedConnectAttempts;
+  const websocketUpstreamAttemptsBeforePublicWs = validatedWebSocketUpstreamAttempts;
   const publicWsResult = await websocketPage.evaluate((url) => new Promise((resolve) => {
     const socket = new WebSocket(url);
     const timer = setTimeout(() => resolve('timeout'), 5_000);
@@ -339,8 +341,25 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }), 'ws://public.test:' + publicPort + '/ws');
   assert.equal(publicWsResult, 'public-ws-ok', 'public WebSocket must complete its proxied handshake and message');
   assert.equal(publicWebSocketHits, 1, 'the public WebSocket endpoint must receive exactly one upgrade');
-  assert.equal(validatedConnectAttempts, 2, 'plain ws:// upgrades must not inflate the HTTPS CONNECT count');
-  assert.equal(validatedWebSocketUpstreamAttempts, 1, 'one public ws:// upgrade must create exactly one validated WebSocket upstream connection');
+
+  // Chromium may carry ws:// over HTTP CONNECT (the normal HTTP-proxy path
+  // for non-default ports) or use an explicit proxy WebSocket upgrade. Both
+  // are valid only when the proxy validated and pinned the public endpoint.
+  const publicWsConnectAttempts = connectAttemptDetails
+    .slice(connectAttemptsBeforePublicWs)
+    .filter((attempt) => attempt.port === publicPort);
+  const publicWsUpgradeAttempts = validatedWebSocketUpstreamAttempts - websocketUpstreamAttemptsBeforePublicWs;
+  assert.ok(
+    publicWsConnectAttempts.length > 0 || publicWsUpgradeAttempts > 0,
+    'public ws:// traffic must create a proxy-validated CONNECT or WebSocket upstream; CONNECT=' +
+      JSON.stringify(publicWsConnectAttempts) + ', upgradeCount=' + publicWsUpgradeAttempts,
+  );
+  assert.ok(
+    publicWsConnectAttempts.every((attempt) => attempt.host === '93.184.216.34' && attempt.family === 4),
+    'every Chromium WebSocket CONNECT must remain pinned to the validated public address',
+  );
+  const connectAttemptsAfterPublicWs = validatedConnectAttempts;
+  const websocketUpstreamAttemptsAfterPublicWs = validatedWebSocketUpstreamAttempts;
 
   const privateWsResult = await websocketPage.evaluate((url) => new Promise((resolve) => {
     const socket = new WebSocket(url);
@@ -356,11 +375,13 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }), 'ws://127.0.0.1:' + privateWebSocketPort + '/private');
   assert.equal(privateWsResult, 'error', 'private WebSocket destination must fail at the proxy');
   assert.equal(privateWebSocketHits, 0, 'loopback WebSocket listener must receive zero upgrade attempts');
-  assert.equal(validatedConnectAttempts, 2, 'a rejected private WebSocket must not create an HTTPS CONNECT');
-  assert.equal(validatedWebSocketUpstreamAttempts, 1, 'a rejected private WebSocket must not create a WebSocket upstream socket');
+  assert.equal(validatedConnectAttempts, connectAttemptsAfterPublicWs, 'a rejected private WebSocket must not create a proxy CONNECT');
+  assert.equal(validatedWebSocketUpstreamAttempts, websocketUpstreamAttemptsAfterPublicWs, 'a rejected private WebSocket must not create an upstream upgrade socket');
 
   // WSS is a separate HTTPS CONNECT path followed by a WebSocket upgrade
   // inside TLS. Keep the ordinary HTTPS CONNECT assertions above unchanged.
+  const connectAttemptsBeforeWss = validatedConnectAttempts;
+  const websocketUpstreamAttemptsBeforeWss = validatedWebSocketUpstreamAttempts;
   const secureWsResult = await websocketPage.evaluate((url) => new Promise((resolve) => {
     const socket = new WebSocket(url);
     const timer = setTimeout(() => resolve('timeout'), 5_000);
@@ -375,8 +396,20 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }), 'wss://tunnel.test:' + tunnelPort + '/ws');
   assert.equal(secureWsResult, 'secure-ws-ok', 'WSS must complete CONNECT, TLS and WebSocket handshake');
   assert.equal(secureWebSocketUpgrades, 1, 'the secure WebSocket TLS fixture must receive exactly one upgrade');
-  assert.equal(validatedConnectAttempts, 3, 'WSS must create exactly one additional validated HTTPS CONNECT upstream connection');
-  assert.equal(validatedWebSocketUpstreamAttempts, 1, 'WSS upgrades occur inside TLS and must not create a plain ws:// upstream socket');
+  const wssConnectAttempts = connectAttemptDetails.slice(connectAttemptsBeforeWss);
+  assert.ok(
+    wssConnectAttempts.some((attempt) => attempt.port === tunnelPort),
+    'WSS must create a proxy-validated CONNECT to the TLS fixture; attempts=' + JSON.stringify(wssConnectAttempts),
+  );
+  assert.ok(
+    wssConnectAttempts.every((attempt) => attempt.host === '93.184.216.34' && attempt.family === 4),
+    'every WSS CONNECT must remain pinned to the validated public address',
+  );
+  assert.equal(
+    validatedWebSocketUpstreamAttempts,
+    websocketUpstreamAttemptsBeforeWss,
+    'WSS upgrades occur inside TLS CONNECT and must not create a plain ws:// upstream socket',
+  );
   assert.equal(tunnelConnections, 3, 'the HTTPS request, blocked-redirect source and WSS handshake must complete exactly three public TLS sessions');
   assert.equal(tunnelRequests, 2, 'the WSS handshake must not be confused with the two public HTTPS requests');
 
