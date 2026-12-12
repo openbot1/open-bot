@@ -5,8 +5,10 @@
 name: CI
 
 on:
+  # Feature branches receive the authoritative matrix through pull_request.
+  # Keep a separate push matrix only for main to avoid duplicate PR-branch runs.
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
     branches: ["**"]
 
