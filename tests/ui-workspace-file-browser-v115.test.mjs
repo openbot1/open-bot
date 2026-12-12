@@ -22,6 +22,8 @@ const keys = [
   'workspace.filesLoadFailed',
   'workspace.filesEmpty',
   'workspace.filesLimitNotice',
+  'workspace.filesExpandFolder',
+  'workspace.filesCollapseFolder',
 ];
 
 test('workspace file listing IPC validates the workspace id and returns bounded relative metadata only', () => {
@@ -53,6 +55,13 @@ test('Workspace Manager file browser has bounded, accessible, stale-safe read-on
   assert.match(panel, /entry\.relPath\.split\('\//);
   assert.match(panel, /entry\.kind === 'file' \? formatBytes\(entry\.sizeBytes\)/);
   assert.match(panel, /workspace-files-list/);
+  assert.match(panel, /function isWorkspaceFileEntryVisible/);
+  assert.ok(panel.includes('if (!expandedFolders[parentPath]) return false;'));
+  assert.match(panel, /className="workspace-file-folder-toggle"/);
+  assert.match(panel, /aria-expanded=\\{folderExpanded\\}/);
+  assert.ok(panel.includes("t('workspace.filesExpandFolder')"));
+  assert.ok(panel.includes("t('workspace.filesCollapseFolder')"));
+  assert.ok(panel.includes('setExpandedWorkspaceFolders'));
   assert.match(panel, /visibleFileEntries = \[\.\.\.fileState\.entries\]\.sort/);
   assert.ok(panel.includes('left.relPath.localeCompare('));
   assert.ok(panel.includes('right.relPath,'));
