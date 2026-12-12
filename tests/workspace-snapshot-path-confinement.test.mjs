@@ -500,6 +500,7 @@ test('workspace manager fails closed on malformed persisted lifecycle, quota, us
     ['usage-window', (meta) => { meta.usage.windowStart = 'not-a-date'; }],
     ['status', (meta) => { meta.status = 'running-forever'; }],
     ['profile', (meta) => { meta.profile = 'untrusted-profile'; }],
+    ['profile-null', (meta) => { meta.profile = null; }],
     ['isolation', (meta) => { meta.lastIsolation = { kind: 'unknown', isolated: true, detail: 'forged' }; }],
     ['botId', (meta) => { meta.botId = []; }],
   ];
