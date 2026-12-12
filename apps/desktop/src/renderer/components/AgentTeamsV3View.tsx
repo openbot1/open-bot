@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 
@@ -35,8 +35,10 @@ export default function AgentTeamsV3View({ onBack }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++requestGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -44,22 +46,28 @@ export default function AgentTeamsV3View({ onBack }: Props) {
         'agent-teams-v3:dashboard',
         'agentTeamsV3Dashboard',
       );
+      if (requestId !== requestGeneration.current) return;
       const next = list ?? [];
       setDashboards(next);
-      if (next.length > 0 && !next.some((d) => d.teamId === selectedId)) {
-        setSelectedId(next[0].teamId);
-      } else if (next.length === 0) {
-        setSelectedId(null);
-      }
+      setSelectedId((currentId) => {
+        if (next.length > 0 && !next.some((d) => d.teamId === currentId)) {
+          return next[0].teamId;
+        }
+        return next.length === 0 ? null : currentId;
+      });
     } catch {
+      if (requestId !== requestGeneration.current) return;
       setError(t('teamsV3.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === requestGeneration.current) setLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestGeneration.current += 1;
+    };
   }, [load]);
 
   const selected = dashboards.find((d) => d.teamId === selectedId) ?? null;
