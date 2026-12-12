@@ -845,3 +845,23 @@ test('snapshot list and delete reject a stale workspace handle whose metadata di
   );
   assert.ok(fs.lstatSync(workspaceDir).isSymbolicLink());
 });
+
+test('snapshot lifecycle revalidates manager-owned roots before reads, writes, rollback and deletion', () => {
+  const source = read('packages/core/src/workspace/snapshot.ts');
+  assert.match(source, /function assertWorkspaceDirectory\(meta: WorkspaceMeta\): void/);
+  assert.match(source, /function assertWorkspaceFilesRoot\(meta: WorkspaceMeta\): void/);
+  assert.ok(source.includes('assertNoSymlinkComponents(path.dirname(meta.dir), meta.dir'));
+  assert.ok(source.includes('assertNoSymlinkComponents(path.dirname(meta.dir), meta.filesDir'));
+
+  const createStart = source.indexOf('create(meta: WorkspaceMeta, name?: string)');
+  const listStart = source.indexOf('list(meta: WorkspaceMeta): WorkspaceSnapshotMeta[]');
+  const getStart = source.indexOf('get(meta: WorkspaceMeta, snapshotId: string)');
+  const restoreStart = source.indexOf('restore(meta: WorkspaceMeta, snapshotId: string)');
+  const deleteStart = source.indexOf('delete(meta: WorkspaceMeta, snapshotId: string)');
+  assert.ok(createStart >= 0 && source.indexOf('assertWorkspaceFilesRoot(meta);', createStart) < listStart);
+  assert.ok(listStart >= 0 && source.indexOf('assertWorkspaceDirectory(meta);', listStart) < getStart);
+  assert.ok(getStart >= 0 && source.indexOf('assertWorkspaceDirectory(meta);', getStart) < restoreStart);
+  assert.ok(restoreStart >= 0 && source.indexOf('assertWorkspaceFilesRoot(meta);', restoreStart) < deleteStart);
+  assert.ok(deleteStart >= 0 && source.indexOf('assertWorkspaceDirectory(meta);', deleteStart) > deleteStart);
+  assert.match(source, /finally\s*\{[\s\S]*?assertWorkspaceFilesRoot\(meta\);[\s\S]*?fs\.rmSync\(safeBackupDir/);
+});
