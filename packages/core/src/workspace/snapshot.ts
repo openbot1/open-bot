@@ -213,10 +213,7 @@ export class WorkspaceSnapshotStore {
       totalBytes += sizeBytes;
       manifest.push({ relPath, sizeBytes, sha256: sha256File(file) });
     }
-    const manifestSha256 = crypto
-      .createHash('sha256')
-      .update(JSON.stringify(manifest))
-      .digest('hex');
+    const manifestDigest = manifestSha256(manifest);
     const snapMeta: WorkspaceSnapshotMeta = {
       id,
       workspaceId: meta.id,
@@ -225,7 +222,7 @@ export class WorkspaceSnapshotStore {
       quota: { ...meta.quota },
       fileCount: manifest.length,
       totalBytes,
-      manifestSha256,
+      manifestSha256: manifestDigest,
       createdAt: new Date().toISOString(),
     };
     fs.writeFileSync(path.join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
@@ -343,7 +340,6 @@ export class WorkspaceSnapshotStore {
     }
 
     const filesDir = meta.filesDir;
-    // Resolve every source and destination before moving existing workspace data.
     // Validate every source and destination before moving existing workspace data.
     for (const entry of manifest) {
       resolveSnapshotPath(
