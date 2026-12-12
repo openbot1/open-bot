@@ -24,3 +24,15 @@ test('A2A trust, remove, send and verify ignore IPC completions after unmount', 
   assert.match(source, /if \(mountedRef\.current\) setSending\(false\)/);
   assert.match(source, /if \(mountedRef\.current\) setVerifyingUrl\(null\)/);
 });
+
+
+test('A2A trust and remove mutations supersede older list reads and settle loading', () => {
+  assert.match(
+    source,
+    /const added = await window\.openBot\.addTrustedA2aAgent[\s\S]*?if \(!mountedRef\.current\) return;\s*\/\/ A successful mutation supersedes any list read started earlier\.\s*loadRequestGeneration\.current \+= 1;\s*setLoading\(false\);\s*setAgents/,
+  );
+  assert.match(
+    source,
+    /const remainingAgents = await window\.openBot\.removeTrustedA2aAgent[\s\S]*?if \(!mountedRef\.current\) return;\s*\/\/ Do not let an older list read restore the removed agent\.\s*loadRequestGeneration\.current \+= 1;\s*setLoading\(false\);\s*setAgents/,
+  );
+});
