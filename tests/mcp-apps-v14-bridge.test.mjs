@@ -410,3 +410,50 @@ test('v14: frame config sandbox + preview panel', () => {
   assert.equal(panel.stats().version, '14.0.0');
   assert.throws(() => panel.previewApp('ui://my-server/missing'), /Không có app nào đăng ký/);
 });
+
+test('v14: consent summary redacts credentials while approved tool execution receives original args', async () => {
+  const { bridge, sessionId, calls } = setupBridge();
+  await initialize(bridge, sessionId);
+
+  const args = {
+    apiKey: 'sk_live_' + 'S'.repeat(24),
+    Authorization: 'Bearer INLINE_BEARER_SECRET',
+    password: 'two word password',
+    nested: { awsAccessKeyId: 'AKIAABCDEFGHIJKLMNOP' },
+    command: 'curl --header "api_key=INLINE_COMMAND_SECRET"',
+    visible: 'ordinary argument',
+  };
+
+  const first = await bridge.handlePostMessage(sessionId, 'null', {
+    jsonrpc: '2.0',
+    method: 'tools/call',
+    id: 70,
+    params: { name: 'show-dashboard', arguments: args },
+  });
+  assert.equal(first.error.code, UI_V14_ERROR_CODES.consentRequired);
+  assert.equal(calls.length, 0);
+
+  const pending = bridge.listPendingConsents(sessionId);
+  assert.equal(pending.length, 1);
+  assert.match(pending[0].argsSummary, /<redacted>/);
+  for (const secret of [
+    'sk_live_' + 'S'.repeat(24),
+    'INLINE_BEARER_SECRET',
+    'two word password',
+    'AKIAABCDEFGHIJKLMNOP',
+    'INLINE_COMMAND_SECRET',
+  ]) {
+    assert.ok(!pending[0].argsSummary.includes(secret), 'credential leaked into consent summary: ' + secret);
+  }
+
+  assert.equal(bridge.decideConsent(pending[0].consentId, true), true);
+  const second = await bridge.handlePostMessage(sessionId, 'null', {
+    jsonrpc: '2.0',
+    method: 'tools/call',
+    id: 71,
+    params: { name: 'show-dashboard', arguments: args },
+  });
+  assert.equal(second.error, undefined);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, args, 'display redaction must not mutate the tool execution arguments');
+});
