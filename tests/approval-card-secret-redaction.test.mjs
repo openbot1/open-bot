@@ -63,7 +63,7 @@ test('explicit secret replacement and removal are respected', () => {
 });
 
 test('ApprovalCard only initializes the editor from redacted args and restores placeholders on submit', () => {
-  assert.ok(cardSource.includes("import { maskApprovalArgs, restoreRedactedApprovalArgs } from './approvalArgs'"));
+  assert.ok(cardSource.includes("import { maskApprovalArgs, maskApprovalSummary, restoreRedactedApprovalArgs } from './approvalArgs'"));
   assert.ok(cardSource.includes('const editorInitialArgs = JSON.stringify(maskApprovalArgs(callArgs), null, 2)'));
   assert.ok(cardSource.includes('useState(editorInitialArgs)'));
   assert.ok(cardSource.includes('argsText !== editorInitialArgs'));
