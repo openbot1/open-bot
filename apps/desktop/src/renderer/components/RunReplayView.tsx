@@ -445,14 +445,28 @@ export default function RunReplayView({ onBack }: Props) {
             {runs.map((run) => (
               <li
                 key={run.runId}
-                onClick={() => setSelectedRunId(run.runId)}
                 style={{
-                  cursor: 'pointer',
                   borderColor: run.runId === selectedRunId ? '#0369a1' : undefined,
                   background: run.runId === selectedRunId ? 'var(--bg)' : undefined,
                 }}
               >
-                <div className="row" style={{ justifyContent: 'space-between' }}>
+                <button
+                  type="button"
+                  aria-pressed={run.runId === selectedRunId}
+                  onClick={() => setSelectedRunId(run.runId)}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    padding: 0,
+                    border: 0,
+                    background: 'transparent',
+                    color: 'inherit',
+                    font: 'inherit',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
                   <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
                     {run.title ?? run.runId.slice(0, 12)}
                   </strong>
@@ -471,11 +485,12 @@ export default function RunReplayView({ onBack }: Props) {
                     errors: String(run.errors),
                   })}
                 </div>
-                {run.parentRunId && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
-                  </div>
-                )}
+                  {run.parentRunId && (
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
+                    </div>
+                  )}
+                </button>
               </li>
             ))}
           </ul>
