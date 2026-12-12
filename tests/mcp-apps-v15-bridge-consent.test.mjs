@@ -517,3 +517,45 @@ test('v15 bridge: tool error credentials are redacted in immediate and post-cons
   assert.ok(!afterConsent.error.message.includes('V15_ERROR_BEARER_SECRET'));
   assert.ok(!afterConsent.error.message.includes('V15_ERROR_API_SECRET'));
 });
+
+test('v15 bridge: resource list/read errors sanitize credentials before returning to the app', async () => {
+  const rawMessage =
+    'Resource provider failure: Authorization: Bearer V15_RESOURCE_BEARER_SECRET api_key="V15_RESOURCE_API_SECRET"';
+  const bridge = new UiBridgeHostV15({
+    now: () => 1_000_000,
+    onResourcesList: async () => {
+      throw new Error(rawMessage);
+    },
+    onResourcesRead: async () => {
+      throw new Error(rawMessage);
+    },
+  });
+  const session = bridge.createSession('ui://my-server/dashboard', 'my-server', {
+    allowedResources: ['ui://my-server/data'],
+  });
+  await bridge.handleMessage(
+    session.sessionId,
+    { jsonrpc: '2.0', method: 'ui/initialize', params: {}, id: 1 },
+    'null',
+  );
+
+  const listed = await bridge.handleMessage(
+    session.sessionId,
+    { jsonrpc: '2.0', method: 'resources/list', id: 2 },
+    'null',
+  );
+  assert.equal(listed?.error?.code, -32603);
+  assert.ok(listed.error.message.includes('<redacted>'));
+  assert.ok(!listed.error.message.includes('V15_RESOURCE_BEARER_SECRET'));
+  assert.ok(!listed.error.message.includes('V15_RESOURCE_API_SECRET'));
+
+  const read = await bridge.handleMessage(
+    session.sessionId,
+    { jsonrpc: '2.0', method: 'resources/read', params: { uri: 'ui://my-server/data' }, id: 3 },
+    'null',
+  );
+  assert.equal(read?.error?.code, -32603);
+  assert.ok(read.error.message.includes('<redacted>'));
+  assert.ok(!read.error.message.includes('V15_RESOURCE_BEARER_SECRET'));
+  assert.ok(!read.error.message.includes('V15_RESOURCE_API_SECRET'));
+});
