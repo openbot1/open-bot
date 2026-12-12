@@ -95,6 +95,38 @@ async function pressKey(key, code, windowsVirtualKeyCode) {
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
 }
 
+function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method} failed: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+// Under xvfb, HTMLElement.focus() does not acquire the Electron/X window
+// focus. Page.bringToFront plus document.hasFocus() is the measured handshake
+// used by other renderer smoke tests before delivering keyboard input.
+async function ensureXFocus({ attempts = 5, settleMs = 300 } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      await cdpCall('Page.bringToFront');
+    } catch {
+      // A missing target will also fail the hasFocus check below.
+    }
+    await sleep(settleMs);
+    if (await evalJs('document.hasFocus()')) return true;
+  }
+  return false;
+}
+
 function insertText(text) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
@@ -293,7 +325,17 @@ test('renderer: collapsed create action exposes a localized name and supports ke
   assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`), '+', 'collapsed visual remains icon-only');
   assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).tagName`), 'BUTTON', 'action remains a native keyboard-operable button');
 
+  assert.equal(
+    await ensureXFocus(),
+    true,
+    'Electron harness owns X focus before keyboard activation',
+  );
   await evalJs(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`),
+    true,
+    'the create action owns DOM focus before Enter',
+  );
   const before = await evalJs('window.__createBotCount');
   await pressKey('Enter', 'Enter', 13);
   await waitFor(`window.__createBotCount === ${before + 1}`, 5_000, 'Enter activates the create action');
@@ -384,7 +426,17 @@ test('renderer: thread search result exposes selected state and selects the matc
   assert.equal(await evalJs(resultState('Thread B')), 'false', 'other thread search result is not pressed');
 
   const threadBResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')`;
+  assert.equal(
+    await ensureXFocus(),
+    true,
+    'Electron harness owns X focus before thread-search activation',
+  );
   await evalJs(`${threadBResult}.focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === ${threadBResult}`),
+    true,
+    'Thread B search result owns DOM focus before Enter',
+  );
   await pressKey('Enter', 'Enter', 13);
   await waitFor(
     `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`,
@@ -405,7 +457,17 @@ test('renderer: thread search result exposes selected state and selects the matc
     'thread search results to render again for Space-key activation',
   );
   const threadAResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')`;
+  assert.equal(
+    await ensureXFocus(),
+    true,
+    'Electron harness regains X focus before Space activation',
+  );
   await evalJs(`${threadAResult}.focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === ${threadAResult}`),
+    true,
+    'Thread A search result owns DOM focus before Space',
+  );
   await pressKey(' ', 'Space', 32);
   await waitFor(
     `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed') === 'true'`,
