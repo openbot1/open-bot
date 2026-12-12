@@ -90,6 +90,21 @@ test('record + query: filters by method/tool/outcome/caller/time/text, newest fi
   assert.deepEqual([...seqs].sort((a, b) => a - b), [1, 2, 3, 4]);
 });
 
+test('record: errorMessage credentials are redacted before audit storage and file export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'G'.repeat(36);
+  const errorMessage =
+    'Request failed: Authorization: Bearer AUDIT_BEARER_SECRET api_key="AUDIT_API_KEY_SECRET" token='
+    + providerToken;
+  const entry = record(log, { outcome: 'error', errorMessage });
+
+  assert.ok(entry.errorMessage.includes('[redacted]') || entry.errorMessage.includes('<redacted>'));
+  for (const secret of ['AUDIT_BEARER_SECRET', 'AUDIT_API_KEY_SECRET', providerToken]) {
+    assert.ok(!entry.errorMessage.includes(secret), 'credential leaked in audit errorMessage: ' + secret);
+    assert.ok(!log.exportJsonLines().includes(secret), 'credential leaked in audit export: ' + secret);
+  }
+});
+
 test('summarize: counts by outcome/method/server/tool + durations', () => {
   const log = new McpAuditLog();
   record(log, { tool: 'echo', durationMs: 10 });
