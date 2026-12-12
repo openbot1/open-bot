@@ -687,3 +687,91 @@ test('legacy workspace metadata without profile reopens with the documented stan
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('partial restore backup revalidates the workspace root before each move and preserves outside canaries', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('second.txt', 'second-original');
+  const filesDir = workspace.meta.filesDir;
+  const originalNames = fs.readdirSync(filesDir);
+  assert.equal(originalNames.length, 2);
+  const originalContents = new Map(originalNames.map((name) => [
+    name,
+    fs.readFileSync(path.join(filesDir, name), 'utf8'),
+  ]));
+
+  const detachedFilesDir = `${filesDir}.detached`;
+  const outside = path.join(root, 'outside-partial-backup');
+  fs.mkdirSync(outside);
+  for (const name of originalNames) {
+    fs.writeFileSync(path.join(outside, name), `outside-canary:${name}`, 'utf8');
+  }
+
+  const originalRenameSync = fsDefault.renameSync;
+  let swapped = false;
+  let movedEntry;
+  try {
+    fsDefault.renameSync = (source, destination) => {
+      const result = originalRenameSync(source, destination);
+      const sourcePath = path.resolve(String(source));
+      const filesRoot = path.resolve(filesDir) + path.sep;
+      const destinationPath = path.resolve(String(destination));
+      if (
+        !swapped &&
+        sourcePath.startsWith(filesRoot) &&
+        path.basename(path.dirname(destinationPath)).startsWith('.restore-backup-')
+      ) {
+        movedEntry = path.basename(sourcePath);
+        originalRenameSync(filesDir, detachedFilesDir);
+        fs.symlinkSync(outside, filesDir, 'dir');
+        swapped = true;
+      }
+      return result;
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /restore failed and rollback was incomplete; backup preserved at /,
+    );
+  } finally {
+    fsDefault.renameSync = originalRenameSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(swapped, true, 'the test must replace filesDir after the first backup move');
+  assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+  assert.ok(originalNames.includes(movedEntry));
+  assert.equal(
+    fs.readFileSync(path.join(outside, movedEntry), 'utf8'),
+    `outside-canary:${movedEntry}`,
+    'the next external entry must not be moved through the replaced files root',
+  );
+
+  const backupDirs = fs.readdirSync(workspace.meta.dir)
+    .filter((entry) => entry.startsWith('.restore-backup-'));
+  assert.equal(backupDirs.length, 1, 'an incomplete rollback must preserve the backup directory');
+  const backupDir = path.join(workspace.meta.dir, backupDirs[0]);
+  assert.equal(
+    fs.readFileSync(path.join(backupDir, movedEntry), 'utf8'),
+    originalContents.get(movedEntry),
+    'the first original entry must remain safely stored in the backup',
+  );
+
+  for (const name of originalNames.filter((entry) => entry !== movedEntry)) {
+    assert.equal(
+      fs.readFileSync(path.join(detachedFilesDir, name), 'utf8'),
+      originalContents.get(name),
+      'entries not yet moved must remain in the detached original workspace',
+    );
+    assert.equal(
+      fs.readFileSync(path.join(outside, name), 'utf8'),
+      `outside-canary:${name}`,
+      'external canary entries must remain untouched',
+    );
+  }
+});
