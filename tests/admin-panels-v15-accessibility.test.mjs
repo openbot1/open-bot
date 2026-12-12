@@ -14,6 +14,7 @@ test('Admin v15 tabs expose tablist, selection and panel relationships', () => {
   assert.ok(source.includes('aria-selected={tab === tb.id}'));
   assert.ok(source.includes('aria-controls={`admin-v15-panel-${tb.id}`}'));
   assert.ok(source.includes('role="tabpanel"'));
+  assert.ok(source.includes('hidden\n        />'));
   assert.ok(source.includes('aria-labelledby={`admin-v15-tab-${tab}`}'));
 });
 
