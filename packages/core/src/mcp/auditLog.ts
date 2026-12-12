@@ -11,8 +11,8 @@
  *
  * Security: arguments and results are redacted BEFORE they are stored —
  * secret-looking keys (api key, token, password, authorization, ...) are
- * replaced with `[REDACTED]` and long values are truncated. The raw
- * secret never reaches the log, the file store, or the UI.
+ * replaced with `[REDACTED]` and long values are truncated. Error messages
+ * are also sanitized at the record boundary before truncation and storage.
  *
  * Pure Node stdlib, no dependency. Used by both `mcp/client.ts`
  * (direction 'client') and `mcp/server.ts` (direction 'server').
@@ -83,7 +83,7 @@ export interface McpAuditEntry {
   outcome: McpAuditOutcome;
   /** JSON-RPC / transport error code when `outcome` is `error`. */
   errorCode?: number;
-  /** Error message (already stripped of secret values by the caller). */
+  /** Error message sanitized at the record boundary before storage. */
   errorMessage?: string;
   /** Wall-clock duration of the call, milliseconds. */
   durationMs: number;
