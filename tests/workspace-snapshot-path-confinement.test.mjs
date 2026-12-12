@@ -166,3 +166,28 @@ test('snapshot restore rejects absolute, Windows drive and duplicate manifest pa
   assert.throws(() => workspace.restoreSnapshot(snapshot.id), /duplicate path/);
   assert.equal(workspace.readFile('state.txt'), 'live-state');
 });
+
+test('snapshot restore rejects malformed snapshot metadata before listing or restoring it', () => {
+  for (const mutate of [
+    (meta) => { meta.createdAt = 'not-a-date'; },
+    (meta) => { meta.quota.timeoutMs = 'unbounded'; },
+  ]) {
+    const { workspace, snapshot } = makeWorkspace();
+    workspace.writeFile('state.txt', 'live-state');
+    const snapshotPath = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'snapshot.json');
+    const meta = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+    mutate(meta);
+    fs.writeFileSync(snapshotPath, JSON.stringify(meta, null, 2) + '\n');
+
+    const store = new WorkspaceSnapshotStore();
+    const verified = store.verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /invalid metadata fields|invalid quota metadata/);
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /invalid metadata fields|invalid quota metadata/,
+    );
+    assert.equal(workspace.readFile('state.txt'), 'live-state');
+    assert.equal(store.list(workspace.meta).some((entry) => entry.id === snapshot.id), false);
+  }
+});
