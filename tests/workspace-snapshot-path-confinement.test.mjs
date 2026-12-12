@@ -51,6 +51,35 @@ afterEach(() => {
   }
 });
 
+test('snapshot restore refuses a snapshot larger than the current disk quota before moving live files', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('live-only.txt', 'preserve-live-data');
+  const filesDir = workspace.meta.filesDir;
+  const beforeEntries = fs.readdirSync(filesDir).sort();
+  const beforeContents = new Map(beforeEntries.map((entry) => [
+    entry,
+    fs.readFileSync(path.join(filesDir, entry), 'utf8'),
+  ]));
+
+  // Model a quota reduction after the snapshot was created. This small
+  // boundary fixture exercises the policy check without allocating a
+  // multi-hundred-megabyte workspace.
+  workspace.meta.quota.diskBytes = Math.max(1, snapshot.totalBytes - 1);
+
+  assert.throws(
+    () => workspace.restoreSnapshot(snapshot.id),
+    /exceeds current workspace disk quota/,
+  );
+  assert.deepEqual(fs.readdirSync(filesDir).sort(), beforeEntries);
+  for (const entry of beforeEntries) {
+    assert.equal(
+      fs.readFileSync(path.join(filesDir, entry), 'utf8'),
+      beforeContents.get(entry),
+      `refused restore must preserve ${entry}`,
+    );
+  }
+});
+
 test('snapshot restore rejects a manifest whose digest no longer matches metadata', () => {
   const { workspace, snapshot } = makeWorkspace();
   workspace.writeFile('state.txt', 'live-state');
