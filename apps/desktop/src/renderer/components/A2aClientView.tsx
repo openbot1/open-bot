@@ -307,6 +307,7 @@ export default function A2aClientView({ onBack }: Props) {
             onChange={(e) => setMessage(e.target.value)}
             placeholder={t('a2a.messagePlaceholder')}
             style={{ width: '100%', marginBottom: 8 }}
+            disabled={sending}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void sendTest();
             }}
