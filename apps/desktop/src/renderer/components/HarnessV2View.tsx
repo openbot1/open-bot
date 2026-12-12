@@ -10,6 +10,7 @@ interface Props {
 }
 
 type Tab = 'routines' | 'webhooks' | 'health' | 'events';
+const TAB_KEYS: readonly Tab[] = ['routines', 'webhooks', 'health', 'events'];
 type TriggerKind = 'interval' | 'cron' | 'webhook' | 'event' | 'manual';
 type ActionKind = 'run-agent' | 'run-tool' | 'notify';
 type RunStatus = 'queued' | 'running' | 'ok' | 'error' | 'skipped' | 'retrying';
@@ -485,7 +486,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
           </button>
         </div>
       )}
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" aria-label={t('harness2.title')}>
         {(
           [
             ['routines', 'harness2.tabRoutines'],
@@ -498,19 +499,52 @@ export default function HarnessV2View({ bots, onBack }: Props) {
             key={key}
             ref={key === 'routines' ? routinesTabRef : undefined}
             data-testid={key === 'routines' ? 'harness2-routines-tab' : undefined}
+            id={`harness-v2-tab-${key}`}
             type="button"
             role="tab"
+            aria-controls="harness-v2-tabpanel"
             aria-selected={tab === key}
+            tabIndex={tab === key ? 0 : -1}
             className={tab === key ? 'tab active' : 'tab'}
             onClick={() => setTab(key)}
+            onKeyDown={(event) => {
+              const currentIndex = TAB_KEYS.indexOf(key);
+              let nextIndex = currentIndex;
+              switch (event.key) {
+                case 'ArrowRight':
+                  nextIndex = (currentIndex + 1) % TAB_KEYS.length;
+                  break;
+                case 'ArrowLeft':
+                  nextIndex = (currentIndex - 1 + TAB_KEYS.length) % TAB_KEYS.length;
+                  break;
+                case 'Home':
+                  nextIndex = 0;
+                  break;
+                case 'End':
+                  nextIndex = TAB_KEYS.length - 1;
+                  break;
+                default:
+                  return;
+              }
+              event.preventDefault();
+              const tabButtons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+              tabButtons?.[nextIndex]?.focus();
+              setTab(TAB_KEYS[nextIndex]);
+            }}
           >
             {t(labelKey)}
           </button>
         ))}
-        <button type="button" className="btn-ghost" onClick={refreshTab}>
-          {t('harness2.refresh')}
-        </button>
       </div>
+      <button type="button" className="btn-ghost" onClick={refreshTab}>
+        {t('harness2.refresh')}
+      </button>
+      <div
+        id="harness-v2-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`harness-v2-tab-${tab}`}
+        tabIndex={tab === 'webhooks' || tab === 'events' ? 0 : undefined}
+      >
 
       {loading ? (
         <p>{t('harness2.loading')}</p>
@@ -770,6 +804,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }
