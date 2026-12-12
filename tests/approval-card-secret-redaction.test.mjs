@@ -168,6 +168,11 @@ test('common provider credential fingerprints are redacted inside ordinary field
     google: 'AIza' + 'SyD-12345678901234567890123456789012',
     npm: 'npm_' + '123456789012345678901234567890',
     sendgrid: 'SG.' + 'A'.repeat(20) + '.' + 'B'.repeat(20),
+    awsAccessKeyId: 'AKIA' + 'ABCDEFGHIJKLMNOP',
+    awsSessionKeyId: 'ASIA' + 'QRSTUVWXYZABCDEF',
+    huggingFace: 'hf_' + 'H'.repeat(32),
+    pypi: 'pypi-' + 'P'.repeat(48),
+    dockerPat: 'dckr_pat_' + 'D'.repeat(40),
   };
   const original = {
     ...secrets,
