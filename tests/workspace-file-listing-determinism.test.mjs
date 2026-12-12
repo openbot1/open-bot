@@ -20,7 +20,12 @@ test('workspace file listing returns a deterministic natural-order subset at the
       hostBudget: HOST_BUDGET,
     });
     const workspace = manager.create({ id: 'list-order-test', backend: 'local' });
-    const names = Array.from({ length: 205 }, (_, index) => `file-${index + 1}.txt`);
+    const names = [
+      ...Array.from({ length: 202 }, (_, index) => `file-${index + 1}.txt`),
+      'File-1.txt',
+      'FILE-1.txt',
+      'fîle-1.txt',
+    ];
 
     // Deliberately create in reverse order so the result cannot rely on the
     // insertion order observed on a particular filesystem.
@@ -30,7 +35,7 @@ test('workspace file listing returns a deterministic natural-order subset at the
 
     const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
     const expected = [...names]
-      .sort((left, right) => collator.compare(left, right))
+      .sort((left, right) => collator.compare(left, right) || (left < right ? -1 : left > right ? 1 : 0))
       .slice(0, 200);
     const actual = workspace.listFiles().map((entry) => entry.relPath);
 
