@@ -15,3 +15,13 @@ test('full CI push matrix is limited to main while every PR branch keeps pull_re
   assert.doesNotMatch(pushBlock, /branches:\s*\["\*\*"\]/);
   assert.match(pullRequestBlock, /branches:\s*\["\*\*"\]/);
 });
+
+test('CI supersedes runs only within the same workflow, event and ref', () => {
+  const concurrencyBlock = workflow.match(/^concurrency:\\n((?:  .*\\n)+)/m)?.[1] ?? '';
+
+  assert.match(
+    concurrencyBlock,
+    /^  group: \\$\\{\\{ github\\.workflow \\}\\}-\\$\\{\\{ github\\.event_name \\}\\}-\\$\\{\\{ github\\.ref \\}\\}$/m,
+  );
+  assert.match(concurrencyBlock, /^  cancel-in-progress: true$/m);
+});
