@@ -779,3 +779,65 @@ test('partial restore backup revalidates the workspace root before each move and
     );
   }
 });
+
+test('snapshot create and restore reject a stale files directory whose backend parent becomes a symlink', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  const managerRoot = path.dirname(workspace.meta.dir);
+  const boxesDir = path.join(managerRoot, 'boxes');
+  const preservedBoxes = path.join(managerRoot, 'boxes-preserved');
+  const outside = path.join(root, 'outside-boxes-parent');
+  fs.mkdirSync(outside);
+  const canary = path.join(outside, 'must-not-be-snapshotted-or-overwritten.txt');
+  fs.writeFileSync(canary, 'outside-parent-canary', 'utf8');
+
+  fs.renameSync(boxesDir, preservedBoxes);
+  fs.symlinkSync(outside, boxesDir, 'dir');
+
+  assert.throws(
+    () => workspace.createSnapshot('after-parent-redirect'),
+    /workspace files directory contains a symbolic link/,
+  );
+  assert.throws(
+    () => workspace.restoreSnapshot(snapshot.id),
+    /workspace files directory contains a symbolic link/,
+  );
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-parent-canary');
+  assert.equal(
+    fs.readFileSync(path.join(preservedBoxes, 'ws-snapshot-path-test', 'workspace', 'state.txt'), 'utf8'),
+    'snapshot-state',
+  );
+  assert.ok(fs.lstatSync(boxesDir).isSymbolicLink());
+});
+
+test('snapshot list and delete reject a stale workspace handle whose metadata directory becomes a symlink', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  const workspaceDir = workspace.meta.dir;
+  const preservedWorkspaceDir = `${workspaceDir}.preserved`;
+  const outside = path.join(root, 'outside-workspace-snapshots');
+  const externalSnapshotDir = path.join(outside, 'snapshots', snapshot.id);
+  fs.mkdirSync(externalSnapshotDir, { recursive: true });
+  const canary = path.join(externalSnapshotDir, 'must-not-be-deleted.txt');
+  fs.writeFileSync(canary, 'external-snapshot-canary', 'utf8');
+
+  fs.renameSync(workspaceDir, preservedWorkspaceDir);
+  fs.symlinkSync(outside, workspaceDir, 'dir');
+
+  assert.throws(() => workspace.listSnapshots(), /workspace snapshot directory contains a symbolic link/);
+  assert.throws(() => workspace.deleteSnapshot(snapshot.id), /workspace snapshot directory contains a symbolic link/);
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'external-snapshot-canary');
+  assert.equal(
+    fs.readFileSync(path.join(preservedWorkspaceDir, 'snapshots', snapshot.id, 'snapshot.json'), 'utf8'),
+    fs.readFileSync(path.join(preservedWorkspaceDir, 'snapshots', snapshot.id, 'snapshot.json'), 'utf8'),
+  );
+  assert.ok(fs.lstatSync(workspaceDir).isSymbolicLink());
+});
