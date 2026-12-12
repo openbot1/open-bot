@@ -36,3 +36,12 @@ test('A2A trust and remove mutations supersede older list reads and settle loadi
     /const remainingAgents = await window\.openBot\.removeTrustedA2aAgent[\s\S]*?if \(!mountedRef\.current\) return;\s*\/\/ Do not let an older list read restore the removed agent\.\s*loadRequestGeneration\.current \+= 1;\s*setLoading\(false\);\s*setAgents/,
   );
 });
+
+test('A2A test replies stay bound to the selected agent and stale sends cannot publish', () => {
+  assert.match(source, /const selectedUrlRef = useRef<string \\| null>\\(null\\)/);
+  assert.match(source, /const sendRequestGeneration = useRef\\(0\\)/);
+  assert.match(source, /const sendInFlight = useRef\\(false\\)/);
+  assert.match(source, /const selectAgent = \\(baseUrl: string\\) => \\{[\\s\\S]*sendRequestGeneration\\.current \\+= 1;[\\s\\S]*selectedUrlRef\\.current = baseUrl;[\\s\\S]*setSending\\(false\\);[\\s\\S]*setResult\\(null\\)/);
+  assert.match(source, /const targetUrl = selectedUrlRef\\.current;[\\s\\S]*const requestId = \\+\\+sendRequestGeneration\\.current;[\\s\\S]*await window\\.openBot\\.sendToTrustedA2aAgent\\(targetUrl, requestMessage\\);[\\s\\S]*requestId !== sendRequestGeneration\\.current[\\s\\S]*selectedUrlRef\\.current !== targetUrl/);
+  assert.match(source, /mountedRef\\.current = false;[\\s\\S]*sendRequestGeneration\\.current \\+= 1;[\\s\\S]*sendInFlight\\.current = false;/);
+});
