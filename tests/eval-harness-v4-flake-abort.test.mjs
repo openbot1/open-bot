@@ -281,7 +281,11 @@ test('retry: transient executor error is retried, then passes', async () => {
   const task = getBuiltinEvalHarnessV4Task('sort-lines');
   assert.ok(task);
   const result = await runner.runTaskWithRepeats(task);
-  assert.equal(result.passed, true);
+  assert.equal(
+    result.passed,
+    true,
+    `transient executor retry diagnostic: calls=${calls}; result=${JSON.stringify(result)}`,
+  );
   assert.equal(result.attempts.length, 2);
   assert.equal(result.retriesUsed, 1);
   assert.equal(result.attempts[0].error, 'transient sandbox error');
