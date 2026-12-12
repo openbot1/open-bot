@@ -98,7 +98,7 @@ test('record: errorMessage credentials are redacted before audit storage and fil
     + providerToken;
   const entry = record(log, { outcome: 'error', errorMessage });
 
-  assert.ok(entry.errorMessage.includes('[redacted]') || entry.errorMessage.includes('<redacted>'));
+  assert.ok(entry.errorMessage.includes(MCP_AUDIT_REDACTED));
   for (const secret of ['AUDIT_BEARER_SECRET', 'AUDIT_API_KEY_SECRET', providerToken]) {
     assert.ok(!entry.errorMessage.includes(secret), 'credential leaked in audit errorMessage: ' + secret);
     assert.ok(!log.exportJsonLines().includes(secret), 'credential leaked in audit export: ' + secret);
