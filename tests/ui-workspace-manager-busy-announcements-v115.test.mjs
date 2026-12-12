@@ -1,0 +1,31 @@
+/**
+ * Workspace Manager async status accessibility contract.
+ *
+ * The grid exposes its busy state, while a polite live region outside the
+ * busy subtree announces loading and mutating operations to assistive tech.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import test from 'node:test';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (file) => readFileSync(path.join(root, file), 'utf8');
+const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
+
+test('workspace grid exposes async busy state and status is announced outside it', () => {
+  const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
+  assert.match(panel, /<section className="workspace-grid"[^>]*aria-busy=\{loading \|\| busy\}>/);
+  assert.match(panel, /\{loading \|\| busy \? \([\s\S]*?role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(panel, /loading \? t\('workspace\.loading'\) : t\('workspace\.operationInProgress'\)/);
+  assert.ok(panel.indexOf('role="status"') < panel.indexOf('className="workspace-grid"'));
+});
+
+test('workspace operation status is localized for every supported desktop locale', () => {
+  for (const locale of locales) {
+    const data = JSON.parse(read(`apps/desktop/src/renderer/i18n/locales/${locale}.json`));
+    assert.equal(typeof data['workspace.operationInProgress'], 'string', `${locale} missing workspace.operationInProgress`);
+    assert.ok(data['workspace.operationInProgress'].trim().length > 0, `${locale} empty workspace.operationInProgress`);
+  }
+});
