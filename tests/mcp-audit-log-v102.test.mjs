@@ -112,6 +112,8 @@ test('record: free-form args use shared credential sanitization before storage a
   const sessionToken = 'OPAQUE_AWS_SESSION_TOKEN_MATERIAL';
   const args = {
     command: `curl --header "AWS_SESSION_TOKEN=${sessionToken}" && echo ${providerToken}`,
+    signature: 'INLINE_SIGNATURE_SECRET',
+    sig: 'INLINE_SIG_SECRET',
     visible: 'ordinary argument',
   };
 
@@ -119,11 +121,13 @@ test('record: free-form args use shared credential sanitization before storage a
   const serializedArgs = JSON.stringify(entry.args);
   const exported = log.exportJsonLines();
 
-  for (const secret of [sessionToken, providerToken]) {
+  for (const secret of [sessionToken, providerToken, 'INLINE_SIGNATURE_SECRET', 'INLINE_SIG_SECRET']) {
     assert.ok(!serializedArgs.includes(secret), 'credential leaked in audit args: ' + secret);
     assert.ok(!exported.includes(secret), 'credential leaked in audit export: ' + secret);
   }
   assert.ok(serializedArgs.includes(MCP_AUDIT_REDACTED));
+  assert.equal(entry.args.signature, MCP_AUDIT_REDACTED);
+  assert.equal(entry.args.sig, MCP_AUDIT_REDACTED);
   assert.equal(entry.args.visible, 'ordinary argument');
 });
 
