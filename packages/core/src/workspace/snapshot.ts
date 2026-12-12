@@ -101,7 +101,11 @@ function validateManifest(
       throw new Error(`Snapshot manifest entry ${index} has an invalid SHA-256 digest.`);
     }
 
-    const key = process.platform === 'win32' ? relPath.toLowerCase() : relPath;
+    // Windows and the default macOS filesystem are commonly case-insensitive;
+    // reject ambiguous entries on both platforms to avoid restore collisions.
+    const key = process.platform === 'win32' || process.platform === 'darwin'
+      ? relPath.toLowerCase()
+      : relPath;
     if (seen.has(key)) throw new Error(`Snapshot manifest contains a duplicate path: ${relPath}`);
     seen.add(key);
     totalBytes += entry.sizeBytes;
@@ -264,8 +268,10 @@ export class WorkspaceSnapshotStore {
     let snapMeta: WorkspaceSnapshotMeta;
     let manifest: unknown;
     try {
-      snapMeta = JSON.parse(fs.readFileSync(path.join(dir, 'snapshot.json'), 'utf8'));
-      manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      const snapshotMetaPath = resolveSnapshotPath(dir, 'snapshot.json', true);
+      const manifestPath = resolveSnapshotPath(dir, 'manifest.json', true);
+      snapMeta = JSON.parse(fs.readFileSync(snapshotMetaPath, 'utf8'));
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     } catch {
       throw new Error(`unknown snapshot "${snapshotId}" for workspace "${meta.id}"`);
     }
@@ -340,6 +346,13 @@ export class WorkspaceSnapshotStore {
     }
 
     const filesDir = meta.filesDir;
+    // Even an empty manifest must not bypass validation of either filesystem root.
+    resolveSnapshotPath(filesDir, '', true);
+    resolveSnapshotPath(
+      meta.dir,
+      `${SNAPSHOTS_REL_DIR}/${snapshotId}/files`,
+      true,
+    );
     // Validate every source and destination before moving existing workspace data.
     for (const entry of manifest) {
       resolveSnapshotPath(
