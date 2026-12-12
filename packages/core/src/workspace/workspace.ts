@@ -277,6 +277,10 @@ export class Workspace {
     const out: WorkspaceEntry[] = [];
     const walk = (dir: string): void => {
       if (out.length >= 200) return;
+      const directoryStat = fs.lstatSync(dir);
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+        throw new Error('workspace listing directory changed to a non-directory or symbolic link');
+      }
       // Sort before applying the global cap: otherwise filesystem readdir
       // order could change which first 200 entries the renderer ever sees.
       const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((left, right) => {
