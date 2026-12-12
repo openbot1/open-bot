@@ -62,7 +62,7 @@ export const HARNESS_V4_ERROR_PATTERNS: ReadonlyArray<{ pattern: RegExp; kind: H
  * actual command exception when classifying a CodeAct observation.
  */
 function classifyPythonTraceback(combined: string): HarnessV4ErrorKind | undefined {
-  const lines = combined.split(/\\r?\\n/);
+  const lines = combined.split(/\r?\n/);
   let tracebackStart = -1;
   for (let index = 0; index < lines.length; index++) {
     if (lines[index].trim() === 'Traceback (most recent call last):') {
@@ -73,7 +73,7 @@ function classifyPythonTraceback(combined: string): HarnessV4ErrorKind | undefin
 
   const tail = lines.slice(tracebackStart + 1).map((line) => line.trim()).filter(Boolean);
   const finalLine = tail.at(-1) ?? '';
-  const match = /^([A-Za-z_][A-Za-z0-9_.]*)(?::\\s*(.*))?$/.exec(finalLine);
+  const match = /^([A-Za-z_][A-Za-z0-9_.]*)(?::\s*(.*))?$/.exec(finalLine);
   if (!match) return 'runtime';
 
   const exceptionName = (match[1].split('.').at(-1) ?? match[1]);
@@ -81,7 +81,7 @@ function classifyPythonTraceback(combined: string): HarnessV4ErrorKind | undefin
   if (
     exceptionName === 'PermissionError' ||
     ((exceptionName === 'OSError' || exceptionName === 'IOError') &&
-      /\\b(?:EACCES|EPERM|permission denied|operation not permitted)\\b/i.test(detail))
+      /\b(?:EACCES|EPERM|permission denied|operation not permitted)\b/i.test(detail))
   ) return 'permission';
   if (
     exceptionName === 'ModuleNotFoundError' ||
