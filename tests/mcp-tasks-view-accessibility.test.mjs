@@ -37,3 +37,11 @@ test('Reported task progress uses a named determinate progressbar', () => {
   assert.match(source, /width: `\$\{progressValue\(task\) \?\? 0\}%`/);
   assert.match(source, /aria-hidden="true"/);
 });
+
+
+test('MCP task progress ignores non-finite values', () => {
+  assert.ok(
+    source.includes('task.progress === undefined || !Number.isFinite(task.progress)'),
+    'non-finite progress must not produce invalid ARIA or CSS values',
+  );
+});
