@@ -83,6 +83,10 @@ test('workspace file listing sorts each directory before applying its 200-entry 
   assert.ok(cap > iteration, 'the 200-entry cap must apply after sorting');
   assert.match(
     workspace,
-    /left\.name\.localeCompare\(right\.name, 'en', \{ numeric: true, sensitivity: 'base' \}\)/,
+    /left\\.name\\.localeCompare\\([\\s\\S]*?right\\.name,[\\s\\S]*?'en',[\\s\\S]*?numeric: true, sensitivity: 'base'/,
+  );
+  assert.match(
+    workspace,
+    /return naturalOrder \\|\\| \\(left\\.name < right\\.name \\? -1 : left\\.name > right\\.name \\? 1 : 0\\);/,
   );
 });
