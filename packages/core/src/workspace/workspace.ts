@@ -434,6 +434,10 @@ export class WorkspaceManager {
     const budget = options.hostBudget ?? defaultHostBudget();
     this.ledger = new WorkspaceQuotaLedger(budget);
     fs.mkdirSync(this.rootDir, { recursive: true });
+    const rootStat = fs.lstatSync(this.rootDir);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+      throw new Error('workspace manager root must be a regular directory');
+    }
     this.audit = new SandboxAuditLogger(path.join(this.rootDir, 'audit.log'));
     // Nạp quota đã cấp của workspace còn active vào ledger.
     for (const meta of this.listMetas()) {
