@@ -163,6 +163,9 @@ export default function WorkspacePanel({
           const restoringThis = restoreTarget?.workspaceId === workspace.id;
           const filesOpen = Boolean(fileBrowserOpen[workspace.id]);
           const fileState = fileBrowserStates[workspace.id] ?? { entries: [], loading: false, error: '' };
+          const visibleFileEntries = [...fileState.entries].sort((left, right) =>
+            left.relPath.localeCompare(right.relPath, undefined, { numeric: true, sensitivity: 'base' }),
+          );
           return (
             <article className="workspace-card" key={workspace.id} data-testid={`workspace-card-${workspace.id}`}>
               <div className="workspace-card-heading">
@@ -280,7 +283,7 @@ export default function WorkspacePanel({
                   ) : null}
                   {fileState.entries.length > 0 ? (
                     <ul className="workspace-files-list" aria-label={t('workspace.fileBrowser')}>
-                      {fileState.entries.map((entry) => {
+                      {visibleFileEntries.map((entry) => {
                         const depth = Math.min(12, Math.max(0, entry.relPath.split('/').length - 1));
                         return (
                           <li
