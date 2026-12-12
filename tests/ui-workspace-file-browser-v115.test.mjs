@@ -35,6 +35,10 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   assert.match(workspace, /assertNoSymlinkComponents\(this.rootDir, backendFilesDir, 'workspace files directory'\)/);
   assert.ok(workspace.includes('fs.existsSync(backendOwnerDir)'));
   assert.match(workspace, /private validateMetaPaths\(meta: WorkspaceMeta, expectedId: string\)/);
+  assert.ok(workspace.includes('const activeWorkspaceExecCounts = new Map<string, number>()'));
+  assert.ok(workspace.includes('releaseSharedExec = acquireActiveExecFor(this.meta)'));
+  assert.ok(workspace.includes('if (activeExecCountFor(this.meta) > 0)'));
+  assert.ok(workspace.includes('if (activeExecCountFor(meta) > 0)'));
   assert.ok(workspace.includes("const profileName: unknown = meta.profile === undefined ? 'standard' : meta.profile"));
   assert.ok(workspace.includes("return meta.profile === undefined ? { ...meta, profile: 'standard' } : meta;"));
   assert.ok(workspace.includes('isValidTimestamp(meta.createdAt)'));
