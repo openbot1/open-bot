@@ -203,6 +203,12 @@ function truncateString(value: string): string {
   return `${value.slice(0, MCP_AUDIT_MAX_STRING_CHARS)}…[truncated ${value.length - MCP_AUDIT_MAX_STRING_CHARS} chars]`;
 }
 
+function sanitizeAuditText(value: string): string {
+  const sanitized = sanitizeHarnessPayload('result', { text: value })['text'];
+  if (typeof sanitized !== 'string') return MCP_AUDIT_REDACTED;
+  return sanitized.replace(/<redacted>/gi, MCP_AUDIT_REDACTED);
+}
+
 /**
  * Recursively redact a value: secret keys become `[REDACTED]`, long
  * strings are truncated, and values that look like tokens are replaced.
@@ -260,8 +266,7 @@ export function serializeMcpAuditArgs(value: unknown): { json: string; truncated
 export function summarizeMcpResult(result: unknown): string {
   if (result === undefined) return '(no result)';
   if (typeof result === 'string') {
-    const clean = looksLikeSecretValue(result) ? MCP_AUDIT_REDACTED : result;
-    return truncateString(clean);
+    return truncateString(sanitizeAuditText(result));
   }
   if (typeof result === 'object' && result !== null) {
     const record = result as Record<string, unknown>;
@@ -274,10 +279,10 @@ export function summarizeMcpResult(result: unknown): string {
         : '';
     const prefix = isError ? 'isError=true' : 'ok';
     const parts = [prefix, count !== undefined ? `${count} content item(s)` : undefined];
-    if (firstText) parts.push(truncateString(firstText));
+    if (firstText) parts.push(truncateString(sanitizeAuditText(firstText)));
     return parts.filter(Boolean).join(' — ');
   }
-  return truncateString(String(result));
+  return truncateString(sanitizeAuditText(String(result)));
 }
 
 /** Canonical string of an entry (without `hash`) for the hash chain. */
@@ -390,7 +395,9 @@ export class McpAuditLog {
       ...(input.requestId !== undefined ? { requestId: input.requestId } : {}),
       ...(args !== undefined ? { args } : {}),
       ...(argsTruncated !== undefined ? { argsTruncated } : {}),
-      ...(input.resultSummary !== undefined ? { resultSummary: input.resultSummary } : {}),
+      ...(input.resultSummary !== undefined
+        ? { resultSummary: truncateString(sanitizeAuditText(input.resultSummary)) }
+        : {}),
       outcome: input.outcome,
       ...(input.errorCode !== undefined ? { errorCode: input.errorCode } : {}),
       ...(input.errorMessage !== undefined
