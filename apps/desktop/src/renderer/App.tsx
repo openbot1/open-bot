@@ -89,7 +89,6 @@ function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** v0.60 (UI-10): localStorage may be unavailable — never crash on it. */
 // Keep every top-level renderer destination discoverable in the native window title.
 const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = {
   "dashboard": "sidebar.dashboard",
@@ -134,6 +133,7 @@ const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = {
   "acp-control": "sidebar.acpControl"
 };
 
+/** v0.60 (UI-10): localStorage may be unavailable — never crash on it. */
 function safeLocalStorage(): Storage | null {
   try {
     return localStorage;
