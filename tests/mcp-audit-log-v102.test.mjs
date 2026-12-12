@@ -148,7 +148,7 @@ test('record: MCP session IDs are stored as stable non-reversible fingerprints',
   const first = record(log, { sessionId });
   const second = record(log, { sessionId });
 
-  assert.match(first.sessionId, /^sha256:[a-f0-9]{16}$/);
+  assert.match(first.sessionId, /^sha256:[a-f0-9]{64}$/);
   assert.equal(first.sessionId, second.sessionId, 'the fingerprint keeps same-session audit correlation');
   assert.ok(!log.exportJsonLines().includes(sessionId), 'raw session identifier must not reach audit export');
 });
