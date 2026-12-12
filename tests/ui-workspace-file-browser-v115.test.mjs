@@ -62,6 +62,10 @@ test('Workspace Manager file browser has bounded, accessible, stale-safe read-on
   assert.ok(panel.includes("t('workspace.filesExpandFolder')"));
   assert.ok(panel.includes("t('workspace.filesCollapseFolder')"));
   assert.ok(panel.includes('setExpandedWorkspaceFolders'));
+  assert.ok(panel.includes('[entry.relPath]: !folderExpanded'));
+  assert.ok(panel.includes('expandedFolders[parentPath]'));
+  assert.ok(panel.includes('aria-label={`${folderExpanded ? t(\'workspace.filesCollapseFolder\')'));
+
   assert.match(panel, /visibleFileEntries = \[\.\.\.fileState\.entries\]\.sort/);
   assert.ok(panel.includes('left.relPath.localeCompare('));
   assert.ok(panel.includes('right.relPath,'));
