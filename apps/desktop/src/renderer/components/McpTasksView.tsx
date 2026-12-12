@@ -170,7 +170,7 @@ export default function McpTasksView({ onBack }: Props) {
                     aria-valuemax={100}
                     aria-valuenow={progressValue(task) ?? 0}
                     aria-valuetext={`${t('mcpTasks.progress', { percent: `${progressValue(task) ?? 0}%` })}${task.progressMessage ? ` — ${task.progressMessage}` : ''}`}
-                    data-testid="mcp-task-progress"
+                    data-testid={`mcp-task-progress-${task.key}`}
                     style={{
                       height: 8,
                       borderRadius: 4,
