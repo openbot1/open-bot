@@ -58,7 +58,7 @@ test('Workspace Manager file browser has bounded, accessible, stale-safe read-on
   assert.match(panel, /function isWorkspaceFileEntryVisible/);
   assert.ok(panel.includes('if (!expandedFolders[parentPath]) return false;'));
   assert.match(panel, /className="workspace-file-folder-toggle"/);
-  assert.match(panel, /aria-expanded=\\{folderExpanded\\}/);
+  assert.match(panel, /aria-expanded=\{folderExpanded\}/);
   assert.ok(panel.includes("t('workspace.filesExpandFolder')"));
   assert.ok(panel.includes("t('workspace.filesCollapseFolder')"));
   assert.ok(panel.includes('setExpandedWorkspaceFolders'));
