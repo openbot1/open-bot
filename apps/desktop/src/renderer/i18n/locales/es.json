@@ -9603,5 +9603,6 @@
   "workspace.restoreWarning": "La restauración reemplaza los archivos actuales del espacio por la instantánea seleccionada. Se verifica su integridad antes de restaurar.",
   "workspace.restoreConfirm": "Restaurar instantánea seleccionada",
   "workspace.cancel": "Cancelar",
-  "workspace.resourceBudget": "Presupuesto de cómputo"
+  "workspace.resourceBudget": "Presupuesto de cómputo",
+  "workspace.snapshotLoadFailed": "No se pudieron cargar las instantáneas de uno o más espacios de trabajo."
 }
