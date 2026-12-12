@@ -387,6 +387,7 @@
   "app.rootMissing": "Could not find #root.",
   "app.runningTasks": "{count} task(s) running",
   "app.sendError": "Could not send the message.",
+  "app.skipToMain": "Skip to main content",
   "app.showTasks": "Tasks & routines ▾",
   "approval.allowAlways": "Allow always",
   "approval.allowAlwaysScope": "Always allow tool {tool} for bot {bot} — only this tool, only this bot. Can be turned off in Settings → auto-approve rules.",
