@@ -16,7 +16,13 @@ export async function copyTextToClipboard(value: string): Promise<boolean> {
   }
 
   let textarea: HTMLTextAreaElement | undefined;
+  let activeBeforeFallback: HTMLElement | null = null;
   try {
+    // execCommand focuses the temporary textarea; restore the user's current
+    // focus target after it is removed so keyboard users do not lose position.
+    activeBeforeFallback = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     textarea = document.createElement('textarea');
     textarea.value = value;
     textarea.setAttribute('readonly', '');
@@ -34,5 +40,8 @@ export async function copyTextToClipboard(value: string): Promise<boolean> {
     return false;
   } finally {
     textarea?.remove();
+    if (activeBeforeFallback?.isConnected) {
+      activeBeforeFallback.focus({ preventScroll: true });
+    }
   }
 }
