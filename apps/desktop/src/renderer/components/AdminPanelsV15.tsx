@@ -148,6 +148,15 @@ export default function AdminPanelsV15({
           </button>
         ))}
       </div>
+      {tabs.filter((tb) => tb.id !== tab).map((tb) => (
+        <div
+          key={tb.id}
+          role="tabpanel"
+          id={`admin-v15-panel-${tb.id}`}
+          aria-labelledby={`admin-v15-tab-${tb.id}`}
+          hidden
+        />
+      ))}
       <div
         role="tabpanel"
         id={`admin-v15-panel-${tab}`}
