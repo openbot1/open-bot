@@ -93,7 +93,10 @@ test('preload and renderer declarations expose only the workspace lifecycle API'
 test('workspace panel requires selecting and confirming the snapshot before restore', () => {
   const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
   const main = read('apps/desktop/src/main/main.ts');
-  assert.match(panel, /<select[\s\S]*?selectedSnapshots/);
+  assert.match(panel, /const \[selectedSnapshots, setSelectedSnapshots\] = useState/);
+  assert.match(panel, /const selectedId = selectedSnapshots\[workspace\.id\] \?\? ''/);
+  assert.match(panel, /<select[\s\S]*?value=\{selectedId\}/);
+  assert.match(panel, /setSelectedSnapshots\(\(current\) => \(\{ \.\.\.current, \[workspace\.id\]: event\.target\.value \}\)\)/);
   assert.match(panel, /setRestoreTarget\(\{ workspaceId, snapshotId \}\)/);
   assert.match(panel, /onRestore\(restoreTarget\.workspaceId, restoreTarget\.snapshotId\)/);
   assert.match(panel, /workspace\.restoreWarning/);
