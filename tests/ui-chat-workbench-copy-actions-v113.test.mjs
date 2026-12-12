@@ -88,3 +88,24 @@ test('chat workbench: streaming preserves history position and exposes jump-to-l
   assert.match(source, /chat\.jumpToLatest/);
   assert.match(source, /shouldFollowChatRef\.current = true/);
 });
+
+
+test('chat workbench: jump-to-latest preserves keyboard focus when its button is removed', () => {
+  const source = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.ok(source.includes('const latestMessageRef = useRef<HTMLDivElement>(null)'));
+  assert.ok(source.includes('ref={index === messages.length - 1 ? latestMessageRef : undefined}'));
+  assert.ok(source.includes('<div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll}>'));
+  assert.ok(source.includes('tabIndex={-1}\n            className={`msg ${m.role}`}'));
+
+  const start = source.indexOf('const jumpToLatest = () => {');
+  const end = source.indexOf('\n  };', start);
+  assert.ok(start >= 0 && end > start, 'jump handler must remain discoverable');
+  const handler = source.slice(start, end);
+  assert.ok(handler.includes('latestMessageRef.current'));
+  assert.ok(handler.includes('latestMessage.focus({ preventScroll: true })'));
+  assert.ok(handler.includes('else el?.focus({ preventScroll: true })'));
+  assert.ok(
+    handler.indexOf('latestMessage.focus') < handler.indexOf('setShowJumpToLatest(false)'),
+    'focus must move before the jump button unmounts',
+  );
+});
