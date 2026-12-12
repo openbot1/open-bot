@@ -172,3 +172,50 @@ test('a stale workspace handle refuses listing through a symlinked backend paren
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace manager refuses creation through a pre-existing symlinked boxes root', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-create-box-link-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    fs.mkdirSync(managerRoot);
+    const outside = path.join(root, 'outside-boxes');
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(managerRoot, 'boxes'), 'dir');
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+
+    assert.throws(
+      () => manager.create({ id: 'box-root-link-create', backend: 'local' }),
+      /workspace files directory contains a symbolic link/,
+    );
+    assert.deepEqual(fs.readdirSync(outside), []);
+    assert.equal(manager.allocated.workspaces, 0, 'rejected create must release its quota allocation');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('workspace manager refuses to adopt an orphaned backend directory without metadata', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-orphan-box-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    const orphanBoxDir = path.join(managerRoot, 'boxes', 'ws-orphan-box', 'workspace');
+    fs.mkdirSync(orphanBoxDir, { recursive: true });
+    const canary = path.join(orphanBoxDir, 'preserve.txt');
+    fs.writeFileSync(canary, 'orphaned-user-data', 'utf8');
+
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    assert.throws(
+      () => manager.create({ id: 'orphan-box', backend: 'local' }),
+      /workspace "orphan-box" or its backend files already exist/,
+    );
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'orphaned-user-data');
+    assert.equal(manager.allocated.workspaces, 0, 'refused orphan adoption must not leak quota');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
