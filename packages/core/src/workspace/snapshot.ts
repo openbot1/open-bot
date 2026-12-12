@@ -111,9 +111,11 @@ function validateManifest(
 
     // Windows and the default macOS filesystem are commonly case-insensitive;
     // reject ambiguous entries on both platforms to avoid restore collisions.
-    const key = process.platform === 'win32' || process.platform === 'darwin'
-      ? relPath.toLowerCase()
-      : relPath;
+    const key = process.platform === 'darwin'
+      ? relPath.normalize('NFD').toLowerCase()
+      : process.platform === 'win32'
+        ? relPath.toLowerCase()
+        : relPath;
     if (seen.has(key)) throw new Error(`Snapshot manifest contains a duplicate path: ${relPath}`);
     seen.add(key);
     totalBytes += entry.sizeBytes;
