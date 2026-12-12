@@ -80,15 +80,22 @@ export default function A2aFleetV29DashboardPanel({ dashboard }: { dashboard?: A
         <dt>{t('fleet.v29.allowlistedUnverified')}</dt><dd style={{ margin: 0 }}>{view.allowlistedUnverified}</dd>
       </dl>
       <h3 style={{ margin: '4px 0 0', fontSize: 14 }}>{t('fleet.v29.alerts')}</h3>
-      {view.alerts.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{t('fleet.v29.noAlerts')}</p>
-      ) : (
-        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
-          {view.alerts.map((alert) => (
-            <li key={alert}>{alert}</li>
-          ))}
-        </ul>
-      )}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="false"
+        data-testid="fleet-v29-alerts-live-region"
+      >
+        {view.alerts.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{t('fleet.v29.noAlerts')}</p>
+        ) : (
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+            {view.alerts.map((alert) => (
+              <li key={alert}>{alert}</li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
