@@ -12,6 +12,43 @@
 // import-free, so this creates no cycle).
 import type { VisionAttachment } from './components/composer';
 
+/** Safe, plain-JSON workspace status returned by the main-process IPC boundary. */
+export interface WorkspaceSummaryView {
+  id: string;
+  name: string;
+  botId: string;
+  backend: 'local' | 'container';
+  status: 'active' | 'degraded' | 'stopped' | 'destroyed';
+  degradedReason?: string;
+  profile: string;
+  isolation: { kind: string; isolated: boolean; detail: string } | null;
+  quota: {
+    cpuCores: number; ramBytes: number; diskBytes: number;
+    maxProcesses: number; maxWriteBytes: number; maxWallMs: number;
+    timeoutMs: number; maxOutputChars: number;
+  };
+  usage: {
+    diskBytes: number; fileCount: number; runs: number;
+    bytesWritten: number; wallMs: number; windowStart: string;
+  };
+  snapshotCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Snapshot descriptor only; file contents and host paths never cross IPC. */
+export interface WorkspaceSnapshotView {
+  id: string;
+  workspaceId: string;
+  name: string;
+  backend: 'local' | 'container';
+  quota: WorkspaceSummaryView['quota'];
+  fileCount: number;
+  totalBytes: number;
+  manifestSha256: string;
+  createdAt: string;
+}
+
 /** Bot as the renderer sees it (same shape as core BotConfig). */
 export interface BotConfigLike {
   id: string;
