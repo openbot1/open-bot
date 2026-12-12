@@ -46,7 +46,7 @@ test('forced-colors policy uses system palette tokens for surfaces and native co
     'FieldText',
     'GrayText',
   ]) {
-    assert.ok(policy.includes(token), \`forced-colors policy must use \${token}\`);
+    assert.ok(policy.includes(token), 'forced-colors policy must use ' + token);
   }
   assert.match(policy, /input,\s*textarea,\s*select\s*\{/);
   assert.match(policy, /\.btn:disabled\s*\{/);
