@@ -367,3 +367,25 @@ test('legacy workspace metadata without profile reopens with the documented stan
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace manager preserves legacy metadata without an explicit profile', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-legacy-profile-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const workspace = manager.create({ id: 'legacy-profile-test', backend: 'local' });
+    const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+    const stored = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    delete stored.profile;
+    const legacyBytes = JSON.stringify(stored, null, 2) + '\n';
+    fs.writeFileSync(metaPath, legacyBytes, 'utf8');
+
+    const reopened = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const restored = reopened.get(workspace.id);
+    assert.equal(restored.meta.profile, 'standard');
+    assert.equal(reopened.list().find((entry) => entry.id === workspace.id)?.profile, 'standard');
+    assert.equal(fs.readFileSync(metaPath, 'utf8'), legacyBytes, 'opening legacy metadata must not rewrite the persisted file');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
