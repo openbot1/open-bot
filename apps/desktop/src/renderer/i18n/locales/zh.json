@@ -9582,6 +9582,7 @@
   "workspace.back": "返回聊天",
   "workspace.refresh": "刷新",
   "workspace.loading": "正在加载工作区…",
+  "workspace.operationInProgress": "正在应用工作区更改…",
   "workspace.loadFailed": "无法加载工作区。",
   "workspace.createFailed": "无法创建工作区。",
   "workspace.snapshotFailed": "无法创建快照。",
