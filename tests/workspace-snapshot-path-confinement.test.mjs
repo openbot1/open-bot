@@ -606,8 +606,8 @@ test('restore rollback refuses to enumerate a workspace root replaced by a symli
   assert.match(source, /workspace restore rollback root is no longer a regular directory/);
   assert.match(source, /if \(backupComplete\) clearDirContents\(filesDir\)/);
   assert.match(source, /function assertWorkspaceFilesRoot\(meta: WorkspaceMeta\): void/);
-  assert.ok(source.includes("assertWorkspaceFilesRoot(meta);\\n          fs.renameSync(path.join(filesDir, entry),"));
-  assert.ok(source.includes("assertWorkspaceFilesRoot(meta);\\n              fs.renameSync(backupPath, path.join(filesDir, backupEntry));"));
+  assert.ok(source.includes("assertWorkspaceFilesRoot(meta);\n          fs.renameSync(path.join(filesDir, entry),"));
+  assert.ok(source.includes("assertWorkspaceFilesRoot(meta);\n              fs.renameSync(backupPath, path.join(filesDir, backupEntry));"));
 
 });
 
