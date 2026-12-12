@@ -36,6 +36,15 @@ export interface WorkspaceSummaryView {
   updatedAt: string;
 }
 
+/** Read-only workspace file metadata; relPath is confined to the workspace root. */
+export interface WorkspaceFileEntryView {
+  name: string;
+  relPath: string;
+  kind: 'file' | 'dir';
+  sizeBytes: number;
+  modifiedAt: string;
+}
+
 /** Snapshot descriptor only; file contents and host paths never cross IPC. */
 export interface WorkspaceSnapshotView {
   id: string;
