@@ -118,6 +118,7 @@ export default function A2aAllowlistV29Panel({ panel, onSuspend, onResume, onRem
               <li key={entry.peerId}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setExpanded(isOpen ? null : entry.peerId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
@@ -139,17 +140,32 @@ export default function A2aAllowlistV29Panel({ panel, onSuspend, onResume, onRem
                 )}
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   {entry.suspended && onResume && (
-                    <button type="button" onClick={() => onResume(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      aria-label={`${t('fleet.v29.resume')} — ${entry.peerId}`}
+                      onClick={() => onResume(entry.peerId)}
+                      style={{ fontSize: 13, cursor: 'pointer' }}
+                    >
                       {t('fleet.v29.resume')}
                     </button>
                   )}
                   {!entry.suspended && !entry.expired && onSuspend && (
-                    <button type="button" onClick={() => onSuspend(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      aria-label={`${t('fleet.v29.suspend')} — ${entry.peerId}`}
+                      onClick={() => onSuspend(entry.peerId)}
+                      style={{ fontSize: 13, cursor: 'pointer' }}
+                    >
                       {t('fleet.v29.suspend')}
                     </button>
                   )}
                   {onRemove && (
-                    <button type="button" onClick={() => onRemove(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      aria-label={`${t('fleet.v29.removeFromAllowlist')} — ${entry.peerId}`}
+                      onClick={() => onRemove(entry.peerId)}
+                      style={{ fontSize: 13, cursor: 'pointer' }}
+                    >
                       {t('fleet.v29.removeFromAllowlist')}
                     </button>
                   )}
