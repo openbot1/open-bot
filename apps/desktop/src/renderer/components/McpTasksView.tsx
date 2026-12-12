@@ -152,90 +152,90 @@ export default function McpTasksView({ onBack }: Props) {
             const progress = progressValue(task);
             return (
               <li key={`${task.workspaceDir}:${task.key}`}>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <strong>{task.label}</strong>
-                <span className={`badge ${task.status}`}>{t(STATUS_KEYS[task.status])}</span>
-              </div>
-              <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
-                {t('mcpTasks.server', { name: task.serverName })} ·{' '}
-                {t('mcpTasks.method', { name: task.method })} ·{' '}
-                {t('mcpTasks.elapsed', { time: formatElapsed(task, now) })} ·{' '}
-                {t('mcpTasks.pollInterval', { ms: String(task.pollIntervalMs) })}
-                {task.origin !== undefined ? ` · ${t(ORIGIN_KEYS[task.origin])}` : ''}
-              </p>
-              {progress !== null && (
-                <div style={{ marginTop: 8 }}>
-                  <div
-                    role="progressbar"
-                    aria-label={task.label}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={progress}
-                    aria-valuetext={`${t('mcpTasks.progress', { percent: `${progress}%` })}${task.progressMessage ? ` — ${task.progressMessage}` : ''}`}
-                    data-testid="mcp-task-progress"
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <strong>{task.label}</strong>
+                  <span className={`badge ${task.status}`}>{t(STATUS_KEYS[task.status])}</span>
+                </div>
+                <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
+                  {t('mcpTasks.server', { name: task.serverName })} ·{' '}
+                  {t('mcpTasks.method', { name: task.method })} ·{' '}
+                  {t('mcpTasks.elapsed', { time: formatElapsed(task, now) })} ·{' '}
+                  {t('mcpTasks.pollInterval', { ms: String(task.pollIntervalMs) })}
+                  {task.origin !== undefined ? ` · ${t(ORIGIN_KEYS[task.origin])}` : ''}
+                </p>
+                {progress !== null && (
+                  <div style={{ marginTop: 8 }}>
+                    <div
+                      role="progressbar"
+                      aria-label={task.label}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={progress}
+                      aria-valuetext={`${t('mcpTasks.progress', { percent: `${progress}%` })}${task.progressMessage ? ` — ${task.progressMessage}` : ''}`}
+                      data-testid="mcp-task-progress"
+                      style={{
+                        height: 8,
+                        borderRadius: 4,
+                        background: 'var(--bg-dim)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          height: '100%',
+                          width: `${progress}%`,
+                          background: 'var(--accent, #4a90d9)',
+                        }}
+                      />
+                    </div>
+                    <p style={{ margin: '4px 0 0', color: 'var(--text-dim)' }}>
+                      {t('mcpTasks.progress', { percent: `${progress}%` })}
+                      {task.progressMessage ? ` — ${task.progressMessage}` : ''}
+                    </p>
+                  </div>
+                )}
+                {task.status === 'input_required' && (
+                  <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
+                    {t('mcpTasks.inputRequiredHint')}
+                  </p>
+                )}
+                <p style={{ margin: '4px 0 0', color: 'var(--text-dim)' }}>
+                  {task.timeoutMs !== undefined
+                    ? t('mcpTasks.timeout', { seconds: String(Math.round(task.timeoutMs / 1000)) })
+                    : t('mcpTasks.noTimeout')}
+                  {task.timedOut ? ` · ${t('mcpTasks.timedOut')}` : ''}
+                </p>
+                {task.error !== undefined && task.error !== '' && (
+                  <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
+                    {t('mcpTasks.error', { message: task.error })}
+                  </p>
+                )}
+                {task.status === 'completed' && task.result !== undefined && (
+                  <pre
                     style={{
-                      height: 8,
-                      borderRadius: 4,
+                      margin: '6px 0 0',
+                      padding: 8,
                       background: 'var(--bg-dim)',
-                      overflow: 'hidden',
+                      borderRadius: 6,
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
                     }}
                   >
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        height: '100%',
-                        width: `${progress}%`,
-                        background: 'var(--accent, #4a90d9)',
-                      }}
-                    />
+                    {formatResult(task.result)}
+                  </pre>
+                )}
+                {isActive(task) && (
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <button
+                      className="btn secondary"
+                      onClick={() => void cancelTask(task)}
+                      disabled={busyKey === task.key}
+                    >
+                      {t('mcpTasks.cancel')}
+                    </button>
                   </div>
-                  <p style={{ margin: '4px 0 0', color: 'var(--text-dim)' }}>
-                    {t('mcpTasks.progress', { percent: `${progress}%` })}
-                    {task.progressMessage ? ` — ${task.progressMessage}` : ''}
-                  </p>
-                </div>
-              )}
-              {task.status === 'input_required' && (
-                <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
-                  {t('mcpTasks.inputRequiredHint')}
-                </p>
-              )}
-              <p style={{ margin: '4px 0 0', color: 'var(--text-dim)' }}>
-                {task.timeoutMs !== undefined
-                  ? t('mcpTasks.timeout', { seconds: String(Math.round(task.timeoutMs / 1000)) })
-                  : t('mcpTasks.noTimeout')}
-                {task.timedOut ? ` · ${t('mcpTasks.timedOut')}` : ''}
-              </p>
-              {task.error !== undefined && task.error !== '' && (
-                <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
-                  {t('mcpTasks.error', { message: task.error })}
-                </p>
-              )}
-              {task.status === 'completed' && task.result !== undefined && (
-                <pre
-                  style={{
-                    margin: '6px 0 0',
-                    padding: 8,
-                    background: 'var(--bg-dim)',
-                    borderRadius: 6,
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {formatResult(task.result)}
-                </pre>
-              )}
-              {isActive(task) && (
-                <div className="row" style={{ marginTop: 8 }}>
-                  <button
-                    className="btn secondary"
-                    onClick={() => void cancelTask(task)}
-                    disabled={busyKey === task.key}
-                  >
-                    {t('mcpTasks.cancel')}
-                  </button>
-                </div>
-              )}
+                )}
               </li>
             );
           })}
