@@ -17,12 +17,12 @@ const source = readFileSync(
 );
 
 test('A2A allowlist disclosure exposes its expanded state', () => {
-  assert.match(source, /aria-expanded=\\{isOpen\\}/);
+  assert.ok(source.includes('aria-expanded={isOpen}'));
   assert.ok(source.includes('onClick={() => setExpanded(isOpen ? null : entry.peerId)}'));
 });
 
 test('A2A allowlist actions identify the peer they affect', () => {
-  assert.ok(source.includes("aria-label={`${t('fleet.v29.resume')} — ${entry.peerId}}`"));
-  assert.ok(source.includes("aria-label={`${t('fleet.v29.suspend')} — ${entry.peerId}}`"));
-  assert.ok(source.includes("aria-label={`${t('fleet.v29.removeFromAllowlist')} — ${entry.peerId}}`"));
+  assert.ok(source.includes("aria-label={`${t('fleet.v29.resume')} — ${entry.peerId}`}"));
+  assert.ok(source.includes("aria-label={`${t('fleet.v29.suspend')} — ${entry.peerId}`}"));
+  assert.ok(source.includes("aria-label={`${t('fleet.v29.removeFromAllowlist')} — ${entry.peerId}`}"));
 });
