@@ -163,9 +163,16 @@ export default function WorkspacePanel({
           const restoringThis = restoreTarget?.workspaceId === workspace.id;
           const filesOpen = Boolean(fileBrowserOpen[workspace.id]);
           const fileState = fileBrowserStates[workspace.id] ?? { entries: [], loading: false, error: '' };
-          const visibleFileEntries = [...fileState.entries].sort((left, right) =>
-            left.relPath.localeCompare(right.relPath, undefined, { numeric: true, sensitivity: 'base' }),
-          );
+          const visibleFileEntries = [...fileState.entries].sort((left, right) => {
+            const naturalOrder = left.relPath.localeCompare(
+              right.relPath,
+              'en',
+              { numeric: true, sensitivity: 'base' },
+            );
+            return naturalOrder || (
+              left.relPath < right.relPath ? -1 : left.relPath > right.relPath ? 1 : 0
+            );
+          });
           return (
             <article className="workspace-card" key={workspace.id} data-testid={`workspace-card-${workspace.id}`}>
               <div className="workspace-card-heading">
