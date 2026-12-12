@@ -28,8 +28,8 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(setup.includes('libreoffice-writer'));
   assert.ok(setup.includes('packages.microsoft.com'));
   assert.match(setup, /trap restore_apt_sources EXIT/);
-  assert.ok(setup.includes('sudo mv "$backup_file" "$source_file"') === false);
   assert.ok(setup.includes('restore_apt_sources()'));
+  assert.ok(setup.includes('sudo mv "${backup_source_paths[$index]}" "${disabled_source_paths[$index]}"'));
   assert.ok(generate.includes('tests/fixtures/gen-office-v087.py'));
 });
 

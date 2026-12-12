@@ -21,10 +21,7 @@ restore_apt_sources() {
 trap restore_apt_sources EXIT
 
 if [[ -d /etc/apt/sources.list.d ]]; then
-  mapfile -t microsoft_sources < <(
-    find /etc/apt/sources.list.d -maxdepth 1 -type f \\
-      \\( -iname '*microsoft*.list' -o -iname '*microsoft*.sources' \\) -print
-  )
+  mapfile -t microsoft_sources < <(find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -print)
   source_index=0
   for source_file in "${microsoft_sources[@]}"; do
     if grep -Fq 'packages.microsoft.com' "$source_file"; then
@@ -37,7 +34,7 @@ if [[ -d /etc/apt/sources.list.d ]]; then
   done
 fi
 
-if (("${#disabled_source_paths[@]}" > 0)); then
+if [[ ${#disabled_source_paths[@]} -gt 0 ]]; then
   echo "Temporarily disabled dedicated Microsoft apt source(s); restoring them on exit."
 fi
 
