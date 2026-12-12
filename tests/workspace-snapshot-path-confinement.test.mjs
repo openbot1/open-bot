@@ -466,3 +466,23 @@ test('workspace create refuses to adopt an orphaned workspace directory without 
     'orphaned workspace contents must not be adopted or removed',
   );
 });
+
+
+test('workspace create refuses to adopt an orphaned BotBox directory without workspace metadata', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-orphan-box-'));
+  tempDirs.push(root);
+  const workspacesRoot = path.join(root, 'workspaces');
+  const orphanBoxDir = path.join(workspacesRoot, 'boxes', 'ws-orphan-box', 'workspace');
+  fs.mkdirSync(orphanBoxDir, { recursive: true });
+  fs.writeFileSync(path.join(orphanBoxDir, 'preserve.txt'), 'orphaned-backend-data');
+
+  const manager = new WorkspaceManager({ rootDir: workspacesRoot, hostBudget: HOST_BUDGET });
+  assert.throws(
+    () => manager.create({ id: 'orphan-box', backend: 'local' }),
+    /workspace "orphan-box" or its backend files already exist/,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(orphanBoxDir, 'preserve.txt'), 'utf8'),
+    'orphaned-backend-data',
+  );
+});

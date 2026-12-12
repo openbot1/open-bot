@@ -509,17 +509,39 @@ export class WorkspaceManager {
       createdAt: now,
       updatedAt: now,
     };
+    const backendFilesDir = backend.filesDir(id);
+    const backendOwnerDir = path.dirname(backendFilesDir);
     try {
-      // The backend's box/files path is also persisted workspace data.
-      // Reject symlinked ancestors before and after backend preparation.
-      assertNoSymlinkComponents(this.rootDir, backend.filesDir(id), 'workspace files directory');
+      // A missing workspace.json does not make an existing backend box safe
+      // to reuse: it may contain orphaned user files from an interrupted run.
+      assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
+      assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
+      if (fs.existsSync(backendFilesDir) || fs.existsSync(backendOwnerDir)) {
+        throw new Error(`workspace "${id}" or its backend files already exist`);
+      }
+
+      // Keep backend preparation and workspace.json creation in one lifecycle
+      // transaction. Cleanup below is allowed only after path revalidation.
       backend.prepare(meta);
-      assertNoSymlinkComponents(this.rootDir, backend.filesDir(id), 'workspace files directory');
+      assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
+      assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
+      writeMetaFileAtomic(meta);
     } catch (err) {
+      try {
+        assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
+        fs.rmSync(backendOwnerDir, { recursive: true, force: true });
+      } catch {
+        // A changed/symlinked path is intentionally left for manual recovery.
+      }
+      try {
+        assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
+        fs.rmSync(meta.dir, { recursive: true, force: true });
+      } catch {
+        // Never follow a path that no longer validates below the manager root.
+      }
       this.ledger.release(id);
       throw err;
     }
-    writeMetaFileAtomic(meta);
     return this.open(meta);
   }
 
