@@ -66,6 +66,9 @@ test('workspace IPC returns safe status and snapshot views without host file pat
   assert.match(main, /rootDir:\s*path\.join\(app\.getPath\('userData'\), 'agent-workspaces'\)/);
   assert.match(main, /manager\.list\(\)\.map\(\(meta\) => manager\.status\(meta\.id\)\)/);
   assert.match(main, /Unknown bot for workspace ownership/);
+  assert.match(main, /Workspace name must be a string/);
+  assert.match(main, /requireId\(payload\.botId, 'botId'\)/);
+  assert.match(main, /Snapshot name must be a string/);
   assert.match(main, /Workspace backend must be local or container/);
   assert.doesNotMatch(main.slice(main.indexOf("'workspaces:list'"), main.indexOf("'bots:list'")), /filesDir|meta\.dir/);
 });
