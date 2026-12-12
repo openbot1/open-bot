@@ -42,6 +42,8 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   assert.match(workspace, /path\.resolve\(meta\.filesDir\) !== path\.resolve\(expectedFilesDir\)/);
   assert.match(workspace, /this\.validateMetaPaths\(readMetaFile\(metaPath\), id\)/);
   assert.ok(workspace.includes('workspace metadata must be a regular file'));
+  assert.ok(workspace.includes('const stat = fs.lstatSync(metaPath)'));
+  assert.ok(workspace.includes('if (!stat.isFile() || stat.isSymbolicLink())'));
   assert.match(workspace, /cannot safely fall back from/);
   assert.match(workspace, /listFiles\(relPath = '\.'\): WorkspaceEntry\[\]/);
   assert.ok(workspace.includes('const filesRootStat = fs.lstatSync(this.meta.filesDir)'));
