@@ -181,27 +181,55 @@ export default function DashboardView({
               marginTop: 16,
             }}
           >
-            {cards.map((card) => (
-              <div
-                key={card.label}
-                data-testid="dashboard-card"
-                onClick={card.onClick}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  padding: '12px 14px',
-                  cursor: card.onClick ? 'pointer' : 'default',
-                }}
-              >
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
-                <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
-                {card.hint && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                    {card.hint}
-                  </div>
-                )}
-              </div>
-            ))}
+            {cards.map((card) => {
+              const content = (
+                <>
+                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
+                  <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
+                  {card.hint && (
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                      {card.hint}
+                    </div>
+                  )}
+                </>
+              );
+              const cardStyle = {
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                padding: '12px 14px',
+                cursor: card.onClick ? 'pointer' : 'default',
+              };
+
+              if (card.onClick) {
+                return (
+                  <button
+                    key={card.label}
+                    type="button"
+                    className="dashboard-card-action"
+                    data-testid="dashboard-card"
+                    onClick={card.onClick}
+                    style={{
+                      ...cardStyle,
+                      appearance: 'none',
+                      background: 'transparent',
+                      color: 'inherit',
+                      display: 'block',
+                      font: 'inherit',
+                      textAlign: 'left',
+                      width: '100%',
+                    }}
+                  >
+                    {content}
+                  </button>
+                );
+              }
+
+              return (
+                <div key={card.label} data-testid="dashboard-card" style={cardStyle}>
+                  {content}
+                </div>
+              );
+            })}
           </div>
 
           <h3 style={{ marginTop: 24 }}>{t('dashboard.topToolsToday')}</h3>
