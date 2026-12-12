@@ -295,3 +295,37 @@ test('snapshot restore does not follow a pre-existing predictable backup symlink
   assert.equal(fs.existsSync(path.join(outsideDir, 'state.txt')), false, 'restore must not move workspace files through the planted backup symlink');
   assert.equal(workspace.readFile('state.txt'), 'snapshot-state');
 });
+
+
+test('snapshot creation refuses symlinks instead of silently omitting workspace entries', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  const outsideFile = path.join(root, 'outside-snapshot-file.txt');
+  fs.writeFileSync(outsideFile, 'outside-canary');
+  fs.symlinkSync(outsideFile, path.join(workspace.meta.filesDir, 'linked-outside.txt'));
+
+  assert.throws(
+    () => workspace.createSnapshot('must-not-omit-symlink'),
+    /does not support non-regular entries/,
+  );
+  const snapshotDirs = fs.readdirSync(path.join(workspace.meta.dir, 'snapshots'))
+    .filter((entry) => entry.startsWith('snap-'))
+    .sort();
+  assert.deepEqual(snapshotDirs, [snapshot.id], 'unsupported entries must not leave a partial snapshot');
+});
+
+
+test('snapshot manifest measures the copied payload rather than the mutable live source', () => {
+  const source = fs.readFileSync(
+    new URL('../packages/core/src/workspace/snapshot.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    source,
+    /fs\.copyFileSync\(file, dest\);[\s\S]*?const sizeBytes = fs\.statSync\(dest\)\.size;[\s\S]*?sha256: sha256File\(dest\)/,
+  );
+});

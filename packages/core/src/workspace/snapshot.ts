@@ -175,6 +175,9 @@ function walkFiles(root: string): string[] {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) out.push(full);
+      else {
+        throw new Error(`workspace snapshot does not support non-regular entries: ${full}`);
+      }
     }
   };
   walk(root);
@@ -222,9 +225,11 @@ export class WorkspaceSnapshotStore {
         const dest = path.join(snapFilesDir, relPath);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.copyFileSync(file, dest);
-        const sizeBytes = fs.statSync(file).size;
+        // Measure the immutable snapshot payload, not the live source which
+        // may change between copy completion and manifest generation.
+        const sizeBytes = fs.statSync(dest).size;
         totalBytes += sizeBytes;
-        manifest.push({ relPath, sizeBytes, sha256: sha256File(file) });
+        manifest.push({ relPath, sizeBytes, sha256: sha256File(dest) });
       }
       const manifestDigest = manifestSha256(manifest);
       snapMeta = {
