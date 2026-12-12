@@ -82,7 +82,7 @@ function validateManifest(
       relPath.length === 0 ||
       relPath.length > 4096 ||
       relPath.includes('\\') ||
-      relPath.includes('\\0') ||
+      relPath.includes('\0') ||
       path.isAbsolute(relPath) ||
       path.win32.isAbsolute(relPath) ||
       /^[A-Za-z]:/.test(relPath)
