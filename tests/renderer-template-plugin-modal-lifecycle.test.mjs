@@ -41,15 +41,24 @@ test('template modal feedback is announced and template switching is locked duri
 });
 
 test('template mutations lock the editable draft and close/retry controls while busy', () => {
-  assert.match(source, /value=\\{formId\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formName\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formDescription\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formVersion\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formAuthor\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formMain\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formTools\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /checked=\\{formPermissions\\.includes\\(opt\\.id\\)\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /value=\\{formEntrySource\\}[\\s\\S]*?disabled=\\{busy\\}/);
-  assert.match(source, /onClick=\\{onClose\\} disabled=\\{busy\\}/);
-  assert.match(source, /onClick=\\{\\(\\) => void loadTemplates\\(\\)\\}[\\s\\S]*?disabled=\\{templatesLoading \\|\\| busy\\}/);
+  const assertDisabledControl = (start, label) => {
+    const index = source.indexOf(start);
+    assert.ok(index >= 0, `expected ${label}`);
+    const end = source.indexOf('/>', index);
+    assert.ok(end > index, `expected closing JSX for ${label}`);
+    assert.ok(source.slice(index, end).includes('disabled={busy}'), `${label} must be disabled while busy`);
+  };
+
+  assertDisabledControl('<input value={formId}', 'template id field');
+  assertDisabledControl('<input value={formName}', 'template name field');
+  assertDisabledControl('<input\n            value={formDescription}', 'template description field');
+  assertDisabledControl('<input value={formVersion}', 'template version field');
+  assertDisabledControl('<input value={formAuthor}', 'template author field');
+  assertDisabledControl('<input value={formMain}', 'template main field');
+  assertDisabledControl('<input value={formTools}', 'template tools field');
+  assertDisabledControl('<input\n                type="checkbox"\n                checked={formPermissions.includes(opt.id)}', 'template permission toggle');
+  assertDisabledControl('<textarea\n            value={formEntrySource}', 'template entry source editor');
+  assert.ok(source.includes('<input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} disabled={busy} />'));
+  assert.ok(source.includes('onClick={onClose} disabled={busy}'));
+  assert.ok(source.includes('disabled={templatesLoading || busy}'));
 });
