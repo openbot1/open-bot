@@ -191,3 +191,26 @@ test('snapshot restore rejects malformed snapshot metadata before listing or res
     assert.equal(store.list(workspace.meta).some((entry) => entry.id === snapshot.id), false);
   }
 });
+
+test('snapshot create and restore refuse to race with an active workspace command', async () => {
+  const { workspace, snapshot } = makeWorkspace();
+  const command = workspace.exec('node', ['-e', 'setTimeout(() => {}, 750)']);
+
+  try {
+    // Workspace.exec acquires the guard slot synchronously before awaiting the backend.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.throws(
+      () => workspace.createSnapshot('while-command-runs'),
+      /workspace commands are running/,
+    );
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /workspace commands are running/,
+    );
+  } finally {
+    const result = await command;
+    assert.equal(result.exitCode, 0, result.stderr);
+  }
+
+  assert.doesNotThrow(() => workspace.restoreSnapshot(snapshot.id));
+});

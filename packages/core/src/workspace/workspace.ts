@@ -302,6 +302,11 @@ export class Workspace {
 
   /** Chụp snapshot workspace hiện tại. */
   createSnapshot(name?: string): WorkspaceSnapshotMeta {
+    // A live workspace command can replace a checked path with a symlink while
+    // snapshot.ts is copying the tree. Refuse the operation until exec has settled.
+    if (this.guard.runningExecs > 0) {
+      throw new Error('cannot create a workspace snapshot while workspace commands are running');
+    }
     return this.snapshots.create(this.meta, name);
   }
 
@@ -312,6 +317,11 @@ export class Workspace {
 
   /** Khôi phục workspace về snapshot (có rollback khi lỗi). */
   restoreSnapshot(snapshotId: string): WorkspaceSnapshotMeta {
+    // Restore moves and rewrites filesDir synchronously; never race an agent
+    // process that may still be writing there or replacing path components.
+    if (this.guard.runningExecs > 0) {
+      throw new Error('cannot restore a workspace snapshot while workspace commands are running');
+    }
     const restored = this.snapshots.restore(this.meta, snapshotId);
     this.refreshUsage();
     return restored;
