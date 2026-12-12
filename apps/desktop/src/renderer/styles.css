@@ -417,10 +417,13 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   justify-content: center;
   padding: 0;
   border: 0;
+  font: inherit;
+  line-height: 1;
   border-radius: 4px;
   color: var(--text-dim);
   background: transparent;
   cursor: pointer;
 }
+.workspace-file-dir .workspace-file-folder-toggle { color: var(--accent); }
 .workspace-file-folder-toggle:hover { color: var(--text); background: var(--bg-panel); }
 .workspace-file-folder-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
