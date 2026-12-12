@@ -9,7 +9,7 @@ export const REDACTED_SECRET_VALUE = '<redacted>';
 
 const SECRET_KEY_RE = /api[_-]?key|token|secret|password|passwd|auth|bearer|private[_-]?key/i;
 // Match the coordinator's free-form secret fingerprints (Bearer, sk-, xai-).
-const SECRET_VALUE_RE = /(Bearer\\s+)[^\\s\"']+|(sk-[A-Za-z0-9_-]{4,})|(xai-[A-Za-z0-9_-]{4,})/;
+const SECRET_VALUE_RE = /(Bearer\s+)[^\s"']+|(sk-[A-Za-z0-9_-]{4,})|(xai-[A-Za-z0-9_-]{4,})/;
 
 /** Return a renderer-safe copy; the input object is never mutated. */
 export function maskApprovalArgs(value: unknown, key = ''): unknown {
