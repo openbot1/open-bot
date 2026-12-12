@@ -9582,6 +9582,7 @@
   "workspace.back": "Back to chat",
   "workspace.refresh": "Refresh",
   "workspace.loading": "Loading workspaces…",
+  "workspace.operationInProgress": "Applying workspace changes…",
   "workspace.loadFailed": "Could not load workspaces.",
   "workspace.createFailed": "Could not create the workspace.",
   "workspace.snapshotFailed": "Could not create the snapshot.",
