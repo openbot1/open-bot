@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces"
+  "workspace.title": "Workspaces",
+  "chat.copyCode": "Copy code",
+  "chat.codeCopied": "Code copied.",
+  "chat.codeCopyFailed": "Could not copy code."
 }

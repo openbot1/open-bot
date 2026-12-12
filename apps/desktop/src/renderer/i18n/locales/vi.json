@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
-  "workspace.title": "Workspace"
+  "workspace.title": "Workspace",
+  "chat.copyCode": "Sao chép mã",
+  "chat.codeCopied": "Đã sao chép mã.",
+  "chat.codeCopyFailed": "Không sao chép được mã."
 }

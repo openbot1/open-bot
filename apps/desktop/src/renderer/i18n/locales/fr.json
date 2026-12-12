@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "Instantané",
   "workspace.snapshotCreate": "Prendre un instantané",
   "workspace.snapshotRestore": "Restaurer l’instantané",
-  "workspace.title": "Espaces de travail"
+  "workspace.title": "Espaces de travail",
+  "chat.copyCode": "Copier le code",
+  "chat.codeCopied": "Code copié.",
+  "chat.codeCopyFailed": "Impossible de copier le code."
 }

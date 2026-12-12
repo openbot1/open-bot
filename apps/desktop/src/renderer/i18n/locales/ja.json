@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "スナップショット",
   "workspace.snapshotCreate": "スナップショットを作成",
   "workspace.snapshotRestore": "スナップショットを復元",
-  "workspace.title": "ワークスペース"
+  "workspace.title": "ワークスペース",
+  "chat.copyCode": "コードをコピー",
+  "chat.codeCopied": "コードをコピーしました。",
+  "chat.codeCopyFailed": "コードをコピーできませんでした。"
 }

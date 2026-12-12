@@ -9575,5 +9575,8 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区"
+  "workspace.title": "工作区",
+  "chat.copyCode": "复制代码",
+  "chat.codeCopied": "代码已复制。",
+  "chat.codeCopyFailed": "无法复制代码。"
 }

@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useT } from '../i18n/useT';
 import { highlightCode, parseMarkdown, type MdBlock, type MdInline } from './markdownParser';
 
 /**
@@ -76,6 +77,62 @@ function BlockNodes({ blocks }: { blocks: MdBlock[] }) {
   );
 }
 
+
+async function copyCode(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Electron can reject clipboard writes when its window is not focused.
+  }
+
+  let textarea: HTMLTextAreaElement | null = null;
+  try {
+    const tag = 'textarea';
+    textarea = document.createElement(tag);
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    textarea?.remove();
+  }
+}
+
+function CodeCopyButton({ code }: { code: string }) {
+  const t = useT();
+  const [result, setResult] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const handleCopy = async (): Promise<void> => {
+    const copied = await copyCode(code);
+    setResult(copied ? 'copied' : 'failed');
+  };
+
+  return (
+    <div className="md-code-actions">
+      <button
+        type="button"
+        className="md-code-copy"
+        aria-label={t('chat.copyCode')}
+        data-testid="md-code-copy"
+        onClick={() => void handleCopy()}
+      >
+        {t('chat.copyCode')}
+      </button>
+      <span className="md-code-copy-status" role="status" aria-live="polite" aria-atomic="true">
+        {result === 'copied' ? t('chat.codeCopied') : result === 'failed' ? t('chat.codeCopyFailed') : ''}
+      </span>
+    </div>
+  );
+}
+
 function Block({ block }: { block: MdBlock }) {
   switch (block.kind) {
     case 'heading': {
@@ -110,7 +167,10 @@ function Block({ block }: { block: MdBlock }) {
       const spans = highlightCode(block.text);
       return (
         <div className="md-code">
-          <div className="md-code-head">{block.lang || 'code'}</div>
+          <div className="md-code-head">
+            <span className="md-code-head-label">{block.lang || 'code'}</span>
+            <CodeCopyButton code={block.text} />
+          </div>
           <pre>
             <code>
               {spans.map((span, i) =>
