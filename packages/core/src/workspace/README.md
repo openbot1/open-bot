@@ -26,10 +26,7 @@ ws.restoreSnapshot(snap.id);
   (`sleep infinity`), file bind-mount vào `/workspace`, exec qua
   `docker exec` / `podman exec`, quota CPU/RAM bằng `--cpus` / `--memory`.
 
-Không có docker/podman thì create với `backend: 'container'` fallback
-về local và đánh dấu workspace `degraded` + lý do — không bao giờ báo
-"đang chạy trong container" khi thực tế chạy local. Máy này không có
-Docker nên container backend hiện ở trạng thái đó (xem container.ts).
+Không có docker/podman thì `create({ backend: 'container' })` chọn local ngay từ đầu và đánh dấu `status: degraded`; file và exec dùng cùng Local files directory. Với workspace đã lưu dưới backend `container`, nếu mở lại trên máy không có runtime và Local backend dùng một files directory khác, `get()` từ chối an toàn thay vì tách file-tool và exec sang hai cây dữ liệu. Cần khôi phục container runtime hoặc thực hiện migration dữ liệu tường minh trước khi mở workspace đó.
 
 ## Quota
 

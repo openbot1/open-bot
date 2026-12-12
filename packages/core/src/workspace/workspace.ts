@@ -634,7 +634,7 @@ export class WorkspaceManager {
     return out;
   }
 
-  /** Backend cho meta đã lưu (container mất runtime thì fallback local + degraded trong bộ nhớ). */
+  /** Backend cho metadata đã lưu; Local fallback chỉ an toàn nếu filesDir không đổi (được kiểm tra trong open()). */
   private backendFor(meta: WorkspaceMeta): WorkspaceBackend {
     const backend = createWorkspaceBackend(meta.backend, this.options);
     if (backend.available) return backend;
@@ -655,7 +655,9 @@ export class WorkspaceManager {
       );
     }
     // A fallback is safe only when the persisted and execution paths are identical.
-    // Mark the workspace degraded rather than claiming the requested backend.
+    // New workspaces without a container runtime choose Local during create();
+    // reopening an existing Container workspace requires its runtime or migration.
+    // Mark a compatible fallback degraded rather than claiming the requested backend.
     const openMeta: WorkspaceMeta = {
       ...meta,
       backend: backend.kind,
