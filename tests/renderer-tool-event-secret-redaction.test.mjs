@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import {
   redactToolEventValue,
@@ -58,4 +59,14 @@ test('tool-event result display preserves ordinary text and non-secret data', ()
 
   assert.deepEqual(redactToolEventValue(result), result);
   assert.equal(redactToolEventValue('plain tool output'), 'plain tool output');
+});
+
+test('ChatView applies display redaction to both tool arguments and tool results', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)'));
+  assert.ok(source.includes('const safeResult = redactToolEventValue(ev.result)'));
+  assert.ok(source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)"));
 });
