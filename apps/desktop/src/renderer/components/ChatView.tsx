@@ -180,6 +180,7 @@ export default function ChatView({ bot, messages, threadId, status, toolEvents, 
     responseAnnouncementPendingRef.current = false;
     responseRunStartedRef.current = false;
     responseStartMessageIdRef.current = null;
+    setResponseAnnouncement('');
   }, [responseConversationKey]);
 
   // Do not put aria-live on the streamed message tree: that can repeat every
@@ -196,6 +197,7 @@ export default function ChatView({ bot, messages, threadId, status, toolEvents, 
     if (
       !latestMessage ||
       latestMessage.role !== 'assistant' ||
+      latestMessage.text.trim().length === 0 ||
       latestMessage.id === responseStartMessageIdRef.current
     ) {
       return;
