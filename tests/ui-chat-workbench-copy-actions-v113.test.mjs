@@ -49,6 +49,8 @@ test('chat workbench: fenced code blocks expose a localized copy control', () =>
   const source = read('apps/desktop/src/renderer/components/Markdown.tsx');
   assert.match(source, /function CodeBlock/);
   assert.match(source, /data-testid="copy-code-button"/);
+  assert.match(source, /aria-live="polite"/);
+  assert.match(source, /aria-atomic="true"/);
   assert.match(source, /copyTextToClipboard\(block\.text\)/);
   assert.match(source, /chat\.copiedCode/);
   assert.match(source, /chat\.copyFailed/);
