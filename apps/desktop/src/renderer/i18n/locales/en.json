@@ -9602,5 +9602,6 @@
   "workspace.snapshotsEmpty": "No snapshots yet.",
   "workspace.restoreWarning": "Restoring replaces the current workspace files with the selected snapshot. The snapshot is integrity-checked before restore.",
   "workspace.restoreConfirm": "Restore selected snapshot",
-  "workspace.cancel": "Cancel"
+  "workspace.cancel": "Cancel",
+  "workspace.resourceBudget": "Compute budget"
 }
