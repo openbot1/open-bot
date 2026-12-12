@@ -433,6 +433,14 @@ export class WorkspaceManager {
     this.options = options;
     const budget = options.hostBudget ?? defaultHostBudget();
     this.ledger = new WorkspaceQuotaLedger(budget);
+    try {
+      const existingRootStat = fs.lstatSync(this.rootDir);
+      if (!existingRootStat.isDirectory() || existingRootStat.isSymbolicLink()) {
+        throw new Error('workspace manager root must be a regular directory');
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
     fs.mkdirSync(this.rootDir, { recursive: true });
     const rootStat = fs.lstatSync(this.rootDir);
     if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
