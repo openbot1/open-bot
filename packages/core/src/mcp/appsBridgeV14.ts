@@ -545,12 +545,13 @@ export class UiBridgeHostV14 {
       throw new UiBridgeV14Error('Quá nhiều consent đang chờ.', 'ui-v14-consent-full');
     }
     this.consentSeq += 1;
+    const sanitizedSummary = sanitizeHarnessPayload('result', { summary: argsSummary })['summary'];
     const consent: UiV14ConsentRequest = {
       consentId: `consent-v14-${this.now()}-${this.consentSeq}`,
       sessionId,
       appUri: session.appUri,
       action,
-      argsSummary: argsSummary.slice(0, 500),
+      argsSummary: (typeof sanitizedSummary === 'string' ? sanitizedSummary : '').slice(0, 500),
       status: 'pending',
       requestedAtMs: this.now(),
     };
