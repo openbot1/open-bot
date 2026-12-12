@@ -442,9 +442,17 @@ test('container: không có runtime → available=false; manager fallback local 
   assert.equal(ws.meta.backend, 'local');
   assert.equal(ws.meta.requestedBackend, 'container');
   assert.match(ws.meta.degradedReason ?? '', /docker\/podman/);
-  const run = await ws.exec('/bin/echo', ['fallback-works']);
-  assert.equal(run.exitCode, 0);
-  assert.match(run.stdout, /fallback-works/);
+  // Degraded local fallback may still run commands only when a real
+  // filesystem isolation backend is available. Platforms without one must
+  // refuse before spawning an unisolated host process.
+  try {
+    const run = await ws.exec('/bin/echo', ['fallback-works']);
+    assert.equal(run.isolation.isolated, true);
+    assert.equal(run.exitCode, 0);
+    assert.match(run.stdout, /fallback-works/);
+  } catch (err) {
+    assert.match((err as Error).message, /Sandbox isolation required/);
+  }
 });
 
 test('container: runner giả có docker → exec qua docker exec, quota bằng --cpus/--memory', async () => {
