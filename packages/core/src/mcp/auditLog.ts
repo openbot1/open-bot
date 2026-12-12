@@ -69,7 +69,7 @@ export interface McpAuditEntry {
   promptName?: string;
   /** Who made the call: bot id / caller label supplied by the caller. */
   caller?: string;
-  /** Stable SHA-256 fingerprint of newly recorded MCP session IDs (raw ID is not stored). */
+  /** Session identifier; v2 records store a SHA-256 fingerprint, while legacy v1 rows retain the original raw value. */
   sessionId?: string;
   /** JSON-RPC request id when one exists. */
   requestId?: string | number;
