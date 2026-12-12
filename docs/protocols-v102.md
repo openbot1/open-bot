@@ -10,7 +10,7 @@ The MCP spec defines no standard call log, so open-bot defines its own.
 **Entry** (`McpAuditEntry`, schema version 1): `seq`, `at` (ISO),
 `direction` (`client` | `server`), `server`, `method`, `tool` /
 `resourceUri` / `promptName` (when applicable), `caller`, `sessionId`
-(as a stable `sha256:` fingerprint, never the raw session identifier),
+(new entries store a stable `sha256:` fingerprint, not the raw session identifier),
 `requestId`, `args` (**redacted**), `resultSummary`, `outcome`
 (`ok` | `tool-error` | `error` | `cancelled`), `errorCode`,
 `errorMessage`, `durationMs`, plus `prevHash` / `hash` (SHA-256 chain).
@@ -27,6 +27,8 @@ the UI. `McpAuditLog.exportJsonLines()` is safe to share.
 **Storage**: `McpAuditLog` is an in-memory ring buffer (default 2 000
 entries); `FileMcpAuditLog` appends every entry to a JSONL file and
 rebuilds the chain on load (corrupt lines counted and skipped).
+
+Existing JSONL entries are loaded unchanged so their original hash chain remains verifiable. Consequently, historical entries written before session-ID fingerprinting may still contain raw session IDs; this change applies to newly recorded entries and does not rewrite history.
 `verifyChain()` detects edits to any kept entry.
 
 **Query** (`query` / `summarize`): filter by server, method, tool,
