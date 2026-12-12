@@ -9602,5 +9602,6 @@
   "workspace.snapshotsEmpty": "Todavía no hay instantáneas.",
   "workspace.restoreWarning": "La restauración reemplaza los archivos actuales del espacio por la instantánea seleccionada. Se verifica su integridad antes de restaurar.",
   "workspace.restoreConfirm": "Restaurar instantánea seleccionada",
-  "workspace.cancel": "Cancelar"
+  "workspace.cancel": "Cancelar",
+  "workspace.resourceBudget": "Presupuesto de cómputo"
 }
