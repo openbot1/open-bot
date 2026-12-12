@@ -13,7 +13,7 @@ const VIEW = readFileSync(
 test('task refresh progress is announced politely through a persistent atomic status region', () => {
   assert.match(
     VIEW,
-    /<span\s+className="hint"\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="task-panel-loading">\s*\{loading \? t\('task\.loading'\) : ''\}\s*<\/span>/,
+    /<span\s+className="hint"\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="task-panel-loading"\s*>\s*\{loading \? t\('task\.loading'\) : ''\}\s*<\/span>/,
     'the live region remains mounted and only announces the loading transition',
   );
 });
