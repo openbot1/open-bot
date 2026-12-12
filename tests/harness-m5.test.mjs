@@ -271,6 +271,7 @@ test('M5 ndjson redact: secret key/Bearer/chuỗi dài/tool args value không l�
 test('M5 ndjson redacts common provider tokens, access-key fields and PEM private keys', () => {
   const credentials = {
     github: 'ghp_' + 'G'.repeat(36),
+    stripe: 'sk_live_' + 'S'.repeat(24),
     githubFineGrained: 'github_pat_' + 'F'.repeat(30),
     gitlab: 'glpat-' + 'L'.repeat(24),
     slack: 'xoxb-' + '1'.repeat(12) + '-' + 'S'.repeat(20),
@@ -288,6 +289,7 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
   const payload = sanitizeHarnessPayload('result', {
     text: [
       credentials.github,
+      credentials.stripe,
       credentials.githubFineGrained,
       credentials.gitlab,
       credentials.slack,
