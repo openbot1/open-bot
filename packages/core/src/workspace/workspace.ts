@@ -511,17 +511,23 @@ export class WorkspaceManager {
     };
     const backendFilesDir = backend.filesDir(id);
     const backendOwnerDir = path.dirname(backendFilesDir);
+    // A missing workspace.json does not make an existing backend box safe
+    // to reuse: it may contain orphaned user files from an interrupted run.
     try {
-      // A missing workspace.json does not make an existing backend box safe
-      // to reuse: it may contain orphaned user files from an interrupted run.
       assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
       assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
-      if (fs.existsSync(backendFilesDir) || fs.existsSync(backendOwnerDir)) {
-        throw new Error(`workspace "${id}" or its backend files already exist`);
-      }
+    } catch (err) {
+      this.ledger.release(id);
+      throw err;
+    }
+    if (fs.existsSync(backendFilesDir) || fs.existsSync(backendOwnerDir)) {
+      this.ledger.release(id);
+      throw new Error(`workspace "${id}" or its backend files already exist`);
+    }
 
+    try {
       // Keep backend preparation and workspace.json creation in one lifecycle
-      // transaction. Cleanup below is allowed only after path revalidation.
+      // transaction. Cleanup below is allowed only after those pre-checks passed.
       backend.prepare(meta);
       assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
       assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
