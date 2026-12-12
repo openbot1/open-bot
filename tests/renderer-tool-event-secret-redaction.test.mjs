@@ -14,7 +14,13 @@ test('tool-event display redacts secret keys and nested credential values withou
       'x-api-key': 'INLINE_HEADER_SECRET',
       accept: 'application/json',
     },
-    nested: [{ password: 'two word password', visible: 'public text' }],
+    nested: [{
+      password: 'two word password',
+      apiToken: 'INLINE_API_TOKEN_SECRET',
+      awsAccessKeyId: 'AKIAABCDEFGHIJKLMNOP',
+      auth: 'INLINE_AUTH_SECRET',
+      visible: 'public text',
+    }],
     command: 'curl --header "api_key=INLINE_COMMAND_SECRET"',
   };
 
@@ -26,7 +32,13 @@ test('tool-event display redacts secret keys and nested credential values withou
       'x-api-key': REDACTED_TOOL_EVENT_VALUE,
       accept: 'application/json',
     },
-    nested: [{ password: REDACTED_TOOL_EVENT_VALUE, visible: 'public text' }],
+    nested: [{
+      password: REDACTED_TOOL_EVENT_VALUE,
+      apiToken: REDACTED_TOOL_EVENT_VALUE,
+      awsAccessKeyId: REDACTED_TOOL_EVENT_VALUE,
+      auth: REDACTED_TOOL_EVENT_VALUE,
+      visible: 'public text',
+    }],
     command: REDACTED_TOOL_EVENT_VALUE,
   });
   assert.ok(!JSON.stringify(redacted).includes('INLINE_BEARER_SECRET'));
