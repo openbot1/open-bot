@@ -745,10 +745,11 @@ test('B-computers sandbox: backend chạy nhưng lỗi setup (bwrap không tạo
     assert.equal(result.isolation.kind, 'none');
     assert.equal(result.isolation.isolated, false);
     assert.match(result.isolation.warning ?? '', /fallback/);
-    // prlimit không còn áp dụng sau fallback; stderr vẫn giữ dòng lỗi
-    // setup để chẩn đoán (không xoá bằng chứng).
+    // Backend setup diagnostics are separate from the fallback command's
+    // stderr; preserve the cause in isolation metadata for operator diagnosis.
     assert.equal(result.limitsApplied?.enforced, false);
-    assert.match(result.stderr, /Creating new namespace failed/);
+    assert.equal(result.stderr, '');
+    assert.match(result.isolation.warning ?? '', /Creating new namespace failed/);
   } finally {
     process.env.PATH = realPath;
   }
