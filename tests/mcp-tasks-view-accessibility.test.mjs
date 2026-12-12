@@ -33,7 +33,7 @@ test('Reported task progress uses a named determinate progressbar', () => {
   assert.match(source, /aria-valuemax=\{100\}/);
   assert.match(source, /aria-valuenow=\{progressValue\(task\) \?\? 0\}/);
   assert.match(source, /aria-valuetext=\{/);
-  assert.match(source, /data-testid="mcp-task-progress"/);
+  assert.match(source, /data-testid=\{`mcp-task-progress-\$\{task\.key\}`\}/);
   assert.match(source, /width: `\$\{progressValue\(task\) \?\? 0\}%`/);
   assert.match(source, /aria-hidden="true"/);
 });
