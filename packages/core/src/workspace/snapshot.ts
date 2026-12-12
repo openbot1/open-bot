@@ -72,6 +72,13 @@ function validateManifest(
     }
 
     const entry = candidate as Record<string, unknown>;
+    const entryKeys = Object.keys(entry);
+    if (
+      entryKeys.length !== 3 ||
+      entryKeys.some((key) => key !== 'relPath' && key !== 'sizeBytes' && key !== 'sha256')
+    ) {
+      throw new Error(`Snapshot manifest entry ${index} has an unexpected schema.`);
+    }
     const relPath = entry.relPath;
     if (
       typeof relPath !== 'string' ||
@@ -280,6 +287,28 @@ export class WorkspaceSnapshotStore {
     }
     if (snapMeta.id !== snapshotId) {
       throw new Error(`snapshot metadata id does not match "${snapshotId}"`);
+    }
+    if (
+      typeof snapMeta.name !== 'string' ||
+      (snapMeta.backend !== 'local' && snapMeta.backend !== 'container') ||
+      typeof snapMeta.createdAt !== 'string' ||
+      !Number.isFinite(Date.parse(snapMeta.createdAt)) ||
+      !snapMeta.quota ||
+      typeof snapMeta.quota !== 'object' ||
+      Array.isArray(snapMeta.quota)
+    ) {
+      throw new Error(`snapshot "${snapshotId}" has invalid metadata fields`);
+    }
+    const quota = snapMeta.quota as unknown as Record<string, unknown>;
+    const quotaFields = [
+      'cpuCores', 'ramBytes', 'diskBytes', 'maxProcesses',
+      'maxWriteBytes', 'maxWallMs', 'timeoutMs', 'maxOutputChars',
+    ];
+    if (quotaFields.some((field) => {
+      const value = quota[field];
+      return typeof value !== 'number' || !Number.isFinite(value) || value < 0;
+    })) {
+      throw new Error(`snapshot "${snapshotId}" has invalid quota metadata`);
     }
     if (snapMeta.workspaceId !== meta.id) {
       throw new Error(`snapshot "${snapshotId}" belongs to workspace "${snapMeta.workspaceId}", not "${meta.id}"`);
