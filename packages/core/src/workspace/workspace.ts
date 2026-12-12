@@ -293,17 +293,21 @@ export class Workspace {
         if (out.length >= 200) return;
         const full = path.join(dir, entry.name);
         const rel = toRelPath(this.meta.filesDir, full);
-        if (entry.isDirectory()) {
+        // Re-check the live entry without following links. Dirent metadata
+        // came from readdir and may already be stale if a workspace command
+        // replaced the path before this point.
+        const stat = fs.lstatSync(full);
+        if (stat.isSymbolicLink()) continue;
+        if (entry.isDirectory() && stat.isDirectory()) {
           out.push({
             name: entry.name,
             relPath: rel,
             kind: 'dir',
             sizeBytes: 0,
-            modifiedAt: fs.statSync(full).mtime.toISOString(),
+            modifiedAt: stat.mtime.toISOString(),
           });
           walk(full);
-        } else if (entry.isFile()) {
-          const stat = fs.statSync(full);
+        } else if (entry.isFile() && stat.isFile()) {
           out.push({
             name: entry.name,
             relPath: rel,
