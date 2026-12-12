@@ -67,7 +67,7 @@ test('snapshot restore honors a persisted quota reduction even when the Workspac
   const metadataPath = path.join(workspace.meta.dir, 'workspace.json');
   const persisted = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
   persisted.quota.diskBytes = Math.max(1, snapshot.totalBytes - 1);
-  fs.writeFileSync(metadataPath, JSON.stringify(persisted, null, 2) + '\\n');
+  fs.writeFileSync(metadataPath, JSON.stringify(persisted, null, 2) + '\n');
   assert.ok(workspace.meta.quota.diskBytes > snapshot.totalBytes, 'the test must keep the handle quota stale');
 
   assert.throws(
