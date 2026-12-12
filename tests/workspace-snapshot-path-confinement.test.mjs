@@ -605,6 +605,10 @@ test('restore rollback refuses to enumerate a workspace root replaced by a symli
   assert.match(source, /if \(!stat\.isDirectory\(\) \|\| stat\.isSymbolicLink\(\)\)/);
   assert.match(source, /workspace restore rollback root is no longer a regular directory/);
   assert.match(source, /if \(backupComplete\) clearDirContents\(filesDir\)/);
+  assert.match(source, /function assertWorkspaceFilesRoot\(meta: WorkspaceMeta\): void/);
+  assert.match(source, /assertWorkspaceFilesRoot\(meta\);[\\s\\S]*?fs\.renameSync\(path\.join\(filesDir, entry\)/);
+  assert.match(source, /assertWorkspaceFilesRoot\(meta\);[\\s\\S]*?fs\.renameSync\(backupPath, path\.join\(filesDir, backupEntry\)\)/);
+
 });
 
 test('restore preserves the original backup if its workspace root becomes a symlink during rollback', (t) => {
