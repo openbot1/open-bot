@@ -333,3 +333,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .eval-v111-item.selected { border-color: var(--accent); }
 .eval-v111-detail { margin: 0 20px 12px; padding: 8px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
 .eval-v111-detail p { margin: 4px 0; }
+
+/* Agent Teams v3: visually distinguish the selected, keyboard-focusable team. */
+.agent-teams-v3-selector { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-teams-v3-team[aria-pressed="true"] { border-color: var(--accent); background: var(--bubble-bot); }
+.agent-teams-v3-team:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
