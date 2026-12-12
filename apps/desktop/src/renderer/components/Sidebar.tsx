@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -129,14 +129,14 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   const navMenuButtonRef = useRef<HTMLButtonElement>(null);
   const navMenuDropdownRef = useRef<HTMLDivElement>(null);
   const [navOpen, setNavOpen] = useState(false);
-  const closeNavMenu = (restoreFocus = false): void => {
+  const closeNavMenu = useCallback((restoreFocus = false): void => {
     const activeElement = document.activeElement;
     const focusIsInsideDisclosure = navMenuDropdownRef.current?.contains(activeElement) ?? false;
     setNavOpen(false);
     // If closing removes the focused destination, return focus to the
     // persistent trigger. Do not steal focus from unrelated outside controls.
     if (restoreFocus || focusIsInsideDisclosure) navMenuButtonRef.current?.focus();
-  };
+  }, []);
   useEffect(() => {
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
