@@ -938,8 +938,8 @@ test('snapshot restore rejects canonically equivalent Unicode paths on macOS', {
   // APFS's default normalization-insensitive behavior treats these two
   // canonical forms as the same destination even though JS strings differ.
   writeManifest(workspace, snapshot, (manifest) => {
-    manifest[0].relPath = 'caf\\u00e9.txt';
-    manifest.push({ ...manifest[0], relPath: 'cafe\\u0301.txt' });
+    manifest[0].relPath = 'caf\u00e9.txt';
+    manifest.push({ ...manifest[0], relPath: 'cafe\u0301.txt' });
   });
 
   const store = new WorkspaceSnapshotStore();
