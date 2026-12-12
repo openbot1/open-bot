@@ -83,7 +83,7 @@ export default function A2aFleetV29DashboardPanel({ dashboard }: { dashboard?: A
       <div
         role="status"
         aria-live="polite"
-        aria-atomic="false"
+        aria-atomic="true"
         data-testid="fleet-v29-alerts-live-region"
       >
         {view.alerts.length === 0 ? (
