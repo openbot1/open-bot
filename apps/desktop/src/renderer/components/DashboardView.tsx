@@ -12,7 +12,7 @@
  * IPC error) contributes nothing instead of breaking the screen —
  * the card shows "—" and the view still renders the rest.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type {
   BotConfigLike,
   ComposioStateView,
@@ -193,7 +193,7 @@ export default function DashboardView({
                   )}
                 </>
               );
-              const cardStyle = {
+              const cardStyle: CSSProperties = {
                 border: '1px solid var(--border)',
                 borderRadius: 8,
                 padding: '12px 14px',
