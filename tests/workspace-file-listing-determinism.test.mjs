@@ -109,3 +109,66 @@ test('workspace file listing ignores symlinked descendants without exposing exte
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace manager rejects persisted filesDir or workspace dir redirected outside its root', () => {
+  for (const field of ['filesDir', 'dir']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-meta-redirect-'));
+    try {
+      const managerRoot = path.join(root, 'workspaces');
+      const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+      const workspace = manager.create({ id: 'metadata-redirect-test', backend: 'local' });
+      const outside = path.join(root, 'outside');
+      fs.mkdirSync(outside);
+      const canary = path.join(outside, 'private-name.txt');
+      fs.writeFileSync(canary, 'outside-canary', 'utf8');
+
+      const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+      const stored = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      stored[field] = field === 'filesDir' ? outside : path.join(outside, 'workspace-owner');
+      fs.writeFileSync(metaPath, JSON.stringify(stored, null, 2) + '\n');
+
+      const reopened = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+      assert.deepEqual(reopened.list(), [], `tampered ${field} metadata must be omitted`);
+      assert.throws(() => reopened.get(workspace.id), /unknown workspace/);
+      assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-canary');
+      assert.equal(fs.existsSync(metaPath), true, 'invalid metadata is preserved for manual recovery');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a stale workspace handle refuses listing through a symlinked backend parent', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-list-parent-link-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const workspace = manager.create({ id: 'list-parent-link-test', backend: 'local' });
+    const boxesDir = path.join(managerRoot, 'boxes');
+    const preservedBoxes = path.join(managerRoot, 'boxes-preserved');
+    const outside = path.join(root, 'outside-boxes');
+    fs.mkdirSync(outside);
+    const canary = path.join(outside, 'outside-only.txt');
+    fs.writeFileSync(canary, 'outside-parent-canary', 'utf8');
+
+    fs.renameSync(boxesDir, preservedBoxes);
+    fs.symlinkSync(outside, boxesDir, 'dir');
+
+    assert.throws(
+      () => workspace.listFiles(),
+      /workspace files directory contains a symbolic link/,
+    );
+    const reopened = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    assert.throws(() => reopened.get(workspace.id), /unknown workspace/);
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-parent-canary');
+    assert.ok(fs.lstatSync(boxesDir).isSymbolicLink());
+    assert.ok(fs.statSync(preservedBoxes).isDirectory());
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
