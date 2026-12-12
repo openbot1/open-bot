@@ -396,7 +396,7 @@
   "approval.argsLabel": "Argumentos",
   "approval.deny": "✕ Rechazar",
   "approval.editArgs": "Editar argumentos",
-  "approval.editArgsHint": "Puedes editar los argumentos (JSON) antes de aprobar: el bot se ejecutará con los argumentos editados.",
+  "approval.editArgsHint": "Puedes editar los argumentos (JSON) antes de aprobar. Los campos secretos aparecen como <redacted>; deja ese marcador sin cambios para conservar el valor original.",
   "approval.invalidJson": "Los argumentos deben ser un objeto JSON válido.",
   "approval.requestLine": "{bot} quiere ejecutar la herramienta {tool}",
   "approval.timeoutHint": "Sin respuesta en 10 minutos, se rechaza automáticamente.",

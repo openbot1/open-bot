@@ -396,7 +396,7 @@
   "approval.argsLabel": "Tham số",
   "approval.deny": "✕ Từ chối",
   "approval.editArgs": "Sửa tham số",
-  "approval.editArgsHint": "Bạn có thể sửa tham số (JSON) trước khi duyệt — bot sẽ chạy với tham số đã sửa.",
+  "approval.editArgsHint": "Bạn có thể sửa tham số (JSON) trước khi duyệt. Trường bí mật sẽ hiện <redacted>; giữ nguyên dấu này để bảo toàn giá trị gốc.",
   "approval.invalidJson": "Tham số phải là JSON object hợp lệ.",
   "approval.requestLine": "{bot} muốn chạy tool {tool}",
   "approval.timeoutHint": "Hết 10 phút không trả lời thì tự động từ chối.",

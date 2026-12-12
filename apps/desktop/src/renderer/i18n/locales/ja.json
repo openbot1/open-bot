@@ -396,7 +396,7 @@
   "approval.argsLabel": "引数",
   "approval.deny": "✕ 拒否する",
   "approval.editArgs": "引数を編集",
-  "approval.editArgsHint": "承認する前に引数（JSON）を編集できます。ボットは編集後の引数で実行します。",
+  "approval.editArgsHint": "承認前に引数（JSON）を編集できます。秘密情報のフィールドは <redacted> と表示されます。元の値を保持するには、この表示を変更せずに残してください。",
   "approval.invalidJson": "引数は有効なJSONオブジェクトである必要があります。",
   "approval.requestLine": "{bot}がツール{tool}を実行しようとしています",
   "approval.timeoutHint": "10分以内に回答がない場合は自動的に拒否されます。",

@@ -35,6 +35,6 @@ test('approval decisions and edited JSON submission remain unchanged', () => {
   assert.ok(source.includes('onRespond(approval.callId, true)'));
   assert.ok(source.includes('onRespond(approval.callId, true, undefined, true)'));
   assert.ok(source.includes('onRespond(approval.callId, false)'));
-  assert.ok(source.includes('onRespond(approval.callId, true, parsed as Record<string, unknown>)'));
+  assert.ok(source.includes('onRespond(approval.callId, true, restoreRedactedApprovalArgs(parsed, callArgs) as Record<string, unknown>)'));
   assert.ok(source.includes("throw new Error('args must be a JSON object')"));
 });

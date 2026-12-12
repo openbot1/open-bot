@@ -396,7 +396,7 @@
   "approval.argsLabel": "Arguments",
   "approval.deny": "✕ Decline",
   "approval.editArgs": "Edit arguments",
-  "approval.editArgsHint": "You can edit the args (JSON) before approving — the bot will run with the edited args.",
+  "approval.editArgsHint": "You can edit the arguments (JSON) before approving. Secret fields appear as <redacted>; leave that placeholder unchanged to keep the original value.",
   "approval.invalidJson": "Args must be a valid JSON object.",
   "approval.requestLine": "{bot} wants to run tool {tool}",
   "approval.timeoutHint": "No answer within 10 minutes auto-denies.",
