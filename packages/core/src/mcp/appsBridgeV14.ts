@@ -903,7 +903,9 @@ export class UiBridgeHostV14 {
       if (isNotification) return null;
       return uiJsonRpcResult(msg.id!, { ok: true, result });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      const safeMessageValue = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
+      const message = typeof safeMessageValue === 'string' ? safeMessageValue : 'Tool call failed.';
       this.recordAction(session, 'tools/call', {
         outcome: 'error',
         detail: `Tool "${toolName}" lỗi: ${message.slice(0, 200)}`,
