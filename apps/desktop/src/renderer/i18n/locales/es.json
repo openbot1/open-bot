@@ -9582,6 +9582,7 @@
   "workspace.back": "Volver al chat",
   "workspace.refresh": "Actualizar",
   "workspace.loading": "Cargando espacios…",
+  "workspace.operationInProgress": "Aplicando cambios al espacio de trabajo…",
   "workspace.loadFailed": "No se pudieron cargar los espacios.",
   "workspace.createFailed": "No se pudo crear el espacio.",
   "workspace.snapshotFailed": "No se pudo crear la instantánea.",
