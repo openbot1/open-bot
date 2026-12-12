@@ -248,6 +248,10 @@ function pathEntryExistsIncludingSymlink(target: string): boolean {
 /** Reject symlinked or redirected manager-owned path components. */
 function assertNoSymlinkComponents(root: string, target: string, label: string): void {
   const rootPath = path.resolve(root);
+  const rootStat = fs.lstatSync(rootPath);
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+    throw new Error(`${label} root is not a regular directory`);
+  }
   const targetPath = path.resolve(target);
   const relative = path.relative(rootPath, targetPath);
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
