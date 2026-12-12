@@ -202,6 +202,68 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
+  // --- Global skip link: bypass the persistent sidebar into main. ---
+  const landmarkSnapshot = await evalJsStrict(`(() => {
+    const link = document.querySelector('a.skip-link');
+    const main = document.querySelector('main#main-content');
+    return {
+      linkCount: document.querySelectorAll('a.skip-link').length,
+      href: link?.getAttribute('href') ?? null,
+      label: link?.textContent?.trim() ?? '',
+      mainCount: document.querySelectorAll('main').length,
+      mainTabIndex: main?.getAttribute('tabindex') ?? null,
+    };
+  })()`);
+  assert.equal(landmarkSnapshot.linkCount, 1, 'one global skip link is present');
+  assert.equal(landmarkSnapshot.href, '#main-content', 'skip link targets the central workspace');
+  assert.ok(landmarkSnapshot.label.length > 0, 'skip link label is localized and non-empty');
+  assert.equal(landmarkSnapshot.mainCount, 1, 'the desktop exposes exactly one main landmark');
+  assert.equal(landmarkSnapshot.mainTabIndex, '-1', 'main can receive focus from the skip link');
+  // Exercise the real keyboard path, not HTMLElement.click(): the
+  // global skip link must be usable before entering the persistent sidebar.
+  assert.equal(await cdp.ensureFocus(), true, 'Electron page owns X focus before keyboard input');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      document.activeElement?.blur();
+      document.body.tabIndex = -1;
+      document.body.focus();
+      return document.activeElement === document.body;
+    })()`),
+    true,
+    'keyboard traversal starts from the document body',
+  );
+  const tab = {
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9,
+  };
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', ...tab });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', ...tab });
+  await waitFor(
+    `document.activeElement?.matches('a.skip-link')`,
+    5_000,
+    'the skip link is the first keyboard focus target',
+  );
+  assert.equal(
+    await evalJsStrict(`getComputedStyle(document.querySelector('a.skip-link')).top`),
+    '12px',
+    'keyboard focus reveals the visually hidden skip link',
+  );
+  const enter = {
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  };
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', ...enter });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+  await waitFor(
+    `location.hash === '#main-content' && document.activeElement?.id === 'main-content'`,
+    5_000,
+    'native Enter activation moves focus to the main landmark',
+  );
+
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
   // v0.95 (merge): thêm 'internet-data' (Đội D1) + 'memory' (Đội D4) → 14 → 16.
