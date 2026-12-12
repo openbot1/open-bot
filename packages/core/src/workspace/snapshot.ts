@@ -505,6 +505,14 @@ export class WorkspaceSnapshotStore {
   restore(meta: WorkspaceMeta, snapshotId: string): WorkspaceSnapshotMeta {
     assertWorkspaceFilesRoot(meta);
     const { snapMeta, manifest } = this.get(meta, snapshotId);
+    // A snapshot may have been created before the workspace disk quota was
+    // reduced. Restoring it must not bypass the current workspace's limit.
+    // Reject before verification/copy/backup so live files remain untouched.
+    if (snapMeta.totalBytes > meta.quota.diskBytes) {
+      throw new Error(
+        `snapshot "${snapshotId}" exceeds current workspace disk quota (${snapMeta.totalBytes} > ${meta.quota.diskBytes} bytes)`,
+      );
+    }
     const verified = this.verify(meta, snapshotId);
     if (!verified.ok) {
       throw new Error(`snapshot "${snapshotId}" is corrupt: ${verified.problems.join('; ')}`);
