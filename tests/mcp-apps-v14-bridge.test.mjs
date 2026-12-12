@@ -457,3 +457,15 @@ test('v14: consent summary redacts credentials while approved tool execution rec
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].args, args, 'display redaction must not mutate the tool execution arguments');
 });
+
+test('v14: public requestConsent sanitizes caller-provided free-form summaries', () => {
+  const { bridge, sessionId } = setupBridge();
+  const consent = bridge.requestConsent(
+    sessionId,
+    'external-summary',
+    'Authorization: Bearer DIRECT_BEARER_SECRET and token=DIRECT_TOKEN_SECRET',
+  );
+  assert.ok(consent.argsSummary.includes('<redacted>'));
+  assert.ok(!consent.argsSummary.includes('DIRECT_BEARER_SECRET'));
+  assert.ok(!consent.argsSummary.includes('DIRECT_TOKEN_SECRET'));
+});
