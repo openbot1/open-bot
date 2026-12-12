@@ -75,6 +75,9 @@ export default function A2aClientView({ onBack }: Props) {
     try {
       const added = await window.openBot.addTrustedA2aAgent(url.trim(), token.trim() || undefined);
       if (!mountedRef.current) return;
+      // A successful mutation supersedes any list read started earlier.
+      loadRequestGeneration.current += 1;
+      setLoading(false);
       setAgents((prev) => [...prev.filter((a) => a.baseUrl !== added.baseUrl), added]);
       setNotice(t('a2a.trustedOk', { name: added.name }));
       setUrl('');
@@ -102,6 +105,9 @@ export default function A2aClientView({ onBack }: Props) {
     try {
       const remainingAgents = await window.openBot.removeTrustedA2aAgent(agent.baseUrl);
       if (!mountedRef.current) return;
+      // Do not let an older list read restore the removed agent.
+      loadRequestGeneration.current += 1;
+      setLoading(false);
       setAgents(remainingAgents);
       if (selectedUrl === agent.baseUrl) {
         setSelectedUrl(null);
