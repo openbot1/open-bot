@@ -30,6 +30,10 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   const main = read('apps/desktop/src/main/main.ts');
   assert.match(main, /registerMainWindowIpcHandler\('workspaces:files:list'[\s\S]*?requireId\(payload\?\.workspaceId, 'workspaceId'\)[\s\S]*?\.listFiles\(\)/);
   const workspace = read('packages/core/src/workspace/workspace.ts');
+  assert.match(workspace, /assertNoSymlinkComponents\(this.rootDir, path.join\(this.rootDir, id\), 'workspace directory'\)/);
+  assert.ok(workspace.includes('fs.existsSync(workspaceDir)'));
+  assert.match(workspace, /assertNoSymlinkComponents\(this.rootDir, backendFilesDir, 'workspace files directory'\)/);
+  assert.ok(workspace.includes('fs.existsSync(backendOwnerDir)'));
   assert.match(workspace, /private validateMetaPaths\(meta: WorkspaceMeta, expectedId: string\)/);
   assert.match(workspace, /meta\.id !== expectedId/);
   assert.match(workspace, /path\.resolve\(meta\.filesDir\) !== path\.resolve\(expectedFilesDir\)/);
