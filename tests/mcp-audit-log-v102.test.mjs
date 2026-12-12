@@ -90,6 +90,45 @@ test('record + query: filters by method/tool/outcome/caller/time/text, newest fi
   assert.deepEqual([...seqs].sort((a, b) => a - b), [1, 2, 3, 4]);
 });
 
+test('record: errorMessage credentials are redacted before audit storage and file export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'G'.repeat(36);
+  const errorMessage =
+    'Request failed: Authorization: Bearer AUDIT_BEARER_SECRET api_key="AUDIT_API_KEY_SECRET" token='
+    + providerToken;
+  const entry = record(log, { outcome: 'error', errorMessage });
+
+  assert.ok(entry.errorMessage.includes(MCP_AUDIT_REDACTED));
+  for (const secret of ['AUDIT_BEARER_SECRET', 'AUDIT_API_KEY_SECRET', providerToken]) {
+    assert.ok(!entry.errorMessage.includes(secret), 'credential leaked in audit errorMessage: ' + secret);
+    assert.ok(!log.exportJsonLines().includes(secret), 'credential leaked in audit export: ' + secret);
+  }
+});
+
+test('audit result summaries redact provider credentials before storage and export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'R'.repeat(36);
+  const rawSummary =
+    'Provider output Authorization: Bearer SUMMARY_BEARER_SECRET api_key="SUMMARY_API_KEY_SECRET" token='
+    + providerToken;
+
+  const stored = record(log, { outcome: 'error', resultSummary: rawSummary });
+  for (const secret of ['SUMMARY_BEARER_SECRET', 'SUMMARY_API_KEY_SECRET', providerToken]) {
+    assert.ok(!stored.resultSummary.includes(secret), 'credential leaked in resultSummary: ' + secret);
+    assert.ok(!log.exportJsonLines().includes(secret), 'credential leaked in exported audit: ' + secret);
+  }
+  assert.ok(stored.resultSummary.includes(MCP_AUDIT_REDACTED));
+
+  const generated = summarizeMcpResult({
+    content: [{ type: 'text', text: rawSummary }],
+  });
+  for (const secret of ['SUMMARY_BEARER_SECRET', 'SUMMARY_API_KEY_SECRET', providerToken]) {
+    assert.ok(!generated.includes(secret), 'credential leaked in generated summary: ' + secret);
+  }
+  assert.ok(generated.includes(MCP_AUDIT_REDACTED));
+  assert.ok(summarizeMcpResult('ordinary result text').includes('ordinary result text'));
+});
+
 test('summarize: counts by outcome/method/server/tool + durations', () => {
   const log = new McpAuditLog();
   record(log, { tool: 'echo', durationMs: 10 });

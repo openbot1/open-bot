@@ -30,10 +30,10 @@ const SAFE_HTML =
 const FALLBACK_TEXT =
   'Dashboard: 3 task đang chạy, 2 app đang mở, 128 lần gọi tool hôm nay. Đây là bản text đầy đủ cho client không render được.';
 
-function setupHostWithTool() {
+function setupHostWithTool(onToolsCall = async (_sessionId, toolName, args) => ({ ran: toolName, args })) {
   const host = new McpAppHostV15({
     now: () => 1_000_000,
-    onToolsCall: async (_sessionId, toolName, args) => ({ ran: toolName, args }),
+    onToolsCall,
   });
   host.registry.registerResource({
     uri: 'ui://my-server/dashboard',
@@ -249,16 +249,24 @@ test('v15 consent: phân loại tool — read-only / side-effect / sensitive / k
   assert.equal(classifyToolCallV15('do-something-unknown').kind, 'side-effect');
 });
 
-test('v15 consent: tóm tắt args che secret + cắt chuỗi dài', () => {
+test('v15 consent: tóm tắt args che secret lồng nhau, provider token và free-form credentials', () => {
+  const providerToken = 'ghp_' + 'G'.repeat(36);
   const summary = summarizeArgsForConsentV15({
     title: 'Hello',
     apiKey: 'sk-live-123456',
     password: 'hunter2',
     notes: 'x'.repeat(600),
+    nested: { password: 'nested multi word secret', visible: 'keep me' },
+    command: 'curl --header "api_key=INLINE_COMMAND_SECRET"',
+    output: 'provider returned ' + providerToken,
   });
   assert.ok(summary.includes('*** (đã che)'));
   assert.ok(!summary.includes('sk-live-123456'));
   assert.ok(!summary.includes('hunter2'));
+  assert.ok(!summary.includes('nested multi word secret'));
+  assert.ok(!summary.includes('INLINE_COMMAND_SECRET'));
+  assert.ok(!summary.includes(providerToken));
+  assert.ok(summary.includes('keep me'));
   assert.ok(summary.includes('đã cắt'));
   assert.ok(summary.includes('Hello'));
 });
@@ -469,4 +477,87 @@ test('v15 host: host không có handler tools/call → app không gọi được
   );
   // Auto-approve xong nhưng không có handler → lỗi nội bộ, không chạy âm thầm.
   assert.equal(read?.error?.code, -32603);
+});
+
+test('v15 bridge: tool error credentials are redacted in immediate and post-consent app responses', async () => {
+  const rawMessage =
+    'Provider failure: Authorization: Bearer V15_ERROR_BEARER_SECRET api_key="V15_ERROR_API_SECRET"';
+  const host = setupHostWithTool(async () => {
+    throw new Error(rawMessage);
+  });
+  const opened = openDashboard(host);
+  const sessionId = opened.mode === 'ui' ? opened.bridgeSessionId : '';
+  await host.handleBridgeMessage(
+    sessionId,
+    { jsonrpc: '2.0', method: 'ui/initialize', params: {}, id: 1 },
+    'null',
+  );
+
+  const immediate = await host.handleBridgeMessage(
+    sessionId,
+    { jsonrpc: '2.0', method: 'tools/call', params: { name: 'get-tasks', arguments: { status: 'open' } }, id: 80 },
+    'null',
+  );
+  assert.equal(immediate?.error?.code, -32603);
+  assert.ok(immediate.error.message.includes('<redacted>'));
+  assert.ok(!immediate.error.message.includes('V15_ERROR_BEARER_SECRET'));
+  assert.ok(!immediate.error.message.includes('V15_ERROR_API_SECRET'));
+
+  const pendingCall = await host.handleBridgeMessage(
+    sessionId,
+    { jsonrpc: '2.0', method: 'tools/call', params: { name: 'create-task', arguments: { title: 'test' } }, id: 81 },
+    'null',
+  );
+  assert.equal(pendingCall?.error?.code, -32010);
+  const pending = host.listPendingConsents();
+  assert.equal(pending.length, 1);
+  const afterConsent = await host.decideConsent(pending[0].id, 'approved');
+  assert.equal(afterConsent?.error?.code, -32603);
+  assert.ok(afterConsent.error.message.includes('<redacted>'));
+  assert.ok(!afterConsent.error.message.includes('V15_ERROR_BEARER_SECRET'));
+  assert.ok(!afterConsent.error.message.includes('V15_ERROR_API_SECRET'));
+});
+
+test('v15 bridge: resource list/read errors sanitize credentials before returning to the app', async () => {
+  const rawMessage =
+    'Resource provider failure: Authorization: Bearer V15_RESOURCE_BEARER_SECRET api_key="V15_RESOURCE_API_SECRET"';
+  const resourceUri = 'ui://my-server/data?api_key=V15_RESOURCE_URI_SECRET';
+  const bridge = new UiBridgeHostV15({
+    now: () => 1_000_000,
+    onResourcesList: async () => {
+      throw new Error(rawMessage);
+    },
+    onResourcesRead: async () => {
+      throw new Error(rawMessage);
+    },
+  });
+  const session = bridge.createSession('ui://my-server/dashboard', 'my-server', {
+    allowedResources: [resourceUri],
+  });
+  await bridge.handleMessage(
+    session.sessionId,
+    { jsonrpc: '2.0', method: 'ui/initialize', params: {}, id: 1 },
+    'null',
+  );
+
+  const listed = await bridge.handleMessage(
+    session.sessionId,
+    { jsonrpc: '2.0', method: 'resources/list', id: 2 },
+    'null',
+  );
+  assert.equal(listed?.error?.code, -32603);
+  assert.ok(listed.error.message.includes('<redacted>'));
+  assert.ok(!listed.error.message.includes('V15_RESOURCE_BEARER_SECRET'));
+  assert.ok(!listed.error.message.includes('V15_RESOURCE_API_SECRET'));
+
+  const read = await bridge.handleMessage(
+    session.sessionId,
+    { jsonrpc: '2.0', method: 'resources/read', params: { uri: resourceUri }, id: 3 },
+    'null',
+  );
+  assert.equal(read?.error?.code, -32603);
+  assert.ok(read.error.message.includes('<redacted>'));
+  assert.ok(!read.error.message.includes('V15_RESOURCE_BEARER_SECRET'));
+  assert.ok(!read.error.message.includes('V15_RESOURCE_API_SECRET'));
+  assert.ok(!read.error.message.includes('V15_RESOURCE_URI_SECRET'));
 });

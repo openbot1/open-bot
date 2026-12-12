@@ -48,6 +48,7 @@
  */
 
 import { McpAuditLog, type McpAuditEntry } from './auditLog';
+import { sanitizeHarnessPayload } from '../harness/ndjson';
 import {
   buildDefaultHostContext,
   buildUiInitializeResult,
@@ -544,12 +545,13 @@ export class UiBridgeHostV14 {
       throw new UiBridgeV14Error('Quá nhiều consent đang chờ.', 'ui-v14-consent-full');
     }
     this.consentSeq += 1;
+    const sanitizedSummary = sanitizeHarnessPayload('result', { summary: argsSummary })['summary'];
     const consent: UiV14ConsentRequest = {
       consentId: `consent-v14-${this.now()}-${this.consentSeq}`,
       sessionId,
       appUri: session.appUri,
       action,
-      argsSummary: argsSummary.slice(0, 500),
+      argsSummary: (typeof sanitizedSummary === 'string' ? sanitizedSummary : '').slice(0, 500),
       status: 'pending',
       requestedAtMs: this.now(),
     };
@@ -856,10 +858,14 @@ export class UiBridgeHostV14 {
     const actionKey = `tools/call:${toolName}`;
     const autoApproved = session.autoApproveTools.has(toolName);
     if (!autoApproved && !this.hasApprovedConsent(session.sessionId, actionKey)) {
+      // Sanitize a display-only copy before it reaches the consent panel.
+      // The original `args` object remains unchanged for the approved tool call.
+      const safeArgs = sanitizeHarnessPayload('result', { arguments: args })['arguments'];
+      const serializedSafeArgs = JSON.stringify(safeArgs) ?? '{}';
       const consent = this.requestConsent(
         session.sessionId,
         actionKey,
-        `${toolName}(${JSON.stringify(args).slice(0, 200)})`,
+        `${toolName}(${serializedSafeArgs.slice(0, 200)})`,
       );
       this.recordAction(session, 'tools/call', {
         outcome: 'consent-required',
@@ -897,7 +903,9 @@ export class UiBridgeHostV14 {
       if (isNotification) return null;
       return uiJsonRpcResult(msg.id!, { ok: true, result });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      const safeMessageValue = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
+      const message = typeof safeMessageValue === 'string' ? safeMessageValue : 'Tool call failed.';
       this.recordAction(session, 'tools/call', {
         outcome: 'error',
         detail: `Tool "${toolName}" lỗi: ${message.slice(0, 200)}`,

@@ -11,8 +11,8 @@
  *
  * Security: arguments and results are redacted BEFORE they are stored —
  * secret-looking keys (api key, token, password, authorization, ...) are
- * replaced with `[REDACTED]` and long values are truncated. The raw
- * secret never reaches the log, the file store, or the UI.
+ * replaced with `[REDACTED]` and long values are truncated. Error messages
+ * are also sanitized at the record boundary before truncation and storage.
  *
  * Pure Node stdlib, no dependency. Used by both `mcp/client.ts`
  * (direction 'client') and `mcp/server.ts` (direction 'server').
@@ -21,6 +21,8 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+
+import { sanitizeHarnessPayload } from '../harness/ndjson';
 
 /** Schema version of one audit entry — bump when the shape changes. */
 export const MCP_AUDIT_LOG_VERSION = 1;
@@ -81,7 +83,7 @@ export interface McpAuditEntry {
   outcome: McpAuditOutcome;
   /** JSON-RPC / transport error code when `outcome` is `error`. */
   errorCode?: number;
-  /** Error message (already stripped of secret values by the caller). */
+  /** Error message sanitized at the record boundary before storage. */
   errorMessage?: string;
   /** Wall-clock duration of the call, milliseconds. */
   durationMs: number;
@@ -201,6 +203,12 @@ function truncateString(value: string): string {
   return `${value.slice(0, MCP_AUDIT_MAX_STRING_CHARS)}…[truncated ${value.length - MCP_AUDIT_MAX_STRING_CHARS} chars]`;
 }
 
+function sanitizeAuditText(value: string): string {
+  const sanitized = sanitizeHarnessPayload('result', { text: value })['text'];
+  if (typeof sanitized !== 'string') return MCP_AUDIT_REDACTED;
+  return sanitized.replace(/<redacted>/gi, MCP_AUDIT_REDACTED);
+}
+
 /**
  * Recursively redact a value: secret keys become `[REDACTED]`, long
  * strings are truncated, and values that look like tokens are replaced.
@@ -258,8 +266,7 @@ export function serializeMcpAuditArgs(value: unknown): { json: string; truncated
 export function summarizeMcpResult(result: unknown): string {
   if (result === undefined) return '(no result)';
   if (typeof result === 'string') {
-    const clean = looksLikeSecretValue(result) ? MCP_AUDIT_REDACTED : result;
-    return truncateString(clean);
+    return truncateString(sanitizeAuditText(result));
   }
   if (typeof result === 'object' && result !== null) {
     const record = result as Record<string, unknown>;
@@ -272,10 +279,10 @@ export function summarizeMcpResult(result: unknown): string {
         : '';
     const prefix = isError ? 'isError=true' : 'ok';
     const parts = [prefix, count !== undefined ? `${count} content item(s)` : undefined];
-    if (firstText) parts.push(truncateString(firstText));
+    if (firstText) parts.push(truncateString(sanitizeAuditText(firstText)));
     return parts.filter(Boolean).join(' — ');
   }
-  return truncateString(String(result));
+  return truncateString(sanitizeAuditText(String(result)));
 }
 
 /** Canonical string of an entry (without `hash`) for the hash chain. */
@@ -388,10 +395,18 @@ export class McpAuditLog {
       ...(input.requestId !== undefined ? { requestId: input.requestId } : {}),
       ...(args !== undefined ? { args } : {}),
       ...(argsTruncated !== undefined ? { argsTruncated } : {}),
-      ...(input.resultSummary !== undefined ? { resultSummary: input.resultSummary } : {}),
+      ...(input.resultSummary !== undefined
+        ? { resultSummary: truncateString(sanitizeAuditText(input.resultSummary)) }
+        : {}),
       outcome: input.outcome,
       ...(input.errorCode !== undefined ? { errorCode: input.errorCode } : {}),
-      ...(input.errorMessage !== undefined ? { errorMessage: truncateString(input.errorMessage) } : {}),
+      ...(input.errorMessage !== undefined
+        ? {
+            errorMessage: truncateString(
+              String(sanitizeHarnessPayload('result', { errorMessage: input.errorMessage })['errorMessage'] ?? ''),
+            ),
+          }
+        : {}),
       durationMs: Math.max(0, Math.round(input.durationMs)),
       prevHash: this.lastHash,
     };

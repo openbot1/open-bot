@@ -31,7 +31,7 @@ const ARRAY_LIMIT = 50;
 const DEPTH_LIMIT = 4;
 
 /** Key trông giống secret — value bị thay bằng '<redacted>'. */
-const SECRET_KEY_RE = /token|secret|password|passwd|api[-_]?key|auth|credential|bearer|session|private/i;
+const SECRET_KEY_RE = /token|secret|password|passwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie/i;
 /** Key là bộ đếm token (số), KHÔNG phải secret — giữ nguyên. */
 const TOKEN_COUNT_KEYS = new Set(['inputTokens', 'outputTokens']);
 
@@ -39,6 +39,7 @@ function sanitizeString(value: string): string {
   let out = redactBearer(value);
   // Dạng key đã biết (sk-…/xai-…/sk-ant-…) dù không biết giá trị chính
   // xác — như tracing sanitizeText (tracer.ts).
+  out = out.replace(PRIVATE_KEY_BLOCK_RE, REDACTED);
   out = out.replace(KNOWN_KEY_SHAPE_RE, REDACTED);
   out = out.replace(KEY_VALUE_SHAPE_RE, (_m, key: string) => `${key}=${REDACTED}`);
   const suffix = '…[cắt ngắn]';
@@ -48,10 +49,12 @@ function sanitizeString(value: string): string {
 }
 
 /** Dạng key provider đã biết (`sk-…`, `xai-…`, `sk-ant-…`). */
-const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b/g;
+const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b|\bsk_(?:live|test)_[A-Za-z0-9]{8,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bglpat-[A-Za-z0-9_-]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bxapp-[A-Za-z0-9-]{10,}\b|\bnpm_[A-Za-z0-9]{20,}\b|\bpypi-[A-Za-z0-9_-]{20,}\b|\bdckr_pat_[A-Za-z0-9_-]{20,}\b|\bhf_[A-Za-z0-9]{20,}\b|\bAKIA[0-9A-Z]{16}\b|\bASIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/gi;
 /** `apiKey: <value>` / `token=<value>` / `password: <value>` trong text tự do. */
 const KEY_VALUE_SHAPE_RE =
-  /\b(api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|passwd|token)\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi;
+  /\b(api[-_]?(?:key|token)|access[-_]?key(?:[-_]?id)?|access[-_]?token|refresh[-_]?token|aws[-_]?access[-_]?key[-_]?id|aws[-_]?secret[-_]?access[-_]?key|client[-_]?secret|authorization|private[-_]?key|passphrase|credentials?|cookie|auth[-_]?token|secret|password|passwd|token)["']?\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi;
+/** PEM private-key blocks must never be truncated into a partially visible secret. */
+const PRIVATE_KEY_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gi;
 
 function sanitizeValue(value: unknown, depth: number): unknown {
   if (value === null || value === undefined) return value;
