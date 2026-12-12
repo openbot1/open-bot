@@ -219,8 +219,9 @@ function sanitizeAuditText(value: string): string {
 export function redactMcpSecrets(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') {
-    if (looksLikeSecretValue(value)) return MCP_AUDIT_REDACTED;
-    return truncateString(value);
+    const sanitized = sanitizeAuditText(value);
+    if (looksLikeSecretValue(value) && sanitized === value) return MCP_AUDIT_REDACTED;
+    return truncateString(sanitized);
   }
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (depth >= MCP_AUDIT_MAX_DEPTH) return '[DEPTH-LIMIT]';
