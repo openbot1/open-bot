@@ -34,10 +34,6 @@ export const SNAPSHOTS_REL_DIR = 'snapshots';
 /** Số snapshot giữ lại tối đa mỗi workspace (prune tự động khi tạo mới). */
 export const DEFAULT_MAX_SNAPSHOTS_PER_WORKSPACE = 10;
 
-function snapshotDir(workspaceDir: string, snapshotId: string): string {
-  return path.join(workspaceDir, SNAPSHOTS_REL_DIR, snapshotId);
-}
-
 function sha256File(filePath: string): string {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(filePath));
@@ -200,7 +196,9 @@ export class WorkspaceSnapshotStore {
       throw new Error(`workspace files dir does not exist: ${filesDir}`);
     }
     const id = `snap-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
-    const dir = snapshotDir(meta.dir, id);
+    const snapshotsRoot = resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, false);
+    fs.mkdirSync(snapshotsRoot, { recursive: true });
+    const dir = path.join(snapshotsRoot, id);
     const snapFilesDir = path.join(dir, 'files');
     fs.mkdirSync(snapFilesDir, { recursive: true });
     const files = walkFiles(filesDir);
@@ -238,18 +236,24 @@ export class WorkspaceSnapshotStore {
 
   /** Liệt kê snapshot của workspace (mới nhất trước). */
   list(meta: WorkspaceMeta): WorkspaceSnapshotMeta[] {
-    const root = path.join(meta.dir, SNAPSHOTS_REL_DIR);
-    if (!fs.existsSync(root)) return [];
+    const rootPath = path.join(meta.dir, SNAPSHOTS_REL_DIR);
+    try {
+      const rootStat = fs.lstatSync(rootPath);
+      if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+        throw new Error('workspace snapshots root is not a regular directory');
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw err;
+    }
+    const root = resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, true);
     const out: WorkspaceSnapshotMeta[] = [];
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       try {
-        const snapMeta: WorkspaceSnapshotMeta = JSON.parse(
-          fs.readFileSync(path.join(root, entry.name, 'snapshot.json'), 'utf8'),
-        );
-        if (snapMeta.workspaceId === meta.id) out.push(snapMeta);
+        out.push(this.get(meta, entry.name).snapMeta);
       } catch {
-        // snapshot hỏng (thiếu file/không parse được) — bỏ qua.
+        // Snapshot metadata, digest or path validation failed — do not surface it to callers.
       }
     }
     out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -259,7 +263,7 @@ export class WorkspaceSnapshotStore {
   /** Đọc một snapshot (meta + manifest). Ném lỗi khi không có hoặc sai integrity. */
   get(meta: WorkspaceMeta, snapshotId: string): { snapMeta: WorkspaceSnapshotMeta; manifest: WorkspaceSnapshotManifestEntry[] } {
     validateSnapshotId(snapshotId);
-    const dir = snapshotDir(meta.dir, snapshotId);
+    const dir = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}`, true);
     let snapMeta: WorkspaceSnapshotMeta;
     let manifest: unknown;
     try {
@@ -298,11 +302,10 @@ export class WorkspaceSnapshotStore {
       return { ok: false, problems: [err instanceof Error ? err.message : String(err)] };
     }
 
-    const snapshotFilesDir = path.join(snapshotDir(meta.dir, snapshotId), 'files');
-    const problems: string[] = [];
+        const problems: string[] = [];
     for (const entry of manifest) {
       try {
-        const source = resolveSnapshotPath(snapshotFilesDir, entry.relPath, true);
+        const source = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`, true);
         // Validate the destination too, before restore moves or writes anything.
         resolveSnapshotPath(meta.filesDir, entry.relPath, false);
         const stat = fs.statSync(source);
@@ -336,12 +339,11 @@ export class WorkspaceSnapshotStore {
       throw new Error(`snapshot "${snapshotId}" is corrupt: ${verified.problems.join('; ')}`);
     }
 
-    const snapshotFilesDir = path.join(snapshotDir(meta.dir, snapshotId), 'files');
-    const filesDir = meta.filesDir;
+        const filesDir = meta.filesDir;
     // Resolve every source and destination before moving existing workspace data.
     const prepared = manifest.map((entry) => ({
       entry,
-      source: resolveSnapshotPath(snapshotFilesDir, entry.relPath, true),
+      source: resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`, true),
       destination: resolveSnapshotPath(filesDir, entry.relPath, false),
     }));
     const backupDir = path.join(meta.dir, `.restore-backup-${Date.now().toString(36)}`);
@@ -364,7 +366,7 @@ export class WorkspaceSnapshotStore {
         for (const { entry } of prepared) {
           // Re-check containment immediately before each copy; never trust
           // a path merely because it was present in a previously read manifest.
-          const src = resolveSnapshotPath(snapshotFilesDir, entry.relPath, true);
+          const src = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`, true);
           const dest = resolveSnapshotPath(filesDir, entry.relPath, false);
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(src, dest);
@@ -399,7 +401,8 @@ export class WorkspaceSnapshotStore {
 
   /** Xoá một snapshot (trả false khi không có). */
   delete(meta: WorkspaceMeta, snapshotId: string): boolean {
-    const dir = snapshotDir(meta.dir, snapshotId);
+    validateSnapshotId(snapshotId);
+    const dir = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}`, true);
     if (!fs.existsSync(dir)) return false;
     fs.rmSync(dir, { recursive: true, force: true });
     return true;
