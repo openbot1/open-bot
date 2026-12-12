@@ -9613,5 +9613,7 @@
   "workspace.filesLoading": "Cargando archivos…",
   "workspace.filesLoadFailed": "No se pudieron cargar los archivos del espacio de trabajo.",
   "workspace.filesEmpty": "Este espacio de trabajo aún no tiene archivos.",
-  "workspace.filesLimitNotice": "Se muestran hasta 200 elementos por actualización."
+  "workspace.filesLimitNotice": "Se muestran hasta 200 elementos por actualización.",
+  "workspace.filesExpandFolder": "Expandir carpeta",
+  "workspace.filesCollapseFolder": "Contraer carpeta"
 }
