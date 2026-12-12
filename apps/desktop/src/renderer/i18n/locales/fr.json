@@ -388,6 +388,7 @@
   "app.runningTasks": "{count} tâche(s) en cours",
   "app.sendError": "Impossible d'envoyer le message.",
   "app.showTasks": "Tâches et routines ▾",
+  "app.skipToMain": "Passer au contenu principal",
   "approval.allowAlways": "Toujours autoriser",
   "approval.allowAlwaysScope": "Toujours autoriser l'outil {tool} pour le bot {bot} — cet outil uniquement, ce bot uniquement. Peut être désactivé dans Réglages → règles d'approbation automatique.",
   "approval.allowOnce": "Autoriser une fois",
