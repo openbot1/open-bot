@@ -1300,6 +1300,7 @@ export default function App() {
         try {
           return [workspace.id, await window.openBot.listWorkspaceSnapshots(workspace.id)] as const;
         } catch {
+          setWorkspaceError(t('workspace.snapshotLoadFailed'));
           return [workspace.id, []] as const;
         }
       }));
