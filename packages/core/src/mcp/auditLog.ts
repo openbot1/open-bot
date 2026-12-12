@@ -185,6 +185,7 @@ const SECRET_KEY_FRAGMENTS = [
   'credential',
   'passphrase',
   'license_key',
+  'signature',
 ];
 
 /** Value patterns that look like a bearer token or an `sk-...` key. */
@@ -192,7 +193,7 @@ const SECRET_VALUE_PATTERNS = [/^Bearer\s+\S+$/i, /^sk-[A-Za-z0-9_-]{8,}$/, /^xo
 
 function isSecretKey(key: string): boolean {
   const lower = key.toLowerCase();
-  return SECRET_KEY_FRAGMENTS.some((fragment) => lower.includes(fragment));
+  return lower === 'sig' || SECRET_KEY_FRAGMENTS.some((fragment) => lower.includes(fragment));
 }
 
 function looksLikeSecretValue(value: string): boolean {
