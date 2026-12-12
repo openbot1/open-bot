@@ -63,6 +63,29 @@ export const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** Số snapshot giữ lại mặc định mỗi workspace (xem snapshot.ts). */
 export const DEFAULT_WORKSPACE_MAX_SNAPSHOTS = 10;
 
+// WorkspaceManager.get() deliberately creates a fresh Workspace instance, and
+// workspaceTools may create a fresh manager for each tool invocation. Keep
+// active exec counts shared by all instances in this Node process, keyed by
+// the persisted workspace directory rather than by the Workspace object.
+const activeWorkspaceExecCounts = new Map<string, number>();
+
+function activeExecCountFor(meta: WorkspaceMeta): number {
+  return activeWorkspaceExecCounts.get(path.resolve(meta.dir)) ?? 0;
+}
+
+function acquireActiveExecFor(meta: WorkspaceMeta): () => void {
+  const key = path.resolve(meta.dir);
+  activeWorkspaceExecCounts.set(key, (activeWorkspaceExecCounts.get(key) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const remaining = (activeWorkspaceExecCounts.get(key) ?? 1) - 1;
+    if (remaining > 0) activeWorkspaceExecCounts.set(key, remaining);
+    else activeWorkspaceExecCounts.delete(key);
+  };
+}
+
 export function validateWorkspaceId(id: string): void {
   if (!WORKSPACE_ID_RE.test(id) || id.includes('..')) {
     throw new Error(`Invalid workspace id "${id}": use letters, digits, ".", "-" and "_" only.`);
@@ -219,9 +242,11 @@ export class Workspace {
     // args nối lại) — chỉ kiểm tra tên program thì `rm -rf /` sẽ
     // lọt qua vì guard chỉ thấy `rm`.
     let releaseSlot: (() => void) | undefined;
+    let releaseSharedExec: (() => void) | undefined;
     try {
       this.guard.checkExec([command, ...args].join(' '));
       releaseSlot = this.guard.acquireExecSlot();
+      releaseSharedExec = acquireActiveExecFor(this.meta);
     } catch (err) {
       if (err instanceof SandboxDeniedError) {
         return fail(`sandbox denied exec: ${err.message}`, { quotaDenied: false });
@@ -242,6 +267,7 @@ export class Workspace {
       this.saveMeta(this.meta);
       return result;
     } finally {
+      releaseSharedExec?.();
       releaseSlot?.();
     }
   }
@@ -304,7 +330,7 @@ export class Workspace {
   createSnapshot(name?: string): WorkspaceSnapshotMeta {
     // A live workspace command can replace a checked path with a symlink while
     // snapshot.ts is copying the tree. Refuse the operation until exec has settled.
-    if (this.guard.runningExecs > 0) {
+    if (activeExecCountFor(this.meta) > 0) {
       throw new Error('cannot create a workspace snapshot while workspace commands are running');
     }
     return this.snapshots.create(this.meta, name);
@@ -319,7 +345,7 @@ export class Workspace {
   restoreSnapshot(snapshotId: string): WorkspaceSnapshotMeta {
     // Restore moves and rewrites filesDir synchronously; never race an agent
     // process that may still be writing there or replacing path components.
-    if (this.guard.runningExecs > 0) {
+    if (activeExecCountFor(this.meta) > 0) {
       throw new Error('cannot restore a workspace snapshot while workspace commands are running');
     }
     const restored = this.snapshots.restore(this.meta, snapshotId);

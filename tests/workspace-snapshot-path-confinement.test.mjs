@@ -24,7 +24,7 @@ function makeWorkspace() {
   const workspace = manager.create({ id: 'snapshot-path-test', backend: 'local' });
   workspace.writeFile('state.txt', 'snapshot-state');
   const snapshot = workspace.createSnapshot('before');
-  return { root, workspace, snapshot };
+  return { root, manager, workspace, snapshot };
 }
 
 function writeManifest(workspace, snapshot, mutate) {
@@ -192,25 +192,36 @@ test('snapshot restore rejects malformed snapshot metadata before listing or res
   }
 });
 
-test('snapshot create and restore refuse to race with an active workspace command', async () => {
-  const { workspace, snapshot } = makeWorkspace();
+test('snapshot create and restore refuse to race with an active exec across fresh managers and Workspace instances', async () => {
+  const { root, manager, workspace, snapshot } = makeWorkspace();
+  // Both manager.get() and a separate manager create independent Workspace
+  // objects for this same persisted directory, as workspaceTools does.
+  const sameManagerInstance = manager.get(workspace.id);
+  const freshManager = new WorkspaceManager({
+    rootDir: path.join(root, 'workspaces'),
+    hostBudget: HOST_BUDGET,
+  });
+  const separateManagerInstance = freshManager.get(workspace.id);
   const command = workspace.exec('node', ['-e', 'setTimeout(() => {}, 750)']);
 
   try {
-    // Workspace.exec acquires the guard slot synchronously before awaiting the backend.
+    // Workspace.exec increments the process-shared count synchronously before
+    // its first await, even though the command's Workspace instance is private.
     await new Promise((resolve) => setTimeout(resolve, 40));
-    assert.throws(
-      () => workspace.createSnapshot('while-command-runs'),
-      /workspace commands are running/,
-    );
-    assert.throws(
-      () => workspace.restoreSnapshot(snapshot.id),
-      /workspace commands are running/,
-    );
+    for (const other of [workspace, sameManagerInstance, separateManagerInstance]) {
+      assert.throws(
+        () => other.createSnapshot('while-command-runs'),
+        /workspace commands are running/,
+      );
+      assert.throws(
+        () => other.restoreSnapshot(snapshot.id),
+        /workspace commands are running/,
+      );
+    }
   } finally {
     const result = await command;
     assert.equal(result.exitCode, 0, result.stderr);
   }
 
-  assert.doesNotThrow(() => workspace.restoreSnapshot(snapshot.id));
+  assert.doesNotThrow(() => separateManagerInstance.restoreSnapshot(snapshot.id));
 });
