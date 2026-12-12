@@ -44,13 +44,12 @@ test('queue mutations invalidate polls started before their authoritative snapsh
   for (const name of ['handleSetPriority', 'handleSetAutoShed']) {
     const start = source.indexOf(`async function ${name}(`);
     assert.ok(start >= 0, `expected ${name}`);
-    const next = source.indexOf('\\n  async function ', start + 10);
-    const end = next < 0 ? source.indexOf('\\n\\n  return (', start) : next;
+    const next = source.indexOf('\n  async function ', start + 10);
+    const end = next < 0 ? source.indexOf('\n\n  return (', start) : next;
     const handler = source.slice(start, end);
-    assert.match(
-      handler,
-      /queueRequestGeneration\\.current \\+= 1;\\s*setQueue\\(data\\);/,
-      `${name} must invalidate outstanding polls before publishing its returned queue`,
-    );
+    const invalidate = handler.indexOf('queueRequestGeneration.current += 1;');
+    const publish = handler.indexOf('setQueue(data);');
+    assert.ok(invalidate >= 0, `${name} must invalidate older polls`);
+    assert.ok(publish > invalidate, `${name} must invalidate older polls before publishing its queue`);
   }
 });
