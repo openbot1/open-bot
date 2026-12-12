@@ -21,7 +21,7 @@ const ORIGIN_KEYS: Record<NonNullable<McpTaskViewLike['origin']>, string> = {
 };
 
 function progressValue(task: McpTaskViewLike): number | null {
-  if (task.progress === undefined) return null;
+  if (task.progress === undefined || !Number.isFinite(task.progress)) return null;
   return Math.round(Math.max(0, Math.min(1, task.progress)) * 100);
 }
 
