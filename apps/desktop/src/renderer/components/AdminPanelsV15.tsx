@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -98,6 +98,7 @@ export default function AdminPanelsV15({
   const t = useT();
   const [panel] = useState<AdminPanelsV15View>(() => panelProp ?? demoAdminPanelsV15());
   const [tab, setTab] = useState<AdminTab>('memory');
+  const tabRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement>>>({});
 
   const tabs: { id: AdminTab; labelKey: string }[] = [
     { id: 'memory', labelKey: 'adminV15.memoryTitle' },
@@ -113,13 +114,55 @@ export default function AdminPanelsV15({
       <h3>{t('adminV15.adminTitle')}</h3>
       <p>{panel.summary}</p>
       <p>{t('adminV15.demo')}</p>
-      <div>
+      <div role="tablist" aria-label={t('adminV15.adminTitle')}>
         {tabs.map((tb) => (
-          <button key={tb.id} type="button" onClick={() => setTab(tb.id)}>
+          <button
+            key={tb.id}
+            id={`admin-v15-tab-${tb.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === tb.id}
+            aria-controls={`admin-v15-panel-${tb.id}`}
+            tabIndex={tab === tb.id ? 0 : -1}
+            ref={(node) => {
+              if (node) tabRefs.current[tb.id] = node;
+              else delete tabRefs.current[tb.id];
+            }}
+            onClick={() => setTab(tb.id)}
+            onKeyDown={(event) => {
+              const index = tabs.findIndex((candidate) => candidate.id === tb.id);
+              let nextIndex: number | null = null;
+              if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+              else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+              else if (event.key === 'Home') nextIndex = 0;
+              else if (event.key === 'End') nextIndex = tabs.length - 1;
+              if (nextIndex !== null) {
+                event.preventDefault();
+                const nextTab = tabs[nextIndex].id;
+                setTab(nextTab);
+                tabRefs.current[nextTab]?.focus();
+              }
+            }}
+          >
             {t(tb.labelKey)}
           </button>
         ))}
       </div>
+      {tabs.filter((tb) => tb.id !== tab).map((tb) => (
+        <div
+          key={tb.id}
+          role="tabpanel"
+          id={`admin-v15-panel-${tb.id}`}
+          aria-labelledby={`admin-v15-tab-${tb.id}`}
+          hidden
+        />
+      ))}
+      <div
+        role="tabpanel"
+        id={`admin-v15-panel-${tab}`}
+        aria-labelledby={`admin-v15-tab-${tab}`}
+        tabIndex={0}
+      >
       <h4>{t(tabs.find((tb) => tb.id === tab)?.labelKey ?? 'adminV15.adminTitle')}</h4>
       <p>
         {t('adminV15.status')}: {current.status}
@@ -217,6 +260,7 @@ export default function AdminPanelsV15({
           ))}
         </ul>
       )}
+      </div>
     </div>
   );
 }
