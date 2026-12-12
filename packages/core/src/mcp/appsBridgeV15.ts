@@ -790,11 +790,12 @@ export class UiBridgeHostV15 {
           const contents = await this.options.onResourcesRead(session.sessionId, uri);
           return ok({ ok: true, uri, contents });
         } catch (err) {
-          const rawMessage = err instanceof Error ? err.message : String(err);
+          const errorText = err instanceof Error ? err.message : String(err);
+          const rawMessage = `Đọc resource "${uri}" lỗi: ${errorText}`;
           const safeMessage = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
           return deny(
             UI_JSONRPC_ERROR_CODES.internalError,
-            `Đọc resource "${uri}" lỗi: ${typeof safeMessage === 'string' ? safeMessage : 'Resource read failed.'}`,
+            typeof safeMessage === 'string' ? safeMessage : 'Resource read failed.',
           );
         }
       }
