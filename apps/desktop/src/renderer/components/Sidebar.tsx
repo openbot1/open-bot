@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -126,12 +126,22 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   // bot/thread lists keep their height instead of being pushed up by
   // a wall of buttons. Esc closes the menu (and the thread-delete
   // modal below); picking a destination closes it too.
+  const navMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const navMenuDropdownRef = useRef<HTMLDivElement>(null);
   const [navOpen, setNavOpen] = useState(false);
+  const closeNavMenu = useCallback((restoreFocus = false): void => {
+    const activeElement = document.activeElement;
+    const focusIsInsideDisclosure = navMenuDropdownRef.current?.contains(activeElement) ?? false;
+    setNavOpen(false);
+    // If closing removes the focused destination, return focus to the
+    // persistent trigger. Do not steal focus from unrelated outside controls.
+    if (restoreFocus || focusIsInsideDisclosure) navMenuButtonRef.current?.focus();
+  }, []);
   useEffect(() => {
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setNavOpen(false);
+        if (navOpen) closeNavMenu(true);
         setDeleteTarget(null);
       }
     };
@@ -429,6 +439,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           className="btn secondary"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
+          ref={navMenuButtonRef}
           aria-expanded={navOpen}
           aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
           onClick={() => setNavOpen((v) => !v)}
@@ -441,8 +452,8 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             {/* Click-outside closes the menu (Esc and picking a
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
-            <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
-            <div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown">
+            <div className="sidebar-nav-overlay" onClick={() => closeNavMenu()} />
+            <div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown" ref={navMenuDropdownRef}>
             {navItems.map((item) => (
               <button
                 key={item.key}
@@ -450,7 +461,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 className="btn secondary"
                 data-nav-key={item.key}
                 onClick={() => {
-                  setNavOpen(false);
+                  closeNavMenu();
                   item.onOpen();
                 }}
               >
