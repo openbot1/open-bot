@@ -219,19 +219,36 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   assert.ok(landmarkSnapshot.label.length > 0, 'skip link label is localized and non-empty');
   assert.equal(landmarkSnapshot.mainCount, 1, 'the desktop exposes exactly one main landmark');
   assert.equal(landmarkSnapshot.mainTabIndex, '-1', 'main can receive focus from the skip link');
+  // Exercise the real keyboard path, not HTMLElement.click(): the
+  // global skip link must be usable before entering the persistent sidebar.
+  assert.equal(await cdp.ensureFocus(), true, 'Electron page owns X focus before keyboard input');
   assert.equal(
     await evalJsStrict(`(() => {
       const link = document.querySelector('a.skip-link');
-      link?.click();
-      return location.hash;
+      if (!link) return false;
+      link.focus();
+      return document.activeElement === link;
     })()`),
-    '#main-content',
-    'activating the skip link navigates to the main landmark',
+    true,
+    'skip link receives focus before keyboard activation',
   );
+  assert.equal(
+    await evalJsStrict(`document.hasFocus()`),
+    true,
+    'the Electron document remains focused before Enter',
+  );
+  const enter = {
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  };
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', ...enter });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
   await waitFor(
-    `document.activeElement?.id === 'main-content'`,
+    `location.hash === '#main-content' && document.activeElement?.id === 'main-content'`,
     5_000,
-    'skip link activation moves focus to main content',
+    'native Enter activation moves focus to the main landmark',
   );
 
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
