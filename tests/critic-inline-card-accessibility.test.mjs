@@ -26,3 +26,11 @@ test('critic status keeps the localized verdict, score, summary, and individual 
   assert.match(source, /report\.checks\.map\(\(check\)/);
   assert.match(source, /check\.passed \? '✓' : '✗'/);
 });
+
+test('Critic ID hooks run before the nullable-report early return', () => {
+  const hookIndex = source.indexOf('const headingId = useId()');
+  const summaryHookIndex = source.indexOf('const summaryId = useId()');
+  const earlyReturnIndex = source.indexOf('if (!report) return null;');
+  assert.ok(hookIndex >= 0 && summaryHookIndex > hookIndex, 'both IDs must be allocated in stable hook order');
+  assert.ok(earlyReturnIndex > summaryHookIndex, 'nullable report return must follow every hook');
+});
