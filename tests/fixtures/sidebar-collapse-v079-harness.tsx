@@ -32,6 +32,7 @@ function mountSidebar(collapsed: boolean): boolean {
     root = null;
   }
   (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
+  (window as unknown as { __createBotCount: number }).__createBotCount = 0;
   root = createRoot(el);
   root.render(
     <Sidebar
@@ -40,7 +41,10 @@ function mountSidebar(collapsed: boolean): boolean {
       onSelect={(id) => {
         (window as unknown as { __selectedBot: string | null }).__selectedBot = id;
       }}
-      onCreate={noop}
+      onCreate={() => {
+        const state = window as unknown as { __createBotCount: number };
+        state.__createBotCount += 1;
+      }}
       onEdit={noop}
       onDelete={noop}
       onClone={noop}
