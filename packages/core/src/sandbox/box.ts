@@ -614,6 +614,12 @@ export class BotBoxManager {
           clearTimeout(setupRetryTimer);
           setupRetryTimer = undefined;
           if (child) {
+            // The retry timer is installed only after a backend setup failure
+            // has closed; no command ran and no isolation was established.
+            isolation.kind = 'none';
+            isolation.isolated = false;
+            isolation.detail = 'sandbox setup did not complete before the execution deadline; command was not run';
+            isolation.warning = `Backend "${requested}" setup failed before command execution; the deadline expired before retry and no host fallback was started.`;
             finish(child);
             return;
           }
