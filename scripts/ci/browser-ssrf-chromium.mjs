@@ -314,11 +314,16 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   );
   assert.equal(privateHits, 0, 'HTTPS redirect target must receive zero requests');
 
-  // The preceding HTTPS-to-private redirect intentionally destroys the
-  // navigation page's execution context. Keep WebSocket, WebRTC and final
-  // direct-loopback probes on a fresh document so the blocked navigation
-  // cannot invalidate subsequent browser-boundary checks.
-  const websocketPage = await context.newPage();
+  // A blocked HTTPS redirect can leave Chromium's original browsing
+  // context without a usable execution context even after page.goto rejects.
+  // Isolate the remaining WebSocket/WebRTC probes in a new context that uses
+  // the same mandatory proxy and the same test-only TLS fixture policy.
+  const websocketContext = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    proxy: { server: proxy.server, bypass: '<-loopback>' },
+  });
+  const websocketPage = await websocketContext.newPage();
+  await websocketPage.goto('about:blank', { waitUntil: 'load' });
   await disablePageWebRtc(websocketPage);
 
   // Real Chromium WebSocket traffic must use the same egress proxy. First
