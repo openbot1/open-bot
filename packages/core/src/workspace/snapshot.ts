@@ -185,6 +185,18 @@ function walkFiles(root: string): string[] {
   return out;
 }
 
+/** Treat dangling symlinks as existing entries when rolling back user data. */
+function pathEntryExistsIncludingSymlink(target: string): boolean {
+  try {
+    fs.lstatSync(target);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw err;
+  }
+}
+
 function clearDirContents(dir: string): void {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir)) {
@@ -206,6 +218,14 @@ export class WorkspaceSnapshotStore {
     if (!fs.existsSync(filesDir)) {
       throw new Error(`workspace files dir does not exist: ${filesDir}`);
     }
+    // The Workspace handle may outlive a path replacement. Validate the
+    // files root itself before readdir/copy so a root symlink cannot redirect
+    // snapshot creation outside the workspace.
+    const filesRootStat = fs.lstatSync(filesDir);
+    if (!filesRootStat.isDirectory() || filesRootStat.isSymbolicLink()) {
+      throw new Error('workspace files root must be a regular directory, not a symbolic link');
+    }
+    resolveSnapshotPath(filesDir, '.', true);
     const id = `snap-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
     const snapshotsRoot = resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, false);
     fs.mkdirSync(snapshotsRoot, { recursive: true });
@@ -450,7 +470,7 @@ export class WorkspaceSnapshotStore {
           if (backupComplete) clearDirContents(filesDir);
           for (const backupEntry of backedUpEntries) {
             const backupPath = path.join(backupDir, backupEntry);
-            if (fs.existsSync(backupPath)) {
+            if (pathEntryExistsIncludingSymlink(backupPath)) {
               fs.renameSync(backupPath, path.join(filesDir, backupEntry));
             }
           }

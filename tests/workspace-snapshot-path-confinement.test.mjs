@@ -527,3 +527,42 @@ test('workspace manager fails closed on malformed persisted lifecycle, quota, us
     assert.equal(fs.existsSync(metaPath), true, `corrupted ${field} user data must remain untouched`);
   }
 });
+
+
+test('snapshot creation rejects a symlinked files root instead of copying external files', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { workspace } = makeWorkspace();
+  const originalFilesDir = workspace.meta.filesDir;
+  const preservedTree = `${originalFilesDir}.preserved`;
+  const outside = path.join(path.dirname(workspace.meta.dir), 'outside-files-root');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, 'external.txt'), 'external-canary');
+  fs.renameSync(originalFilesDir, preservedTree);
+  fs.symlinkSync(outside, originalFilesDir, 'dir');
+
+  assert.throws(
+    () => workspace.createSnapshot('must-not-follow-root-link'),
+    /files root must be a regular directory|symbolic link/,
+  );
+  assert.equal(fs.readFileSync(path.join(outside, 'external.txt'), 'utf8'), 'external-canary');
+  assert.deepEqual(
+    fs.readdirSync(path.join(workspace.meta.dir, 'snapshots')).filter(name => name.startsWith('snap-')).length,
+    1,
+    'rejected root symlink must not create a partial snapshot',
+  );
+  assert.ok(fs.lstatSync(originalFilesDir).isSymbolicLink());
+  assert.equal(fs.readFileSync(path.join(preservedTree, 'state.txt'), 'utf8'), 'snapshot-state');
+});
+
+
+test('restore rollback checks backup entries with lstat so dangling symlinks are not mistaken for missing files', () => {
+  const source = read('packages/core/src/workspace/snapshot.ts');
+  assert.match(source, /function pathEntryExistsIncludingSymlink\(target: string\): boolean/);
+  assert.match(source, /fs\.lstatSync\(target\)/);
+  assert.match(source, /if \(pathEntryExistsIncludingSymlink\(backupPath\)\)/);
+  assert.doesNotMatch(source, /if \(fs\.existsSync\(backupPath\)\)/);
+});
