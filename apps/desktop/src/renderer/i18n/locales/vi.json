@@ -9613,5 +9613,7 @@
   "workspace.filesLoading": "Đang tải tệp…",
   "workspace.filesLoadFailed": "Không tải được danh sách tệp workspace.",
   "workspace.filesEmpty": "Workspace này chưa có tệp.",
-  "workspace.filesLimitNotice": "Mỗi lần làm mới hiển thị tối đa 200 mục."
+  "workspace.filesLimitNotice": "Mỗi lần làm mới hiển thị tối đa 200 mục.",
+  "workspace.filesExpandFolder": "Mở rộng thư mục",
+  "workspace.filesCollapseFolder": "Thu gọn thư mục"
 }
