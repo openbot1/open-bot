@@ -142,16 +142,16 @@ export default function AuditLogV15Panel({
       {filtered.length === 0 ? (
         <p>{t('fleetV15.auditNoRows')}</p>
       ) : (
-        <table>
+        <table aria-label={t('fleetV15.auditTitle')}>
           <thead>
             <tr>
-              <th>{t('fleetV15.auditTime')}</th>
-              <th>{t('fleetV15.auditSource')}</th>
-              <th>{t('fleetV15.auditAction')}</th>
-              <th>{t('fleetV15.auditActor')}</th>
-              <th>{t('fleetV15.auditTarget')}</th>
-              <th>{t('fleetV15.auditDetail')}</th>
-              <th>{t('fleetV15.auditVerified')}</th>
+              <th scope="col">{t('fleetV15.auditTime')}</th>
+              <th scope="col">{t('fleetV15.auditSource')}</th>
+              <th scope="col">{t('fleetV15.auditAction')}</th>
+              <th scope="col">{t('fleetV15.auditActor')}</th>
+              <th scope="col">{t('fleetV15.auditTarget')}</th>
+              <th scope="col">{t('fleetV15.auditDetail')}</th>
+              <th scope="col">{t('fleetV15.auditVerified')}</th>
             </tr>
           </thead>
           <tbody>
