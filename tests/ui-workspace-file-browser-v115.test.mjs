@@ -30,6 +30,12 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   const main = read('apps/desktop/src/main/main.ts');
   assert.match(main, /registerMainWindowIpcHandler\('workspaces:files:list'[\s\S]*?requireId\(payload\?\.workspaceId, 'workspaceId'\)[\s\S]*?\.listFiles\(\)/);
   const workspace = read('packages/core/src/workspace/workspace.ts');
+  assert.match(workspace, /private validateMetaPaths\(meta: WorkspaceMeta, expectedId: string\)/);
+  assert.match(workspace, /meta\.id !== expectedId/);
+  assert.match(workspace, /path\.resolve\(meta\.filesDir\) !== path\.resolve\(expectedFilesDir\)/);
+  assert.match(workspace, /this\.validateMetaPaths\(readMetaFile\(metaPath\), id\)/);
+  assert.ok(workspace.includes('workspace metadata must be a regular file'));
+  assert.match(workspace, /cannot safely fall back from/);
   assert.match(workspace, /listFiles\(relPath = '\.'\): WorkspaceEntry\[\]/);
   assert.ok(workspace.includes('const filesRootStat = fs.lstatSync(this.meta.filesDir)'));
   assert.ok(workspace.includes('const stat = fs.lstatSync(full);'));
