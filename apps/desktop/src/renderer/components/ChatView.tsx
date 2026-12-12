@@ -170,6 +170,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const [input, setInput] = useState('');
   const [messageCopyState, setMessageCopyState] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const latestMessageRef = useRef<HTMLDivElement>(null);
   // Keep the reader anchored to history while new messages/tools stream in.
   // Auto-follow is enabled only while the viewport remains near the latest item.
   const shouldFollowChatRef = useRef(true);
@@ -184,9 +185,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
   const jumpToLatest = () => {
     shouldFollowChatRef.current = true;
-    setShowJumpToLatest(false);
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
+    // The jump button is removed once the viewport reaches the latest item.
+    // Move focus first so keyboard users remain in the conversation.
+    const latestMessage = latestMessageRef.current;
+    if (latestMessage) latestMessage.focus({ preventScroll: true });
+    else el?.focus({ preventScroll: true });
+    setShowJumpToLatest(false);
   };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
@@ -1335,12 +1341,17 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         )}
       </header>
 
-      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll}>
+      <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll}>
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
+        {messages.map((m, index) => (
+          <div
+            key={m.id}
+            ref={index === messages.length - 1 ? latestMessageRef : undefined}
+            tabIndex={-1}
+            className={`msg ${m.role}`}
+          >
             {/* v0.63 (vision channel): user bubbles carry their images
                 as thumbnails (data URL built from the bubble's own
                 base64 — never logged); click to view large. v0.65:
