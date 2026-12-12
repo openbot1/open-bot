@@ -49,7 +49,11 @@ test('real Chromium egress acceptance covers ws, wss and zero private WebSocket 
   assert.match(proxy, /purpose: 'websocket'/);
   assert.match(chromiumAcceptance, /validatedConnectAttempts >= 1/);
   assert.match(chromiumAcceptance, /validatedConnectAttempts > connectAttemptsBeforePrivateRedirect/);
-  assert.match(chromiumAcceptance, /validatedWebSocketUpstreamAttempts, 1/);
+  assert.match(chromiumAcceptance, /publicWsConnectAttempts\.length > 0 \|\| publicWsUpgradeAttempts > 0/);
+  assert.match(
+    chromiumAcceptance,
+    /validatedWebSocketUpstreamAttempts,\s*websocketUpstreamAttemptsBeforeWss/,
+  );
 });
 
 test('WebRTC init helper uses a structural Playwright-compatible contract', () => {
