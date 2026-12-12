@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useT } from '../i18n/useT';
+import { copyTextToClipboard } from './clipboard';
 import { highlightCode, parseMarkdown, type MdBlock, type MdInline } from './markdownParser';
 
 /**
@@ -76,6 +78,47 @@ function BlockNodes({ blocks }: { blocks: MdBlock[] }) {
   );
 }
 
+function CodeBlock({ block }: { block: Extract<MdBlock, { kind: 'code' }> }) {
+  const t = useT();
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const spans = useMemo(() => highlightCode(block.text), [block.text]);
+
+  const copyCode = async () => {
+    const copied = await copyTextToClipboard(block.text);
+    setCopyState(copied ? 'copied' : 'failed');
+  };
+
+  return (
+    <div className="md-code">
+      <div className="md-code-head">
+        <span className="md-code-language">{block.lang || 'code'}</span>
+        <button
+          type="button"
+          className="md-code-copy"
+          data-testid="copy-code-button"
+          aria-label={t(copyState === 'copied' ? 'chat.copiedCode' : 'chat.copyCode')}
+          onClick={() => void copyCode()}
+        >
+          {copyState === 'copied' ? t('chat.copiedCode') : copyState === 'failed' ? t('chat.copyFailed') : t('chat.copyCode')}
+        </button>
+      </div>
+      <pre>
+        <code>
+          {spans.map((span, i) =>
+            span.cls ? (
+              <span key={i} className={`tok-${span.cls}`}>
+                {span.text}
+              </span>
+            ) : (
+              <span key={i}>{span.text}</span>
+            ),
+          )}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
 function Block({ block }: { block: MdBlock }) {
   switch (block.kind) {
     case 'heading': {
@@ -106,27 +149,8 @@ function Block({ block }: { block: MdBlock }) {
           <InlineNodes nodes={block.children} />
         </p>
       );
-    case 'code': {
-      const spans = highlightCode(block.text);
-      return (
-        <div className="md-code">
-          <div className="md-code-head">{block.lang || 'code'}</div>
-          <pre>
-            <code>
-              {spans.map((span, i) =>
-                span.cls ? (
-                  <span key={i} className={`tok-${span.cls}`}>
-                    {span.text}
-                  </span>
-                ) : (
-                  <span key={i}>{span.text}</span>
-                ),
-              )}
-            </code>
-          </pre>
-        </div>
-      );
-    }
+    case 'code':
+      return <CodeBlock block={block} />;
     case 'list': {
       const items = block.items.map((itemBlocks, i) => (
         <li key={i}>
