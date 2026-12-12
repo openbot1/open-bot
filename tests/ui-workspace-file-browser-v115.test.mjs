@@ -137,3 +137,9 @@ test('workspace file listing sorts each directory before applying its 200-entry 
     'return naturalOrder || (left.name < right.name ? -1 : left.name > right.name ? 1 : 0);',
   ));
 });
+
+
+test('workspace panel leaves the single application main landmark to the app shell', () => {
+  assert.match(panel, /<div className="main workspace-page">/);
+  assert.doesNotMatch(panel, /<main\b/);
+});

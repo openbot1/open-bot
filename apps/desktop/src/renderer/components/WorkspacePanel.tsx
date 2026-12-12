@@ -122,7 +122,7 @@ export default function WorkspacePanel({
   };
 
   return (
-    <main className="main workspace-page">
+    <div className="main workspace-page">
       <header className="workspace-page-header">
         <div>
           <p className="workspace-eyebrow">{t('workspace.eyebrow')}</p>
@@ -360,6 +360,6 @@ export default function WorkspacePanel({
           );
         })}
       </section>
-    </main>
+    </div>
   );
 }
