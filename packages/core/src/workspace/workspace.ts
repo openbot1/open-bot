@@ -248,6 +248,10 @@ export class Workspace {
       releaseSlot = this.guard.acquireExecSlot();
       releaseSharedExec = acquireActiveExecFor(this.meta);
     } catch (err) {
+      // If either guard acquisition fails after the other was acquired, do not
+      // leave a stale active-exec count that would block snapshots forever.
+      releaseSharedExec?.();
+      releaseSlot?.();
       if (err instanceof SandboxDeniedError) {
         return fail(`sandbox denied exec: ${err.message}`, { quotaDenied: false });
       }
