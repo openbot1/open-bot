@@ -45,6 +45,10 @@ Copy toàn bộ cây file + manifest sha256 từng file. Restore kiểm tra
 hash trước và sau khi copy; lỗi giữa chừng thì rollback về nội dung
 cũ — workspace không rơi vào trạng thái nửa-vời. Giữ tối đa 10
 snapshot/workspace (prune tự động).
+Manifest path được kiểm tra lại trước restore: chặn traversal, symlink và
+collision theo quy tắc filesystem của nền tảng. Trên Windows, restore từ chối
+tên thiết bị DOS, ký tự cấm/ADS, control character và tên kết thúc bằng dấu
+chấm hoặc ASCII space; trên macOS, so sánh tên sau Unicode NFD + case-fold.
 
 ## Hardening (kế thừa sandbox, không phá API cũ)
 
