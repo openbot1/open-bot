@@ -55,7 +55,7 @@ const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b|\bsk_(?:live
 const KEY_VALUE_SHAPE_RE =
   /\b(api[-_]?(?:key|token)|access[-_]?key(?:[-_]?id)?|access[-_]?token|refresh[-_]?token|aws[-_]?access[-_]?key[-_]?id|aws[-_]?secret[-_]?access[-_]?key|aws[-_]?session[-_]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session[-_]?token|signature|sig|client[-_]?secret|authorization|private[-_]?key|passphrase|credentials?|cookie|auth[-_]?token|secret|password|passwd|token)["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s&;,]+)/gi;
 /** User-info in URLs can contain basic-auth credentials; keep the scheme/host boundary, never the user-info. */
-const URL_USERINFO_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^/@\\s]+@/gi;
+const URL_USERINFO_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
 /** PEM private-key blocks must never be truncated into a partially visible secret. */
 const PRIVATE_KEY_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gi;
 
