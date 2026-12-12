@@ -92,6 +92,8 @@ export default function ComputersView({ bots, onBack }: Props) {
   const probeInFlight = useRef(false);
   // A slower queue poll must not overwrite a newer poll or publish after unmount.
   const queueRequestGeneration = useRef(0);
+  const mountedRef = useRef(false);
+  const actionInFlight = useRef(false);
 
   const botName = useCallback(
     (botId: string): string => bots.find((b) => b.id === botId)?.name ?? botId,
@@ -99,50 +101,53 @@ export default function ComputersView({ bots, onBack }: Props) {
   );
 
   const loadProbe = useCallback(async (quiet = false) => {
-    if (!quiet) setProbeLoading(true);
-    if (probeInFlight.current) return;
+    if (!mountedRef.current || probeInFlight.current) return;
     probeInFlight.current = true;
+    if (!quiet) setProbeLoading(true);
     setError(null);
     try {
       const data = await callOpenBot<ComputersProbeView>('computers:probe', 'probeComputers');
+      if (!mountedRef.current) return;
       if (data) setProbe((prev) => (sameJson(prev, data) ? prev : data));
       else if (!quiet) setError(t('computers.loadError'));
     } catch (err) {
-      if (!quiet) setError((err as Error).message || t('computers.loadError'));
+      if (mountedRef.current && !quiet) setError((err as Error).message || t('computers.loadError'));
     } finally {
       probeInFlight.current = false;
-      if (!quiet) setProbeLoading(false);
+      if (mountedRef.current && !quiet) setProbeLoading(false);
     }
   }, [t]);
 
   const loadComputers = useCallback(async (quiet = false) => {
-    if (!quiet) setComputersLoading(true);
-    if (listInFlight.current) return;
+    if (!mountedRef.current || listInFlight.current) return;
     listInFlight.current = true;
+    if (!quiet) setComputersLoading(true);
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:list', 'listComputers');
-      if (list) setComputers((prev) => (sameJson(prev, list) ? prev : list));
+      if (mountedRef.current && list) setComputers((prev) => (sameJson(prev, list) ? prev : list));
     } catch (err) {
-      if (!quiet) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current && !quiet) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
       listInFlight.current = false;
-      if (!quiet) setComputersLoading(false);
+      if (mountedRef.current && !quiet) setComputersLoading(false);
     }
   }, [t]);
 
   const loadQueue = useCallback(async () => {
+    if (!mountedRef.current) return;
     const requestId = ++queueRequestGeneration.current;
     try {
       const data = await callOpenBot<ComputerQueueView>('computers:queue', 'getComputerQueue');
-      if (requestId !== queueRequestGeneration.current) return;
+      if (!mountedRef.current || requestId !== queueRequestGeneration.current) return;
       if (data) setQueue((prev) => (sameJson(prev, data) ? prev : data));
     } catch (err) {
-      if (requestId !== queueRequestGeneration.current) return;
+      if (!mountedRef.current || requestId !== queueRequestGeneration.current) return;
       setActionError((err as Error).message || t('computers.actionError'));
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadProbe();
     void loadComputers();
     void loadQueue();
@@ -169,6 +174,7 @@ export default function ComputersView({ bots, onBack }: Props) {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      mountedRef.current = false;
       queueRequestGeneration.current += 1;
       clearInterval(listTimer);
       clearInterval(probeTimer);
@@ -176,45 +182,55 @@ export default function ComputersView({ bots, onBack }: Props) {
     };
   }, [loadProbe, loadComputers, loadQueue]);
 
+  const beginAction = (action: string): boolean => {
+    if (!mountedRef.current || actionInFlight.current) return false;
+    actionInFlight.current = true;
+    setBusyAction(action);
+    return true;
+  };
+
+  const finishAction = () => {
+    actionInFlight.current = false;
+    if (mountedRef.current) setBusyAction(null);
+  };
+
   const botsWithoutComputers = bots.filter((b) => !computers.some((c) => c.computer.botId === b.id));
 
   async function handlePlan() {
-    if (botsWithoutComputers.length === 0) return;
+    if (botsWithoutComputers.length === 0 || !beginAction('plan')) return;
     setPlanLoading(true);
     setActionError(null);
     try {
       const data = await callOpenBot<ComputerPlanView>('computers:plan', 'planComputers', {
         botIds: botsWithoutComputers.map((b) => b.id),
       });
-      if (data) setPlan(data);
+      if (mountedRef.current && data) setPlan(data);
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setPlanLoading(false);
+      if (mountedRef.current) setPlanLoading(false);
+      finishAction();
     }
   }
-
   async function handleCreate() {
-    if (botsWithoutComputers.length === 0) return;
-    setBusyAction('create');
+    if (botsWithoutComputers.length === 0 || !beginAction('create')) return;
     setActionError(null);
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:create', 'createComputers', {
         botIds: botsWithoutComputers.map((b) => b.id),
       });
-      if (list) {
+      if (mountedRef.current && list) {
         setComputers(list);
         setPlan(null);
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleComputerAction(botId: string, action: 'start' | 'pause' | 'resume' | 'stop') {
-    setBusyAction(`${action}:${botId}`);
+    if (!beginAction(`${action}:${botId}`)) return;
     setActionError(null);
     try {
       const channel = `computers:${action}` as const;
@@ -227,131 +243,104 @@ export default function ComputersView({ bots, onBack }: Props) {
               ? 'resumeComputer'
               : 'stopComputer';
       const updated = await callOpenBot<ComputerStatusView>(channel, camel, botId);
-      if (updated) {
-        setComputers((prev) =>
-          prev.map((c) => (c.computer.botId === botId ? updated : c)),
-        );
+      if (mountedRef.current && updated) {
+        setComputers((prev) => prev.map((c) => (c.computer.botId === botId ? updated : c)));
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleSetVmNetwork(botId: string, network: 'none' | 'nat') {
-    setBusyAction(`network:${botId}`);
+    if (!beginAction(`network:${botId}`)) return;
     setActionError(null);
     try {
-      const updated = await callOpenBot<ComputerStatusView>('computers:set-vm-network', 'setComputerVmNetwork', {
-        botId,
-        network,
-      });
-      if (updated) {
-        setComputers((prev) =>
-          prev.map((c) => (c.computer.botId === botId ? updated : c)),
-        );
+      const updated = await callOpenBot<ComputerStatusView>('computers:set-vm-network', 'setComputerVmNetwork', { botId, network });
+      if (mountedRef.current && updated) {
+        setComputers((prev) => prev.map((c) => (c.computer.botId === botId ? updated : c)));
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleSetVmImage(botId: string) {
     const imagePath = (vmImageInputs[botId] ?? '').trim();
-    if (!imagePath) return;
-    setBusyAction(`image:${botId}`);
+    if (!imagePath || !beginAction(`image:${botId}`)) return;
     setActionError(null);
     try {
-      const updated = await callOpenBot<ComputerStatusView>('computers:set-vm-image', 'setComputerVmImage', {
-        botId,
-        imagePath,
-      });
-      if (updated) {
-        setComputers((prev) =>
-          prev.map((c) => (c.computer.botId === botId ? updated : c)),
-        );
+      const updated = await callOpenBot<ComputerStatusView>('computers:set-vm-image', 'setComputerVmImage', { botId, imagePath });
+      if (mountedRef.current && updated) {
+        setComputers((prev) => prev.map((c) => (c.computer.botId === botId ? updated : c)));
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleShed() {
-    setBusyAction('shed');
+    if (!beginAction('shed')) return;
     setActionError(null);
     setShedMessage(null);
     try {
       const result = await callOpenBot<{ paused: string[] }>('computers:shed', 'shedComputers');
-      if (result) {
+      if (mountedRef.current && result) {
         setShedMessage(t('computers.shedDone', { count: result.paused.length }));
         await loadComputers();
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleSetPriority(botId: string) {
     const raw = (priorityInputs[botId] ?? '').trim();
     const priority = Number(raw);
     if (raw === '' || !Number.isFinite(priority) || Math.floor(priority) !== priority || priority < 0 || priority > 100) {
-      setActionError(t('computers.priorityInvalid'));
+      if (mountedRef.current) setActionError(t('computers.priorityInvalid'));
       return;
     }
-    setBusyAction(`priority:${botId}`);
+    if (!beginAction(`priority:${botId}`)) return;
     setActionError(null);
     try {
-      const data = await callOpenBot<ComputerQueueView>('computers:set-priority', 'setComputerPriority', {
-        botId,
-        priority,
-      });
+      const data = await callOpenBot<ComputerQueueView>('computers:set-priority', 'setComputerPriority', { botId, priority });
+      if (!mountedRef.current) return;
       if (data) setQueue(data);
       await loadComputers(true);
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleSetAutoShed(enabled: boolean) {
-    setBusyAction('auto-shed');
+    if (!beginAction('auto-shed')) return;
     setActionError(null);
     try {
-      const data = await callOpenBot<ComputerQueueView>('computers:set-auto-shed', 'setComputerAutoShed', {
-        enabled,
-      });
-      if (data) setQueue(data);
+      const data = await callOpenBot<ComputerQueueView>('computers:set-auto-shed', 'setComputerAutoShed', { enabled });
+      if (mountedRef.current && data) setQueue(data);
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
-
   async function handleCheckGuest(botId: string) {
-    setBusyAction(`guest:${botId}`);
+    if (!beginAction(`guest:${botId}`)) return;
     setActionError(null);
     try {
       const health = await callOpenBot<GuestAgentHealthView>('computers:guest-health', 'checkComputerGuestHealth', botId);
-      if (health) {
-        setComputers((prev) =>
-          prev.map((c) =>
-            c.computer.botId === botId ? { ...c, guestAgentHealth: health } : c,
-          ),
-        );
+      if (mountedRef.current && health) {
+        setComputers((prev) => prev.map((c) => c.computer.botId === botId ? { ...c, guestAgentHealth: health } : c));
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      finishAction();
     }
   }
 
@@ -387,7 +376,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       {busy && (
         <p role="alert">
           {t('computers.busy')}{' '}
-          <button type="button" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
+          <button type="button" onClick={() => void handleShed()} disabled={busyAction !== null}>
             {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
           </button>
         </p>
@@ -465,7 +454,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <p>{t('computers.allBotsHaveComputers')}</p>
         ) : (
           <div>
-            <button type="button" onClick={() => void handlePlan()} disabled={planLoading}>
+            <button type="button" onClick={() => void handlePlan()} disabled={planLoading || busyAction !== null}>
               {planLoading ? t('computers.planning') : t('computers.planButton')}
             </button>
             {plan ? (
@@ -524,7 +513,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                   </div>
                 )}
                 {plan.allocations.length > 0 && (
-                  <button type="button" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
+                  <button type="button" onClick={() => void handleCreate()} disabled={busyAction !== null}>
                     {busyAction === 'create' ? t('computers.creating') : t('computers.createButton')}
                   </button>
                 )}
@@ -542,7 +531,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <input
             type="checkbox"
             checked={queue?.autoShed ?? false}
-            disabled={busyAction === 'auto-shed'}
+            disabled={busyAction !== null}
             onChange={(e) => void handleSetAutoShed(e.target.checked)}
           />{' '}
           {t('computers.autoShedLabel')}
@@ -576,7 +565,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                       max={100}
                       value={priorityInputs[entry.botId] ?? String(entry.priority)}
                       aria-label={t('computers.priorityLabel')}
-                      disabled={busyAction === `priority:${entry.botId}`}
+                      disabled={busyAction !== null}
                       onChange={(e) =>
                         setPriorityInputs((prev) => ({ ...prev, [entry.botId]: e.target.value }))
                       }
@@ -584,7 +573,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     <button
                       type="button"
                       onClick={() => void handleSetPriority(entry.botId)}
-                      disabled={busyAction === `priority:${entry.botId}`}
+                      disabled={busyAction !== null}
                     >
                       {t('computers.priorityApply')}
                     </button>
@@ -669,7 +658,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                         <button
                           type="button"
                           onClick={() => void handleCheckGuest(computer.botId)}
-                          disabled={busyAction === `guest:${computer.botId}`}
+                          disabled={busyAction !== null}
                         >
                           {busyAction === `guest:${computer.botId}`
                             ? t('computers.guestChecking')
@@ -689,7 +678,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                       <button
                         type="button"
                         onClick={() => void handleComputerAction(computer.botId, 'pause')}
-                        disabled={busyAction === `pause:${computer.botId}`}
+                        disabled={busyAction !== null}
                       >
                         {t('computers.pause')}
                       </button>
@@ -697,7 +686,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                       <button
                         type="button"
                         onClick={() => void handleComputerAction(computer.botId, 'resume')}
-                        disabled={busyAction === `resume:${computer.botId}`}
+                        disabled={busyAction !== null}
                       >
                         {t('computers.resume')}
                       </button>
@@ -705,7 +694,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                       <button
                         type="button"
                         onClick={() => void handleComputerAction(computer.botId, 'start')}
-                        disabled={busyAction === `start:${computer.botId}`}
+                        disabled={busyAction !== null}
                       >
                         {t('computers.start')}
                       </button>
@@ -714,7 +703,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                       <button
                         type="button"
                         onClick={() => void handleComputerAction(computer.botId, 'stop')}
-                        disabled={busyAction === `stop:${computer.botId}`}
+                        disabled={busyAction !== null}
                       >
                         {t('computers.stop')}
                       </button>
@@ -733,7 +722,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                         <button
                           type="button"
                           onClick={() => void handleSetVmImage(computer.botId)}
-                          disabled={busyAction === `image:${computer.botId}`}
+                          disabled={busyAction !== null}
                         >
                           {t('computers.vmImageSet')}
                         </button>
@@ -743,7 +732,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           <select
                             value={computer.vmNetwork ?? 'none'}
                             aria-label={t('computers.vmNetworkLabel')}
-                            disabled={busyAction === `network:${computer.botId}`}
+                            disabled={busyAction !== null}
                             onChange={(e) =>
                               void handleSetVmNetwork(
                                 computer.botId,
