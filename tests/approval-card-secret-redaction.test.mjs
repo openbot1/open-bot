@@ -127,7 +127,7 @@ test('free-form credential assignments in ordinary fields are hidden and restore
   const redacted = maskApprovalArgs(original);
   const serialized = JSON.stringify(redacted);
   for (const secret of ['INLINE_API_SECRET', 'TWO WORD PASSWORD', 'INLINE_BEARER_SECRET', 'PRIVATE_MATERIAL']) {
-    assert.ok(!serialized.includes(secret), \`credential leaked from an ordinary field: \${secret}\`);
+    assert.ok(!serialized.includes(secret), 'credential leaked from an ordinary field: ' + secret);
   }
   assert.deepEqual(redacted, {
     command: REDACTED_SECRET_VALUE,
