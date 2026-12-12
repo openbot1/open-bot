@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { ApprovalRequest } from '../types';
 import { useT } from '../i18n/useT';
+import { maskApprovalArgs, restoreRedactedApprovalArgs } from './approvalArgs';
 
 interface Props {
   approval: ApprovalRequest;
@@ -14,26 +15,10 @@ interface Props {
   ) => void;
 }
 
-/** Keys that hold secrets — their values never appear on the card. */
-const SECRET_KEY_RE = /api[_-]?key|token|secret|password|passwd|auth|bearer|private[_-]?key/i;
-
-/** Mask secrets in args when the coordinator sent no argsSummary (renderer fallback). */
-function maskSecrets(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map((v) => maskSecrets(v));
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = SECRET_KEY_RE.test(k) ? '<redacted>' : maskSecrets(v);
-    }
-    return out;
-  }
-  return value;
-}
-
 function fallbackArgsSummary(args: Record<string, unknown>): string {
   let text: string;
   try {
-    text = JSON.stringify(maskSecrets(args));
+    text = JSON.stringify(maskApprovalArgs(args));
   } catch {
     text = '{}';
   }
@@ -60,20 +45,21 @@ export default function ApprovalCard({ approval, botName, onRespond }: Props) {
   const jsonErrorId = useId();
   const toolName = String(approval.call.name ?? approval.call.tool ?? t('chat.unknownTool'));
   const botLabel = botName ?? approval.botId;
-  const argsSummary = approval.argsSummary ?? fallbackArgsSummary(
-    (approval.call.args ?? approval.call.arguments ?? {}) as Record<string, unknown>,
-  );
+  const callArgs = (approval.call.args ?? approval.call.arguments ?? {}) as Record<string, unknown>;
+  const argsSummary = approval.argsSummary ?? fallbackArgsSummary(callArgs);
   const descriptionIds = [
     requestLineId,
     approval.reason ? reasonId : null,
     approval.risk ? riskId : null,
     argsSummaryId,
   ].filter((id) => id !== null).join(' ');
-  const initialArgs = JSON.stringify(approval.call.args ?? approval.call.arguments ?? {}, null, 2);
-  const [argsText, setArgsText] = useState(initialArgs);
+  // The approval event carries raw call.args for execution; never expose those
+  // credential values in the editable renderer surface.
+  const editorInitialArgs = JSON.stringify(maskApprovalArgs(callArgs), null, 2);
+  const [argsText, setArgsText] = useState(editorInitialArgs);
   const [jsonError, setJsonError] = useState('');
   const [showEdit, setShowEdit] = useState(false);
-  const edited = argsText !== initialArgs;
+  const edited = argsText !== editorInitialArgs;
 
   // v0.12 (interrupt_before): approve with edited args — parse a JSON
   // object; on failure show an inline error instead of sending.
@@ -84,7 +70,7 @@ export default function ApprovalCard({ approval, botName, onRespond }: Props) {
         throw new Error('args must be a JSON object');
       }
       setJsonError('');
-      onRespond(approval.callId, true, parsed as Record<string, unknown>);
+      onRespond(approval.callId, true, restoreRedactedApprovalArgs(parsed, callArgs) as Record<string, unknown>);
     } catch {
       setJsonError(t('approval.invalidJson'));
     }
