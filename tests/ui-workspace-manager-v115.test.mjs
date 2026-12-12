@@ -42,6 +42,7 @@ const workspaceKeys = [
   'workspace.restoreWarning',
   'workspace.restoreConfirm',
   'workspace.cancel',
+  'workspace.resourceBudget',
 ];
 
 test('workspace IPC uses the trusted main-window registration boundary', () => {
