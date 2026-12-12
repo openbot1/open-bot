@@ -39,3 +39,18 @@ test('Computers action controls all respect the shared busy slot', () => {
   assert.match(source, /disabled=\{busyAction !== null\}/);
   assert.doesNotMatch(source, /disabled=\{busyAction ===/);
 });
+
+test('queue mutations invalidate polls started before their authoritative snapshots', () => {
+  for (const name of ['handleSetPriority', 'handleSetAutoShed']) {
+    const start = source.indexOf(`async function ${name}(`);
+    assert.ok(start >= 0, `expected ${name}`);
+    const next = source.indexOf('\\n  async function ', start + 10);
+    const end = next < 0 ? source.indexOf('\\n\\n  return (', start) : next;
+    const handler = source.slice(start, end);
+    assert.match(
+      handler,
+      /queueRequestGeneration\\.current \\+= 1;\\s*setQueue\\(data\\);/,
+      `${name} must invalidate outstanding polls before publishing its returned queue`,
+    );
+  }
+});
