@@ -1306,6 +1306,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         )}
       </header>
 
+      <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {messageCopyState === null
+          ? ''
+          : t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')}
+      </span>
+
       <div className="chat-body" ref={bodyRef}>
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>

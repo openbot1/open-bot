@@ -83,3 +83,17 @@ test('chat workbench: stale clipboard completions cannot overwrite newer feedbac
   assert.match(markdown, /requestId !== copyRequestRef\.current/);
   assert.match(markdown, /copyState\?\.text === block\.text/);
 });
+
+
+test('chat workbench: message and code copy feedback is announced through persistent polite status regions', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(chat, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(chat, /messageCopyState === null[\s\S]*?chat\.copiedMessage[\s\S]*?chat\.copyFailed/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(markdown, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(markdown, /currentCopyState === 'idle'[\s\S]*?chat\.copiedCode[\s\S]*?chat\.copyFailed/);
+
+  const css = read('apps/desktop/src/renderer/styles.css');
+  assert.match(css, /\.chat-sr-only\s*\{[\s\S]*?clip-path:\s*inset\(50%\)/);
+});
