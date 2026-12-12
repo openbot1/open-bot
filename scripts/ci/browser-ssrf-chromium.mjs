@@ -314,11 +314,18 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   );
   assert.equal(privateHits, 0, 'HTTPS redirect target must receive zero requests');
 
+  // The preceding HTTPS-to-private redirect intentionally destroys the
+  // navigation page's execution context. Keep WebSocket, WebRTC and final
+  // direct-loopback probes on a fresh document so the blocked navigation
+  // cannot invalidate subsequent browser-boundary checks.
+  const websocketPage = await context.newPage();
+  await disablePageWebRtc(websocketPage);
+
   // Real Chromium WebSocket traffic must use the same egress proxy. First
   // prove a public ws:// handshake/message succeeds through a validated
   // numeric address; then prove a direct loopback ws:// target is rejected
   // before the private WebSocket listener receives any upgrade.
-  const publicWsResult = await page.evaluate((url) => new Promise((resolve) => {
+  const publicWsResult = await websocketPage.evaluate((url) => new Promise((resolve) => {
     const socket = new WebSocket(url);
     const timer = setTimeout(() => resolve('timeout'), 5_000);
     socket.addEventListener('message', (event) => {
@@ -335,7 +342,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   assert.equal(validatedConnectAttempts, 2, 'plain ws:// upgrades must not inflate the HTTPS CONNECT count');
   assert.equal(validatedWebSocketUpstreamAttempts, 1, 'one public ws:// upgrade must create exactly one validated WebSocket upstream connection');
 
-  const privateWsResult = await page.evaluate((url) => new Promise((resolve) => {
+  const privateWsResult = await websocketPage.evaluate((url) => new Promise((resolve) => {
     const socket = new WebSocket(url);
     const timer = setTimeout(() => resolve('timeout'), 5_000);
     socket.addEventListener('open', () => {
@@ -354,7 +361,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
 
   // WSS is a separate HTTPS CONNECT path followed by a WebSocket upgrade
   // inside TLS. Keep the ordinary HTTPS CONNECT assertions above unchanged.
-  const secureWsResult = await page.evaluate((url) => new Promise((resolve) => {
+  const secureWsResult = await websocketPage.evaluate((url) => new Promise((resolve) => {
     const socket = new WebSocket(url);
     const timer = setTimeout(() => resolve('timeout'), 5_000);
     socket.addEventListener('message', (event) => {
@@ -402,7 +409,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }
 
   assert.deepEqual(
-    await page.evaluate(() => {
+    await websocketPage.evaluate(() => {
       const names = ['RTCPeerConnection', 'webkitRTCPeerConnection'];
       return names.map((name) => {
         let target = Object.getPrototypeOf(window);
@@ -417,13 +424,13 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     ['undefined', 'undefined'],
     'WebRTC peer-connection APIs are disabled on the global and prototype chain',
   );
-  await page.evaluate(() => new Promise((resolve) => {
+  await websocketPage.evaluate(() => new Promise((resolve) => {
     const frame = document.createElement('iframe');
     frame.srcdoc = '<!doctype html><p>guarded child frame</p>';
     frame.addEventListener('load', () => resolve(true), { once: true });
     document.body.append(frame);
   }));
-  const childFrame = page.frames().find((frame) => frame !== page.mainFrame());
+  const childFrame = websocketPage.frames().find((frame) => frame !== websocketPage.mainFrame());
   assert.ok(childFrame, 'child frame loaded');
   assert.deepEqual(
     await childFrame.evaluate(() => {
@@ -447,7 +454,7 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     'http://localhost:' + privatePort + '/localhost',
     'http://[::1]:' + privateV6Port + '/direct-ipv6',
   ]) {
-    const blocked = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    const blocked = await websocketPage.goto(target, { waitUntil: 'domcontentloaded', timeout: 15_000 });
     assert.ok(blocked, 'Chromium must receive a proxy response for ' + target);
     assert.equal(blocked.status(), 403, 'proxy must reject direct loopback navigation: ' + target);
   }
