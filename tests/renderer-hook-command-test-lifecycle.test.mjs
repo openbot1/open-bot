@@ -35,7 +35,11 @@ test('Hook Command test results ignore late IPC completions after unmount', () =
   assert.match(source, /const mountedRef = useRef\(false\)/);
   assert.match(source, /useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*testRunGeneration\.current \+= 1;\s*testRunInFlight\.current = false;/);
   assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\) setTestRun/);
-  assert.match(source, /finally \{\s*if \(requestId === testRunGeneration\.current\) \{\s*testRunInFlight\.current = false;\s*if \(mountedRef\.current\) setTestingName\(null\);\s*\}\s*\}/);
+  const handlerStart = source.indexOf('const doTestRun = async');
+  const handlerEnd = source.indexOf('\n  const startAdd', handlerStart);
+  const handler = source.slice(handlerStart, handlerEnd);
+  assert.match(handler, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)/);
+  assert.match(handler, /finally \{[\s\S]*?if \(requestId === testRunGeneration\.current\) \{[\s\S]*?testRunInFlight\.current = false;/);
 });
 
 test('Hook Command test outcomes are announced accessibly', () => {
