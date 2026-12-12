@@ -90,8 +90,11 @@ export default function WorkspacePanel({
       </section>
 
       {error ? <p className="workspace-error" role="alert">{error}</p> : null}
+      <div className="workspace-sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {loading ? t('workspace.loading') : busy ? t('workspace.operationInProgress') : ''}
+      </div>
       {loading || busy ? (
-        <p className="workspace-empty" role="status" aria-live="polite" aria-atomic="true">
+        <p className="workspace-empty" aria-hidden="true">
           {loading ? t('workspace.loading') : t('workspace.operationInProgress')}
         </p>
       ) : null}
