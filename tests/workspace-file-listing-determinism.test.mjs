@@ -273,6 +273,15 @@ test('reopening a persisted container workspace without its runtime fails closed
     const persistedFilesDir = containerWorkspace.filesDir;
     assert.equal(fs.readFileSync(path.join(persistedFilesDir, 'container-data.txt'), 'utf8'), 'preserve-this-data');
 
+    const sameRuntimeManager = new WorkspaceManager({
+      rootDir: workspacesRoot,
+      hostBudget: HOST_BUDGET,
+      containerRunner,
+    });
+    const reopenedWithRuntime = sameRuntimeManager.get('container-reopen');
+    assert.equal(reopenedWithRuntime.backendKind, 'container');
+    assert.equal(reopenedWithRuntime.readFile('container-data.txt'), 'preserve-this-data');
+
     const localOnlyManager = new WorkspaceManager({
       rootDir: workspacesRoot,
       hostBudget: HOST_BUDGET,
