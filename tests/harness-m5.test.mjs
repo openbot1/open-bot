@@ -268,6 +268,60 @@ test('M5 ndjson redact: secret key/Bearer/chuỗi dài/tool args value không l�
   assert.match(long.delta, /cắt ngắn/);
 });
 
+test('M5 ndjson redacts common provider tokens, access-key fields and PEM private keys', () => {
+  const credentials = {
+    github: 'ghp_' + 'G'.repeat(36),
+    githubFineGrained: 'github_pat_' + 'F'.repeat(30),
+    gitlab: 'glpat-' + 'L'.repeat(24),
+    slack: 'xoxb-' + '1'.repeat(12) + '-' + 'S'.repeat(20),
+    slackApp: 'xapp-' + '2'.repeat(12) + '-' + 'A'.repeat(20),
+    npm: 'npm_' + 'N'.repeat(30),
+    pypi: 'pypi-' + 'P'.repeat(30),
+    docker: 'dckr_pat_' + 'D'.repeat(30),
+    huggingFace: 'hf_' + 'H'.repeat(30),
+    awsAccessKey: 'AKIA' + 'ABCDEFGHIJKLMNOP',
+    awsSessionKey: 'ASIA' + 'QRSTUVWXYZABCDEF',
+    google: 'AIza' + 'Z'.repeat(35),
+    sendgrid: 'SG.' + 'S'.repeat(20) + '.' + 'T'.repeat(20),
+  };
+  const pem = '-----BEGIN RSA PRIVATE KEY-----\\nPRIVATE_KEY_MATERIAL\\n-----END RSA PRIVATE KEY-----';
+  const payload = sanitizeHarnessPayload('result', {
+    text: [
+      credentials.github,
+      credentials.githubFineGrained,
+      credentials.gitlab,
+      credentials.slack,
+      credentials.slackApp,
+      credentials.npm,
+      credentials.pypi,
+      credentials.docker,
+      credentials.huggingFace,
+      credentials.awsAccessKey,
+      credentials.awsSessionKey,
+      credentials.google,
+      credentials.sendgrid,
+      pem,
+      'api_key="INLINE_API_KEY_SECRET"',
+      "password='two word password'",
+    ].join('\\n'),
+    awsAccessKeyId: credentials.awsAccessKey,
+    accessKeyId: credentials.awsSessionKey,
+    nested: { clientSecret: 'INLINE_CLIENT_SECRET', refreshToken: 'INLINE_REFRESH_TOKEN', visible: 'safe value' },
+    inputTokens: 20,
+  });
+
+  assert.equal(payload.awsAccessKeyId, '<redacted>');
+  assert.equal(payload.accessKeyId, '<redacted>');
+  assert.equal(payload.nested.clientSecret, '<redacted>');
+  assert.equal(payload.nested.refreshToken, '<redacted>');
+  assert.equal(payload.nested.visible, 'safe value');
+  assert.equal(payload.inputTokens, 20);
+  for (const secret of [...Object.values(credentials), 'PRIVATE_KEY_MATERIAL', 'INLINE_API_KEY_SECRET', 'two word password']) {
+    assert.ok(!payload.text.includes(secret), 'credential leaked into harness log: ' + secret);
+  }
+  assert.match(payload.text, /<redacted>/);
+});
+
 test('M5 ndjson xoay file: vượt maxFileBytes thì xoay, file cũ vẫn đọc được', () => {
   const dir = makeTempDir();
   const log = new ThreadLog(path.join(dir, 'logs'), { maxFileBytes: 200, maxTotalBytes: 100000 });
