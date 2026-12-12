@@ -32,6 +32,9 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   const workspace = read('packages/core/src/workspace/workspace.ts');
   assert.match(workspace, /listFiles\(relPath = '\.'\): WorkspaceEntry\[\]/);
   assert.ok(workspace.includes('const filesRootStat = fs.lstatSync(this.meta.filesDir)'));
+  assert.ok(workspace.includes('const stat = fs.lstatSync(full);'));
+  assert.ok(workspace.includes('if (stat.isSymbolicLink()) continue;'));
+  assert.ok(workspace.includes('entry.isDirectory() && stat.isDirectory()'));
   assert.ok(workspace.includes('filesRootStat.isDirectory() || filesRootStat.isSymbolicLink()'));
   assert.match(workspace, /if \(out\.length >= 200\) return;/);
   assert.doesNotMatch(main, /workspaces:files:list'[\s\S]{0,500}readFile\(/);
