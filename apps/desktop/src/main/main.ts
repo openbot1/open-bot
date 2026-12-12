@@ -4498,13 +4498,46 @@ function expectedMainRendererUrl(): string {
     : pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
 }
 
+function toWorkspaceIpcError(channel: string, error: unknown): Error {
+  // Keep full diagnostics in the main process only. Filesystem errors can
+  // contain absolute userData/workspace paths; the renderer must never see them.
+  console.error(`[Open Bot] ${channel} failed`, error);
+  const message = error instanceof Error ? error.message : '';
+  const pathSeparator = String.fromCharCode(92);
+  const tokens = message.replaceAll('\n', ' ').replaceAll('\r', ' ').split(' ');
+  const hasAbsolutePath = tokens.some((token) => {
+    const candidate = token
+      .replaceAll('"', '')
+      .replaceAll("'", '')
+      .replaceAll('(', '')
+      .replaceAll(')', '')
+      .replaceAll(',', '')
+      .replaceAll(';', '');
+    const first = candidate.charCodeAt(0);
+    const driveQualified = first >= 65 && first <= 90 || first >= 97 && first <= 122;
+    const hasWindowsRoot = driveQualified && candidate[1] === ':' &&
+      (candidate[2] === pathSeparator || candidate[2] === '/');
+    return candidate.startsWith('/') || candidate.startsWith(pathSeparator.repeat(2)) || hasWindowsRoot;
+  });
+  return new Error(
+    hasAbsolutePath
+      ? 'Workspace operation failed. Check application logs for details.'
+      : message || 'Workspace operation failed.',
+  );
+}
+
 function registerMainWindowIpcHandler(
   channel: string,
   handler: (...args: any[]) => any,
 ): void {
   ipcMain.handle(channel, (event, ...args) => {
     assertTrustedMainWindowIpcSender(event, mainWindow, expectedMainRendererUrl(), channel);
-    return handler(event, ...args);
+    try {
+      return handler(event, ...args);
+    } catch (error) {
+      if (channel.startsWith('workspaces:')) throw toWorkspaceIpcError(channel, error);
+      throw error;
+    }
   });
 }
 
