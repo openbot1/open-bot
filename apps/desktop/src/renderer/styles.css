@@ -333,3 +333,15 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .eval-v111-item.selected { border-color: var(--accent); }
 .eval-v111-detail { margin: 0 20px 12px; padding: 8px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
 .eval-v111-detail p { margin: 4px 0; }
+
+.chat-response-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
