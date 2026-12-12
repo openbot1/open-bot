@@ -3,8 +3,9 @@
  * agent end-to-end (v1.39, Đội T4).
  *
  * Chạy thật: probe sandbox + chạy lệnh thật trong box bwrap qua
- * BotBoxManager (bwrap có trên máy này; nếu môi trường thiếu bwrap thì
- * test assert fallback ghi rõ thay vì giả vờ cách ly), agent scripted
+ * BotBoxManager (chỉ yêu cầu isolation khi runtime namespace thật sự chạy
+ * được; nếu kernel từ chối namespace thì test xác nhận fallback ghi rõ),
+ * agent scripted
  * thật (plan + repo map + sandbox + verification), tools thật trên
  * tmpdir. Không gọi model/mạng.
  *   npm run build --workspace=@open-bot/core  (scoped, trong worktree)
@@ -97,18 +98,23 @@ function testCtx(workspaceDir) {
   return { workspaceDir };
 }
 
-test('sandbox probe: báo đúng isolation + bwrap + uid trên máy này', () => {
+test('sandbox probe: báo đúng runtime isolation + bwrap + uid trên máy này', () => {
   const probe = v17ProbeSandbox();
   assert.equal(probe.platform, 'linux');
-  // Máy này có bwrap 0.9.0 (đã xác minh khi làm task).
-  assert.equal(probe.bwrapAvailable, true);
-  assert.equal(probe.isolation, 'bwrap');
-  // Máy này chạy dưới root (uid 0) — probe phải cảnh báo rõ điều đó
-  // thay vì báo non-root; máy non-root thì khuyến nghị chạy bwrap non-root.
-  if (probe.uid === 0) {
-    assert.match(probe.recommendation, /root/);
+  // Binary có mặt không đồng nghĩa kernel cho phép tạo namespace. Chỉ
+  // capability đã qua runtime probe mới được báo là available.
+  assert.equal(probe.bwrapAvailable, probe.isolation === 'bwrap');
+  assert.ok(['bwrap', 'unshare', 'none'].includes(probe.isolation));
+  if (probe.isolation === 'bwrap') {
+    if (probe.uid === 0) {
+      assert.match(probe.recommendation, /root/);
+    } else {
+      assert.match(probe.recommendation, /non-root/);
+    }
+  } else if (probe.isolation === 'unshare') {
+    assert.match(probe.recommendation, /unshare/);
   } else {
-    assert.match(probe.recommendation, /non-root/);
+    assert.match(probe.recommendation, /isolation=none/);
   }
 });
 
@@ -379,7 +385,16 @@ test('tools: sandbox probe + eval + verify chạy thật trên tmpdir', async ()
     const tools = createCodingV17Tools(() => base);
     const sandbox = getTool(tools, 'coding_v17_sandbox');
     const probed = await runTool(sandbox, { action: 'probe' }, ctx);
-    assert.match(probed, /isolation=bwrap/);
+    // The tool must report the same runtime capability as the direct probe.
+    // Never assert bwrap merely because the binary may be installed: hosted
+    // runners can deny namespace creation and must report isolation=none.
+    const probe = v17ProbeSandbox();
+    assert.match(probed, new RegExp(`isolation=${probe.isolation}`));
+    assert.match(probed, new RegExp(`bwrap=${probe.bwrapAvailable}`));
+    assert.match(probed, new RegExp(`unshare=${probe.unshareAvailable}`));
+    if (probe.isolation === 'none') {
+      assert.match(probed, /không cách ly/);
+    }
     // Máy này chạy dưới root: tool từ chối mặc định, chỉ chạy khi
     // allowRoot tường minh — và kết quả phải ghi rõ ROOT.
     const refused = await runTool(sandbox, {
