@@ -89,6 +89,50 @@ function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// Keep every top-level renderer destination discoverable in the native window title.
+const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = {
+  "dashboard": "sidebar.dashboard",
+  "planner": "sidebar.plans",
+  "settings": "sidebar.settings",
+  "marketplace": "sidebar.marketplace",
+  "bot-marketplace": "sidebar.botMarketplace",
+  "plugin-marketplace": "sidebar.pluginMarketplace",
+  "mcp": "sidebar.mcpMarketplace",
+  "mcp-apps": "sidebar.mcpApps",
+  "mcp-tasks": "sidebar.mcpTasks",
+  "team": "sidebar.team",
+  "agent-teams": "sidebar.agentTeams",
+  "agent-teams-v2": "sidebar.agentTeamsV2",
+  "agent-teams-v3": "sidebar.agentTeamsV3",
+  "computers": "sidebar.computers",
+  "fleet": "sidebar.fleet",
+  "fleet-console": "sidebar.fleetConsole",
+  "skills": "sidebar.skills",
+  "memory": "sidebar.memory",
+  "automations": "sidebar.automations",
+  "agui": "sidebar.activityFeed",
+  "harness2": "sidebar.harness2",
+  "traces": "trace.title",
+  "eventlog": "sidebar.eventLog",
+  "voice-sessions": "sidebar.voiceSessions",
+  "runlog": "sidebar.runLog",
+  "event-stream": "sidebar.eventStream",
+  "eval-harness": "sidebar.evalHarness",
+  "eval-v111": "sidebar.evalV111",
+  "eval-fleet": "sidebar.evalFleet",
+  "plans": "sidebar.plans",
+  "a2a": "sidebar.a2aAgents",
+  "group": "sidebar.groupChat",
+  "channels": "sidebar.channels",
+  "tools": "sidebar.tools",
+  "connected-apps": "sidebar.connectedApps",
+  "canvas": "sidebar.canvas",
+  "internet-data": "sidebar.internetData",
+  "mcp-tasks-monitor": "sidebar.mcpTasksMonitor",
+  "doctor-team": "sidebar.doctorTeam",
+  "acp-control": "sidebar.acpControl"
+};
+
 /** v0.60 (UI-10): localStorage may be unavailable — never crash on it. */
 function safeLocalStorage(): Storage | null {
   try {
@@ -1282,6 +1326,18 @@ export default function App() {
   };
 
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
+
+  const titleLabel = view === 'chat'
+    ? selectedBot?.name?.trim() ?? ''
+    : DESKTOP_VIEW_TITLE_KEYS[view]
+      ? t(DESKTOP_VIEW_TITLE_KEYS[view])
+      : '';
+  const documentTitle = titleLabel ? `${titleLabel} — Open Bot` : 'Open Bot';
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = documentTitle;
+    }
+  }, [documentTitle]);
 
   // v0.60 (UI-10): first-run screen — chat view, bot list loaded, no bot
   // yet, onboarding never finished or dismissed.
