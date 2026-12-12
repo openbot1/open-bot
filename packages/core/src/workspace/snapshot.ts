@@ -99,6 +99,16 @@ function validateManifest(
       throw new Error(`Snapshot manifest entry ${index} escapes its root.`);
     }
     if (
+      process.platform === 'win32' &&
+      segments.some((segment) =>
+        /[<>:"|?*\\\\\\u0000-\\\\\\u001f]/.test(segment) ||
+        /[. ]$/.test(segment) ||
+        /^(con|prn|aux|nul|conin\\$|conout\\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\\..*)?$/i.test(segment)
+      )
+    ) {
+      throw new Error(`Snapshot manifest entry ${index} has an unsafe Windows path segment.`);
+    }
+    if (
       typeof entry.sizeBytes !== 'number' ||
       !Number.isSafeInteger(entry.sizeBytes) ||
       entry.sizeBytes < 0
