@@ -254,3 +254,44 @@ test('workspace manager fails closed on malformed persisted lifecycle, quota, us
     }
   }
 });
+
+test('reopening a persisted container workspace without its runtime fails closed instead of splitting file and exec trees', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-container-reopen-fallback-'));
+  try {
+    const workspacesRoot = path.join(root, 'workspaces');
+    const containerRunner = {
+      commandAvailable: (command) => command === 'docker',
+      run: async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false }),
+    };
+    const containerManager = new WorkspaceManager({
+      rootDir: workspacesRoot,
+      hostBudget: HOST_BUDGET,
+      containerRunner,
+    });
+    const containerWorkspace = containerManager.create({ id: 'container-reopen', backend: 'container' });
+    containerWorkspace.writeFile('container-data.txt', 'preserve-this-data');
+    const persistedFilesDir = containerWorkspace.filesDir;
+    assert.equal(fs.readFileSync(path.join(persistedFilesDir, 'container-data.txt'), 'utf8'), 'preserve-this-data');
+
+    const localOnlyManager = new WorkspaceManager({
+      rootDir: workspacesRoot,
+      hostBudget: HOST_BUDGET,
+      containerRunner: {
+        commandAvailable: () => false,
+        run: async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false }),
+      },
+    });
+    assert.throws(
+      () => localOnlyManager.get('container-reopen'),
+      /cannot safely fall back.*persisted files directory differs/i,
+    );
+    assert.equal(
+      fs.readFileSync(path.join(persistedFilesDir, 'container-data.txt'), 'utf8'),
+      'preserve-this-data',
+    );
+    const localFilesDir = path.join(workspacesRoot, 'boxes', 'ws-container-reopen', 'workspace');
+    assert.equal(fs.existsSync(localFilesDir), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
