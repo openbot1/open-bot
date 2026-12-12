@@ -20,12 +20,12 @@ test('workspace file listing returns a deterministic natural-order subset at the
       hostBudget: HOST_BUDGET,
     });
     const workspace = manager.create({ id: 'list-order-test', backend: 'local' });
-    const names = [
-      ...Array.from({ length: 202 }, (_, index) => `file-${index + 1}.txt`),
-      'File-1.txt',
-      'FILE-1.txt',
-      'fîle-1.txt',
-    ];
+    const names = Array.from({ length: 202 }, (_, index) => `file-${index + 1}.txt`);
+    // Case/accent tie variants are included where the filesystem can store
+    // them as distinct entries; Windows and default macOS volumes may fold them.
+    if (process.platform !== 'win32' && process.platform !== 'darwin') {
+      names.push('File-1.txt', 'FILE-1.txt', 'fîle-1.txt');
+    }
 
     // Deliberately create in reverse order so the result cannot rely on the
     // insertion order observed on a particular filesystem.
