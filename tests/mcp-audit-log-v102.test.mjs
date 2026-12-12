@@ -140,6 +140,19 @@ test('record: resource URI credentials are redacted before audit storage and fil
   assert.ok(entry.resourceUri.includes('view=summary'));
 });
 
+
+test('record: MCP session IDs are stored as stable non-reversible fingerprints', () => {
+  const log = new McpAuditLog();
+  const sessionId = 'OPAQUE_MCP_SESSION_IDENTIFIER_SECRET';
+
+  const first = record(log, { sessionId });
+  const second = record(log, { sessionId });
+
+  assert.match(first.sessionId, /^sha256:[a-f0-9]{16}$/);
+  assert.equal(first.sessionId, second.sessionId, 'the fingerprint keeps same-session audit correlation');
+  assert.ok(!log.exportJsonLines().includes(sessionId), 'raw session identifier must not reach audit export');
+});
+
 test('audit result summaries redact provider credentials before storage and export', () => {
   const log = new McpAuditLog();
   const providerToken = 'ghp_' + 'R'.repeat(36);
