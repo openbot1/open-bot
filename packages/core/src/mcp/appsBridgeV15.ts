@@ -756,7 +756,16 @@ export class UiBridgeHostV15 {
       case 'resources/list': {
         let listed: unknown[] = session.allowedResources.map((uri) => ({ uri }));
         if (this.options.onResourcesList) {
-          listed = await this.options.onResourcesList(session.sessionId);
+          try {
+            listed = await this.options.onResourcesList(session.sessionId);
+          } catch (err) {
+            const rawMessage = err instanceof Error ? err.message : String(err);
+            const safeMessage = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
+            return deny(
+              UI_JSONRPC_ERROR_CODES.internalError,
+              `Liệt kê resource lỗi: ${typeof safeMessage === 'string' ? safeMessage : 'Resource list failed.'}`,
+            );
+          }
         }
         return ok({ resources: listed, total: listed.length });
       }
@@ -781,9 +790,11 @@ export class UiBridgeHostV15 {
           const contents = await this.options.onResourcesRead(session.sessionId, uri);
           return ok({ ok: true, uri, contents });
         } catch (err) {
+          const rawMessage = err instanceof Error ? err.message : String(err);
+          const safeMessage = sanitizeHarnessPayload('result', { message: rawMessage })['message'];
           return deny(
             UI_JSONRPC_ERROR_CODES.internalError,
-            `Đọc resource "${uri}" lỗi: ${err instanceof Error ? err.message : String(err)}`,
+            `Đọc resource "${uri}" lỗi: ${typeof safeMessage === 'string' ? safeMessage : 'Resource read failed.'}`,
           );
         }
       }
