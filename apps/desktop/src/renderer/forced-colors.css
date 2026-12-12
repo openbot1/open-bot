@@ -1,0 +1,116 @@
+/* Windows High Contrast Mode: keep the renderer's information hierarchy
+   visible when authored colors are replaced by the user's system palette.
+   Do not disable forced-color adjustment; native controls and user-selected
+   colors must remain under the operating system's control. */
+@media (forced-colors: active) {
+  body,
+  .app,
+  .sidebar,
+  .main,
+  .chat-header,
+  .chat-input,
+  .panel {
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  .sidebar,
+  .chat-header,
+  .chat-input,
+  .card,
+  .tool-card,
+  .modal,
+  .image-preview-box,
+  .approval,
+  .notice,
+  .app-alert,
+  .a2a-persist-alert,
+  .rail-row,
+  .md-code {
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+
+  .btn {
+    color: ButtonText;
+    background: ButtonFace;
+    border: 1px solid ButtonText;
+  }
+
+  .btn.secondary {
+    color: ButtonText;
+    background: Canvas;
+    border: 1px solid ButtonText;
+  }
+
+  .btn:disabled {
+    color: GrayText;
+    border-color: GrayText;
+  }
+
+  input,
+  textarea,
+  select {
+    color: FieldText;
+    background: Field;
+    border: 1px solid ButtonText;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: GrayText;
+    opacity: 1;
+  }
+
+  button:focus-visible,
+  a[href]:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  a[href],
+  .msg a {
+    color: LinkText;
+    text-decoration: underline;
+  }
+
+  .msg.user,
+  .msg.assistant,
+  .msg.system,
+  .tool-card pre,
+  .tool-card .result,
+  .md-code {
+    color: CanvasText;
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  .bot-item.active,
+  .rail-row.selected,
+  .eval-v111-item.selected,
+  [aria-current="page"],
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .badge {
+    color: CanvasText;
+    background: Canvas;
+    border: 1px solid currentColor;
+  }
+
+  .error,
+  .success,
+  .app-alert strong,
+  .a2a-persist-alert strong {
+    color: CanvasText;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+}
