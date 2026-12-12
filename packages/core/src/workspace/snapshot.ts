@@ -174,8 +174,14 @@ function walkFiles(root: string): string[] {
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.isFile()) out.push(full);
-      else {
+      else if (entry.isFile()) {
+        // Creation and verification must enforce the same manifest limit;
+        // otherwise a snapshot could be created that verify/restore rejects.
+        if (out.length >= MAX_SNAPSHOT_FILES) {
+          throw new Error(`workspace snapshot exceeds the ${MAX_SNAPSHOT_FILES} file limit`);
+        }
+        out.push(full);
+      } else {
         throw new Error(`workspace snapshot does not support non-regular entries: ${full}`);
       }
     }
