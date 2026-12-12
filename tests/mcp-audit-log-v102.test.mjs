@@ -114,6 +114,7 @@ test('record: free-form args use shared credential sanitization before storage a
     command: `curl --header "AWS_SESSION_TOKEN=${sessionToken}" && echo ${providerToken}`,
     signature: 'INLINE_SIGNATURE_SECRET',
     sig: 'INLINE_SIG_SECRET',
+    design: 'visible design metadata',
     visible: 'ordinary argument',
   };
 
@@ -128,6 +129,7 @@ test('record: free-form args use shared credential sanitization before storage a
   assert.ok(serializedArgs.includes(MCP_AUDIT_REDACTED));
   assert.equal(entry.args.signature, MCP_AUDIT_REDACTED);
   assert.equal(entry.args.sig, MCP_AUDIT_REDACTED);
+  assert.equal(entry.args.design, 'visible design metadata');
   assert.equal(entry.args.visible, 'ordinary argument');
 });
 
