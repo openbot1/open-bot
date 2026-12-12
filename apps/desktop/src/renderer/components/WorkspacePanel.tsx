@@ -161,6 +161,8 @@ export default function WorkspacePanel({
           const snapshots = snapshotsByWorkspace[workspace.id] ?? [];
           const selectedId = selectedSnapshots[workspace.id] ?? '';
           const restoringThis = restoreTarget?.workspaceId === workspace.id;
+          const filesOpen = Boolean(fileBrowserOpen[workspace.id]);
+          const fileState = fileBrowserStates[workspace.id] ?? { entries: [], loading: false, error: '' };
           return (
             <article className="workspace-card" key={workspace.id} data-testid={`workspace-card-${workspace.id}`}>
               <div className="workspace-card-heading">
@@ -246,61 +248,57 @@ export default function WorkspacePanel({
                 <button
                   className="btn secondary workspace-files-toggle"
                   type="button"
-                  aria-expanded={Boolean(fileBrowserOpen[workspace.id])}
+                  aria-expanded={filesOpen}
                   aria-controls={`workspace-files-${workspace.id}`}
                   onClick={() => toggleWorkspaceFiles(workspace.id)}
                 >
-                  {fileBrowserOpen[workspace.id] ? t('workspace.filesHide') : t('workspace.filesBrowse')}
+                  {filesOpen ? t('workspace.filesHide') : t('workspace.filesBrowse')}
                 </button>
-                {fileBrowserOpen[workspace.id] ? (() => {
-                  const fileState = fileBrowserStates[workspace.id] ?? { entries: [], loading: false, error: '' };
-                  return (
-                    <section
-                      id={`workspace-files-${workspace.id}`}
-                      className="workspace-files-panel"
-                      aria-label={t('workspace.fileBrowser')}
-                      aria-busy={fileState.loading}
+                <section
+                  id={`workspace-files-${workspace.id}`}
+                  className="workspace-files-panel"
+                  aria-label={t('workspace.fileBrowser')}
+                  aria-busy={fileState.loading}
+                  hidden={!filesOpen}
+                >
+                  <div className="workspace-files-heading">
+                    <h3>{t('workspace.fileBrowser')}</h3>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={fileState.loading}
+                      onClick={() => void loadWorkspaceFiles(workspace.id)}
                     >
-                      <div className="workspace-files-heading">
-                        <h3>{t('workspace.fileBrowser')}</h3>
-                        <button
-                          className="btn secondary"
-                          type="button"
-                          disabled={fileState.loading}
-                          onClick={() => void loadWorkspaceFiles(workspace.id)}
-                        >
-                          {t('workspace.filesRefresh')}
-                        </button>
-                      </div>
-                      {fileState.loading ? <p className="workspace-hint" role="status">{t('workspace.filesLoading')}</p> : null}
-                      {fileState.error ? <p className="workspace-error" role="alert">{fileState.error}</p> : null}
-                      {!fileState.loading && !fileState.error && fileState.entries.length === 0 ? (
-                        <p className="workspace-hint">{t('workspace.filesEmpty')}</p>
-                      ) : null}
-                      {fileState.entries.length > 0 ? (
-                        <ul className="workspace-files-list" aria-label={t('workspace.fileBrowser')}>
-                          {fileState.entries.map((entry) => {
-                            const depth = Math.min(12, Math.max(0, entry.relPath.split('/').length - 1));
-                            return (
-                              <li
-                                className={`workspace-file-row workspace-file-${entry.kind}`}
-                                key={entry.relPath}
-                                data-testid={`workspace-file-${entry.relPath}`}
-                                style={{ paddingInlineStart: `${10 + depth * 14}px` }}
-                              >
-                                <span className="workspace-file-kind" aria-hidden="true">{entry.kind === 'dir' ? '▸' : '·'}</span>
-                                <span className="workspace-file-name" title={entry.name}>{entry.name}</span>
-                                <span className="workspace-file-meta">
-                                  {entry.kind === 'file' ? formatBytes(entry.sizeBytes) : ''}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : null}
-                    </section>
-                  );
-                })() : null}
+                      {t('workspace.filesRefresh')}
+                    </button>
+                  </div>
+                  {fileState.loading ? <p className="workspace-hint" role="status">{t('workspace.filesLoading')}</p> : null}
+                  {fileState.error ? <p className="workspace-error" role="alert">{fileState.error}</p> : null}
+                  {!fileState.loading && !fileState.error && fileState.entries.length === 0 ? (
+                    <p className="workspace-hint">{t('workspace.filesEmpty')}</p>
+                  ) : null}
+                  {fileState.entries.length > 0 ? (
+                    <ul className="workspace-files-list" aria-label={t('workspace.fileBrowser')}>
+                      {fileState.entries.map((entry) => {
+                        const depth = Math.min(12, Math.max(0, entry.relPath.split('/').length - 1));
+                        return (
+                          <li
+                            className={`workspace-file-row workspace-file-${entry.kind}`}
+                            key={entry.relPath}
+                            data-testid={`workspace-file-${entry.relPath}`}
+                            style={{ paddingInlineStart: `${10 + depth * 14}px` }}
+                          >
+                            <span className="workspace-file-kind" aria-hidden="true">{entry.kind === 'dir' ? '▸' : '·'}</span>
+                            <span className="workspace-file-name" title={entry.name}>{entry.name}</span>
+                            <span className="workspace-file-meta">
+                              {entry.kind === 'file' ? formatBytes(entry.sizeBytes) : ''}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </section>
               </section>
 
               {restoringThis ? (
