@@ -28,6 +28,7 @@ import {
   type BrowserTtsVoice,
 } from '../voice/ttsBrowser';
 import Markdown from './Markdown';
+import { copyTextToClipboard } from './clipboard';
 import ComposerAutocomplete from './ComposerAutocomplete';
 import {
   ATTACHMENT_MAX_FILE_BYTES,
@@ -161,7 +162,13 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
 
 export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+
+  const copyMessage = async (id: string, text: string): Promise<void> => {
+    const copied = await copyTextToClipboard(text);
+    setMessageCopyState({ id, result: copied ? 'copied' : 'failed' });
+  };
   const [input, setInput] = useState('');
+  const [messageCopyState, setMessageCopyState] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
@@ -1370,16 +1377,34 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 kills the utterance (system engine or browser voice)
                 and resets the state immediately. */}
             {m.role === 'assistant' && m.text && (
-              <button
-                className="btn secondary msg-speak"
-                data-testid={`speak-${m.id}`}
-                onClick={() =>
-                  void (speakingId === m.id ? stopSpeaking() : speakMessage(m.id, m.text))
-                }
-                title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
-              >
-                {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
-              </button>
+              <div className="msg-actions">
+                <button
+                  type="button"
+                  className="msg-action"
+                  data-testid={`copy-message-${m.id}`}
+                  aria-label={
+                    messageCopyState?.id === m.id
+                      ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
+                      : t('chat.copyMessage')
+                  }
+                  onClick={() => void copyMessage(m.id, m.text)}
+                >
+                  {messageCopyState?.id === m.id
+                    ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
+                    : t('chat.copyMessage')}
+                </button>
+                <button
+                  type="button"
+                  className="msg-action msg-speak"
+                  data-testid={`speak-${m.id}`}
+                  onClick={() =>
+                    void (speakingId === m.id ? stopSpeaking() : speakMessage(m.id, m.text))
+                  }
+                  title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
+                >
+                  {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
+                </button>
+              </div>
             )}
           </div>
         ))}
