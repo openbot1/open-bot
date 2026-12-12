@@ -13,11 +13,12 @@ const SECRET_KEY_RE = /api[_-]?key|token|secret|password|passwd|auth|bearer|priv
 export function maskApprovalArgs(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((entry) => maskApprovalArgs(entry));
   if (value !== null && typeof value === 'object') {
-    const masked: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      masked[key] = SECRET_KEY_RE.test(key) ? REDACTED_SECRET_VALUE : maskApprovalArgs(entry);
-    }
-    return masked;
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+        key,
+        SECRET_KEY_RE.test(key) ? REDACTED_SECRET_VALUE : maskApprovalArgs(entry),
+      ]),
+    );
   }
   return value;
 }
@@ -37,19 +38,18 @@ export function restoreRedactedApprovalArgs(edited: unknown, original: unknown):
     const originalRecord = original !== null && typeof original === 'object' && !Array.isArray(original)
       ? original as Record<string, unknown>
       : {};
-    const restored: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(editedRecord)) {
-      if (
-        SECRET_KEY_RE.test(key)
-        && entry === REDACTED_SECRET_VALUE
-        && Object.prototype.hasOwnProperty.call(originalRecord, key)
-      ) {
-        restored[key] = originalRecord[key];
-      } else {
-        restored[key] = restoreRedactedApprovalArgs(entry, originalRecord[key]);
-      }
-    }
-    return restored;
+    return Object.fromEntries(
+      Object.entries(editedRecord).map(([key, entry]) => {
+        if (
+          SECRET_KEY_RE.test(key)
+          && entry === REDACTED_SECRET_VALUE
+          && Object.prototype.hasOwnProperty.call(originalRecord, key)
+        ) {
+          return [key, originalRecord[key]];
+        }
+        return [key, restoreRedactedApprovalArgs(entry, originalRecord[key])];
+      }),
+    );
   }
   return edited;
 }
