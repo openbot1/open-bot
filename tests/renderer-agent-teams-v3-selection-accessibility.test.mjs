@@ -37,7 +37,7 @@ test('Agent Teams v3 exposes its team selector as a named group of toggle button
   const selectorEnd = source.indexOf('</div>', selectorStart);
   assert.ok(selectorStart >= 0 && selectorEnd > selectorStart, 'selector container is complete');
   const selector = source.slice(selectorStart, selectorEnd);
-  assert.doesNotMatch(selector, 'disabled=', 'selected team remains focusable');
+  assert.doesNotMatch(selector, /disabled=/, 'selected team remains focusable');
   assert.ok(selector.includes('type="button"'), 'team choices do not submit an enclosing form');
 });
 
