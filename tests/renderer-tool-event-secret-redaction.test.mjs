@@ -22,6 +22,8 @@ test('tool-event display redacts secret keys and nested credential values withou
       visible: 'public text',
     }],
     command: 'curl --header "api_key=INLINE_COMMAND_SECRET"',
+    signature: 'SIGNATURE_FIELD_SECRET',
+    sig: 'SIG_FIELD_SECRET',
   };
 
   const redacted = redactToolEventValue(original);
@@ -40,6 +42,8 @@ test('tool-event display redacts secret keys and nested credential values withou
       visible: 'public text',
     }],
     command: REDACTED_TOOL_EVENT_VALUE,
+    signature: REDACTED_TOOL_EVENT_VALUE,
+    sig: REDACTED_TOOL_EVENT_VALUE,
   });
   assert.ok(!JSON.stringify(redacted).includes('INLINE_BEARER_SECRET'));
   assert.ok(!JSON.stringify(redacted).includes('INLINE_HEADER_SECRET'));
@@ -52,6 +56,7 @@ test('tool-event display redacts common provider tokens and private-key blocks i
     'token ghp_123456789012345678901234567890123456',
     'Hugging Face hf_' + 'H'.repeat(32),
     'AWS secret AWS_SECRET_ACCESS_KEY=AWS_SECRET_MATERIAL_123456',
+    'https://alice:URL_PASSWORD_SECRET@mcp.example/resource?X-Amz-Credential=AWS_PRESIGNED_CREDENTIAL_SECRET&X-Amz-Signature=AWS_PRESIGNED_SIGNATURE_SECRET&view=summary',
     'AWS_SESSION_TOKEN=AWS_SESSION_TOKEN_SECRET_MATERIAL',
     'X-Amz-Security-Token: AWS_HEADER_SESSION_TOKEN_SECRET',
     '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
