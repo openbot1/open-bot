@@ -335,7 +335,11 @@ test('v108 codeact loop: fixer trả null -> failed sau 1 vòng; không có fixe
   const r1 = await giveUp.run({ kind: 'python', code: 'raise RuntimeError("boom")' });
   assert.equal(r1.outcome, 'failed');
   assert.equal(r1.rounds.length, 1);
-  assert.equal(r1.lastErrorKind, 'runtime');
+  assert.equal(
+    r1.lastErrorKind,
+    'runtime',
+    `Python RuntimeError observation: ${JSON.stringify(r1.finalObservation)}`,
+  );
 
   const noFixer = new CodeActV4Loop({ executor });
   const r2 = await noFixer.run({ kind: 'bash', command: 'false' });
