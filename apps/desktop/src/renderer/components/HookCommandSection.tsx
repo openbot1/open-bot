@@ -150,11 +150,13 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
   const [testingName, setTestingName] = useState<string | null>(null);
   const mountedRef = useRef(false);
   const testRunInFlight = useRef(false);
+  const testRunGeneration = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      testRunGeneration.current += 1;
       testRunInFlight.current = false;
     };
   }, []);
@@ -163,15 +165,21 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
     // A ref closes the pre-render gap where rapid clicks can start two
     // shell-hook tests (including tests for different hook names).
     if (!mountedRef.current || testRunInFlight.current) return;
+    const requestId = ++testRunGeneration.current;
     testRunInFlight.current = true;
     setTestRun(null);
     setTestingName(view.name);
     try {
       const result = await testHookCommand(view, view.events[0]);
-      if (mountedRef.current && result) setTestRun({ name: view.name, result });
+      if (mountedRef.current && requestId === testRunGeneration.current && result) {
+        setTestRun({ name: view.name, result });
+      }
     } finally {
-      testRunInFlight.current = false;
-      if (mountedRef.current) setTestingName(null);
+      // A late request from a previous mount must not release a newer test's guard.
+      if (requestId === testRunGeneration.current) {
+        testRunInFlight.current = false;
+        if (mountedRef.current) setTestingName(null);
+      }
     }
   };
 
