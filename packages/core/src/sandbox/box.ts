@@ -88,6 +88,7 @@ const BACKEND_SETUP_RETRY_DELAY_MS = 300;
 function backendSetupFailed(stderr: string): boolean {
   return (
     stderr.includes('bwrap: Creating new namespace failed') ||
+    /bwrap: setting up uid map: permission denied/i.test(stderr) ||
     stderr.includes('bwrap: execvp ') ||
     /unshare: .*failed/.test(stderr) ||
     stderr.includes('unshare: execvp ')
