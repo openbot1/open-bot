@@ -5,7 +5,9 @@
  * KHÔNG expose ipcRenderer trực tiếp, KHÔNG expose API key hay Node API.
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppliedPluginTemplate, A2aPersistStatus, AppSnapshot, AgUiEvent, AgUiRunState, AppStatusView, AuditEvent, AuditVerifyResult, AutoApproveRule, AutoApproveRuleInput, BotConfig, BotQuota, CanvasDocument, CanvasSummary, Channel, ChannelKind, ChannelMessage, ChannelResponderRules, ComposioPollStatus, ComposioStateView, ComposioToolkitConnection, ComputerBackend, ComputerPlan, ComputerSchedulerState, ComputerStatusView, CreateFleetWorkspaceInput, CreatePluginTemplateInput, CrashReport, CrashReportSummary, DeepLinkRoute, FleetBotOverview, FleetCapacityCheck, FleetConsoleRole, FleetConsoleUser, FleetDecision, FleetRole, FleetStatusView, FleetUsageSummary, FleetV6Overview, FleetV8DashboardSnapshot, FleetWorkspace, AcpControlAgentSnapshot, AcpControlDiscoveredSnapshot, AcpControlReportSnapshot, AcpControlSnapshot, AcpControlTurnSnapshot, GroupBotInterruptedEntry, GroupBotStatusEntry, GroupChat, GroupMessage, GuestAgentHealth, HarnessEvent, HarnessStatusResult, HarnessThreadLogResult, ListBotSkillsResult, ListBotToolsResult, LocalProfile, LongTermMemoryEntry, MachineProfile, MarketplaceV2Entry, McpAppDefinition, MemoryBlock, OnePasswordBrokerStatus, OpenAppInput, PermissionReview, PluginCatalogEntry, PluginTemplate, QuotaAlert, SetBotSkillEnabledResult, SetBotToolEnabledResult, TaskSnapshot, TeamBundle, ThreadItem, ThreadSearchHit, VerbatimRecord, VisionAttachment, RouterConfig, RouterStats, RouterTarget, RoutingDecision, RouterCliStatus, GetRouterConfigResult, GetRouterDecisionsResult, GetRouterStatsResult, GetRouterTargetsResult, RunLogMeta, RunEventQuery, RunLogVerification, AuditIntegrityReport, PauseResumeResult, ForkRunResult, ReplayedRunState, AnyRunEvent, FleetOverview, PlacementPlan, QueuedPlacement, MarketplaceCollection, MarketplaceEntryVersion, MarketplaceInstallRecord, PluginUpdateInfo, PluginDependencyCheck, QueuedPluginInstall, PluginRollbackRecord, EvalSuite, EvalCase, EvalCheck, EvalSuiteReport, EvalCaseResult, EvalComparison, FleetPolicyV4, FleetTaskV4, MemoryEvalReport, RegressionAlert, RunMemoryEvalSuiteResult, EventStreamSummary, EventStreamBucket, AgentTeamV109, TeamV109Summary, TeamV2Dashboard } from '@open-bot/core';
+import type { AppliedPluginTemplate, A2aPersistStatus, AppSnapshot, AgUiEvent, AgUiRunState, AppStatusView, AuditEvent, AuditVerifyResult, AutoApproveRule, AutoApproveRuleInput, BotConfig, BotQuota, CanvasDocument, CanvasSummary, Channel, ChannelKind, ChannelMessage, ChannelResponderRules, ComposioPollStatus, ComposioStateView, ComposioToolkitConnection, ComputerBackend, ComputerPlan, ComputerSchedulerState, ComputerStatusView, CreateFleetWorkspaceInput, CreatePluginTemplateInput, CrashReport, CrashReportSummary, DeepLinkRoute, FleetBotOverview, FleetCapacityCheck, FleetConsoleRole, FleetConsoleUser, FleetDecision, FleetRole, FleetStatusView, FleetUsageSummary, FleetV6Overview, FleetV8DashboardSnapshot, FleetWorkspace, AcpControlAgentSnapshot, AcpControlDiscoveredSnapshot, AcpControlReportSnapshot, AcpControlSnapshot, AcpControlTurnSnapshot, GroupBotInterruptedEntry, GroupBotStatusEntry, GroupChat, GroupMessage, GuestAgentHealth, HarnessEvent, HarnessStatusResult, HarnessThreadLogResult, ListBotSkillsResult, ListBotToolsResult, LocalProfile, LongTermMemoryEntry, MachineProfile, MarketplaceV2Entry, McpAppDefinition, MemoryBlock, OnePasswordBrokerStatus, OpenAppInput, PermissionReview, PluginCatalogEntry, PluginTemplate, QuotaAlert, SetBotSkillEnabledResult, SetBotToolEnabledResult, TaskSnapshot, TeamBundle, ThreadItem, ThreadSearchHit, VerbatimRecord, VisionAttachment, RouterConfig, RouterStats, RouterTarget, RoutingDecision, RouterCliStatus, GetRouterConfigResult, GetRouterDecisionsResult, GetRouterStatsResult, GetRouterTargetsResult, RunLogMeta, RunEventQuery, RunLogVerification, AuditIntegrityReport, PauseResumeResult, ForkRunResult, ReplayedRunState, AnyRunEvent, FleetOverview, PlacementPlan, QueuedPlacement, MarketplaceCollection, MarketplaceEntryVersion, MarketplaceInstallRecord, PluginUpdateInfo, PluginDependencyCheck, QueuedPluginInstall, PluginRollbackRecord, EvalSuite, EvalCase, EvalCheck, EvalSuiteReport, EvalCaseResult, EvalComparison, FleetPolicyV4, FleetTaskV4, MemoryEvalReport, RegressionAlert, RunMemoryEvalSuiteResult, EventStreamSummary, EventStreamBucket, AgentTeamV109, TeamV109Summary, TeamV2Dashboard,
+  WorkspaceSnapshotMeta,
+  WorkspaceStatusView,} from '@open-bot/core';
 // Trace shapes from core (not ../renderer/types: tsconfig.main.json
 // pins rootDir to src/main, so preload cannot import renderer files).
 // The renderer-side mirrors live in ../renderer/types.ts.
@@ -944,6 +946,12 @@ export interface RunLogReadResult {
 
 export interface OpenBotApi {
   listBots: () => Promise<BotConfig[]>;
+  // v1.15 (UI): desktop-managed workspace lifecycle + snapshot integrity metadata.
+  listWorkspaces: () => Promise<WorkspaceStatusView[]>;
+  createWorkspace: (payload: { name?: string; botId?: string; backend?: 'local' | 'container'; profile?: 'standard' | 'strict' | 'permissive' }) => Promise<WorkspaceStatusView>;
+  listWorkspaceSnapshots: (workspaceId: string) => Promise<WorkspaceSnapshotMeta[]>;
+  createWorkspaceSnapshot: (payload: { workspaceId: string; name?: string }) => Promise<WorkspaceSnapshotMeta>;
+  restoreWorkspaceSnapshot: (payload: { workspaceId: string; snapshotId: string }) => Promise<{ workspace: WorkspaceStatusView; snapshot: WorkspaceSnapshotMeta }>;
   createBot: (config: Partial<BotConfig>) => Promise<BotConfig>;
   updateBot: (config: BotConfig) => Promise<BotConfig>;
   deleteBot: (botId: string) => Promise<boolean>;
@@ -2443,6 +2451,12 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 
 const openBot: OpenBotApi = {
   listBots: () => ipcRenderer.invoke('bots:list'),
+  // v1.15 (UI): desktop-managed workspace lifecycle + integrity-checked snapshots.
+  listWorkspaces: () => ipcRenderer.invoke('workspaces:list'),
+  createWorkspace: (payload) => ipcRenderer.invoke('workspaces:create', payload),
+  listWorkspaceSnapshots: (workspaceId) => ipcRenderer.invoke('workspaces:snapshots:list', { workspaceId }),
+  createWorkspaceSnapshot: (payload) => ipcRenderer.invoke('workspaces:snapshots:create', payload),
+  restoreWorkspaceSnapshot: (payload) => ipcRenderer.invoke('workspaces:snapshots:restore', payload),
   createBot: (config) => ipcRenderer.invoke('bots:create', config),
   updateBot: (config) => ipcRenderer.invoke('bots:update', config),
   deleteBot: (botId) => ipcRenderer.invoke('bots:delete', botId),

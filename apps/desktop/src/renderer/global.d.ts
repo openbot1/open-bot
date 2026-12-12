@@ -168,6 +168,8 @@ import type {
   UserProfilePatch,
   UserProfileView,
   WebhookView,
+  WorkspaceSnapshotView,
+  WorkspaceSummaryView,
 } from './types';
 // v0.94c: renderer mirror of core VisionAttachment (composer.ts is
 // import-free, so this creates no cycle — same pattern as ./types).
@@ -175,6 +177,12 @@ import type { VisionAttachment } from './components/composer';
 
 export interface OpenBotApi {
   listBots(): Promise<BotConfigLike[]>;
+  // v1.15 (UI): safe desktop workspace lifecycle and snapshot metadata.
+  listWorkspaces(): Promise<WorkspaceSummaryView[]>;
+  createWorkspace(payload: { name?: string; botId?: string; backend?: 'local' | 'container'; profile?: 'standard' | 'strict' | 'permissive' }): Promise<WorkspaceSummaryView>;
+  listWorkspaceSnapshots(workspaceId: string): Promise<WorkspaceSnapshotView[]>;
+  createWorkspaceSnapshot(payload: { workspaceId: string; name?: string }): Promise<WorkspaceSnapshotView>;
+  restoreWorkspaceSnapshot(payload: { workspaceId: string; snapshotId: string }): Promise<{ workspace: WorkspaceSummaryView; snapshot: WorkspaceSnapshotView }>;
   createBot(config: Partial<BotConfigLike>): Promise<BotConfigLike>;
   updateBot(config: BotConfigLike): Promise<BotConfigLike>;
   deleteBot(botId: string): Promise<boolean>;
