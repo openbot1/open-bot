@@ -192,109 +192,109 @@ export default function DashboardView({
                 marginTop: 16,
               }}
             >
-            {cards.map((card) => {
-              const content = (
-                <>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
-                  <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
-                  {card.hint && (
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                      {card.hint}
-                    </div>
-                  )}
-                </>
-              );
-              const cardStyle: CSSProperties = {
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                padding: '12px 14px',
-                cursor: card.onClick ? 'pointer' : 'default',
-              };
-
-              if (card.onClick) {
-                return (
-                  <button
-                    key={card.label}
-                    type="button"
-                    className="dashboard-card-action"
-                    data-testid="dashboard-card"
-                    onClick={card.onClick}
-                    style={{
-                      ...cardStyle,
-                      appearance: 'none',
-                      background: 'transparent',
-                      color: 'inherit',
-                      display: 'block',
-                      font: 'inherit',
-                      textAlign: 'left',
-                      width: '100%',
-                    }}
-                  >
-                    {content}
-                  </button>
+              {cards.map((card) => {
+                const content = (
+                  <>
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
+                    <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
+                    {card.hint && (
+                      <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                        {card.hint}
+                      </div>
+                    )}
+                  </>
                 );
-              }
+                const cardStyle: CSSProperties = {
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                  padding: '12px 14px',
+                  cursor: card.onClick ? 'pointer' : 'default',
+                };
 
-              return (
-                <div key={card.label} data-testid="dashboard-card" style={cardStyle}>
-                  {content}
-                </div>
-              );
-            })}
-          </div>
+                if (card.onClick) {
+                  return (
+                    <button
+                      key={card.label}
+                      type="button"
+                      className="dashboard-card-action"
+                      data-testid="dashboard-card"
+                      onClick={card.onClick}
+                      style={{
+                        ...cardStyle,
+                        appearance: 'none',
+                        background: 'transparent',
+                        color: 'inherit',
+                        display: 'block',
+                        font: 'inherit',
+                        textAlign: 'left',
+                        width: '100%',
+                      }}
+                    >
+                      {content}
+                    </button>
+                  );
+                }
 
-          <h3 style={{ marginTop: 24 }}>{t('dashboard.topToolsToday')}</h3>
-          {stats.topToolsToday.length === 0 ? (
-            <p className="empty">{t('dashboard.noToolCallsToday')}</p>
-          ) : (
-            <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
-              {stats.topToolsToday.map((row) => (
-                <li key={row.tool}>
-                  <code>{row.tool}</code> — {t('dashboard.callsCount', { count: String(row.calls) })}
-                </li>
-              ))}
-            </ul>
-          )}
+                return (
+                  <div key={card.label} data-testid="dashboard-card" style={cardStyle}>
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
 
-          <h3 style={{ marginTop: 24 }}>{t('dashboard.perBotToday')}</h3>
-          {stats.runsTodayByBot.length === 0 ? (
-            <p className="empty">{t('dashboard.noBots')}</p>
-          ) : (
-            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'var(--text-dim)', fontSize: 12 }}>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.botColumn')}</th>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.runsColumn')}</th>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.toolCallsColumn')}</th>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.errorsColumn')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.runsTodayByBot.map((row) => (
-                  <tr key={row.botId} style={{ borderTop: '1px solid var(--border)' }}>
-                    <td style={{ padding: '6px 8px' }}>
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        style={{ padding: '2px 8px' }}
-                        onClick={() => onOpenBot(row.botId)}
-                      >
-                        {botName(row.botId)}
-                      </button>
-                    </td>
-                    <td style={{ padding: '6px 8px' }}>{row.runs}</td>
-                    <td style={{ padding: '6px 8px' }}>{row.toolCalls}</td>
-                    <td style={{ padding: '6px 8px' }}>{row.errors}</td>
-                  </tr>
+            <h3 style={{ marginTop: 24 }}>{t('dashboard.topToolsToday')}</h3>
+            {stats.topToolsToday.length === 0 ? (
+              <p className="empty">{t('dashboard.noToolCallsToday')}</p>
+            ) : (
+              <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
+                {stats.topToolsToday.map((row) => (
+                  <li key={row.tool}>
+                    <code>{row.tool}</code> — {t('dashboard.callsCount', { count: String(row.calls) })}
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          )}
-            <p style={{ marginTop: 16 }}>
-              <button className="btn secondary" onClick={onOpenEventLog}>
-                {t('dashboard.openEventLog')}
-              </button>
-            </p>
+              </ul>
+            )}
+
+            <h3 style={{ marginTop: 24 }}>{t('dashboard.perBotToday')}</h3>
+            {stats.runsTodayByBot.length === 0 ? (
+              <p className="empty">{t('dashboard.noBots')}</p>
+            ) : (
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', color: 'var(--text-dim)', fontSize: 12 }}>
+                    <th style={{ padding: '6px 8px' }}>{t('dashboard.botColumn')}</th>
+                    <th style={{ padding: '6px 8px' }}>{t('dashboard.runsColumn')}</th>
+                    <th style={{ padding: '6px 8px' }}>{t('dashboard.toolCallsColumn')}</th>
+                    <th style={{ padding: '6px 8px' }}>{t('dashboard.errorsColumn')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.runsTodayByBot.map((row) => (
+                    <tr key={row.botId} style={{ borderTop: '1px solid var(--border)' }}>
+                      <td style={{ padding: '6px 8px' }}>
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          style={{ padding: '2px 8px' }}
+                          onClick={() => onOpenBot(row.botId)}
+                        >
+                          {botName(row.botId)}
+                        </button>
+                      </td>
+                      <td style={{ padding: '6px 8px' }}>{row.runs}</td>
+                      <td style={{ padding: '6px 8px' }}>{row.toolCalls}</td>
+                      <td style={{ padding: '6px 8px' }}>{row.errors}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+              <p style={{ marginTop: 16 }}>
+                <button className="btn secondary" onClick={onOpenEventLog}>
+                  {t('dashboard.openEventLog')}
+                </button>
+              </p>
           </>
         )}
       </div>
