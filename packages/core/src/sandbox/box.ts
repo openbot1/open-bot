@@ -477,7 +477,7 @@ export class BotBoxManager {
         if (opts.stdin !== undefined) c.stdin?.end(opts.stdin);
         else c.stdin?.end();
       };
-      const fallbackToPlain = (): void => {
+      const fallbackToPlain = (backendDiagnostic?: string): void => {
         if (fellBack || settled) return;
         if (opts.requireIsolation) {
           settled = true;
@@ -500,7 +500,10 @@ export class BotBoxManager {
         isolation.kind = 'none';
         isolation.isolated = false;
         isolation.detail = 'none — chạy thường (backend lỗi, fallback)';
-        isolation.warning = `Backend "${requested}" lỗi, đã fallback chạy thường (không cách ly).`;
+        const detail = backendDiagnostic?.trim().slice(0, 1_000);
+        isolation.warning = detail
+          ? `Backend "${requested}" lỗi setup (${detail}), đã fallback chạy thường (không cách ly).`
+          : `Backend "${requested}" lỗi, đã fallback chạy thường (không cách ly).`;
         child = fallback;
         // v0.78 (cgroup): cả process fallback cũng phải vào cgroup.
         this.fireSpawnHook(botId, fallback);
@@ -522,7 +525,7 @@ export class BotBoxManager {
           // Spawn lỗi đồng bộ (vd binary backend không có) → fallback
           // chạy thường + ghi rõ (không throw — caller vẫn nhận result).
           this.warn(`box ${box.id}: spawn ${requested} lỗi (${(err as Error).message}) — fallback chạy thường.`);
-          fallbackToPlain();
+          fallbackToPlain((err as Error).message);
           return;
         }
         child = next;
@@ -539,7 +542,7 @@ export class BotBoxManager {
             (isolation.kind === 'bwrap' || isolation.kind === 'unshare' || isolation.kind === 'sandbox-exec')
           ) {
             this.warn(`box ${box.id}: backend ${isolation.kind} lỗi (${err.message}) — fallback chạy thường.`);
-            fallbackToPlain();
+            fallbackToPlain(err.message);
             return;
           }
           finish(next);
@@ -565,6 +568,10 @@ export class BotBoxManager {
             backendSetupFailed(stderr)
           ) {
             if (setupRetries < 1) {
+              // Setup output belongs to the failed backend attempt, not to the
+              // command that may run on the retry or documented fallback.
+              stdout = "";
+              stderr = "";
               setupRetries++;
               this.warn(
                 `box ${box.id}: backend ${isolation.kind} lỗi setup (exit ${next.exitCode}) — thử lại sau ${BACKEND_SETUP_RETRY_DELAY_MS}ms.`,
@@ -574,8 +581,11 @@ export class BotBoxManager {
               }, BACKEND_SETUP_RETRY_DELAY_MS);
               return;
             }
-            this.warn(`box ${box.id}: backend ${isolation.kind} lỗi setup sau 1 lần thử lại — fallback chạy thường.`);
-            fallbackToPlain();
+            const backendDiagnostic = stderr.trim();
+            stdout = "";
+            stderr = "";
+            this.warn(`box ${box.id}: backend ${isolation.kind} lỗi setup sau 1 lần thử lại (${backendDiagnostic.slice(0, 1_000)}) — fallback chạy thường.`);
+            fallbackToPlain(backendDiagnostic);
             return;
           }
           finish(next);
