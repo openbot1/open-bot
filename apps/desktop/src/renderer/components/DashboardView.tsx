@@ -170,7 +170,17 @@ export default function DashboardView({
           {t('dashboard.back')}
         </button>
       </div>
-      {loading && <p className="empty">{t('dashboard.loading')}</p>}
+      {loading && (
+        <p
+          className="empty"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="dashboard-loading"
+        >
+          {t('dashboard.loading')}
+        </p>
+      )}
       {!loading && stats && (
         <>
           <div
