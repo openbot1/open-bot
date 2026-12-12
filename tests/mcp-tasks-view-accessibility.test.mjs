@@ -26,7 +26,7 @@ test('Reported task progress uses a named determinate progressbar', () => {
   assert.match(source, /function progressValue\(task: McpTaskViewLike\): number \| null/);
   assert.match(source, /if \(task\.progress === undefined\) return null/);
   assert.match(source, /Math\.round\(Math\.max\(0, Math\.min\(1, task\.progress\)\) \* 100\)/);
-  assert.match(source, /\{progress !== null && \(/);
+  assert.match(source, /\{progressValue\(task\) !== null && \(/);
   assert.match(source, /role="progressbar"/);
   assert.match(source, /aria-label=\{task\.label\}/);
   assert.match(source, /aria-valuemin=\{0\}/);
