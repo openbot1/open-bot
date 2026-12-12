@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { WorkspaceFileEntryView, WorkspaceSnapshotView, WorkspaceSummaryView } from '../types';
 
+function isWorkspaceFileEntryVisible(
+  entry: WorkspaceFileEntryView,
+  expandedFolders: Record<string, boolean>,
+): boolean {
+  const segments = entry.relPath.split('/');
+  for (let depth = 1; depth < segments.length; depth += 1) {
+    const parentPath = segments.slice(0, depth).join('/');
+    if (!expandedFolders[parentPath]) return false;
+  }
+  return true;
+}
+
 export interface WorkspacePanelProps {
   workspaces: WorkspaceSummaryView[];
   snapshotsByWorkspace: Record<string, WorkspaceSnapshotView[]>;
@@ -42,6 +54,7 @@ export default function WorkspacePanel({
   const [selectedSnapshots, setSelectedSnapshots] = useState<Record<string, string>>({});
   const [restoreTarget, setRestoreTarget] = useState<{ workspaceId: string; snapshotId: string } | null>(null);
   const [fileBrowserOpen, setFileBrowserOpen] = useState<Record<string, boolean>>({});
+  const [expandedWorkspaceFolders, setExpandedWorkspaceFolders] = useState<Record<string, Record<string, boolean>>>({});
   const [fileBrowserStates, setFileBrowserStates] = useState<Record<string, {
     entries: WorkspaceFileEntryView[];
     loading: boolean;
@@ -163,16 +176,19 @@ export default function WorkspacePanel({
           const restoringThis = restoreTarget?.workspaceId === workspace.id;
           const filesOpen = Boolean(fileBrowserOpen[workspace.id]);
           const fileState = fileBrowserStates[workspace.id] ?? { entries: [], loading: false, error: '' };
-          const visibleFileEntries = [...fileState.entries].sort((left, right) => {
-            const naturalOrder = left.relPath.localeCompare(
-              right.relPath,
-              'en',
-              { numeric: true, sensitivity: 'base' },
-            );
-            return naturalOrder || (
-              left.relPath < right.relPath ? -1 : left.relPath > right.relPath ? 1 : 0
-            );
-          });
+          const expandedFolders = expandedWorkspaceFolders[workspace.id] ?? {};
+          const visibleFileEntries = [...fileState.entries]
+            .sort((left, right) => {
+              const naturalOrder = left.relPath.localeCompare(
+                right.relPath,
+                'en',
+                { numeric: true, sensitivity: 'base' },
+              );
+              return naturalOrder || (
+                left.relPath < right.relPath ? -1 : left.relPath > right.relPath ? 1 : 0
+              );
+            })
+            .filter((entry) => isWorkspaceFileEntryVisible(entry, expandedFolders));
           return (
             <article className="workspace-card" key={workspace.id} data-testid={`workspace-card-${workspace.id}`}>
               <div className="workspace-card-heading">
@@ -292,6 +308,7 @@ export default function WorkspacePanel({
                     <ul className="workspace-files-list" aria-label={t('workspace.fileBrowser')}>
                       {visibleFileEntries.map((entry) => {
                         const depth = Math.min(12, Math.max(0, entry.relPath.split('/').length - 1));
+                        const folderExpanded = Boolean(expandedFolders[entry.relPath]);
                         return (
                           <li
                             className={`workspace-file-row workspace-file-${entry.kind}`}
@@ -299,7 +316,25 @@ export default function WorkspacePanel({
                             data-testid={`workspace-file-${entry.relPath}`}
                             style={{ paddingInlineStart: `${10 + depth * 14}px` }}
                           >
-                            <span className="workspace-file-kind" aria-hidden="true">{entry.kind === 'dir' ? '▸' : '·'}</span>
+                            {entry.kind === 'dir' ? (
+                              <button
+                                className="workspace-file-folder-toggle"
+                                type="button"
+                                aria-expanded={folderExpanded}
+                                aria-label={`${folderExpanded ? t('workspace.filesCollapseFolder') : t('workspace.filesExpandFolder')} ${entry.name}`}
+                                onClick={() => setExpandedWorkspaceFolders((current) => ({
+                                  ...current,
+                                  [workspace.id]: {
+                                    ...(current[workspace.id] ?? {}),
+                                    [entry.relPath]: !folderExpanded,
+                                  },
+                                }))}
+                              >
+                                <span aria-hidden="true">{folderExpanded ? '▾' : '▸'}</span>
+                              </button>
+                            ) : (
+                              <span className="workspace-file-kind" aria-hidden="true">·</span>
+                            )}
                             <span className="workspace-file-name" title={entry.name}>{entry.name}</span>
                             <span className="workspace-file-meta">
                               {entry.kind === 'file' ? formatBytes(entry.sizeBytes) : ''}
