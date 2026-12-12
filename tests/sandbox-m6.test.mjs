@@ -128,15 +128,21 @@ test('M6 env: biến lạ không lọt, secret phải qua Vault, allow-list vali
   assert.throws(() => validateBoxEnvNames(['bad-name!']), /Invalid env var name/);
 });
 
-test('M6 isolation: detect trên VM Linux này thấy bwrap', () => {
+test('M6 isolation: detect reports only a runtime-capable backend', () => {
   const info = detectIsolation();
-  assert.equal(info.kind, 'bwrap');
-  assert.equal(info.isolated, true);
+  assert.equal(info.isolated, info.kind !== 'none');
+  if (info.kind === 'none') {
+    assert.ok(info.warning, 'an unavailable namespace backend must explain why isolation is disabled');
+  }
 });
 
 // --- Box: chạy lệnh -----------------------------------------------------------
 
-test('M6 run: bwrap chạy lệnh, env lạ không lọt, /tmp host không thấy', async () => {
+test('M6 run: bwrap chạy lệnh, env lạ không lọt, /tmp host không thấy', async (t) => {
+  if (detectIsolation().kind !== 'bwrap') {
+    t.skip('bwrap binary is absent or the host kernel denies the required mount/PID namespaces');
+    return;
+  }
   const root = makeTempDir();
   const mgr = new BotBoxManager({ rootDir: root });
   const box = mgr.createBox('bot-run');
@@ -312,6 +318,25 @@ test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requi
   assert.equal(fallback.exitCode, 0);
   assert.match(fallback.stdout, /plain-fallback-ok/);
   assert.match(fallback.stderr, /bwrap: setting up uid map: Permission denied/);
+
+  const deadlineCalls = [];
+  const deadlineRoot = makeTempDir();
+  const deadlineManager = new BotBoxManager({
+    rootDir: deadlineRoot,
+    spawnProcess: makeSpawnProcess(deadlineCalls),
+  });
+  deadlineManager.createBox('bot-bwrap-uid-map-deadline', { isolation: 'bwrap' });
+  const deadline = await deadlineManager.runInBox(
+    'bot-bwrap-uid-map-deadline',
+    '/bin/sh',
+    ['-c', 'echo must-not-start-after-deadline'],
+    { timeoutMs: 100 },
+  );
+  assert.deepEqual(deadlineCalls, ['bwrap'], 'a setup retry that exceeds the budget must not start a second backend or host command');
+  assert.equal(deadline.timedOut, true);
+  assert.equal(deadline.isolation.kind, 'none');
+  assert.equal(deadline.isolation.isolated, false);
+  assert.match(deadline.isolation.warning ?? '', /no host fallback was started/);
 
   const strictCalls = [];
   const strictRoot = makeTempDir();

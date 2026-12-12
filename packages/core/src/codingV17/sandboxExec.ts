@@ -22,7 +22,7 @@
  *   nếu host đang chạy root thì từ chối chạy code của agent (trừ khi
  *   caller chích allowRoot=true một cách tường minh, và việc đó được
  *   ghi rõ vào kết quả).
- * - Fallback RÕ RÀNG: bwrap không có → box tự detect 'unshare' rồi
+ * - Fallback RÕ RÀNG: bwrap runtime không khả dụng → box tự detect 'unshare' rồi
  *   'none'; kết quả ghi rõ isolation thật + fallbackReason, không bao
  *   giờ giả vờ đã cách ly. `v17RequireBwrap` ném lỗi khi host yêu cầu
  *   bwrap bắt buộc mà máy không có.
@@ -36,7 +36,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { BotBoxManager } from '../sandbox/box';
-import { commandAvailable, detectIsolation } from '../sandbox/env';
+import { commandAvailable, detectIsolation, isolationKindAvailable } from '../sandbox/env';
 import { CodingV17Error } from './types';
 import type { V17SandboxLimits, V17SandboxProbe, V17SandboxRun } from './types';
 
@@ -111,11 +111,11 @@ export function v17ValidateSandboxLimits(limits: V17SandboxLimits): V17SandboxLi
   return checked;
 }
 
-/** Probe khả năng sandbox trên máy này (không chạy code, chỉ dò binary). */
+/** Probe runtime namespace capability; binary presence alone is not enough. */
 export function v17ProbeSandbox(): V17SandboxProbe {
   const isolation = detectIsolation();
-  const bwrapAvailable = commandAvailable('bwrap');
-  const unshareAvailable = commandAvailable('unshare');
+  const bwrapAvailable = isolationKindAvailable('bwrap');
+  const unshareAvailable = isolationKindAvailable('unshare');
   const prlimitAvailable = commandAvailable('prlimit');
   const uid = v17CurrentUid();
   let recommendation: string;

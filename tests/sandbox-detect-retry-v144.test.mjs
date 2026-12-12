@@ -36,6 +36,8 @@ function makeFakeBwrap(dir, fails) {
       'n=$((n + 1))\n' +
       'echo "$n" > "$c"\n' +
       'if [ "$n" -le "$FAKE_BWRAP_FAILS" ]; then exit 1; fi\n' +
+      'if [ "$1" = "--version" ]; then echo "fake-bwrap 1.0"; exit 0; fi\n' +
+      'printf "OPENBOT_SANDBOX_RUNTIME_PROBE_OK"\n' +
       'exit 0\n',
   );
   fs.chmodSync(script, 0o755);
@@ -63,6 +65,31 @@ test('detect: fake bwrap failing first 2 calls still detected (retry)', () => {
     else process.env.FAKE_BWRAP_COUNTER = oldCounter;
     if (oldFails === undefined) delete process.env.FAKE_BWRAP_FAILS;
     else process.env.FAKE_BWRAP_FAILS = oldFails;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('detect: installed bwrap is not isolated when the kernel denies namespace creation', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-detect-denied-'));
+  const script = path.join(dir, 'bwrap');
+  fs.writeFileSync(
+    script,
+    '#!/bin/sh\n' +
+      'if [ "$1" = "--version" ]; then echo "fake-bwrap 1.0"; exit 0; fi\n' +
+      'echo "bwrap: setting up uid map: Permission denied" >&2\n' +
+      'exit 1\n',
+  );
+  fs.chmodSync(script, 0o755);
+  const oldPath = process.env.PATH ?? '';
+  try {
+    process.env.PATH = dir;
+    const probe = v17ProbeSandbox();
+    assert.equal(probe.bwrapAvailable, false, 'a present binary must fail the runtime namespace probe');
+    assert.equal(probe.unshareAvailable, false);
+    assert.equal(probe.isolation, 'none');
+    assert.match(detectIsolation().detail, /kernel denied namespace creation/);
+  } finally {
+    process.env.PATH = oldPath;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
