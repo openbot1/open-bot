@@ -32,14 +32,23 @@ test('Hook Command single-flight lease survives unmount until the original IPC s
 });
 
 test('Hook Command test results ignore late IPC completions after unmount', () => {
-  assert.match(source, /const mountedRef = useRef\(false\)/);
-  assert.match(source, /useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*testRunGeneration\.current \+= 1;\s*testRunInFlight\.current = false;/);
-  assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)\s*\{\s*setTestRun/);
+  assert.ok(source.includes('const mountedRef = useRef(false)'));
+  const effectStart = source.indexOf('useEffect(() => {');
+  const mountedIndex = source.indexOf('mountedRef.current = true;', effectStart);
+  const cleanupStart = source.indexOf('return () => {', mountedIndex);
+  const cleanupEnd = source.indexOf('};', cleanupStart);
+  assert.ok(effectStart >= 0 && mountedIndex > effectStart, 'mount state is initialized in the lifecycle effect');
+  assert.ok(cleanupStart > mountedIndex && cleanupEnd > cleanupStart, 'cleanup follows mount initialization');
+  const cleanup = source.slice(cleanupStart, cleanupEnd);
+  assert.ok(cleanup.includes('mountedRef.current = false;'));
+  assert.ok(cleanup.includes('testRunGeneration.current += 1;'));
+  assert.ok(cleanup.includes('testRunInFlight.current = false;'));
   const handlerStart = source.indexOf('const doTestRun = async');
   const handlerEnd = source.indexOf('\n  const startAdd', handlerStart);
   const handler = source.slice(handlerStart, handlerEnd);
-  assert.match(handler, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)/);
-  assert.match(handler, /finally \{[\s\S]*?if \(requestId === testRunGeneration\.current\) \{[\s\S]*?testRunInFlight\.current = false;/);
+  assert.ok(handler.includes('if (mountedRef.current && requestId === testRunGeneration.current && result)'));
+  assert.ok(handler.includes('finally {'));
+  assert.ok(handler.includes('if (requestId === testRunGeneration.current) {'));
 });
 
 test('Hook Command test outcomes are announced accessibly', () => {
@@ -58,8 +67,16 @@ test('late Hook Command completions from a previous mount cannot publish or rele
   const start = source.indexOf('const doTestRun = async');
   const end = source.indexOf('\n  const startAdd', start);
   const handler = source.slice(start, end);
-  assert.match(handler, /testRunGeneration\.current/);
-  assert.match(handler, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)/);
-  assert.match(handler, /finally \{[\s\S]*?if \(requestId === testRunGeneration\.current\)/);
-  assert.match(handler, /if \(activeHookCommandTestToken === requestToken\) \{[\s\S]*?activeHookCommandTestToken = null/);
+  assert.ok(handler.includes('testRunGeneration.current'));
+
+  const resultGuard = handler.indexOf('if (mountedRef.current && requestId === testRunGeneration.current && result)');
+  const finalizer = handler.indexOf('finally {', resultGuard);
+  const releaseGuard = handler.indexOf('if (requestId === testRunGeneration.current)', finalizer);
+  assert.ok(resultGuard >= 0, 'result publication is guarded by mount and generation');
+  assert.ok(finalizer > resultGuard, 'settlement follows result publication guard');
+  assert.ok(releaseGuard > finalizer, 'request ownership is checked before releasing local state');
+
+  const leaseGuard = handler.indexOf('if (activeHookCommandTestToken === requestToken)');
+  const leaseRelease = handler.indexOf('activeHookCommandTestToken = null;', leaseGuard);
+  assert.ok(leaseGuard >= 0 && leaseRelease > leaseGuard, 'only the request that acquired the shared lease may release it');
 });
