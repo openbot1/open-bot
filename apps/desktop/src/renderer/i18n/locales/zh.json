@@ -387,6 +387,7 @@
   "app.rootMissing": "找不到 #root。",
   "app.runningTasks": "正在运行 {count} 个任务",
   "app.sendError": "无法发送消息。",
+  "app.skipToMain": "跳转到主要内容",
   "app.showTasks": "任务与例程 ▾",
   "approval.allowAlways": "始终允许",
   "approval.allowAlwaysScope": "始终允许机器人 {bot} 使用工具 {tool}——仅限此工具、仅限此机器人。可在“设置 → 自动批准规则”中关闭。",

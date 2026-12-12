@@ -387,6 +387,7 @@
   "app.rootMissing": "Impossible de trouver #root.",
   "app.runningTasks": "{count} tâche(s) en cours",
   "app.sendError": "Impossible d'envoyer le message.",
+  "app.skipToMain": "Passer au contenu principal",
   "app.showTasks": "Tâches et routines ▾",
   "approval.allowAlways": "Toujours autoriser",
   "approval.allowAlwaysScope": "Toujours autoriser l'outil {tool} pour le bot {bot} — cet outil uniquement, ce bot uniquement. Peut être désactivé dans Réglages → règles d'approbation automatique.",
