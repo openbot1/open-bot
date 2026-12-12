@@ -372,7 +372,11 @@ export default function ComputersView({ bots, onBack }: Props) {
         </p>
       )}
       {actionError && <p role="alert">{actionError}</p>}
-      {shedMessage && <p>{shedMessage}</p>}
+      {shedMessage && (
+        <p role="status" aria-live="polite" aria-atomic="true">
+          {shedMessage}
+        </p>
+      )}
 
       {busy && (
         <p role="alert">
