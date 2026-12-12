@@ -89,14 +89,14 @@ test('snapshot restore rejects traversal paths even when a modified manifest dig
   assert.equal(workspace.readFile('state.txt'), 'live-state', 'rejected traversal restore must not alter the workspace');
 });
 
-test('snapshot restore rejects a symlink destination before moving existing workspace files', (t) => {
+test('snapshot restore rejects a symlink destination before moving existing workspace files', () => {
   if (process.platform === 'win32') return;
   const { root, workspace, snapshot } = makeWorkspace();
   const externalFile = path.join(root, 'outside-destination.txt');
   fs.writeFileSync(externalFile, 'external-canary');
   workspace.writeFile('state.txt', 'live-state');
 
-  const destination = path.join(workspace.filesDir, 'state.txt');
+  const destination = path.join(workspace.meta.filesDir, 'state.txt');
   fs.rmSync(destination, { force: true });
   fs.symlinkSync(externalFile, destination);
 
