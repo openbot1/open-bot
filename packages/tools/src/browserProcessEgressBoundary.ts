@@ -1,0 +1,13 @@
+/**
+ * Fail-closed launch gate for Chromium until an OS-enforced, process-tree
+ * TCP/UDP egress boundary is installed and verified on the current host.
+ *
+ * This intentionally has no environment-variable or renderer-controlled
+ * override. The native provider must replace this unconditional refusal only
+ * after platform-specific enforcement and cleanup acceptance is complete.
+ */
+export function assertBrowserProcessEgressBoundaryReady(): void {
+  throw new Error(
+    'Browser automation is disabled: no verified OS-level process-tree TCP/UDP egress boundary is installed.',
+  );
+}

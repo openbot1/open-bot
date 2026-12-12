@@ -32,10 +32,9 @@
  * (`add`, đồng bộ) chặn ngay URL là IP literal nội bộ / `localhost`;
  * trước MỖI lần gửi (`deliverOne`) kiểm tra lại bằng DNS (tên miền có
  * thể đổi IP sau khi đăng ký) — URL nội bộ thì từ chối gửi, log rõ,
- * trả kết quả lỗi, không throw. Core không được import từ tools nên
- * helper `isPrivateIp` / `assertWebhookUrlPublic` được viết lại ngay
- * trong file này, cùng danh sách dải IP với `packages/tools/src/ssrf.ts`
- * (loopback, link-local, private, CGNAT, TEST-NET, multicast, ...).
+ * trả kết quả lỗi, không throw. `assertWebhookUrlPublic` remains local to
+ * this API module, while the shared `isPrivateIp` classifier comes from
+ * `packages/core/src/egress/policy.ts` and is reused by tools and webhooks.
  * Host nào thật sự cần webhook nội bộ (receiver chạy trên localhost)
  * thì bật `allowInternalUrls: true` khi tạo dispatcher — mặc định tắt.
  *
@@ -55,6 +54,7 @@ import * as path from 'node:path';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { isPrivateIp } from '../egress/policy';
 import type {
   WebhookDispatchResult,
   WebhookDispatcherOptions,
@@ -62,6 +62,8 @@ import type {
   WebhookEventKind,
   WebhookRegistration,
 } from './types';
+
+export { isPrivateIp };
 
 /**
  * Option mở rộng chỉ dùng trong file này (v0.15, M5). `types.ts` không
@@ -133,51 +135,11 @@ export const WEBHOOK_EVENT_KINDS: readonly WebhookEventKind[] = [
   'automation.notify',
 ];
 
-// --- Chặn SSRF cho URL webhook (v0.15, M5) ---------------------------------
-// Cùng danh sách dải IP với `packages/tools/src/ssrf.ts` (core không
-// được import từ tools nên viết lại ở đây — giữ hai nơi đồng bộ khi đổi
-// danh sách): loopback (127/8, ::1), link-local (169.254/16, fe80::/10),
-// private (10/8, 172.16/12, 192.168/16, fc00::/7), unspecified (0.0.0.0,
-// ::), CGNAT (100.64/10), TEST-NET (192.0.2/24, 198.51.100/24,
-// 203.0.113/24), multicast (224/4, ff00::/8), reserved (240/4), và
-// IPv4-mapped IPv6 (::ffff:a.b.c.d → kiểm tra phần IPv4).
+// --- SSRF URL checks for webhook endpoints ---------------------------------
+// DNS resolution and URL validation stay local to this API module. IP-range
+// classification is shared with tools through core's egress policy; do not
+// duplicate or maintain a separate list of special-purpose address ranges.
 
-/** Kiểm tra một địa chỉ IP (v4/v6, dạng chuỗi) có phải IP không-public. */
-export function isPrivateIp(ip: string): boolean {
-  const trimmed = ip.trim();
-  if (trimmed.length === 0) return true;
-  // IPv4-mapped IPv6 (::ffff:127.0.0.1) → kiểm tra phần IPv4.
-  const mapped = trimmed.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  const v4 = mapped ? mapped[1] : trimmed;
-  if (isIP(v4) === 4) {
-    const parts = v4.split('.').map(Number);
-    const [a, b] = parts;
-    if (a === 10) return true; // 10/8
-    if (a === 127) return true; // 127/8 loopback
-    if (a === 169 && b === 254) return true; // 169.254/16 link-local
-    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16/12
-    if (a === 192 && b === 168) return true; // 192.168/16
-    if (a === 0) return true; // 0.0.0.0/8 ("this network")
-    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 CGNAT
-    if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0.0/24
-    if (a === 192 && b === 0 && parts[2] === 2) return true; // 192.0.2/24 TEST-NET-1
-    if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
-    if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
-    if (a >= 224) return true; // 224/4 multicast + 240/4 reserved
-    return false;
-  }
-  if (isIP(trimmed) === 6) {
-    const lower = trimmed.toLowerCase();
-    if (lower === '::1' || lower === '::') return true; // loopback / unspecified
-    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
-      return true; // fe80::/10 link-local
-    }
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 unique-local
-    if (lower.startsWith('ff')) return true; // ff00::/8 multicast
-    return false;
-  }
-  return true; // Không phải IP hợp lệ → coi như không an toàn.
-}
 
 export interface WebhookSsrfCheckOptions {
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */

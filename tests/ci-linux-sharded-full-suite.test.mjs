@@ -10,7 +10,7 @@ const platform = workflow.split('\n  platform:')[1] ?? '';
 const normalizedFullSuite = fullSuite.replace(/\s+/g, ' ');
 
 test('authoritative full suite uses eight Linux-only file shards with a 330-minute cap', () => {
-  assert.match(fullSuite, /runs-on: ubuntu-latest/);
+  assert.match(fullSuite, /runs-on: ubuntu-24\.04/);
   assert.match(fullSuite, /shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
   assert.match(fullSuite, /timeout-minutes: 330/);
   assert.match(fullSuite, /fail-fast: false/);
@@ -26,6 +26,10 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /generate-office-test-fixtures\.sh/);
   assert.ok(setup.includes('libreoffice-writer'));
+  assert.ok(setup.includes('packages.microsoft.com'));
+  assert.match(setup, /trap restore_apt_sources EXIT/);
+  assert.ok(setup.includes('restore_apt_sources()'));
+  assert.ok(setup.includes('sudo mv "${backup_source_paths[$index]}" "${disabled_source_paths[$index]}"'));
   assert.ok(generate.includes('tests/fixtures/gen-office-v087.py'));
 });
 

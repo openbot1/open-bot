@@ -122,9 +122,9 @@ test('run: bash echo + python tính toán thật trong box', async () => {
   );
   assert.equal(runs.length, 2);
   assert.equal(runs[0].blocked, false);
-  assert.equal(runs[0].observation.exitCode, 0);
-  assert.equal(runs[0].observation.stdout.trim(), 'xin-chao-lite');
-  assert.equal(runs[1].observation.stdout.trim(), '42');
+  assert.equal(runs[0].observation.exitCode, 0, `bash observation: ${JSON.stringify(runs[0].observation)}`);
+  assert.equal(runs[0].observation.stdout.trim(), 'xin-chao-lite', `bash output: ${JSON.stringify(runs[0].observation)}`);
+  assert.equal(runs[1].observation.stdout.trim(), '42', `python output: ${JSON.stringify(runs[1].observation)}`);
   assert.match(renderCodeActLiteRunsText(runs), /exit 0/);
 });
 
@@ -141,7 +141,7 @@ test('run: action bị chặn trả observation blocked, không chạy, không t
   assert.equal(runs[0].observation.exitCode, null);
   assert.match(runs[0].observation.stderr, /Blocked by CodeAct-lite policy/);
   assert.equal(runs[1].blocked, false);
-  assert.equal(runs[1].observation.stdout.trim(), 'van-chay');
+  assert.equal(runs[1].observation.stdout.trim(), 'van-chay', `follow-up bash output: ${JSON.stringify(runs[1].observation)}`);
 });
 
 test('run: không có block → validation error; vượt ngân sách → validation error', async () => {
@@ -166,7 +166,7 @@ test('run: timeout thật — sleep 5 với timeout 500ms → timedOut', async (
     timeoutMs: 500,
   });
   assert.equal(runs.length, 1);
-  assert.equal(runs[0].observation.timedOut, true);
+  assert.equal(runs[0].observation.timedOut, true, `timeout observation: ${JSON.stringify(runs[0].observation)}`);
 });
 
 test('run: output dài bị cắt ở maxOutputChars, truncated true', async () => {
@@ -176,7 +176,7 @@ test('run: output dài bị cắt ở maxOutputChars, truncated true', async () 
     executor,
     limits: { maxOutputChars: 100 },
   });
-  assert.equal(runs[0].observation.stdout.length, 100);
+  assert.equal(runs[0].observation.stdout.length, 100, `output-cap observation: ${JSON.stringify(runs[0].observation)}`);
   assert.equal(runs[0].observation.truncated, true);
 });
 

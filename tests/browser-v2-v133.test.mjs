@@ -38,6 +38,8 @@ import {
   createBrowserV2Tools,
   BROWSER_V2_TOOLS,
 } from '../packages/tools/dist/browserV2/index.js';
+import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
+import { createBrowserV2ToolsSessionForTesting } from '../packages/tools/dist/browserV2Tools.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const localesDir = path.join(__dirname, '..', 'apps', 'desktop', 'src', 'renderer', 'i18n', 'locales');
@@ -423,10 +425,9 @@ function makeFakeV2Launcher() {
 
 test('session v2: navigate + snapshot (full then diff) + clickRef navigates', async () => {
   const launcher = makeFakeV2Launcher();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, launcher);
   const url = await session.navigate('https://example.com/');
   assert.equal(url, 'https://example.com/');
   const snap1 = await session.snapshot();
@@ -447,10 +448,9 @@ test('session v2: navigate + snapshot (full then diff) + clickRef navigates', as
 
 test('session v2: navigate outside allowlist is blocked before launch', async () => {
   const launcher = makeFakeV2Launcher();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, launcher);
   await assert.rejects(() => session.navigate('https://evil.example/'), /egress gate/);
   assert.equal(session.isOpen(), false);
   assert.equal(session.gate.counts.blocked, 1);
@@ -459,10 +459,9 @@ test('session v2: navigate outside allowlist is blocked before launch', async ()
 
 test('session v2: clickRef with unknown ref fails with vision hint; disabled ref fails', async () => {
   const launcher = makeFakeV2Launcher();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, launcher);
   await session.navigate('https://example.com/');
   await session.snapshot();
   await assert.rejects(() => session.clickRef('e99'), /vision fallback/);
@@ -471,10 +470,9 @@ test('session v2: clickRef with unknown ref fails with vision hint; disabled ref
 
 test('session v2: clickAt validates + records vision step; typeRef fills', async () => {
   const launcher = makeFakeV2Launcher();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, launcher);
   await session.navigate('https://example.com/');
   await session.snapshot();
   const typed = await session.typeRef('e1', 'cats');
@@ -492,10 +490,9 @@ test('session v2: clickAt validates + records vision step; typeRef fills', async
 
 test('session v2: goBack returns to home and is gate-checked', async () => {
   const launcher = makeFakeV2Launcher();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, launcher);
   await session.navigate('https://example.com/');
   await session.clickRef('e3');
   assert.equal(session.url, 'https://example.com/product');
@@ -510,10 +507,9 @@ test('session v2: goBack returns to home and is gate-checked', async () => {
 
 test('mcp: initialize + tools/list + tools/call navigate/snapshot/click', async () => {
   const launcher = makeFakeV2Launcher();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, launcher);
   const server = new PlaywrightMcpServer({ sessionInstance: session });
   const init = await server.handleRequest({
     jsonrpc: '2.0',
@@ -555,10 +551,9 @@ test('mcp: initialize + tools/list + tools/call navigate/snapshot/click', async 
 
 test('mcp: unknown tool / bad args / uninitialized return errors, not crashes', async () => {
   const server = new PlaywrightMcpServer({
-    sessionInstance: new BrowserV2Session({
-      createBrowser: makeFakeV2Launcher(),
-      egress: { allowedHosts: ['example.com'] },
-    }),
+    sessionInstance: createBrowserV2SessionForTesting({
+    egress: { allowedHosts: ['example.com'] },
+  }, makeFakeV2Launcher()),
   });
   const unknown = await server.handleRequest({
     jsonrpc: '2.0',
@@ -601,10 +596,9 @@ test('mcp: unknown tool / bad args / uninitialized return errors, not crashes', 
 });
 
 test('mcp: browser_evaluate_form answers allowed/blocked without submitting', async () => {  const server = new PlaywrightMcpServer({
-    sessionInstance: new BrowserV2Session({
-      createBrowser: makeFakeV2Launcher(),
-      egress: { allowedHosts: ['example.com'] },
-    }),
+    sessionInstance: createBrowserV2SessionForTesting({
+    egress: { allowedHosts: ['example.com'] },
+  }, makeFakeV2Launcher()),
   });
   await server.handleRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   const ok = await server.handleRequest({
@@ -655,11 +649,9 @@ test('tools v2: 8 tools, names + approval flags, snapshot needs navigation first
 });
 
 test('tools v2: snapshot without navigation errors; egress_check answers; status is read-only', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
-  const { tools, session } = createBrowserV2ToolsSession({
-    createBrowser: makeFakeV2Launcher(),
+  const { tools, session } = createBrowserV2ToolsSessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, makeFakeV2Launcher());
   const byName = new Map(tools.map((t) => [t.definition.name, t]));
   const snapBefore = await byName.get('browser_snapshot').execute({}, CTX);
   assert.match(snapBefore, /Navigate first/);
@@ -685,11 +677,9 @@ test('tools v2: snapshot without navigation errors; egress_check answers; status
 });
 
 test('tools v2: browser_v2_eval runs the fixture eval end to end', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
-  const { tools, session } = createBrowserV2ToolsSession({
-    createBrowser: makeFakeV2Launcher(),
+  const { tools, session } = createBrowserV2ToolsSessionForTesting({
     egress: { allowedHosts: ['example.com'] },
-  });
+  }, makeFakeV2Launcher());
   const byName = new Map(tools.map((t) => [t.definition.name, t]));
   const out = await byName.get('browser_v2_eval').execute({}, CTX);
   assert.match(out, /WebVoyager-local eval/);
@@ -704,10 +694,9 @@ test('tools v2: browser_v2_eval runs the fixture eval end to end', async () => {
 test('mcp: serveStdio speaks NDJSON (initialize -> tools/call -> parse error)', async () => {
   const { PassThrough } = await import('node:stream');
   const server = new PlaywrightMcpServer({
-    sessionInstance: new BrowserV2Session({
-      createBrowser: makeFakeV2Launcher(),
-      egress: { allowedHosts: ['example.com'] },
-    }),
+    sessionInstance: createBrowserV2SessionForTesting({
+    egress: { allowedHosts: ['example.com'] },
+  }, makeFakeV2Launcher()),
   });
   const input = new PassThrough();
   const output = new PassThrough();
@@ -737,38 +726,14 @@ test('mcp: serveStdio speaks NDJSON (initialize -> tools/call -> parse error)', 
   await server.session.close();
 });
 
-test('session v2: REAL Chromium smoke — snapshot refs, clickRef, typeRef, diff (skips when no Chromium)', async (t) => {
-  const session = new BrowserV2Session({ egress: { allowedHosts: [] } });
-  try {
-    const html =
-      '<html><body><h1>Hello</h1>' +
-      '<button onclick="document.title=\'clicked\'">Click me</button>' +
-      '<input type="text" aria-label="Name"></body></html>';
-    let navigated;
-    try {
-      navigated = await session.navigate(`data:text/html,${encodeURIComponent(html)}`);
-    } catch (err) {
-      t.skip(`Chromium thật chưa cài được (${(err).message}) — chạy \`npx playwright install chromium\`.`);
-      return;
-    }
-    assert.ok(navigated.startsWith('data:text/html'));
-    const snap1 = await session.snapshot();
-    // Playwright mode 'ai' phải kèm ref thật (e1..eN), không phải auto-*.
-    assert.equal(snap1.payload.kind, 'full');
-    assert.ok(snap1.payload.text.includes('[ref=e3]'), `expected real refs, got:\n${snap1.payload.text}`);
-    const clicked = await session.clickRef('e3');
-    assert.match(clicked, /Clicked \[ref=e3\] button "Click me"/);
-    const typed = await session.typeRef('e4', 'hello');
-    assert.match(typed, /Typed 5 chars/);
-    const snap2 = await session.snapshot();
-    // Chỉ value + active đổi -> diff, không phải full.
-    assert.equal(snap2.payload.kind, 'diff');
-    assert.match(snap2.payload.text, /value: "" -> "hello"/);
-    assert.equal(session.vision.clickCount, 0);
-  } finally {
-    await session.close();
-  }
-  assert.equal(session.isOpen(), false);
+test('session v2: default Chromium launch is fail-closed until process egress boundary is installed', async () => {
+  const session = new BrowserV2Session({ egress: { allowedHosts: ['example.com'] } });
+  await assert.rejects(
+    () => session.navigate('https://example.com/'),
+    /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed\./,
+  );
+  assert.equal(session.isOpen(), false, 'the gate must reject before creating a browser driver');
+  await session.close();
 });
 
 // ---------------------------------------------------------------------------
