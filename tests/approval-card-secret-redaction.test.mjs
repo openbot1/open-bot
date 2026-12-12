@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  maskApprovalArgs,
+  REDACTED_SECRET_VALUE,
+  restoreRedactedApprovalArgs,
+} from '../apps/desktop/src/renderer/components/approvalArgs.ts';
+
+const cardSource = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/ApprovalCard.tsx', import.meta.url),
+  'utf8',
+);
+
+test('approval editor JSON masks nested credential-shaped values without mutating source args', () => {
+  const original = {
+    apiKey: 'TOP_LEVEL_API_KEY_VALUE',
+    profile: { displayName: 'Visible name', password: 'NESTED_PASSWORD_VALUE' },
+    headers: [{ Authorization: 'Bearer HEADER_SECRET_VALUE' }, { accept: 'application/json' }],
+    private_key: 'PRIVATE_KEY_VALUE',
+  };
+  const redacted = maskApprovalArgs(original);
+  const serialized = JSON.stringify(redacted);
+  for (const secret of ['TOP_LEVEL_API_KEY_VALUE', 'NESTED_PASSWORD_VALUE', 'HEADER_SECRET_VALUE', 'PRIVATE_KEY_VALUE']) {
+    assert.ok(!serialized.includes(secret), `secret leaked into editor JSON: ${secret}`);
+  }
+  assert.deepEqual(redacted, {
+    apiKey: REDACTED_SECRET_VALUE,
+    profile: { displayName: 'Visible name', password: REDACTED_SECRET_VALUE },
+    headers: [{ Authorization: REDACTED_SECRET_VALUE }, { accept: 'application/json' }],
+    private_key: REDACTED_SECRET_VALUE,
+  });
+  assert.equal(original.apiKey, 'TOP_LEVEL_API_KEY_VALUE');
+  assert.equal(original.profile.password, 'NESTED_PASSWORD_VALUE');
+});
+
+test('approving edited JSON restores unchanged placeholders and retains visible edits', () => {
+  const original = {
+    apiKey: 'KEEP_API_KEY_SECRET',
+    nested: { password: 'KEEP_PASSWORD_SECRET', label: 'before' },
+    headers: [{ authorization: 'KEEP_AUTH_SECRET' }],
+  };
+  const edited = JSON.parse(JSON.stringify(maskApprovalArgs(original)));
+  edited.nested.label = 'after';
+  const restored = restoreRedactedApprovalArgs(edited, original);
+  assert.deepEqual(restored, {
+    apiKey: 'KEEP_API_KEY_SECRET',
+    nested: { password: 'KEEP_PASSWORD_SECRET', label: 'after' },
+    headers: [{ authorization: 'KEEP_AUTH_SECRET' }],
+  });
+});
+
+test('explicit secret replacement and removal are respected', () => {
+  const original = { apiToken: 'OLD_TOKEN', nested: { password: 'OLD_PASSWORD' } };
+  const replaced = restoreRedactedApprovalArgs(
+    { apiToken: 'NEW_TOKEN', nested: { password: 'NEW_PASSWORD' } },
+    original,
+  );
+  assert.deepEqual(replaced, { apiToken: 'NEW_TOKEN', nested: { password: 'NEW_PASSWORD' } });
+  const removed = restoreRedactedApprovalArgs({ nested: {} }, original);
+  assert.deepEqual(removed, { nested: {} });
+});
+
+test('ApprovalCard only initializes the editor from redacted args and restores placeholders on submit', () => {
+  assert.ok(cardSource.includes("import { maskApprovalArgs, restoreRedactedApprovalArgs } from './approvalArgs'"));
+  assert.ok(cardSource.includes('const editorInitialArgs = JSON.stringify(maskApprovalArgs(callArgs), null, 2)'));
+  assert.ok(cardSource.includes('useState(editorInitialArgs)'));
+  assert.ok(cardSource.includes('argsText !== editorInitialArgs'));
+  assert.ok(cardSource.includes('restoreRedactedApprovalArgs(parsed, callArgs)'));
+});
