@@ -83,9 +83,7 @@ test('PKCE: verifier shape, S256 challenge matches node:crypto, verify round-tri
   assert.equal(verifyMcpV8Pkce(verifier, expected, 'S256').ok, true);
   assert.equal(verifyMcpV8Pkce(verifier, expected, 'plain').ok, false);
   assert.ok(verifyMcpV8Pkce(verifier, expected, 'plain').problems.some((p) => p.includes('"S256"')));
-  const wrongVerifier = (verifier[0] === 'A' ? 'B' : 'A') + verifier.slice(1);
-  assert.notEqual(wrongVerifier, verifier);
-  assert.equal(verifyMcpV8Pkce(wrongVerifier, expected, 'S256').ok, false);
+  assert.equal(verifyMcpV8Pkce(`${verifier.slice(0, -1)}x`, expected, 'S256').ok, false);
   assert.equal(verifyMcpV8Pkce(verifier, 'wrong-challenge', 'S256').ok, false);
   assert.throws(() => generateMcpV8PkceVerifier(10), /43–128/);
   assert.throws(() => generateMcpV8PkceVerifier(200), /43–128/);
