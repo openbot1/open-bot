@@ -269,7 +269,7 @@ test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requi
     return;
   }
 
-  const makeSpawnProcess = (calls) => (command) => {
+  const makeSpawnProcess = (calls, secondAttemptSucceeds = false) => (command) => {
     calls.push(command);
     const child = new EventEmitter();
     child.stdout = new PassThrough();
@@ -279,7 +279,15 @@ test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requi
     child.signalCode = null;
     child.kill = () => true;
     setImmediate(() => {
-      if (command === 'bwrap') {
+      if (
+        command === 'bwrap' &&
+        secondAttemptSucceeds &&
+        calls.filter((entry) => entry === 'bwrap').length === 2
+      ) {
+        child.stdout.end('isolated-retry-ok\\n');
+        child.exitCode = 0;
+        child.emit('close', 0, null);
+      } else if (command === 'bwrap') {
         child.stderr.end('bwrap: setting up uid map: Permission denied\\n');
         child.exitCode = 1;
         child.emit('close', 1, null);
@@ -311,7 +319,28 @@ test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requi
   assert.match(fallback.isolation.warning ?? '', /fallback.*không cách ly|không cách ly.*fallback/i);
   assert.equal(fallback.exitCode, 0);
   assert.match(fallback.stdout, /plain-fallback-ok/);
-  assert.match(fallback.stderr, /bwrap: setting up uid map: Permission denied/);
+  assert.equal(fallback.stderr, '', 'backend setup diagnostics must not leak into the plain command stderr');
+  assert.match(fallback.isolation.warning ?? '', /bwrap: setting up uid map: Permission denied/i, 'preserve the backend setup cause in isolation metadata');
+
+  const retryCalls = [];
+  const retryRoot = makeTempDir();
+  const retryManager = new BotBoxManager({
+    rootDir: retryRoot,
+    spawnProcess: makeSpawnProcess(retryCalls, true),
+  });
+  retryManager.createBox('bot-bwrap-uid-map-retry', { isolation: 'bwrap' });
+  const retried = await retryManager.runInBox(
+    'bot-bwrap-uid-map-retry',
+    '/bin/sh',
+    ['-c', 'echo isolated-retry-command'],
+    { timeoutMs: 5_000, requireIsolation: true },
+  );
+  assert.deepEqual(retryCalls, ['bwrap', 'bwrap'], 'retry the same backend once before accepting isolation');
+  assert.equal(retried.isolation.kind, 'bwrap');
+  assert.equal(retried.isolation.isolated, true);
+  assert.equal(retried.exitCode, 0);
+  assert.equal(retried.stderr, '', 'failed setup stderr must not leak after a successful retry');
+  assert.match(retried.stdout, /isolated-retry-ok/);
 
   const strictCalls = [];
   const strictRoot = makeTempDir();
