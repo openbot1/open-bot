@@ -323,8 +323,8 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
     proxy: { server: proxy.server, bypass: '<-loopback>' },
   });
   const websocketPage = await websocketContext.newPage();
-  await websocketPage.goto('about:blank', { waitUntil: 'load' });
   await disablePageWebRtc(websocketPage);
+  await websocketPage.goto('about:blank', { waitUntil: 'load' });
 
   // Real Chromium WebSocket traffic must use the same egress proxy. First
   // prove a public ws:// handshake/message succeeds through a validated
