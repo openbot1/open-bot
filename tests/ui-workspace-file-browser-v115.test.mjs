@@ -74,6 +74,7 @@ test('Workspace Manager file browser has bounded, accessible, stale-safe read-on
   const css = read('apps/desktop/src/renderer/styles.css');
   assert.match(css, /\.workspace-files-list\s*\{[^}]*max-height:\s*260px/s);
   assert.match(css, /\.workspace-file-row:hover/);
+  assert.match(css, /\.workspace-file-folder-toggle:focus-visible/);
 });
 
 test('workspace file browser labels exist in every supported desktop locale', () => {
