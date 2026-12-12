@@ -224,18 +224,31 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   assert.equal(await cdp.ensureFocus(), true, 'Electron page owns X focus before keyboard input');
   assert.equal(
     await evalJsStrict(`(() => {
-      const link = document.querySelector('a.skip-link');
-      if (!link) return false;
-      link.focus();
-      return document.activeElement === link;
+      document.activeElement?.blur();
+      document.body.tabIndex = -1;
+      document.body.focus();
+      return document.activeElement === document.body;
     })()`),
     true,
-    'skip link receives focus before keyboard activation',
+    'keyboard traversal starts from the document body',
+  );
+  const tab = {
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9,
+  };
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', ...tab });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', ...tab });
+  await waitFor(
+    `document.activeElement?.matches('a.skip-link')`,
+    5_000,
+    'the skip link is the first keyboard focus target',
   );
   assert.equal(
-    await evalJsStrict(`document.hasFocus()`),
-    true,
-    'the Electron document remains focused before Enter',
+    await evalJsStrict(`getComputedStyle(document.querySelector('a.skip-link')).top`),
+    '12px',
+    'keyboard focus reveals the visually hidden skip link',
   );
   const enter = {
     key: 'Enter',
