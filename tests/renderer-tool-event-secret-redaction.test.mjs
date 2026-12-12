@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+
+import {
+  redactToolEventValue,
+  REDACTED_TOOL_EVENT_VALUE,
+} from '../apps/desktop/src/renderer/components/toolEventRedaction.ts';
+
+test('tool-event display redacts secret keys and nested credential values without mutating source data', () => {
+  const original = {
+    headers: {
+      Authorization: 'Bearer INLINE_BEARER_SECRET',
+      'x-api-key': 'INLINE_HEADER_SECRET',
+      accept: 'application/json',
+    },
+    nested: [{
+      password: 'two word password',
+      apiToken: 'INLINE_API_TOKEN_SECRET',
+      awsAccessKeyId: 'AKIAABCDEFGHIJKLMNOP',
+      auth: 'INLINE_AUTH_SECRET',
+      visible: 'public text',
+    }],
+    command: 'curl --header "api_key=INLINE_COMMAND_SECRET"',
+  };
+
+  const redacted = redactToolEventValue(original);
+
+  assert.deepEqual(redacted, {
+    headers: {
+      Authorization: REDACTED_TOOL_EVENT_VALUE,
+      'x-api-key': REDACTED_TOOL_EVENT_VALUE,
+      accept: 'application/json',
+    },
+    nested: [{
+      password: REDACTED_TOOL_EVENT_VALUE,
+      apiToken: REDACTED_TOOL_EVENT_VALUE,
+      awsAccessKeyId: REDACTED_TOOL_EVENT_VALUE,
+      auth: REDACTED_TOOL_EVENT_VALUE,
+      visible: 'public text',
+    }],
+    command: REDACTED_TOOL_EVENT_VALUE,
+  });
+  assert.ok(!JSON.stringify(redacted).includes('INLINE_BEARER_SECRET'));
+  assert.ok(!JSON.stringify(redacted).includes('INLINE_HEADER_SECRET'));
+  assert.ok(!JSON.stringify(redacted).includes('INLINE_COMMAND_SECRET'));
+  assert.equal(original.headers.Authorization, 'Bearer INLINE_BEARER_SECRET');
+});
+
+test('tool-event display redacts common provider tokens and private-key blocks in free-form text', () => {
+  const values = [
+    'token ghp_123456789012345678901234567890123456',
+    'Hugging Face hf_' + 'H'.repeat(32),
+    'AWS secret AWS_SECRET_ACCESS_KEY=AWS_SECRET_MATERIAL_123456',
+    '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
+    "password: 'a multi word secret'",
+  ];
+
+  for (const value of values) {
+    assert.equal(redactToolEventValue(value), REDACTED_TOOL_EVENT_VALUE);
+  }
+});
+
+test('tool-event result display preserves ordinary text and non-secret data', () => {
+  const result = {
+    status: 'success',
+    rows: 3,
+    message: 'Completed without errors.',
+    files: ['README.md', 'src/index.ts'],
+  };
+
+  assert.deepEqual(redactToolEventValue(result), result);
+  assert.equal(redactToolEventValue('plain tool output'), 'plain tool output');
+});
+
+test('ChatView applies display redaction to both tool arguments and tool results', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)'));
+  assert.ok(source.includes('const safeResult = redactToolEventValue(ev.result)'));
+  assert.ok(source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)"));
+});
