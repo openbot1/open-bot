@@ -294,10 +294,9 @@ export class WorkspaceSnapshotStore {
 
   /** Kiểm tra toàn vẹn snapshot: manifest, path containment, size và hash từng file. */
   verify(meta: WorkspaceMeta, snapshotId: string): { ok: boolean; problems: string[] } {
-    let snapMeta: WorkspaceSnapshotMeta;
     let manifest: WorkspaceSnapshotManifestEntry[];
     try {
-      ({ snapMeta, manifest } = this.get(meta, snapshotId));
+      manifest = this.get(meta, snapshotId).manifest;
     } catch (err) {
       return { ok: false, problems: [err instanceof Error ? err.message : String(err)] };
     }
@@ -305,7 +304,11 @@ export class WorkspaceSnapshotStore {
     const problems: string[] = [];
     for (const entry of manifest) {
       try {
-        const source = resolveSnapshotPath(\n          meta.dir,\n          `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`,\n          true,\n        );
+        const source = resolveSnapshotPath(
+          meta.dir,
+          `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`,
+          true,
+        );
         // Validate the destination too, before restore moves or writes anything.
         resolveSnapshotPath(meta.filesDir, entry.relPath, false);
         const stat = fs.statSync(source);
@@ -341,11 +344,15 @@ export class WorkspaceSnapshotStore {
 
     const filesDir = meta.filesDir;
     // Resolve every source and destination before moving existing workspace data.
-    const prepared = manifest.map((entry) => ({
-      entry,
-      source: resolveSnapshotPath(\n        meta.dir,\n        `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`,\n        true,\n      ),
-      destination: resolveSnapshotPath(filesDir, entry.relPath, false),
-    }));
+    // Validate every source and destination before moving existing workspace data.
+    for (const entry of manifest) {
+      resolveSnapshotPath(
+        meta.dir,
+        `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`,
+        true,
+      );
+      resolveSnapshotPath(filesDir, entry.relPath, false);
+    }
     const backupDir = path.join(meta.dir, `.restore-backup-${Date.now().toString(36)}`);
     fs.mkdirSync(filesDir, { recursive: true });
     fs.mkdirSync(backupDir, { recursive: true });
@@ -363,10 +370,14 @@ export class WorkspaceSnapshotStore {
         }
         backupComplete = true;
 
-        for (const { entry } of prepared) {
+        for (const entry of manifest) {
           // Re-check containment immediately before each copy; never trust
           // a path merely because it was present in a previously read manifest.
-          const src = resolveSnapshotPath(\n            meta.dir,\n            `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`,\n            true,\n          );
+          const src = resolveSnapshotPath(
+            meta.dir,
+            `${SNAPSHOTS_REL_DIR}/${snapshotId}/files/${entry.relPath}`,
+            true,
+          );
           const dest = resolveSnapshotPath(filesDir, entry.relPath, false);
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(src, dest);
