@@ -14,7 +14,7 @@
  *    fails, the subagent is sent back to fix its work.
  * 3. Recent hook runs — the execution log (newest first).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { HookCommandView, HookTestRunView, TestGateView } from '../types';
 import type { SettingsShared } from './settings/settingsShared';
 
@@ -148,14 +148,29 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
   const [gateSaving, setGateSaving] = useState(false);
   const [testRun, setTestRun] = useState<{ name: string; result: HookTestRunView } | null>(null);
   const [testingName, setTestingName] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const testRunInFlight = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      testRunInFlight.current = false;
+    };
+  }, []);
 
   const doTestRun = async (view: HookCommandView) => {
+    // A ref closes the pre-render gap where rapid clicks can start two
+    // shell-hook tests (including tests for different hook names).
+    if (!mountedRef.current || testRunInFlight.current) return;
+    testRunInFlight.current = true;
     setTestingName(view.name);
     try {
       const result = await testHookCommand(view, view.events[0]);
-      if (result) setTestRun({ name: view.name, result });
+      if (mountedRef.current && result) setTestRun({ name: view.name, result });
     } finally {
-      setTestingName(null);
+      testRunInFlight.current = false;
+      if (mountedRef.current) setTestingName(null);
     }
   };
 
@@ -299,7 +314,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
           </button>{' '}
           <button
             className="btn secondary"
-            disabled={testingName === c.name}
+            disabled={testingName !== null}
             onClick={() => void doTestRun(c)}
           >
             {testingName === c.name
@@ -346,12 +361,14 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
             {testRun.result.timedOut ? ` · ${t('settings.hooksLogTimeout')}` : ''}
           </p>
           {testRun.result.ok && testRun.result.decision ? (
-            <p>
+            <p role="status" aria-live="polite" aria-atomic="true">
               {t('settings.hooksCommandTestDecision', { action: testRun.result.decision.action })}
               {testRun.result.decision.reason ? ` — ${testRun.result.decision.reason}` : ''}
             </p>
           ) : (
-            <p className="error">{testRun.result.error ?? t('settings.hooksCommandSaveError')}</p>
+            <p className="error" role="alert" aria-atomic="true">
+              {testRun.result.error ?? t('settings.hooksCommandSaveError')}
+            </p>
           )}
           {testRun.result.stdout.trim() && <pre>{testRun.result.stdout.trim()}</pre>}
           {testRun.result.stderr.trim() && <pre>{testRun.result.stderr.trim()}</pre>}
