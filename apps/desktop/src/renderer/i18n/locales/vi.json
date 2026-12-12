@@ -9602,5 +9602,6 @@
   "workspace.snapshotsEmpty": "Chưa có snapshot.",
   "workspace.restoreWarning": "Khôi phục sẽ thay thế các tệp hiện tại trong workspace bằng snapshot đã chọn. Snapshot được kiểm tra toàn vẹn trước khi khôi phục.",
   "workspace.restoreConfirm": "Khôi phục snapshot đã chọn",
-  "workspace.cancel": "Hủy"
+  "workspace.cancel": "Hủy",
+  "workspace.resourceBudget": "Ngân sách tính toán"
 }
