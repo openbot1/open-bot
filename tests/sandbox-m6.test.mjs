@@ -149,7 +149,18 @@ test('M6 run: bwrap chạy lệnh, env lạ không lọt, /tmp host không thấ
     ]);
     assert.equal(r.isolation.kind, 'bwrap');
     assert.equal(r.isolation.isolated, true);
-    assert.equal(r.exitCode, 0);
+    assert.equal(
+      r.exitCode,
+      0,
+      `BotBox bwrap observation: ${JSON.stringify({
+        isolation: r.isolation,
+        exitCode: r.exitCode,
+        signal: r.signal,
+        stderr: r.stderr,
+        stdout: r.stdout,
+        timedOut: r.timedOut,
+      })}`,
+    );
     assert.match(r.stdout, /leak=\[\]/);
     assert.match(r.stdout, /MARKER-HIDDEN/);
     assert.ok(!r.stdout.includes('leak-value'));
@@ -168,7 +179,18 @@ test('M6 run: timeout kill process group, cap ghi kill khi vượt', async () =>
   const mgr = new BotBoxManager({ rootDir: root });
   mgr.createBox('bot-limits');
   const slow = await mgr.runInBox('bot-limits', 'sleep', ['5'], { timeoutMs: 300 });
-  assert.equal(slow.timedOut, true);
+  assert.equal(
+    slow.timedOut,
+    true,
+    `BotBox timeout observation: ${JSON.stringify({
+      isolation: slow.isolation,
+      exitCode: slow.exitCode,
+      signal: slow.signal,
+      stderr: slow.stderr,
+      stdout: slow.stdout,
+      timedOut: slow.timedOut,
+    })}`,
+  );
   assert.ok(slow.durationMs < 4000, `timeout kill quá chậm: ${slow.durationMs}ms`);
   const big = await mgr.runInBox(
     'bot-limits',
