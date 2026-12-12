@@ -396,7 +396,7 @@
   "approval.argsLabel": "参数",
   "approval.deny": "✕ 拒绝",
   "approval.editArgs": "编辑参数",
-  "approval.editArgsHint": "你可以在批准前编辑参数（JSON）——机器人将使用编辑后的参数运行。",
+  "approval.editArgsHint": "批准前可以编辑参数（JSON）。机密字段会显示为 <redacted>；保持该占位符不变即可保留原始值。",
   "approval.invalidJson": "参数必须是有效的 JSON 对象。",
   "approval.requestLine": "{bot} 想运行工具 {tool}",
   "approval.timeoutHint": "10 分钟内无回应将自动拒绝。",
