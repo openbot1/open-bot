@@ -267,6 +267,12 @@ export class Workspace {
 
   /** Liệt kê file/thư mục trong workspace (đệ quy, tối đa 200 entry). */
   listFiles(relPath = '.'): WorkspaceEntry[] {
+    // resolveWithinRoot protects descendants, but a symlink used as the
+    // root itself would become the trusted root. Reject it before readdir.
+    const filesRootStat = fs.lstatSync(this.meta.filesDir);
+    if (!filesRootStat.isDirectory() || filesRootStat.isSymbolicLink()) {
+      throw new Error('workspace files root must be a regular directory, not a symbolic link');
+    }
     const target = resolveWithinRoot(this.meta.filesDir, relPath, true);
     const out: WorkspaceEntry[] = [];
     const walk = (dir: string): void => {
