@@ -389,3 +389,42 @@ test('workspace manager preserves legacy metadata without an explicit profile', 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('snapshot, restore and destroy share active-exec protection across manager instances', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-active-exec-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const workspace = manager.create({ id: 'active-exec-guard-test', backend: 'local' });
+    const snapshot = workspace.createSnapshot('before-live-command');
+
+    const sameManagerHandle = manager.get(workspace.id);
+    const freshManager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const separateManagerHandle = freshManager.get(workspace.id);
+    const command = workspace.exec('node', ['-e', 'setTimeout(() => {}, 750)']);
+
+    try {
+      // The process-shared active count is incremented synchronously before exec awaits its backend.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      for (const handle of [workspace, sameManagerHandle, separateManagerHandle]) {
+        assert.throws(
+          () => handle.createSnapshot('while-command-runs'),
+          /workspace commands are running/,
+        );
+        assert.throws(
+          () => handle.restoreSnapshot(snapshot.id),
+          /workspace commands are running/,
+        );
+      }
+      assert.throws(() => manager.destroy(workspace.id), /workspace commands are running/);
+      assert.throws(() => freshManager.destroy(workspace.id), /workspace commands are running/);
+    } finally {
+      const result = await command;
+      assert.equal(result.exitCode, 0, result.stderr);
+    }
+
+    assert.doesNotThrow(() => separateManagerHandle.restoreSnapshot(snapshot.id));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
