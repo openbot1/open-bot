@@ -1,6 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
-import type { WorkspaceSnapshotView, WorkspaceSummaryView } from '../types';
+import type { WorkspaceFileEntryView, WorkspaceSnapshotView, WorkspaceSummaryView } from '../types';
+
+function isWorkspaceFileEntryVisible(
+  entry: WorkspaceFileEntryView,
+  expandedFolders: Record<string, boolean>,
+): boolean {
+  const segments = entry.relPath.split('/');
+  for (let depth = 1; depth < segments.length; depth += 1) {
+    const parentPath = segments.slice(0, depth).join('/');
+    if (!expandedFolders[parentPath]) return false;
+  }
+  return true;
+}
 
 export interface WorkspacePanelProps {
   workspaces: WorkspaceSummaryView[];
@@ -13,6 +25,7 @@ export interface WorkspacePanelProps {
   onCreate: (backend: 'local' | 'container', name: string) => void;
   onSnapshot: (workspaceId: string) => void;
   onRestore: (workspaceId: string, snapshotId: string) => void;
+  onListFiles: (workspaceId: string) => Promise<WorkspaceFileEntryView[]>;
 }
 
 function formatBytes(bytes: number): string {
@@ -34,11 +47,67 @@ export default function WorkspacePanel({
   onCreate,
   onSnapshot,
   onRestore,
+  onListFiles,
 }: WorkspacePanelProps) {
   const t = useT();
   const [name, setName] = useState('');
   const [selectedSnapshots, setSelectedSnapshots] = useState<Record<string, string>>({});
   const [restoreTarget, setRestoreTarget] = useState<{ workspaceId: string; snapshotId: string } | null>(null);
+  const [fileBrowserOpen, setFileBrowserOpen] = useState<Record<string, boolean>>({});
+  const [expandedWorkspaceFolders, setExpandedWorkspaceFolders] = useState<Record<string, Record<string, boolean>>>({});
+  const [fileBrowserStates, setFileBrowserStates] = useState<Record<string, {
+    entries: WorkspaceFileEntryView[];
+    loading: boolean;
+    error: string;
+  }>>({});
+  const fileBrowserRequests = useRef(new Map<string, number>());
+
+  useEffect(() => () => {
+    for (const [workspaceId, requestId] of fileBrowserRequests.current) {
+      fileBrowserRequests.current.set(workspaceId, requestId + 1);
+    }
+  }, []);
+
+  const loadWorkspaceFiles = async (workspaceId: string): Promise<void> => {
+    const requestId = (fileBrowserRequests.current.get(workspaceId) ?? 0) + 1;
+    fileBrowserRequests.current.set(workspaceId, requestId);
+    setFileBrowserStates((current) => ({
+      ...current,
+      [workspaceId]: {
+        entries: current[workspaceId]?.entries ?? [],
+        loading: true,
+        error: '',
+      },
+    }));
+    try {
+      const entries = await onListFiles(workspaceId);
+      if (fileBrowserRequests.current.get(workspaceId) !== requestId) return;
+      setFileBrowserStates((current) => ({
+        ...current,
+        [workspaceId]: { entries, loading: false, error: '' },
+      }));
+    } catch {
+      if (fileBrowserRequests.current.get(workspaceId) !== requestId) return;
+      setFileBrowserStates((current) => ({
+        ...current,
+        [workspaceId]: {
+          entries: current[workspaceId]?.entries ?? [],
+          loading: false,
+          error: t('workspace.filesLoadFailed'),
+        },
+      }));
+    }
+  };
+
+  const toggleWorkspaceFiles = (workspaceId: string): void => {
+    const willOpen = !fileBrowserOpen[workspaceId];
+    setFileBrowserOpen((current) => ({ ...current, [workspaceId]: willOpen }));
+    if (willOpen) {
+      void loadWorkspaceFiles(workspaceId);
+    } else {
+      fileBrowserRequests.current.set(workspaceId, (fileBrowserRequests.current.get(workspaceId) ?? 0) + 1);
+    }
+  };
 
   const requestRestore = (workspaceId: string) => {
     const snapshotId = selectedSnapshots[workspaceId];
@@ -105,6 +174,21 @@ export default function WorkspacePanel({
           const snapshots = snapshotsByWorkspace[workspace.id] ?? [];
           const selectedId = selectedSnapshots[workspace.id] ?? '';
           const restoringThis = restoreTarget?.workspaceId === workspace.id;
+          const filesOpen = Boolean(fileBrowserOpen[workspace.id]);
+          const fileState = fileBrowserStates[workspace.id] ?? { entries: [], loading: false, error: '' };
+          const expandedFolders = expandedWorkspaceFolders[workspace.id] ?? {};
+          const visibleFileEntries = [...fileState.entries]
+            .sort((left, right) => {
+              const naturalOrder = left.relPath.localeCompare(
+                right.relPath,
+                'en',
+                { numeric: true, sensitivity: 'base' },
+              );
+              return naturalOrder || (
+                left.relPath < right.relPath ? -1 : left.relPath > right.relPath ? 1 : 0
+              );
+            })
+            .filter((entry) => isWorkspaceFileEntryVisible(entry, expandedFolders));
           return (
             <article className="workspace-card" key={workspace.id} data-testid={`workspace-card-${workspace.id}`}>
               <div className="workspace-card-heading">
@@ -185,6 +269,84 @@ export default function WorkspacePanel({
               </div>
 
               {snapshots.length === 0 ? <p className="workspace-hint">{t('workspace.snapshotsEmpty')}</p> : null}
+
+              <section className="workspace-file-browser">
+                <button
+                  className="btn secondary workspace-files-toggle"
+                  type="button"
+                  aria-expanded={filesOpen}
+                  aria-controls={`workspace-files-${workspace.id}`}
+                  onClick={() => toggleWorkspaceFiles(workspace.id)}
+                >
+                  {filesOpen ? t('workspace.filesHide') : t('workspace.filesBrowse')}
+                </button>
+                <section
+                  id={`workspace-files-${workspace.id}`}
+                  className="workspace-files-panel"
+                  aria-label={t('workspace.fileBrowser')}
+                  aria-busy={fileState.loading}
+                  hidden={!filesOpen}
+                >
+                  <div className="workspace-files-heading">
+                    <h3>{t('workspace.fileBrowser')}</h3>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={fileState.loading}
+                      onClick={() => void loadWorkspaceFiles(workspace.id)}
+                    >
+                      {t('workspace.filesRefresh')}
+                    </button>
+                  </div>
+                  <p className="workspace-files-limit">{t('workspace.filesLimitNotice')}</p>
+                  {fileState.loading ? <p className="workspace-hint" role="status">{t('workspace.filesLoading')}</p> : null}
+                  {fileState.error ? <p className="workspace-error" role="alert">{fileState.error}</p> : null}
+                  {!fileState.loading && !fileState.error && fileState.entries.length === 0 ? (
+                    <p className="workspace-hint">{t('workspace.filesEmpty')}</p>
+                  ) : null}
+                  {fileState.entries.length > 0 ? (
+                    <ul className="workspace-files-list" aria-label={t('workspace.fileBrowser')}>
+                      {visibleFileEntries.map((entry) => {
+                        const depth = Math.min(12, Math.max(0, entry.relPath.split('/').length - 1));
+                        const folderExpanded = Boolean(expandedFolders[entry.relPath]);
+                        return (
+                          <li
+                            className={`workspace-file-row workspace-file-${entry.kind}`}
+                            key={entry.relPath}
+                            data-testid={`workspace-file-${entry.relPath}`}
+                            style={{ paddingInlineStart: `${10 + depth * 14}px` }}
+                          >
+                            {entry.kind === 'dir' ? (
+                              <button
+                                className="workspace-file-folder-toggle"
+                                type="button"
+                                aria-expanded={folderExpanded}
+                                aria-label={`${folderExpanded ? t('workspace.filesCollapseFolder') : t('workspace.filesExpandFolder')} ${entry.name}`}
+                                onClick={() => setExpandedWorkspaceFolders((current) => ({
+                                  ...current,
+                                  [workspace.id]: {
+                                    ...(current[workspace.id] ?? {}),
+                                    [entry.relPath]: !folderExpanded,
+                                  },
+                                }))}
+                              >
+                                <span aria-hidden="true">{folderExpanded ? '▾' : '▸'}</span>
+                              </button>
+                            ) : (
+                              <span className="workspace-file-kind" aria-hidden="true">·</span>
+                            )}
+                            <span className="workspace-file-name" title={entry.name}>{entry.name}</span>
+                            <span className="workspace-file-meta">
+                              {entry.kind === 'file' ? formatBytes(entry.sizeBytes) : ''}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </section>
+              </section>
+
               {restoringThis ? (
                 <div className="workspace-restore-confirm" role="group" aria-label={t('workspace.restoreConfirm')}>
                   <p>{t('workspace.restoreWarning')}</p>

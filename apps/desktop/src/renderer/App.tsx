@@ -1480,6 +1480,7 @@ export default function App() {
               onCreate={(backend, name) => void handleWorkspaceCreate(backend, name)}
               onSnapshot={(workspaceId) => void handleWorkspaceSnapshot(workspaceId)}
               onRestore={(workspaceId, snapshotId) => void handleWorkspaceRestore(workspaceId, snapshotId)}
+              onListFiles={(workspaceId) => window.openBot.listWorkspaceFiles(workspaceId)}
             />
           ) : view === 'dashboard' ? (
             <DashboardView

@@ -9605,5 +9605,15 @@
   "workspace.restoreConfirm": "Restaurer l’instantané sélectionné",
   "workspace.cancel": "Annuler",
   "workspace.resourceBudget": "Budget de calcul",
-  "workspace.snapshotLoadFailed": "Impossible de charger les instantanés d’un ou plusieurs espaces de travail."
+  "workspace.snapshotLoadFailed": "Impossible de charger les instantanés d’un ou plusieurs espaces de travail.",
+  "workspace.filesBrowse": "Parcourir les fichiers",
+  "workspace.filesHide": "Masquer les fichiers",
+  "workspace.fileBrowser": "Fichiers de l’espace de travail",
+  "workspace.filesRefresh": "Actualiser les fichiers",
+  "workspace.filesLoading": "Chargement des fichiers…",
+  "workspace.filesLoadFailed": "Impossible de charger les fichiers de l’espace de travail.",
+  "workspace.filesEmpty": "Cet espace de travail ne contient pas encore de fichiers.",
+  "workspace.filesLimitNotice": "Jusqu’à 200 éléments affichés par actualisation.",
+  "workspace.filesExpandFolder": "Développer le dossier",
+  "workspace.filesCollapseFolder": "Réduire le dossier"
 }

@@ -4595,6 +4595,12 @@ function registerIpc(): void {
     },
   );
 
+  registerMainWindowIpcHandler('workspaces:files:list', (_event: unknown, payload?: { workspaceId?: unknown }) => {
+    const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
+    // listFiles returns at most 200 workspace-relative metadata entries; file contents and host paths never cross IPC.
+    return getWorkspaceManager().get(workspaceId).listFiles();
+  });
+
   registerMainWindowIpcHandler('workspaces:snapshots:list', (_event: unknown, payload?: { workspaceId?: unknown }) => {
     const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
     return getWorkspaceManager().get(workspaceId).listSnapshots();

@@ -30,7 +30,7 @@ import * as path from 'node:path';
 import { SandboxAuditLogger } from '../sandbox/audit';
 import { SandboxDeniedError } from '../sandbox/enforce';
 import { getBuiltinSandboxProfile, SANDBOX_PROFILE_STANDARD } from '../sandbox/profiles';
-import { dirFileCount, dirSizeBytes } from '../sandbox/box';
+import { BOXES_REL_DIR, dirFileCount, dirSizeBytes } from '../sandbox/box';
 import type { WorkspaceSnapshotMeta } from './types';
 import type {
   CreateWorkspaceOptions,
@@ -46,7 +46,7 @@ import type {
 } from './types';
 import { ContainerWorkspaceBackend, type ContainerRunner } from './container';
 import { WorkspaceExecGuard } from './hardening';
-import { LocalWorkspaceBackend } from './local';
+import { LocalWorkspaceBackend, boxIdForWorkspace } from './local';
 import { resolveWithinRoot, toRelPath } from './paths';
 import {
   WorkspaceQuotaLedger,
@@ -62,6 +62,27 @@ export const WORKSPACE_META_FILE = 'workspace.json';
 export const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** Số snapshot giữ lại mặc định mỗi workspace (xem snapshot.ts). */
 export const DEFAULT_WORKSPACE_MAX_SNAPSHOTS = 10;
+/** Maximum number of directory entries examined by one read-only UI listing. */
+export const MAX_WORKSPACE_LISTING_SCAN_ENTRIES = 10_000;
+
+const activeWorkspaceExecCounts = new Map<string, number>();
+
+function activeExecCountFor(meta: WorkspaceMeta): number {
+  return activeWorkspaceExecCounts.get(path.resolve(meta.dir)) ?? 0;
+}
+
+function acquireActiveExecFor(meta: WorkspaceMeta): () => void {
+  const key = path.resolve(meta.dir);
+  activeWorkspaceExecCounts.set(key, (activeWorkspaceExecCounts.get(key) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const remaining = (activeWorkspaceExecCounts.get(key) ?? 1) - 1;
+    if (remaining > 0) activeWorkspaceExecCounts.set(key, remaining);
+    else activeWorkspaceExecCounts.delete(key);
+  };
+}
 
 export function validateWorkspaceId(id: string): void {
   if (!WORKSPACE_ID_RE.test(id) || id.includes('..')) {
@@ -109,11 +130,40 @@ export function createWorkspaceBackend(
 }
 
 function readMetaFile(metaPath: string): WorkspaceMeta {
+  const stat = fs.lstatSync(metaPath);
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new Error(`workspace metadata must be a regular file: ${metaPath}`);
+  }
   const meta: WorkspaceMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
   if (!meta.id || !meta.dir || !meta.filesDir || !meta.quota) {
     throw new Error(`invalid workspace meta: ${metaPath}`);
   }
   return meta;
+}
+
+/** Reject persisted paths that escape the trusted manager root or traverse symlinks. */
+function assertNoSymlinkComponents(root: string, target: string, label: string): void {
+  const rootPath = path.resolve(root);
+  const targetPath = path.resolve(target);
+  const relative = path.relative(rootPath, targetPath);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`${label} escapes workspace manager root`);
+  }
+
+  let current = rootPath;
+  for (const segment of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    try {
+      const component = fs.lstatSync(current);
+      if (component.isSymbolicLink()) {
+        throw new Error(`${label} contains a symbolic link: ${current}`);
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') break;
+      throw err;
+    }
+  }
 }
 
 function writeMetaFileAtomic(meta: WorkspaceMeta): void {
@@ -219,10 +269,16 @@ export class Workspace {
     // args nối lại) — chỉ kiểm tra tên program thì `rm -rf /` sẽ
     // lọt qua vì guard chỉ thấy `rm`.
     let releaseSlot: (() => void) | undefined;
+    let releaseSharedExec: (() => void) | undefined;
     try {
       this.guard.checkExec([command, ...args].join(' '));
       releaseSlot = this.guard.acquireExecSlot();
+      releaseSharedExec = acquireActiveExecFor(this.meta);
     } catch (err) {
+      // If either guard acquisition fails after the other was acquired, do not
+      // leave a stale active-exec count that would block snapshots forever.
+      releaseSharedExec?.();
+      releaseSlot?.();
       if (err instanceof SandboxDeniedError) {
         return fail(`sandbox denied exec: ${err.message}`, { quotaDenied: false });
       }
@@ -242,6 +298,7 @@ export class Workspace {
       this.saveMeta(this.meta);
       return result;
     } finally {
+      releaseSharedExec?.();
       releaseSlot?.();
     }
   }
@@ -267,25 +324,75 @@ export class Workspace {
 
   /** Liệt kê file/thư mục trong workspace (đệ quy, tối đa 200 entry). */
   listFiles(relPath = '.'): WorkspaceEntry[] {
+    // resolveWithinRoot protects descendants, but a symlink used as the
+    // root itself would become the trusted root. Reject it before readdir.
+    // Metadata is manager-owned; also verify every component from the
+    // workspace manager root through the backend files directory.
+    assertNoSymlinkComponents(path.dirname(this.meta.dir), this.meta.filesDir, 'workspace files directory');
+    const filesRootStat = fs.lstatSync(this.meta.filesDir);
+    if (!filesRootStat.isDirectory() || filesRootStat.isSymbolicLink()) {
+      throw new Error('workspace files root must be a regular directory, not a symbolic link');
+    }
     const target = resolveWithinRoot(this.meta.filesDir, relPath, true);
     const out: WorkspaceEntry[] = [];
+    let scannedEntries = 0;
     const walk = (dir: string): void => {
       if (out.length >= 200) return;
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const directoryStat = fs.lstatSync(dir);
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+        throw new Error('workspace listing directory changed to a non-directory or symbolic link');
+      }
+      // Avoid readdirSync's unbounded allocation before the 200-result cap.
+      // A global scan budget bounds main-process work and memory for hostile
+      // or accidentally enormous workspace directories.
+      const directory = fs.opendirSync(dir);
+      const entries: fs.Dirent[] = [];
+      try {
+        while (true) {
+          const entry = directory.readSync();
+          if (entry === null) break;
+          scannedEntries += 1;
+          if (scannedEntries > MAX_WORKSPACE_LISTING_SCAN_ENTRIES) {
+            throw new Error(
+              `workspace file listing exceeds the ${MAX_WORKSPACE_LISTING_SCAN_ENTRIES} scanned-entry limit`,
+            );
+          }
+          entries.push(entry);
+        }
+      } finally {
+        directory.closeSync();
+      }
+      // Sort before applying the global cap: otherwise filesystem readdir
+      // order could change which first 200 entries the renderer ever sees.
+      const sortedEntries = entries.sort((left, right) => {
+        const naturalOrder = left.name.localeCompare(
+          right.name,
+          'en',
+          { numeric: true, sensitivity: 'base' },
+        );
+        // Collation may consider distinct names equal (case/accent variants);
+        // use code-point order as a stable tie-breaker across filesystems.
+        return naturalOrder || (left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+      });
+      for (const entry of sortedEntries) {
         if (out.length >= 200) return;
         const full = path.join(dir, entry.name);
         const rel = toRelPath(this.meta.filesDir, full);
-        if (entry.isDirectory()) {
+        // Re-check the live entry without following links. Dirent metadata
+        // came from readdir and may already be stale if a workspace command
+        // replaced the path before this point.
+        const stat = fs.lstatSync(full);
+        if (stat.isSymbolicLink()) continue;
+        if (entry.isDirectory() && stat.isDirectory()) {
           out.push({
             name: entry.name,
             relPath: rel,
             kind: 'dir',
             sizeBytes: 0,
-            modifiedAt: fs.statSync(full).mtime.toISOString(),
+            modifiedAt: stat.mtime.toISOString(),
           });
           walk(full);
-        } else if (entry.isFile()) {
-          const stat = fs.statSync(full);
+        } else if (entry.isFile() && stat.isFile()) {
           out.push({
             name: entry.name,
             relPath: rel,
@@ -302,6 +409,11 @@ export class Workspace {
 
   /** Chụp snapshot workspace hiện tại. */
   createSnapshot(name?: string): WorkspaceSnapshotMeta {
+    // A live workspace command can replace a checked path with a symlink while
+    // snapshot.ts is copying the tree. Refuse the operation until exec has settled.
+    if (activeExecCountFor(this.meta) > 0) {
+      throw new Error('cannot create a workspace snapshot while workspace commands are running');
+    }
     return this.snapshots.create(this.meta, name);
   }
 
@@ -312,6 +424,11 @@ export class Workspace {
 
   /** Khôi phục workspace về snapshot (có rollback khi lỗi). */
   restoreSnapshot(snapshotId: string): WorkspaceSnapshotMeta {
+    // Restore moves and rewrites filesDir synchronously; never race an agent
+    // process that may still be writing there or replacing path components.
+    if (activeExecCountFor(this.meta) > 0) {
+      throw new Error('cannot restore a workspace snapshot while workspace commands are running');
+    }
     const restored = this.snapshots.restore(this.meta, snapshotId);
     this.refreshUsage();
     return restored;
@@ -391,14 +508,19 @@ export class WorkspaceManager {
   create(opts: CreateWorkspaceOptions = {}): Workspace {
     const id = opts.id?.trim() ? opts.id.trim() : `ws-${randomUUID().slice(0, 8)}`;
     validateWorkspaceId(id);
-    const metaPath = path.join(this.rootDir, id, WORKSPACE_META_FILE);
-    if (fs.existsSync(metaPath)) {
+    // Never prepare a new workspace through a pre-existing symlinked directory.
+    assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, id), 'workspace directory');
+    const workspaceDir = path.join(this.rootDir, id);
+    const metaPath = path.join(workspaceDir, WORKSPACE_META_FILE);
+    if (fs.existsSync(workspaceDir) || fs.existsSync(metaPath)) {
+      // Orphaned snapshots/backups without workspace.json are still user data;
+      // never adopt them silently under a newly created workspace identity.
       throw new Error(`workspace "${id}" already exists`);
     }
     const quota = resolveWorkspaceQuota(opts.quota ?? {}, this.ledger.hostBudget);
     const problems = validateWorkspaceQuota(quota);
     if (problems.length > 0) throw new Error(`invalid workspace quota: ${problems.join('; ')}`);
-    // Validate profile TRƯỚC khi cấp ledger (tránh rò rỉ quota khi create lỗi sau đó).
+    // Validate profile before allocating the ledger so create failures do not leak quota.
     const profileName = opts.profile?.trim().toLowerCase() || 'standard';
     const profile = getBuiltinSandboxProfile(profileName);
     if (!profile) throw new Error(`unknown sandbox profile "${opts.profile}"`);
@@ -409,8 +531,6 @@ export class WorkspaceManager {
     let degradedReason: string | undefined;
     let effectiveBackend = requestedBackend;
     if (!backend.available) {
-      // Fallback trung thực: container không có thì chạy local, đánh
-      // dấu degraded + lý do — không bao giờ giả vờ đã container.
       degradedReason =
         backend.unavailableReason ??
         `container backend "${requestedBackend}" is unavailable — fell back to local execution`;
@@ -425,7 +545,7 @@ export class WorkspaceManager {
       botId: opts.botId ?? '',
       backend: effectiveBackend,
       ...(requestedBackend !== effectiveBackend ? { requestedBackend } : {}),
-      dir: path.join(this.rootDir, id),
+      dir: workspaceDir,
       filesDir: backend.filesDir(id),
       quota,
       usage: freshWorkspaceUsage(),
@@ -435,16 +555,44 @@ export class WorkspaceManager {
       createdAt: now,
       updatedAt: now,
     };
+    const backendFilesDir = backend.filesDir(id);
+    const backendOwnerDir = path.dirname(backendFilesDir);
+    // A missing workspace.json does not make an existing backend box safe to reuse.
     try {
-      backend.prepare(meta);
+      assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
+      assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
     } catch (err) {
       this.ledger.release(id);
       throw err;
     }
-    writeMetaFileAtomic(meta);
+    if (fs.existsSync(backendFilesDir) || fs.existsSync(backendOwnerDir)) {
+      this.ledger.release(id);
+      throw new Error(`workspace "${id}" or its backend files already exist`);
+    }
+
+    try {
+      backend.prepare(meta);
+      assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
+      assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
+      writeMetaFileAtomic(meta);
+    } catch (err) {
+      try {
+        assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
+        fs.rmSync(backendOwnerDir, { recursive: true, force: true });
+      } catch {
+        // A changed/symlinked path is intentionally left for manual recovery.
+      }
+      try {
+        assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
+        fs.rmSync(meta.dir, { recursive: true, force: true });
+      } catch {
+        // Never follow a path that no longer validates below the manager root.
+      }
+      this.ledger.release(id);
+      throw err;
+    }
     return this.open(meta);
   }
-
   /** Mở workspace đã có (đọc meta từ đĩa; backend container mất thì degraded + local). */
   get(id: string): Workspace {
     validateWorkspaceId(id);
@@ -465,6 +613,11 @@ export class WorkspaceManager {
       meta = this.readMeta(id);
     } catch {
       return false;
+    }
+    // A different manager instance may own an active exec for this same
+    // workspace directory. Never delete its files or backend until it settles.
+    if (activeExecCountFor(meta) > 0) {
+      throw new Error('cannot destroy a workspace while workspace commands are running');
     }
     const backend = this.backendFor(meta);
     try {
@@ -501,12 +654,120 @@ export class WorkspaceManager {
     return this.get(id).status();
   }
 
+  private validateMetaPaths(meta: WorkspaceMeta, expectedId: string): WorkspaceMeta {
+    validateWorkspaceId(expectedId);
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+      throw new Error(`workspace metadata must be an object for "${expectedId}"`);
+    }
+    const isFiniteNumber = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isFinite(value);
+    const isNonNegativeSafeInteger = (value: unknown): value is number =>
+      isFiniteNumber(value) && Number.isSafeInteger(value) && value >= 0;
+    const isValidTimestamp = (value: unknown): value is string =>
+      typeof value === 'string' && value.trim().length > 0 && Number.isFinite(Date.parse(value));
+    // Older persisted workspaces predate the profile field. Preserve the
+    // Workspace constructor's documented standard-profile fallback while
+    // still rejecting malformed or unknown explicit profile values.
+    const profileName: unknown = meta.profile === undefined ? 'standard' : meta.profile;
+
+    if (
+      typeof meta.name !== 'string' ||
+      typeof meta.botId !== 'string' ||
+      typeof profileName !== 'string' ||
+      !getBuiltinSandboxProfile(profileName) ||
+      !['active', 'degraded', 'stopped', 'destroyed'].includes(meta.status) ||
+      !isValidTimestamp(meta.createdAt) ||
+      !isValidTimestamp(meta.updatedAt) ||
+      (meta.requestedBackend !== undefined &&
+        meta.requestedBackend !== 'local' && meta.requestedBackend !== 'container') ||
+      (meta.degradedReason !== undefined && typeof meta.degradedReason !== 'string')
+    ) {
+      throw new Error(`workspace metadata contains invalid lifecycle fields for "${expectedId}"`);
+    }
+
+    const quota = meta.quota as unknown as Record<string, unknown> | null;
+    const quotaFields = [
+      'cpuCores', 'ramBytes', 'diskBytes', 'maxProcesses',
+      'maxWriteBytes', 'maxWallMs', 'timeoutMs', 'maxOutputChars',
+    ];
+    if (
+      !quota ||
+      typeof quota !== 'object' ||
+      Array.isArray(quota) ||
+      quotaFields.some((field) => !isFiniteNumber(quota[field])) ||
+      !(quota.cpuCores as number > 0) ||
+      !Number.isSafeInteger(quota.ramBytes) || (quota.ramBytes as number) <= 0 ||
+      !Number.isSafeInteger(quota.diskBytes) || (quota.diskBytes as number) <= 0 ||
+      !Number.isSafeInteger(quota.maxProcesses) || (quota.maxProcesses as number) < 0 ||
+      !Number.isSafeInteger(quota.maxWriteBytes) || (quota.maxWriteBytes as number) < 0 ||
+      !Number.isSafeInteger(quota.maxWallMs) || (quota.maxWallMs as number) < 0 ||
+      !Number.isSafeInteger(quota.timeoutMs) || (quota.timeoutMs as number) <= 0 ||
+      !Number.isSafeInteger(quota.maxOutputChars) || (quota.maxOutputChars as number) <= 0
+    ) {
+      throw new Error(`workspace metadata contains invalid quota values for "${expectedId}"`);
+    }
+
+    const usage = meta.usage as unknown as Record<string, unknown> | null;
+    if (
+      !usage ||
+      typeof usage !== 'object' ||
+      Array.isArray(usage) ||
+      !isNonNegativeSafeInteger(usage.diskBytes) ||
+      !isNonNegativeSafeInteger(usage.fileCount) ||
+      !isNonNegativeSafeInteger(usage.runs) ||
+      !isNonNegativeSafeInteger(usage.bytesWritten) ||
+      !isNonNegativeSafeInteger(usage.wallMs) ||
+      !isValidTimestamp(usage.windowStart)
+    ) {
+      throw new Error(`workspace metadata contains invalid usage values for "${expectedId}"`);
+    }
+
+    if (meta.lastIsolation !== undefined) {
+      const isolation = meta.lastIsolation as unknown as Record<string, unknown> | null;
+      if (
+        !isolation ||
+        typeof isolation !== 'object' ||
+        Array.isArray(isolation) ||
+        !['bwrap', 'unshare', 'sandbox-exec', 'none', 'vm'].includes(isolation.kind as string) ||
+        typeof isolation.isolated !== 'boolean' ||
+        typeof isolation.detail !== 'string' ||
+        (isolation.warning !== undefined && typeof isolation.warning !== 'string')
+      ) {
+        throw new Error(`workspace metadata contains invalid isolation data for "${expectedId}"`);
+      }
+    }
+    if (
+      meta.id !== expectedId ||
+      (meta.backend !== 'local' && meta.backend !== 'container')
+    ) {
+      throw new Error(`workspace metadata identity/backend mismatch for "${expectedId}"`);
+    }
+
+    const expectedDir = path.resolve(this.rootDir, expectedId);
+    if (path.resolve(meta.dir) !== expectedDir) {
+      throw new Error(`workspace metadata dir does not match manager-owned path for "${expectedId}"`);
+    }
+
+    const expectedFilesDir = meta.backend === 'container'
+      ? path.join(this.rootDir, expectedId, 'files')
+      : path.join(this.rootDir, BOXES_REL_DIR, boxIdForWorkspace(expectedId), 'workspace');
+    if (path.resolve(meta.filesDir) !== path.resolve(expectedFilesDir)) {
+      throw new Error(`workspace metadata filesDir does not match its backend path for "${expectedId}"`);
+    }
+
+    assertNoSymlinkComponents(this.rootDir, expectedDir, 'workspace directory');
+    assertNoSymlinkComponents(this.rootDir, expectedFilesDir, 'workspace files directory');
+    return meta.profile === undefined ? { ...meta, profile: 'standard' } : meta;
+  }
+
   private readMeta(id: string): WorkspaceMeta {
+    validateWorkspaceId(id);
     const metaPath = path.join(this.rootDir, id, WORKSPACE_META_FILE);
     try {
-      return readMetaFile(metaPath);
+      assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, id), 'workspace directory');
+      return this.validateMetaPaths(readMetaFile(metaPath), id);
     } catch {
-      throw new Error(`unknown workspace "${id}" (no ${WORKSPACE_META_FILE} under ${this.rootDir})`);
+      throw new Error(`unknown workspace "${id}" (invalid or missing ${WORKSPACE_META_FILE} under ${this.rootDir})`);
     }
   }
 
@@ -518,9 +779,10 @@ export class WorkspaceManager {
       const metaPath = path.join(this.rootDir, entry.name, WORKSPACE_META_FILE);
       if (!fs.existsSync(metaPath)) continue;
       try {
-        out.push(readMetaFile(metaPath));
+        assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, entry.name), 'workspace directory');
+        out.push(this.validateMetaPaths(readMetaFile(metaPath), entry.name));
       } catch {
-        // Meta hỏng — bỏ qua (không xoá dữ liệu user).
+        // Invalid metadata/path entries are skipped without following or deleting user data.
       }
     }
     return out;
@@ -535,9 +797,16 @@ export class WorkspaceManager {
 
   private open(meta: WorkspaceMeta): Workspace {
     const backend = this.backendFor(meta);
-    // Backend yêu cầu không khả dụng (vd container mất runtime) thì
-    // backendFor đã fallback về local — đánh dấu degraded trong bộ nhớ.
     const fellBack = backend.kind !== meta.backend;
+    // A persisted Container workspace may store files in a bind-mount
+    // directory while Local executes in BotBox's separate directory. Never
+    // expose or execute against split trees when the runtime disappears.
+    if (fellBack && path.resolve(meta.filesDir) !== path.resolve(backend.filesDir(meta.id))) {
+      throw new Error(
+        `workspace "${meta.id}" cannot safely fall back from ${meta.backend} to ${backend.kind}: ` +
+        'the persisted files directory differs from the local execution directory; restore the container runtime or migrate the workspace data first.',
+      );
+    }
     const openMeta: WorkspaceMeta = {
       ...meta,
       backend: backend.kind,

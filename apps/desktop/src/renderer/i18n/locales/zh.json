@@ -9605,5 +9605,15 @@
   "workspace.restoreConfirm": "恢复所选快照",
   "workspace.cancel": "取消",
   "workspace.resourceBudget": "计算资源配额",
-  "workspace.snapshotLoadFailed": "无法加载一个或多个工作区的快照。"
+  "workspace.snapshotLoadFailed": "无法加载一个或多个工作区的快照。",
+  "workspace.filesBrowse": "浏览文件",
+  "workspace.filesHide": "隐藏文件",
+  "workspace.fileBrowser": "工作区文件",
+  "workspace.filesRefresh": "刷新文件",
+  "workspace.filesLoading": "正在加载文件…",
+  "workspace.filesLoadFailed": "无法加载工作区文件。",
+  "workspace.filesEmpty": "此工作区目前没有文件。",
+  "workspace.filesLimitNotice": "每次刷新最多显示 200 个条目。",
+  "workspace.filesExpandFolder": "展开文件夹",
+  "workspace.filesCollapseFolder": "折叠文件夹"
 }
