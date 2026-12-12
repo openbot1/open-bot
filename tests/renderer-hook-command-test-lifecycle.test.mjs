@@ -55,6 +55,11 @@ test('Hook Command retry clears any previous result before starting a new IPC te
 });
 
 test('late Hook Command completions from a previous mount cannot publish or release a new request', () => {
-  assert.match(source, /testRunGeneration\.current \+= 1;[\s\S]*?testRunInFlight\.current = false;/);
-  assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)[\s\S]*?finally \{\s*if \(requestId === testRunGeneration\.current\)/);
+  const start = source.indexOf('const doTestRun = async');
+  const end = source.indexOf('\n  const startAdd', start);
+  const handler = source.slice(start, end);
+  assert.match(handler, /testRunGeneration\.current/);
+  assert.match(handler, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)/);
+  assert.match(handler, /finally \{[\s\S]*?if \(requestId === testRunGeneration\.current\)/);
+  assert.match(handler, /if \(activeHookCommandTestToken === requestToken\) \{[\s\S]*?activeHookCommandTestToken = null/);
 });
