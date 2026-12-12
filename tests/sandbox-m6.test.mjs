@@ -311,7 +311,8 @@ test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requi
   assert.match(fallback.isolation.warning ?? '', /fallback.*không cách ly|không cách ly.*fallback/i);
   assert.equal(fallback.exitCode, 0);
   assert.match(fallback.stdout, /plain-fallback-ok/);
-  assert.match(fallback.stderr, /bwrap: setting up uid map: Permission denied/);
+  assert.equal(fallback.stderr, '', 'backend setup diagnostics must not leak into the plain command stderr');
+  assert.match(fallback.isolation.warning ?? '', /bwrap: setting up uid map: Permission denied/i, 'preserve the backend setup cause in isolation metadata');
 
   const strictCalls = [];
   const strictRoot = makeTempDir();
