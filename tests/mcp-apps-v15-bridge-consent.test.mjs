@@ -249,16 +249,24 @@ test('v15 consent: phân loại tool — read-only / side-effect / sensitive / k
   assert.equal(classifyToolCallV15('do-something-unknown').kind, 'side-effect');
 });
 
-test('v15 consent: tóm tắt args che secret + cắt chuỗi dài', () => {
+test('v15 consent: tóm tắt args che secret lồng nhau, provider token và free-form credentials', () => {
+  const providerToken = 'ghp_' + 'G'.repeat(36);
   const summary = summarizeArgsForConsentV15({
     title: 'Hello',
     apiKey: 'sk-live-123456',
     password: 'hunter2',
     notes: 'x'.repeat(600),
+    nested: { password: 'nested multi word secret', visible: 'keep me' },
+    command: 'curl --header "api_key=INLINE_COMMAND_SECRET"',
+    output: 'provider returned ' + providerToken,
   });
   assert.ok(summary.includes('*** (đã che)'));
   assert.ok(!summary.includes('sk-live-123456'));
   assert.ok(!summary.includes('hunter2'));
+  assert.ok(!summary.includes('nested multi word secret'));
+  assert.ok(!summary.includes('INLINE_COMMAND_SECRET'));
+  assert.ok(!summary.includes(providerToken));
+  assert.ok(summary.includes('keep me'));
   assert.ok(summary.includes('đã cắt'));
   assert.ok(summary.includes('Hello'));
 });
