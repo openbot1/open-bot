@@ -507,7 +507,11 @@ export class WorkspaceManager {
       updatedAt: now,
     };
     try {
+      // The backend's box/files path is also persisted workspace data.
+      // Reject symlinked ancestors before and after backend preparation.
+      assertNoSymlinkComponents(this.rootDir, backend.filesDir(id), 'workspace files directory');
       backend.prepare(meta);
+      assertNoSymlinkComponents(this.rootDir, backend.filesDir(id), 'workspace files directory');
     } catch (err) {
       this.ledger.release(id);
       throw err;

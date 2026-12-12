@@ -381,3 +381,26 @@ test('workspace manager refuses to prepare a workspace through a symlinked id di
   );
   assert.deepEqual(fs.readdirSync(outside), []);
 });
+
+
+test('workspace manager refuses to prepare local workspace files beneath a symlinked boxes root', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-box-root-'));
+  tempDirs.push(root);
+  const workspacesRoot = path.join(root, 'workspaces');
+  fs.mkdirSync(workspacesRoot);
+  const outside = path.join(root, 'outside-boxes');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.join(workspacesRoot, 'boxes'), 'dir');
+
+  const manager = new WorkspaceManager({ rootDir: workspacesRoot, hostBudget: HOST_BUDGET });
+  assert.throws(
+    () => manager.create({ id: 'box-root-link', backend: 'local' }),
+    /symbolic link/,
+  );
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
