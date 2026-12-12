@@ -1044,6 +1044,13 @@ test('snapshot restore refuses a manager root replaced with a symlink', { skip: 
   assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
 
   assert.throws(
+    () => manager.get(workspace.id),
+    /unknown workspace/,
+    'an existing manager must not reopen metadata through a redirected root',
+  );
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
+
+  assert.throws(
     () => new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET }),
     /workspace manager root must be a regular directory/,
   );
