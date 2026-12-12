@@ -68,9 +68,9 @@ test('sandbox runs a trivial command and reports sandboxed flag honestly', async
   const dir = mkdtempSync(join(tmpdir(), 'eval-harness-v2-sandbox-'));
   try {
     const ok = await runInEvalSandbox('node -e "console.log(42)"', dir, 10_000);
-    assert.equal(ok.passed, true);
-    assert.equal(ok.exitCode, 0);
-    assert.match(ok.stdout, /42/);
+    assert.equal(ok.passed, true, `sandbox success result: ${JSON.stringify(ok)}`);
+    assert.equal(ok.exitCode, 0, `sandbox success result: ${JSON.stringify(ok)}`);
+    assert.match(ok.stdout, /42/, `sandbox success result: ${JSON.stringify(ok)}`);
     assert.equal(ok.sandboxed, isBwrapAvailable());
     if (!ok.sandboxed) assert.match(ok.sandboxWarning ?? '', /bwrap/);
     const fail = await runInEvalSandbox('node -e "process.exit(3)"', dir, 10_000);
@@ -91,7 +91,7 @@ test('scripted executor with oracle plan passes sample add task (issue-patch)', 
     concurrency: 2,
   });
   assert.equal(result.taskId, 'v2-sample-add');
-  assert.equal(result.passRate, 1);
+  assert.equal(result.passRate, 1, `Eval Harness v2 task result: ${JSON.stringify(result)}`);
   assert.equal(result.meanScore, 1);
   assert.equal(result.trials.length, 2);
   for (const trial of result.trials) {
