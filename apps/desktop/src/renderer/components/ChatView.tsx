@@ -1497,7 +1497,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           )}
           {dragOver && <div className="composer-drop-hint">{t('chat.dropFilesHere')}</div>}
           {attachNotice && (
-            <div className="status" data-testid="attach-notice">
+            <div
+              className="status"
+              data-testid="attach-notice"
+              role="alert"
+              aria-atomic="true"
+            >
               {attachNotice}
             </div>
           )}
