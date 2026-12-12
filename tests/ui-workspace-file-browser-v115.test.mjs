@@ -70,3 +70,19 @@ test('workspace file browser labels exist in every supported desktop locale', ()
     }
   }
 });
+
+test('workspace file listing sorts each directory before applying its 200-entry cap', () => {
+  const workspace = read('packages/core/src/workspace/workspace.ts');
+  const sortedEntries = workspace.indexOf(
+    "const entries = fs.readdirSync(dir, { withFileTypes: true }).sort(",
+  );
+  const iteration = workspace.indexOf('for (const entry of entries)', sortedEntries);
+  const cap = workspace.indexOf('if (out.length >= 200) return;', iteration);
+  assert.ok(sortedEntries >= 0, 'directory entries must be sorted at the core boundary');
+  assert.ok(iteration > sortedEntries, 'the sorted result must be traversed');
+  assert.ok(cap > iteration, 'the 200-entry cap must apply after sorting');
+  assert.match(
+    workspace,
+    /left\.name\.localeCompare\(right\.name, 'en', \{ numeric: true, sensitivity: 'base' \}\)/,
+  );
+});
