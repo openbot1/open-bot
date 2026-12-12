@@ -102,6 +102,7 @@ export interface McpAuditRecordInput {
   resourceUri?: string;
   promptName?: string;
   caller?: string;
+  /** Raw MCP session ID; record() stores only its SHA-256 fingerprint. */
   sessionId?: string;
   requestId?: string | number;
   /** Raw arguments — redacted inside `record()`, never stored raw. */
@@ -204,7 +205,7 @@ function truncateString(value: string): string {
 }
 
 function fingerprintAuditSessionId(value: string): string {
-  return `sha256:${crypto.createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 16)}`;
+  return `sha256:${crypto.createHash('sha256').update(value, 'utf8').digest('hex')}`;
 }
 
 function sanitizeAuditText(value: string): string {
