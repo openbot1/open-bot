@@ -1037,6 +1037,17 @@ test('snapshot restore refuses a manager root replaced with a symlink', { skip: 
   const canary = path.join(redirectedFilesDir, 'outside-root-canary.txt');
   fs.writeFileSync(canary, 'must-remain-unchanged');
 
+  const verification = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+  assert.equal(verification.ok, false);
+  assert.match(verification.problems.join('; '), /workspace snapshot directory root is not a regular directory/);
+  assert.throws(
+    () => workspace.listSnapshots(),
+    /workspace snapshot directory root is not a regular directory/,
+  );
+  assert.throws(
+    () => workspace.createSnapshot('must-not-follow-root-symlink'),
+    /workspace snapshot directory root is not a regular directory/,
+  );
   assert.throws(
     () => workspace.restoreSnapshot(snapshot.id),
     /workspace snapshot directory root is not a regular directory/,
