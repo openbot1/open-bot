@@ -149,6 +149,7 @@ export default function FleetV28RuntimePanel({ panel }: { panel?: FleetV28Runtim
               <li key={row.conversationId}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setExpanded(isOpen ? null : row.conversationId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
