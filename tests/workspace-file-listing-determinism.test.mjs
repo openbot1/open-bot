@@ -80,3 +80,32 @@ test('workspace file listing refuses a symlink at the workspace files root', (t)
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace file listing ignores symlinked descendants without exposing external metadata', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-list-child-link-'));
+  try {
+    const manager = new WorkspaceManager({
+      rootDir: path.join(root, 'workspaces'),
+      hostBudget: HOST_BUDGET,
+    });
+    const workspace = manager.create({ id: 'list-child-link-test', backend: 'local' });
+    const outside = path.join(root, 'outside');
+    fs.mkdirSync(outside);
+    const outsideFile = path.join(outside, 'secret-name.txt');
+    fs.writeFileSync(outsideFile, 'outside-canary', 'utf8');
+    fs.writeFileSync(path.join(workspace.filesDir, 'visible.txt'), 'visible', 'utf8');
+    fs.symlinkSync(outsideFile, path.join(workspace.filesDir, 'linked-file.txt'));
+    fs.symlinkSync(outside, path.join(workspace.filesDir, 'linked-dir'), 'dir');
+
+    const entries = workspace.listFiles();
+    assert.deepEqual(entries.map((entry) => entry.relPath), ['visible.txt']);
+    assert.equal(fs.readFileSync(outsideFile, 'utf8'), 'outside-canary');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
