@@ -388,6 +388,7 @@
   "app.runningTasks": "{count} nhiệm vụ đang chạy",
   "app.sendError": "Không gửi được tin nhắn.",
   "app.showTasks": "Nhiệm vụ & routine ▾",
+  "app.skipToMain": "Chuyển đến nội dung chính",
   "approval.allowAlways": "Cho phép luôn",
   "approval.allowAlwaysScope": "Luôn cho phép tool {tool} của bot {bot} — chỉ tool này, chỉ bot này. Có thể tắt trong Cài đặt → rule auto-approve.",
   "approval.allowOnce": "Cho phép 1 lần",
