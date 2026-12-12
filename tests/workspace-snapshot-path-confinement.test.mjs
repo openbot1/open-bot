@@ -822,6 +822,10 @@ test('snapshot list and delete reject a stale workspace handle whose metadata di
 
   const { root, workspace, snapshot } = makeWorkspace();
   const workspaceDir = workspace.meta.dir;
+  const originalSnapshotMeta = fs.readFileSync(
+    path.join(workspaceDir, 'snapshots', snapshot.id, 'snapshot.json'),
+    'utf8',
+  );
   const preservedWorkspaceDir = `${workspaceDir}.preserved`;
   const outside = path.join(root, 'outside-workspace-snapshots');
   const externalSnapshotDir = path.join(outside, 'snapshots', snapshot.id);
@@ -837,7 +841,7 @@ test('snapshot list and delete reject a stale workspace handle whose metadata di
   assert.equal(fs.readFileSync(canary, 'utf8'), 'external-snapshot-canary');
   assert.equal(
     fs.readFileSync(path.join(preservedWorkspaceDir, 'snapshots', snapshot.id, 'snapshot.json'), 'utf8'),
-    fs.readFileSync(path.join(preservedWorkspaceDir, 'snapshots', snapshot.id, 'snapshot.json'), 'utf8'),
+    originalSnapshotMeta,
   );
   assert.ok(fs.lstatSync(workspaceDir).isSymbolicLink());
 });
