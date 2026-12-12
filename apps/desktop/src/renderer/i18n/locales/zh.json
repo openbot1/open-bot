@@ -9612,5 +9612,6 @@
   "workspace.filesRefresh": "刷新文件",
   "workspace.filesLoading": "正在加载文件…",
   "workspace.filesLoadFailed": "无法加载工作区文件。",
-  "workspace.filesEmpty": "此工作区目前没有文件。"
+  "workspace.filesEmpty": "此工作区目前没有文件。",
+  "workspace.filesLimitNotice": "每次刷新最多显示 200 个条目。"
 }

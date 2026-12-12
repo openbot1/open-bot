@@ -406,3 +406,5 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .workspace-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-file-meta { color: var(--text-dim); font-size: 10px; font-variant-numeric: tabular-nums; text-align: end; }
 .workspace-files-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.workspace-files-limit { margin: 0; padding: 0 11px 7px; color: var(--text-dim); font-size: 10px; }

@@ -9612,5 +9612,6 @@
   "workspace.filesRefresh": "Actualiser les fichiers",
   "workspace.filesLoading": "Chargement des fichiers…",
   "workspace.filesLoadFailed": "Impossible de charger les fichiers de l’espace de travail.",
-  "workspace.filesEmpty": "Cet espace de travail ne contient pas encore de fichiers."
+  "workspace.filesEmpty": "Cet espace de travail ne contient pas encore de fichiers.",
+  "workspace.filesLimitNotice": "Jusqu’à 200 éléments affichés par actualisation."
 }

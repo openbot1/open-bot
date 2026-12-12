@@ -9612,5 +9612,6 @@
   "workspace.filesRefresh": "Làm mới danh sách tệp",
   "workspace.filesLoading": "Đang tải tệp…",
   "workspace.filesLoadFailed": "Không tải được danh sách tệp workspace.",
-  "workspace.filesEmpty": "Workspace này chưa có tệp."
+  "workspace.filesEmpty": "Workspace này chưa có tệp.",
+  "workspace.filesLimitNotice": "Mỗi lần làm mới hiển thị tối đa 200 mục."
 }

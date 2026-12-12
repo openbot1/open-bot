@@ -21,6 +21,7 @@ const keys = [
   'workspace.filesLoading',
   'workspace.filesLoadFailed',
   'workspace.filesEmpty',
+  'workspace.filesLimitNotice',
 ];
 
 test('workspace file listing IPC validates the workspace id and returns bounded relative metadata only', () => {

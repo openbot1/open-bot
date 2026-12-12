@@ -9612,5 +9612,6 @@
   "workspace.filesRefresh": "ファイルを更新",
   "workspace.filesLoading": "ファイルを読み込み中…",
   "workspace.filesLoadFailed": "ワークスペースのファイルを読み込めませんでした。",
-  "workspace.filesEmpty": "このワークスペースにはまだファイルがありません。"
+  "workspace.filesEmpty": "このワークスペースにはまだファイルがありません。",
+  "workspace.filesLimitNotice": "更新ごとに最大200件を表示します。"
 }

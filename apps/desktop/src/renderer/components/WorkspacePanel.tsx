@@ -272,6 +272,7 @@ export default function WorkspacePanel({
                       {t('workspace.filesRefresh')}
                     </button>
                   </div>
+                  <p className="workspace-files-limit">{t('workspace.filesLimitNotice')}</p>
                   {fileState.loading ? <p className="workspace-hint" role="status">{t('workspace.filesLoading')}</p> : null}
                   {fileState.error ? <p className="workspace-error" role="alert">{fileState.error}</p> : null}
                   {!fileState.loading && !fileState.error && fileState.entries.length === 0 ? (
