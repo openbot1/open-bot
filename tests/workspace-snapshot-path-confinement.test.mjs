@@ -2,6 +2,8 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import fsDefault from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -602,4 +604,54 @@ test('restore rollback refuses to enumerate a workspace root replaced by a symli
   assert.match(source, /if \(!stat\.isDirectory\(\) \|\| stat\.isSymbolicLink\(\)\)/);
   assert.match(source, /workspace restore rollback root is no longer a regular directory/);
   assert.match(source, /if \(backupComplete\) clearDirContents\(filesDir\)/);
+});
+
+test('restore preserves the original backup if its workspace root becomes a symlink during rollback', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('second.txt', 'second-original');
+  const filesDir = workspace.meta.filesDir;
+  const detachedFilesDir = `${filesDir}.detached`;
+  const outside = path.join(root, 'outside-during-rollback');
+  fs.mkdirSync(outside);
+  const canary = path.join(outside, 'must-not-be-cleared.txt');
+  fs.writeFileSync(canary, 'outside-canary', 'utf8');
+
+  const originalCopyFileSync = fsDefault.copyFileSync;
+  let swapped = false;
+  try {
+    fsDefault.copyFileSync = (source, destination, mode) => {
+      if (!swapped && String(source).includes(path.join('snapshots', snapshot.id, 'files'))) {
+        fs.renameSync(filesDir, detachedFilesDir);
+        fs.symlinkSync(outside, filesDir, 'dir');
+        swapped = true;
+        throw new Error('simulated workspace root replacement during restore');
+      }
+      return originalCopyFileSync(source, destination, mode);
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restore(snapshot.id),
+      /restore failed and rollback was incomplete; backup preserved at /,
+    );
+  } finally {
+    fsDefault.copyFileSync = originalCopyFileSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(swapped, true, 'the test must replace the workspace root during the copy operation');
+  assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-canary');
+
+  const backupDirs = fs.readdirSync(workspace.meta.dir)
+    .filter((entry) => entry.startsWith('.restore-backup-'));
+  assert.equal(backupDirs.length, 1, 'rollback must preserve the backup directory');
+  const backupDir = path.join(workspace.meta.dir, backupDirs[0]);
+  assert.equal(fs.readFileSync(path.join(backupDir, 'state.txt'), 'utf8'), 'snapshot-state');
+  assert.equal(fs.readFileSync(path.join(backupDir, 'second.txt'), 'utf8'), 'second-original');
 });
