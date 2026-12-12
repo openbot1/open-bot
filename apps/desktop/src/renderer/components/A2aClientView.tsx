@@ -7,7 +7,7 @@
  * card before saving). The bot's `a2a_send` tool can only call agents
  * on this list — the bot cannot add unknown agents by itself.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } from '../types';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -35,40 +35,54 @@ export default function A2aClientView({ onBack }: Props) {
   // v0.97: Agent Card verification results, keyed by agent baseUrl.
   const [verifyResults, setVerifyResults] = useState<Record<string, A2aCardVerificationView>>({});
   const [verifyingUrl, setVerifyingUrl] = useState<string | null>(null);
+  // Async IPC replies must not publish after unmount or overwrite a newer retry.
+  const mountedRef = useRef(false);
+  const loadRequestGeneration = useRef(0);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadRequestGeneration.current;
     setLoading(true);
     setError('');
     try {
-      setAgents(await window.openBot.listTrustedA2aAgents());
+      const loadedAgents = await window.openBot.listTrustedA2aAgents();
+      if (!mountedRef.current || requestId !== loadRequestGeneration.current) return;
+      setAgents(loadedAgents);
     } catch (e) {
+      if (!mountedRef.current || requestId !== loadRequestGeneration.current) return;
       setError(e instanceof Error ? e.message : t('a2a.loadError'));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadRequestGeneration.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadRequestGeneration.current += 1;
+    };
     // Load once when the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const trust = async () => {
-    if (!url.trim() || trusting) return;
+    if (!mountedRef.current || !url.trim() || trusting) return;
     setTrusting(true);
     setError('');
     setNotice('');
     try {
       const added = await window.openBot.addTrustedA2aAgent(url.trim(), token.trim() || undefined);
+      if (!mountedRef.current) return;
       setAgents((prev) => [...prev.filter((a) => a.baseUrl !== added.baseUrl), added]);
       setNotice(t('a2a.trustedOk', { name: added.name }));
       setUrl('');
       setToken('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('a2a.loadError'));
     } finally {
-      setTrusting(false);
+      if (mountedRef.current) setTrusting(false);
     }
   };
 
@@ -82,32 +96,37 @@ export default function A2aClientView({ onBack }: Props) {
   };
 
   const doRemove = async (agent: TrustedA2aAgentView) => {
+    if (!mountedRef.current) return;
     setError('');
     setNotice('');
     try {
-      setAgents(await window.openBot.removeTrustedA2aAgent(agent.baseUrl));
+      const remainingAgents = await window.openBot.removeTrustedA2aAgent(agent.baseUrl);
+      if (!mountedRef.current) return;
+      setAgents(remainingAgents);
       if (selectedUrl === agent.baseUrl) {
         setSelectedUrl(null);
         setResult(null);
       }
       setNotice(t('a2a.removedOk', { name: agent.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('a2a.loadError'));
     }
   };
 
   const sendTest = async () => {
-    if (!selectedUrl || !message.trim() || sending) return;
+    if (!mountedRef.current || !selectedUrl || !message.trim() || sending) return;
     setSending(true);
     setError('');
     setNotice('');
     setResult(null);
     try {
-      setResult(await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim()));
+      const sentResult = await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim());
+      if (!mountedRef.current) return;
+      setResult(sentResult);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('a2a.loadError'));
     } finally {
-      setSending(false);
+      if (mountedRef.current) setSending(false);
     }
   };
 
@@ -115,16 +134,17 @@ export default function A2aClientView({ onBack }: Props) {
   // signature) without trusting it. The result stays on the card so
   // the user can compare fingerprints before trusting a new key.
   const verify = async (agent: TrustedA2aAgentView) => {
-    if (verifyingUrl) return;
+    if (!mountedRef.current || verifyingUrl) return;
     setVerifyingUrl(agent.baseUrl);
     setError('');
     try {
       const checked = await window.openBot.verifyA2aCard(agent.baseUrl);
+      if (!mountedRef.current) return;
       setVerifyResults((prev) => ({ ...prev, [agent.baseUrl]: checked }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('a2a.loadError'));
     } finally {
-      setVerifyingUrl(null);
+      if (mountedRef.current) setVerifyingUrl(null);
     }
   };
 
