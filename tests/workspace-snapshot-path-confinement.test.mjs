@@ -929,3 +929,27 @@ test('snapshot creation refuses to scan more than 12000 total directory entries'
     .sort();
   assert.deepEqual(snapshotDirs, [snapshot.id]);
 });
+
+
+test('snapshot restore rejects canonically equivalent Unicode paths on macOS', { skip: process.platform !== 'darwin' }, () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+
+  // APFS's default normalization-insensitive behavior treats these two
+  // canonical forms as the same destination even though JS strings differ.
+  writeManifest(workspace, snapshot, (manifest) => {
+    manifest[0].relPath = 'caf\\u00e9.txt';
+    manifest.push({ ...manifest[0], relPath: 'cafe\\u0301.txt' });
+  });
+
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /duplicate path/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /duplicate path/);
+  assert.equal(
+    workspace.readFile('state.txt'),
+    'live-state',
+    'rejected normalization collision must leave workspace data unchanged',
+  );
+});
