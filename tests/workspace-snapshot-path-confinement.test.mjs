@@ -1070,3 +1070,17 @@ test('snapshot restore refuses a manager root replaced with a symlink or junctio
   );
   assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
 });
+
+
+test('local Workspace.exec requires filesystem isolation and does not accept unshare-only namespaces', () => {
+  const localBackend = read('packages/core/src/workspace/local.ts');
+  const botBox = read('packages/core/src/sandbox/box.ts');
+
+  assert.match(localBackend, /requireIsolation:\s*true/);
+  const unshareStart = botBox.indexOf("if (kind === 'unshare' && process.platform === 'linux')");
+  const sandboxExecStart = botBox.indexOf("if (kind === 'sandbox-exec'", unshareStart);
+  assert.ok(unshareStart >= 0 && sandboxExecStart > unshareStart);
+  const unshareBlock = botBox.slice(unshareStart, sandboxExecStart);
+  assert.match(unshareBlock, /isolated:\s*false/);
+  assert.match(unshareBlock, /no mount\/filesystem isolation/);
+});
