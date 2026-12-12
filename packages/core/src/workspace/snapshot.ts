@@ -347,7 +347,7 @@ export class WorkspaceSnapshotStore {
 
     const filesDir = meta.filesDir;
     // Even an empty manifest must not bypass validation of either filesystem root.
-    resolveSnapshotPath(filesDir, '', true);
+    resolveSnapshotPath(filesDir, '.', true);
     resolveSnapshotPath(
       meta.dir,
       `${SNAPSHOTS_REL_DIR}/${snapshotId}/files`,
