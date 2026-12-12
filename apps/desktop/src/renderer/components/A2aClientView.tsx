@@ -66,6 +66,8 @@ export default function A2aClientView({ onBack }: Props) {
     return () => {
       mountedRef.current = false;
       loadRequestGeneration.current += 1;
+      sendRequestGeneration.current += 1;
+      sendInFlight.current = false;
     };
     // Load once when the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -139,7 +141,7 @@ export default function A2aClientView({ onBack }: Props) {
   };
 
   const sendTest = async () => {
-    const targetUrl = selectedUrl;
+    const targetUrl = selectedUrlRef.current;
     if (!mountedRef.current || !targetUrl || !message.trim() || sendInFlight.current) return;
     const requestId = ++sendRequestGeneration.current;
     const requestMessage = message.trim();
