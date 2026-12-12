@@ -297,7 +297,11 @@ test('v108 codeact loop: thành công ngay vòng 1 (bash echo)', async () => {
   const { executor } = makeExecutor();
   const loop = new CodeActV4Loop({ executor });
   const result = await loop.run({ kind: 'bash', command: 'echo hello-v108' });
-  assert.equal(result.outcome, 'succeeded');
+  assert.equal(
+    result.outcome,
+    'succeeded',
+    `CodeAct bash sandbox observation: ${JSON.stringify(result.rounds[0]?.result.observation)}`,
+  );
   assert.equal(result.rounds.length, 1);
   assert.equal(result.finalObservation.exitCode, 0);
   assert.equal(result.finalObservation.stdout.trim(), 'hello-v108');
