@@ -156,3 +156,38 @@ test('explicit free-form credential replacement is not restored from the origina
   const edited = { command: 'curl --header api_key=NEW_INLINE_SECRET' };
   assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
 });
+
+
+test('common provider credential fingerprints are redacted inside ordinary fields', () => {
+  const secrets = {
+    githubClassic: 'ghp_' + '123456789012345678901234567890123456',
+    githubFineGrained: 'github_pat_' + '11AA22BB33CC44DD55EE66FF77GG88HH99II00JJ11',
+    gitlab: 'glpat-' + '123456789012345678901234',
+    slack: 'xoxb-' + '123456789012-123456789012-abcdefghijklmnop',
+    stripe: 'sk_' + 'live_' + '1234567890abcdefghijklmn',
+    google: 'AIza' + 'SyD-12345678901234567890123456789012',
+    npm: 'npm_' + '123456789012345678901234567890',
+    sendgrid: 'SG.' + 'A'.repeat(20) + '.' + 'B'.repeat(20),
+  };
+  const original = {
+    ...secrets,
+    command: 'AWS_SECRET_ACCESS_KEY=' + 'AWS_SECRET_MATERIAL_123456',
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  for (const [name, secret] of Object.entries(secrets)) {
+    assert.equal(redacted[name], REDACTED_SECRET_VALUE, name + ' must be redacted');
+    assert.ok(!JSON.stringify(redacted).includes(secret), name + ' credential leaked');
+  }
+  assert.equal(redacted.command, REDACTED_SECRET_VALUE, 'AWS secret assignment in free text is redacted');
+  assert.equal(redacted.visible, 'ordinary public text');
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('truncated approval summaries also hide recognized provider credentials', () => {
+  const token = 'gh' + 'p_' + '123456789012345678901234567890123456';
+  const truncated = '{"command":"' + token;
+  const safe = maskApprovalSummary(truncated);
+  assert.equal(safe, REDACTED_SECRET_VALUE);
+  assert.ok(!safe.includes(token));
+});
