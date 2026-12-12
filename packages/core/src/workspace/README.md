@@ -49,6 +49,9 @@ Manifest path được kiểm tra lại trước restore: chặn traversal, syml
 collision theo quy tắc filesystem của nền tảng. Trên Windows, restore từ chối
 tên thiết bị DOS, ký tự cấm/ADS, control character và tên kết thúc bằng dấu
 chấm hoặc ASCII space; trên macOS, so sánh tên sau Unicode NFD + case-fold.
+Manager root cũng được kiểm tra bằng `lstat`: manager mới từ chối khởi tạo
+nếu root là symlink/không phải thư mục thường; stale handles từ chối verify,
+list, create và restore snapshot nếu root bị chuyển hướng.
 
 ## Hardening (kế thừa sandbox, không phá API cũ)
 
