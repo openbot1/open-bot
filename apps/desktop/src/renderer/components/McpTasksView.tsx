@@ -20,9 +20,9 @@ const ORIGIN_KEYS: Record<NonNullable<McpTaskViewLike['origin']>, string> = {
   'server-directed': 'mcpTasks.origin.serverDirected',
 };
 
-function formatProgress(task: McpTaskViewLike): string | null {
+function progressValue(task: McpTaskViewLike): number | null {
   if (task.progress === undefined) return null;
-  return `${Math.round(Math.max(0, Math.min(1, task.progress)) * 100)}%`;
+  return Math.round(Math.max(0, Math.min(1, task.progress)) * 100);
 }
 
 function isActive(task: McpTaskViewLike): boolean {
@@ -116,11 +116,36 @@ export default function McpTasksView({ onBack }: Props) {
         </button>
         <span style={{ color: 'var(--text-dim)' }}>{t('mcpTasks.count', { count: String(tasks.length) })}</span>
       </div>
-      {error !== '' && <p className="error">{error}</p>}
+      {error !== '' && (
+        <p
+          className="error"
+          role="alert"
+          aria-atomic="true"
+          data-testid="mcp-tasks-error"
+        >
+          {error}
+        </p>
+      )}
       {loading ? (
-        <p className="empty">{t('mcpTasks.loading')}</p>
+        <p
+          className="empty"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="mcp-tasks-loading"
+        >
+          {t('mcpTasks.loading')}
+        </p>
       ) : tasks.length === 0 ? (
-        <p className="empty">{t('mcpTasks.empty')}</p>
+        <p
+          className="empty"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="mcp-tasks-empty"
+        >
+          {t('mcpTasks.empty')}
+        </p>
       ) : (
         <ul className="task-list">
           {tasks.map((task) => (
@@ -136,9 +161,16 @@ export default function McpTasksView({ onBack }: Props) {
                 {t('mcpTasks.pollInterval', { ms: String(task.pollIntervalMs) })}
                 {task.origin !== undefined ? ` · ${t(ORIGIN_KEYS[task.origin])}` : ''}
               </p>
-              {formatProgress(task) !== null && (
+              {progressValue(task) !== null && (
                 <div style={{ marginTop: 8 }}>
                   <div
+                    role="progressbar"
+                    aria-label={task.label}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progressValue(task) ?? 0}
+                    aria-valuetext={`${t('mcpTasks.progress', { percent: `${progressValue(task) ?? 0}%` })}${task.progressMessage ? ` — ${task.progressMessage}` : ''}`}
+                    data-testid={`mcp-task-progress-${task.key}`}
                     style={{
                       height: 8,
                       borderRadius: 4,
@@ -147,15 +179,16 @@ export default function McpTasksView({ onBack }: Props) {
                     }}
                   >
                     <div
+                      aria-hidden="true"
                       style={{
                         height: '100%',
-                        width: formatProgress(task) as string,
+                        width: `${progressValue(task) ?? 0}%`,
                         background: 'var(--accent, #4a90d9)',
                       }}
                     />
                   </div>
                   <p style={{ margin: '4px 0 0', color: 'var(--text-dim)' }}>
-                    {t('mcpTasks.progress', { percent: formatProgress(task) as string })}
+                    {t('mcpTasks.progress', { percent: `${progressValue(task) ?? 0}%` })}
                     {task.progressMessage ? ` — ${task.progressMessage}` : ''}
                   </p>
                 </div>
