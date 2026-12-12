@@ -1654,6 +1654,10 @@ export default function ChatView({ bot, messages, threadId, status, toolEvents, 
             className="btn danger"
             data-testid="stop-run-button"
             onClick={() => {
+              responseAnnouncementPendingRef.current = false;
+              responseRunStartedRef.current = false;
+              responseStartMessageIdRef.current = null;
+              setResponseAnnouncement('');
               setStopping(true);
               onStop();
             }}
