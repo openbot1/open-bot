@@ -54,7 +54,7 @@ test('workspace IPC uses the trusted main-window registration boundary', () => {
     'workspaces:snapshots:create',
     'workspaces:snapshots:restore',
   ]) {
-    assert.match(main, new RegExp(`registerMainWindowIpcHandler\\(['"]${channel}['"]`));
+    assert.match(main, new RegExp(`registerMainWindowIpcHandler\\(\\s*['"]${channel}['"]`));
   }
   assert.match(main, /assertTrustedMainWindowIpcSender\(event, mainWindow, expectedMainRendererUrl\(\), channel\)/);
   assert.doesNotMatch(main, /ipcMain\.handle\(['"]workspaces:/);
