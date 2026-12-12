@@ -27,7 +27,7 @@ function makeWorkspace() {
   return { root, workspace, snapshot };
 }
 
-function writeManifest(root, workspace, snapshot, mutate) {
+function writeManifest(workspace, snapshot, mutate) {
   const dir = path.join(workspace.meta.dir, 'snapshots', snapshot.id);
   const manifestPath = path.join(dir, 'manifest.json');
   const snapshotPath = path.join(dir, 'snapshot.json');
@@ -38,7 +38,7 @@ function writeManifest(root, workspace, snapshot, mutate) {
   const meta = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
   meta.manifestSha256 = crypto.createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
   fs.writeFileSync(snapshotPath, JSON.stringify(meta, null, 2) + '\n');
-  return { dir, manifest };
+  return manifest;
 }
 
 afterEach(() => {
@@ -74,7 +74,7 @@ test('snapshot restore rejects traversal paths even when a modified manifest dig
   const snapshotFilesDir = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files');
   const relativeEscape = path.relative(snapshotFilesDir, externalFile).split(path.sep).join('/');
   assert.match(relativeEscape, /(^|\/)\.\.($|\/)/);
-  writeManifest(root, workspace, snapshot, (manifest) => {
+  writeManifest(workspace, snapshot, (manifest) => {
     manifest[0].relPath = relativeEscape;
     manifest[0].sizeBytes = fs.statSync(externalFile).size;
     manifest[0].sha256 = crypto.createHash('sha256').update(fs.readFileSync(externalFile)).digest('hex');
@@ -107,4 +107,28 @@ test('snapshot restore rejects a symlink destination before moving existing work
   assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symbolic link|symlink/);
   assert.equal(fs.readFileSync(externalFile, 'utf8'), 'external-canary');
   assert.ok(fs.lstatSync(destination).isSymbolicLink(), 'rejected restore must not replace or follow the symlink');
+});
+
+test('snapshot restore rejects a symlink inside the snapshot source tree', () => {
+  if (process.platform === 'win32') return;
+  const { root, workspace, snapshot } = makeWorkspace();
+  const externalFile = path.join(root, 'outside-source.txt');
+  fs.writeFileSync(externalFile, 'external-source-canary');
+
+  const snapshotFilesDir = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files');
+  const sourceLink = path.join(snapshotFilesDir, 'linked.txt');
+  fs.symlinkSync(externalFile, sourceLink);
+  writeManifest(workspace, snapshot, (manifest) => {
+    manifest[0].relPath = 'linked.txt';
+    manifest[0].sizeBytes = fs.statSync(externalFile).size;
+    manifest[0].sha256 = crypto.createHash('sha256').update(fs.readFileSync(externalFile)).digest('hex');
+  });
+
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /symbolic link|symlink/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symbolic link|symlink/);
+  assert.equal(fs.readFileSync(externalFile, 'utf8'), 'external-source-canary');
+  assert.equal(workspace.readFile('state.txt'), 'snapshot-state', 'rejected source symlink must leave workspace unchanged');
 });
