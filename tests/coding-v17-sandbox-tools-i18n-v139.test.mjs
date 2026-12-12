@@ -120,7 +120,7 @@ test('sandbox: mặc định TỪ CHỐI chạy khi host đang root (guard non-r
       await assert.rejects(() => runner.runShell('bot-guard', 'echo hi'), /uid 0/);
     } else {
       const run = await runner.runShell('bot-guard', 'echo hi', { timeoutMs: 30_000 });
-      assert.equal(run.exitCode, 0);
+      assert.equal(run.exitCode, 0, `V17 default non-root run: ${JSON.stringify(run)}`);
       assert.equal(run.nonRoot, true);
     }
   } finally {
@@ -142,7 +142,7 @@ test('sandbox: chạy lệnh thật trong box bwrap (allowRoot tường minh tr�
     // Hợp đồng: hoặc cách ly thật bằng bwrap, hoặc fallback ghi rõ lý do.
     if (run.isolated) {
       assert.equal(run.isolation, 'bwrap');
-      assert.equal(run.exitCode, 0);
+      assert.equal(run.exitCode, 0, `V17 bwrap allowRoot run: ${JSON.stringify(run)}`);
       assert.match(run.stdout, /hello-v17/);
     } else {
       assert.equal(run.isolation, 'none');
@@ -162,7 +162,7 @@ test('sandbox: python thật trong box; giới hạn timeout kill lệnh treo', 
     const runner = new V17SandboxRunner(root, { allowRoot: true });
     const py = await runner.runPython('bot-py', 'print(40 + 2)');
     if (py.isolated) {
-      assert.equal(py.exitCode, 0);
+      assert.equal(py.exitCode, 0, `V17 Python run: ${JSON.stringify(py)}`);
       assert.match(py.stdout, /42/);
     } else {
       assert.ok(py.fallbackReason.length > 0);
@@ -183,7 +183,7 @@ test('sandbox: file ghi trong box workspace tồn tại sau khi chạy', async (
     const runner = new V17SandboxRunner(root, { allowRoot: true });
     const workspaceDir = runner.ensureBox('bot-file', {});
     const run = await runner.runShell('bot-file', 'echo boxed > note.txt; cat note.txt', { timeoutMs: 30_000 });
-    assert.equal(run.exitCode, 0);
+    assert.equal(run.exitCode, 0, `V17 workspace-write run: ${JSON.stringify(run)}`);
     assert.match(run.stdout, /boxed/);
     assert.equal(fs.readFileSync(path.join(workspaceDir, 'note.txt'), 'utf8').trim(), 'boxed');
   } finally {
@@ -216,9 +216,9 @@ test('agent: phiên scripted đơn file chạy thật trong bwrap + verification
     assert.deepEqual(report.filesChanged, ['hello.txt']);
     assert.ok(report.events >= 8);
     assert.ok(report.contextFiles.length > 0);
-    assert.equal(report.trajectoryScore.verdict, 'approve');
+    assert.equal(report.trajectoryScore.verdict, 'approve', `V17 agent trajectory: ${JSON.stringify(report)}`);
     assert.equal(report.presentable, true);
-    assert.equal(report.verification.allPassed, true);
+    assert.equal(report.verification.allPassed, true, `V17 agent verification: ${JSON.stringify(report.verification)}`);
     // Trajectory log đã ghi ra đĩa + replay được.
     const log = agent.loadTrajectory('agent-1');
     assert.equal(log.verify().ok, true);
