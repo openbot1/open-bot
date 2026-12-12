@@ -4,6 +4,12 @@
 
 name: CI
 
+# Supersede older runs only for the same workflow, event and ref.
+# A new commit or PR update must not leave stale full-suite work queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   # Feature branches receive the authoritative matrix through pull_request.
   # Keep a separate push matrix only for main to avoid duplicate PR-branch runs.
