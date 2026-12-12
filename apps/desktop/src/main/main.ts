@@ -4503,7 +4503,22 @@ function toWorkspaceIpcError(channel: string, error: unknown): Error {
   // contain absolute userData/workspace paths; the renderer must never see them.
   console.error(`[Open Bot] ${channel} failed`, error);
   const message = error instanceof Error ? error.message : '';
-  const hasAbsolutePath = /(?:^|[\\s("'=])(?:[A-Za-z]:[\\\\/]|\\/)[^\\r\\n]*/m.test(message);
+  const pathSeparator = String.fromCharCode(92);
+  const tokens = message.replaceAll('\n', ' ').replaceAll('\r', ' ').split(' ');
+  const hasAbsolutePath = tokens.some((token) => {
+    const candidate = token
+      .replaceAll('"', '')
+      .replaceAll("'", '')
+      .replaceAll('(', '')
+      .replaceAll(')', '')
+      .replaceAll(',', '')
+      .replaceAll(';', '');
+    const first = candidate.charCodeAt(0);
+    const driveQualified = first >= 65 && first <= 90 || first >= 97 && first <= 122;
+    const hasWindowsRoot = driveQualified && candidate[1] === ':' &&
+      (candidate[2] === pathSeparator || candidate[2] === '/');
+    return candidate.startsWith('/') || candidate.startsWith(pathSeparator.repeat(2)) || hasWindowsRoot;
+  });
   return new Error(
     hasAbsolutePath
       ? 'Workspace operation failed. Check application logs for details.'

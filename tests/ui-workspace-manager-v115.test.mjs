@@ -130,9 +130,9 @@ test('workspace view uses shared theme tokens and responsive layout', () => {
 
 test('workspace IPC errors keep absolute host paths in the main process only', () => {
   const main = read('apps/desktop/src/main/main.ts');
-  assert.match(main, /function toWorkspaceIpcError\\(channel: string, error: unknown\\): Error/);
-  assert.match(main, /console\\.error\\(/);
-  assert.match(main, /const hasAbsolutePath =/);
-  assert.match(main, /channel\\.startsWith\\('workspaces:'\\)/);
-  assert.match(main, /Workspace operation failed\\. Check application logs for details\\./);
+  assert.ok(main.includes('function toWorkspaceIpcError(channel: string, error: unknown): Error'));
+  assert.ok(main.includes('console.error('));
+  assert.ok(main.includes('const pathSeparator = String.fromCharCode(92)'));
+  assert.ok(main.includes("channel.startsWith('workspaces:')"));
+  assert.ok(main.includes('Workspace operation failed. Check application logs for details.'));
 });
