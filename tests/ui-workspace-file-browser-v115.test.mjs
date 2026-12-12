@@ -67,11 +67,14 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   assert.doesNotMatch(main, /workspaces:files:list'[\s\S]{0,500}readFile\(/);
 });
 
-test('workspace file listing is exposed through typed preload API, without raw IPC access', () => {
+test('workspace file listing is exposed through typed preload and renderer APIs, without raw IPC access', () => {
   const preload = read('apps/desktop/src/main/preload.ts');
+  const rendererApi = read('apps/desktop/src/renderer/global.d.ts');
   assert.match(preload, /WorkspaceEntry,/);
   assert.match(preload, /listWorkspaceFiles: \(workspaceId: string\) => Promise<WorkspaceEntry\[\]>/);
   assert.match(preload, /listWorkspaceFiles: \(workspaceId\) => ipcRenderer\.invoke\('workspaces:files:list', \{ workspaceId \}\)/);
+  assert.match(rendererApi, /listWorkspaceFiles\(workspaceId: string\): Promise<WorkspaceFileEntryView\[\]>/);
+  assert.match(rendererApi, /WorkspaceFileEntryView,/);
 });
 
 test('Workspace Manager file browser has bounded, accessible, stale-safe read-only states', () => {
@@ -140,6 +143,7 @@ test('workspace file listing sorts each directory before applying its 200-entry 
 
 
 test('workspace panel leaves the single application main landmark to the app shell', () => {
+  const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
   assert.match(panel, /<div className="main workspace-page">/);
   assert.doesNotMatch(panel, /<main\b/);
 });
