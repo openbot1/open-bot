@@ -424,7 +424,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
         </>
       )}
       <div style={{ flex: 1 }} />
-      <div className="sidebar-nav">
+      <nav className="sidebar-nav" aria-label={t('sidebar.navigation')}>
         <button
           className="btn secondary"
           style={{ width: '100%' }}
@@ -461,7 +461,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             </div>
           </>
         )}
-      </div>
+      </nav>
       <p className="sidebar-note" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 0' }}>
         {t('sidebar.localFirstNote')}
       </p>
