@@ -573,3 +573,24 @@ test('snapshot creation enforces the same file-count limit as manifest verificat
   assert.match(source, /if \(out\.length >= MAX_SNAPSHOT_FILES\)/);
   assert.match(source, /workspace snapshot exceeds the \$\{MAX_SNAPSHOT_FILES\} file limit/);
 });
+
+test('snapshot creation rejects more than 10000 files and removes the partial snapshot directory', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  for (let index = 0; index < 10_001; index += 1) {
+    fs.writeFileSync(path.join(workspace.meta.filesDir, `limit-${String(index).padStart(5, '0')}.txt`), '');
+  }
+
+  assert.throws(
+    () => workspace.createSnapshot('over-limit'),
+    /workspace snapshot exceeds the 10000 file limit/,
+  );
+  assert.deepEqual(
+    workspace.listSnapshots().map((entry) => entry.id),
+    [snapshot.id],
+    'rejected over-limit creation must not leave a partial snapshot visible',
+  );
+  const snapshotDirs = fs.readdirSync(path.join(workspace.meta.dir, 'snapshots'))
+    .filter((entry) => entry.startsWith('snap-'))
+    .sort();
+  assert.deepEqual(snapshotDirs, [snapshot.id]);
+});
