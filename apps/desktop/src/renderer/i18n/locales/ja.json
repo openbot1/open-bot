@@ -9582,6 +9582,7 @@
   "workspace.back": "チャットに戻る",
   "workspace.refresh": "更新",
   "workspace.loading": "ワークスペースを読み込み中…",
+  "workspace.operationInProgress": "ワークスペースの変更を適用中…",
   "workspace.loadFailed": "ワークスペースを読み込めませんでした。",
   "workspace.createFailed": "ワークスペースを作成できませんでした。",
   "workspace.snapshotFailed": "スナップショットを作成できませんでした。",
