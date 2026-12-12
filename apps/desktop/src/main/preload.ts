@@ -946,6 +946,12 @@ export interface RunLogReadResult {
 
 export interface OpenBotApi {
   listBots: () => Promise<BotConfig[]>;
+  // v1.15 (UI): desktop-managed workspace lifecycle + snapshot integrity metadata.
+  listWorkspaces: () => Promise<WorkspaceStatusView[]>;
+  createWorkspace: (payload: { name?: string; botId?: string; backend?: 'local' | 'container'; profile?: 'standard' | 'strict' | 'permissive' }) => Promise<WorkspaceStatusView>;
+  listWorkspaceSnapshots: (workspaceId: string) => Promise<WorkspaceSnapshotMeta[]>;
+  createWorkspaceSnapshot: (payload: { workspaceId: string; name?: string }) => Promise<WorkspaceSnapshotMeta>;
+  restoreWorkspaceSnapshot: (payload: { workspaceId: string; snapshotId: string }) => Promise<{ workspace: WorkspaceStatusView; snapshot: WorkspaceSnapshotMeta }>;
   createBot: (config: Partial<BotConfig>) => Promise<BotConfig>;
   updateBot: (config: BotConfig) => Promise<BotConfig>;
   deleteBot: (botId: string) => Promise<boolean>;
