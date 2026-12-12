@@ -36,6 +36,8 @@ function writeManifest(workspace, snapshot, mutate) {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
   const meta = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+  meta.fileCount = manifest.length;
+  meta.totalBytes = manifest.reduce((sum, entry) => sum + entry.sizeBytes, 0);
   meta.manifestSha256 = crypto.createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
   fs.writeFileSync(snapshotPath, JSON.stringify(meta, null, 2) + '\n');
   return manifest;
