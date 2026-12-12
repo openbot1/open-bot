@@ -9605,5 +9605,12 @@
   "workspace.restoreConfirm": "選択したスナップショットを復元",
   "workspace.cancel": "キャンセル",
   "workspace.resourceBudget": "計算リソース予算",
-  "workspace.snapshotLoadFailed": "一部のワークスペースのスナップショットを読み込めませんでした。"
+  "workspace.snapshotLoadFailed": "一部のワークスペースのスナップショットを読み込めませんでした。",
+  "workspace.filesBrowse": "ファイルを参照",
+  "workspace.filesHide": "ファイルを隠す",
+  "workspace.fileBrowser": "ワークスペースのファイル",
+  "workspace.filesRefresh": "ファイルを更新",
+  "workspace.filesLoading": "ファイルを読み込み中…",
+  "workspace.filesLoadFailed": "ワークスペースのファイルを読み込めませんでした。",
+  "workspace.filesEmpty": "このワークスペースにはまだファイルがありません。"
 }

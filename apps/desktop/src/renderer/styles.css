@@ -389,3 +389,20 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   white-space: nowrap;
   border: 0;
 }
+
+
+/* Read-only workspace file browser — compact, scannable and keyboard accessible. */
+.workspace-file-browser { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.workspace-files-toggle { min-height: 32px; }
+.workspace-files-panel { margin-top: 10px; min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-chat); overflow: hidden; }
+.workspace-files-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--border); }
+.workspace-files-heading h3 { margin: 0; font-size: 12px; font-weight: 650; }
+.workspace-files-heading .btn { min-height: 28px; padding: 4px 8px; font-size: 11px; }
+.workspace-files-list { max-height: 260px; overflow: auto; list-style: none; margin: 0; padding: 6px 0; }
+.workspace-file-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(52px, auto); align-items: center; gap: 7px; min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.workspace-file-row:hover { background: var(--bg-panel); }
+.workspace-file-kind { color: var(--text-dim); text-align: center; }
+.workspace-file-dir .workspace-file-kind { color: var(--accent); }
+.workspace-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-file-meta { color: var(--text-dim); font-size: 10px; font-variant-numeric: tabular-nums; text-align: end; }
+.workspace-files-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

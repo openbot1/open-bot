@@ -9605,5 +9605,12 @@
   "workspace.restoreConfirm": "Restore selected snapshot",
   "workspace.cancel": "Cancel",
   "workspace.resourceBudget": "Compute budget",
-  "workspace.snapshotLoadFailed": "Could not load snapshots for one or more workspaces."
+  "workspace.snapshotLoadFailed": "Could not load snapshots for one or more workspaces.",
+  "workspace.filesBrowse": "Browse files",
+  "workspace.filesHide": "Hide files",
+  "workspace.fileBrowser": "Workspace files",
+  "workspace.filesRefresh": "Refresh files",
+  "workspace.filesLoading": "Loading files…",
+  "workspace.filesLoadFailed": "Could not load workspace files.",
+  "workspace.filesEmpty": "No files in this workspace yet."
 }

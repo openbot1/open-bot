@@ -1,0 +1,67 @@
+/**
+ * Workspace Manager file browser (v1.15 follow-up).
+ *
+ * The UI may inspect bounded, workspace-relative file metadata only.
+ * It cannot read file contents or submit arbitrary paths to main.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import test from 'node:test';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (file) => readFileSync(path.join(root, file), 'utf8');
+const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
+const keys = [
+  'workspace.filesBrowse',
+  'workspace.filesHide',
+  'workspace.fileBrowser',
+  'workspace.filesRefresh',
+  'workspace.filesLoading',
+  'workspace.filesLoadFailed',
+  'workspace.filesEmpty',
+];
+
+test('workspace file listing IPC validates the workspace id and returns bounded relative metadata only', () => {
+  const main = read('apps/desktop/src/main/main.ts');
+  assert.match(main, /registerMainWindowIpcHandler\('workspaces:files:list'[\s\S]*?requireId\(payload\?\.workspaceId, 'workspaceId'\)[\s\S]*?\.listFiles\(\)/);
+  const workspace = read('packages/core/src/workspace/workspace.ts');
+  assert.match(workspace, /listFiles\(relPath = '\.'\): WorkspaceEntry\[\]/);
+  assert.match(workspace, /if \(out\.length >= 200\) return;/);
+  assert.doesNotMatch(main, /workspaces:files:list'[\s\S]{0,500}readFile\(/);
+});
+
+test('workspace file listing is exposed through typed preload API, without raw IPC access', () => {
+  const preload = read('apps/desktop/src/main/preload.ts');
+  assert.match(preload, /WorkspaceEntry,/);
+  assert.match(preload, /listWorkspaceFiles: \(workspaceId: string\) => Promise<WorkspaceEntry\[\]>/);
+  assert.match(preload, /listWorkspaceFiles: \(workspaceId\) => ipcRenderer\.invoke\('workspaces:files:list', \{ workspaceId \}\)/);
+});
+
+test('Workspace Manager file browser has bounded, accessible, stale-safe read-only states', () => {
+  const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
+  assert.match(panel, /aria-expanded=\{Boolean\(fileBrowserOpen\[workspace\.id\]\)\}/);
+  assert.match(panel, /aria-controls=\{\x60workspace-files-\$\{workspace\.id\}\x60\}/);
+  assert.match(panel, /aria-busy=\{fileState\.loading\}/);
+  assert.match(panel, /fileBrowserRequests\.current\.get\(workspaceId\) !== requestId/);
+  assert.match(panel, /entry\.relPath\.split\('\//);
+  assert.match(panel, /entry\.kind === 'file' \? formatBytes\(entry\.sizeBytes\)/);
+  assert.match(panel, /workspace-files-list/);
+  assert.doesNotMatch(panel, /readWorkspaceFile|deleteWorkspaceFile|writeWorkspaceFile/);
+  const app = read('apps/desktop/src/renderer/App.tsx');
+  assert.match(app, /onListFiles=\{\(workspaceId\) => window\.openBot\.listWorkspaceFiles\(workspaceId\)\}/);
+  const css = read('apps/desktop/src/renderer/styles.css');
+  assert.match(css, /\.workspace-files-list\s*\{[^}]*max-height:\s*260px/s);
+  assert.match(css, /\.workspace-file-row:hover/);
+});
+
+test('workspace file browser labels exist in every supported desktop locale', () => {
+  for (const locale of locales) {
+    const data = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
+    for (const key of keys) {
+      assert.equal(typeof data[key], 'string', locale + ' missing ' + key);
+      assert.ok(data[key].trim().length > 0, locale + ' empty ' + key);
+    }
+  }
+});

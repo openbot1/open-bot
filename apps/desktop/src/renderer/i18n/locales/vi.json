@@ -9605,5 +9605,12 @@
   "workspace.restoreConfirm": "Khôi phục snapshot đã chọn",
   "workspace.cancel": "Hủy",
   "workspace.resourceBudget": "Ngân sách tính toán",
-  "workspace.snapshotLoadFailed": "Không tải được snapshot của một hoặc nhiều workspace."
+  "workspace.snapshotLoadFailed": "Không tải được snapshot của một hoặc nhiều workspace.",
+  "workspace.filesBrowse": "Duyệt tệp",
+  "workspace.filesHide": "Ẩn tệp",
+  "workspace.fileBrowser": "Tệp trong workspace",
+  "workspace.filesRefresh": "Làm mới danh sách tệp",
+  "workspace.filesLoading": "Đang tải tệp…",
+  "workspace.filesLoadFailed": "Không tải được danh sách tệp workspace.",
+  "workspace.filesEmpty": "Workspace này chưa có tệp."
 }
