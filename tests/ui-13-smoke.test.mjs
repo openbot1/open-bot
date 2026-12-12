@@ -257,6 +257,73 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[role="tab"][data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'restore General before the existing theme checks');
   assert.equal(await evalJsStrict(`document.querySelectorAll('[role="tablist"] [role="tab"][tabindex="0"]').length`), 1, 'one and only one Settings tab remains tabbable');
 
+  // --- Settings tabs: each control resolves to a named tabpanel. ---
+  assert.equal(
+    await evalJsStrict(`[...document.querySelectorAll('[role="tablist"] [role="tab"]')].every((tab) => {
+      const panel = document.getElementById(tab.getAttribute('aria-controls'));
+      return Boolean(tab.id && panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === tab.id);
+    })`),
+    true,
+    'every Settings tab controls a matching named tabpanel',
+  );
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+      const panel = tab && document.getElementById(tab.getAttribute('aria-controls'));
+      return Boolean(panel && !panel.hidden && panel.querySelector('[data-testid="theme-select"]'));
+    })()`),
+    true,
+    'the selected General tab reveals its own Settings content panel',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('[role="tabpanel"]:not([hidden])').length`),
+    1,
+    'only one Settings tabpanel is exposed at a time',
+  );
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
+      panel?.focus();
+      return document.activeElement === panel;
+    })()`),
+    true,
+    'the active tabpanel is programmatically keyboard-focusable',
+  );
+  await dispatchKey('[role="tab"][data-tab="general"]', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'bot-model' && document.querySelector('[role="tab"][data-tab="bot-model"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'move from General to Bot model for tabpanel visibility check');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const active = document.querySelector('[role="tab"][aria-selected="true"]');
+      const activePanel = active && document.getElementById(active.getAttribute('aria-controls'));
+      const generalPanel = document.getElementById('settings-tabpanel-general');
+      return Boolean(activePanel && !activePanel.hidden && generalPanel?.hidden);
+    })()`),
+    true,
+    'switching tabs reveals the new panel and hides the previous panel',
+  );
+  await dispatchKey('[role="tab"][data-tab="bot-model"]', 'Home');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[role="tab"][data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'restore General before checking Settings search');
+  assert.equal(await typeIntoInput('[data-testid="settings-search"]', 'vault'), true, 'searching Settings across tabs');
+  await waitFor(`!!document.querySelector('[data-section="vault"]')`, 10_000, 'Vault search results to appear');
+  assert.equal(
+    await evalJsStrict(`[...document.querySelectorAll('[role="tablist"] [role="tab"]')].every((tab) => document.getElementById(tab.getAttribute('aria-controls')))`),
+    true,
+    'tab-panel ID references remain valid while Settings search is active',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('[role="tabpanel"]:not([hidden])').length`),
+    0,
+    'tabpanels are hidden while cross-tab search results are displayed',
+  );
+  assert.equal(await typeIntoInput('[data-testid="settings-search"]', ''), true, 'clearing Settings search');
+  await waitFor(`!!document.querySelector('[data-testid="theme-select"]') && !document.getElementById('settings-tabpanel-general')?.hidden`, 10_000, 'General tabpanel to return after clearing search');
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('[role="tabpanel"]:not([hidden])').length`),
+    1,
+    'clearing search restores exactly one visible tabpanel',
+  );
+
+
   assert.equal(
     await evalJsStrict(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`),
     false,
