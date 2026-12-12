@@ -219,3 +219,38 @@ test('workspace manager refuses to adopt an orphaned backend directory without m
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace manager fails closed on malformed persisted lifecycle, quota, usage and isolation metadata', () => {
+  const mutations = [
+    ['createdAt', (meta) => { meta.createdAt = 'not-a-date'; }],
+    ['updatedAt', (meta) => { meta.updatedAt = 42; }],
+    ['quota', (meta) => { meta.quota.timeoutMs = 'unbounded'; }],
+    ['usage', (meta) => { meta.usage.runs = null; }],
+    ['usage-window', (meta) => { meta.usage.windowStart = 'not-a-date'; }],
+    ['status', (meta) => { meta.status = 'running-forever'; }],
+    ['profile', (meta) => { meta.profile = 'untrusted-profile'; }],
+    ['isolation', (meta) => { meta.lastIsolation = { kind: 'unknown', isolated: true, detail: 'forged' }; }],
+    ['botId', (meta) => { meta.botId = []; }],
+  ];
+
+  for (const [field, mutate] of mutations) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-invalid-meta-'));
+    try {
+      const managerRoot = path.join(root, 'workspaces');
+      const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+      const workspace = manager.create({ id: 'invalid-meta-test', backend: 'local' });
+      const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+      const stored = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      mutate(stored);
+      fs.writeFileSync(metaPath, JSON.stringify(stored, null, 2) + '\n');
+
+      const reopened = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+      assert.deepEqual(reopened.list(), [], `corrupted ${field} metadata must not be listed`);
+      assert.throws(() => reopened.get(workspace.id), /unknown workspace/);
+      assert.equal(reopened.destroy(workspace.id), false);
+      assert.equal(fs.existsSync(metaPath), true, `corrupted ${field} user data must remain untouched`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
