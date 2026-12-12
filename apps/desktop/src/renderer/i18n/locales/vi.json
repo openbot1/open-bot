@@ -791,6 +791,11 @@
   "chat.attachmentTruncated": "(Đã cắt bớt: chỉ lấy {taken} đầu — file gốc {total}.)",
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
+  "chat.copyCode": "Sao chép mã",
+  "chat.copyFailed": "Không sao chép được",
+  "chat.copiedCode": "Đã sao chép",
+  "chat.copyMessage": "Sao chép câu trả lời",
+  "chat.copiedMessage": "Đã sao chép",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
   "chat.emptyGreeting": "Chưa có tin nhắn nào. Hãy chào {name} nhé!",
@@ -9575,5 +9580,6 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
-  "workspace.title": "Workspace"
+  "workspace.title": "Workspace",
+  "chat.jumpToLatest": "Đến tin nhắn mới nhất"
 }

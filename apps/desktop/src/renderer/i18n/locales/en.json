@@ -791,6 +791,11 @@
   "chat.attachmentTruncated": "(Truncated: only the first {taken} were included — original file {total}.)",
   "chat.autoApprove": "auto-approve tools",
   "chat.closeImagePreview": "Close image preview",
+  "chat.copyCode": "Copy code",
+  "chat.copyFailed": "Copy failed",
+  "chat.copiedCode": "Copied",
+  "chat.copyMessage": "Copy response",
+  "chat.copiedMessage": "Copied",
   "chat.defaultModel": "default model",
   "chat.dropFilesHere": "Drop files here to attach",
   "chat.emptyGreeting": "No messages yet. Say hello to {name}!",
@@ -9575,5 +9580,6 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces"
+  "workspace.title": "Workspaces",
+  "chat.jumpToLatest": "Jump to latest"
 }

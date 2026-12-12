@@ -791,6 +791,11 @@
   "chat.attachmentTruncated": "(Tronqué : seuls les {taken} premiers ont été inclus — fichier d'origine {total}.)",
   "chat.autoApprove": "approbation auto des outils",
   "chat.closeImagePreview": "Fermer l'aperçu de l'image",
+  "chat.copyCode": "Copier le code",
+  "chat.copyFailed": "Copie impossible",
+  "chat.copiedCode": "Copié",
+  "chat.copyMessage": "Copier la réponse",
+  "chat.copiedMessage": "Copié",
   "chat.defaultModel": "modèle par défaut",
   "chat.dropFilesHere": "Déposez les fichiers ici pour les joindre",
   "chat.emptyGreeting": "Aucun message pour l'instant. Dites bonjour à {name} !",
@@ -9575,5 +9580,6 @@
   "workspace.snapshot": "Instantané",
   "workspace.snapshotCreate": "Prendre un instantané",
   "workspace.snapshotRestore": "Restaurer l’instantané",
-  "workspace.title": "Espaces de travail"
+  "workspace.title": "Espaces de travail",
+  "chat.jumpToLatest": "Aller au plus récent"
 }
