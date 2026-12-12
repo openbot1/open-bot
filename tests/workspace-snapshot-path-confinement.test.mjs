@@ -575,6 +575,12 @@ test('snapshot creation enforces the same file-count limit as manifest verificat
   assert.match(source, /const MAX_SNAPSHOT_FILES = 10_000/);
   assert.match(source, /if \(out\.length >= MAX_SNAPSHOT_FILES\)/);
   assert.match(source, /workspace snapshot exceeds the \$\{MAX_SNAPSHOT_FILES\} file limit/);
+  assert.match(source, /const MAX_SNAPSHOT_ENTRIES = 12_000/);
+  assert.ok(source.includes('const directory = fs.opendirSync(dir)'));
+  assert.ok(source.includes('const entry = directory.readSync()'));
+  assert.ok(source.includes('scannedEntries > MAX_SNAPSHOT_ENTRIES'));
+  assert.ok(source.includes('directory.closeSync()'));
+  assert.ok(source.includes('const stat = fs.lstatSync(full);'));
 });
 
 test('snapshot creation rejects more than 10000 files and removes the partial snapshot directory', () => {
