@@ -486,3 +486,44 @@ test('workspace create refuses to adopt an orphaned BotBox directory without wor
     'orphaned-backend-data',
   );
 });
+
+
+
+test('workspace manager fails closed on malformed persisted lifecycle, quota, usage and isolation metadata', () => {
+  const mutations = [
+    ['createdAt', (meta) => { meta.createdAt = 'not-a-date'; }],
+    ['updatedAt', (meta) => { meta.updatedAt = 42; }],
+    ['quota', (meta) => { meta.quota.timeoutMs = 'unbounded'; }],
+    ['usage', (meta) => { meta.usage.runs = null; }],
+    ['usage-window', (meta) => { meta.usage.windowStart = 'not-a-date'; }],
+    ['status', (meta) => { meta.status = 'running-forever'; }],
+    ['profile', (meta) => { meta.profile = 'untrusted-profile'; }],
+    ['isolation', (meta) => { meta.lastIsolation = { kind: 'unknown', isolated: true, detail: 'forged' }; }],
+    ['botId', (meta) => { meta.botId = []; }],
+  ];
+
+  for (const [field, mutate] of mutations) {
+    const { root, workspace } = makeWorkspace();
+    const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+    const stored = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    mutate(stored);
+    fs.writeFileSync(metaPath, JSON.stringify(stored, null, 2) + '\\n');
+
+    const reopened = new WorkspaceManager({
+      rootDir: path.join(root, 'workspaces'),
+      hostBudget: HOST_BUDGET,
+    });
+    assert.deepEqual(reopened.list(), [], `corrupted ${field} metadata must not be listed`);
+    assert.throws(
+      () => reopened.get(workspace.id),
+      /unknown workspace/,
+      `corrupted ${field} metadata must not be opened`,
+    );
+    assert.equal(
+      reopened.destroy(workspace.id),
+      false,
+      `corrupted ${field} metadata must not be followed or destroyed`,
+    );
+    assert.equal(fs.existsSync(metaPath), true, `corrupted ${field} user data must remain untouched`);
+  }
+});
