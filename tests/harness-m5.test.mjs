@@ -286,6 +286,7 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
     sendgrid: 'SG.' + 'S'.repeat(20) + '.' + 'T'.repeat(20),
   };
   const pem = '-----BEGIN RSA PRIVATE KEY-----\\nPRIVATE_KEY_MATERIAL\\n-----END RSA PRIVATE KEY-----';
+  const presignedUrl = 'https://alice:URL_PASSWORD_SECRET@mcp.example/resource?X-Amz-Credential=AWS_PRESIGNED_CREDENTIAL_SECRET&X-Amz-Signature=AWS_PRESIGNED_SIGNATURE_SECRET&view=summary';
   const payload = sanitizeHarnessPayload('result', {
     text: [
       credentials.github,
@@ -307,12 +308,14 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
       'apiToken=INLINE_API_TOKEN_SECRET',
       'AWS_SESSION_TOKEN=AWS_SESSION_TOKEN_SECRET_MATERIAL',
       'X-Amz-Security-Token: AWS_HEADER_SESSION_TOKEN_SECRET',
+      presignedUrl,
       "password='two word password'",
     ].join('\\n'),
     awsAccessKeyId: credentials.awsAccessKey,
     accessKeyId: credentials.awsSessionKey,
     nested: { clientSecret: 'INLINE_CLIENT_SECRET', refreshToken: 'INLINE_REFRESH_TOKEN', visible: 'safe value' },
     inputTokens: 20,
+    presignedUrl,
   });
 
   assert.equal(payload.awsAccessKeyId, '<redacted>');
@@ -321,10 +324,12 @@ test('M5 ndjson redacts common provider tokens, access-key fields and PEM privat
   assert.equal(payload.nested.refreshToken, '<redacted>');
   assert.equal(payload.nested.visible, 'safe value');
   assert.equal(payload.inputTokens, 20);
-  for (const secret of [...Object.values(credentials), 'PRIVATE_KEY_MATERIAL', 'INLINE_API_KEY_SECRET', 'INLINE_API_TOKEN_SECRET', 'AWS_SESSION_TOKEN_SECRET_MATERIAL', 'AWS_HEADER_SESSION_TOKEN_SECRET', 'two word password']) {
+  for (const secret of [...Object.values(credentials), 'PRIVATE_KEY_MATERIAL', 'INLINE_API_KEY_SECRET', 'INLINE_API_TOKEN_SECRET', 'AWS_SESSION_TOKEN_SECRET_MATERIAL', 'AWS_HEADER_SESSION_TOKEN_SECRET', 'URL_PASSWORD_SECRET', 'AWS_PRESIGNED_CREDENTIAL_SECRET', 'AWS_PRESIGNED_SIGNATURE_SECRET', 'two word password']) {
     assert.ok(!payload.text.includes(secret), 'credential leaked into harness log: ' + secret);
   }
   assert.match(payload.text, /<redacted>/);
+  assert.match(payload.presignedUrl, /https:\/\/<redacted>@mcp\\.example/);
+  assert.match(payload.presignedUrl, /view=summary/, 'benign URL query parameters remain visible');
 });
 
 test('M5 ndjson xoay file: vượt maxFileBytes thì xoay, file cũ vẫn đọc được', () => {
