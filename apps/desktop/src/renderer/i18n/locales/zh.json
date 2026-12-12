@@ -9602,5 +9602,6 @@
   "workspace.snapshotsEmpty": "暂无快照。",
   "workspace.restoreWarning": "恢复会用所选快照替换当前工作区文件。恢复前会验证快照完整性。",
   "workspace.restoreConfirm": "恢复所选快照",
-  "workspace.cancel": "取消"
+  "workspace.cancel": "取消",
+  "workspace.resourceBudget": "计算资源配额"
 }
