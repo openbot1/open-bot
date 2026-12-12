@@ -289,3 +289,36 @@ test('renderer: collapsed create action exposes a localized name and supports ke
   await pressKey(' ', 'Space', 32);
   await waitFor(`window.__createBotCount === ${before + 2}`, 5_000, 'Space activates the create action');
 });
+
+
+test('renderer: bot and thread icon actions expose localized accessible names', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread row to mount');
+
+  const iconButtons = await evalJs(`(() => [...document.querySelectorAll('[data-testid="sidebar"] button.icon-btn')].map((button) => ({
+    title: button.getAttribute('title'),
+    label: button.getAttribute('aria-label'),
+  })))()`);
+  assert.ok(iconButtons.length >= 10, 'bot and thread management actions are present');
+  assert.equal(
+    iconButtons.every((button) => button.title && button.label === button.title),
+    true,
+    'every icon-only management action must expose the same localized accessible name as its tooltip',
+  );
+
+  const navMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.ok(navMenu, 'navigation menu button exists');
+  assert.equal(navMenu.label, navMenu.title, 'navigation menu name matches its current localized tooltip');
+
+  await evalJs('window.__mountSidebar(true)');
+  await waitFor(`document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed')`, 10_000, 'collapsed navigation state to commit');
+  const collapsedNavMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { text: button.textContent.trim(), title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
+  assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
+});
