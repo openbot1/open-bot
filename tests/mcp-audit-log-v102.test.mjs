@@ -105,6 +105,28 @@ test('record: errorMessage credentials are redacted before audit storage and fil
   }
 });
 
+
+test('record: free-form args use shared credential sanitization before storage and export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'A'.repeat(36);
+  const sessionToken = 'OPAQUE_AWS_SESSION_TOKEN_MATERIAL';
+  const args = {
+    command: `curl --header "AWS_SESSION_TOKEN=${sessionToken}" && echo ${providerToken}`,
+    visible: 'ordinary argument',
+  };
+
+  const entry = record(log, { outcome: 'ok', args });
+  const serializedArgs = JSON.stringify(entry.args);
+  const exported = log.exportJsonLines();
+
+  for (const secret of [sessionToken, providerToken]) {
+    assert.ok(!serializedArgs.includes(secret), 'credential leaked in audit args: ' + secret);
+    assert.ok(!exported.includes(secret), 'credential leaked in audit export: ' + secret);
+  }
+  assert.ok(serializedArgs.includes(MCP_AUDIT_REDACTED));
+  assert.equal(entry.args.visible, 'ordinary argument');
+});
+
 test('audit result summaries redact provider credentials before storage and export', () => {
   const log = new McpAuditLog();
   const providerToken = 'ghp_' + 'R'.repeat(36);
