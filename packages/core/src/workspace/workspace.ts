@@ -449,14 +449,19 @@ export class WorkspaceManager {
   create(opts: CreateWorkspaceOptions = {}): Workspace {
     const id = opts.id?.trim() ? opts.id.trim() : `ws-${randomUUID().slice(0, 8)}`;
     validateWorkspaceId(id);
-    const metaPath = path.join(this.rootDir, id, WORKSPACE_META_FILE);
-    if (fs.existsSync(metaPath)) {
+    // Never prepare a new workspace through a pre-existing symlinked directory.
+    assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, id), 'workspace directory');
+    const workspaceDir = path.join(this.rootDir, id);
+    const metaPath = path.join(workspaceDir, WORKSPACE_META_FILE);
+    if (fs.existsSync(workspaceDir) || fs.existsSync(metaPath)) {
+      // Orphaned snapshots/backups without workspace.json are still user data;
+      // never adopt them silently under a newly created workspace identity.
       throw new Error(`workspace "${id}" already exists`);
     }
     const quota = resolveWorkspaceQuota(opts.quota ?? {}, this.ledger.hostBudget);
     const problems = validateWorkspaceQuota(quota);
     if (problems.length > 0) throw new Error(`invalid workspace quota: ${problems.join('; ')}`);
-    // Validate profile TRƯỚC khi cấp ledger (tránh rò rỉ quota khi create lỗi sau đó).
+    // Validate profile before allocating the ledger so create failures do not leak quota.
     const profileName = opts.profile?.trim().toLowerCase() || 'standard';
     const profile = getBuiltinSandboxProfile(profileName);
     if (!profile) throw new Error(`unknown sandbox profile "${opts.profile}"`);
@@ -467,8 +472,6 @@ export class WorkspaceManager {
     let degradedReason: string | undefined;
     let effectiveBackend = requestedBackend;
     if (!backend.available) {
-      // Fallback trung thực: container không có thì chạy local, đánh
-      // dấu degraded + lý do — không bao giờ giả vờ đã container.
       degradedReason =
         backend.unavailableReason ??
         `container backend "${requestedBackend}" is unavailable — fell back to local execution`;
@@ -483,7 +486,7 @@ export class WorkspaceManager {
       botId: opts.botId ?? '',
       backend: effectiveBackend,
       ...(requestedBackend !== effectiveBackend ? { requestedBackend } : {}),
-      dir: path.join(this.rootDir, id),
+      dir: workspaceDir,
       filesDir: backend.filesDir(id),
       quota,
       usage: freshWorkspaceUsage(),
@@ -493,16 +496,44 @@ export class WorkspaceManager {
       createdAt: now,
       updatedAt: now,
     };
+    const backendFilesDir = backend.filesDir(id);
+    const backendOwnerDir = path.dirname(backendFilesDir);
+    // A missing workspace.json does not make an existing backend box safe to reuse.
     try {
-      backend.prepare(meta);
+      assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
+      assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
     } catch (err) {
       this.ledger.release(id);
       throw err;
     }
-    writeMetaFileAtomic(meta);
+    if (fs.existsSync(backendFilesDir) || fs.existsSync(backendOwnerDir)) {
+      this.ledger.release(id);
+      throw new Error(`workspace "${id}" or its backend files already exist`);
+    }
+
+    try {
+      backend.prepare(meta);
+      assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
+      assertNoSymlinkComponents(this.rootDir, backendFilesDir, 'workspace files directory');
+      writeMetaFileAtomic(meta);
+    } catch (err) {
+      try {
+        assertNoSymlinkComponents(this.rootDir, backendOwnerDir, 'workspace backend directory');
+        fs.rmSync(backendOwnerDir, { recursive: true, force: true });
+      } catch {
+        // A changed/symlinked path is intentionally left for manual recovery.
+      }
+      try {
+        assertNoSymlinkComponents(this.rootDir, meta.dir, 'workspace directory');
+        fs.rmSync(meta.dir, { recursive: true, force: true });
+      } catch {
+        // Never follow a path that no longer validates below the manager root.
+      }
+      this.ledger.release(id);
+      throw err;
+    }
     return this.open(meta);
   }
-
   /** Mở workspace đã có (đọc meta từ đĩa; backend container mất thì degraded + local). */
   get(id: string): Workspace {
     validateWorkspaceId(id);
