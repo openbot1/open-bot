@@ -34,7 +34,7 @@ test('Hook Command single-flight lease survives unmount until the original IPC s
 test('Hook Command test results ignore late IPC completions after unmount', () => {
   assert.match(source, /const mountedRef = useRef\(false\)/);
   assert.match(source, /useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*testRunGeneration\.current \+= 1;\s*testRunInFlight\.current = false;/);
-  assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\) setTestRun/);
+  assert.match(source, /if \(mountedRef\.current && requestId === testRunGeneration\.current && result\)\s*\{\s*setTestRun/);
   const handlerStart = source.indexOf('const doTestRun = async');
   const handlerEnd = source.indexOf('\n  const startAdd', handlerStart);
   const handler = source.slice(handlerStart, handlerEnd);
