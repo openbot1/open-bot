@@ -389,7 +389,7 @@ export class McpAuditLog {
       server: input.server,
       method: input.method,
       ...(input.tool !== undefined ? { tool: input.tool } : {}),
-      ...(input.resourceUri !== undefined ? { resourceUri: input.resourceUri } : {}),
+      ...(input.resourceUri !== undefined ? { resourceUri: truncateString(sanitizeAuditText(input.resourceUri)) } : {}),
       ...(input.promptName !== undefined ? { promptName: input.promptName } : {}),
       ...(input.caller !== undefined ? { caller: input.caller } : {}),
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
