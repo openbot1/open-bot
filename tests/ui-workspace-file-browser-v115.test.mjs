@@ -43,6 +43,8 @@ test('Workspace Manager file browser has bounded, accessible, stale-safe read-on
   const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
   assert.match(panel, /aria-expanded=\{Boolean\(fileBrowserOpen\[workspace\.id\]\)\}/);
   assert.match(panel, /aria-controls=\{\x60workspace-files-\$\{workspace\.id\}\x60\}/);
+  assert.match(panel, /hidden=\{!filesOpen\}/);
+  assert.match(panel, /const fileState = fileBrowserStates\[workspace\.id\]/);
   assert.match(panel, /aria-busy=\{fileState\.loading\}/);
   assert.match(panel, /fileBrowserRequests\.current\.get\(workspaceId\) !== requestId/);
   assert.match(panel, /entry\.relPath\.split\('\//);
