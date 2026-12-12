@@ -9580,5 +9580,6 @@
   "workspace.snapshot": "Instantané",
   "workspace.snapshotCreate": "Prendre un instantané",
   "workspace.snapshotRestore": "Restaurer l’instantané",
-  "workspace.title": "Espaces de travail"
+  "workspace.title": "Espaces de travail",
+  "chat.responseReady": "Nouvelle réponse de {name}."
 }
