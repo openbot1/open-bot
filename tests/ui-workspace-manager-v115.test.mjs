@@ -127,3 +127,12 @@ test('workspace view uses shared theme tokens and responsive layout', () => {
   assert.match(css, /var\(--bg-panel\)/);
   assert.match(css, /@media \(max-width: 700px\)/);
 });
+
+test('workspace IPC errors keep absolute host paths in the main process only', () => {
+  const main = read('apps/desktop/src/main/main.ts');
+  assert.match(main, /function toWorkspaceIpcError\\(channel: string, error: unknown\\): Error/);
+  assert.match(main, /console\\.error\\(/);
+  assert.match(main, /const hasAbsolutePath =/);
+  assert.match(main, /channel\\.startsWith\\('workspaces:'\\)/);
+  assert.match(main, /Workspace operation failed\\. Check application logs for details\\./);
+});

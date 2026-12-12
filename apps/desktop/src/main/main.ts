@@ -4498,13 +4498,31 @@ function expectedMainRendererUrl(): string {
     : pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
 }
 
+function toWorkspaceIpcError(channel: string, error: unknown): Error {
+  // Keep full diagnostics in the main process only. Filesystem errors can
+  // contain absolute userData/workspace paths; the renderer must never see them.
+  console.error(`[Open Bot] ${channel} failed`, error);
+  const message = error instanceof Error ? error.message : '';
+  const hasAbsolutePath = /(?:^|[\\s("'=])(?:[A-Za-z]:[\\\\/]|\\/)[^\\r\\n]*/m.test(message);
+  return new Error(
+    hasAbsolutePath
+      ? 'Workspace operation failed. Check application logs for details.'
+      : message || 'Workspace operation failed.',
+  );
+}
+
 function registerMainWindowIpcHandler(
   channel: string,
   handler: (...args: any[]) => any,
 ): void {
   ipcMain.handle(channel, (event, ...args) => {
     assertTrustedMainWindowIpcSender(event, mainWindow, expectedMainRendererUrl(), channel);
-    return handler(event, ...args);
+    try {
+      return handler(event, ...args);
+    } catch (error) {
+      if (channel.startsWith('workspaces:')) throw toWorkspaceIpcError(channel, error);
+      throw error;
+    }
   });
 }
 
