@@ -15,14 +15,46 @@ test('A2A trusted-agent reloads publish only the latest mounted response', () =>
   assert.match(source, /if \(mountedRef\.current && requestId === loadRequestGeneration\.current\) setLoading\(false\)/);
 });
 
-test('A2A trust, remove, send and verify ignore IPC completions after unmount', () => {
-  assert.match(source, /const added = await window\.openBot\.addTrustedA2aAgent[\s\S]*?if \(!mountedRef\.current\) return;\s*setAgents/);
-  assert.match(source, /const remainingAgents = await window\.openBot\.removeTrustedA2aAgent[\s\S]*?if \(!mountedRef\.current\) return;\s*setAgents/);
-  assert.match(source, /const sentResult = await window\.openBot\.sendToTrustedA2aAgent[\s\S]*?if \(!mountedRef\.current\) return;\s*setResult/);
-  assert.match(source, /const checked = await window\.openBot\.verifyA2aCard[\s\S]*?if \(!mountedRef\.current\) return;\s*setVerifyResults/);
-  assert.match(source, /if \(mountedRef\.current\) setTrusting\(false\)/);
-  assert.match(source, /if \(mountedRef\.current\) setSending\(false\)/);
-  assert.match(source, /if \(mountedRef\.current\) setVerifyingUrl\(null\)/);
+test('A2A trust, remove, send and verify guard IPC replies before publishing state', () => {
+  // Assert ordering and guard semantics, not incidental adjacency between
+  // an unmount guard and setState: mutations also invalidate older list reads.
+  function assertGuardedReply(awaitExpression, requiredGuardParts, stateUpdate) {
+    const awaitIndex = source.indexOf(awaitExpression);
+    const guardIndex = source.indexOf('if (', awaitIndex);
+    const updateIndex = source.indexOf(stateUpdate, guardIndex);
+    assert.ok(awaitIndex >= 0, 'IPC await must exist: ' + awaitExpression);
+    assert.ok(guardIndex > awaitIndex, 'reply guard must follow the IPC await');
+    assert.ok(updateIndex > guardIndex, 'state update must follow the reply guard');
+    const guard = source.slice(guardIndex, updateIndex);
+    for (const part of requiredGuardParts) {
+      assert.ok(guard.includes(part), 'reply guard must include ' + part);
+    }
+    assert.ok(guard.includes('return;'), 'stale reply must return before publishing');
+  }
+
+  assertGuardedReply(
+    'const added = await window.openBot.addTrustedA2aAgent',
+    ['!mountedRef.current'],
+    'setAgents((prev)',
+  );
+  assertGuardedReply(
+    'const remainingAgents = await window.openBot.removeTrustedA2aAgent',
+    ['!mountedRef.current'],
+    'setAgents(remainingAgents)',
+  );
+  assertGuardedReply(
+    'const sentResult = await window.openBot.sendToTrustedA2aAgent',
+    ['!mountedRef.current', 'requestId !== sendRequestGeneration.current', 'selectedUrlRef.current !== targetUrl'],
+    'setResult(sentResult)',
+  );
+  assertGuardedReply(
+    'const checked = await window.openBot.verifyA2aCard',
+    ['!mountedRef.current'],
+    'setVerifyResults((prev)',
+  );
+  assert.match(source, /if (mountedRef.current) setTrusting(false)/);
+  assert.match(source, /if (mountedRef.current) setSending(false)/);
+  assert.match(source, /if (mountedRef.current) setVerifyingUrl(null)/);
 });
 
 
