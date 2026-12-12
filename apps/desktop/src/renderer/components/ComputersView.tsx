@@ -309,7 +309,11 @@ export default function ComputersView({ bots, onBack }: Props) {
     try {
       const data = await callOpenBot<ComputerQueueView>('computers:set-priority', 'setComputerPriority', { botId, priority });
       if (!mountedRef.current) return;
-      if (data) setQueue(data);
+      if (data) {
+        // A pre-mutation poll must not replace this authoritative queue snapshot.
+        queueRequestGeneration.current += 1;
+        setQueue(data);
+      }
       await loadComputers(true);
     } catch (err) {
       if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
@@ -322,7 +326,11 @@ export default function ComputersView({ bots, onBack }: Props) {
     setActionError(null);
     try {
       const data = await callOpenBot<ComputerQueueView>('computers:set-auto-shed', 'setComputerAutoShed', { enabled });
-      if (mountedRef.current && data) setQueue(data);
+      if (mountedRef.current && data) {
+        // Invalidate queue snapshots fetched before this mutation completed.
+        queueRequestGeneration.current += 1;
+        setQueue(data);
+      }
     } catch (err) {
       if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
