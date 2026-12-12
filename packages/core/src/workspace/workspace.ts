@@ -30,7 +30,7 @@ import * as path from 'node:path';
 import { SandboxAuditLogger } from '../sandbox/audit';
 import { SandboxDeniedError } from '../sandbox/enforce';
 import { getBuiltinSandboxProfile, SANDBOX_PROFILE_STANDARD } from '../sandbox/profiles';
-import { dirFileCount, dirSizeBytes } from '../sandbox/box';
+import { BOXES_REL_DIR, dirFileCount, dirSizeBytes } from '../sandbox/box';
 import type { WorkspaceSnapshotMeta } from './types';
 import type {
   CreateWorkspaceOptions,
@@ -46,7 +46,7 @@ import type {
 } from './types';
 import { ContainerWorkspaceBackend, type ContainerRunner } from './container';
 import { WorkspaceExecGuard } from './hardening';
-import { LocalWorkspaceBackend } from './local';
+import { LocalWorkspaceBackend, boxIdForWorkspace } from './local';
 import { resolveWithinRoot, toRelPath } from './paths';
 import {
   WorkspaceQuotaLedger,
@@ -109,11 +109,40 @@ export function createWorkspaceBackend(
 }
 
 function readMetaFile(metaPath: string): WorkspaceMeta {
+  const stat = fs.lstatSync(metaPath);
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new Error(`workspace metadata must be a regular file: ${metaPath}`);
+  }
   const meta: WorkspaceMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
   if (!meta.id || !meta.dir || !meta.filesDir || !meta.quota) {
     throw new Error(`invalid workspace meta: ${metaPath}`);
   }
   return meta;
+}
+
+/** Reject persisted paths that escape the trusted manager root or traverse symlinks. */
+function assertNoSymlinkComponents(root: string, target: string, label: string): void {
+  const rootPath = path.resolve(root);
+  const targetPath = path.resolve(target);
+  const relative = path.relative(rootPath, targetPath);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`${label} escapes workspace manager root`);
+  }
+
+  let current = rootPath;
+  for (const segment of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    try {
+      const component = fs.lstatSync(current);
+      if (component.isSymbolicLink()) {
+        throw new Error(`${label} contains a symbolic link: ${current}`);
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') break;
+      throw err;
+    }
+  }
 }
 
 function writeMetaFileAtomic(meta: WorkspaceMeta): void {
@@ -269,6 +298,9 @@ export class Workspace {
   listFiles(relPath = '.'): WorkspaceEntry[] {
     // resolveWithinRoot protects descendants, but a symlink used as the
     // root itself would become the trusted root. Reject it before readdir.
+    // Metadata is manager-owned; also verify every component from the
+    // workspace manager root through the backend files directory.
+    assertNoSymlinkComponents(path.dirname(this.meta.dir), this.meta.filesDir, 'workspace files directory');
     const filesRootStat = fs.lstatSync(this.meta.filesDir);
     if (!filesRootStat.isDirectory() || filesRootStat.isSymbolicLink()) {
       throw new Error('workspace files root must be a regular directory, not a symbolic link');
@@ -527,12 +559,45 @@ export class WorkspaceManager {
     return this.get(id).status();
   }
 
+  private validateMetaPaths(meta: WorkspaceMeta, expectedId: string): WorkspaceMeta {
+    validateWorkspaceId(expectedId);
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+      throw new Error(`workspace metadata must be an object for "${expectedId}"`);
+    }
+    if (
+      meta.id !== expectedId ||
+      (meta.backend !== 'local' && meta.backend !== 'container') ||
+      typeof meta.dir !== 'string' ||
+      typeof meta.filesDir !== 'string'
+    ) {
+      throw new Error(`workspace metadata identity or backend path is invalid for "${expectedId}"`);
+    }
+
+    const expectedDir = path.resolve(this.rootDir, expectedId);
+    if (path.resolve(meta.dir) !== expectedDir) {
+      throw new Error(`workspace metadata dir does not match manager-owned path for "${expectedId}"`);
+    }
+
+    const expectedFilesDir = meta.backend === 'container'
+      ? path.join(this.rootDir, expectedId, 'files')
+      : path.join(this.rootDir, BOXES_REL_DIR, boxIdForWorkspace(expectedId), 'workspace');
+    if (path.resolve(meta.filesDir) !== path.resolve(expectedFilesDir)) {
+      throw new Error(`workspace metadata filesDir does not match its backend path for "${expectedId}"`);
+    }
+
+    assertNoSymlinkComponents(this.rootDir, expectedDir, 'workspace directory');
+    assertNoSymlinkComponents(this.rootDir, expectedFilesDir, 'workspace files directory');
+    return meta;
+  }
+
   private readMeta(id: string): WorkspaceMeta {
+    validateWorkspaceId(id);
     const metaPath = path.join(this.rootDir, id, WORKSPACE_META_FILE);
     try {
-      return readMetaFile(metaPath);
+      assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, id), 'workspace directory');
+      return this.validateMetaPaths(readMetaFile(metaPath), id);
     } catch {
-      throw new Error(`unknown workspace "${id}" (no ${WORKSPACE_META_FILE} under ${this.rootDir})`);
+      throw new Error(`unknown workspace "${id}" (invalid or missing ${WORKSPACE_META_FILE} under ${this.rootDir})`);
     }
   }
 
@@ -544,9 +609,10 @@ export class WorkspaceManager {
       const metaPath = path.join(this.rootDir, entry.name, WORKSPACE_META_FILE);
       if (!fs.existsSync(metaPath)) continue;
       try {
-        out.push(readMetaFile(metaPath));
+        assertNoSymlinkComponents(this.rootDir, path.join(this.rootDir, entry.name), 'workspace directory');
+        out.push(this.validateMetaPaths(readMetaFile(metaPath), entry.name));
       } catch {
-        // Meta hỏng — bỏ qua (không xoá dữ liệu user).
+        // Invalid metadata/path entries are skipped without following or deleting user data.
       }
     }
     return out;
@@ -561,9 +627,16 @@ export class WorkspaceManager {
 
   private open(meta: WorkspaceMeta): Workspace {
     const backend = this.backendFor(meta);
-    // Backend yêu cầu không khả dụng (vd container mất runtime) thì
-    // backendFor đã fallback về local — đánh dấu degraded trong bộ nhớ.
     const fellBack = backend.kind !== meta.backend;
+    // A persisted Container workspace may store files in a bind-mount
+    // directory while Local executes in BotBox's separate directory. Never
+    // expose or execute against split trees when the runtime disappears.
+    if (fellBack && path.resolve(meta.filesDir) !== path.resolve(backend.filesDir(meta.id))) {
+      throw new Error(
+        `workspace "${meta.id}" cannot safely fall back from ${meta.backend} to ${backend.kind}: ` +
+        'the persisted files directory differs from the local execution directory; restore the container runtime or migrate the workspace data first.',
+      );
+    }
     const openMeta: WorkspaceMeta = {
       ...meta,
       backend: backend.kind,
