@@ -62,6 +62,8 @@ export const WORKSPACE_META_FILE = 'workspace.json';
 export const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** Số snapshot giữ lại mặc định mỗi workspace (xem snapshot.ts). */
 export const DEFAULT_WORKSPACE_MAX_SNAPSHOTS = 10;
+/** Maximum number of directory entries examined by one read-only UI listing. */
+export const MAX_WORKSPACE_LISTING_SCAN_ENTRIES = 10_000;
 
 const activeWorkspaceExecCounts = new Map<string, number>();
 
@@ -333,15 +335,36 @@ export class Workspace {
     }
     const target = resolveWithinRoot(this.meta.filesDir, relPath, true);
     const out: WorkspaceEntry[] = [];
+    let scannedEntries = 0;
     const walk = (dir: string): void => {
       if (out.length >= 200) return;
       const directoryStat = fs.lstatSync(dir);
       if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
         throw new Error('workspace listing directory changed to a non-directory or symbolic link');
       }
+      // Avoid readdirSync's unbounded allocation before the 200-result cap.
+      // A global scan budget bounds main-process work and memory for hostile
+      // or accidentally enormous workspace directories.
+      const directory = fs.opendirSync(dir);
+      const entries: fs.Dirent[] = [];
+      try {
+        while (true) {
+          const entry = directory.readSync();
+          if (entry === null) break;
+          scannedEntries += 1;
+          if (scannedEntries > MAX_WORKSPACE_LISTING_SCAN_ENTRIES) {
+            throw new Error(
+              `workspace file listing exceeds the ${MAX_WORKSPACE_LISTING_SCAN_ENTRIES} scanned-entry limit`,
+            );
+          }
+          entries.push(entry);
+        }
+      } finally {
+        directory.closeSync();
+      }
       // Sort before applying the global cap: otherwise filesystem readdir
       // order could change which first 200 entries the renderer ever sees.
-      const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((left, right) => {
+      const sortedEntries = entries.sort((left, right) => {
         const naturalOrder = left.name.localeCompare(
           right.name,
           'en',
@@ -351,7 +374,7 @@ export class Workspace {
         // use code-point order as a stable tie-breaker across filesystems.
         return naturalOrder || (left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
       });
-      for (const entry of entries) {
+      for (const entry of sortedEntries) {
         if (out.length >= 200) return;
         const full = path.join(dir, entry.name);
         const rel = toRelPath(this.meta.filesDir, full);
