@@ -7,13 +7,15 @@ Imagine, no cloud VM / accounts / payments.
 
 The MCP spec defines no standard call log, so open-bot defines its own.
 
-**Entry** (`McpAuditEntry`, schema version 1): `seq`, `at` (ISO),
+**Entry** (`McpAuditEntry`, schema version 2): `seq`, `at` (ISO),
 `direction` (`client` | `server`), `server`, `method`, `tool` /
 `resourceUri` / `promptName` (when applicable), `caller`, `sessionId`
 (new entries store a stable `sha256:` fingerprint, not the raw session identifier),
 `requestId`, `args` (**redacted**), `resultSummary`, `outcome`
 (`ok` | `tool-error` | `error` | `cancelled`), `errorCode`,
 `errorMessage`, `durationMs`, plus `prevHash` / `hash` (SHA-256 chain).
+
+Schema version 2 changes the meaning of `sessionId` to a stable SHA-256 fingerprint for newly recorded entries. Version-1 history is retained with its original raw value and chain hash; the loader does not reinterpret old rows.
 
 **Redaction** (`redactMcpSecrets`): keys matching `api_key`, `token`,
 `secret`, `password`, `authorization`, `bearer`, `private_key`,
