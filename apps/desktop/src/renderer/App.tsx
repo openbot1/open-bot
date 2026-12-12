@@ -1290,6 +1290,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">{t('app.skipToMain')}</a>
       <Sidebar
         bots={bots}
         selectedBotId={selectedBotId}
@@ -1388,7 +1389,7 @@ export default function App() {
             onOpenDownload={(url) => void openUpdateDownload(url)}
           />
         )}
-        <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+        <main id="main-content" tabIndex={-1} style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
           {view === 'dashboard' ? (
             <DashboardView
               bots={bots}
@@ -1775,7 +1776,7 @@ export default function App() {
             )}
           </>
         )}
-        </div>
+        </main>
         </div>
         {/* v0.60 (UI-9): approval tray — right dock, all bots, every
             view (not just chat). Mounted only while cards are pending;
