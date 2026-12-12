@@ -335,3 +335,34 @@ test('workspace manager refuses a symlinked workspace metadata file without foll
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('legacy workspace metadata without profile reopens with the documented standard default without rewriting the file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-legacy-profile-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const workspace = manager.create({ id: 'legacy-profile-test', backend: 'local' });
+    workspace.writeFile('legacy-data.txt', 'preserve-legacy-workspace');
+
+    const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+    const stored = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    delete stored.profile;
+    const legacyMetadata = JSON.stringify(stored, null, 2) + '\n';
+    fs.writeFileSync(metaPath, legacyMetadata, 'utf8');
+
+    const reopenedManager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const listed = reopenedManager.list().find((entry) => entry.id === workspace.id);
+    assert.equal(listed?.profile, 'standard');
+
+    const reopened = reopenedManager.get(workspace.id);
+    assert.equal(reopened.meta.profile, 'standard');
+    assert.equal(reopened.readFile('legacy-data.txt'), 'preserve-legacy-workspace');
+    assert.equal(
+      fs.readFileSync(metaPath, 'utf8'),
+      legacyMetadata,
+      'opening an older workspace must not silently rewrite its persisted metadata',
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
