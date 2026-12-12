@@ -153,6 +153,39 @@ test('record: MCP session IDs are stored as stable non-reversible fingerprints',
   assert.ok(!log.exportJsonLines().includes(sessionId), 'raw session identifier must not reach audit export');
 });
 
+
+test('record: free-form audit metadata is sanitized without losing ordinary identifiers', () => {
+  const log = new McpAuditLog();
+  const secrets = [
+    'SERVER_METADATA_SECRET',
+    'TOOL_METADATA_SECRET',
+    'PROMPT_METADATA_SECRET',
+    'CALLER_METADATA_SECRET',
+    'REQUEST_METADATA_SECRET',
+  ];
+  const entry = record(log, {
+    server: `mcp-server GITHUB_TOKEN=${secrets[0]}`,
+    method: 'tools/call',
+    tool: `read TOKEN=${secrets[1]}`,
+    promptName: `summarize API_KEY=${secrets[2]}`,
+    caller: `desktop CLIENT_SECRET=${secrets[3]}`,
+    requestId: `request TOKEN=${secrets[4]}`,
+  });
+  const exported = log.exportJsonLines();
+  for (const secret of secrets) {
+    assert.ok(!JSON.stringify(entry).includes(secret), 'credential leaked in audit metadata: ' + secret);
+    assert.ok(!exported.includes(secret), 'credential leaked in audit export metadata: ' + secret);
+  }
+  assert.ok(entry.server.includes('mcp-server'));
+  assert.equal(entry.method, 'tools/call');
+  assert.ok(entry.tool.includes('read'));
+  assert.ok(entry.promptName.includes('summarize'));
+  assert.ok(entry.caller.includes('desktop'));
+  assert.ok(entry.requestId.includes('request'));
+  const numeric = record(log, { requestId: 42 });
+  assert.equal(numeric.requestId, 42, 'numeric request IDs retain their type and value');
+});
+
 test('audit result summaries redact provider credentials before storage and export', () => {
   const log = new McpAuditLog();
   const providerToken = 'ghp_' + 'R'.repeat(36);
