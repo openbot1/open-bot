@@ -134,3 +134,35 @@ test('snapshot restore rejects a symlink inside the snapshot source tree', () =>
   assert.equal(fs.readFileSync(externalFile, 'utf8'), 'external-source-canary');
   assert.equal(workspace.readFile('state.txt'), 'snapshot-state', 'rejected source symlink must leave workspace unchanged');
 });
+
+test('snapshot restore rejects absolute, Windows drive and duplicate manifest paths', () => {
+  for (const unsafePath of ['/tmp/open-bot-outside', 'C:/Windows/win.ini', 'folder/../outside.txt']) {
+    const { workspace, snapshot } = makeWorkspace();
+    workspace.writeFile('state.txt', 'live-state');
+    writeManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = unsafePath;
+    });
+
+    const store = new WorkspaceSnapshotStore();
+    const verified = store.verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false, `expected rejection for ${unsafePath}`);
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /unsafe relative path|escapes its root/,
+      `expected restore rejection for ${unsafePath}`,
+    );
+    assert.equal(workspace.readFile('state.txt'), 'live-state');
+  }
+
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  writeManifest(workspace, snapshot, (manifest) => {
+    manifest.push({ ...manifest[0] });
+  });
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /duplicate path/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /duplicate path/);
+  assert.equal(workspace.readFile('state.txt'), 'live-state');
+});
