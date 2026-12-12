@@ -83,6 +83,17 @@ test('tool-event result display preserves ordinary text and non-secret data', ()
   assert.equal(redactToolEventValue('plain tool output'), 'plain tool output');
 });
 
+
+test('Run Replay applies display redaction before rendering stored event payloads', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/RunReplayView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(event.payload), null, 2)'));
+  assert.ok(!source.includes('JSON.stringify(event.payload, null, 2)'));
+});
+
 test('ChatView applies display redaction to both tool arguments and tool results', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
