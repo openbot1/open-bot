@@ -1,0 +1,124 @@
+/* Windows High Contrast Mode: keep the renderer's information hierarchy
+   visible when authored colors are replaced by the user's system palette.
+   Do not disable forced-color adjustment; native controls and user-selected
+   colors must remain under the operating system's control. Declarations use
+   important to remain authoritative regardless of Vite stylesheet order. */
+@media (forced-colors: active) {
+  body,
+  .app,
+  .sidebar,
+  .main,
+  .chat-header,
+  .chat-input,
+  .panel {
+    color: CanvasText !important;
+    background: Canvas !important;
+  }
+
+  .sidebar,
+  .chat-header,
+  .chat-input,
+  .card,
+  .tool-card,
+  .modal,
+  .image-preview-box,
+  .approval,
+  .notice,
+  .app-alert,
+  .a2a-persist-alert,
+  .rail-row,
+  .md-code {
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+  }
+
+  .btn {
+    color: ButtonText !important;
+    background: ButtonFace !important;
+    border: 1px solid ButtonText !important;
+  }
+
+  .btn.secondary {
+    color: ButtonText !important;
+    background: Canvas !important;
+    border: 1px solid ButtonText !important;
+  }
+
+  .btn:disabled {
+    color: GrayText !important;
+    border-color: GrayText !important;
+  }
+
+  .icon-btn,
+  .bot-avatar {
+    color: ButtonText !important;
+    background: ButtonFace !important;
+    border: 1px solid ButtonText !important;
+  }
+
+  input,
+  textarea,
+  select {
+    color: FieldText !important;
+    background: Field !important;
+    border: 1px solid ButtonText !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: GrayText !important;
+    opacity: 1;
+  }
+
+  button:focus-visible,
+  a[href]:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  a[href],
+  .msg a {
+    color: LinkText !important;
+    text-decoration: underline !important;
+  }
+
+  .msg.user,
+  .msg.assistant,
+  .msg.system,
+  .tool-card pre,
+  .tool-card .result,
+  .md-code {
+    color: CanvasText !important;
+    background: Canvas !important;
+    border: 1px solid CanvasText !important;
+  }
+
+  .bot-item.active,
+  .rail-row.selected,
+  .eval-v111-item.selected,
+  [aria-current="page"],
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
+
+  .badge {
+    color: CanvasText !important;
+    background: Canvas !important;
+    border: 1px solid currentColor !important;
+  }
+
+  .error,
+  .success,
+  .app-alert strong,
+  .a2a-persist-alert strong {
+    color: CanvasText !important;
+    text-decoration: underline !important;
+    text-decoration-thickness: 2px;
+  }
+}
