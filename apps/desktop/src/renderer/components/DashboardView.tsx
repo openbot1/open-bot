@@ -184,12 +184,12 @@ export default function DashboardView({
             {cards.map((card) => {
               const content = (
                 <>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
-                  <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
+                  <span style={{ display: 'block', fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</span>
+                  <span style={{ display: 'block', fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</span>
                   {card.hint && (
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                    <span style={{ display: 'block', fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
                       {card.hint}
-                    </div>
+                    </span>
                   )}
                 </>
               );
