@@ -1404,8 +1404,16 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </details>
         ))}
-        {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
-        {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
+        {status === 'thinking' && (
+          <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="chat-thinking-status">
+            {t('chat.thinking')}
+          </div>
+        )}
+        {status === 'tool' && (
+          <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="chat-tool-status">
+            {t('chat.toolWorking')}
+          </div>
+        )}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
