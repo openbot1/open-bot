@@ -39,3 +39,17 @@ test('template modal feedback is announced and template switching is locked duri
   assert.match(source, /<p className="error" role="alert" aria-atomic="true" data-testid="templates-error">/);
   assert.match(source, /<select value=\{selectedId\} onChange=\{\(e\) => selectTemplate\(e\.target\.value\)\} disabled=\{busy\}/);
 });
+
+test('template mutations lock the editable draft and close/retry controls while busy', () => {
+  assert.match(source, /value=\\{formId\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formName\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formDescription\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formVersion\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formAuthor\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formMain\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formTools\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /checked=\\{formPermissions\\.includes\\(opt\\.id\\)\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /value=\\{formEntrySource\\}[\\s\\S]*?disabled=\\{busy\\}/);
+  assert.match(source, /onClick=\\{onClose\\} disabled=\\{busy\\}/);
+  assert.match(source, /onClick=\\{\\(\\) => void loadTemplates\\(\\)\\}[\\s\\S]*?disabled=\\{templatesLoading \\|\\| busy\\}/);
+});
