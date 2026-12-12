@@ -138,9 +138,13 @@ export default function WorkspacePanel({
               </div>
 
               <p className="workspace-isolation">
+                <span>{t('workspace.resourceBudget')}: </span>
+                {workspace.quota.cpuCores} CPU · {formatBytes(workspace.quota.ramBytes)} RAM
+              </p>
+              <p className="workspace-isolation">
                 <span>{t('workspace.isolation')}: </span>
                 {workspace.isolation
-                  ? `${workspace.isolation.kind} · ${workspace.isolation.isolated ? t('workspace.isolated') : t('workspace.notIsolated')}`
+                  ? `${workspace.isolation.kind} · ${workspace.isolation.isolated ? t('workspace.isolated') : t('workspace.notIsolated')} — ${workspace.isolation.detail}`
                   : t('workspace.isolationNotRun')}
               </p>
 
@@ -175,7 +179,7 @@ export default function WorkspacePanel({
 
               {snapshots.length === 0 ? <p className="workspace-hint">{t('workspace.snapshotsEmpty')}</p> : null}
               {restoringThis ? (
-                <div className="workspace-restore-confirm" role="alertdialog" aria-label={t('workspace.restoreConfirm')}>
+                <div className="workspace-restore-confirm" role="group" aria-label={t('workspace.restoreConfirm')}>
                   <p>{t('workspace.restoreWarning')}</p>
                   <div>
                     <button className="btn" type="button" disabled={busy} onClick={confirmRestore}>{t('workspace.restoreConfirm')}</button>
