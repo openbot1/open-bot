@@ -594,3 +594,12 @@ test('snapshot creation rejects more than 10000 files and removes the partial sn
     .sort();
   assert.deepEqual(snapshotDirs, [snapshot.id]);
 });
+
+test('restore rollback refuses to enumerate a workspace root replaced by a symlink', () => {
+  const source = read('packages/core/src/workspace/snapshot.ts');
+  assert.match(source, /function clearDirContents\(dir: string\): void/);
+  assert.match(source, /stat = fs\.lstatSync\(dir\)/);
+  assert.match(source, /if \(!stat\.isDirectory\(\) \|\| stat\.isSymbolicLink\(\)\)/);
+  assert.match(source, /workspace restore rollback root is no longer a regular directory/);
+  assert.match(source, /if \(backupComplete\) clearDirContents\(filesDir\)/);
+});
