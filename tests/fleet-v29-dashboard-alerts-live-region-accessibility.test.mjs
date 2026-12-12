@@ -9,7 +9,7 @@ const source = readFileSync(
 
 test('Fleet v29 dashboard alert updates are announced politely', () => {
   const region = source.match(
-    /<div\s+role="status"\s+aria-live="polite"\s+aria-atomic="false"\s+data-testid="fleet-v29-alerts-live-region"\s*>([\s\S]*?)<\/div>/,
+    /<div\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="fleet-v29-alerts-live-region"\s*>([\s\S]*?)<\/div>/,
   );
 
   assert.ok(region, 'the alert output must be inside a polite status region');
