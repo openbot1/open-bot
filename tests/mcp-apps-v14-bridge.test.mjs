@@ -35,7 +35,7 @@ const SAFE_HTML =
 const FALLBACK_TEXT =
   'Dashboard: 3 task đang chạy, 2 app đang mở, 128 lần gọi tool hôm nay. Đây là bản text đầy đủ cho client không render được.';
 
-function setupBridge() {
+function setupBridge(toolHandler) {
   const registry = new McpAppsUiRegistryV14({ now: () => 1_000_000 });
   registry.registerResource({
     uri: 'ui://my-server/dashboard',
@@ -56,7 +56,7 @@ function setupBridge() {
     registry,
     onToolsCall: async (_sessionId, toolName, args) => {
       calls.push({ toolName, args });
-      return { echo: toolName, args };
+      return toolHandler ? toolHandler(_sessionId, toolName, args) : { echo: toolName, args };
     },
   });
   const sessionId = bridge.createSession({
@@ -469,4 +469,28 @@ test('v14: public requestConsent sanitizes caller-provided free-form summaries',
   assert.ok(!consent.argsSummary.includes('DIRECT_BEARER_SECRET'));
   assert.ok(!consent.argsSummary.includes('DIRECT_TOKEN_SECRET'));
   assert.ok(!consent.argsSummary.includes('DIRECT_JSON_API_SECRET'));
+});
+
+test('v14: credential values in tool error messages are redacted before audit and app response', async () => {
+  const rawMessage =
+    'Provider failure: Authorization: Bearer V14_ERROR_BEARER_SECRET api_key="V14_ERROR_API_SECRET"';
+  const { bridge, sessionId, calls } = setupBridge(async () => {
+    throw new Error(rawMessage);
+  });
+  await initialize(bridge, sessionId);
+
+  const response = await bridge.handlePostMessage(sessionId, 'null', {
+    jsonrpc: '2.0',
+    method: 'tools/call',
+    id: 90,
+    params: { name: 'show-dashboard', arguments: { q: 1 } },
+  });
+  assert.equal(response.error.code, -32603);
+  assert.ok(response.error.message.includes('<redacted>'));
+  assert.ok(!response.error.message.includes('V14_ERROR_BEARER_SECRET'));
+  assert.ok(!response.error.message.includes('V14_ERROR_API_SECRET'));
+  const action = bridge.listActions({ outcome: 'error' })[0];
+  assert.ok(action.detail.includes('<redacted>'));
+  assert.ok(!action.detail.includes('V14_ERROR_BEARER_SECRET'));
+  assert.equal(calls.length, 1);
 });
