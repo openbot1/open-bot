@@ -38,10 +38,32 @@ test('A2A trust and remove mutations supersede older list reads and settle loadi
 });
 
 test('A2A test replies stay bound to the selected agent and stale sends cannot publish', () => {
-  assert.match(source, /const selectedUrlRef = useRef<string \\| null>\\(null\\)/);
-  assert.match(source, /const sendRequestGeneration = useRef\\(0\\)/);
-  assert.match(source, /const sendInFlight = useRef\\(false\\)/);
-  assert.match(source, /const selectAgent = \\(baseUrl: string\\) => \\{[\\s\\S]*sendRequestGeneration\\.current \\+= 1;[\\s\\S]*selectedUrlRef\\.current = baseUrl;[\\s\\S]*setSending\\(false\\);[\\s\\S]*setResult\\(null\\)/);
-  assert.match(source, /const targetUrl = selectedUrlRef\\.current;[\\s\\S]*const requestId = \\+\\+sendRequestGeneration\\.current;[\\s\\S]*await window\\.openBot\\.sendToTrustedA2aAgent\\(targetUrl, requestMessage\\);[\\s\\S]*requestId !== sendRequestGeneration\\.current[\\s\\S]*selectedUrlRef\\.current !== targetUrl/);
-  assert.match(source, /mountedRef\\.current = false;[\\s\\S]*sendRequestGeneration\\.current \\+= 1;[\\s\\S]*sendInFlight\\.current = false;/);
+  assert.ok(source.includes('const selectedUrlRef = useRef<string | null>(null)'));
+  assert.ok(source.includes('const sendRequestGeneration = useRef(0)'));
+  assert.ok(source.includes('const sendInFlight = useRef(false)'));
+
+  const selectionStart = source.indexOf('const selectAgent = (baseUrl: string) => {');
+  const sendStart = source.indexOf('const sendTest = async () => {');
+  const sendEnd = source.indexOf('// v0.97: verify', sendStart);
+  assert.ok(selectionStart >= 0 && sendStart > selectionStart && sendEnd > sendStart);
+  const selection = source.slice(selectionStart, sendStart);
+  const send = source.slice(sendStart, sendEnd);
+
+  assert.ok(selection.includes('sendRequestGeneration.current += 1;'));
+  assert.ok(selection.includes('selectedUrlRef.current = baseUrl;'));
+  assert.ok(selection.includes('setSending(false);'));
+  assert.ok(selection.includes('setResult(null);'));
+
+  assert.ok(send.includes('const targetUrl = selectedUrlRef.current;'));
+  assert.ok(send.includes('const requestId = ++sendRequestGeneration.current;'));
+  assert.ok(send.includes('await window.openBot.sendToTrustedA2aAgent(targetUrl, requestMessage)'));
+  assert.ok(send.includes('requestId !== sendRequestGeneration.current'));
+  assert.ok(send.includes('selectedUrlRef.current !== targetUrl'));
+  assert.ok(send.includes('if (mountedRef.current && requestId === sendRequestGeneration.current)'));
+
+  const cleanupStart = source.indexOf('return () => {');
+  const cleanupEnd = source.indexOf('};', cleanupStart);
+  const cleanup = source.slice(cleanupStart, cleanupEnd);
+  assert.ok(cleanup.includes('sendRequestGeneration.current += 1;'));
+  assert.ok(cleanup.includes('sendInFlight.current = false;'));
 });
