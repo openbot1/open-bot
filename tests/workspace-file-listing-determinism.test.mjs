@@ -295,3 +295,34 @@ test('reopening a persisted container workspace without its runtime fails closed
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace manager refuses a symlinked workspace metadata file without following or deleting its target', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('file symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-meta-link-'));
+  try {
+    const managerRoot = path.join(root, 'workspaces');
+    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const workspace = manager.create({ id: 'meta-link-test', backend: 'local' });
+    const metaPath = path.join(workspace.meta.dir, 'workspace.json');
+    const savedMeta = path.join(workspace.meta.dir, 'workspace.json.saved');
+    const externalMeta = path.join(root, 'external-workspace.json');
+    const original = fs.readFileSync(metaPath, 'utf8');
+    fs.writeFileSync(externalMeta, original, 'utf8');
+    fs.renameSync(metaPath, savedMeta);
+    fs.symlinkSync(externalMeta, metaPath);
+
+    const reopened = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    assert.deepEqual(reopened.list(), []);
+    assert.throws(() => reopened.get(workspace.id), /unknown workspace/);
+    assert.equal(reopened.destroy(workspace.id), false);
+    assert.equal(fs.readFileSync(externalMeta, 'utf8'), original);
+    assert.ok(fs.lstatSync(metaPath).isSymbolicLink());
+    assert.equal(fs.readFileSync(savedMeta, 'utf8'), original);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
