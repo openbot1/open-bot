@@ -33,6 +33,8 @@ import {
   UsageTracker,
   Vault,
   VoiceCallSession,
+  // v1.15 (UI): persistent desktop workspaces with quota + snapshots.
+  WorkspaceManager,
   // v0.95 (Đội D3): realtime voice session (duplex + barge-in +
   // turn-taking) + provider adapters.
   RealtimeSession,
@@ -4467,6 +4469,19 @@ function getTraceStore(): TraceStore {
   return traceStore;
 }
 
+// v1.15 (UI): dedicated userData root for desktop-managed workspaces.
+// This is intentionally separate from per-bot tool workspaces.
+let workspaceManager: WorkspaceManager | null = null;
+
+function getWorkspaceManager(): WorkspaceManager {
+  if (!workspaceManager) {
+    workspaceManager = new WorkspaceManager({
+      rootDir: path.join(app.getPath('userData'), 'agent-workspaces'),
+    });
+  }
+  return workspaceManager;
+}
+
 // ---------------------------------------------------------------------------
 // IPC handlers
 // ---------------------------------------------------------------------------
@@ -4506,6 +4521,70 @@ function registerMainWindowIpcListener(
 }
 
 function registerIpc(): void {
+  // v1.15 (UI): workspace IPC is registered through the guarded helper;
+  // only plain status/snapshot metadata crosses the contextBridge.
+  registerMainWindowIpcHandler('workspaces:list', () => {
+    const manager = getWorkspaceManager();
+    return manager.list().map((meta) => manager.status(meta.id));
+  });
+
+  registerMainWindowIpcHandler(
+    'workspaces:create',
+    (_event: unknown, payload?: { name?: unknown; botId?: unknown; backend?: unknown; profile?: unknown }) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new Error('workspaces:create expects an object payload.');
+      }
+      const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+      if (name.length > 80) throw new Error('Workspace name must be 80 characters or fewer.');
+      const botId = typeof payload.botId === 'string' && payload.botId.trim()
+        ? requireId(payload.botId, 'botId')
+        : undefined;
+      if (botId && !settings.bots.some((bot) => bot.id === botId)) {
+        throw new Error('Unknown bot for workspace ownership.');
+      }
+      const backend = payload.backend === undefined ? 'local' : payload.backend;
+      if (backend !== 'local' && backend !== 'container') {
+        throw new Error('Workspace backend must be local or container.');
+      }
+      const profile = payload.profile === undefined ? 'standard' : payload.profile;
+      if (profile !== 'standard' && profile !== 'strict' && profile !== 'permissive') {
+        throw new Error('Workspace profile must be standard, strict, or permissive.');
+      }
+      return getWorkspaceManager().create({
+        ...(name ? { name } : {}),
+        ...(botId ? { botId } : {}),
+        backend,
+        profile,
+      }).status();
+    },
+  );
+
+  registerMainWindowIpcHandler('workspaces:snapshots:list', (_event: unknown, payload?: { workspaceId?: unknown }) => {
+    const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
+    return getWorkspaceManager().get(workspaceId).listSnapshots();
+  });
+
+  registerMainWindowIpcHandler(
+    'workspaces:snapshots:create',
+    (_event: unknown, payload?: { workspaceId?: unknown; name?: unknown }) => {
+      const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
+      const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
+      if (name.length > 80) throw new Error('Snapshot name must be 80 characters or fewer.');
+      return getWorkspaceManager().get(workspaceId).createSnapshot(name || undefined);
+    },
+  );
+
+  registerMainWindowIpcHandler(
+    'workspaces:snapshots:restore',
+    (_event: unknown, payload?: { workspaceId?: unknown; snapshotId?: unknown }) => {
+      const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
+      const snapshotId = requireId(payload?.snapshotId, 'snapshotId');
+      const workspace = getWorkspaceManager().get(workspaceId);
+      const snapshot = workspace.restoreSnapshot(snapshotId);
+      return { workspace: workspace.status(), snapshot };
+    },
+  );
+
   registerMainWindowIpcHandler('bots:list', () => settings.bots);
 
   registerMainWindowIpcHandler('bots:create', (_event: unknown, config: Partial<BotConfig>) => {
