@@ -612,6 +612,8 @@ export default function RunReplayView({ onBack }: Props) {
                               <button
                                 type="button"
                                 className="btn secondary"
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
                                 style={{ padding: '2px 8px', fontSize: 12 }}
                                 onClick={() => toggleExpanded(key)}
                               >
