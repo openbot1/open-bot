@@ -9613,5 +9613,7 @@
   "workspace.filesLoading": "Loading files…",
   "workspace.filesLoadFailed": "Could not load workspace files.",
   "workspace.filesEmpty": "No files in this workspace yet.",
-  "workspace.filesLimitNotice": "Showing up to 200 entries per refresh."
+  "workspace.filesLimitNotice": "Showing up to 200 entries per refresh.",
+  "workspace.filesExpandFolder": "Expand folder",
+  "workspace.filesCollapseFolder": "Collapse folder"
 }
