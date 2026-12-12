@@ -30,4 +30,11 @@ test('Dashboard metric actions render as native buttons; informational cards rem
   assert.match(block, /\{card\.label\}/, 'metric labels remain visible');
   assert.match(block, /\{card\.value\}/, 'metric values remain visible');
   assert.match(block, /\{card\.hint\}/, 'optional metric hints remain visible');
+  const contentStart = block.indexOf('const content = (');
+  const contentEnd = block.indexOf('const cardStyle:', contentStart);
+  const content = block.slice(contentStart, contentEnd);
+  assert.ok(contentStart >= 0 && contentEnd > contentStart, 'shared metric content must remain present');
+  assert.ok(!content.includes('<div') && !content.includes('</div>'), 'button content must not contain flow-content div elements');
+  assert.equal(content.split('<span ').length - 1, 3, 'each metric line uses phrasing span content');
+  assert.equal(content.split("display: 'block'").length - 1, 3, 'phrasing spans preserve the previous block layout');
 });
