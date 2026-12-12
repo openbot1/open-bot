@@ -35,7 +35,7 @@ test('template create, apply, export, import, and delete are single-flight and u
 test('template modal feedback is announced and template switching is locked during mutations', () => {
   assert.match(source, /className="success" role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(source, /className="error" role="alert" aria-atomic="true"/);
-  assert.match(source, /data-testid="templates-loading"[^\n]*role="status"[^\n]*aria-live="polite"/);
-  assert.match(source, /data-testid="templates-error"[^\n]*role="alert"/);
+  assert.match(source, /<p className="hint" role="status" aria-live="polite" data-testid="templates-loading">/);
+  assert.match(source, /<p className="error" role="alert" aria-atomic="true" data-testid="templates-error">/);
   assert.match(source, /<select value=\{selectedId\} onChange=\{\(e\) => selectTemplate\(e\.target\.value\)\} disabled=\{busy\}/);
 });
