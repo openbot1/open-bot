@@ -466,29 +466,29 @@ export default function RunReplayView({ onBack }: Props) {
                     cursor: 'pointer',
                   }}
                 >
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <span className="row" style={{ justifyContent: 'space-between' }}>
                     <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
                       {run.title ?? run.runId.slice(0, 12)}
                     </strong>
                     <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
                       {statusLabel(t, run.status)}
                     </span>
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
                     {run.botId} · {formatTime(run.startedAt)}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                     {t('runlog.runStats', {
                       events: String(run.eventCount),
                       tools: String(run.toolCalls),
                       files: String(run.fileChanges),
                       errors: String(run.errors),
                     })}
-                  </div>
+                  </span>
                   {run.parentRunId && (
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                       {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
-                    </div>
+                    </span>
                   )}
                 </button>
               </li>
