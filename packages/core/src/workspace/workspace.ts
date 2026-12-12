@@ -271,7 +271,12 @@ export class Workspace {
     const out: WorkspaceEntry[] = [];
     const walk = (dir: string): void => {
       if (out.length >= 200) return;
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      // Sort before applying the global cap: otherwise filesystem readdir
+      // order could change which first 200 entries the renderer ever sees.
+      const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((left, right) =>
+        left.name.localeCompare(right.name, 'en', { numeric: true, sensitivity: 'base' }),
+      );
+      for (const entry of entries) {
         if (out.length >= 200) return;
         const full = path.join(dir, entry.name);
         const rel = toRelPath(this.meta.filesDir, full);
