@@ -273,9 +273,16 @@ export class Workspace {
       if (out.length >= 200) return;
       // Sort before applying the global cap: otherwise filesystem readdir
       // order could change which first 200 entries the renderer ever sees.
-      const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((left, right) =>
-        left.name.localeCompare(right.name, 'en', { numeric: true, sensitivity: 'base' }),
-      );
+      const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((left, right) => {
+        const naturalOrder = left.name.localeCompare(
+          right.name,
+          'en',
+          { numeric: true, sensitivity: 'base' },
+        );
+        // Collation may consider distinct names equal (case/accent variants);
+        // use code-point order as a stable tie-breaker across filesystems.
+        return naturalOrder || (left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+      });
       for (const entry of entries) {
         if (out.length >= 200) return;
         const full = path.join(dir, entry.name);
