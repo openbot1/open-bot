@@ -26,8 +26,14 @@ export default function TaskPanel({ tasks, loading, onRefresh }: Props) {
           {t('task.refresh')}
         </button>
       </div>
-      {tasks.length === 0 && (
-        <p className="empty">
+      {!loading && tasks.length === 0 && (
+        <p
+          className="empty"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="task-panel-empty"
+        >
           {t('task.emptyLine1')}
           <br />
           {t('task.emptyLine2')}
