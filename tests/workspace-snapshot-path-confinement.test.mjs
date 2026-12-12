@@ -977,3 +977,44 @@ test('snapshot restore rejects case-insensitive path collisions on Windows and m
     'rejected case collision must leave workspace data unchanged',
   );
 });
+
+
+test('snapshot restore rejects Windows device names, ADS and normalized path segments', { skip: process.platform !== 'win32' }, () => {
+  const unsafeSegments = [
+    'CON',
+    'con.txt',
+    'NUL',
+    'COM1.log',
+    'LPT9',
+    'CONIN$',
+    'CONOUT$',
+    'trailing.',
+    'trailing ',
+    'file.txt:stream',
+    'name<bad>.txt',
+    'pipe|name',
+  ];
+
+  for (const unsafeSegment of unsafeSegments) {
+    const { workspace, snapshot } = makeWorkspace();
+    workspace.writeFile('state.txt', 'live-state');
+    writeManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = `nested/${unsafeSegment}`;
+    });
+
+    const store = new WorkspaceSnapshotStore();
+    const verified = store.verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false, `expected verification to reject ${unsafeSegment}`);
+    assert.match(verified.problems.join('; '), /unsafe Windows path segment/);
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /unsafe Windows path segment/,
+      `expected restore to reject ${unsafeSegment}`,
+    );
+    assert.equal(
+      workspace.readFile('state.txt'),
+      'live-state',
+      `rejected Windows path ${unsafeSegment} must not alter live workspace data`,
+    );
+  }
+});
