@@ -86,3 +86,30 @@ test('JSON special keys remain own data properties and never alter object protot
   assert.equal(restored.constructor.apiKey, 'CTOR_SECRET');
   assert.equal(Object.prototype.hasOwnProperty.call(restored, '__proto__'), true);
 });
+
+test('free-form bearer, sk- and xai-shaped secrets are masked even under ordinary field names', () => {
+  const original = {
+    message: 'Authorization: Bearer HEADER_VALUE_ABC',
+    prompt: 'Use sk-ABCD1234_secret for this request',
+    opaqueValues: ['xai-ABCD1234_secret'],
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  const serialized = JSON.stringify(redacted);
+  for (const secret of ['HEADER_VALUE_ABC', 'sk-ABCD1234_secret', 'xai-ABCD1234_secret']) {
+    assert.ok(!serialized.includes(secret), `secret-shaped value leaked: ${secret}`);
+  }
+  assert.deepEqual(redacted, {
+    message: REDACTED_SECRET_VALUE,
+    prompt: REDACTED_SECRET_VALUE,
+    opaqueValues: [REDACTED_SECRET_VALUE],
+    visible: 'ordinary public text',
+  });
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('editing a shape-redacted free-form field never silently restores a changed field', () => {
+  const original = { text: 'Bearer ORIGINAL_SECRET_VALUE' };
+  const edited = { text: 'user replaced this text' };
+  assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
+});
