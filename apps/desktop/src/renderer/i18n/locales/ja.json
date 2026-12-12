@@ -9580,5 +9580,6 @@
   "workspace.snapshot": "スナップショット",
   "workspace.snapshotCreate": "スナップショットを作成",
   "workspace.snapshotRestore": "スナップショットを復元",
-  "workspace.title": "ワークスペース"
+  "workspace.title": "ワークスペース",
+  "chat.responseReady": "{name} から新しい応答があります。"
 }
