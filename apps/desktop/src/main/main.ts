@@ -4534,11 +4534,14 @@ function registerIpc(): void {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('workspaces:create expects an object payload.');
       }
+      if (payload.name !== undefined && typeof payload.name !== 'string') {
+        throw new Error('Workspace name must be a string.');
+      }
       const name = typeof payload.name === 'string' ? payload.name.trim() : '';
       if (name.length > 80) throw new Error('Workspace name must be 80 characters or fewer.');
-      const botId = typeof payload.botId === 'string' && payload.botId.trim()
-        ? requireId(payload.botId, 'botId')
-        : undefined;
+      const botId = payload.botId === undefined || payload.botId === null || payload.botId === ''
+        ? undefined
+        : requireId(payload.botId, 'botId');
       if (botId && !settings.bots.some((bot) => bot.id === botId)) {
         throw new Error('Unknown bot for workspace ownership.');
       }
@@ -4568,6 +4571,9 @@ function registerIpc(): void {
     'workspaces:snapshots:create',
     (_event: unknown, payload?: { workspaceId?: unknown; name?: unknown }) => {
       const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
+      if (payload?.name !== undefined && typeof payload.name !== 'string') {
+        throw new Error('Snapshot name must be a string.');
+      }
       const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
       if (name.length > 80) throw new Error('Snapshot name must be 80 characters or fewer.');
       return getWorkspaceManager().get(workspaceId).createSnapshot(name || undefined);
