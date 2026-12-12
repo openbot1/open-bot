@@ -56,6 +56,10 @@ test('workspace file listing IPC validates the workspace id and returns bounded 
   assert.ok(workspace.includes('const stat = fs.lstatSync(full);'));
   assert.ok(workspace.includes('if (stat.isSymbolicLink()) continue;'));
   assert.ok(workspace.includes('const directoryStat = fs.lstatSync(dir);'));
+  assert.ok(workspace.includes('const directory = fs.opendirSync(dir)'));
+  assert.ok(workspace.includes('const entry = directory.readSync()'));
+  assert.ok(workspace.includes('MAX_WORKSPACE_LISTING_SCAN_ENTRIES = 10_000'));
+  assert.ok(workspace.includes('scannedEntries > MAX_WORKSPACE_LISTING_SCAN_ENTRIES'));
   assert.ok(workspace.includes('directoryStat.isDirectory() || directoryStat.isSymbolicLink()'));
   assert.ok(workspace.includes('entry.isDirectory() && stat.isDirectory()'));
   assert.ok(workspace.includes('filesRootStat.isDirectory() || filesRootStat.isSymbolicLink()'));
