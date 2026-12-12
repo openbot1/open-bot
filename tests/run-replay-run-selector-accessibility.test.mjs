@@ -23,6 +23,7 @@ test('Run Replay run selection uses a native button with selected state', () => 
   assert.ok(buttonStart > rowEnd && buttonEnd > buttonStart, 'native button must be nested in the run row');
   assert.ok(button.includes('aria-pressed={run.runId === selectedRunId}'));
   assert.ok(button.includes('onClick={() => setSelectedRunId(run.runId)}'));
+  assert.doesNotMatch(button, /<div\\b|<\\/div>/, 'button content must use phrasing elements, not flow-content divs');
 });
 
 test('Run Replay selector keeps the selected-row style and run metadata', () => {
