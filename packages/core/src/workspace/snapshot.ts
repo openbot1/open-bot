@@ -399,9 +399,16 @@ export class WorkspaceSnapshotStore {
       );
       resolveSnapshotPath(filesDir, entry.relPath, false);
     }
-    const backupDir = path.join(meta.dir, `.restore-backup-${Date.now().toString(36)}`);
     fs.mkdirSync(filesDir, { recursive: true });
-    fs.mkdirSync(backupDir, { recursive: true });
+    // mkdtemp creates the backup directory exclusively with an unpredictable
+    // suffix; never follow or reuse a pre-planted .restore-backup-* symlink.
+    const backupDir = fs.mkdtempSync(path.join(meta.dir, '.restore-backup-'));
+    try {
+      resolveSnapshotPath(meta.dir, path.basename(backupDir), true);
+    } catch (err) {
+      fs.rmSync(backupDir, { recursive: true, force: true });
+      throw err;
+    }
 
     const originalEntries = fs.readdirSync(filesDir);
     const backedUpEntries: string[] = [];

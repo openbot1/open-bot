@@ -262,3 +262,36 @@ test('snapshot creation fails closed and removes partial metadata when a workspa
   assert.deepEqual(snapshotDirs, [snapshot.id], 'failed creation must remove its partial snapshot directory');
   assert.deepEqual(workspace.listSnapshots().map((entry) => entry.id), [snapshot.id]);
 });
+
+
+test('snapshot restore does not follow a pre-existing predictable backup symlink', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  const outsideDir = path.join(root, 'outside-backup');
+  fs.mkdirSync(outsideDir);
+  fs.writeFileSync(path.join(outsideDir, 'keep.txt'), 'external-canary');
+
+  const predictableBackup = path.join(
+    workspace.meta.dir,
+    `.restore-backup-${(123456).toString(36)}`,
+  );
+  fs.symlinkSync(outsideDir, predictableBackup, 'dir');
+
+  const originalNow = Date.now;
+  Date.now = () => 123456;
+  try {
+    workspace.restoreSnapshot(snapshot.id);
+  } finally {
+    Date.now = originalNow;
+    fs.unlinkSync(predictableBackup);
+  }
+
+  assert.equal(fs.readFileSync(path.join(outsideDir, 'keep.txt'), 'utf8'), 'external-canary');
+  assert.equal(fs.existsSync(path.join(outsideDir, 'state.txt')), false, 'restore must not move workspace files through the planted backup symlink');
+  assert.equal(workspace.readFile('state.txt'), 'snapshot-state');
+});
