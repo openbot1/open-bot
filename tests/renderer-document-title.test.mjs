@@ -7,18 +7,23 @@ const renderer = readFileSync(
   'utf8',
 );
 const localeCodes = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
-const titleMapMatch = renderer.match(
-  /const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = (\\{[\\s\\S]*?\\n\\});/,
-);
-assert.ok(titleMapMatch, 'the desktop view-title map must be declared');
-const viewTitleKeys = JSON.parse(titleMapMatch[1]);
+
+const mapStart = renderer.indexOf('const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = ');
+assert.notEqual(mapStart, -1, 'the desktop view-title map must be declared');
+const objectStart = renderer.indexOf('{', mapStart);
+const objectEnd = renderer.indexOf('\n};', objectStart);
+assert.notEqual(objectEnd, -1, 'the desktop view-title map must be closed');
+const viewTitleKeys = JSON.parse(renderer.slice(objectStart, objectEnd + 2));
 
 test('every non-chat renderer view has a translated desktop document title', () => {
-  const viewType = renderer.match(
-    /const \\[view, setView\\] = useState<([\\s\\S]*?)>\\('chat'\\);/,
-  )?.[1];
-  assert.ok(viewType, 'the top-level view state must remain discoverable');
-  const views = [...viewType.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  const stateStart = renderer.indexOf('const [view, setView] = useState<');
+  assert.notEqual(stateStart, -1, 'the top-level view state must remain discoverable');
+  const typeStart = renderer.indexOf('<', stateStart) + 1;
+  const typeEnd = renderer.indexOf(">('chat');", typeStart);
+  assert.notEqual(typeEnd, -1, 'the top-level view union must be discoverable');
+  const views = [...renderer.slice(typeStart, typeEnd).matchAll(/'([^']+)'/g)]
+    .map((match) => match[1]);
+
   assert.deepEqual(
     views.filter((view) => view !== 'chat' && !Object.prototype.hasOwnProperty.call(viewTitleKeys, view)),
     [],
@@ -38,11 +43,9 @@ test('every non-chat renderer view has a translated desktop document title', () 
 });
 
 test('the native window title follows the active view, locale, and selected chat bot', () => {
-  assert.match(renderer, /const titleLabel = view === 'chat'/);
-  assert.match(renderer, /selectedBot\\?\\.name\\?\\.trim\\(\\)/);
-  assert.match(renderer, /const documentTitle = titleLabel \\? `\\$\\{titleLabel\\} — Open Bot` : 'Open Bot';/);
-  assert.match(
-    renderer,
-    /useEffect\\(\\(\\) => \\{\\s*if \\(typeof document !== 'undefined'\\) \\{\\s*document\\.title = documentTitle;\\s*\\}\\s*\\}, \\[documentTitle\\]\\);/,
-  );
+  assert.ok(renderer.includes("const titleLabel = view === 'chat'"));
+  assert.ok(renderer.includes('selectedBot?.name?.trim()'));
+  assert.ok(renderer.includes("const documentTitle = titleLabel ? `${titleLabel} — Open Bot` : 'Open Bot';"));
+  assert.ok(renderer.includes('document.title = documentTitle;'));
+  assert.ok(renderer.includes('}, [documentTitle]);'));
 });
