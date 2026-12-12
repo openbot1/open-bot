@@ -11,6 +11,15 @@
     "xlsx": "^0.18.5"
   },
   "description": "Sandboxed tools for open-bot: file, shell, git and web tools that only operate inside a workspace directory.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "main": "dist/index.js",
   "name": "@open-bot/tools",
   "scripts": {
