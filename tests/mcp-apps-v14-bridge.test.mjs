@@ -463,9 +463,10 @@ test('v14: public requestConsent sanitizes caller-provided free-form summaries',
   const consent = bridge.requestConsent(
     sessionId,
     'external-summary',
-    'Authorization: Bearer DIRECT_BEARER_SECRET and token=DIRECT_TOKEN_SECRET',
+    'Authorization: Bearer DIRECT_BEARER_SECRET and token=DIRECT_TOKEN_SECRET plus {"apiKey":"DIRECT_JSON_API_SECRET"}',
   );
   assert.ok(consent.argsSummary.includes('<redacted>'));
   assert.ok(!consent.argsSummary.includes('DIRECT_BEARER_SECRET'));
   assert.ok(!consent.argsSummary.includes('DIRECT_TOKEN_SECRET'));
+  assert.ok(!consent.argsSummary.includes('DIRECT_JSON_API_SECRET'));
 });
