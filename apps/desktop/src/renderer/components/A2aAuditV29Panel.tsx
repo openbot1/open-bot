@@ -150,12 +150,22 @@ export default function A2aAuditV29Panel({ audit, pending, decided, onApprove, o
               </span>
               <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                 {onApprove && (
-                  <button type="button" onClick={() => onApprove(request.id)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                  <button
+                    type="button"
+                    aria-label={`${t('fleet.v29.approve')} — ${request.action} — ${request.peerId} — ${request.taskId}`}
+                    onClick={() => onApprove(request.id)}
+                    style={{ fontSize: 13, cursor: 'pointer' }}
+                  >
                     {t('fleet.v29.approve')}
                   </button>
                 )}
                 {onDeny && (
-                  <button type="button" onClick={() => onDeny(request.id)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                  <button
+                    type="button"
+                    aria-label={`${t('fleet.v29.deny')} — ${request.action} — ${request.peerId} — ${request.taskId}`}
+                    onClick={() => onDeny(request.id)}
+                    style={{ fontSize: 13, cursor: 'pointer' }}
+                  >
                     {t('fleet.v29.deny')}
                   </button>
                 )}
