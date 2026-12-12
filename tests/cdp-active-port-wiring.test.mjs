@@ -9,6 +9,7 @@ const rendererFiles = [
   'tests/automations-composio-v083-renderer.test.mjs',
   'tests/connected-apps-v067b-smoke.test.mjs',
   'tests/crash-reports-v086-renderer.test.mjs',
+  'tests/mcp-marketplace-view-v067a-smoke.test.mjs',
 ];
 
 test('affected Electron renderer smokes use Chromium-owned CDP ports and isolated profiles', () => {
