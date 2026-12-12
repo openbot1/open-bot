@@ -75,3 +75,16 @@ test('chat workbench: copy labels exist in every supported locale', () => {
     assert.notEqual(data['chat.copyMessage'], data['chat.copyCode'], `${locale} copy labels must be distinct`);
   }
 });
+
+
+test('chat workbench: streaming preserves history position and exposes jump-to-latest', () => {
+  const source = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(source, /const shouldFollowChatRef = useRef\(true\)/);
+  assert.match(source, /const distanceFromBottom = el\.scrollHeight - el\.scrollTop - el\.clientHeight/);
+  assert.match(source, /const awayFromLatest = distanceFromBottom > 80/);
+  assert.match(source, /onScroll=\{handleChatScroll\}/);
+  assert.match(source, /el && shouldFollowChatRef\.current/);
+  assert.match(source, /data-testid="chat-jump-to-latest"/);
+  assert.match(source, /chat\.jumpToLatest/);
+  assert.match(source, /shouldFollowChatRef\.current = true/);
+});

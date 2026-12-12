@@ -9580,5 +9580,6 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces"
+  "workspace.title": "Workspaces",
+  "chat.jumpToLatest": "Jump to latest"
 }

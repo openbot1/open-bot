@@ -170,6 +170,24 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const [input, setInput] = useState('');
   const [messageCopyState, setMessageCopyState] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // Keep the reader anchored to history while new messages/tools stream in.
+  // Auto-follow is enabled only while the viewport remains near the latest item.
+  const shouldFollowChatRef = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const awayFromLatest = distanceFromBottom > 80;
+    shouldFollowChatRef.current = !awayFromLatest;
+    setShowJumpToLatest(awayFromLatest);
+  };
+  const jumpToLatest = () => {
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -490,8 +508,20 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
 
   useEffect(() => {
     const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && shouldFollowChatRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    }
   }, [messages, toolEvents, status]);
+
+  // A different bot is a different conversation context: begin at its latest
+  // messages instead of carrying the previous conversation's scroll position.
+  useEffect(() => {
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [bot?.id]);
 
   useEffect(() => {
     if (!bot) return;
@@ -746,6 +776,9 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setAttachments([]);
     setAttachNotice(null);
     setAutocomplete(null);
+    // Explicitly submitting a prompt returns the conversation to live-follow mode.
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
     onSend(text, vision.length > 0 ? vision : undefined);
   };
 
@@ -1302,7 +1335,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         )}
       </header>
 
-      <div className="chat-body" ref={bodyRef}>
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll}>
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
@@ -1431,6 +1464,16 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </details>
         ))}
+        {showJumpToLatest && (
+          <button
+            type="button"
+            className="chat-jump-latest"
+            data-testid="chat-jump-to-latest"
+            onClick={jumpToLatest}
+          >
+            ↓ {t('chat.jumpToLatest')}
+          </button>
+        )}
         {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
         {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
