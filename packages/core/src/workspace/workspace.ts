@@ -506,6 +506,11 @@ export class WorkspaceManager {
     } catch {
       return false;
     }
+    // A different manager instance may own an active exec for this same
+    // workspace directory. Never delete its files or backend until it settles.
+    if (activeExecCountFor(meta) > 0) {
+      throw new Error('cannot destroy a workspace while workspace commands are running');
+    }
     const backend = this.backendFor(meta);
     try {
       backend.destroy(meta);

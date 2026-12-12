@@ -218,6 +218,14 @@ test('snapshot create and restore refuse to race with an active exec across fres
         /workspace commands are running/,
       );
     }
+    assert.throws(
+      () => manager.destroy(workspace.id),
+      /workspace commands are running/,
+    );
+    assert.throws(
+      () => freshManager.destroy(workspace.id),
+      /workspace commands are running/,
+    );
   } finally {
     const result = await command;
     assert.equal(result.exitCode, 0, result.stderr);
