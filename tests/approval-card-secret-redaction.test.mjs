@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   maskApprovalArgs,
+  maskApprovalSummary,
   REDACTED_SECRET_VALUE,
   restoreRedactedApprovalArgs,
 } from '../apps/desktop/src/renderer/components/approvalArgs.ts';
@@ -111,5 +112,47 @@ test('free-form bearer, sk- and xai-shaped secrets are masked even under ordinar
 test('editing a shape-redacted free-form field never silently restores a changed field', () => {
   const original = { text: 'Bearer ORIGINAL_SECRET_VALUE' };
   const edited = { text: 'user replaced this text' };
+  assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
+});
+
+
+test('free-form credential assignments in ordinary fields are hidden and restored only when unchanged', () => {
+  const original = {
+    command: 'curl https://example.test --header "api_key=INLINE_API_SECRET"',
+    prompt: "connect with password: 'TWO WORD PASSWORD'",
+    note: 'Authorization: Bearer INLINE_BEARER_SECRET',
+    pem: '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  const serialized = JSON.stringify(redacted);
+  for (const secret of ['INLINE_API_SECRET', 'TWO WORD PASSWORD', 'INLINE_BEARER_SECRET', 'PRIVATE_MATERIAL']) {
+    assert.ok(!serialized.includes(secret), \`credential leaked from an ordinary field: \${secret}\`);
+  }
+  assert.deepEqual(redacted, {
+    command: REDACTED_SECRET_VALUE,
+    prompt: REDACTED_SECRET_VALUE,
+    note: REDACTED_SECRET_VALUE,
+    pem: REDACTED_SECRET_VALUE,
+    visible: 'ordinary public text',
+  });
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('approval summaries from core are sanitized again, including truncated JSON text', () => {
+  const coordinatorSummary = JSON.stringify({
+    command: 'curl --header "api_key=SUMMARY_API_SECRET"',
+    detail: 'ordinary',
+  });
+  const safe = maskApprovalSummary(coordinatorSummary);
+  assert.ok(!safe.includes('SUMMARY_API_SECRET'));
+  assert.ok(safe.includes(REDACTED_SECRET_VALUE));
+  assert.ok(!maskApprovalSummary('{"command":"password=TRUNCATED_SECRET').includes('TRUNCATED_SECRET'));
+  assert.equal(maskApprovalSummary('{"path":"notes/todo.md"}'), '{"path":"notes/todo.md"}');
+});
+
+test('explicit free-form credential replacement is not restored from the original value', () => {
+  const original = { command: 'curl --header api_key=OLD_INLINE_SECRET' };
+  const edited = { command: 'curl --header api_key=NEW_INLINE_SECRET' };
   assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
 });
