@@ -80,11 +80,16 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const [templatesLoading, setTemplatesLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const templatesLoadedOnce = useRef(false);
+  const mountedRef = useRef(false);
+  const loadRequestGeneration = useRef(0);
+  const actionInFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadTemplates = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadRequestGeneration.current;
     const showLoading = !templatesLoadedOnce.current;
     if (showLoading) {
       setTemplatesLoading(true);
@@ -92,20 +97,41 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
     }
     try {
       const list = await window.openBot.listPluginTemplates();
+      if (!mountedRef.current || requestId !== loadRequestGeneration.current) return;
       setTemplates(list);
       setLoadError('');
       templatesLoadedOnce.current = true;
     } catch (e) {
+      if (!mountedRef.current || requestId !== loadRequestGeneration.current) return;
       setLoadError(e instanceof Error ? e.message : t('pluginTemplate.loadError'));
     } finally {
-      if (showLoading) setTemplatesLoading(false);
+      if (mountedRef.current && requestId === loadRequestGeneration.current && showLoading) {
+        setTemplatesLoading(false);
+      }
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadTemplates();
+    return () => {
+      mountedRef.current = false;
+      loadRequestGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const beginAction = (): boolean => {
+    if (!mountedRef.current || actionInFlight.current) return false;
+    actionInFlight.current = true;
+    setBusy(true);
+    return true;
+  };
+
+  const finishAction = () => {
+    actionInFlight.current = false;
+    if (mountedRef.current) setBusy(false);
+  };
 
   const selected = templates.find((tpl) => tpl.id === selectedId) ?? null;
 
@@ -137,7 +163,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   };
 
   const saveTemplate = async () => {
-    setBusy(true);
+    if (!beginAction()) return;
     setMessage('');
     setError('');
     try {
@@ -163,13 +189,17 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
         },
         config: formEntrySource.trim() ? { entrySource: formEntrySource } : {},
       });
+      if (!mountedRef.current) return;
       await loadTemplates();
+      if (!mountedRef.current) return;
       setSelectedId(saved.id);
       setMessage(t('pluginTemplate.createOk', { name: saved.name }));
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      if (mountedRef.current) {
+        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      }
     } finally {
-      setBusy(false);
+      finishAction();
     }
   };
 
@@ -178,11 +208,12 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setError(t('pluginTemplate.selectFirst'));
       return;
     }
-    setBusy(true);
+    if (!beginAction()) return;
     setMessage('');
     setError('');
     try {
       const applied = await window.openBot.applyPluginTemplate({ id: selected.id, overwrite });
+      if (!mountedRef.current) return;
       setMessage(
         applied.hasEntry
           ? t('pluginTemplate.applyOk', { name: applied.manifest.name })
@@ -190,9 +221,11 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       );
       onInstalled();
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      if (mountedRef.current) {
+        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      }
     } finally {
-      setBusy(false);
+      finishAction();
     }
   };
 
@@ -201,11 +234,12 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setError(t('pluginTemplate.selectFirst'));
       return;
     }
-    setBusy(true);
+    if (!beginAction()) return;
     setMessage('');
     setError('');
     try {
       const { json } = await window.openBot.exportPluginTemplate({ id: selected.id });
+      if (!mountedRef.current) return;
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       // Keep the tag name in a variable so the i18n key scan does not
@@ -219,32 +253,40 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      if (mountedRef.current) {
+        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      }
     } finally {
-      setBusy(false);
+      finishAction();
     }
   };
 
   const importTemplateFile = async (file: File) => {
-    setBusy(true);
+    if (!beginAction()) return;
     setMessage('');
     setError('');
     try {
       const json = await file.text();
+      if (!mountedRef.current) return;
       const imported = await window.openBot.importPluginTemplate({ json });
+      if (!mountedRef.current) return;
       await loadTemplates();
+      if (!mountedRef.current) return;
       setSelectedId(imported.id);
       fillForm(imported);
       setMessage(t('pluginTemplate.importOk', { name: imported.name }));
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      if (mountedRef.current) {
+        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      }
     } finally {
-      setBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (mountedRef.current && fileInputRef.current) fileInputRef.current.value = '';
+      finishAction();
     }
   };
 
   const deleteTemplate = () => {
+    if (busy || actionInFlight.current) return;
     if (!selected) {
       setError(t('pluginTemplate.selectFirst'));
       return;
@@ -258,19 +300,23 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   };
 
   const doDeleteTemplate = async (template: PluginTemplateView) => {
-    setBusy(true);
+    if (!beginAction()) return;
     setMessage('');
     setError('');
     try {
       await window.openBot.deletePluginTemplate({ id: template.id });
+      if (!mountedRef.current) return;
       setSelectedId('');
       fillForm(null);
       await loadTemplates();
+      if (!mountedRef.current) return;
       setMessage(t('pluginTemplate.deleteOk'));
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      if (mountedRef.current) {
+        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      }
     } finally {
-      setBusy(false);
+      finishAction();
     }
   };
 
@@ -279,8 +325,8 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       <div className="modal">
         <h2>{t('pluginTemplate.title')}</h2>
         <p className="hint">{t('pluginTemplate.intro')}</p>
-        {message && <p className="success">{message}</p>}
-        {error && <p className="error">{error}</p>}
+        {message && <p className="success" role="status" aria-live="polite" aria-atomic="true">{message}</p>}
+        {error && <p className="error" role="alert" aria-atomic="true">{error}</p>}
 
         <h3>{t('pluginTemplate.listTitle')}</h3>
         {/* v0.70: loading line while the first load is in flight (the
@@ -290,11 +336,11 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
             fails after a successful first load keeps the loaded list
             on screen under the error + retry. */}
         {templatesLoading && (
-          <p className="hint" data-testid="templates-loading">{t('settings.pluginsLoading')}</p>
+          <p className="hint" role="status" aria-live="polite" data-testid="templates-loading">{t('settings.pluginsLoading')}</p>
         )}
         {loadError && (
           <>
-            <p className="error" data-testid="templates-error">{loadError}</p>
+            <p className="error" role="alert" aria-atomic="true" data-testid="templates-error">{loadError}</p>
             <button
               className="btn secondary"
               data-testid="templates-retry"
@@ -309,7 +355,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
           <p>{t('pluginTemplate.empty')}</p>
         )}
         {!templatesLoading && templates.length > 0 && (
-          <select value={selectedId} onChange={(e) => selectTemplate(e.target.value)}>
+          <select value={selectedId} onChange={(e) => selectTemplate(e.target.value)} disabled={busy}>
             <option value="">{t('pluginTemplate.selectNone')}</option>
             {templates.map((tpl) => (
               <option key={tpl.id} value={tpl.id}>
