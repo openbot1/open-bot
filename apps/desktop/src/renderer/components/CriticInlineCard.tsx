@@ -18,9 +18,9 @@ interface Props {
  */
 export default function CriticInlineCard({ report }: Props) {
   const t = useT();
-  if (!report) return null;
   const headingId = useId();
   const summaryId = useId();
+  if (!report) return null;
   const color =
     report.verdict === 'pass' ? '#2e7d32' : report.verdict === 'partial' ? '#d48806' : '#c0392b';
   const icon = report.verdict === 'pass' ? '✅' : report.verdict === 'partial' ? '⚠️' : '❌';
