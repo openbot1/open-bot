@@ -9580,5 +9580,6 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区"
+  "workspace.title": "工作区",
+  "chat.responseReady": "来自 {name} 的新回复。"
 }

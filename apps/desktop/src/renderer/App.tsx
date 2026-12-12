@@ -1686,6 +1686,7 @@ export default function App() {
               <ChatView
                 bot={selectedBot}
                 messages={messages}
+                threadId={selectedThreadId}
                 status={status}
                 toolEvents={toolEvents}
                 onSend={(text, visionAttachments) => void send(text, visionAttachments)}
