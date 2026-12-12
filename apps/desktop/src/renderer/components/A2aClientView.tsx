@@ -38,6 +38,10 @@ export default function A2aClientView({ onBack }: Props) {
   // Async IPC replies must not publish after unmount or overwrite a newer retry.
   const mountedRef = useRef(false);
   const loadRequestGeneration = useRef(0);
+  // A trial-task reply belongs only to the agent selection that initiated it.
+  const selectedUrlRef = useRef<string | null>(null);
+  const sendRequestGeneration = useRef(0);
+  const sendInFlight = useRef(false);
 
   const load = async () => {
     if (!mountedRef.current) return;
@@ -109,7 +113,11 @@ export default function A2aClientView({ onBack }: Props) {
       loadRequestGeneration.current += 1;
       setLoading(false);
       setAgents(remainingAgents);
-      if (selectedUrl === agent.baseUrl) {
+      if (selectedUrlRef.current === agent.baseUrl) {
+        sendRequestGeneration.current += 1;
+        sendInFlight.current = false;
+        selectedUrlRef.current = null;
+        setSending(false);
         setSelectedUrl(null);
         setResult(null);
       }
@@ -119,20 +127,48 @@ export default function A2aClientView({ onBack }: Props) {
     }
   };
 
+  const selectAgent = (baseUrl: string) => {
+    // Invalidate any send for the previous selection before displaying this agent.
+    sendRequestGeneration.current += 1;
+    sendInFlight.current = false;
+    selectedUrlRef.current = baseUrl;
+    setSelectedUrl(baseUrl);
+    setSending(false);
+    setResult(null);
+    setError('');
+  };
+
   const sendTest = async () => {
-    if (!mountedRef.current || !selectedUrl || !message.trim() || sending) return;
+    const targetUrl = selectedUrl;
+    if (!mountedRef.current || !targetUrl || !message.trim() || sendInFlight.current) return;
+    const requestId = ++sendRequestGeneration.current;
+    const requestMessage = message.trim();
+    sendInFlight.current = true;
     setSending(true);
     setError('');
     setNotice('');
     setResult(null);
     try {
-      const sentResult = await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim());
-      if (!mountedRef.current) return;
+      const sentResult = await window.openBot.sendToTrustedA2aAgent(targetUrl, requestMessage);
+      if (
+        !mountedRef.current
+        || requestId !== sendRequestGeneration.current
+        || selectedUrlRef.current !== targetUrl
+      ) return;
       setResult(sentResult);
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      if (
+        mountedRef.current
+        && requestId === sendRequestGeneration.current
+        && selectedUrlRef.current === targetUrl
+      ) {
+        setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      }
     } finally {
-      if (mountedRef.current) setSending(false);
+      if (mountedRef.current && requestId === sendRequestGeneration.current) {
+        sendInFlight.current = false;
+        setSending(false);
+      }
     }
   };
 
@@ -216,7 +252,7 @@ export default function A2aClientView({ onBack }: Props) {
             <p style={{ margin: '4px 0', color: 'var(--text-dim)', fontSize: 12 }}>
               {t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString() })}
             </p>
-            <button className="btn secondary" onClick={() => setSelectedUrl(agent.baseUrl)}>
+            <button className="btn secondary" onClick={() => selectAgent(agent.baseUrl)}>
               {t('a2a.sendTitle')}
             </button>{' '}
             <button
