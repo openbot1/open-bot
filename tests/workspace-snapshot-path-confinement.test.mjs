@@ -51,7 +51,7 @@ afterEach(() => {
   }
 });
 
-test('snapshot restore refuses a snapshot larger than the current disk quota before moving live files', () => {
+test('snapshot restore honors a persisted quota reduction even when the Workspace handle is stale', () => {
   const { workspace, snapshot } = makeWorkspace();
   workspace.writeFile('live-only.txt', 'preserve-live-data');
   const filesDir = workspace.meta.filesDir;
@@ -61,10 +61,14 @@ test('snapshot restore refuses a snapshot larger than the current disk quota bef
     fs.readFileSync(path.join(filesDir, entry), 'utf8'),
   ]));
 
-  // Model a quota reduction after the snapshot was created. This small
-  // boundary fixture exercises the policy check without allocating a
-  // multi-hundred-megabyte workspace.
-  workspace.meta.quota.diskBytes = Math.max(1, snapshot.totalBytes - 1);
+  // Simulate WorkspaceManager.updateQuota() after this Workspace handle was
+  // opened. The in-memory handle still has the old quota; disk metadata is
+  // authoritative for a restore initiated through that stale handle.
+  const metadataPath = path.join(workspace.meta.dir, 'workspace.json');
+  const persisted = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+  persisted.quota.diskBytes = Math.max(1, snapshot.totalBytes - 1);
+  fs.writeFileSync(metadataPath, JSON.stringify(persisted, null, 2) + '\\n');
+  assert.ok(workspace.meta.quota.diskBytes > snapshot.totalBytes, 'the test must keep the handle quota stale');
 
   assert.throws(
     () => workspace.restoreSnapshot(snapshot.id),
