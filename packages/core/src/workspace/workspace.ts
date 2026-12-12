@@ -643,9 +643,19 @@ export class WorkspaceManager {
 
   private open(meta: WorkspaceMeta): Workspace {
     const backend = this.backendFor(meta);
-    // Backend yêu cầu không khả dụng (vd container mất runtime) thì
-    // backendFor đã fallback về local — đánh dấu degraded trong bộ nhớ.
+    // A previously-created container workspace stores its files in the
+    // container bind-mount directory. The Local backend uses BotBox's own
+    // workspace directory. Never open one metadata record against two
+    // different trees when the container runtime has disappeared.
     const fellBack = backend.kind !== meta.backend;
+    if (fellBack && path.resolve(meta.filesDir) !== path.resolve(backend.filesDir(meta.id))) {
+      throw new Error(
+        `workspace "${meta.id}" cannot safely fall back from ${meta.backend} to ${backend.kind}: ` +
+        'the persisted files directory differs from the local execution directory; restore the container runtime or migrate the workspace data first.',
+      );
+    }
+    // A fallback is safe only when the persisted and execution paths are identical.
+    // Mark the workspace degraded rather than claiming the requested backend.
     const openMeta: WorkspaceMeta = {
       ...meta,
       backend: backend.kind,
