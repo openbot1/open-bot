@@ -48,6 +48,7 @@
  */
 
 import { McpAuditLog, type McpAuditEntry } from './auditLog';
+import { sanitizeHarnessPayload } from '../harness/ndjson';
 import {
   buildDefaultHostContext,
   buildUiInitializeResult,
@@ -856,10 +857,14 @@ export class UiBridgeHostV14 {
     const actionKey = `tools/call:${toolName}`;
     const autoApproved = session.autoApproveTools.has(toolName);
     if (!autoApproved && !this.hasApprovedConsent(session.sessionId, actionKey)) {
+      // Sanitize a display-only copy before it reaches the consent panel.
+      // The original `args` object remains unchanged for the approved tool call.
+      const safeArgs = sanitizeHarnessPayload('result', { arguments: args })['arguments'];
+      const serializedSafeArgs = JSON.stringify(safeArgs) ?? '{}';
       const consent = this.requestConsent(
         session.sessionId,
         actionKey,
-        `${toolName}(${JSON.stringify(args).slice(0, 200)})`,
+        `${toolName}(${serializedSafeArgs.slice(0, 200)})`,
       );
       this.recordAction(session, 'tools/call', {
         outcome: 'consent-required',
