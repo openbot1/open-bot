@@ -28,7 +28,7 @@ the UI. `McpAuditLog.exportJsonLines()` is safe to share.
 entries); `FileMcpAuditLog` appends every entry to a JSONL file and
 rebuilds the chain on load (corrupt lines counted and skipped).
 
-Existing JSONL entries are loaded unchanged so their original hash chain remains verifiable. Consequently, historical entries written before session-ID fingerprinting may still contain raw session IDs; this change applies to newly recorded entries and does not rewrite history.
+Existing JSONL entries are loaded unchanged so their original hash chain remains verifiable. Consequently, records created before the current redaction policy may still contain raw session IDs or credentials in previously stored fields. This change applies to newly recorded entries and does not rewrite or silently discard historical records; any historical-log sanitization/rotation requires a separately reviewed policy that preserves audit evidence.
 `verifyChain()` detects edits to any kept entry.
 
 **Query** (`query` / `summarize`): filter by server, method, tool,
