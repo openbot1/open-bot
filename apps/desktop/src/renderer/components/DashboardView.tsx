@@ -170,17 +170,28 @@ export default function DashboardView({
           {t('dashboard.back')}
         </button>
       </div>
-      {loading && <p className="empty">{t('dashboard.loading')}</p>}
-      {!loading && stats && (
-        <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-              gap: 12,
-              marginTop: 16,
-            }}
-          >
+      {loading && (
+        <p
+          className="empty"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="dashboard-loading"
+        >
+          {t('dashboard.loading')}
+        </p>
+      )}
+      <div data-testid="dashboard-content" aria-busy={loading}>
+        {!loading && stats && (
+          <>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                gap: 12,
+                marginTop: 16,
+              }}
+            >
             {cards.map((card) => {
               const content = (
                 <>
@@ -279,13 +290,14 @@ export default function DashboardView({
               </tbody>
             </table>
           )}
-          <p style={{ marginTop: 16 }}>
-            <button className="btn secondary" onClick={onOpenEventLog}>
-              {t('dashboard.openEventLog')}
-            </button>
-          </p>
-        </>
-      )}
+            <p style={{ marginTop: 16 }}>
+              <button className="btn secondary" onClick={onOpenEventLog}>
+                {t('dashboard.openEventLog')}
+              </button>
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }
