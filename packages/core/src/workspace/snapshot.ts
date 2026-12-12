@@ -203,6 +203,37 @@ function pathEntryExistsIncludingSymlink(target: string): boolean {
   }
 }
 
+/** Revalidate every manager-owned component before moving workspace entries. */
+function assertWorkspaceFilesRoot(meta: WorkspaceMeta): void {
+  const managerRoot = path.dirname(meta.dir);
+  for (const target of [meta.dir, meta.filesDir]) {
+    const root = path.resolve(managerRoot);
+    const resolved = path.resolve(target);
+    const relative = path.relative(root, resolved);
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      throw new Error('workspace restore path escapes its manager root');
+    }
+    let current = root;
+    for (const segment of relative.split(path.sep).filter(Boolean)) {
+      current = path.join(current, segment);
+      try {
+        if (fs.lstatSync(current).isSymbolicLink()) {
+          throw new Error('workspace restore path contains a symbolic link');
+        }
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') break;
+        throw err;
+      }
+    }
+  }
+
+  const filesStat = fs.lstatSync(meta.filesDir);
+  if (!filesStat.isDirectory() || filesStat.isSymbolicLink()) {
+    throw new Error('workspace restore root is no longer a regular directory');
+  }
+}
+
 function clearDirContents(dir: string): void {
   let stat: fs.Stats;
   try {
@@ -443,6 +474,7 @@ export class WorkspaceSnapshotStore {
       resolveSnapshotPath(filesDir, entry.relPath, false);
     }
     fs.mkdirSync(filesDir, { recursive: true });
+    assertWorkspaceFilesRoot(meta);
     // mkdtemp creates the backup directory exclusively with an unpredictable
     // suffix; never follow or reuse a pre-planted .restore-backup-* symlink.
     const backupDir = fs.mkdtempSync(path.join(meta.dir, '.restore-backup-'));
@@ -453,6 +485,7 @@ export class WorkspaceSnapshotStore {
       throw err;
     }
 
+    assertWorkspaceFilesRoot(meta);
     const originalEntries = fs.readdirSync(filesDir);
     const backedUpEntries: string[] = [];
     let backupComplete = false;
@@ -461,6 +494,10 @@ export class WorkspaceSnapshotStore {
     try {
       try {
         for (const entry of originalEntries) {
+          // A partial backup is still a destructive operation: revalidate the
+          // live root before every move so a replaced parent/root cannot redirect
+          // the next source path outside this workspace.
+          assertWorkspaceFilesRoot(meta);
           fs.renameSync(path.join(filesDir, entry), path.join(backupDir, entry));
           backedUpEntries.push(entry);
         }
@@ -489,6 +526,9 @@ export class WorkspaceSnapshotStore {
           for (const backupEntry of backedUpEntries) {
             const backupPath = path.join(backupDir, backupEntry);
             if (pathEntryExistsIncludingSymlink(backupPath)) {
+              // The partial-backup branch does not call clearDirContents();
+              // it still must reject a workspace root swapped to a symlink.
+              assertWorkspaceFilesRoot(meta);
               fs.renameSync(backupPath, path.join(filesDir, backupEntry));
             }
           }
