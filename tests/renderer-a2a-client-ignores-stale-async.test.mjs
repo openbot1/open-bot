@@ -37,6 +37,15 @@ test('A2A trust and remove mutations supersede older list reads and settle loadi
   );
 });
 
+
+test('A2A trial message cannot change while its request is in flight', () => {
+  const messageValue = source.indexOf('value={message}');
+  const inputStart = source.lastIndexOf('<input', messageValue);
+  const inputEnd = source.indexOf('/>', inputStart);
+  assert.ok(messageValue > inputStart && inputEnd > messageValue);
+  assert.ok(source.slice(inputStart, inputEnd).includes('disabled={sending}'));
+});
+
 test('A2A test replies stay bound to the selected agent and stale sends cannot publish', () => {
   assert.ok(source.includes('const selectedUrlRef = useRef<string | null>(null)'));
   assert.ok(source.includes('const sendRequestGeneration = useRef(0)'));
