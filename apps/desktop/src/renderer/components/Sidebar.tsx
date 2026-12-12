@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -108,6 +108,24 @@ interface Props {
 
 export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdit, onDelete, onClone, botMeta = {}, onTogglePin, onToggleHide, onCopyConversationId, onOpenDashboard, onOpenPlanner, onOpenSettings, onOpenMarketplace, onOpenMcpMarketplace, onOpenMcpApps, onOpenMcpTasks, onOpenMcpTasksMonitor, onOpenDoctorTeam, onOpenA2a, onOpenTeam, onOpenComputers, onOpenFleet, onOpenAcpControl, onOpenAgentTeams, onOpenAgentTeamsV2, onOpenAgentTeamsV3, onOpenFleetConsole, onOpenBotMarketplace, onOpenPluginMarketplace, onOpenGroupChat, onOpenChannels, onOpenSkills, onOpenMemory, onOpenCanvas, onOpenAutomations, onOpenTools, onOpenInternetData, onOpenEventLog, onOpenVoiceSessions, onOpenEventStream, onOpenEvalHarness, onOpenEvalV111, onOpenEvalFleet, onOpenRunLog, onOpenAgUi, onOpenHarness2, onOpenConnectedApps, threads, selectedThreadId, threadSearchResults, onSelectThread, onCreateThread, onRenameThread, onDeleteThread, onSearchThreads, runningBotIds, pendingCounts, collapsed, onToggleCollapse }: Props) {
   const t = useT();
+  // Announce only bot activity transitions. Seed the previous snapshot
+  // from the first render so mounting/loading never announces stale state.
+  const [runningAnnouncement, setRunningAnnouncement] = useState('');
+  const previousRunningIdsRef = useRef<ReadonlySet<string>>(runningBotIds);
+  useEffect(() => {
+    const previous = previousRunningIdsRef.current;
+    const next = new Set(runningBotIds);
+    const announcements = bots.flatMap((bot) => {
+      const wasRunning = previous.has(bot.id);
+      const isRunning = next.has(bot.id);
+      if (wasRunning === isRunning) return [];
+      return [`${bot.name}: ${isRunning ? t('sidebar.botRunning') : t('sidebar.botIdle')}`];
+    });
+    previousRunningIdsRef.current = next;
+    if (announcements.length > 0) {
+      setRunningAnnouncement(announcements.join('. '));
+    }
+  }, [bots, runningBotIds, t]);
   // v0.59 (UI-5): thread search box + inline rename + delete confirm
   // (in-app modal, never window.confirm).
   const [query, setQuery] = useState('');
@@ -206,6 +224,25 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   };
   return (
     <aside className={collapsed ? 'sidebar collapsed' : 'sidebar'} data-testid="sidebar">
+      <span
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="bot-running-announcement"
+        style={{
+          position: 'absolute',
+          width: 1,
+          height: 1,
+          padding: 0,
+          margin: -1,
+          overflow: 'hidden',
+          clip: 'rect(0, 0, 0, 0)',
+          whiteSpace: 'nowrap',
+          border: 0,
+        }}
+      >
+        {runningAnnouncement}
+      </span>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h1 style={{ flex: 1, minWidth: 0 }}>🤖 Open Bot</h1>
         <button
