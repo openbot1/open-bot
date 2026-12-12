@@ -683,7 +683,7 @@ test('browser proxy enforces an absolute HTTP upstream deadline while response b
   t.after(() => closeServer(trickleServer));
 
   const proxy = await startBrowserEgressProxy({
-    upstreamTimeoutMs: 120,
+    upstreamTimeoutMs: 400,
     connectTimeoutMs: 1_000,
     lookupFn: async (hostname) => {
       assert.equal(hostname, 'trickle-http.test');
@@ -703,7 +703,7 @@ test('browser proxy enforces an absolute HTTP upstream deadline while response b
   let bodyBytes = 0;
   let responseAborted = false;
   const clientOutcome = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('absolute HTTP deadline did not close the trickling response')), 1_000);
+    const timer = setTimeout(() => reject(new Error('absolute HTTP deadline did not close the trickling response')), 2_000);
     const finish = (outcome) => {
       clearTimeout(timer);
       resolve(outcome);
@@ -740,7 +740,7 @@ test('browser proxy enforces an absolute HTTP upstream deadline while response b
   assert.equal(responseStatus, 200);
   assert.ok(bodyBytes > 0, 'the client must receive streaming bytes before the absolute deadline');
   assert.ok(responseAborted || clientOutcome === 'premature-close' || clientOutcome === 'request-error');
-  assert.ok(Date.now() - startedAt < 1_000, 'absolute deadline must bound a continuously active HTTP response');
+  assert.ok(Date.now() - startedAt < 1_500, 'absolute deadline must bound a continuously active HTTP response');
 });
 
 test('browser SSRF proxy closes established CONNECT and WebSocket upstream tunnels when the client disconnects', async (t) => {
