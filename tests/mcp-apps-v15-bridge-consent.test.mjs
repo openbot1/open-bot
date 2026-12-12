@@ -30,10 +30,10 @@ const SAFE_HTML =
 const FALLBACK_TEXT =
   'Dashboard: 3 task đang chạy, 2 app đang mở, 128 lần gọi tool hôm nay. Đây là bản text đầy đủ cho client không render được.';
 
-function setupHostWithTool() {
+function setupHostWithTool(onToolsCall = async (_sessionId, toolName, args) => ({ ran: toolName, args })) {
   const host = new McpAppHostV15({
     now: () => 1_000_000,
-    onToolsCall: async (_sessionId, toolName, args) => ({ ran: toolName, args }),
+    onToolsCall,
   });
   host.registry.registerResource({
     uri: 'ui://my-server/dashboard',
@@ -477,4 +477,43 @@ test('v15 host: host không có handler tools/call → app không gọi được
   );
   // Auto-approve xong nhưng không có handler → lỗi nội bộ, không chạy âm thầm.
   assert.equal(read?.error?.code, -32603);
+});
+
+test('v15 bridge: tool error credentials are redacted in immediate and post-consent app responses', async () => {
+  const rawMessage =
+    'Provider failure: Authorization: Bearer V15_ERROR_BEARER_SECRET api_key="V15_ERROR_API_SECRET"';
+  const host = setupHostWithTool(async () => {
+    throw new Error(rawMessage);
+  });
+  const opened = openDashboard(host);
+  const sessionId = opened.mode === 'ui' ? opened.bridgeSessionId : '';
+  await host.handleBridgeMessage(
+    sessionId,
+    { jsonrpc: '2.0', method: 'ui/initialize', params: {}, id: 1 },
+    'null',
+  );
+
+  const immediate = await host.handleBridgeMessage(
+    sessionId,
+    { jsonrpc: '2.0', method: 'tools/call', params: { name: 'get-tasks', arguments: { status: 'open' } }, id: 80 },
+    'null',
+  );
+  assert.equal(immediate?.error?.code, -32603);
+  assert.ok(immediate.error.message.includes('<redacted>'));
+  assert.ok(!immediate.error.message.includes('V15_ERROR_BEARER_SECRET'));
+  assert.ok(!immediate.error.message.includes('V15_ERROR_API_SECRET'));
+
+  const pendingCall = await host.handleBridgeMessage(
+    sessionId,
+    { jsonrpc: '2.0', method: 'tools/call', params: { name: 'create-task', arguments: { title: 'test' } }, id: 81 },
+    'null',
+  );
+  assert.equal(pendingCall?.error?.code, -32010);
+  const pending = host.listPendingConsents();
+  assert.equal(pending.length, 1);
+  const afterConsent = await host.decideConsent(pending[0].id, 'approved');
+  assert.equal(afterConsent?.error?.code, -32603);
+  assert.ok(afterConsent.error.message.includes('<redacted>'));
+  assert.ok(!afterConsent.error.message.includes('V15_ERROR_BEARER_SECRET'));
+  assert.ok(!afterConsent.error.message.includes('V15_ERROR_API_SECRET'));
 });
