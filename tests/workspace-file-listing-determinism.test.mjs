@@ -45,3 +45,37 @@ test('workspace file listing returns a deterministic natural-order subset at the
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace file listing refuses a symlink at the workspace files root', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-list-root-link-'));
+  try {
+    const manager = new WorkspaceManager({
+      rootDir: path.join(root, 'workspaces'),
+      hostBudget: HOST_BUDGET,
+    });
+    const workspace = manager.create({ id: 'list-root-link-test', backend: 'local' });
+    const filesDir = workspace.filesDir;
+    const preservedDir = `${filesDir}.preserved`;
+    const outside = path.join(root, 'outside');
+    fs.mkdirSync(outside);
+    const canary = path.join(outside, 'canary.txt');
+    fs.writeFileSync(canary, 'outside-workspace-data', 'utf8');
+
+    fs.renameSync(filesDir, preservedDir);
+    fs.symlinkSync(outside, filesDir, 'dir');
+
+    assert.throws(
+      () => workspace.listFiles(),
+      /workspace files root must be a regular directory, not a symbolic link/,
+    );
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-workspace-data');
+    assert.equal(fs.readFileSync(path.join(preservedDir, 'state.txt'), 'utf8').includes('outside'), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
