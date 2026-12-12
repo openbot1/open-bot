@@ -202,6 +202,38 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
+  // --- Global skip link: bypass the persistent sidebar into main. ---
+  const landmarkSnapshot = await evalJsStrict(`(() => {
+    const link = document.querySelector('a.skip-link');
+    const main = document.querySelector('main#main-content');
+    return {
+      linkCount: document.querySelectorAll('a.skip-link').length,
+      href: link?.getAttribute('href') ?? null,
+      label: link?.textContent?.trim() ?? '',
+      mainCount: document.querySelectorAll('main').length,
+      mainTabIndex: main?.getAttribute('tabindex') ?? null,
+    };
+  })()`);
+  assert.equal(landmarkSnapshot.linkCount, 1, 'one global skip link is present');
+  assert.equal(landmarkSnapshot.href, '#main-content', 'skip link targets the central workspace');
+  assert.ok(landmarkSnapshot.label.length > 0, 'skip link label is localized and non-empty');
+  assert.equal(landmarkSnapshot.mainCount, 1, 'the desktop exposes exactly one main landmark');
+  assert.equal(landmarkSnapshot.mainTabIndex, '-1', 'main can receive focus from the skip link');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const link = document.querySelector('a.skip-link');
+      link?.click();
+      return location.hash;
+    })()`),
+    '#main-content',
+    'activating the skip link navigates to the main landmark',
+  );
+  await waitFor(
+    `document.activeElement?.id === 'main-content'`,
+    5_000,
+    'skip link activation moves focus to main content',
+  );
+
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
   // v0.95 (merge): thêm 'internet-data' (Đội D1) + 'memory' (Đội D4) → 14 → 16.
