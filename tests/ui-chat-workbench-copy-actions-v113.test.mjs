@@ -1,0 +1,72 @@
+/**
+ * Chat workbench polish (v1.13).
+ *
+ * Protects the renderer-only interaction contract: assistant replies and
+ * fenced code blocks expose accessible copy controls, clipboard fallback is
+ * focus-tolerant, and the chat stays in a readable centered work column.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (file) => readFileSync(path.join(root, file), 'utf8');
+const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
+const keys = [
+  'chat.copyCode',
+  'chat.copyFailed',
+  'chat.copiedCode',
+  'chat.copyMessage',
+  'chat.copiedMessage',
+];
+
+test('chat workbench: clipboard helper falls back when async clipboard is unavailable or unfocused', () => {
+  const source = read('apps/desktop/src/renderer/components/clipboard.ts');
+  assert.match(source, /navigator\.clipboard\?\.writeText/);
+  assert.match(source, /document\.createElement\('textarea'\)/);
+  assert.match(source, /textarea\.focus\(\)/);
+  assert.match(source, /textarea\.select\(\)/);
+  assert.match(source, /document\.execCommand\('copy'\)/);
+  assert.match(source, /textarea\?\.remove\(\)/);
+  assert.match(source, /return false/);
+});
+
+test('chat workbench: assistant messages expose copy and retain the existing speak action', () => {
+  const source = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(source, /import \{ copyTextToClipboard \} from '\.\/clipboard'/);
+  assert.match(source, /data-testid=\{\x60copy-message-\$\{m\.id\}\x60\}/);
+  assert.match(source, /onClick=\{\(\) => void copyMessage\(m\.id, m\.text\)\}/);
+  assert.match(source, /data-testid=\{\x60speak-\$\{m\.id\}\x60\}/);
+  assert.match(source, /messageCopyState\.result === 'copied' \? 'chat\.copiedMessage' : 'chat\.copyFailed'/);
+});
+
+test('chat workbench: fenced code blocks expose a localized copy control', () => {
+  const source = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(source, /function CodeBlock/);
+  assert.match(source, /data-testid="copy-code-button"/);
+  assert.match(source, /copyTextToClipboard\(block\.text\)/);
+  assert.match(source, /chat\.copiedCode/);
+  assert.match(source, /chat\.copyFailed/);
+});
+
+test('chat workbench: reading column and tool activity align to a bounded width', () => {
+  const css = read('apps/desktop/src/renderer/styles.css');
+  assert.match(css, /\.msg\.assistant\s*\{[^}]*width:\s*min\(100%,\s*900px\)/s);
+  assert.match(css, /\.tool-card\s*\{[^}]*width:\s*min\(100%,\s*900px\)/s);
+  assert.match(css, /\.msg-actions/);
+  assert.match(css, /\.md-code-copy:focus-visible/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test('chat workbench: copy labels exist in every supported locale', () => {
+  for (const locale of locales) {
+    const data = JSON.parse(read(`apps/desktop/src/renderer/i18n/locales/${locale}.json`));
+    for (const key of keys) {
+      assert.equal(typeof data[key], 'string', `${locale} missing ${key}`);
+      assert.ok(data[key].length > 0, `${locale} empty ${key}`);
+    }
+    assert.notEqual(data['chat.copyMessage'], data['chat.copyCode'], `${locale} copy labels must be distinct`);
+  }
+});
