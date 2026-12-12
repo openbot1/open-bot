@@ -1,0 +1,110 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import { WorkspaceManager, WorkspaceSnapshotStore } from '../packages/core/dist/index.js';
+
+const tempDirs = [];
+const HOST_BUDGET = {
+  cpuCores: 8,
+  ramBytes: 8 * 1024 ** 3,
+  diskBytes: 20 * 1024 ** 3,
+};
+
+function makeWorkspace() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-snapshot-paths-'));
+  tempDirs.push(root);
+  const manager = new WorkspaceManager({
+    rootDir: path.join(root, 'workspaces'),
+    hostBudget: HOST_BUDGET,
+  });
+  const workspace = manager.create({ id: 'snapshot-path-test', backend: 'local' });
+  workspace.writeFile('state.txt', 'snapshot-state');
+  const snapshot = workspace.createSnapshot('before');
+  return { root, workspace, snapshot };
+}
+
+function writeManifest(root, workspace, snapshot, mutate) {
+  const dir = path.join(workspace.meta.dir, 'snapshots', snapshot.id);
+  const manifestPath = path.join(dir, 'manifest.json');
+  const snapshotPath = path.join(dir, 'snapshot.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  mutate(manifest);
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+
+  const meta = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+  meta.manifestSha256 = crypto.createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
+  fs.writeFileSync(snapshotPath, JSON.stringify(meta, null, 2) + '\n');
+  return { dir, manifest };
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
+  }
+});
+
+test('snapshot restore rejects a manifest whose digest no longer matches metadata', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+
+  const dir = path.join(workspace.meta.dir, 'snapshots', snapshot.id);
+  const manifestPath = path.join(dir, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  manifest[0].sha256 = '0'.repeat(64);
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /manifest integrity check failed/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /manifest integrity check failed/);
+  assert.equal(workspace.readFile('state.txt'), 'live-state', 'rejected restore must leave workspace files unchanged');
+});
+
+test('snapshot restore rejects traversal paths even when a modified manifest digest is internally consistent', () => {
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  const externalFile = path.join(root, 'outside-canary.txt');
+  fs.writeFileSync(externalFile, 'must-stay-unchanged');
+
+  const snapshotFilesDir = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files');
+  const relativeEscape = path.relative(snapshotFilesDir, externalFile).split(path.sep).join('/');
+  assert.match(relativeEscape, /(^|\/)\.\.($|\/)/);
+  writeManifest(root, workspace, snapshot, (manifest) => {
+    manifest[0].relPath = relativeEscape;
+    manifest[0].sizeBytes = fs.statSync(externalFile).size;
+    manifest[0].sha256 = crypto.createHash('sha256').update(fs.readFileSync(externalFile)).digest('hex');
+  });
+
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /escapes its root|unsafe relative path/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /escapes its root|unsafe relative path/);
+  assert.equal(fs.readFileSync(externalFile, 'utf8'), 'must-stay-unchanged');
+  assert.equal(workspace.readFile('state.txt'), 'live-state', 'rejected traversal restore must not alter the workspace');
+});
+
+test('snapshot restore rejects a symlink destination before moving existing workspace files', (t) => {
+  if (process.platform === 'win32') return;
+  const { root, workspace, snapshot } = makeWorkspace();
+  const externalFile = path.join(root, 'outside-destination.txt');
+  fs.writeFileSync(externalFile, 'external-canary');
+  workspace.writeFile('state.txt', 'live-state');
+
+  const destination = path.join(workspace.filesDir, 'state.txt');
+  fs.rmSync(destination, { force: true });
+  fs.symlinkSync(externalFile, destination);
+
+  const store = new WorkspaceSnapshotStore();
+  const verified = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /symbolic link|symlink/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symbolic link|symlink/);
+  assert.equal(fs.readFileSync(externalFile, 'utf8'), 'external-canary');
+  assert.ok(fs.lstatSync(destination).isSymbolicLink(), 'rejected restore must not replace or follow the symlink');
+});
