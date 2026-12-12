@@ -8,9 +8,9 @@
  * the replayed state of the run.
  *
  * Data flows through IPC `runlog:*` (the coordinator child reads the
- * store under `<userDataDir>/run-logs/`). Payloads are already
- * sanitised in core (no secrets, tool args keep key names only), so
- * the UI renders them directly.
+ * store under `<userDataDir>/run-logs/`). Core applies a payload sanitizer,
+ * but retained log content can still be sensitive; the renderer applies an
+ * additional display-only credential redaction before showing event payloads.
  * IPC goes through the `callOpenBot` helper (the EventLogView pattern):
  * try the channel name first, then the camelCase spelling; when
  * preload is not ready yet it returns null and the UI reports
@@ -24,6 +24,7 @@ import type {
   RunReplayStateView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -640,7 +641,7 @@ export default function RunReplayView({ onBack }: Props) {
                                   wordBreak: 'break-word',
                                 }}
                               >
-                                {JSON.stringify(event.payload, null, 2)}
+                                {JSON.stringify(redactToolEventValue(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>
