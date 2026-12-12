@@ -319,6 +319,25 @@ test('M6 run: bwrap uid-map setup denial retries then falls back honestly; requi
   assert.match(fallback.stdout, /plain-fallback-ok/);
   assert.match(fallback.stderr, /bwrap: setting up uid map: Permission denied/);
 
+  const deadlineCalls = [];
+  const deadlineRoot = makeTempDir();
+  const deadlineManager = new BotBoxManager({
+    rootDir: deadlineRoot,
+    spawnProcess: makeSpawnProcess(deadlineCalls),
+  });
+  deadlineManager.createBox('bot-bwrap-uid-map-deadline', { isolation: 'bwrap' });
+  const deadline = await deadlineManager.runInBox(
+    'bot-bwrap-uid-map-deadline',
+    '/bin/sh',
+    ['-c', 'echo must-not-start-after-deadline'],
+    { timeoutMs: 100 },
+  );
+  assert.deepEqual(deadlineCalls, ['bwrap'], 'a setup retry that exceeds the budget must not start a second backend or host command');
+  assert.equal(deadline.timedOut, true);
+  assert.equal(deadline.isolation.kind, 'none');
+  assert.equal(deadline.isolation.isolated, false);
+  assert.match(deadline.isolation.warning ?? '', /no host fallback was started/);
+
   const strictCalls = [];
   const strictRoot = makeTempDir();
   const strictManager = new BotBoxManager({
