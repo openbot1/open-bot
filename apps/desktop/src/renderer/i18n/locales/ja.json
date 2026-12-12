@@ -9603,5 +9603,6 @@
   "workspace.restoreWarning": "復元すると現在のワークスペースファイルが選択したスナップショットで置き換わります。復元前に整合性を検証します。",
   "workspace.restoreConfirm": "選択したスナップショットを復元",
   "workspace.cancel": "キャンセル",
-  "workspace.resourceBudget": "計算リソース予算"
+  "workspace.resourceBudget": "計算リソース予算",
+  "workspace.snapshotLoadFailed": "一部のワークスペースのスナップショットを読み込めませんでした。"
 }
