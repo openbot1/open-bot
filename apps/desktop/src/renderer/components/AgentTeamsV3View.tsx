@@ -95,13 +95,14 @@ export default function AgentTeamsV3View({ onBack }: Props) {
         </div>
       ) : (
         <div>
-          <div>
+          <div role="group" aria-label={t('teamsV3.title')} data-testid="agent-teams-v3-selector">
             {dashboards.map((d) => (
               <button
                 key={d.teamId}
                 type="button"
+                aria-pressed={d.teamId === selectedId}
+                data-testid={`agent-teams-v3-team-${d.teamId}`}
                 onClick={() => setSelectedId(d.teamId)}
-                disabled={d.teamId === selectedId}
               >
                 {d.teamName} ({d.status})
               </button>
