@@ -54,7 +54,8 @@ test('Workspace Manager file browser has bounded, accessible, stale-safe read-on
   assert.match(panel, /entry\.kind === 'file' \? formatBytes\(entry\.sizeBytes\)/);
   assert.match(panel, /workspace-files-list/);
   assert.match(panel, /visibleFileEntries = \[\.\.\.fileState\.entries\]\.sort/);
-  assert.match(panel, /localeCompare\(right\.relPath, undefined, \{ numeric: true, sensitivity: 'base' \}\)/);
+  assert.ok(panel.includes("right.relPath,\n              'en',"));
+  assert.ok(panel.includes('left.relPath < right.relPath ? -1 : left.relPath > right.relPath ? 1 : 0'));
   assert.doesNotMatch(panel, /readWorkspaceFile|deleteWorkspaceFile|writeWorkspaceFile/);
   const app = read('apps/desktop/src/renderer/App.tsx');
   assert.match(app, /onListFiles=\{\(workspaceId\) => window\.openBot\.listWorkspaceFiles\(workspaceId\)\}/);
