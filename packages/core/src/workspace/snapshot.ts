@@ -43,6 +43,7 @@ function sha256File(filePath: string): string {
 const SNAPSHOT_ID_RE = /^snap-[a-z0-9]+-[a-f0-9]{8}$/i;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const MAX_SNAPSHOT_FILES = 10_000;
+const MAX_SNAPSHOT_ENTRIES = 12_000;
 
 function validateSnapshotId(snapshotId: string): void {
   if (typeof snapshotId !== 'string' || !SNAPSHOT_ID_RE.test(snapshotId)) {
@@ -167,14 +168,43 @@ function resolveSnapshotPath(root: string, relPath: string, mustExist: boolean):
 
 function walkFiles(root: string): string[] {
   const out: string[] = [];
+  let scannedEntries = 0;
   const walk = (dir: string): void => {
     // A partial walk must never produce a successful, incomplete snapshot.
-    // Let permission/I/O failures abort creation so callers know data was omitted.
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    // Enumerate incrementally so a single enormous directory cannot allocate
+    // an unbounded Dirent array before the file/entry budgets are applied.
+    const directoryStat = fs.lstatSync(dir);
+    if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+      throw new Error('workspace snapshot directory changed to a non-directory or symbolic link');
+    }
+    const directory = fs.opendirSync(dir);
+    const entries: fs.Dirent[] = [];
+    try {
+      while (true) {
+        const entry = directory.readSync();
+        if (entry === null) break;
+        scannedEntries += 1;
+        if (scannedEntries > MAX_SNAPSHOT_ENTRIES) {
+          throw new Error(`workspace snapshot exceeds the ${MAX_SNAPSHOT_ENTRIES} scanned-entry limit`);
+        }
+        entries.push(entry);
+      }
+    } finally {
+      directory.closeSync();
+    }
+
+    // Sort before recursion so the scan limit is deterministic across filesystems.
+    entries.sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    );
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.isFile()) {
+      const stat = fs.lstatSync(full);
+      if (stat.isSymbolicLink()) {
+        throw new Error(`workspace snapshot does not support symbolic links: ${full}`);
+      }
+      if (entry.isDirectory() && stat.isDirectory()) walk(full);
+      else if (entry.isFile() && stat.isFile()) {
         // Creation and verification must enforce the same manifest limit;
         // otherwise a snapshot could be created that verify/restore rejects.
         if (out.length >= MAX_SNAPSHOT_FILES) {
