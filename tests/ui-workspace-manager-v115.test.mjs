@@ -22,6 +22,7 @@ const workspaceKeys = [
   'workspace.refresh',
   'workspace.loading',
   'workspace.loadFailed',
+  'workspace.snapshotLoadFailed',
   'workspace.createFailed',
   'workspace.snapshotFailed',
   'workspace.restoreFailed',
