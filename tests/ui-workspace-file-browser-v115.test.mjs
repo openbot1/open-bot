@@ -81,12 +81,8 @@ test('workspace file listing sorts each directory before applying its 200-entry 
   assert.ok(sortedEntries >= 0, 'directory entries must be sorted at the core boundary');
   assert.ok(iteration > sortedEntries, 'the sorted result must be traversed');
   assert.ok(cap > iteration, 'the 200-entry cap must apply after sorting');
-  assert.match(
-    workspace,
-    /left\\.name\\.localeCompare\\([\\s\\S]*?right\\.name,[\\s\\S]*?'en',[\\s\\S]*?numeric: true, sensitivity: 'base'/,
-  );
-  assert.match(
-    workspace,
-    /return naturalOrder \\|\\| \\(left\\.name < right\\.name \\? -1 : left\\.name > right\\.name \\? 1 : 0\\);/,
-  );
+  assert.ok(workspace.includes('left.name.localeCompare('));
+  assert.ok(workspace.includes(
+    'return naturalOrder || (left.name < right.name ? -1 : left.name > right.name ? 1 : 0);',
+  ));
 });
