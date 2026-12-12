@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { CriticReport } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 
@@ -18,6 +19,8 @@ interface Props {
 export default function CriticInlineCard({ report }: Props) {
   const t = useT();
   if (!report) return null;
+  const headingId = useId();
+  const summaryId = useId();
   const color =
     report.verdict === 'pass' ? '#2e7d32' : report.verdict === 'partial' ? '#d48806' : '#c0392b';
   const icon = report.verdict === 'pass' ? '✅' : report.verdict === 'partial' ? '⚠️' : '❌';
@@ -30,6 +33,9 @@ export default function CriticInlineCard({ report }: Props) {
   return (
     <div
       data-testid="critic-inline-card"
+      role="status"
+      aria-labelledby={headingId}
+      aria-describedby={summaryId}
       style={{
         margin: '0 0 8px',
         padding: '8px 10px',
@@ -41,14 +47,14 @@ export default function CriticInlineCard({ report }: Props) {
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <strong>
+        <strong id={headingId}>
           {icon} {t(titleKey)}
         </strong>
         <span style={{ color, fontWeight: 600 }}>
           {t('harness.v107.critic.score', { passed: report.passedCount, total: report.totalCount })}
         </span>
       </div>
-      <div style={{ marginTop: 4 }}>{report.summary}</div>
+      <div id={summaryId} style={{ marginTop: 4 }}>{report.summary}</div>
       {report.checks.length > 0 && (
         <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
           {report.checks.map((check) => (
