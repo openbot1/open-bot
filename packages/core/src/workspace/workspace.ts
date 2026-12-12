@@ -595,13 +595,84 @@ export class WorkspaceManager {
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
       throw new Error(`workspace metadata must be an object for "${expectedId}"`);
     }
+    const isFiniteNumber = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isFinite(value);
+    const isNonNegativeSafeInteger = (value: unknown): value is number =>
+      isFiniteNumber(value) && Number.isSafeInteger(value) && value >= 0;
+    const isValidTimestamp = (value: unknown): value is string =>
+      typeof value === 'string' && value.trim().length > 0 && Number.isFinite(Date.parse(value));
+
+    if (
+      typeof meta.name !== 'string' ||
+      typeof meta.botId !== 'string' ||
+      typeof meta.profile !== 'string' ||
+      !getBuiltinSandboxProfile(meta.profile) ||
+      !['active', 'degraded', 'stopped', 'destroyed'].includes(meta.status) ||
+      !isValidTimestamp(meta.createdAt) ||
+      !isValidTimestamp(meta.updatedAt) ||
+      (meta.requestedBackend !== undefined &&
+        meta.requestedBackend !== 'local' && meta.requestedBackend !== 'container') ||
+      (meta.degradedReason !== undefined && typeof meta.degradedReason !== 'string')
+    ) {
+      throw new Error(`workspace metadata contains invalid lifecycle fields for "${expectedId}"`);
+    }
+
+    const quota = meta.quota as unknown as Record<string, unknown> | null;
+    const quotaFields = [
+      'cpuCores', 'ramBytes', 'diskBytes', 'maxProcesses',
+      'maxWriteBytes', 'maxWallMs', 'timeoutMs', 'maxOutputChars',
+    ];
+    if (
+      !quota ||
+      typeof quota !== 'object' ||
+      Array.isArray(quota) ||
+      quotaFields.some((field) => !isFiniteNumber(quota[field])) ||
+      !(quota.cpuCores as number > 0) ||
+      !Number.isSafeInteger(quota.ramBytes) || (quota.ramBytes as number) <= 0 ||
+      !Number.isSafeInteger(quota.diskBytes) || (quota.diskBytes as number) <= 0 ||
+      !Number.isSafeInteger(quota.maxProcesses) || (quota.maxProcesses as number) < 0 ||
+      !Number.isSafeInteger(quota.maxWriteBytes) || (quota.maxWriteBytes as number) < 0 ||
+      !Number.isSafeInteger(quota.maxWallMs) || (quota.maxWallMs as number) < 0 ||
+      !Number.isSafeInteger(quota.timeoutMs) || (quota.timeoutMs as number) <= 0 ||
+      !Number.isSafeInteger(quota.maxOutputChars) || (quota.maxOutputChars as number) <= 0
+    ) {
+      throw new Error(`workspace metadata contains invalid quota values for "${expectedId}"`);
+    }
+
+    const usage = meta.usage as unknown as Record<string, unknown> | null;
+    if (
+      !usage ||
+      typeof usage !== 'object' ||
+      Array.isArray(usage) ||
+      !isNonNegativeSafeInteger(usage.diskBytes) ||
+      !isNonNegativeSafeInteger(usage.fileCount) ||
+      !isNonNegativeSafeInteger(usage.runs) ||
+      !isNonNegativeSafeInteger(usage.bytesWritten) ||
+      !isNonNegativeSafeInteger(usage.wallMs) ||
+      !isValidTimestamp(usage.windowStart)
+    ) {
+      throw new Error(`workspace metadata contains invalid usage values for "${expectedId}"`);
+    }
+
+    if (meta.lastIsolation !== undefined) {
+      const isolation = meta.lastIsolation as unknown as Record<string, unknown> | null;
+      if (
+        !isolation ||
+        typeof isolation !== 'object' ||
+        Array.isArray(isolation) ||
+        !['bwrap', 'unshare', 'sandbox-exec', 'none', 'vm'].includes(isolation.kind as string) ||
+        typeof isolation.isolated !== 'boolean' ||
+        typeof isolation.detail !== 'string' ||
+        (isolation.warning !== undefined && typeof isolation.warning !== 'string')
+      ) {
+        throw new Error(`workspace metadata contains invalid isolation data for "${expectedId}"`);
+      }
+    }
     if (
       meta.id !== expectedId ||
-      (meta.backend !== 'local' && meta.backend !== 'container') ||
-      typeof meta.dir !== 'string' ||
-      typeof meta.filesDir !== 'string'
+      (meta.backend !== 'local' && meta.backend !== 'container')
     ) {
-      throw new Error(`workspace metadata identity or backend path is invalid for "${expectedId}"`);
+      throw new Error(`workspace metadata identity/backend mismatch for "${expectedId}"`);
     }
 
     const expectedDir = path.resolve(this.rootDir, expectedId);
