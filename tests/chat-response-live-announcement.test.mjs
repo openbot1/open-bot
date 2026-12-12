@@ -18,7 +18,7 @@ test('ChatView announces one completed assistant response without making the str
   assert.match(chatView, /latestMessage\.id === responseStartMessageIdRef\.current/);
   assert.match(chatView, /data-testid="stop-run-button"[\s\S]*?responseAnnouncementPendingRef\.current = false[\s\S]*?onStop\(\)/);
   assert.match(chatView, /setResponseAnnouncement\(t\('chat\.responseReady'/);
-  assert.match(chatView, /className="chat-sr-only"[\s\S]*?data-testid="chat-response-announcement"[\s\S]*?aria-live="polite"[\s\S]*?aria-atomic="true"/);
+  assert.match(chatView, /className="chat-sr-only"[\s\S]*?role="status"[\s\S]*?aria-live="polite"[\s\S]*?aria-atomic="true"[\s\S]*?data-testid="chat-response-announcement"/);
   assert.doesNotMatch(chatView, /className="chat-body"[^>]*(?:aria-live|role="log")/);
 });
 
