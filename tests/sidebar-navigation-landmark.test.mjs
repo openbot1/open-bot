@@ -23,8 +23,14 @@ test('sidebar destination menu is exposed as one named navigation landmark', () 
   assert.ok(sidebar.includes('<div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown">'));
   assert.ok(sidebar.includes("e.key === 'Escape'"), 'Escape closes the disclosure');
   assert.ok(sidebar.includes('const navMenuButtonRef = useRef<HTMLButtonElement>(null)'));
+  assert.ok(sidebar.includes('const navMenuDropdownRef = useRef<HTMLDivElement>(null)'));
   assert.ok(sidebar.includes('ref={navMenuButtonRef}'));
-  assert.ok(sidebar.includes('navMenuButtonRef.current?.focus()'), 'Escape returns focus to the disclosure trigger');
+  assert.ok(sidebar.includes('ref={navMenuDropdownRef}'));
+  assert.ok(sidebar.includes('navMenuButtonRef.current?.focus()'), 'closing a focused disclosure restores focus to the trigger');
+  assert.ok(sidebar.includes('navMenuDropdownRef.current?.contains(activeElement)'), 'outside click restores focus only when focus was inside the closing disclosure');
+  assert.ok(sidebar.includes('sidebar-nav-overlay" onClick={() => closeNavMenu()}'));
+  assert.ok(sidebar.includes('closeNavMenu();\n                  item.onOpen();'), 'selecting a destination closes and restores focus before changing views');
+  assert.ok(sidebar.includes('if (navOpen) closeNavMenu(true)'), 'Escape closes and restores focus');
   assert.match(sidebar, /<nav className="sidebar-nav" aria-label=\{t\('sidebar\.navigation'\)\}>[\s\S]*?<\/nav>/);
 });
 
