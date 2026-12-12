@@ -141,7 +141,7 @@ test('record: resource URI credentials are redacted before audit storage and fil
 });
 
 
-test('record: MCP session IDs are stored as stable non-reversible fingerprints', () => {
+test('record: MCP session IDs are stored as stable SHA-256 fingerprints, not raw IDs', () => {
   const log = new McpAuditLog();
   const sessionId = 'OPAQUE_MCP_SESSION_IDENTIFIER_SECRET';
 
