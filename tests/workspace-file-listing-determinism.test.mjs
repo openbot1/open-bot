@@ -428,3 +428,24 @@ test('snapshot, restore and destroy share active-exec protection across manager 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace file listing refuses to scan more than 10000 directory entries', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-list-scan-limit-'));
+  try {
+    const manager = new WorkspaceManager({
+      rootDir: path.join(root, 'workspaces'),
+      hostBudget: HOST_BUDGET,
+    });
+    const workspace = manager.create({ id: 'list-scan-limit-test', backend: 'local' });
+    for (let index = 0; index < 10_001; index += 1) {
+      fs.writeFileSync(path.join(workspace.filesDir, `entry-${String(index).padStart(5, '0')}.txt`), '');
+    }
+
+    assert.throws(
+      () => workspace.listFiles(),
+      /workspace file listing exceeds the 10000 scanned-entry limit/,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
