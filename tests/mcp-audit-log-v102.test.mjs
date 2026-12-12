@@ -19,6 +19,7 @@ import {
   auditMcpCall,
   redactMcpSecrets,
   summarizeMcpResult,
+  MCP_AUDIT_LOG_VERSION,
   MCP_AUDIT_REDACTED,
 } from '../packages/core/dist/mcp/auditLog.js';
 
@@ -155,6 +156,8 @@ test('record: MCP session IDs are stored as stable SHA-256 fingerprints, not raw
   const second = record(log, { sessionId });
 
   assert.match(first.sessionId, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(MCP_AUDIT_LOG_VERSION, 2);
+  assert.equal(first.version, MCP_AUDIT_LOG_VERSION, 'new fingerprint semantics are explicitly versioned');
   assert.equal(first.sessionId, second.sessionId, 'the fingerprint keeps same-session audit correlation');
   assert.ok(!log.exportJsonLines().includes(sessionId), 'raw session identifier must not reach audit export');
 });
