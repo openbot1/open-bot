@@ -71,8 +71,10 @@ test('sandbox runs a trivial command and reports sandboxed flag honestly', async
     assert.equal(ok.passed, true, `sandbox success result: ${JSON.stringify(ok)}`);
     assert.equal(ok.exitCode, 0, `sandbox success result: ${JSON.stringify(ok)}`);
     assert.match(ok.stdout, /42/, `sandbox success result: ${JSON.stringify(ok)}`);
-    assert.equal(ok.sandboxed, isBwrapAvailable());
-    if (!ok.sandboxed) assert.match(ok.sandboxWarning ?? '', /bwrap/);
+    // Binary presence is not proof that this kernel permits namespace setup.
+    // The runtime flag must reflect actual bwrap execution, not PATH discovery.
+    if (ok.sandboxed) assert.equal(isBwrapAvailable(), true);
+    else assert.match(ok.sandboxWarning ?? '', /bwrap/);
     const fail = await runInEvalSandbox('node -e "process.exit(3)"', dir, 10_000);
     assert.equal(fail.passed, false);
     assert.equal(fail.exitCode, 3);
@@ -106,7 +108,9 @@ test('scripted executor with oracle plan passes sample add task (issue-patch)', 
     assert.equal(trial.steps, 3);
     assert.equal(trial.inputTokens, 1000);
     assert.ok(trial.estimatedCostUsd >= 0);
-    assert.equal(trial.sandboxed, isBwrapAvailable());
+    assert.equal(typeof trial.sandboxed, 'boolean');
+    if (trial.sandboxed) assert.equal(isBwrapAvailable(), true);
+    else assert.match(trial.sandboxWarning ?? '', /bwrap/);
   }
 });
 
