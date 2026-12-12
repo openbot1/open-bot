@@ -70,6 +70,10 @@ test('snapshot restore honors a persisted quota reduction even when the Workspac
   fs.writeFileSync(metadataPath, JSON.stringify(persisted, null, 2) + '\n');
   assert.ok(workspace.meta.quota.diskBytes > snapshot.totalBytes, 'the test must keep the handle quota stale');
 
+  const verification = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+  assert.equal(verification.ok, false, 'verify must report a snapshot that exceeds the current persisted quota');
+  assert.match(verification.problems.join('; '), /exceeds current workspace disk quota/);
+
   assert.throws(
     () => workspace.restoreSnapshot(snapshot.id),
     /exceeds current workspace disk quota/,
