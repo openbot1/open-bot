@@ -164,6 +164,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
     // shell-hook tests (including tests for different hook names).
     if (!mountedRef.current || testRunInFlight.current) return;
     testRunInFlight.current = true;
+    setTestRun(null);
     setTestingName(view.name);
     try {
       const result = await testHookCommand(view, view.events[0]);
