@@ -1020,7 +1020,7 @@ test('snapshot restore rejects Windows device names, ADS and normalized path seg
 });
 
 
-test('snapshot restore refuses a manager root replaced with a symlink', { skip: process.platform === 'win32' }, () => {
+test('snapshot restore refuses a manager root replaced with a symlink or junction', () => {
   const { root, manager, workspace, snapshot } = makeWorkspace();
   const managerRoot = manager.rootDir;
   const redirectedRoot = path.join(root, 'redirected-workspaces');
@@ -1030,7 +1030,7 @@ test('snapshot restore refuses a manager root replaced with a symlink', { skip: 
   // replacement symlink so a check that follows the root would reach it.
   fs.cpSync(managerRoot, redirectedRoot, { recursive: true });
   fs.renameSync(managerRoot, archivedRoot);
-  fs.symlinkSync(redirectedRoot, managerRoot, 'dir');
+  fs.symlinkSync(redirectedRoot, managerRoot, process.platform === 'win32' ? 'junction' : 'dir');
 
   const relativeFilesDir = path.relative(managerRoot, workspace.meta.filesDir);
   const redirectedFilesDir = path.join(redirectedRoot, relativeFilesDir);
