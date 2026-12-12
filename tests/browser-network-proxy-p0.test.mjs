@@ -664,6 +664,85 @@ test('browser SSRF proxy returns 502 when an HTTP upstream never sends response 
   assert.ok(Date.now() - startedAt < 1_000, 'stalled HTTP upstream must fail within the configured deadline');
 });
 
+test('browser proxy enforces an absolute HTTP upstream deadline while response bytes keep arriving', async (t) => {
+  let upstreamRequests = 0;
+  let upstreamClosedResolve;
+  const upstreamClosed = new Promise((resolve) => { upstreamClosedResolve = resolve; });
+  const trickleServer = http.createServer((_request, response) => {
+    upstreamRequests += 1;
+    response.writeHead(200, { 'content-type': 'text/plain' });
+    response.write('start');
+    // Keep the socket active so the idle timeout alone cannot terminate it.
+    const interval = setInterval(() => response.write('tick'), 10);
+    response.once('close', () => {
+      clearInterval(interval);
+      upstreamClosedResolve();
+    });
+  });
+  const tricklePort = await listen(trickleServer);
+  t.after(() => closeServer(trickleServer));
+
+  const proxy = await startBrowserEgressProxy({
+    upstreamTimeoutMs: 120,
+    connectTimeoutMs: 1_000,
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, 'trickle-http.test');
+      return [{ address: '93.184.216.34' }];
+    },
+    requestFn: (options) => http.request({
+      ...options,
+      hostname: '127.0.0.1',
+      port: tricklePort,
+    }),
+  });
+  t.after(() => proxy.close());
+
+  const proxyUrl = new URL(proxy.server);
+  const startedAt = Date.now();
+  let responseStatus;
+  let bodyBytes = 0;
+  let responseAborted = false;
+  const clientOutcome = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('absolute HTTP deadline did not close the trickling response')), 1_000);
+    const finish = (outcome) => {
+      clearTimeout(timer);
+      resolve(outcome);
+    };
+    const client = http.request({
+      hostname: proxyUrl.hostname,
+      port: Number(proxyUrl.port),
+      method: 'GET',
+      path: 'http://trickle-http.test/resource',
+      headers: { host: 'trickle-http.test', connection: 'close' },
+    }, (response) => {
+      responseStatus = response.statusCode;
+      response.on('data', (chunk) => { bodyBytes += chunk.length; });
+      response.once('aborted', () => {
+        responseAborted = true;
+        finish('aborted');
+      });
+      response.once('close', () => finish(response.complete ? 'complete-close' : 'premature-close'));
+      response.once('end', () => finish('end'));
+    });
+    client.once('error', (error) => {
+      if (responseStatus === undefined) {
+        clearTimeout(timer);
+        reject(error);
+      } else {
+        finish('request-error');
+      }
+    });
+    client.end();
+  });
+
+  await waitForClose(upstreamClosed, 'trickling upstream remained open after absolute deadline');
+  assert.equal(upstreamRequests, 1);
+  assert.equal(responseStatus, 200);
+  assert.ok(bodyBytes > 0, 'the client must receive streaming bytes before the absolute deadline');
+  assert.ok(responseAborted || clientOutcome === 'premature-close' || clientOutcome === 'request-error');
+  assert.ok(Date.now() - startedAt < 1_000, 'absolute deadline must bound a continuously active HTTP response');
+});
+
 test('browser SSRF proxy closes established CONNECT and WebSocket upstream tunnels when the client disconnects', async (t) => {
   const clientParserErrors = [];
   const proxy = await startBrowserEgressProxy({
