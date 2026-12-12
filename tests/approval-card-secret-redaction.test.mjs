@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   maskApprovalArgs,
+  maskApprovalSummary,
   REDACTED_SECRET_VALUE,
   restoreRedactedApprovalArgs,
 } from '../apps/desktop/src/renderer/components/approvalArgs.ts';
@@ -62,7 +63,7 @@ test('explicit secret replacement and removal are respected', () => {
 });
 
 test('ApprovalCard only initializes the editor from redacted args and restores placeholders on submit', () => {
-  assert.ok(cardSource.includes("import { maskApprovalArgs, restoreRedactedApprovalArgs } from './approvalArgs'"));
+  assert.ok(cardSource.includes("import { maskApprovalArgs, maskApprovalSummary, restoreRedactedApprovalArgs } from './approvalArgs'"));
   assert.ok(cardSource.includes('const editorInitialArgs = JSON.stringify(maskApprovalArgs(callArgs), null, 2)'));
   assert.ok(cardSource.includes('useState(editorInitialArgs)'));
   assert.ok(cardSource.includes('argsText !== editorInitialArgs'));
@@ -112,4 +113,86 @@ test('editing a shape-redacted free-form field never silently restores a changed
   const original = { text: 'Bearer ORIGINAL_SECRET_VALUE' };
   const edited = { text: 'user replaced this text' };
   assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
+});
+
+
+test('free-form credential assignments in ordinary fields are hidden and restored only when unchanged', () => {
+  const original = {
+    command: 'curl https://example.test --header "api_key=INLINE_API_SECRET"',
+    prompt: "connect with password: 'TWO WORD PASSWORD'",
+    note: 'Authorization: Bearer INLINE_BEARER_SECRET',
+    pem: '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  const serialized = JSON.stringify(redacted);
+  for (const secret of ['INLINE_API_SECRET', 'TWO WORD PASSWORD', 'INLINE_BEARER_SECRET', 'PRIVATE_MATERIAL']) {
+    assert.ok(!serialized.includes(secret), 'credential leaked from an ordinary field: ' + secret);
+  }
+  assert.deepEqual(redacted, {
+    command: REDACTED_SECRET_VALUE,
+    prompt: REDACTED_SECRET_VALUE,
+    note: REDACTED_SECRET_VALUE,
+    pem: REDACTED_SECRET_VALUE,
+    visible: 'ordinary public text',
+  });
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('approval summaries from core are sanitized again, including truncated JSON text', () => {
+  const coordinatorSummary = JSON.stringify({
+    command: 'curl --header "api_key=SUMMARY_API_SECRET"',
+    detail: 'ordinary',
+  });
+  const safe = maskApprovalSummary(coordinatorSummary);
+  assert.ok(!safe.includes('SUMMARY_API_SECRET'));
+  assert.ok(safe.includes(REDACTED_SECRET_VALUE));
+  assert.ok(!maskApprovalSummary('{"command":"password=TRUNCATED_SECRET').includes('TRUNCATED_SECRET'));
+  assert.equal(maskApprovalSummary('{"path":"notes/todo.md"}'), '{"path":"notes/todo.md"}');
+});
+
+test('explicit free-form credential replacement is not restored from the original value', () => {
+  const original = { command: 'curl --header api_key=OLD_INLINE_SECRET' };
+  const edited = { command: 'curl --header api_key=NEW_INLINE_SECRET' };
+  assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
+});
+
+
+test('common provider credential fingerprints are redacted inside ordinary fields', () => {
+  const secrets = {
+    githubClassic: 'ghp_' + '123456789012345678901234567890123456',
+    githubFineGrained: 'github_pat_' + '11AA22BB33CC44DD55EE66FF77GG88HH99II00JJ11',
+    gitlab: 'glpat-' + '123456789012345678901234',
+    slack: 'xoxb-' + '123456789012-123456789012-abcdefghijklmnop',
+    stripe: 'sk_' + 'live_' + '1234567890abcdefghijklmn',
+    google: 'AIza' + 'SyD-12345678901234567890123456789012',
+    npm: 'npm_' + '123456789012345678901234567890',
+    sendgrid: 'SG.' + 'A'.repeat(20) + '.' + 'B'.repeat(20),
+    awsAccessKeyId: 'AKIA' + 'ABCDEFGHIJKLMNOP',
+    awsSessionKeyId: 'ASIA' + 'QRSTUVWXYZABCDEF',
+    huggingFace: 'hf_' + 'H'.repeat(32),
+    pypi: 'pypi-' + 'P'.repeat(48),
+    dockerPat: 'dckr_pat_' + 'D'.repeat(40),
+  };
+  const original = {
+    ...secrets,
+    command: 'AWS_SECRET_ACCESS_KEY=' + 'AWS_SECRET_MATERIAL_123456',
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  for (const [name, secret] of Object.entries(secrets)) {
+    assert.equal(redacted[name], REDACTED_SECRET_VALUE, name + ' must be redacted');
+    assert.ok(!JSON.stringify(redacted).includes(secret), name + ' credential leaked');
+  }
+  assert.equal(redacted.command, REDACTED_SECRET_VALUE, 'AWS secret assignment in free text is redacted');
+  assert.equal(redacted.visible, 'ordinary public text');
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('truncated approval summaries also hide recognized provider credentials', () => {
+  const token = 'gh' + 'p_' + '123456789012345678901234567890123456';
+  const truncated = '{"command":"' + token;
+  const safe = maskApprovalSummary(truncated);
+  assert.equal(safe, REDACTED_SECRET_VALUE);
+  assert.ok(!safe.includes(token));
 });
