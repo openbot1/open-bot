@@ -26,10 +26,7 @@ ws.restoreSnapshot(snap.id);
   (`sleep infinity`), file bind-mount vào `/workspace`, exec qua
   `docker exec` / `podman exec`, quota CPU/RAM bằng `--cpus` / `--memory`.
 
-Không có docker/podman thì create với `backend: 'container'` fallback
-về local và đánh dấu workspace `degraded` + lý do — không bao giờ báo
-"đang chạy trong container" khi thực tế chạy local. Máy này không có
-Docker nên container backend hiện ở trạng thái đó (xem container.ts).
+Không có docker/podman thì `create({ backend: 'container' })` chọn local ngay từ đầu và đánh dấu `status: degraded`; file và exec dùng cùng Local files directory. Với workspace đã lưu dưới backend `container`, nếu mở lại trên máy không có runtime và Local backend dùng một files directory khác, `get()` từ chối an toàn thay vì tách file-tool và exec sang hai cây dữ liệu. Cần khôi phục container runtime hoặc thực hiện migration dữ liệu tường minh trước khi mở workspace đó.
 
 ## Quota
 
@@ -48,6 +45,13 @@ Copy toàn bộ cây file + manifest sha256 từng file. Restore kiểm tra
 hash trước và sau khi copy; lỗi giữa chừng thì rollback về nội dung
 cũ — workspace không rơi vào trạng thái nửa-vời. Giữ tối đa 10
 snapshot/workspace (prune tự động).
+Manifest path được kiểm tra lại trước restore: chặn traversal, symlink và
+collision theo quy tắc filesystem của nền tảng. Trên Windows, restore từ chối
+tên thiết bị DOS, ký tự cấm/ADS, control character và tên kết thúc bằng dấu
+chấm hoặc ASCII space; trên macOS, so sánh tên sau Unicode NFD + case-fold.
+Manager root cũng được kiểm tra bằng `lstat`: manager mới từ chối khởi tạo
+nếu root là symlink/không phải thư mục thường; stale handles từ chối verify,
+list, create và restore snapshot nếu root bị chuyển hướng.
 
 ## Hardening (kế thừa sandbox, không phá API cũ)
 

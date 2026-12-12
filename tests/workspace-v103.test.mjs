@@ -392,8 +392,10 @@ test('snapshot: create/list/restore/verify/delete/prune + rollback khi snapshot 
   const store = new WorkspaceSnapshotStore();
   assert.equal(store.prune(ws.meta, 1), 2);
   assert.equal(ws.listSnapshots().length, 1);
-  assert.equal(ws.deleteSnapshot('no-such-snap'), false);
-  assert.throws(() => ws.restoreSnapshot('no-such-snap'), /unknown snapshot/);
+  // A well-formed but absent ID exercises the not-found path after input validation.
+  const missingSnapshotId = 'snap-missing-00000000';
+  assert.equal(ws.deleteSnapshot(missingSnapshotId), false);
+  assert.throws(() => ws.restoreSnapshot(missingSnapshotId), /unknown snapshot/);
 });
 
 // ---------------------------------------------------------------------------
