@@ -84,7 +84,7 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
-import { uiLayoutStore } from './store/persistedStore';
+import { clearStoresForNoStorage, uiLayoutStore } from './store/persistedStore';
 import { resolveSidebarCollapsed } from './store/sidebarLayout';
 
 function uid(): string {
@@ -176,7 +176,7 @@ export default function App() {
   const [sidebarPersistenceAllowed, setSidebarPersistenceAllowed] = useState(false);
   const handleNoStorageChange = useCallback((enabled: boolean) => {
     if (enabled) {
-      uiLayoutStore.clear();
+      clearStoresForNoStorage();
       setSidebarPersistenceAllowed(false);
       return;
     }
@@ -192,7 +192,7 @@ export default function App() {
     void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then(({ enabled }) => {
       if (!active) return;
       if (enabled) {
-        uiLayoutStore.clear();
+        clearStoresForNoStorage();
         setSidebarPersistenceAllowed(false);
         return;
       }
