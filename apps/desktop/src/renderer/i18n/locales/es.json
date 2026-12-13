@@ -7741,6 +7741,7 @@
   "sidebar.memory": "Memoria",
   "sidebar.navMenu": "⋯ Menú",
   "sidebar.navMenuClose": "Cerrar menú",
+  "sidebar.navigation": "Navegación del espacio de trabajo",
   "sidebar.noBotResults": "Ningún bot coincide.",
   "sidebar.noBots": "Aún no hay bots.",
   "sidebar.pendingApprovals": "{count} pendientes de aprobación",
