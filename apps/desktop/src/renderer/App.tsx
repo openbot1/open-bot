@@ -169,13 +169,48 @@ export default function App() {
   // when no preference has been saved yet.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => resolveSidebarCollapsed(
-      uiLayoutStore.load(),
+      {},
       typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
     ),
   );
+  const [sidebarPersistenceAllowed, setSidebarPersistenceAllowed] = useState(false);
+  const handleNoStorageChange = useCallback((enabled: boolean) => {
+    if (enabled) {
+      uiLayoutStore.clear();
+      setSidebarPersistenceAllowed(false);
+      return;
+    }
+    const saved = uiLayoutStore.load();
+    setSidebarCollapsed(resolveSidebarCollapsed(
+      saved,
+      typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+    ));
+    setSidebarPersistenceAllowed(true);
+  }, []);
   useEffect(() => {
-    uiLayoutStore.save({ sidebarCollapsed });
-  }, [sidebarCollapsed]);
+    let active = true;
+    void window.openBot.getVaultNoStorage().then(({ enabled }) => {
+      if (!active) return;
+      if (enabled) {
+        uiLayoutStore.clear();
+        setSidebarPersistenceAllowed(false);
+        return;
+      }
+      const saved = uiLayoutStore.load();
+      setSidebarCollapsed(resolveSidebarCollapsed(
+        saved,
+        typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+      ));
+      setSidebarPersistenceAllowed(true);
+    }).catch(() => {
+      // Unknown storage policy must fail closed: do not write client preferences.
+      if (active) setSidebarPersistenceAllowed(false);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed });
+  }, [sidebarCollapsed, sidebarPersistenceAllowed]);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
   // when its send() settles (or it is deleted); runs from automations /
@@ -1421,7 +1456,7 @@ export default function App() {
             />
           ) : view === 'settings' ? (
           <div className="main">
-            <SettingsView botId={selectedBotId} onBack={() => setView('chat')} onOpenConnectedApps={() => setView('connected-apps')} />
+            <SettingsView botId={selectedBotId} onBack={() => setView('chat')} onOpenConnectedApps={() => setView('connected-apps')} onNoStorageChange={handleNoStorageChange} />
           </div>
         ) : view === 'connected-apps' ? (
           <div className="main">
