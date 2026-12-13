@@ -203,6 +203,11 @@ test('renderer: toggle OFF by default, toggle ON shows the enabled notice', { sk
   assert.equal(await evalJs(clickTestId('crash-reports-toggle')), true, 'clicking the toggle');
   await waitFor(bodyHas('Đã bật báo cáo lỗi'), 10_000, 'enabled notice to appear');
   assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="crash-reports-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'enabled result is exposed as a polite atomic status',
+  );
+  assert.equal(
     await evalJs(`document.querySelector('[data-testid="crash-reports-toggle"]').checked`),
     true,
     'toggle is ON after clicking',
@@ -210,6 +215,11 @@ test('renderer: toggle OFF by default, toggle ON shows the enabled notice', { sk
   // Toggle back OFF — the notice changes, the list stays.
   assert.equal(await evalJs(clickTestId('crash-reports-toggle')), true, 'clicking the toggle again');
   await waitFor(bodyHas('Đã tắt báo cáo lỗi'), 10_000, 'disabled notice to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="crash-reports-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'disabled result is exposed as a polite atomic status',
+  );
 });
 
 test('renderer: list shows both reports, open shows redacted message + stack', { skip: !hasDisplay }, async () => {
@@ -233,12 +243,22 @@ test('renderer: delete one (two-step) then delete-all leaves the empty state', {
   await waitFor(`!!document.querySelector('[data-testid="crash-report-delete-confirm-r2"]')`, 10_000, 'delete confirm to appear');
   assert.equal(await evalJs(clickTestId('crash-report-delete-confirm-r2')), true, 'confirming the delete');
   await waitFor(bodyHas('Đã xoá report.'), 10_000, 'deleted notice to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="crash-reports-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'delete result is exposed as a polite atomic status',
+  );
   assert.equal(await evalJs(bodyHas('TypeError: x is not a function')), false, 'deleted report leaves the list');
   assert.equal(await evalJs(bodyHas('Error: boom at <home>/app.js')), true, 'the other report stays listed');
   assert.equal(await evalJs(clickTestId('crash-reports-delete-all')), true, 'clicking delete-all');
   await waitFor(`!!document.querySelector('[data-testid="crash-reports-delete-all-confirm"]')`, 10_000, 'delete-all confirm to appear');
   assert.equal(await evalJs(clickTestId('crash-reports-delete-all-confirm')), true, 'confirming delete-all');
   await waitFor(bodyHas('Đã xoá 1 báo cáo.'), 10_000, 'delete-all notice to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="crash-reports-notice"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'delete-all result is exposed as a polite atomic status',
+  );
   await waitFor(`!!document.querySelector('[data-testid="crash-reports-empty"]')`, 10_000, 'empty message to appear');
 });
 
@@ -253,5 +273,10 @@ test('renderer: load failure shows the load error and does not crash', { skip: !
   assert.equal(await evalJs(`window.__mountCrashReports('load-fails')`), true, 'mounting CrashReportsSection load-fails');
   // Like CanvasView, the section shows the raw IPC error message.
   await waitFor(bodyHas('list failed'), 10_000, 'load error to appear');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="crash-reports-error"][role="alert"]')`),
+    true,
+    'load failure is exposed as an assertive alert',
+  );
   assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="crash-report-item-"]').length`), 0, 'no report rows on load failure');
 });
