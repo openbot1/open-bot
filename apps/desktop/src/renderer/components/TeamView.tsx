@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ServiceAccountView, TeamBundleView, TeamConfigLike, TeamImportConflictView, TeamImportSummaryView, TeamRoleLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
 /**
@@ -114,7 +115,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setSharedBotIds(shared);
     } catch (e) {
       if (!mountedRef.current || requestId !== loadGeneration.current) return;
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))));
     } finally {
       if (mountedRef.current && requestId === loadGeneration.current) setLoading(false);
     }
@@ -201,7 +202,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setNewRole('member');
       setNotice(t('team.addedOk', { name }));
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))));
     } finally {
       finishTeamAction();
     }
@@ -226,7 +227,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.removedOk', { name }));
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))));
     } finally {
       finishTeamAction();
     }
@@ -242,7 +243,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.roleChangedOk', { name: userId }));
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))));
     } finally {
       finishTeamAction();
     }
@@ -258,7 +259,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.sharedOk', { name: bot.name }));
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))));
     } finally {
       finishTeamAction();
     }
@@ -274,7 +275,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.unsharedOk', { name: bot.name }));
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.loadError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))));
     } finally {
       finishTeamAction();
     }
@@ -336,7 +337,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setNotice(msg);
       await load();
     } catch (e) {
-      if (mountedRef.current) setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      if (mountedRef.current) setError(t('team.importError', { error: String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))) }));
     } finally {
       if (!lockAlreadyHeld) finishTeamAction();
     }
@@ -357,7 +358,7 @@ export default function TeamView({ bots, onBack }: Props) {
         setImportPending({ summary: res.summary, conflicts: res.conflicts, bundle: res.bundle });
       }
     } catch (e) {
-      if (mountedRef.current) setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      if (mountedRef.current) setError(t('team.importError', { error: String(redactToolEventValue(e instanceof Error ? e.message : t('team.loadError'))) }));
     } finally {
       finishTeamAction();
     }
@@ -393,7 +394,7 @@ export default function TeamView({ bots, onBack }: Props) {
         setError(t('team.workspaceSaveError'));
       }
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.workspaceSaveError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.workspaceSaveError'))));
     } finally {
       finishTeamAction();
     }
@@ -426,7 +427,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setSaScope('run');
       setNotice(t('team.serviceAccountCreatedOk', { name }));
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.serviceAccountCreateError'))));
     } finally {
       finishTeamAction();
     }
@@ -458,7 +459,7 @@ export default function TeamView({ bots, onBack }: Props) {
         setNotice(t('team.serviceAccountDeletedOk', { name: account.name }));
       }
     } catch (e) {
-      if (mountedRef.current) setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
+      if (mountedRef.current) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('team.serviceAccountCreateError'))));
     } finally {
       finishTeamAction();
     }
