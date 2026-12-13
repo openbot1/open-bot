@@ -1295,7 +1295,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         )}
       </header>
 
-      <div className="chat-body" ref={bodyRef}>
+      <div className="chat-body" ref={bodyRef} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
