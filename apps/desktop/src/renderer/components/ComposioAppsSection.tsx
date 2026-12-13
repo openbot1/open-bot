@@ -12,6 +12,7 @@
  */
 
 import { useT } from '../i18n/useT';
+import { redactConnectedAppError } from './connectedAppErrorRedaction';
 import type { ComposioToolkitConnectionView } from '../types';
 import { ComposioToolkitPrefsSection } from './ComposioToolkitPrefsSection';
 import type { ComposioToolkitPrefsSectionProps } from './ComposioToolkitPrefsSection';
@@ -87,7 +88,7 @@ export function ComposioAppsSection(props: ComposioAppsSectionProps) {
       <h3>{t('settings.composio.title')}</h3>
       <p className="hint">{t('settings.composio.intro')}</p>
       <p className="hint">{t('settings.composio.custody')}</p>
-      {props.error && <p className="error" role="alert">{props.error}</p>}
+      {props.error && <p className="error" role="alert">{redactConnectedAppError(props.error)}</p>}
       <div>
         <button
           className="btn secondary"
@@ -200,7 +201,7 @@ export function ComposioAppsSection(props: ComposioAppsSectionProps) {
                   </div>
                 );
               })}
-          {props.connectionError && <p className="error" role="alert">{props.connectionError}</p>}
+          {props.connectionError && <p className="error" role="alert">{redactConnectedAppError(props.connectionError)}</p>}
           <button
             className="btn secondary"
             disabled={props.busy || props.connectionChecking || !props.keyConfigured}

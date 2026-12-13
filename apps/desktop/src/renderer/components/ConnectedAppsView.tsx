@@ -18,6 +18,7 @@
  * state is still null.
  */
 import { useT } from '../i18n/useT';
+import { redactConnectedAppError } from './connectedAppErrorRedaction';
 import { CONNECTOR_META } from './SettingsView';
 import { ComposioAppsSection } from './ComposioAppsSection';
 import { ComposioPollingSection } from './ComposioPollingSection';
@@ -64,7 +65,7 @@ export default function ConnectedAppsView({ onBack }: Props) {
         )}
         {appsError && (
           <>
-            <p className="error" role="alert">{appsError}</p>
+            <p className="error" role="alert">{redactConnectedAppError(appsError)}</p>
             <button className="btn secondary" data-testid="apps-retry" onClick={() => void reloadApps()}>
               {t('settings.appsRetry')}
             </button>
@@ -94,7 +95,7 @@ export default function ConnectedAppsView({ onBack }: Props) {
                   checked (network/rate-limit) while keeping the old
                   status. This string comes from main, never contains a token. */}
               {a.authStatusDetail && (
-                <p className="hint" data-testid={`app-status-detail-${a.app.id}`}>{a.authStatusDetail}</p>
+                <p className="hint" data-testid={`app-status-detail-${a.app.id}`}>{redactConnectedAppError(a.authStatusDetail)}</p>
               )}
               <p className="hint">{a.app.description}</p>
               {a.accountLabel && <p>{t('settings.appsConnectedAs', { name: a.accountLabel })}</p>}
@@ -183,8 +184,8 @@ export default function ConnectedAppsView({ onBack }: Props) {
             </div>
           );
         })}
-        {appTokenError && <p className="error" role="alert">{appTokenError}</p>}
-        {connectorMessage && <p>{connectorMessage}</p>}
+        {appTokenError && <p className="error" role="alert">{redactConnectedAppError(appTokenError)}</p>}
+        {connectorMessage && <p>{redactConnectedAppError(connectorMessage)}</p>}
         {/* v0.57: Composio — key input (password, never stored in the
             renderer) + section with source/app toggles. The section
             carries its own vi/en strings; only the key row below uses
@@ -256,7 +257,7 @@ export default function ConnectedAppsView({ onBack }: Props) {
         ) : composioError ? (
           <>
             <h3>{t('settings.composio.title')}</h3>
-            <p className="error">{composioError}</p>
+            <p className="error">{redactConnectedAppError(composioError)}</p>
             <button className="btn secondary" data-testid="composio-retry" onClick={() => void reloadComposio()}>
               {t('settings.appsRetry')}
             </button>
