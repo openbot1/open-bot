@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { handleExternalWindowOpen } from './externalUrl';
+import { handleExternalWindowOpen, isTrustedMainWindowNavigation } from './externalUrl';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -12702,6 +12702,25 @@ function createWindow(): void {
     },
   });
 
+  // The only document allowed to stay in this privileged app window is
+  // the exact local renderer entrypoint (or the Vite dev entrypoint).
+  // Same-window links and server redirects to other destinations are denied;
+  // credential-free HTTP(S) URLs are handed to the OS browser instead.
+  const trustedEntryUrl = process.env.OPEN_BOT_DEV === '1'
+    ? 'http://localhost:5173/'
+    : pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
+  const handleMainFrameNavigation = (event: { preventDefault(): void }, url: string): void => {
+    if (isTrustedMainWindowNavigation(url, trustedEntryUrl)) return;
+    event.preventDefault();
+    handleExternalWindowOpen(
+      { url },
+      (externalUrl) => shell.openExternal(externalUrl),
+      () => console.error('[open-bot] Unable to open external HTTP(S) link in the system browser.'),
+    );
+  };
+  mainWindow.webContents.on('will-navigate', handleMainFrameNavigation);
+  mainWindow.webContents.on('will-redirect', handleMainFrameNavigation);
+
   // Never create Electron child windows for links supplied by MCP servers,
   // agent output, or other renderer content. Open only validated HTTP(S)
   // destinations in the operating-system browser, outside the app preload.
@@ -12721,7 +12740,7 @@ function createWindow(): void {
   });
 
   if (process.env.OPEN_BOT_DEV === '1') {
-    void mainWindow.loadURL('http://localhost:5173');
+    void mainWindow.loadURL(trustedEntryUrl);
   } else {
     void mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   }
