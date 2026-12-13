@@ -428,9 +428,10 @@ export default function ChatView({
       inputRef.current = '';
     }
     if (!draftsHydrationReady || !draftsPersistenceAllowed) {
-      // A policy lock invalidates the one-time hydration marker. When Vault is
-      // later verified OFF, reconcile any text typed while persistence was closed.
+      // A policy lock invalidates hydration and any handle to a previously
+      // persisted draft. Text remains session-only until Vault permits writes.
       hydratedDraftBotRef.current = null;
+      draftIdRef.current = null;
       return;
     }
     if (hydratedDraftBotRef.current === bot.id) return;
@@ -797,7 +798,9 @@ export default function ChatView({
     if ((!text && vision.length === 0) || status !== 'idle') return;
     // v0.54 (P1-10): after sending, delete this bot's draft.
     try {
-      if (draftIdRef.current) composerDraftsStore.remove(draftIdRef.current);
+      if (draftsHydrationReady && draftsPersistenceAllowed && draftIdRef.current) {
+        composerDraftsStore.remove(draftIdRef.current);
+      }
     } catch {
       // Ignore it — a failed draft delete does not block sending.
     }
@@ -838,7 +841,7 @@ export default function ChatView({
     inputTouchedRef.current = true;
     setInput(value);
     inputRef.current = value;
-    if (!bot) return;
+    if (!bot || !draftsHydrationReady || !draftsPersistenceAllowed) return;
     try {
       if (!value.trim()) {
         if (draftIdRef.current) composerDraftsStore.remove(draftIdRef.current);

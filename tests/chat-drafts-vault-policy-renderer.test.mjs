@@ -350,3 +350,33 @@ test('renderer: composer edits made before Vault verification are reconciled aft
   assert.match(hydration, /composerDraftsStore\.remove\(/,
     'stale duplicate drafts and drafts explicitly cleared during bootstrap must be removed');
 });
+
+
+test('renderer source: Vault lock gates composer draft writes and send-time deletion', () => {
+  const source = fs.readFileSync(
+    path.join(APP_DIR, 'src', 'renderer', 'components', 'ChatView.tsx'),
+    'utf8',
+  );
+  const sendStart = source.indexOf('  const send = () => {');
+  const inputStart = source.indexOf('  const onInputChange = (value: string) => {');
+  const inputEnd = source.indexOf('  // --- v0.60 (UI-6): autocomplete', inputStart);
+  assert.ok(sendStart >= 0 && inputStart > sendStart && inputEnd > inputStart,
+    'composer send and save handlers must remain identifiable');
+  const sendHandler = source.slice(sendStart, inputStart);
+  const inputHandler = source.slice(inputStart, inputEnd);
+  assert.match(
+    sendHandler,
+    /if \(draftsHydrationReady && draftsPersistenceAllowed && draftIdRef\.current\)/,
+    'sending must not touch persisted draft storage while Vault policy is locked or unknown',
+  );
+  assert.match(
+    inputHandler,
+    /if \(!bot \|\| !draftsHydrationReady \|\| !draftsPersistenceAllowed\) return;/,
+    'typing and clearing the composer must remain session-only while Vault persistence is disallowed',
+  );
+  assert.match(
+    source,
+    /hydratedDraftBotRef\.current = null;\s*draftIdRef\.current = null;\s*return;/,
+    'locking persistence must drop the stale persisted-draft handle before later composer events',
+  );
+});
