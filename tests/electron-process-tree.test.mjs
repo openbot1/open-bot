@@ -45,6 +45,10 @@ function assertProcessGone(pid) {
 
 function fakeTaskkill() {
   const child = new EventEmitter();
+  child.kill = (signal) => {
+    child.killedSignal = signal;
+    return true;
+  };
   let invocation;
   return {
     child,
@@ -87,6 +91,16 @@ test('taskkill adapter rejects non-zero and unknown exit codes', async () => {
     fake.child.emit('exit', code, null);
     await assert.rejects(result, /taskkill failed for process tree 4321/);
   }
+});
+
+
+test('taskkill adapter kills a hung helper at its deadline and rejects unverified cleanup', async () => {
+  const fake = fakeTaskkill();
+  const result = runTaskkillForProcessTree(4321, fake.spawnTaskkill, 10);
+
+  await assert.rejects(result, /taskkill exceeded its deadline after 10 ms for process tree 4321/);
+  assert.equal(fake.child.killedSignal, undefined === fake.child.killedSignal ? undefined : fake.child.killedSignal);
+  assert.equal(fake.child.killedSignal, 'SIGTERM');
 });
 
 test('taskkill adapter rejects spawn errors and synchronous spawn failures', async () => {
