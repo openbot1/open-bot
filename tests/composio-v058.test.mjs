@@ -502,12 +502,14 @@ test('composio close during MCP client creation waits for and closes the late cl
   let releaseClient;
   const pendingClient = new Promise((resolve) => { releaseClient = resolve; });
   let closeCalls = 0;
+  let createCalls = 0;
   const lateClient = {
     callTool: async () => 'must not execute after close',
     close: async () => { closeCalls += 1; },
   };
   const manager = makeManager(mock, {
     createMcpClient: async () => {
+      createCalls += 1;
       announceCreate();
       return pendingClient;
     },
@@ -530,6 +532,14 @@ test('composio close during MCP client creation waits for and closes the late cl
   assert.equal(closeCalls, 1, 'a client created after close starts must be closed before close resolves');
   assert.equal(manager.isConnected(), false, 'a late client must not reattach to a closed manager');
   await manager.close();
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute(
+      { query: 'search after close' },
+      { workspaceDir: tmpDir('composio-close-race-after-'), botId: 'close-race' },
+    ),
+    (err) => err instanceof ComposioError && err.code === 'composio_session_failed' && /manager is closed/.test(err.message),
+  );
+  assert.equal(createCalls, 1, 'a closed manager must not create a replacement MCP client');
 });
 
 // ---------------------------------------------------------------------------
