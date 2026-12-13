@@ -123,8 +123,13 @@ test('AG-UI Activity Feed redacts credential-like tool output previews before di
     'utf8',
   );
   assert.ok(source.includes("import { redactToolEventValue } from '../toolEventRedaction';"));
+  assert.ok(source.includes('String(redactToolEventValue(item.title))'));
+  assert.ok(source.includes('String(redactToolEventValue(item.detail))'));
+  assert.ok(source.includes('String(redactToolEventValue(item.text))'));
   assert.ok(source.includes('String(redactToolEventValue(item.outputPreview))'));
   assert.ok(source.includes('JSON.stringify(redactToolEventValue(item.state), null, 2)'));
+  assert.ok(!source.includes('<p>{item.detail}</p>'));
+  assert.ok(!source.includes('<p>{item.text}</p>'));
   assert.ok(!source.includes('<p>{item.outputPreview}</p>'));
   assert.ok(!source.includes('JSON.stringify(item.state, null, 2)'));
 });
@@ -193,4 +198,26 @@ test('Run Replay redacts one-line event summaries as well as expanded payloads',
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['message']), 300)"));
   assert.ok(!source.includes("truncateDisplay(asString(p['outputPreview']), 200)"));
   assert.ok(!source.includes("truncateDisplay(asString(p['firstError']), 300)"));
+});
+
+
+test('EventLog redacts one-line harness summaries before rendering', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventLogView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("String(redactToolEventValue(summarize(entry)))"));
+  assert.ok(!source.includes('<strong>{summarize(entry)}</strong>'));
+});
+
+test('EventLog time-travel redacts last text, step summaries and expanded payloads', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventLogViewer.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('String(redactToolEventValue(state.lastText))'));
+  assert.ok(source.includes('String(redactToolEventValue(timeTravelStepLabel(entry)))'));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(entry.payload), null, 2)'));
+  assert.ok(!source.includes('{JSON.stringify(entry.payload, null, 2)}'));
 });
