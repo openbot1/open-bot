@@ -650,7 +650,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
                         >
                           {kindLabel(t, entry.kind)}
                         </span>
-                        <strong>{summarize(entry)}</strong>
+                        <strong>{String(redactToolEventValue(summarize(entry)))}</strong>
                       </span>
                       <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
                         {formatTime(entry.at)}
