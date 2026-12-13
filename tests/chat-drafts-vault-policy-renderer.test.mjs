@@ -307,7 +307,7 @@ test('renderer: NO_STORAGE never hydrates or rewrites persisted composer drafts'
 
 test('renderer: composer edits made before Vault verification are reconciled after persistence is allowed', () => {
   const source = fs.readFileSync(
-    pathModule.join(APP_DIR, 'src', 'renderer', 'components', 'ChatView.tsx'),
+    path.join(APP_DIR, 'src', 'renderer', 'components', 'ChatView.tsx'),
     'utf8',
   );
   const start = source.indexOf('// Do not read persisted drafts while the Vault policy is unknown or active.');
