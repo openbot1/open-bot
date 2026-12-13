@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { handleExternalWindowOpen, resolveExternalHttpUrl } from '../apps/desktop/src/main/externalUrl.ts';
+import {
+  handleExternalWindowOpen,
+  isTrustedMainWindowNavigation,
+  resolveExternalHttpUrl,
+} from '../apps/desktop/src/main/externalUrl.ts';
 
 test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
   assert.equal(resolveExternalHttpUrl('https://example.com/login?flow=1'), 'https://example.com/login?flow=1');
@@ -25,6 +29,22 @@ test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
   ]) {
     assert.equal(resolveExternalHttpUrl(value), null, `reject ${String(value).slice(0, 80)}`);
   }
+});
+
+test('main-window navigation permits only the trusted renderer entry document', () => {
+  const trustedFile = 'file:///opt/open-bot/renderer/index.html';
+  assert.equal(
+    isTrustedMainWindowNavigation('file:///opt/open-bot/renderer/index.html?source=app#chat', trustedFile),
+    true,
+  );
+  assert.equal(isTrustedMainWindowNavigation('file:///opt/open-bot/renderer/other.html', trustedFile), false);
+  assert.equal(isTrustedMainWindowNavigation('https://example.com/', trustedFile), false);
+
+  const trustedDev = 'http://localhost:5173/';
+  assert.equal(isTrustedMainWindowNavigation('http://localhost:5173/?hot=1#settings', trustedDev), true);
+  assert.equal(isTrustedMainWindowNavigation('http://localhost:5174/', trustedDev), false);
+  assert.equal(isTrustedMainWindowNavigation('http://localhost:5173/attacker.html', trustedDev), false);
+  assert.equal(isTrustedMainWindowNavigation('https://localhost:5173/', trustedDev), false);
 });
 
 test('external popup handler always denies child windows and delegates only safe HTTP(S) URLs', async () => {
@@ -69,14 +89,22 @@ test('Electron main window denies popup creation and delegates HTTP(S) links to 
   const end = source.indexOf('function createSplashWindow(): void {', start);
   assert.ok(start >= 0 && end > start, 'main window factory must remain identifiable');
   const createWindow = source.slice(start, end);
-  const policy = createWindow.indexOf('setWindowOpenHandler');
+  const popupPolicy = createWindow.indexOf('setWindowOpenHandler');
+  const navigatePolicy = createWindow.indexOf("webContents.on('will-navigate'");
+  const redirectPolicy = createWindow.indexOf("webContents.on('will-redirect'");
   const firstLoad = createWindow.indexOf('mainWindow.loadURL');
   const fileLoad = createWindow.indexOf('mainWindow.loadFile');
-  assert.ok(policy >= 0, 'main window must install a popup policy');
-  assert.ok(firstLoad < 0 || policy < firstLoad, 'popup policy must be installed before loading renderer content');
-  assert.ok(fileLoad < 0 || policy < fileLoad, 'popup policy must be installed before loading renderer content');
+  assert.ok(popupPolicy >= 0, 'main window must install a popup policy');
+  assert.ok(navigatePolicy >= 0, 'main window must block same-window external navigation');
+  assert.ok(redirectPolicy >= 0, 'main window must block external main-frame redirects');
+  for (const policy of [popupPolicy, navigatePolicy, redirectPolicy]) {
+    assert.ok(firstLoad < 0 || policy < firstLoad, 'security policy must be installed before loading renderer content');
+    assert.ok(fileLoad < 0 || policy < fileLoad, 'security policy must be installed before loading renderer content');
+  }
+  assert.match(createWindow, /isTrustedMainWindowNavigation\(/);
+  assert.match(createWindow, /handleMainFrameNavigation/);
   assert.match(createWindow, /handleExternalWindowOpen\(/);
-  assert.match(createWindow, /\(url\) => shell\.openExternal\(url\)/);
+  assert.match(createWindow, /\(externalUrl\) => shell\.openExternal\(externalUrl\)/);
   const policySource = readFileSync(
     new URL('../apps/desktop/src/main/externalUrl.ts', import.meta.url),
     'utf8',
