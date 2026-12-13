@@ -179,3 +179,18 @@ test('tool-event display bounds nested payload depth and array size like core sa
   assert.deepEqual(redacted.largeArray[49], { index: 49 });
   assert.equal(redacted.deeplyNested.a.b.c.d, '[nested content omitted]');
 });
+
+
+test('Run Replay redacts one-line event summaries as well as expanded payloads', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/RunReplayView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes('function safeDisplayString(value: unknown): string'));
+  assert.ok(source.includes("redactToolEventValue(value)"));
+  assert.ok(source.includes("truncateDisplay(safeDisplayString(p['outputPreview']), 200)"));
+  assert.ok(source.includes("truncateDisplay(safeDisplayString(p['firstError']), 300)"));
+  assert.ok(source.includes("truncateDisplay(safeDisplayString(p['message']), 300)"));
+  assert.ok(!source.includes("truncateDisplay(asString(p['outputPreview']), 200)"));
+  assert.ok(!source.includes("truncateDisplay(asString(p['firstError']), 300)"));
+});
