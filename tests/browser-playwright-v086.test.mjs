@@ -4,7 +4,7 @@
  * browser_screenshot / browser_extract / browser_status /
  * browser_reload / browser_wait_for).
  *
- * Most cases drive a FAKE browser (injected via `createBrowser`) so
+ * Most cases drive a FAKE browser through the test-only session factory so
  * they need no Chromium and no network. One smoke test drives the
  * REAL Chromium — it skips itself with a clear message when no
  * Chromium build is installed (`npx playwright install chromium`).
