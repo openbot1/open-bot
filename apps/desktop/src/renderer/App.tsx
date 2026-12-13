@@ -189,7 +189,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     let active = true;
-    void window.openBot.getVaultNoStorage().then(({ enabled }) => {
+    void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then(({ enabled }) => {
       if (!active) return;
       if (enabled) {
         uiLayoutStore.clear();
