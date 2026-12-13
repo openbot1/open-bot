@@ -104,7 +104,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       templatesLoadedOnce.current = true;
     } catch (e) {
       if (!mountedRef.current || requestId !== loadRequestGeneration.current) return;
-      setLoadError(String(redactToolEventValue(String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))))));
+      setLoadError(String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))));
     } finally {
       if (mountedRef.current && requestId === loadRequestGeneration.current && showLoading) {
         setTemplatesLoading(false);
