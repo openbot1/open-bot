@@ -744,7 +744,14 @@ test('B-computers sandbox: backend chạy nhưng lỗi setup (bwrap không tạo
   const fakeBwrap = path.join(binDir, 'bwrap');
   fs.writeFileSync(
     fakeBwrap,
-    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi\necho "bwrap: Creating new namespace failed: Resource temporarily unavailable" >&2\nexit 1\n',
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi',
+      'case "$*" in *OPENBOT_SANDBOX_RUNTIME_PROBE_OK*) printf "OPENBOT_SANDBOX_RUNTIME_PROBE_OK"; exit 0 ;; esac',
+      'echo "bwrap: Creating new namespace failed: Resource temporarily unavailable" >&2',
+      'exit 1',
+      '',
+    ].join('\\n'),
     'utf8',
   );
   fs.chmodSync(fakeBwrap, 0o755);
