@@ -62,6 +62,40 @@ function evalJs(expression) {
   });
 }
 
+function dispatchKeyEvent(type, key, code, keyCode) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP keyboard event timed out: ${type} ${code}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) {
+        reject(new Error(`CDP keyboard event failed: ${message.error.message ?? JSON.stringify(message.error)}`));
+        return;
+      }
+      resolve();
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Input.dispatchKeyEvent',
+      params: {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+      },
+    }));
+  });
+}
+
+async function pressKey(key, code, keyCode) {
+  await dispatchKeyEvent('keyDown', key, code, keyCode);
+  await dispatchKeyEvent('keyUp', key, code, keyCode);
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -233,6 +267,43 @@ test('renderer: collapse toggle exposes its current state and responds to clicks
     `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
     10_000,
     'expand toggle state to update after click',
+  );
+});
+
+test('renderer: collapse toggle is operable with Space and Enter', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSidebar(false)`), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Bot A'), 10_000, 'sidebar to mount');
+
+  const focused = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(focused, true, 'collapse toggle can receive keyboard focus');
+
+  // Send native browser key events through CDP rather than synthesizing a
+  // DOM KeyboardEvent, whose default button activation is not trusted.
+  await pressKey(' ', 'Space', 32);
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'Space to collapse the sidebar',
+  );
+
+  const refocused = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(refocused, true, 'collapse toggle remains keyboard focusable after rerender');
+
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
+    10_000,
+    'Enter to expand the sidebar',
   );
 });
 
