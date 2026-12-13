@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentTeamV109, TeamV109Summary } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 
@@ -72,8 +72,10 @@ export default function AgentTeamsView({ onBack }: Props) {
   const [detail, setDetail] = useState<AgentTeamV109 | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++requestGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -81,23 +83,29 @@ export default function AgentTeamsView({ onBack }: Props) {
         'agent-teams-v109:list',
         'agentTeamsV109List',
       );
+      if (requestId !== requestGeneration.current) return;
       const next = list ?? [];
       setTeams(next);
-      if (next.length > 0 && !next.some((s) => s.id === selectedId)) {
-        setSelectedId(next[0].id);
-      } else if (next.length === 0) {
-        setSelectedId(null);
-        setDetail(null);
-      }
+      setSelectedId((currentId) => {
+        if (next.length > 0 && !next.some((team) => team.id === currentId)) {
+          return next[0].id;
+        }
+        return next.length === 0 ? null : currentId;
+      });
+      if (next.length === 0) setDetail(null);
     } catch {
+      if (requestId !== requestGeneration.current) return;
       setError(t('teamsV109.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === requestGeneration.current) setLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestGeneration.current += 1;
+    };
   }, [load]);
 
   useEffect(() => {
