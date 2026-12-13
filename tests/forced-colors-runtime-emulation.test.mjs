@@ -69,6 +69,21 @@ function evalJs(expression) {
   });
 }
 
+async function waitFor(expression, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  let lastValue = null;
+  while (Date.now() < deadline) {
+    try {
+      lastValue = await evalJs(expression);
+      if (lastValue) return;
+    } catch {
+      // The document may still be navigating or attaching its stylesheet.
+    }
+    await sleep(100);
+  }
+  throw new Error(`timed out waiting for ${label}; last value: ${JSON.stringify(lastValue)}`);
+}
+
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
@@ -108,7 +123,11 @@ async function connectCdp() {
   });
 
   await sendCdp('Runtime.enable');
-  await evalJs('document.readyState === "complete"');
+  await waitFor(
+    'document.readyState === "complete" && Array.from(document.styleSheets).some((sheet) => sheet.href?.endsWith("/forced-colors.css"))',
+    10_000,
+    'the renderer document and forced-colors stylesheet to finish loading',
+  );
 }
 
 async function launchHarness() {
