@@ -294,7 +294,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
         setPageOffset(offset + page.entries.length);
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('eventlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('eventlog.loadError'))));
         if (!append) setEntries([]);
       } finally {
         // Only the current generation may clear the spinner — a stale
