@@ -7,8 +7,21 @@ import test from 'node:test';
 import { clearStoresForNoStorageWithStatus, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
 import { PersistedStore as CorePersistedStore } from '../packages/core/src/client/persistedStore.ts';
 import { resolveSidebarCollapsed } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
+import { isVaultNoStorageStatus } from '../apps/desktop/src/renderer/store/vaultPolicy.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+
+test('Vault NO_STORAGE IPC status must contain a real boolean before enabling persistence', () => {
+  assert.equal(isVaultNoStorageStatus({ enabled: true }), true);
+  assert.equal(isVaultNoStorageStatus({ enabled: false }), true);
+  assert.equal(isVaultNoStorageStatus(null), false);
+  assert.equal(isVaultNoStorageStatus(undefined), false);
+  assert.equal(isVaultNoStorageStatus({}), false);
+  assert.equal(isVaultNoStorageStatus({ enabled: undefined }), false);
+  assert.equal(isVaultNoStorageStatus({ enabled: 'false' }), false);
+  assert.equal(isVaultNoStorageStatus({ enabled: 0 }), false);
+});
 
 test('sidebar layout preference wins over viewport defaults and narrow first-run windows collapse', () => {
   assert.equal(resolveSidebarCollapsed({}, 700), true, 'narrow first-run window starts collapsed');
@@ -167,6 +180,9 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(app.includes("import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';"));
   assert.ok(app.includes('handleNoStorageChange'));
   assert.ok(app.includes("import { resolveSidebarCollapsed } from './store/sidebarLayout';"));
+  assert.ok(app.includes("import { isVaultNoStorageStatus } from './store/vaultPolicy';"));
+  assert.ok(app.includes('if (!isVaultNoStorageStatus(status))'));
+  assert.ok(app.includes('if (enabled === null)'));
   assert.match(
     app,
     /useState\(\(\) => resolveSidebarCollapsed\(\s*\{\},\s*typeof window !== 'undefined' \? window\.innerWidth : Number\.POSITIVE_INFINITY,/,
@@ -183,7 +199,11 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(app.includes('sidebarTouchedRef.current = true'));
   assert.ok(app.includes('noStoragePolicyVersionRef.current !== policyVersion'));
 
-  assert.ok(settings.includes('onNoStorageChange?: (enabled: boolean) => void;'));
+  assert.ok(settings.includes('onNoStorageChange?: (enabled: boolean | null) => void;'));
+  assert.ok(settings.includes("import { isVaultNoStorageStatus } from '../store/vaultPolicy';"));
+  assert.ok(settings.includes('if (isVaultNoStorageStatus(res))'));
+  assert.ok(settings.includes('if (!isVaultNoStorageStatus(status))'));
+  assert.ok(settings.includes('onNoStorageChange?.(null);'));
   assert.ok(settings.includes('onNoStorageChange?.(res.enabled);'));
   assert.ok(settings.includes('const noStorageOperationVersionRef = useRef(0);'));
   assert.ok(settings.includes('operationVersion !== noStorageOperationVersionRef.current'));
