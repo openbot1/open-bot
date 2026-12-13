@@ -35,7 +35,7 @@ const SAFE_HTML =
 const FALLBACK_TEXT =
   'Dashboard: 3 task đang chạy, 2 app đang mở, 128 lần gọi tool hôm nay. Đây là bản text đầy đủ cho client không render được.';
 
-function setupBridge(toolHandler) {
+function setupBridge(toolHandler, options = {}) {
   const registry = new McpAppsUiRegistryV14({ now: () => 1_000_000 });
   registry.registerResource({
     uri: 'ui://my-server/dashboard',
@@ -63,6 +63,7 @@ function setupBridge(toolHandler) {
     appUri: 'ui://my-server/dashboard',
     expectedOrigin: 'null',
     allowedTools: ['show-dashboard'],
+    autoApproveTools: options.autoApproveTools ?? [],
   });
   return { registry, bridge, sessionId, calls };
 }
@@ -474,9 +475,14 @@ test('v14: public requestConsent sanitizes caller-provided free-form summaries',
 test('v14: credential values in tool error messages are redacted before audit and app response', async () => {
   const rawMessage =
     'Provider failure: Authorization: Bearer V14_ERROR_BEARER_SECRET api_key="V14_ERROR_API_SECRET"';
-  const { bridge, sessionId, calls } = setupBridge(async () => {
-    throw new Error(rawMessage);
-  });
+  // This test targets the post-consent tool-error path; the separate
+  // consent regression above continues to cover the default-deny path.
+  const { bridge, sessionId, calls } = setupBridge(
+    async () => {
+      throw new Error(rawMessage);
+    },
+    { autoApproveTools: ['show-dashboard'] },
+  );
   await initialize(bridge, sessionId);
 
   const response = await bridge.handlePostMessage(sessionId, 'null', {
