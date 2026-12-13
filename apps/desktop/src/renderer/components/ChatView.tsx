@@ -89,6 +89,10 @@ export type ChatMessageWithVision = ChatMessageView & {
 
 interface Props {
   bot: BotConfigLike | null;
+  /** Wait for the Vault policy before reading client-persisted composer drafts. */
+  draftsHydrationReady?: boolean;
+  /** True only after Vault verifies that client persistence is allowed. */
+  draftsPersistenceAllowed?: boolean;
   messages: ChatMessageWithVision[];
   status: ChatStatus;
   toolEvents: ToolEvent[];
@@ -159,7 +163,20 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
-export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
+export default function ChatView({
+  bot,
+  messages,
+  draftsHydrationReady = true,
+  draftsPersistenceAllowed = true,
+  status,
+  toolEvents,
+  onSend,
+  onStop,
+  onVoiceError,
+  sourceLabel,
+  onSwitchModel,
+  externalInsert,
+}: Props) {
   const t = useT();
   const [input, setInput] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -393,20 +410,72 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // v0.54 (P1-10): draft id of the composer for the current bot (UUID key,
   // stored in the persisted store `open-bot:composer-drafts`).
   const draftIdRef = useRef<string | null>(null);
+  const currentDraftBotRef = useRef<string | null>(null);
+  const hydratedDraftBotRef = useRef<string | null>(null);
+  const inputTouchedRef = useRef(false);
 
-  // v0.54 (P1-10): switching bots reloads that bot's draft (if any).
+  // Do not read persisted drafts while the Vault policy is unknown or active.
+  // Remember hydration per bot so a runtime policy transition cannot overwrite
+  // text the user is already editing in this session.
   useEffect(() => {
     if (!bot) return;
+    if (currentDraftBotRef.current !== bot.id) {
+      currentDraftBotRef.current = bot.id;
+      hydratedDraftBotRef.current = null;
+      draftIdRef.current = null;
+      inputTouchedRef.current = false;
+      setInput('');
+      inputRef.current = '';
+    }
+    if (!draftsHydrationReady || !draftsPersistenceAllowed) {
+      // A policy lock invalidates hydration and any handle to a previously
+      // persisted draft. Text remains session-only until Vault permits writes.
+      hydratedDraftBotRef.current = null;
+      draftIdRef.current = null;
+      return;
+    }
+    if (hydratedDraftBotRef.current === bot.id) return;
+    hydratedDraftBotRef.current = bot.id;
     try {
-      const draft = composerDraftsStore.list().find((d) => d.value.botId === bot.id) ?? null;
+      const matchingDrafts = composerDraftsStore.list().filter((draft) => draft.value.botId === bot.id);
+      const currentInput = inputRef.current;
+      if (inputTouchedRef.current || currentInput.trim()) {
+        // Typing can happen before the asynchronous Vault bootstrap completes.
+        // Once normal persistence is allowed, reconcile that live text with the
+        // stored draft instead of leaving an older draft orphaned on disk.
+        if (currentInput.trim()) {
+          const activeDraft = matchingDrafts[0] ?? null;
+          draftIdRef.current = activeDraft && composerDraftsStore.update(
+            activeDraft.id,
+            { botId: bot.id, text: currentInput },
+          )
+            ? activeDraft.id
+            : composerDraftsStore.create({ botId: bot.id, text: currentInput });
+          for (const staleDraft of matchingDrafts.slice(1)) {
+            composerDraftsStore.remove(staleDraft.id);
+          }
+        } else {
+          // An intentional clear while Vault was pending supersedes every
+          // previously saved draft for this bot.
+          for (const staleDraft of matchingDrafts) {
+            composerDraftsStore.remove(staleDraft.id);
+          }
+          draftIdRef.current = null;
+        }
+        return;
+      }
+      const draft = matchingDrafts[0] ?? null;
       draftIdRef.current = draft?.id ?? null;
       setInput(draft?.value.text ?? '');
       inputRef.current = draft?.value.text ?? '';
     } catch {
       draftIdRef.current = null;
-      setInput('');
+      if (!inputTouchedRef.current) {
+        setInput('');
+        inputRef.current = '';
+      }
     }
-  }, [bot?.id]);
+  }, [bot?.id, draftsHydrationReady, draftsPersistenceAllowed]);
 
   // --- voice state ---
   const [voiceAvailable, setVoiceAvailable] = useState(false);
@@ -729,7 +798,9 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     if ((!text && vision.length === 0) || status !== 'idle') return;
     // v0.54 (P1-10): after sending, delete this bot's draft.
     try {
-      if (draftIdRef.current) composerDraftsStore.remove(draftIdRef.current);
+      if (draftsHydrationReady && draftsPersistenceAllowed && draftIdRef.current) {
+        composerDraftsStore.remove(draftIdRef.current);
+      }
     } catch {
       // Ignore it — a failed draft delete does not block sending.
     }
@@ -767,9 +838,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
 
   /** v0.54 (P1-10): typing saves the draft (a new UUID key is created first, then updated). */
   const onInputChange = (value: string) => {
+    inputTouchedRef.current = true;
     setInput(value);
     inputRef.current = value;
-    if (!bot) return;
+    if (!bot || !draftsHydrationReady || !draftsPersistenceAllowed) return;
     try {
       if (!value.trim()) {
         if (draftIdRef.current) composerDraftsStore.remove(draftIdRef.current);
