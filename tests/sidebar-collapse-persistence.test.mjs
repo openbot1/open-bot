@@ -212,10 +212,17 @@ test('NO_STORAGE clear reports client-persisted keys that could not be removed',
   });
 
   try {
+    setClientPersistenceAllowed(true);
     const result = clearStoresForNoStorageWithStatus();
     assert.ok(result.failed.includes('open-bot:ui-layout'));
     assert.ok(!result.cleared.includes('open-bot:ui-layout'));
     assert.equal(values.has('open-bot:ui-layout'), true, 'failed removal must remain visible to the caller');
+    assert.equal(
+      uiLayoutStore.save({ sidebarCollapsed: false }),
+      false,
+      'a failed deletion must not reopen the write gate or allow the key to be repopulated',
+    );
+    assert.equal(values.get('open-bot:ui-layout'), 'existing-layout');
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else delete globalThis.window;
