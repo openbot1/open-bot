@@ -70,13 +70,14 @@ test('Composio-facing CLI and harness teardown await the coordinator cleanup bar
     new URL(relativePath, import.meta.url),
     'utf8',
   );
+  const boundedDrain = 'await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);';
   const required = [
-    ['../apps/cli/src/cli.ts', 'await coordinator.shutdownAndWait();'],
-    ['../scripts/composio-live-v072/live.mjs', 'await coordinator.shutdownAndWait();'],
-    ['composio-live-harness-v059.test.mjs', 'await coordinator.shutdownAndWait();'],
-    ['composio-seed-v059.test.mjs', 'await coordinator.shutdownAndWait();'],
-    ['composio-userid-v088b.test.mjs', 'await coordinator.shutdownAndWait();'],
-    ['composio-connection-status-v089.test.mjs', 'await coordinator.shutdownAndWait();'],
+    ['../apps/cli/src/cli.ts', boundedDrain],
+    ['../scripts/composio-live-v072/live.mjs', boundedDrain],
+    ['composio-live-harness-v059.test.mjs', boundedDrain],
+    ['composio-seed-v059.test.mjs', boundedDrain],
+    ['composio-userid-v088b.test.mjs', boundedDrain],
+    ['composio-connection-status-v089.test.mjs', boundedDrain],
   ];
   for (const [path, expected] of required) {
     assert.ok(read(path).includes(expected), `${path} must await async coordinator resource cleanup`);
