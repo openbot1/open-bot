@@ -159,15 +159,24 @@ async function quitHarness() {
   await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
-async function waitForStatus(expected) {
+async function waitForCopyResult(expectedStatus, { fallback }) {
   const deadline = Date.now() + 5000;
-  let status = '';
+  let state = { status: '', execObserved: null, clipboardValue: null };
   while (Date.now() < deadline) {
-    status = await evalJs('document.querySelector(".md-code-copy-status")?.textContent ?? ""');
-    if (status === expected) return;
+    state = await evalJs(`(() => ({
+      status: document.querySelector(".md-code-copy-status")?.textContent ?? "",
+      execObserved: window.__execObserved ?? null,
+      clipboardValue: window.__clipboardValue ?? null,
+    }))()`);
+    const operationCompleted = fallback
+      ? state.execObserved !== null
+      : state.clipboardValue !== null;
+    if (state.status === expectedStatus && operationCompleted) return;
     await sleep(100);
   }
-  throw new Error(`copy status did not become ${JSON.stringify(expected)}; last value: ${JSON.stringify(status)}`);
+  throw new Error(
+    `copy operation did not reach ${JSON.stringify(expectedStatus)}; last state: ${JSON.stringify(state)}`,
+  );
 }
 
 async function clickCopy({ rejectClipboard, execResult, execThrows = false }) {
@@ -176,6 +185,7 @@ async function clickCopy({ rejectClipboard, execResult, execThrows = false }) {
     window.__execResult = ${JSON.stringify(execResult)};
     window.__execThrows = ${JSON.stringify(execThrows)};
     window.__execObserved = null;
+    window.__clipboardValue = null;
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
@@ -222,7 +232,7 @@ test('Markdown copy keeps keyboard focus for Clipboard API and fallback success/
 
     // Async Clipboard API success should not create a fallback textarea.
     assert.equal(await clickCopy({ rejectClipboard: false, execResult: true, execThrows: false }), true);
-    await waitForStatus('Code copied.');
+    await waitForCopyResult('Code copied.', { fallback: false });
     let result = await copySnapshot();
     assert.equal(result.activeIsCopyButton, true);
     assert.equal(result.textareaCount, 0);
@@ -231,7 +241,7 @@ test('Markdown copy keeps keyboard focus for Clipboard API and fallback success/
 
     // A rejected Clipboard API must use the temporary textarea, then restore focus.
     assert.equal(await clickCopy({ rejectClipboard: true, execResult: true, execThrows: false }), true);
-    await waitForStatus('Code copied.');
+    await waitForCopyResult('Code copied.', { fallback: true });
     result = await copySnapshot();
     assert.equal(result.activeIsCopyButton, true);
     assert.equal(result.textareaCount, 0, 'fallback textarea must be removed');
@@ -242,7 +252,7 @@ test('Markdown copy keeps keyboard focus for Clipboard API and fallback success/
 
     // Failure must still clean up and return focus to the original control.
     assert.equal(await clickCopy({ rejectClipboard: true, execResult: false, execThrows: false }), true);
-    await waitForStatus('Could not copy code.');
+    await waitForCopyResult('Could not copy code.', { fallback: true });
     result = await copySnapshot();
     assert.equal(result.activeIsCopyButton, true);
     assert.equal(result.textareaCount, 0);
@@ -251,7 +261,7 @@ test('Markdown copy keeps keyboard focus for Clipboard API and fallback success/
 
     // A thrown execCommand error must also clean up and restore focus.
     assert.equal(await clickCopy({ rejectClipboard: true, execResult: true, execThrows: true }), true);
-    await waitForStatus('Could not copy code.');
+    await waitForCopyResult('Could not copy code.', { fallback: true });
     result = await copySnapshot();
     assert.equal(result.activeIsCopyButton, true);
     assert.equal(result.textareaCount, 0);
