@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 export default function A2aNetworkSettings() {
   const t = useT();
@@ -34,7 +35,7 @@ export default function A2aNetworkSettings() {
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'))));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -63,7 +64,7 @@ export default function A2aNetworkSettings() {
       setNotice(t('a2a.v097.networkSaved'));
     } catch (e) {
       if (mountedRef.current) {
-        setError(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'))));
       }
     } finally {
       saveInFlight.current = false;
