@@ -354,3 +354,15 @@ test('i18n: every new chat.* key exists in both locales', () => {
     assert.deepEqual(placeholders(vi[key]), placeholders(en[key]), `placeholders differ for ${key}`);
   }
 });
+
+test('ChatView attachment icon button exposes an explicit localized accessible name', () => {
+  const chat = read(path.join(renderer, 'components/ChatView.tsx'));
+  const marker = 'data-testid="attach-button"';
+  const markerIndex = chat.indexOf(marker);
+  assert.ok(markerIndex >= 0, 'attachment action is present');
+  const openingStart = chat.lastIndexOf('<button', markerIndex);
+  const openingEnd = chat.indexOf('>', markerIndex);
+  assert.ok(openingStart >= 0 && openingEnd > markerIndex, 'attachment action has an opening button tag');
+  const openingTag = chat.slice(openingStart, openingEnd + 1);
+  assert.match(openingTag, /aria-label=\{t\('chat\\.attachHint'\)\}/);
+});
