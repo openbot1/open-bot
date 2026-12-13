@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { resolveExternalHttpUrl } from './externalUrl';
+import { handleExternalWindowOpen } from './externalUrl';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -12705,15 +12705,13 @@ function createWindow(): void {
   // Never create Electron child windows for links supplied by MCP servers,
   // agent output, or other renderer content. Open only validated HTTP(S)
   // destinations in the operating-system browser, outside the app preload.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const externalUrl = resolveExternalHttpUrl(url);
-    if (externalUrl) {
-      void shell.openExternal(externalUrl).catch(() => {
-        console.error('[open-bot] Unable to open external HTTP(S) link in the system browser.');
-      });
-    }
-    return { action: 'deny' };
-  });
+  mainWindow.webContents.setWindowOpenHandler((details) =>
+    handleExternalWindowOpen(
+      details,
+      (url) => shell.openExternal(url),
+      () => console.error('[open-bot] Unable to open external HTTP(S) link in the system browser.'),
+    ),
+  );
 
   // v0.7: đo thời gian renderer load xong (để so sánh hiệu quả V8
   // code-cache trước/sau; chỉ là 1 dòng log, không ảnh hưởng app).
