@@ -104,6 +104,8 @@ export class ComposioToolRouter {
   private readonly apiKey: string | null;
   private readonly baseUrl: string;
   private readonly fetchFn: ComposioFetchFn;
+  /** Remote sessions whose DELETE failed; retry before any replacement session. */
+  private readonly pendingDeletionIds = new Set<string>();
 
   constructor(opts: ComposioToolRouterOptions = {}) {
     const key = typeof opts.apiKey === 'string' ? opts.apiKey.trim() : '';
@@ -178,6 +180,7 @@ export class ComposioToolRouter {
    * SDK cũ). `mcp.url` KHÔNG đáng tin → lỗi, không dùng.
    */
   async createSession(opts: CreateComposioSessionOptions): Promise<ComposioSession> {
+    await this.retryPendingDeletions();
     if (!opts.userId || typeof opts.userId !== 'string') {
       throw new ComposioError('composio_session_failed', 'Tạo Composio session cần userId không rỗng.');
     }
@@ -247,19 +250,32 @@ export class ComposioToolRouter {
         },
       );
     } catch (err) {
+      this.pendingDeletionIds.add(sessionId);
       throw new ComposioError(
         'composio_session_failed',
         this.sanitize(`Không xóa được Composio session: ${err instanceof Error ? err.message : String(err)}`),
       );
     }
-    if (response.status === 404) return;
+    if (response.status === 404) {
+      this.pendingDeletionIds.delete(sessionId);
+      return;
+    }
     const body = await response.text().catch(() => '');
     if (response.status < 200 || response.status >= 300) {
+      this.pendingDeletionIds.add(sessionId);
       const hint = body ? this.sanitize(body.slice(0, 300)) : '';
       throw new ComposioError(
         'composio_http_error',
         `Composio trả HTTP ${response.status} khi xóa session${hint ? `: ${hint}` : ''}.`,
       );
+    }
+    this.pendingDeletionIds.delete(sessionId);
+  }
+
+  /** Drain rejected/previously failed remote deletions before a new session. */
+  async retryPendingDeletions(): Promise<void> {
+    for (const sessionId of [...this.pendingDeletionIds]) {
+      await this.deleteSession(sessionId);
     }
   }
 
