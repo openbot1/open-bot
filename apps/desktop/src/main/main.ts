@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { handleExternalWindowOpen } from './externalUrl';
+import { handleExternalMainFrameNavigation, handleExternalWindowOpen, isAllowedMainFrameNavigation } from './externalUrl';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -12712,6 +12712,22 @@ function createWindow(): void {
       () => console.error('[open-bot] Unable to open external HTTP(S) link in the system browser.'),
     ),
   );
+
+  // Keep renderer-initiated top-level navigation inside the trusted app document.
+  // External HTTP(S) destinations leave Electron entirely; unsafe schemes are denied.
+  mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
+    if (isAllowedMainFrameNavigation(
+      mainWindow?.webContents.getURL() ?? '',
+      navigationUrl,
+      process.env.OPEN_BOT_DEV === '1',
+    )) return;
+    handleExternalMainFrameNavigation(
+      { url: navigationUrl },
+      () => event.preventDefault(),
+      (url) => shell.openExternal(url),
+      () => console.error('[open-bot] Unable to open external HTTP(S) navigation in the system browser.'),
+    );
+  });
 
   // v0.7: đo thời gian renderer load xong (để so sánh hiệu quả V8
   // code-cache trước/sau; chỉ là 1 dòng log, không ảnh hưởng app).
