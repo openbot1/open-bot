@@ -34,6 +34,7 @@ import * as path from 'node:path';
 
 import {
   AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
   ALL_HOOK_EVENTS,
   BotComputerHealthProber,
   buildVerbatimWakeUp,
@@ -856,7 +857,7 @@ async function executeBotRun(opts: {
       runId: result.runId ?? '',
     };
   } finally {
-    await coordinator.shutdownAndWait();
+    await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
   }
 }
 
