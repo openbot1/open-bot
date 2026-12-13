@@ -428,8 +428,10 @@ export default function ChatView({
       inputRef.current = '';
     }
     if (!draftsHydrationReady || hydratedDraftBotRef.current === bot.id) return;
-    hydratedDraftBotRef.current = bot.id;
+    // Do not mark this bot hydrated while NO_STORAGE is active: a later
+    // verified OFF transition must still reconcile any text typed in-session.
     if (!draftsPersistenceAllowed) return;
+    hydratedDraftBotRef.current = bot.id;
     try {
       const matchingDrafts = composerDraftsStore.list().filter((draft) => draft.value.botId === bot.id);
       const currentInput = inputRef.current;
