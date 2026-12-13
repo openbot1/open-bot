@@ -336,6 +336,9 @@ export class Workspace {
 
   /** Liệt kê file/thư mục trong workspace (đệ quy, tối đa 200 entry). */
   listFiles(relPath = '.'): WorkspaceEntry[] {
+    if (activeExecCountFor(this.meta) > 0) {
+      throw new Error('cannot list workspace files while workspace commands are running');
+    }
     const target = resolveWithinRoot(this.meta.filesDir, relPath, true);
     const out: WorkspaceEntry[] = [];
     const walk = (dir: string): void => {
