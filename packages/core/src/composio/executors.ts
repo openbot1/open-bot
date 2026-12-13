@@ -267,23 +267,9 @@ export class ComposioSessionManager {
         }
       }
 
-      // Retry a failed delete if a pending connect did not already clear the
-      // reference. A 404 is idempotent. Never open a replacement after an
-      // unconfirmed remote deletion.
-      if (session && router && this.pendingSession === session) {
-        try {
-          await router.deleteSession(session.sessionId);
-          this.pendingSession = null;
-          this.pendingSessionRouter = null;
-          deleteError = undefined;
-        } catch (err) {
-          deleteError = err;
-        }
-      }
-
-      // Also drain sessions rejected inside router.createSession() before
-      // they could be returned to this manager (for example an untrusted MCP
-      // URL whose immediate DELETE failed).
+      // Drain sessions rejected inside router.createSession() and retry
+      // the current pending session DELETE exactly once. Never open a
+      // replacement after an unconfirmed remote deletion.
       if (router) {
         try {
           await router.retryPendingDeletions();
