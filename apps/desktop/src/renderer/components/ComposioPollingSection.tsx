@@ -131,7 +131,15 @@ function PollerRow(props: {
       {status.consecutiveFailures > 0 && (
         <p className="hint">
           {t('settings.composioPoll.failures', { count: String(status.consecutiveFailures) })}
-          {status.lastError ? ` — ${redactConnectedAppError(status.lastError)}` : ''}
+          {status.lastError ? (
+            <span
+              className="composio-poll-last-error"
+              role="alert"
+              data-testid={`composio-poll-error-${status.name}`}
+            >
+              {' — '}{redactConnectedAppError(status.lastError)}
+            </span>
+          ) : ''}
         </p>
       )}
       {!props.keyConfigured && <p className="hint">{t('settings.composioPoll.keyMissing')}</p>}

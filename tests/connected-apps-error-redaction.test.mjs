@@ -55,6 +55,8 @@ test('all Connected Apps and Composio error text crosses the display redaction b
   assert.ok(apps.includes('redactConnectedAppError(props.connectionError)'));
   assert.ok(polling.includes('redactConnectedAppError(props.error)'));
   assert.ok(polling.includes('redactConnectedAppError(status.lastError)'));
+  assert.match(polling, /className="composio-poll-last-error"[\s\S]*?role="alert"[\s\S]*?data-testid=\{`composio-poll-error-\$\{status\.name\}`\}/);
+  assert.ok(polling.includes("t('settings.composioPoll.failures'"), 'failure count remains visible alongside the alert');
 });
 
 test('redaction is display-only and does not rewrite Connected Apps hook or IPC values', () => {
