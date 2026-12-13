@@ -45,18 +45,12 @@ test('error announcements preserve existing list retries and toggle handlers', (
 test('all Tools and Skills load/toggle exception messages are sanitized before display', () => {
   assert.ok(VIEW.includes("import { redactToolEventValue } from './toolEventRedaction';"));
   for (const fallback of ['tools.loadError', 'tools.toggleError']) {
-    assert.equal(
-      (VIEW.match(new RegExp(`setError\\(String\\(redactToolEventValue\\(e instanceof Error \\? e\\.message : t\\('${fallback}'\\)\\)\\)\\);\\`, 'g')) ?? []).length,
-      1,
-      `tool ${fallback} uses display-only redaction`,
-    );
+    const expected = `setError(String(redactToolEventValue(e instanceof Error ? e.message : t('${fallback}'))));`;
+    assert.equal(VIEW.split(expected).length - 1, 1, `tool ${fallback} uses display-only redaction`);
   }
   for (const fallback of ['tools.skillsLoadError', 'tools.skillsToggleError']) {
-    assert.equal(
-      (VIEW.match(new RegExp(`setSkillsError\\(String\\(redactToolEventValue\\(e instanceof Error \\? e\\.message : t\\('${fallback}'\\)\\)\\)\\);\\`, 'g')) ?? []).length,
-      1,
-      `skills ${fallback} uses display-only redaction`,
-    );
+    const expected = `setSkillsError(String(redactToolEventValue(e instanceof Error ? e.message : t('${fallback}'))));`;
+    assert.equal(VIEW.split(expected).length - 1, 1, `skills ${fallback} uses display-only redaction`);
   }
   assert.doesNotMatch(VIEW, /setError\(e instanceof Error \? e\.message/);
   assert.doesNotMatch(VIEW, /setSkillsError\(e instanceof Error \? e\.message/);
