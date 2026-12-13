@@ -268,7 +268,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.events.slice(-20).map((e, i) => (
                     <li key={`${e.at}-${i}`}>
-                      {new Date(e.at).toLocaleString()} [{e.type}] {e.message}
+                      {new Date(e.at).toLocaleString()} [{e.type}] {String(redactToolEventValue(e.message))}
                     </li>
                   ))}
                 </ul>
