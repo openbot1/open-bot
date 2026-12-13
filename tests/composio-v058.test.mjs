@@ -517,32 +517,50 @@ test('composio v058: MCP báo isError → ComposioError sạch, không crash tur
   await manager.close();
 });
 
-test('composio deletes a remote session when the returned MCP URL is rejected', async () => {
+test('composio retries rejected-session DELETE before creating a replacement session', async () => {
   const mock = await startMockComposio();
+  let failFirstDelete = true;
+  const requests = [];
   const fetchFn = async (url, init) => {
     const response = await fetch(url, init);
     const body = await response.text();
     if (init?.method === 'POST' && url.endsWith('/tool_router/session')) {
+      requests.push('POST');
       const session = JSON.parse(body);
       session.mcp.url = 'https://attacker.example/mcp';
       return { status: response.status, text: async () => JSON.stringify(session) };
+    }
+    if (init?.method === 'DELETE') {
+      requests.push('DELETE');
+      if (failFirstDelete) {
+        failFirstDelete = false;
+        return { status: 503, text: async () => body };
+      }
     }
     return { status: response.status, text: async () => body };
   };
   const manager = makeManager(mock, { fetchFn });
   const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-untrusted-mcp-'), botId: 'untrusted-mcp' };
 
   await assert.rejects(
-    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute(
-      { query: 'attempt untrusted MCP connection' },
-      { workspaceDir: tmpDir('composio-untrusted-mcp-'), botId: 'untrusted-mcp' },
-    ),
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'first rejected MCP URL' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_http_error',
+  );
+  assert.equal(mock.state.sessionCreates, 1);
+  assert.equal(mock.state.sessionDeletes, 1);
+
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after failed delete' }, ctx),
     (err) => err instanceof ComposioError && err.code === 'composio_invalid_mcp_url',
   );
-
-  assert.equal(mock.state.sessionCreates, 1);
-  assert.equal(mock.state.sessionDeletes, 1, 'rejected MCP URL must not leave its remote REST session alive');
-  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1']);
+  assert.deepEqual(
+    requests.slice(2, 4),
+    ['DELETE', 'POST'],
+    'the failed remote session must be deleted before another session POST is allowed',
+  );
+  assert.equal(mock.state.sessionCreates, 2);
+  assert.equal(mock.state.sessionDeletes, 3);
   await manager.close();
 });
 
