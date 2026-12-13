@@ -630,11 +630,16 @@ test('B-computers sandbox: spawn backend lỗi thì fallback chạy thường v�
 test('B-computers sandbox: stale backend close cannot settle fallback execution', async () => {
   const binDir = makeTempDir();
   const fakeBwrap = path.join(binDir, 'bwrap');
-  fs.writeFileSync(
-    fakeBwrap,
-    '#!/bin/sh\\nif [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi\\nexit 1\\n',
-    'utf8',
-  );
+  // Keep the fake executable a valid POSIX script. A literal "\\n" in this
+  // file is not a newline and makes the kernel reject the shebang (ENOEXEC),
+  // causing the test to fail before it reaches the stale-close race.
+  const fakeBwrapScript = [
+    '#!/bin/sh',
+    'if [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi',
+    'exit 1',
+    '',
+  ].join('\n');
+  fs.writeFileSync(fakeBwrap, fakeBwrapScript, 'utf8');
   fs.chmodSync(fakeBwrap, 0o755);
 
   const realPath = process.env.PATH ?? '';
@@ -649,6 +654,17 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
       this.pid = 12345;
       this.exitCode = null;
       this.signalCode = null;
+      this.closed = false;
+    }
+
+    close(code) {
+      if (this.closed) return;
+      this.closed = true;
+      this.exitCode = code;
+      this.stdout.end();
+      this.stderr.end();
+      this.stdin.end();
+      this.emit('close', code, null);
     }
 
     kill(signal) {
@@ -657,8 +673,9 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
     }
   }
 
+  const spawned = [];
+  let resultPromise;
   try {
-    const spawned = [];
     const manager = new BotBoxManager({
       rootDir: makeTempDir(),
       spawnProcess(command, args, options) {
@@ -670,7 +687,7 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
 
     manager.createBox('stale-close', { isolation: 'bwrap' });
     let settled = false;
-    const resultPromise = manager
+    resultPromise = manager
       .runInBox('stale-close', '/bin/echo', ['fallback-output'])
       .then((result) => {
         settled = true;
@@ -687,15 +704,13 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
     const fallback = spawned[1].child;
     assert.equal(spawned[1].command, '/bin/echo');
 
-    backend.exitCode = 1;
-    backend.emit('close', 1, null);
+    backend.close(1);
     await Promise.resolve();
 
     assert.equal(settled, false, 'stale backend close must not settle fallback execution');
 
-    fallback.stdout.write('fallback-output\\n');
-    fallback.exitCode = 23;
-    fallback.emit('close', 23, null);
+    fallback.stdout.write('fallback-output\n');
+    fallback.close(23);
 
     const result = await resultPromise;
     assert.equal(result.exitCode, 23);
@@ -706,6 +721,10 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
     assert.match(result.isolation.warning ?? '', /fallback/);
     assert.equal(settled, true);
   } finally {
+    // Assertions before fallback close must not leave BotBoxManager's
+    // timeout or workspace-cap polling handles alive in the test worker.
+    for (const entry of spawned) entry.child.close(entry.child.exitCode ?? 1);
+    if (resultPromise) await resultPromise.catch(() => undefined);
     process.env.PATH = realPath;
   }
 });
