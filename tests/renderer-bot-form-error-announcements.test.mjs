@@ -33,7 +33,7 @@ test('BotForm validation and save errors are atomic alerts', () => {
 
 test('BotForm retains required-name validation and save error handling', () => {
   assert.match(VIEW, /if \(!name\.trim\(\)\) \{\s*setError\(t\('botForm\.nameRequired'\)\);\s*return;\s*\}/);
-  assert.match(VIEW, /catch \(e\) \{\s*setError\(e instanceof Error \? e\.message : t\('botForm\.saveError'\)\);\s*\}/);
+  assert.match(VIEW, /catch \(e\) \{\s*setError\(String\(redactToolEventValue\(e instanceof Error \? e\.message : t\('botForm\.saveError'\)\)\)\);\s*\}/);
   assert.match(VIEW, /finally \{\s*setSaving\(false\);\s*\}/);
   assert.match(VIEW, /onClick=\{submit\} disabled=\{saving\}/);
 });
