@@ -97,6 +97,11 @@ function CodeBlock({ block }: { block: Extract<MdBlock, { kind: 'code' }> }) {
     <div className="md-code">
       <div className="md-code-head">
         <span className="md-code-language">{block.lang || 'code'}</span>
+        <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {currentCopyState === 'idle'
+            ? ''
+            : t(currentCopyState === 'copied' ? 'chat.copiedCode' : 'chat.copyFailed')}
+        </span>
         <button
           type="button"
           className="md-code-copy"
