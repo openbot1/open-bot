@@ -126,10 +126,12 @@ test('CI test-file reporter redacts error metadata fields as well as the message
       details: {
         passed: false,
         error: {
-          name: 'AWS_SECRET_ACCESS_KEY=INLINE_NAME_SECRET',
-          code: 'AWS_SESSION_TOKEN=INLINE_CODE_SECRET',
           failureType: 'AWS_ACCESS_KEY_ID=INLINE_FAILURE_TYPE_SECRET',
-          cause: { message: 'safe root cause' },
+          cause: {
+            name: 'AWS_SECRET_ACCESS_KEY=INLINE_NAME_SECRET',
+            code: 'AWS_SESSION_TOKEN=INLINE_CODE_SECRET',
+            message: 'safe root cause',
+          },
         },
       },
     },
