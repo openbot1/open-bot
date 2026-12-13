@@ -61,6 +61,7 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
 test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves user toggles', () => {
   const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
   const settings = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsView.tsx'), 'utf8');
+  const securityTab = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsSecurityTab.tsx'), 'utf8');
 
   assert.ok(app.includes("import { clearStoresForNoStorage, uiLayoutStore } from './store/persistedStore';"));
   assert.ok(app.includes('handleNoStorageChange'));
@@ -80,6 +81,11 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
 
   assert.ok(settings.includes('onNoStorageChange?: (enabled: boolean) => void;'));
   assert.ok(settings.includes('onNoStorageChange?.(res.enabled);'));
+  assert.ok(settings.includes('const noStorageOperationVersionRef = useRef(0);'));
+  assert.ok(settings.includes('operationVersion !== noStorageOperationVersionRef.current'));
+  assert.ok(settings.includes('Number.isInteger(status.pendingSecrets)'), 'turning NO_STORAGE off requires a verified pending-secret count');
+  assert.ok(!settings.includes('noStorageLoadedOnce'), 'stale one-shot load state is replaced by request generations');
+  assert.ok(securityTab.includes('disabled={noStorageLoading || Boolean(noStorageError)}'));
   assert.ok(!settings.includes('clearStoresForNoStorage'), 'App owns renderer-store clearing to avoid duplicate clears');
   assert.ok(app.includes('onNoStorageChange={handleNoStorageChange}'));
 });
