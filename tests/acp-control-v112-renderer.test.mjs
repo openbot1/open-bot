@@ -58,6 +58,22 @@ test('renderer: every t() key used by AcpControlCenterView exists in all 6 local
   }
 });
 
+test('renderer: shared ACP control errors are exposed as assertive alerts', () => {
+  const view = read('apps/desktop/src/renderer/components/AcpControlCenterView.tsx');
+  assert.match(
+    view,
+    /\{error && <div className="error-banner" role="alert" data-testid="acp-control-error">\{error\}<\/div>\}/,
+    'load, discovery, action, and budget errors share an alert region',
+  );
+  for (const call of [
+    "setError(t('acpControl.loadError'))",
+    "setError((err as Error).message || t('acpControl.loadError'))",
+    "setError((err as Error).message || t('acpControl.actionError'))",
+  ]) {
+    assert.ok(view.includes(call), `existing error path remains wired: ${call}`);
+  }
+});
+
 test('renderer: App + Sidebar wire the acp-control view', () => {
   const app = read('apps/desktop/src/renderer/App.tsx');
   assert.ok(app.includes("import AcpControlCenterView from './components/AcpControlCenterView';"));
