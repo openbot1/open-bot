@@ -216,6 +216,8 @@ export class ComposioSessionManager {
     const pending = this.connecting;
     this.connecting = null;
     const client = this.client;
+    const session = this.session;
+    const router = this.router;
     this.client = null;
     this.session = null;
     this.sessionToolkitsKey = '';
@@ -225,10 +227,15 @@ export class ComposioSessionManager {
       if (client) {
         await Promise.resolve().then(() => client.close()).catch(() => undefined);
       }
+      if (session && router) {
+        // Closing the MCP transport alone leaves the remote Tool Router
+        // session executable; delete it with the router/key that created it.
+        await router.deleteSession(session.sessionId).catch(() => undefined);
+      }
 
       // A connect that has not returned a client yet may finish after the
-      // cached client was cleared. connectSession() sees the generation
-      // change and closes that late client before rejecting; await it here
+      // cached client/session were cleared. connectSession() closes the late
+      // client and deletes its remote session before rejecting; await it here
       // so concurrent shutdown/key rotation calls share one drain barrier.
       if (pending) {
         const pendingClient = await pending.catch(() => null);
@@ -250,11 +257,14 @@ export class ComposioSessionManager {
     if (!this.closePromise) {
       this.closed = true;
       this.closePromise = (async () => {
-        await this.invalidate();
-        // The router caches the credential-bearing key for error redaction.
-        // Drop both references only after every in-flight connect is drained.
-        this.router = null;
-        this.routerKey = null;
+        try {
+          await this.invalidate();
+        } finally {
+          // The router caches the credential-bearing key for error redaction.
+          // Drop both references even if best-effort remote deletion fails.
+          this.router = null;
+          this.routerKey = null;
+        }
       })();
     }
     await this.closePromise;
@@ -534,8 +544,10 @@ export class ComposioSessionManager {
       );
     }
     const key = apiKey.trim();
+    let createdSession: NonNullable<typeof this.session> | null = null;
+    let router: ComposioToolRouter | null = null;
     try {
-      let router = this.router;
+      router = this.router;
       if (!router || this.routerKey !== key) {
         router = new ComposioToolRouter({
           apiKey: key,
@@ -547,6 +559,7 @@ export class ComposioSessionManager {
       }
       const toolkits = toolkitsKey ? toolkitsKey.split(',') : [];
       const session = await router.createSession({ userId: this.userId, toolkits });
+      createdSession = session;
       this.createdSessions += 1;
       if (generation !== this.connectionGeneration) {
         throw new ComposioError(
@@ -568,6 +581,11 @@ export class ComposioSessionManager {
       this.client = client;
       return client;
     } catch (err) {
+      // A REST session may already exist even when MCP connect fails or the
+      // generation was invalidated before the client could be attached.
+      if (createdSession && router && this.session !== createdSession) {
+        await router.deleteSession(createdSession.sessionId).catch(() => undefined);
+      }
       // Lỗi tạo session/nối MCP: không giữ client nửa vời.
       if (err instanceof ComposioError) throw err;
       throw new ComposioError(
