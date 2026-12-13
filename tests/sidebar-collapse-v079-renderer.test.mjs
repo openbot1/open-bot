@@ -95,7 +95,10 @@ async function pressKey(key, code, windowsVirtualKeyCode) {
   // window loses activation under Xvfb. Bring this page forward before
   // testing native keyboard activation; do not replace it with .click().
   await sendCdp('Page.bringToFront');
-  await dispatchKey('keyDown', key, code, windowsVirtualKeyCode);
+  // Enter is a non-text control key in CDP; rawKeyDown invokes the
+  // native button activation default action in Chromium.
+  const downType = key === 'Enter' ? 'rawKeyDown' : 'keyDown';
+  await dispatchKey(downType, key, code, windowsVirtualKeyCode);
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
 }
 
