@@ -20,6 +20,7 @@
  * Run: xvfb-run -a node --test tests/notifications-v087c-renderer.test.mjs
  */
 import test from 'node:test';
+import ts from 'typescript';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -182,6 +183,23 @@ async function waitFor(expression, timeoutMs, label) {
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 const clickTestId = (testId) => `(() => { const el = document.querySelector('[data-testid=${JSON.stringify(testId)}]'); if (!el || el.disabled) return false; el.click(); return true; })()`;
 
+const COMPONENT_SOURCE = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/NotificationsSection.tsx'),
+  'utf8',
+);
+const HELPER_SOURCE = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/toolEventRedaction.ts'),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(HELPER_SOURCE, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
+
 test.before(async () => {
   if (!hasDisplay) return;
   await launchHarness();
@@ -252,4 +270,28 @@ test('renderer: load failure shows the load error and does not crash', { skip: !
     'load failure is exposed as an assertive alert',
   );
   assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="notifications-toggle-"]').length`), 0, 'no toggles on load failure');
+});
+
+test('notification load/toggle/test errors are sanitized while accessible feedback is retained', () => {
+  assert.ok(COMPONENT_SOURCE.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.equal(
+    (COMPONENT_SOURCE.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length,
+    3,
+    'load, toggle-save and test-notification errors use display-only redaction',
+  );
+  assert.doesNotMatch(COMPONENT_SOURCE, /setError\(e instanceof Error \? e\.message/);
+  assert.match(COMPONENT_SOURCE, /className="error" role="alert" data-testid="notifications-error"/);
+  assert.match(COMPONENT_SOURCE, /role="status" aria-live="polite" aria-atomic="true" data-testid="notifications-notice"/);
+  const messages = [
+    'Notification delivery failed: Bearer INLINE_NOTIFICATION_TOKEN',
+    'settings write rejected api_key=INLINE_NOTIFICATION_KEY',
+    'https://user:INLINE_NOTIFICATION_PASSWORD@notify.example/test',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_NOTIFICATION_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+  }
+  const ordinary = 'Notifications could not be saved. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
