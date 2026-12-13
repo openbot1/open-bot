@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { BotConfigLike, MemoryBlockView, MemoryConsolidateView } from '../types';
 
 interface Props {
@@ -73,7 +74,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setConsolidateStatus(status);
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('memoryBlock.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.loadError'))));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -142,7 +143,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNewContent('');
       setNotice(t('memoryBlock.created'));
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.createError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.createError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -175,7 +176,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setEditingId('');
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.saveError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -195,7 +196,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         setError(t('memoryBlock.deleteError'));
       }
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.deleteError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.deleteError'))));
     } finally {
       if (isCurrentAction(action)) setConfirmDeleteId('');
       finishAction(action.requestId);
@@ -214,7 +215,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(attached ? t('memoryBlock.detachedMsg') : t('memoryBlock.attachedMsg'));
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.saveError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -244,7 +245,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryBlock.sharedMsg'));
       await refresh();
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.saveError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -264,7 +265,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.saveError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -279,7 +280,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       if (!isCurrentAction(action)) return;
       setNotice(t('memoryBlock.exported', { count: res.files.length, dir: res.dir }));
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.exportError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.exportError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -301,7 +302,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       );
       await refresh();
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.importError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.importError'))));
     } finally {
       finishAction(action.requestId);
     }
@@ -325,7 +326,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       );
       await refresh();
     } catch (e) {
-      if (isCurrentAction(action)) setError(e instanceof Error ? e.message : t('memoryBlock.consolidateError'));
+      if (isCurrentAction(action)) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlock.consolidateError'))));
     } finally {
       finishAction(action.requestId);
     }
