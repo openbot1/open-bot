@@ -2446,16 +2446,17 @@ export function mockSupportsVisionFromProviderConfig(
  * MeteredProvider) trước khi dispose; dùng chung cho destroyBot,
  * shutdown và switchModel. Best-effort, không throw.
  */
-function disposeProvider(provider: Provider): void {
+function disposeProvider(provider: Provider): Promise<void> {
   try {
     const inner =
       (provider as unknown as { wrapped?: Provider }).wrapped ?? provider;
-    const disposed = inner.dispose?.();
-    if (disposed && typeof (disposed as Promise<void>).catch === 'function') {
-      (disposed as Promise<void>).catch(() => undefined);
-    }
+    return Promise.resolve(inner.dispose?.()).then(
+      () => undefined,
+      () => undefined,
+    );
   } catch {
     // Best-effort.
+    return Promise.resolve();
   }
 }
 
@@ -2658,6 +2659,8 @@ export class AgentCoordinator {
   private readonly toolFactory: ToolFactory;
   private readonly emitFn: (notification: CoordinatorNotification) => void;
   private shuttingDown = false;
+  /** Completion barrier for asynchronous resources released during shutdown. */
+  private shutdownCleanup: Promise<void> = Promise.resolve();
   /** callId -> resolve(decision). Answered by `respondApproval`. v0.12: có thể kèm args đã sửa. */
   private readonly pendingApprovals = new Map<string, (decision: boolean | ApprovalDecision) => void>();
   /**
@@ -9485,6 +9488,7 @@ export class AgentCoordinator {
   shutdown(): ShutdownResult {
     if (this.shuttingDown) return { ok: true };
     this.shuttingDown = true;
+    const cleanupTasks: Promise<void>[] = [];
     // v0.8: queued runs never start after shutdown (their run()
     // promises reject instead of hanging until the process exits).
     this.cancelQueuedRuns();
@@ -9499,22 +9503,22 @@ export class AgentCoordinator {
     this.planApprovedRuns.clear();
     // v0.58: đóng Composio session + MCP client (best-effort, async —
     // tiến trình con thoát khi stdin đóng dù dispose còn chạy dở).
-    void this.composioManager.close().catch(() => undefined);
+    cleanupTasks.push(this.composioManager.close().catch(() => undefined));
     // Stop the exec daemon (best-effort, async — the child exits on its
     // own when stdin closes even if this dispose is still in flight).
     if (this.daemonClient) {
       const daemon = this.daemonClient;
       this.daemonClient = null;
-      void daemon.dispose().catch(() => undefined);
+      cleanupTasks.push(daemon.dispose().catch(() => undefined));
     }
     // M5: kill toàn bộ process CLI còn sống theo harness registry
     // (best-effort, async) + từ chối permission đang chờ — chống rò
     // process khi shutdown. Registry trống sau đó.
     if (this.harness) {
-      void this.harness.shutdownAll().catch(() => undefined);
+      cleanupTasks.push(this.harness.shutdownAll().then(() => undefined).catch(() => undefined));
     }
     // v0.14: kill sandboxed plugin children (best-effort, async).
-    void disposePluginManagers().catch(() => undefined);
+    cleanupTasks.push(disposePluginManagers().catch(() => undefined));
     // v0.28: close the MCP client pool (best-effort, async) so pooled
     // stdio children do not linger after shutdown; idle eviction alone
     // would leave them up to 5 minutes.
@@ -9522,7 +9526,8 @@ export class AgentCoordinator {
       const toolsMod = require('@open-bot/tools') as {
         closeMcpClientPool?: () => Promise<void>;
       };
-      void toolsMod.closeMcpClientPool?.().catch(() => undefined);
+      const closePool = toolsMod.closeMcpClientPool?.();
+      if (closePool) cleanupTasks.push(closePool.catch(() => undefined));
     } catch {
       // Best-effort: tools package unavailable in this embedder.
     }
@@ -9535,7 +9540,7 @@ export class AgentCoordinator {
       // M1: provider CLI giữ process sống — dispose để kill process đó
       // khi shutdown (best-effort, async). M4: qua helper (unwrap
       // MeteredProvider) như destroyBot.
-      disposeProvider(entry.provider);
+      cleanupTasks.push(disposeProvider(entry.provider));
       // v0.24 (W17d): shutdown xoá lịch sử sampling dùng chung của bot.
       entry.samplingContextStore.clear();
       try {
@@ -9545,9 +9550,21 @@ export class AgentCoordinator {
       }
     }
     this.bots.clear();
+    this.shutdownCleanup = Promise.all(cleanupTasks).then(() => undefined);
     return { ok: true };
   }
-}
+
+
+  /**
+   * Await best-effort asynchronous cleanup after initiating shutdown.
+   * Keep shutdown() synchronous for existing RPC callers; tests and hosts
+   * that must not leave child processes/handles behind can await this barrier.
+   */
+  async shutdownAndWait(): Promise<ShutdownResult> {
+    const result = this.shutdown();
+    await this.shutdownCleanup;
+    return result;
+  }}
 
 /**
  * stdio entry point: read NDJSON requests from stdin, write NDJSON
