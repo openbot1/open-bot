@@ -667,9 +667,9 @@ after(async () => {
     }
   }
   try {
-    coordinator.shutdown();
+    await coordinator.shutdownAndWait();
   } catch {
-    // Bỏ qua — shutdown là best-effort ở đây.
+    // Best-effort cleanup, but await provider/MCP/plugin/daemon drains.
   }
   await new Promise((resolve) => coordMock.server.close(() => resolve()));
   for (const dir of coordTmpDirs.splice(0)) {
