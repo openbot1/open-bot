@@ -136,8 +136,8 @@ test('terminateProcessTree stops a surviving descendant after the original paren
   const parentScript = [
     "const { spawn } = require('node:child_process');",
     "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
-    "process.stdout.write('READY ' + child.pid + '\\n', () => process.exit(0));",
-  ].join('\\n');
+    "process.stdout.write('READY ' + child.pid + '\n', () => process.exit(0));",
+  ].join('\n');
 
   const parent = spawnProcessTree(process.execPath, ['-e', parentScript], {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -149,7 +149,7 @@ test('terminateProcessTree stops a surviving descendant after the original paren
   let childPid;
   let terminated = false;
   try {
-    const ready = await waitForLine(parent.stdout, /READY (\\d+)/);
+    const ready = await waitForLine(parent.stdout, /READY (\d+)/);
     childPid = Number(ready[1]);
     await parentExited;
 
