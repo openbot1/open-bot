@@ -138,7 +138,7 @@ test('CI test-file reporter redacts error metadata fields as well as the message
   }]);
 
   for await (const line of testFileProgressReporter(source)) output.push(line);
-  const completed = JSON.parse(output[0].replace(/^\\[test-file-complete\\] /, ''));
+  const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
 
   assert.equal(completed.failure.name, 'AWS_SECRET_ACCESS_KEY=[REDACTED]');
   assert.equal(completed.failure.code, 'AWS_SESSION_TOKEN=[REDACTED]');
