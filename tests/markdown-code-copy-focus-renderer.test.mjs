@@ -19,8 +19,8 @@ const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron')
 const CDP_PORT = 10000 + (process.pid % 10000);
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-markdown-copy-focus-'));
-const bundlePath = path.join(tmpDir, 'bundle.js');
+let tmpDir = null;
+let bundlePath = null;
 
 let child = null;
 let ws = null;
@@ -100,6 +100,8 @@ async function connectCdp() {
 }
 
 async function launchHarness() {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-markdown-copy-focus-'));
+  bundlePath = path.join(tmpDir, 'bundle.js');
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-markdown-copy-focus-harness',
     private: true,
@@ -249,6 +251,6 @@ test('Markdown copy keeps keyboard focus for Clipboard API and fallback success/
     assert.equal(pageExceptions.length, 0, `uncaught renderer exceptions: ${pageExceptions.slice(0, 3).join('\n')}`);
   } finally {
     await quitHarness();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
