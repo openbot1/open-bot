@@ -67,7 +67,9 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(app.includes('window.openBot.getVaultNoStorage()'));
   assert.ok(app.includes('if (enabled) {\n        clearStoresForNoStorage();\n        setSidebarPersistenceAllowed(false);'));
   assert.ok(app.includes('if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed })'));
-  assert.match(app, /onToggleCollapse=\{\(\) => setSidebarCollapsed\(\(v\) => !v\)\}/);
+  assert.ok(app.includes('onToggleCollapse={toggleSidebarCollapsed}'));
+  assert.ok(app.includes('sidebarTouchedRef.current = true'));
+  assert.ok(app.includes('noStoragePolicyVersionRef.current !== policyVersion'));
 
   assert.ok(settings.includes('onNoStorageChange?: (enabled: boolean) => void;'));
   assert.ok(settings.includes('onNoStorageChange?.(res.enabled);'));
