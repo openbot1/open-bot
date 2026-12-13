@@ -42,7 +42,11 @@ import {
   applyAppToolCaps,
 } from '../packages/core/dist/apps/index.js';
 import { filterTools } from '../packages/core/dist/agent/toolFilter.js';
-import { AgentCoordinator, defaultToolFactory } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  defaultToolFactory,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 import { CoordinatorClient } from '../packages/core/dist/coordinator/client.js';
 import { BotMemory } from '../packages/core/dist/agent/memory.js';
 import { Vault } from '../packages/core/dist/vault/vault.js';
@@ -860,11 +864,7 @@ after(async () => {
       // Bot có thể đã bị xoá — bỏ qua.
     }
   }
-  try {
-    await coordinator.shutdownAndWait();
-  } catch {
-    // Best-effort cleanup, but await provider/MCP/plugin/daemon drains.
-  }
+  await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
   await new Promise((resolve) => coordMock.server.close(() => resolve()));
   for (const dir of coordTmpDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
