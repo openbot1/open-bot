@@ -12719,7 +12719,12 @@ function createWindow(): void {
     );
   };
   mainWindow.webContents.on('will-navigate', handleMainFrameNavigation);
-  mainWindow.webContents.on('will-redirect', handleMainFrameNavigation);
+  mainWindow.webContents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+    // Electron emits will-redirect for subframes too; only the privileged
+    // top-level document must remain pinned to the renderer entrypoint.
+    if (isMainFrame === false) return;
+    handleMainFrameNavigation(event, url);
+  });
 
   // Never create Electron child windows for links supplied by MCP servers,
   // agent output, or other renderer content. Open only validated HTTP(S)
