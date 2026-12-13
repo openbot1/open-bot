@@ -227,6 +227,41 @@ export class ComposioToolRouter {
   }
 
   /**
+   * Delete a Tool Router session. Composio returns 404 for an already-deleted
+   * session, which is treated as successful idempotent cleanup.
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new ComposioError('composio_session_failed', 'Xóa Composio session cần sessionId không rỗng.');
+    }
+    const apiKey = this.requireApiKey();
+    let response: { status: number; text: () => Promise<string> };
+    try {
+      response = await this.fetchFn(
+        `${this.baseUrl}/tool_router/session/${encodeURIComponent(sessionId)}`,
+        {
+          method: 'DELETE',
+          headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+        },
+      );
+    } catch (err) {
+      throw new ComposioError(
+        'composio_session_failed',
+        this.sanitize(`Không xóa được Composio session: ${err instanceof Error ? err.message : String(err)}`),
+      );
+    }
+    if (response.status === 404) return;
+    const body = await response.text().catch(() => '');
+    if (response.status < 200 || response.status >= 300) {
+      const hint = body ? this.sanitize(body.slice(0, 300)) : '';
+      throw new ComposioError(
+        'composio_http_error',
+        `Composio trả HTTP ${response.status} khi xóa session${hint ? `: ${hint}` : ''}.`,
+      );
+    }
+  }
+
+  /**
    * Liệt kê tool của session (REST, phân trang bằng cursor).
    * Trả `{ items, nextCursor }`; item có slug/description/input_parameters.
    */
