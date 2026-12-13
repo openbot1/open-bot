@@ -9746,7 +9746,7 @@ export async function runCoordinatorStdio(): Promise<void> {
               .then(() => process.exit(0))
               .catch(() => {
                 process.stderr.write(
-                  '[coordinator] Shutdown cleanup failed or exceeded its 10000 ms deadline; resource revocation is unconfirmed.\\n',
+                  '[coordinator] Shutdown cleanup failed or exceeded its 10000 ms deadline; resource revocation is unconfirmed.\n',
                 );
                 process.exit(1);
               });
