@@ -235,7 +235,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
             )}
             {state.lastTool && (
               <p style={{ margin: '0 0 4px' }}>
-                {t('eventLogTravel.lastTool')}: <code>{state.lastTool}</code>
+                {t('eventLogTravel.lastTool')}: <code>{String(redactToolEventValue(state.lastTool))}</code>
               </p>
             )}
             {state.lastText && (
