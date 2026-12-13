@@ -481,11 +481,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  try {
-    coordinator.shutdown();
-  } catch {
-    // Bỏ qua.
-  }
+  await coordinator.shutdownAndWait();
   await new Promise((resolve) => mock.server.close(() => resolve()));
   for (const dir of harnessTmpDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
