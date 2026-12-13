@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
 /**
@@ -103,7 +104,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       templatesLoadedOnce.current = true;
     } catch (e) {
       if (!mountedRef.current || requestId !== loadRequestGeneration.current) return;
-      setLoadError(e instanceof Error ? e.message : t('pluginTemplate.loadError'));
+      setLoadError(String(redactToolEventValue(String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))))));
     } finally {
       if (mountedRef.current && requestId === loadRequestGeneration.current && showLoading) {
         setTemplatesLoading(false);
@@ -196,7 +197,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setMessage(t('pluginTemplate.createOk', { name: saved.name }));
     } catch (e) {
       if (mountedRef.current) {
-        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+        setError(t('common.error', { message: String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))) }));
       }
     } finally {
       finishAction();
@@ -222,7 +223,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       onInstalled();
     } catch (e) {
       if (mountedRef.current) {
-        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+        setError(t('common.error', { message: String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))) }));
       }
     } finally {
       finishAction();
@@ -254,7 +255,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       URL.revokeObjectURL(url);
     } catch (e) {
       if (mountedRef.current) {
-        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+        setError(t('common.error', { message: String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))) }));
       }
     } finally {
       finishAction();
@@ -277,7 +278,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setMessage(t('pluginTemplate.importOk', { name: imported.name }));
     } catch (e) {
       if (mountedRef.current) {
-        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+        setError(t('common.error', { message: String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))) }));
       }
     } finally {
       if (mountedRef.current && fileInputRef.current) fileInputRef.current.value = '';
@@ -313,7 +314,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setMessage(t('pluginTemplate.deleteOk'));
     } catch (e) {
       if (mountedRef.current) {
-        setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+        setError(t('common.error', { message: String(redactToolEventValue(e instanceof Error ? e.message : t('pluginTemplate.loadError'))) }));
       }
     } finally {
       finishAction();
