@@ -251,6 +251,7 @@ test('M5 ndjson redact: secret key/Bearer/chuỗi dài/tool args value không l�
   assert.equal(payload.nested.password, '<redacted>');
   assert.equal(payload.inputTokens, 60);
   assert.equal(payload.outputTokens, 18);
+  assert.match(payload.text, /Authorization: Bearer <redacted>/);
   assert.match(payload.text, /Bearer <redacted>/);
   assert.doesNotMatch(payload.text, /sk-fake-1234567890/);
   assert.doesNotMatch(payload.text, /tok-fake-abcdef/);
