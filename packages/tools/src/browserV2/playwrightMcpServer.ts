@@ -160,7 +160,7 @@ export const PLAYWRIGHT_MCP_TOOLS: PlaywrightMcpToolDef[] = [
 const TOOL_NAMES = new Set(PLAYWRIGHT_MCP_TOOLS.map((t) => t.name));
 
 export interface PlaywrightMcpServerOptions {
-  /** Cấu hình session v2 (egress allowlist, launcher fake/thật...). */
+  /** Cấu hình session v2 (egress allowlist and browser policy). */
   session?: BrowserV2Options;
   /** Session có sẵn (test inject; ưu tiên hơn `session` options). */
   sessionInstance?: BrowserV2Session;
