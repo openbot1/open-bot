@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import ts from 'typescript';
 
 const source = readFileSync(
   new URL('../apps/desktop/src/renderer/components/HarnessV2View.tsx', import.meta.url),
   'utf8',
 );
+
+const HELPER = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/toolEventRedaction.ts', import.meta.url),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(HELPER, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
 
 test('Harness V2 tablist is labelled and contains only tabs', () => {
   const tablist = source.match(
@@ -32,4 +46,26 @@ test('Harness V2 tabs support ArrowLeft/ArrowRight wrap and Home/End', () => {
   assert.match(source, /case 'End':[\s\S]*?nextIndex = TAB_KEYS\.length - 1/);
   assert.match(source, /tabButtons\?\.\[nextIndex\]\?\.focus\(\)/);
   assert.match(source, /setTab\(TAB_KEYS\[nextIndex\]\)/);
+});
+
+test('Harness V2 operation errors are sanitized before visible feedback', () => {
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  for (const [fallback, count] of [['harness2.loadError', 5], ['harness2.createError', 1]]) {
+    const expected = `setError(String(redactToolEventValue(e instanceof Error ? e.message : t('${fallback}'))));`;
+    assert.equal(source.split(expected).length - 1, count, `${fallback} paths are redacted`);
+  }
+  assert.equal((source.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length, 6);
+  assert.doesNotMatch(source, /setError\(e instanceof Error \? e\.message/);
+  const messages = [
+    'Harness routine failed: Bearer INLINE_HARNESS_TOKEN',
+    'Harness create failed api_key=INLINE_HARNESS_KEY',
+    'https://user:INLINE_HARNESS_PASSWORD@harness.example/runs',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_HARNESS_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+  }
+  const ordinary = 'The harness routine could not be created. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
