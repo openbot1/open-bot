@@ -42,6 +42,10 @@ function sanitizeString(value: string): string {
   // xác — như tracing sanitizeText (tracer.ts).
   out = out.replace(PRIVATE_KEY_BLOCK_RE, REDACTED);
   out = out.replace(KNOWN_KEY_SHAPE_RE, REDACTED);
+  // Authorization values may contain a scheme plus credentials (for example,
+  // `Bearer <token>`). Redact the whole header value so the generic key/value
+  // matcher cannot consume only the scheme and leave the token suffix behind.
+  out = out.replace(AUTHORIZATION_VALUE_RE, (_m, key: string, separator: string, scheme: string | undefined) => `${key}${separator} ${scheme ?? ''}${REDACTED}`);
   out = out.replace(KEY_VALUE_SHAPE_RE, (_m, key: string) => `${key}=${REDACTED}`);
   const suffix = '…[cắt ngắn]';
   return out.length > HARNESS_LOG_STRING_LIMIT
@@ -52,8 +56,10 @@ function sanitizeString(value: string): string {
 /** Dạng key provider đã biết (`sk-…`, `xai-…`, `sk-ant-…`). */
 const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b|\bsk_(?:live|test)_[A-Za-z0-9]{8,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bglpat-[A-Za-z0-9_-]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bxapp-[A-Za-z0-9-]{10,}\b|\bnpm_[A-Za-z0-9]{20,}\b|\bpypi-[A-Za-z0-9_-]{20,}\b|\bdckr_pat_[A-Za-z0-9_-]{20,}\b|\bhf_[A-Za-z0-9]{20,}\b|\bAKIA[0-9A-Z]{16}\b|\bASIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/gi;
 /** `apiKey: <value>` / `token=<value>` / `password: <value>` trong text tự do. */
+const AUTHORIZATION_VALUE_RE =
+  /\b(authorization)\s*([:=])\s*([A-Za-z][A-Za-z0-9_-]*\s+)?[^\r\n,;]+/gi;
 const KEY_VALUE_SHAPE_RE =
-  /\b(api[-_]?(?:key|token)|access[-_]?key(?:[-_]?id)?|access[-_]?token|refresh[-_]?token|aws[-_]?access[-_]?key[-_]?id|aws[-_]?secret[-_]?access[-_]?key|aws[-_]?session[-_]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session[-_]?token|signature|sig|client[-_]?secret|authorization|private[-_]?key|passphrase|credentials?|cookie|auth[-_]?token|secret|password|passwd|pwd|token)["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s&;,]+)/gi;
+  /\b(api[-_]?(?:key|token)|access[-_]?key(?:[-_]?id)?|access[-_]?token|refresh[-_]?token|aws[-_]?access[-_]?key[-_]?id|aws[-_]?secret[-_]?access[-_]?key|aws[-_]?session[-_]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session[-_]?token|signature|sig|client[-_]?secret|private[-_]?key|passphrase|credentials?|cookie|auth[-_]?token|secret|password|passwd|pwd|token)["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s&;,]+)/gi;
 /** User-info in URLs can contain basic-auth credentials; keep the scheme/host boundary, never the user-info. */
 const URL_USERINFO_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
 /** PEM private-key blocks must never be truncated into a partially visible secret. */
