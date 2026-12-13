@@ -103,6 +103,9 @@ test('Electron main window denies popup creation and delegates HTTP(S) links to 
   }
   assert.match(createWindow, /isTrustedMainWindowNavigation\(/);
   assert.match(createWindow, /handleMainFrameNavigation/);
+  assert.match(createWindow, /if \(isMainFrame === false\) return;/,
+    'subframe redirects must not be misrouted to the system browser');
+  assert.match(createWindow, /handleMainFrameNavigation\(event, url\)/);
   assert.match(createWindow, /handleExternalWindowOpen\(/);
   assert.match(createWindow, /\(externalUrl\) => shell\.openExternal\(externalUrl\)/);
   const policySource = readFileSync(
