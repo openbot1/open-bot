@@ -32,6 +32,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStatusView, HarnessThreadLogEntryView, HarnessThreadLogView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import { appendLiveEventLogEntries, eventLogEntryKey, mergeEventLogEntries } from './eventLogMerge';
 import EventLogViewer from './EventLogViewer';
 
@@ -314,7 +315,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
         setPageOffset(offset + page.entries.length);
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('eventlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('eventlog.loadError'))));
         if (!append) setEntries([]);
       } finally {
         // Only the current generation may clear the spinner — a stale
