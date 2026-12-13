@@ -453,11 +453,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  try {
-    coordinator.shutdown();
-  } catch {
-    // Best-effort.
-  }
+  await coordinator.shutdownAndWait();
   for (const dir of botDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
