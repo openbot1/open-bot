@@ -307,6 +307,7 @@ function makeManager(mock, opts = {}) {
     getEnabledToolkits: opts.getEnabledToolkits ?? (() => ['gmail']),
     baseUrl: `http://127.0.0.1:${mock.port}/api/v3.1`,
     ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : { fetchFn: mockFetchFn() }),
+    ...(opts.createMcpClient ? { createMcpClient: opts.createMcpClient } : {}),
   });
 }
 
@@ -491,6 +492,43 @@ test('composio v058: MCP báo isError → ComposioError sạch, không crash tur
       return true;
     },
   );
+  await manager.close();
+});
+
+test('composio close during MCP client creation waits for and closes the late client', async () => {
+  const mock = await startMockComposio();
+  let announceCreate;
+  const createStarted = new Promise((resolve) => { announceCreate = resolve; });
+  let releaseClient;
+  const pendingClient = new Promise((resolve) => { releaseClient = resolve; });
+  let closeCalls = 0;
+  const lateClient = {
+    callTool: async () => 'must not execute after close',
+    close: async () => { closeCalls += 1; },
+  };
+  const manager = makeManager(mock, {
+    createMcpClient: async () => {
+      announceCreate();
+      return pendingClient;
+    },
+  });
+  const tools = createComposioMetaTools({ manager });
+  const pendingCall = toolByName(tools, COMPOSIO_SEARCH_TOOL).execute(
+    { query: 'search while closing' },
+    { workspaceDir: tmpDir('composio-close-race-'), botId: 'close-race' },
+  );
+
+  await createStarted;
+  const closing = manager.close();
+  releaseClient(lateClient);
+  await closing;
+
+  await assert.rejects(
+    pendingCall,
+    (err) => err instanceof ComposioError && err.code === 'composio_session_failed' && /invalidated while it was connecting/.test(err.message),
+  );
+  assert.equal(closeCalls, 1, 'a client created after close starts must be closed before close resolves');
+  assert.equal(manager.isConnected(), false, 'a late client must not reattach to a closed manager');
   await manager.close();
 });
 
