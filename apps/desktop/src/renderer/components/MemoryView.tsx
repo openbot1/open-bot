@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { BotConfigLike, MemoryEntryView } from '../types';
 import MemoryBlocksView from './MemoryBlocksView';
 import MemoryBlocksEditor from './MemoryBlocksEditor';
@@ -102,7 +103,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       setStatus(st);
     } catch (e) {
       if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('memory.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.loadError'))));
     } finally {
       if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
@@ -143,7 +144,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       setEditingId('');
       setNotice(t('memory.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.saveError'))));
     }
   };
 
@@ -159,7 +160,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
         setError(t('memory.deleteError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.deleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.deleteError'))));
     } finally {
       setConfirmDeleteId('');
     }
@@ -179,7 +180,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       URL.revokeObjectURL(url);
       setNotice(t('memory.exported'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.exportError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.exportError'))));
     }
   };
 
