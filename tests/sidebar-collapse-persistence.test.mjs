@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { clearStoresForNoStorage, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
+import { clearStoresForNoStorageWithStatus, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
 import { resolveSidebarCollapsed } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,7 +46,9 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
     assert.equal(uiLayoutStore.save({ sidebarCollapsed: false }), true);
     assert.deepEqual(uiLayoutStore.load(), { sidebarCollapsed: false });
 
-    clearStoresForNoStorage();
+    const cleared = clearStoresForNoStorageWithStatus();
+    assert.deepEqual(cleared.failed, [], 'all client-persisted keys should clear when storage is writable');
+    assert.ok(cleared.cleared.includes('open-bot:ui-layout'));
     assert.equal(storage.has('open-bot:ui-layout'), false, 'NO_STORAGE clears the persisted layout envelope');
     assert.deepEqual(uiLayoutStore.load(), {}, 'cleared layout returns to the responsive first-run fallback');
   } finally {
@@ -58,12 +60,67 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
   }
 });
 
+test('ui-layout loadWithStatus exposes blocked and corrupt storage instead of hiding failures', () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const storage = {
+    getItem() { throw new Error('storage access denied'); },
+    setItem() { throw new Error('storage access denied'); },
+    removeItem() { throw new Error('storage access denied'); },
+  };
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: storage },
+  });
+
+  try {
+    const blocked = uiLayoutStore.loadWithStatus();
+    assert.equal(blocked.ok, false);
+    assert.deepEqual(blocked.value, {});
+
+    storage.getItem = () => '{invalid-json';
+    const corrupt = uiLayoutStore.loadWithStatus();
+    assert.equal(corrupt.ok, false);
+    assert.deepEqual(corrupt.value, {});
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  }
+});
+
+test('NO_STORAGE clear reports client-persisted keys that could not be removed', () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const values = new Map([['open-bot:ui-layout', 'existing-layout']]);
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key) => values.get(key) ?? null,
+        setItem: (key, value) => values.set(key, value),
+        removeItem: (key) => {
+          if (key === 'open-bot:ui-layout') throw new Error('storage removal denied');
+          values.delete(key);
+        },
+      },
+    },
+  });
+
+  try {
+    const result = clearStoresForNoStorageWithStatus();
+    assert.ok(result.failed.includes('open-bot:ui-layout'));
+    assert.ok(!result.cleared.includes('open-bot:ui-layout'));
+    assert.equal(values.has('open-bot:ui-layout'), true, 'failed removal must remain visible to the caller');
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  }
+});
+
 test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves user toggles', () => {
   const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
   const settings = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsView.tsx'), 'utf8');
   const securityTab = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsSecurityTab.tsx'), 'utf8');
 
-  assert.ok(app.includes("import { clearStoresForNoStorage, uiLayoutStore } from './store/persistedStore';"));
+  assert.ok(app.includes("import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';"));
   assert.ok(app.includes('handleNoStorageChange'));
   assert.ok(app.includes("import { resolveSidebarCollapsed } from './store/sidebarLayout';"));
   assert.match(
