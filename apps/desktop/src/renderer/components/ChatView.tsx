@@ -90,6 +90,8 @@ export type ChatMessageWithVision = ChatMessageView & {
 
 interface Props {
   bot: BotConfigLike | null;
+  /** Active conversation id; changing threads resets the reader's follow state. */
+  conversationKey?: string | null;
   messages: ChatMessageWithVision[];
   status: ChatStatus;
   toolEvents: ToolEvent[];
@@ -160,7 +162,7 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
-export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
+export default function ChatView({ bot, conversationKey, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
 
   const copyMessage = async (id: string, text: string): Promise<void> => {
@@ -520,14 +522,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     }
   }, [messages, toolEvents, status]);
 
-  // A different bot is a different conversation context: begin at its latest
-  // messages instead of carrying the previous conversation's scroll position.
+  // A different bot or thread is a new conversation context. Reset live-follow
+  // so the new history opens at its latest message, never the old scroll offset.
   useEffect(() => {
     shouldFollowChatRef.current = true;
     setShowJumpToLatest(false);
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [bot?.id]);
+  }, [bot?.id, conversationKey]);
 
   useEffect(() => {
     if (!bot) return;
