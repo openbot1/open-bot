@@ -79,9 +79,15 @@ async function killWindowsProcessTree(pid) {
 }
 
 /**
- * Terminate the entire process tree, including descendants that outlive
- * their direct parent. Failures are surfaced so CI cannot report a green
- * test while leaving worker processes behind.
+ * Terminate a process tree and surface every unverified cleanup result.
+ *
+ * POSIX signals the dedicated process group, so descendants can still be
+ * reaped after the direct parent exits. Windows uses taskkill /T against the
+ * supplied root PID; that path requires the root process to remain addressable.
+ * If taskkill cannot confirm the tree operation (including a missing root PID),
+ * the promise rejects instead of claiming descendant cleanup succeeded. A
+ * Windows Job Object is required if callers must reap descendants after root
+ * process exit.
  */
 export async function terminateProcessTree(child, {
   termTimeoutMs = 3000,
