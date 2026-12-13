@@ -259,6 +259,14 @@ test('snapshot create and restore refuse to race with an active exec across fres
         () => other.restoreSnapshot(snapshot.id),
         /workspace commands are running/,
       );
+      assert.throws(
+        () => other.readFile('state.txt'),
+        /workspace commands are running/,
+      );
+      assert.throws(
+        () => other.writeFile('blocked-during-exec.txt', 'must-not-write'),
+        /workspace commands are running/,
+      );
     }
     assert.throws(
       () => manager.destroy(workspace.id),
@@ -274,6 +282,10 @@ test('snapshot create and restore refuse to race with an active exec across fres
   }
 
   assert.doesNotThrow(() => separateManagerInstance.restoreSnapshot(snapshot.id));
+  assert.equal(separateManagerInstance.readFile('state.txt'), 'snapshot-state');
+  assert.doesNotThrow(() => separateManagerInstance.writeFile('after-exec.txt', 'now-allowed'));
+  assert.equal(separateManagerInstance.readFile('after-exec.txt'), 'now-allowed');
+  assert.equal(fs.existsSync(path.join(workspace.meta.filesDir, 'blocked-during-exec.txt')), false);
 });
 
 
