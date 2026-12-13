@@ -427,10 +427,13 @@ export default function ChatView({
       setInput('');
       inputRef.current = '';
     }
-    if (!draftsHydrationReady || hydratedDraftBotRef.current === bot.id) return;
-    // Do not mark this bot hydrated while NO_STORAGE is active: a later
-    // verified OFF transition must still reconcile any text typed in-session.
-    if (!draftsPersistenceAllowed) return;
+    if (!draftsHydrationReady || !draftsPersistenceAllowed) {
+      // A policy lock invalidates the one-time hydration marker. When Vault is
+      // later verified OFF, reconcile any text typed while persistence was closed.
+      hydratedDraftBotRef.current = null;
+      return;
+    }
+    if (hydratedDraftBotRef.current === bot.id) return;
     hydratedDraftBotRef.current = bot.id;
     try {
       const matchingDrafts = composerDraftsStore.list().filter((draft) => draft.value.botId === bot.id);
