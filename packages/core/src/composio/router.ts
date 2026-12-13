@@ -267,8 +267,8 @@ export class ComposioToolRouter {
         })(),
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(() => {
-            controller.abort();
             reject(new Error(`Composio session DELETE exceeded its ${this.deleteTimeoutMs} ms deadline.`));
+            controller.abort();
           }, this.deleteTimeoutMs);
         }),
       ]);
