@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { clearStoresForNoStorageWithStatus, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
+import { PersistedStore as CorePersistedStore } from '../packages/core/src/client/persistedStore.ts';
 import { resolveSidebarCollapsed } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,6 +59,49 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
       delete globalThis.window;
     }
   }
+});
+
+test('core PersistedStore loadWithStatus reports blocked, corrupt and incompatible storage', () => {
+  const reports = [];
+  let raw = null;
+  let blocked = false;
+  const storage = {
+    getItem() {
+      if (blocked) throw new Error('storage access denied');
+      return raw;
+    },
+    setItem(_key, value) { raw = value; },
+    removeItem() { throw new Error('storage removal denied'); },
+  };
+  const store = new CorePersistedStore({
+    key: 'core:test-layout',
+    schemaVersion: 2,
+    scope: 'client-persisted',
+    accountSensitive: false,
+    defaultValue: { sidebarCollapsed: false },
+  }, storage, (report) => reports.push(report));
+
+  blocked = true;
+  assert.deepEqual(store.loadWithStatus(), {
+    value: { sidebarCollapsed: false },
+    ok: false,
+  });
+  assert.equal(store.load().sidebarCollapsed, false, 'legacy load remains value-only and backward-compatible');
+
+  blocked = false;
+  raw = '{invalid-json';
+  assert.equal(store.loadWithStatus().ok, false);
+
+  raw = JSON.stringify({
+    schemaVersion: 1,
+    scope: 'client-persisted',
+    accountSensitive: false,
+    value: { sidebarCollapsed: true },
+  });
+  assert.equal(store.loadWithStatus().ok, false, 'unknown old schema must not be reported as reliable without a migration');
+  assert.ok(reports.some((report) => report.operation === 'load'));
+  assert.equal(store.clear(), false, 'failed removal must be visible to the caller');
+  assert.ok(reports.some((report) => report.operation === 'clear'));
 });
 
 test('ui-layout loadWithStatus exposes blocked and corrupt storage instead of hiding failures', () => {
