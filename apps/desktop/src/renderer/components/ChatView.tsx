@@ -429,16 +429,45 @@ export default function ChatView({
     }
     if (!draftsHydrationReady || hydratedDraftBotRef.current === bot.id) return;
     hydratedDraftBotRef.current = bot.id;
-    if (!draftsPersistenceAllowed || inputTouchedRef.current || inputRef.current.trim()) return;
+    if (!draftsPersistenceAllowed) return;
     try {
-      const draft = composerDraftsStore.list().find((d) => d.value.botId === bot.id) ?? null;
+      const matchingDrafts = composerDraftsStore.list().filter((draft) => draft.value.botId === bot.id);
+      const currentInput = inputRef.current;
+      if (inputTouchedRef.current || currentInput.trim()) {
+        // Typing can happen before the asynchronous Vault bootstrap completes.
+        // Once normal persistence is allowed, reconcile that live text with the
+        // stored draft instead of leaving an older draft orphaned on disk.
+        if (currentInput.trim()) {
+          const activeDraft = matchingDrafts[0] ?? null;
+          draftIdRef.current = activeDraft && composerDraftsStore.update(
+            activeDraft.id,
+            { botId: bot.id, text: currentInput },
+          )
+            ? activeDraft.id
+            : composerDraftsStore.create({ botId: bot.id, text: currentInput });
+          for (const staleDraft of matchingDrafts.slice(1)) {
+            composerDraftsStore.remove(staleDraft.id);
+          }
+        } else {
+          // An intentional clear while Vault was pending supersedes every
+          // previously saved draft for this bot.
+          for (const staleDraft of matchingDrafts) {
+            composerDraftsStore.remove(staleDraft.id);
+          }
+          draftIdRef.current = null;
+        }
+        return;
+      }
+      const draft = matchingDrafts[0] ?? null;
       draftIdRef.current = draft?.id ?? null;
       setInput(draft?.value.text ?? '');
       inputRef.current = draft?.value.text ?? '';
     } catch {
       draftIdRef.current = null;
-      setInput('');
-      inputRef.current = '';
+      if (!inputTouchedRef.current) {
+        setInput('');
+        inputRef.current = '';
+      }
     }
   }, [bot?.id, draftsHydrationReady, draftsPersistenceAllowed]);
 
