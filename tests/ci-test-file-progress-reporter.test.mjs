@@ -68,11 +68,16 @@ test('CI test-file reporter emits bounded redacted failure details without stack
           passed: false,
           duration_ms: 12,
           error: {
-            name: 'AssertionError',
-            code: 'ERR_ASSERTION',
+            name: 'Error',
+            code: 'ERR_TEST_FAILURE',
             failureType: 'testCodeFailure',
-            message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" at https://alice:URL_PASSWORD@mcp.example/private',
-            stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
+            message: 'test worker wrapped an assertion failure',
+            cause: {
+              name: 'AssertionError',
+              code: 'ERR_ASSERTION',
+              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" at https://alice:URL_PASSWORD@mcp.example/private',
+              stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
+            },
           },
         },
       },
@@ -84,7 +89,7 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.equal(output.length, 1);
   const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
   assert.equal(completed.passed, false);
-  assert.equal(completed.failure.name, 'AssertionError');
+  assert.equal(completed.failure.name, 'AssertionError', 'report the wrapped test's actual failure, not only ERR_TEST_FAILURE');
   assert.equal(completed.failure.code, 'ERR_ASSERTION');
   assert.equal(completed.failure.failureType, 'testCodeFailure');
   assert.ok(completed.failure.message.includes('Bearer [REDACTED]'));
