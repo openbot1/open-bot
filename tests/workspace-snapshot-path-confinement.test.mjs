@@ -1100,3 +1100,85 @@ test('local Workspace.exec requires filesystem isolation and does not accept uns
   assert.match(unshareBlock, /isolated:\s*false/);
   assert.match(unshareBlock, /no mount\/filesystem isolation/);
 });
+
+
+test('restore rollback does not enumerate or remove an outside directory swapped in after the rollback root check', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('second.txt', 'second-original');
+  const filesDir = workspace.meta.filesDir;
+  const originalNames = fs.readdirSync(filesDir).sort();
+  assert.equal(originalNames.length, 2);
+
+  const snapshotFilesDir = path.join(
+    workspace.meta.dir,
+    'snapshots',
+    snapshot.id,
+    'files',
+  );
+  const detachedFilesDir = `${filesDir}.detached-before-rollback-cleanup`;
+  const outside = path.join(root, 'outside-rollback-cleanup');
+  fs.mkdirSync(outside);
+  const canary = path.join(outside, 'outside-canary.txt');
+  fs.writeFileSync(canary, 'must-not-be-enumerated-or-deleted', 'utf8');
+
+  const originalCopyFileSync = fsDefault.copyFileSync;
+  const originalOpendirSync = fsDefault.opendirSync;
+  let swapped = false;
+
+  try {
+    // Force failure only after restore has moved every original file into its
+    // exclusive backup, so the catch path must invoke clearDirContents().
+    fsDefault.copyFileSync = (source, destination, mode) => {
+      const sourcePath = path.resolve(String(source));
+      if (sourcePath.startsWith(path.resolve(snapshotFilesDir) + path.sep)) {
+        throw new Error('injected snapshot restore copy failure');
+      }
+      return originalCopyFileSync(source, destination, mode);
+    };
+
+    // Open the genuine rollback directory, then replace its pathname before
+    // clearDirContents can validate/enumerate it. The returned handle still
+    // refers to the original directory; the path now points at an outside
+    // symlink and must be rejected before any external entry is read/deleted.
+    fsDefault.opendirSync = (directory, options) => {
+      const handle = originalOpendirSync(directory, options);
+      if (!swapped && path.resolve(String(directory)) === path.resolve(filesDir)) {
+        fsDefault.renameSync(filesDir, detachedFilesDir);
+        fsDefault.symlinkSync(outside, filesDir, 'dir');
+        swapped = true;
+      }
+      return handle;
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /restore failed and rollback was incomplete; backup preserved at /,
+    );
+  } finally {
+    fsDefault.copyFileSync = originalCopyFileSync;
+    fsDefault.opendirSync = originalOpendirSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(swapped, true, 'the test must replace filesDir after the rollback directory is opened');
+  assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+  assert.equal(
+    fs.readFileSync(canary, 'utf8'),
+    'must-not-be-enumerated-or-deleted',
+    'the outside canary must remain byte-for-byte unchanged',
+  );
+
+  const backupDirs = fs.readdirSync(workspace.meta.dir)
+    .filter((entry) => entry.startsWith('.restore-backup-'));
+  assert.equal(backupDirs.length, 1, 'incomplete rollback must preserve the only copy of original workspace files');
+  const backupDir = path.join(workspace.meta.dir, backupDirs[0]);
+  assert.equal(fs.readFileSync(path.join(backupDir, 'state.txt'), 'utf8'), 'snapshot-state');
+  assert.equal(fs.readFileSync(path.join(backupDir, 'second.txt'), 'utf8'), 'second-original');
+  assert.equal(fs.readdirSync(detachedFilesDir).length, 0, 'the opened original rollback directory was empty after backup');
+});

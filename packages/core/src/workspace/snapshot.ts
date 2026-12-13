@@ -320,21 +320,56 @@ function readCurrentWorkspaceDiskQuota(meta: WorkspaceMeta): number {
 }
 
 function clearDirContents(dir: string): void {
-  let stat: fs.Stats;
+  let initialStat: fs.Stats;
   try {
-    stat = fs.lstatSync(dir);
+    initialStat = fs.lstatSync(dir);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return;
     throw err;
   }
-  // Rollback must never enumerate an external tree if the workspace root
-  // was replaced with a symlink after the initial restore preflight.
-  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+
+  const isOriginalDirectory = (stat: fs.Stats): boolean =>
+    stat.isDirectory() &&
+    !stat.isSymbolicLink() &&
+    stat.dev === initialStat.dev &&
+    stat.ino === initialStat.ino;
+
+  if (!isOriginalDirectory(initialStat)) {
     throw new Error('workspace restore rollback root is no longer a regular directory');
   }
-  for (const entry of fs.readdirSync(dir)) {
-    fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+
+  // Open the directory before enumerating it. A path replacement after this
+  // open cannot redirect reads through the already-open directory handle.
+  // Re-check the path identity after open and after enumeration; if it was
+  // swapped to a symlink, stop before reading or deleting any external entry.
+  const directory = fs.opendirSync(dir);
+  try {
+    if (!isOriginalDirectory(fs.lstatSync(dir))) {
+      throw new Error('workspace restore rollback root changed while opening directory');
+    }
+
+    const entries: string[] = [];
+    while (true) {
+      const entry = directory.readSync();
+      if (entry === null) break;
+      entries.push(entry.name);
+    }
+
+    if (!isOriginalDirectory(fs.lstatSync(dir))) {
+      throw new Error('workspace restore rollback root changed while enumerating directory');
+    }
+
+    for (const entry of entries) {
+      // Node has no portable descriptor-relative unlink API. Re-check the
+      // directory identity immediately before every path-based removal.
+      if (!isOriginalDirectory(fs.lstatSync(dir))) {
+        throw new Error('workspace restore rollback root changed before removing an entry');
+      }
+      fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+    }
+  } finally {
+    directory.closeSync();
   }
 }
 
