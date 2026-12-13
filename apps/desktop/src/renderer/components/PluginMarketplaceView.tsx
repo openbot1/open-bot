@@ -7,6 +7,7 @@ import type {
   QueuedPluginInstallView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Plugin marketplace — browse installed plugins and installable
@@ -102,7 +103,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (q) setQueue(q);
     } catch (err) {
       if (!mountedRef.current || requestId !== loadGeneration.current) return;
-      setError((err as Error).message || t('pluginMarketplace.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('pluginMarketplace.loadError'))));
     } finally {
       if (mountedRef.current && requestId === loadGeneration.current) setLoading(false);
     }
@@ -165,7 +166,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, enabled: result.enabled } : e)));
     } catch (err) {
       if (!mountedRef.current) return;
-      setActionError((err as Error).message || t('pluginMarketplace.toggleError'));
+      setActionError(String(redactToolEventValue((err as Error).message || t('pluginMarketplace.toggleError'))));
     } finally {
       actionInFlight.current = false;
       if (mountedRef.current) setBusyId(null);
@@ -188,7 +189,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       await load();
     } catch (err) {
       if (!mountedRef.current) return;
-      setActionError((err as Error).message || t('pluginMarketplace.installError'));
+      setActionError(String(redactToolEventValue((err as Error).message || t('pluginMarketplace.installError'))));
     } finally {
       actionInFlight.current = false;
       if (mountedRef.current) setBusyId(null);
@@ -282,7 +283,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
             .map((q) => (
               <div key={q.id} style={{ fontSize: 14, marginTop: 4 }}>
                 {q.pluginId} — {q.status}
-                {q.error ? ` (${q.error})` : ''}
+                {q.error ? ` (${String(redactToolEventValue(q.error))})` : ''}
               </div>
             ))}
         </div>
