@@ -5,41 +5,52 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Exact version tag already present on the approved source commit (for example v0.2.0)
-        required: true
+        description: Exact protected version tag for mac/win/linux; unused by the bootstrap target
+        required: false
         type: string
       target:
-        description: One native target per run; repeat sequentially for the remaining platforms
+        description: Bootstrap tag-ref dispatch once, then dispatch one native target against the exact protected tag
         required: true
         type: choice
         options:
+          - bootstrap
           - mac
           - win
           - linux
 
 permissions:
-  contents: write
+  contents: read
 
 # Serialize all target uploads for a tag so electron-builder does not race
 # multiple draft-release mutations.
 concurrency:
-  group: native-draft-release-${{ inputs.release_tag }}
+  group: native-draft-release-${{ inputs.release_tag || inputs.target }}
   cancel-in-progress: false
 
 jobs:
   validate-release-ref:
     name: Validate immutable release source
+    if: inputs.target != 'bootstrap'
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
     steps:
-      - name: Require dispatch from the default branch
+      - name: Require dispatch for the exact protected release tag
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "::error::Run this workflow from main; the selected input tag is checked out separately."
+          expected_ref="refs/tags/${RELEASE_TAG}"
+          if [[ -z "$RELEASE_TAG" || "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != "$expected_ref" ]]; then
+            echo "::error::Dispatch this workflow on the exact tag named by release_tag; do not dispatch a release build from main or another ref."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_PROTECTED" != "true" ]]; then
+            echo "::error::The release tag must be covered by a GitHub tag-protection ruleset before signing or publishing artifacts."
             exit 1
           fi
 
@@ -64,7 +75,7 @@ jobs:
           const tag = process.env.RELEASE_TAG;
           const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const version = manifest.version;
-          if (typeof version !== 'string' || !/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+          if (typeof version !== 'string' || !(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).test(version)) {
             throw new Error('Root package.json has no valid release version.');
           }
 
@@ -76,6 +87,11 @@ jobs:
             throw new Error(`Requested tag ${tag} does not match root version ${version}.`);
           }
 
+          const expectedRef = `refs/tags/${tag}`;
+          if (process.env.GITHUB_REF !== expectedRef) {
+            throw new Error(`Workflow ref ${process.env.GITHUB_REF} does not match requested tag ref ${expectedRef}.`);
+          }
+
           const describedTag = execFileSync('git', ['describe', '--tags', '--exact-match', 'HEAD'], {
             encoding: 'utf8',
           }).trim();
@@ -85,14 +101,96 @@ jobs:
 
           const sourceSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           if (!/^[a-f0-9]{40}$/i.test(sourceSha)) throw new Error('Unable to resolve a full source commit SHA.');
+          if (process.env.GITHUB_SHA !== sourceSha) {
+            throw new Error(`Dispatch SHA ${process.env.GITHUB_SHA} differs from checked-out release source ${sourceSha}.`);
+          }
           fs.appendFileSync(process.env.GITHUB_OUTPUT, "source_sha=" + sourceSha + "\n");
-          console.log(`Validated ${tag} at source ${sourceSha}.`);
+          console.log(`Validated ${tag} at workflow SHA and checked-out source ${sourceSha}.`);
           NODE
+
+  bootstrap-tag-dispatch:
+    name: Bootstrap workflow tag-ref dispatch (no release)
+    if: inputs.target == 'bootstrap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require bootstrap from the default branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::The non-publishing bootstrap must be dispatched from main."
+            exit 1
+          fi
+          echo "Bootstrap only: no release tag, native build, signing, upload, or publication is performed."
+
+  release-acceptance-tests:
+    name: Full Linux acceptance suite (shard ${{ matrix.shard }}/8)
+    needs: validate-release-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Checkout validated source SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-release-ref.outputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify synchronized versions
+        run: npm run version:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Install Linux full-suite system tools
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Set up Python for Linux office fixtures
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate office-document test fixtures
+        run: bash .github/scripts/generate-office-test-fixtures.sh
+
+      - name: Test (Linux, under xvfb, eight file shards)
+        run: >-
+          xvfb-run -a npm test --
+          --test-shard=${{ matrix.shard }}/8
+          --test-reporter=spec
+          --test-reporter=./scripts/ci/test-file-progress-reporter.mjs
+          --test-reporter-destination=stdout
+          --test-reporter-destination=stderr
 
   release-mac:
     name: Build, test, sign and upload macOS draft artifacts
     if: inputs.target == 'mac'
-    needs: validate-release-ref
+    needs: [validate-release-ref, release-acceptance-tests]
+    # Binary file subjects do not use OCI registry storage records.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: macos-latest
     environment: release
     timeout-minutes: 120
@@ -122,8 +220,6 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Full test suite
-        run: npm test
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
@@ -138,10 +234,32 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: npm run release:mac
 
+      - name: Generate provenance attestation for final macOS DMG files
+        id: attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: apps/desktop/release/*.dmg
+
+      - name: Upload the Sigstore attestation bundle to the draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUNDLE_PATH: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          test -s "$BUNDLE_PATH"
+          bundle_name="open-bot-${RELEASE_TAG}-mac-attestation.sigstore.json"
+          bundle_file="$RUNNER_TEMP/$bundle_name"
+          cp -- "$BUNDLE_PATH" "$bundle_file"
+          gh release upload "$RELEASE_TAG" "$bundle_file" --repo openbot1/open-bot
+
       - name: Confirm GitHub kept the Release as a draft and uploaded DMG assets
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          ATTESTATION_BUNDLE_PATH: ${{ steps.attestation.outputs.bundle-path }}
+          ATTESTATION_ASSET_NAME: open-bot-${{ inputs.release_tag }}-mac-attestation.sigstore.json
         run: |
           node --input-type=module <<'NODE'
           const response = await fetch(
@@ -153,22 +271,46 @@ jobs:
           if (release.tag_name !== process.env.RELEASE_TAG || release.draft !== true) {
             throw new Error('Expected the exact requested release tag to remain a draft.');
           }
+          import { createHash } from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const bundleBytes = fs.readFileSync(process.env.ATTESTATION_BUNDLE_PATH);
+          const bundleAsset = (release.assets ?? []).find((asset) => asset.name === process.env.ATTESTATION_ASSET_NAME);
+          const bundleDigest = `sha256:${createHash('sha256').update(bundleBytes).digest('hex')}`;
+          if (!bundleAsset || bundleAsset.state !== 'uploaded' || bundleAsset.size !== bundleBytes.length || bundleAsset.digest !== bundleDigest) {
+            throw new Error('Uploaded Sigstore attestation bundle does not match the exact local bundle bytes.');
+          }
+          const releaseDir = path.resolve('apps/desktop/release');
+          const localNames = fs.readdirSync(releaseDir).filter((name) =>
+            name.toLowerCase().endsWith('.dmg') &&
+            fs.statSync(path.join(releaseDir, name)).isFile(),
+          );
           const assets = (release.assets ?? []).filter((asset) =>
             typeof asset.name === 'string' && asset.name.toLowerCase().endsWith('.dmg'),
           );
-          if (assets.length === 0 || assets.some((asset) =>
-            asset.state !== 'uploaded' || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
-            !/^sha256:[a-f0-9]{64}$/i.test(asset.digest ?? ''),
-          )) {
-            throw new Error('Draft Release has no complete DMG upload with valid size and SHA-256 metadata.');
+          if (localNames.length === 0 || assets.length !== localNames.length) {
+            throw new Error('Final local macOS DMG files and uploaded Release assets do not have the same count.');
           }
-          console.log(`Draft ${release.tag_name}: ${assets.length} uploaded DMG asset(s); still unpublished.`);
+          for (const name of localNames) {
+            const bytes = fs.readFileSync(path.join(releaseDir, name));
+            const localDigest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+            const asset = assets.find((candidate) => candidate.name === name);
+            if (!asset || asset.state !== 'uploaded' || asset.size !== bytes.length || asset.digest !== localDigest) {
+              throw new Error(`Uploaded macOS DMG asset ${name} does not match the exact local final bytes.`);
+            }
+          }
+          console.log(`Draft ${release.tag_name}: ${localNames.length} uploaded macOS DMG file(s) byte-match local final artifacts; still unpublished.`);
           NODE
 
   release-win:
     name: Build, test, Authenticode-sign and upload Windows draft artifacts
     if: inputs.target == 'win'
-    needs: validate-release-ref
+    needs: [validate-release-ref, release-acceptance-tests]
+    # Binary file subjects do not use OCI registry storage records.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: windows-latest
     environment: release
     timeout-minutes: 120
@@ -198,8 +340,6 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Full test suite
-        run: npm test
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
@@ -211,11 +351,34 @@ jobs:
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run release:win
 
+      - name: Generate provenance attestation for final Windows NSIS installers
+        id: attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: apps/desktop/release/*.exe
+
+      - name: Upload the Sigstore attestation bundle to the draft Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUNDLE_PATH: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          if (-not (Test-Path -LiteralPath $env:BUNDLE_PATH -PathType Leaf)) {
+            throw "The generated Sigstore attestation bundle is missing."
+          }
+          $bundleName = "open-bot-$env:RELEASE_TAG-win-attestation.sigstore.json"
+          $bundleFile = Join-Path $env:RUNNER_TEMP $bundleName
+          Copy-Item -LiteralPath $env:BUNDLE_PATH -Destination $bundleFile
+          gh release upload "$env:RELEASE_TAG" "$bundleFile" --repo openbot1/open-bot
+
       - name: Confirm GitHub kept the Release as a draft and uploaded NSIS assets
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          ATTESTATION_BUNDLE_PATH: ${{ steps.attestation.outputs.bundle-path }}
+          ATTESTATION_ASSET_NAME: open-bot-${{ inputs.release_tag }}-win-attestation.sigstore.json
         run: |
           node --input-type=module <<'NODE'
           const response = await fetch(
@@ -227,22 +390,46 @@ jobs:
           if (release.tag_name !== process.env.RELEASE_TAG || release.draft !== true) {
             throw new Error('Expected the exact requested release tag to remain a draft.');
           }
+          import { createHash } from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const bundleBytes = fs.readFileSync(process.env.ATTESTATION_BUNDLE_PATH);
+          const bundleAsset = (release.assets ?? []).find((asset) => asset.name === process.env.ATTESTATION_ASSET_NAME);
+          const bundleDigest = `sha256:${createHash('sha256').update(bundleBytes).digest('hex')}`;
+          if (!bundleAsset || bundleAsset.state !== 'uploaded' || bundleAsset.size !== bundleBytes.length || bundleAsset.digest !== bundleDigest) {
+            throw new Error('Uploaded Sigstore attestation bundle does not match the exact local bundle bytes.');
+          }
+          const releaseDir = path.resolve('apps/desktop/release');
+          const localNames = fs.readdirSync(releaseDir).filter((name) =>
+            name.toLowerCase().endsWith('.exe') &&
+            fs.statSync(path.join(releaseDir, name)).isFile(),
+          );
           const assets = (release.assets ?? []).filter((asset) =>
             typeof asset.name === 'string' && asset.name.toLowerCase().endsWith('.exe'),
           );
-          if (assets.length === 0 || assets.some((asset) =>
-            asset.state !== 'uploaded' || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
-            !/^sha256:[a-f0-9]{64}$/i.test(asset.digest ?? ''),
-          )) {
-            throw new Error('Draft Release has no complete NSIS upload with valid size and SHA-256 metadata.');
+          if (localNames.length === 0 || assets.length !== localNames.length) {
+            throw new Error('Final local Windows NSIS files and uploaded Release assets do not have the same count.');
           }
-          console.log(`Draft ${release.tag_name}: ${assets.length} uploaded EXE asset(s); still unpublished.`);
+          for (const name of localNames) {
+            const bytes = fs.readFileSync(path.join(releaseDir, name));
+            const localDigest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+            const asset = assets.find((candidate) => candidate.name === name);
+            if (!asset || asset.state !== 'uploaded' || asset.size !== bytes.length || asset.digest !== localDigest) {
+              throw new Error(`Uploaded Windows NSIS asset ${name} does not match the exact local final bytes.`);
+            }
+          }
+          console.log(`Draft ${release.tag_name}: ${localNames.length} uploaded Windows NSIS file(s) byte-match local final artifacts; still unpublished.`);
           NODE
 
   release-linux:
     name: Build and upload unsigned Linux draft artifacts
     if: inputs.target == 'linux'
-    needs: validate-release-ref
+    needs: [validate-release-ref, release-acceptance-tests]
+    # Binary file subjects do not use OCI registry storage records.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 120
@@ -272,8 +459,6 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Full test suite (under Xvfb)
-        run: xvfb-run -a npm test
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
@@ -283,10 +468,32 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: npm run release:linux
 
+      - name: Generate provenance attestation for the final Linux AppImage
+        id: attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: apps/desktop/release/*.AppImage
+
+      - name: Upload the Sigstore attestation bundle to the draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUNDLE_PATH: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          test -s "$BUNDLE_PATH"
+          bundle_name="open-bot-${RELEASE_TAG}-linux-attestation.sigstore.json"
+          bundle_file="$RUNNER_TEMP/$bundle_name"
+          cp -- "$BUNDLE_PATH" "$bundle_file"
+          gh release upload "$RELEASE_TAG" "$bundle_file" --repo openbot1/open-bot
+
       - name: Confirm GitHub kept the Release as a draft and uploaded AppImage assets
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          ATTESTATION_BUNDLE_PATH: ${{ steps.attestation.outputs.bundle-path }}
+          ATTESTATION_ASSET_NAME: open-bot-${{ inputs.release_tag }}-linux-attestation.sigstore.json
         run: |
           node --input-type=module <<'NODE'
           const response = await fetch(
@@ -298,14 +505,33 @@ jobs:
           if (release.tag_name !== process.env.RELEASE_TAG || release.draft !== true) {
             throw new Error('Expected the exact requested release tag to remain a draft.');
           }
+          import { createHash } from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const bundleBytes = fs.readFileSync(process.env.ATTESTATION_BUNDLE_PATH);
+          const bundleAsset = (release.assets ?? []).find((asset) => asset.name === process.env.ATTESTATION_ASSET_NAME);
+          const bundleDigest = `sha256:${createHash('sha256').update(bundleBytes).digest('hex')}`;
+          if (!bundleAsset || bundleAsset.state !== 'uploaded' || bundleAsset.size !== bundleBytes.length || bundleAsset.digest !== bundleDigest) {
+            throw new Error('Uploaded Sigstore attestation bundle does not match the exact local bundle bytes.');
+          }
+          const releaseDir = path.resolve('apps/desktop/release');
+          const localNames = fs.readdirSync(releaseDir).filter((name) =>
+            name.toLowerCase().endsWith('.appimage') &&
+            fs.statSync(path.join(releaseDir, name)).isFile(),
+          );
           const assets = (release.assets ?? []).filter((asset) =>
             typeof asset.name === 'string' && asset.name.toLowerCase().endsWith('.appimage'),
           );
-          if (assets.length === 0 || assets.some((asset) =>
-            asset.state !== 'uploaded' || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
-            !/^sha256:[a-f0-9]{64}$/i.test(asset.digest ?? ''),
-          )) {
-            throw new Error('Draft Release has no complete AppImage upload with valid size and SHA-256 metadata.');
+          if (localNames.length === 0 || assets.length !== localNames.length) {
+            throw new Error('Final local Linux AppImage files and uploaded Release assets do not have the same count.');
           }
-          console.log(`Draft ${release.tag_name}: ${assets.length} uploaded AppImage asset(s); unsigned by policy.`);
+          for (const name of localNames) {
+            const bytes = fs.readFileSync(path.join(releaseDir, name));
+            const localDigest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+            const asset = assets.find((candidate) => candidate.name === name);
+            if (!asset || asset.state !== 'uploaded' || asset.size !== bytes.length || asset.digest !== localDigest) {
+              throw new Error(`Uploaded Linux AppImage asset ${name} does not match the exact local final bytes.`);
+            }
+          }
+          console.log(`Draft ${release.tag_name}: ${localNames.length} uploaded Linux AppImage file(s) byte-match local final artifacts; still unpublished.`);
           NODE
