@@ -1,4 +1,5 @@
 import test from 'node:test';
+import ts from 'typescript';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,19 @@ const source = fs.readFileSync(
   path.join(root, 'apps', 'desktop', 'src', 'renderer', 'components', 'RunReplayView.tsx'),
   'utf8',
 );
+
+const HELPER = readFileSync(
+  path.join(root, 'apps', 'desktop', 'src', 'renderer', 'components', 'toolEventRedaction.ts'),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(HELPER, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
 
 test('run replay verification and replay responses are scoped to the selected-run generation', () => {
   const helperStart = source.indexOf('  const loadRunDetails = useCallback(');
@@ -75,4 +89,26 @@ test('selection and filter changes invalidate pending RunReplay reads during lay
     /useLayoutEffect\(\(\) => \(\) => \{\s*runsLoadGenRef\.current \+= 1;\s*\}, \[selectedRunId, t\]\)/,
     'selected-run changes invalidate a pending run-list callback before passive effects',
   );
+});
+
+test('RunReplay list/page/action error messages are sanitized before renderer display', () => {
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  const expected = "setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));";
+  assert.equal(source.split(expected).length - 1, 5, 'all five runlog error paths use display-only redaction');
+  assert.equal((source.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length, 5);
+  assert.doesNotMatch(source, /setError\(e instanceof Error \? e\.message/);
+  assert.ok(source.includes('if (gen !== runsLoadGenRef.current) return;'));
+  assert.ok(source.includes('if (gen !== loadGenRef.current) return;'));
+  const messages = [
+    'Run replay failed: Bearer INLINE_RUNLOG_TOKEN',
+    'Replay action rejected api_key=INLINE_RUNLOG_KEY',
+    'https://user:INLINE_RUNLOG_PASSWORD@runlog.example/replay',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_RUNLOG_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+  }
+  const ordinary = 'The selected run could not be replayed. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
