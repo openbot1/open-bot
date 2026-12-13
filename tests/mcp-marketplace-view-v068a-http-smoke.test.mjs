@@ -214,20 +214,81 @@ async function launchApp() {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
+    // Electron launches renderer, GPU, crash-handler and utility children.
+    // Give the whole tree a dedicated POSIX process group so teardown can
+    // terminate descendants instead of orphaning them when the parent exits.
+    detached: process.platform !== 'win32',
   });
   child.stderr.on('data', () => {});
   await connectCdp();
+}
+
+function signalElectronProcessGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    if (error?.code !== 'ESRCH') throw error;
+  }
+}
+
+async function waitForElectronProcessGroupExit(pid, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(-pid, 0);
+    } catch (error) {
+      if (error?.code === 'ESRCH') return true;
+      throw error;
+    }
+    await sleep(100);
+  }
+  try {
+    process.kill(-pid, 0);
+    return false;
+  } catch (error) {
+    if (error?.code === 'ESRCH') return true;
+    throw error;
+  }
+}
+
+function killWindowsProcessTree(pid) {
+  return new Promise((resolve) => {
+    const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    killer.once('error', resolve);
+    killer.once('exit', resolve);
+  });
 }
 
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   pending.clear();
   if (!child) return;
+
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+
+  if (process.platform === 'win32') {
+    // The smoke is normally skipped on Windows (no DISPLAY), but retain a
+    // tree-aware fallback for local Windows environments with a display.
+    proc.kill('SIGTERM');
+    await Promise.race([new Promise((resolve) => proc.once('exit', resolve)), sleep(3000)]);
+    await killWindowsProcessTree(proc.pid);
+    return;
+  }
+
+  // SIGTERM the isolated Electron process group, wait for every descendant
+  // to exit (not just the Electron parent), then force-kill leftovers.
+  signalElectronProcessGroup(proc.pid, 'SIGTERM');
+  if (!(await waitForElectronProcessGroupExit(proc.pid, 3000))) {
+    signalElectronProcessGroup(proc.pid, 'SIGKILL');
+    if (!(await waitForElectronProcessGroupExit(proc.pid, 2000))) {
+      throw new Error('Electron process group remained alive after SIGKILL');
+    }
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -286,11 +347,14 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  while (fakeServers.length > 0) {
-    await stopServer(fakeServers.pop());
+  try {
+    await quitApp();
+  } finally {
+    while (fakeServers.length > 0) {
+      await stopServer(fakeServers.pop());
+    }
+    fs.rmSync(xdgDir, { recursive: true, force: true });
   }
-  fs.rmSync(xdgDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
