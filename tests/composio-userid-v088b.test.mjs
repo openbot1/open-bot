@@ -38,7 +38,10 @@ import {
   setComposioUserId,
   validateComposioUserId,
 } from '../packages/core/dist/composio/index.js';
-import { AgentCoordinator } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 import { Vault } from '../packages/core/dist/vault/vault.js';
 
 /** Fake key + fake user id — distinctive so tests can prove they never leak. */
@@ -372,7 +375,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  await coordinator.shutdownAndWait();
+  await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
   for (const dir of botDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -480,7 +483,7 @@ test('composio v088b (d5): constructor opts.composio.userId — coordinator kh�
       usingDefaultUserId: false,
     });
   } finally {
-    await coord2.shutdownAndWait();
+    await waitForCoordinatorShutdownCleanup(() => coord2.shutdownAndWait(), 10_000);
     await new Promise((resolve) => mock2.server.close(() => resolve()));
   }
 });
