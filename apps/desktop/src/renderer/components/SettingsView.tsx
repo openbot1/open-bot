@@ -139,9 +139,11 @@ interface Props {
   botId?: string | null;
   /** Open the standalone Connected apps view (wired by App). */
   onOpenConnectedApps?: () => void;
+  /** Notify App when the Vault NO_STORAGE policy is loaded or changed. */
+  onNoStorageChange?: (enabled: boolean) => void;
 }
 
-export default function SettingsView({ onBack, botId = null, onOpenConnectedApps }: Props) {
+export default function SettingsView({ onBack, botId = null, onOpenConnectedApps, onNoStorageChange }: Props) {
   const t = useT();
   const locale = useLocale();
   const [data, setData] = useState<SettingsData | null>(null);
@@ -668,6 +670,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       const res = await callOpenBot<{ enabled: boolean }>('vault:get-nostorage', 'getVaultNoStorage');
       if (res) {
         setNoStorage(res.enabled);
+        onNoStorageChange?.(res.enabled);
         setNoStorageError('');
         noStorageLoadedOnce.current = true;
       } else {
@@ -1537,6 +1540,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         return;
       }
       setNoStorage(res.enabled);
+      onNoStorageChange?.(res.enabled);
       // v0.54 (P1-10): enabling NO_STORAGE deletes every client-persisted store
       // of the renderer (chat drafts, UI layout, ...) — no data stays on disk.
       if (res.enabled) {
