@@ -469,6 +469,8 @@ export default function GroupView({ bots, onBack }: Props) {
                         {i > 0 ? ', ' : ''}
                         <span
                           className={`bot-status ${running ? 'running' : 'idle'}`}
+                          role="img"
+                          aria-label={`${b.name}: ${running ? t('group.botRunning') : t('group.botIdle')}`}
                           data-testid={running ? 'group-member-running' : 'group-member-idle'}
                           data-bot-id={b.id}
                           title={running ? t('group.botRunning') : t('group.botIdle')}
