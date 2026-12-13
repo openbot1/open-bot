@@ -14,6 +14,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { UserProfileView } from '../types';
 
 function parseList(text: string): string[] {
@@ -59,7 +60,7 @@ export default function ProfileSection() {
         setFacts(joinList(p?.facts));
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : t('profile.loadError'));
+        if (!cancelled) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('profile.loadError'))));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -84,7 +85,7 @@ export default function ProfileSection() {
       setProfile(next);
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('profile.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('profile.saveError'))));
     } finally {
       setSaving(false);
     }
