@@ -150,6 +150,8 @@ export default function App() {
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState('');
+  // Ignore stale workspace reads after a newer refresh or leaving the view.
+  const workspaceLoadRequestRef = useRef(0);
 
   // M4: model picker (switch mid-chat) + provider rail for the chat
   // header source line. The rail is reloaded when the selected bot
@@ -1291,29 +1293,42 @@ export default function App() {
 
 
   const loadWorkspaces = useCallback(async () => {
+    const requestId = ++workspaceLoadRequestRef.current;
     setWorkspaceLoading(true);
     setWorkspaceError('');
     try {
       const rows = await window.openBot.listWorkspaces();
+      if (requestId !== workspaceLoadRequestRef.current) return;
       setWorkspaceRows(rows);
+      let snapshotLoadFailed = false;
       const snapshotEntries = await Promise.all(rows.map(async (workspace) => {
         try {
           return [workspace.id, await window.openBot.listWorkspaceSnapshots(workspace.id)] as const;
         } catch {
-          setWorkspaceError(t('workspace.snapshotLoadFailed'));
+          snapshotLoadFailed = true;
           return [workspace.id, []] as const;
         }
       }));
+      if (requestId !== workspaceLoadRequestRef.current) return;
       setWorkspaceSnapshots(Object.fromEntries(snapshotEntries));
+      if (snapshotLoadFailed) setWorkspaceError(t('workspace.snapshotLoadFailed'));
     } catch (error) {
+      if (requestId !== workspaceLoadRequestRef.current) return;
       setWorkspaceError(error instanceof Error ? error.message : t('workspace.loadFailed'));
     } finally {
-      setWorkspaceLoading(false);
+      if (requestId === workspaceLoadRequestRef.current) setWorkspaceLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
-    if (view === 'workspaces') void loadWorkspaces();
+    if (view !== 'workspaces') {
+      workspaceLoadRequestRef.current += 1;
+      return;
+    }
+    void loadWorkspaces();
+    return () => {
+      workspaceLoadRequestRef.current += 1;
+    };
   }, [view, loadWorkspaces]);
 
   const handleWorkspaceCreate = async (backend: 'local' | 'container', name: string) => {
