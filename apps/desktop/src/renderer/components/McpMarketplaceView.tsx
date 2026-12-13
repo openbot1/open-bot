@@ -19,6 +19,7 @@ import {
 } from './mcpMarketplace';
 
 type MarketplaceTab = 'mcp' | 'plugins';
+const MARKETPLACE_TABS: readonly MarketplaceTab[] = ['mcp', 'plugins'];
 
 interface Props {
   /** Bot currently selected; null means the user must pick a bot first. */
@@ -660,24 +661,45 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       <h2>{t('mcp.title')}</h2>
       {/* v0.89a (Marketplace v2): MCP servers / Plugins tabs. */}
       <div className="row" role="tablist" aria-label={t('mcp.title')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'mcp'}
-          className={tab === 'mcp' ? 'btn' : 'btn secondary'}
-          onClick={() => setTab('mcp')}
-        >
-          {t('mcp.mcpTab')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'plugins'}
-          className={tab === 'plugins' ? 'btn' : 'btn secondary'}
-          onClick={() => setTab('plugins')}
-        >
-          {t('mcp.pluginsTab')}
-        </button>
+        {MARKETPLACE_TABS.map((name) => (
+          <button
+            key={name}
+            id={`mcp-marketplace-tab-${name}`}
+            type="button"
+            role="tab"
+            aria-controls="mcp-marketplace-tabpanel"
+            aria-selected={tab === name}
+            tabIndex={tab === name ? 0 : -1}
+            className={tab === name ? 'btn' : 'btn secondary'}
+            onClick={() => setTab(name)}
+            onKeyDown={(event) => {
+              const currentIndex = MARKETPLACE_TABS.indexOf(name);
+              let nextIndex = currentIndex;
+              switch (event.key) {
+                case 'ArrowRight':
+                  nextIndex = (currentIndex + 1) % MARKETPLACE_TABS.length;
+                  break;
+                case 'ArrowLeft':
+                  nextIndex = (currentIndex - 1 + MARKETPLACE_TABS.length) % MARKETPLACE_TABS.length;
+                  break;
+                case 'Home':
+                  nextIndex = 0;
+                  break;
+                case 'End':
+                  nextIndex = MARKETPLACE_TABS.length - 1;
+                  break;
+                default:
+                  return;
+              }
+              event.preventDefault();
+              const tabButtons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+              tabButtons?.[nextIndex]?.focus();
+              setTab(MARKETPLACE_TABS[nextIndex]);
+            }}
+          >
+            {name === 'mcp' ? t('mcp.mcpTab') : t('mcp.pluginsTab')}
+          </button>
+        ))}
       </div>
       {botId && <p className="hint">{t('mcp.forBot', { name: botId })}</p>}
       {!botId && tab === 'mcp' && <p className="empty">{t('mcp.selectBotFirst')}</p>}
@@ -699,6 +721,12 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       )}
       {notice && <p className="success">{notice}</p>}
 
+      <div
+        id="mcp-marketplace-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`mcp-marketplace-tab-${tab}`}
+        tabIndex={0}
+      >
       {tab === 'mcp' && botId && (
         <>
       {/* v0.89a (Marketplace v2): remote catalog (https, allowlisted host). */}
@@ -1155,6 +1183,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           </div>
         </>
       )}
+      </div>
       {pendingConfirm && (
         <ConfirmModal
           title={pendingConfirm.title}
