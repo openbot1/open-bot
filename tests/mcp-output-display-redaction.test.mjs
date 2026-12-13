@@ -27,3 +27,13 @@ test('MCP App bridge log and notification display redact iframe-provided values'
   assert.ok(!source.includes('JSON.stringify(payload).slice(0, 200)'));
   assert.ok(!source.includes('onNotify?.(message)'));
 });
+
+
+test('MCP App host redacts iframe notification/error text but leaves tool replies untouched', () => {
+  const source = read('../apps/desktop/src/renderer/components/McpAppHostV13.tsx');
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('onNotify?.(String(redactToolEventValue(message)), level)'));
+  assert.ok(source.includes("setAppError(String(redactToolEventValue(typeof rec['message'] === 'string' ? rec['message'] : t('mcpAppsTasks.appError'))))"));
+  assert.ok(source.includes("onNotify?.(String(redactToolEventValue(typeof payload['message'] === 'string' ? payload['message'] : '')), 'info')"));
+  assert.ok(source.includes("content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }]"));
+});
