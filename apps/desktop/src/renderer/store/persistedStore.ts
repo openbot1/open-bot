@@ -61,6 +61,15 @@ function isEnvelope(value: unknown): value is StoreEnvelope {
 }
 
 /** Gửi report `client_persistence` về main (guard: preload cũ thì chỉ log). */
+// Renderer client persistence is closed until the Vault policy is verified.
+// This protects every registered client store (not just the sidebar layout)
+// while NO_STORAGE is active or its state is unknown.
+let clientPersistenceAllowed = false;
+
+export function setClientPersistenceAllowed(allowed: boolean): void {
+  clientPersistenceAllowed = allowed;
+}
+
 function reportTelemetry(report: ClientPersistenceReport): void {
   try {
     const api = window.openBot as unknown as {
@@ -159,6 +168,7 @@ export class PersistedStore<T> {
 
   /** Ghi giá trị (kèm envelope version). Lỗi → false + report. */
   save(value: T): boolean {
+    if (this.scope === 'client-persisted' && !clientPersistenceAllowed) return false;
     const envelope: StoreEnvelope = {
       schemaVersion: this.schemaVersion,
       scope: this.scope,
@@ -335,10 +345,14 @@ export function clearAccountSensitiveStores(): string[] {
 
 /** Xoá mọi store client-persisted — gọi khi bật NO_STORAGE. Trả về key đã xoá. */
 export function clearStoresForNoStorage(): string[] {
+  setClientPersistenceAllowed(false);
   return rendererStoreRegistry.clearForNoStorage();
 }
 
 /** Clear client-persisted keys and expose storage failures to the Vault policy owner. */
 export function clearStoresForNoStorageWithStatus(): { cleared: string[]; failed: string[] } {
+  // Close all client-persisted writes before attempting deletion. Even if a
+  // removeItem call fails, no subsequent draft/layout write may repopulate it.
+  setClientPersistenceAllowed(false);
   return rendererStoreRegistry.clearForNoStorageWithStatus();
 }
