@@ -751,7 +751,7 @@ test('B-computers sandbox: backend chạy nhưng lỗi setup (bwrap không tạo
       'echo "bwrap: Creating new namespace failed: Resource temporarily unavailable" >&2',
       'exit 1',
       '',
-    ].join('\\n'),
+    ].join('\n'),
     'utf8',
   );
   fs.chmodSync(fakeBwrap, 0o755);
