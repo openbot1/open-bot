@@ -85,6 +85,10 @@ function asStringList(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string');
 }
 
+function safeDisplayString(value: unknown): string {
+  return asString(redactToolEventValue(value));
+}
+
 function truncateDisplay(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}…`;
@@ -120,17 +124,17 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       const parent = asString(p['parentRunId']);
       return parent
         ? t('runlog.summary.forkedFrom', { parent, seq: String(p['forkFromSeq'] ?? '') })
-        : asString(p['title']);
+        : safeDisplayString(p['title']);
     }
     case 'run.prompt':
-      return truncateDisplay(asString(p['text']), 300);
+      return truncateDisplay(safeDisplayString(p['text']), 300);
     case 'model.response': {
       const calls = Array.isArray(p['toolCalls'])
         ? (p['toolCalls'] as Array<Record<string, unknown>>)
             .map((c) => asString(c['tool']))
             .filter((s) => s !== '')
         : [];
-      const text = truncateDisplay(asString(p['text']), 200);
+      const text = truncateDisplay(safeDisplayString(p['text']), 200);
       return calls.length > 0 ? `${text}${text ? ' · ' : ''}→ ${calls.join(', ')}` : text;
     }
     case 'tool.call': {
@@ -138,23 +142,23 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       return keys.length > 0 ? `${asString(p['tool'])}(${keys.join(', ')})` : asString(p['tool']);
     }
     case 'tool.result': {
-      const out = truncateDisplay(asString(p['outputPreview']), 200);
+      const out = truncateDisplay(safeDisplayString(p['outputPreview']), 200);
       return out ? `${asString(p['tool'])} · ${asString(p['status'])} · ${out}` : `${asString(p['tool'])} · ${asString(p['status'])}`;
     }
     case 'file.change':
       return `${asString(p['kind'])} ${asString(p['path'])}`;
     case 'compile.error':
-      return truncateDisplay(asString(p['firstError']), 300);
+      return truncateDisplay(safeDisplayString(p['firstError']), 300);
     case 'run.paused':
     case 'run.resumed':
-      return asString(p['reason']);
+      return safeDisplayString(p['reason']);
     case 'run.forked':
       return `${asString(p['side'])} ↔ ${asString(p['otherRunId'])} @seq ${String(p['atSeq'] ?? '')}`;
     case 'run.completed':
-      return truncateDisplay(asString(p['finalText']), 200);
+      return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
     case 'run.aborted':
-      return truncateDisplay(asString(p['message']), 300);
+      return truncateDisplay(safeDisplayString(p['message']), 300);
     case 'approval.request':
       return asString(p['tool']);
     case 'approval.decision':
