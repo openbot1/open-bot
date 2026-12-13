@@ -151,6 +151,23 @@ app.whenReady().then(() => {
   await connectCdp();
 }
 
+function waitForProcessExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.off('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    // Cover a process exit observed between the initial check and listener setup.
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
 async function quitApp() {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -160,9 +177,12 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
   proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5_000).then(() => proc.kill('SIGKILL'))]);
+  if (await waitForProcessExit(proc, 5_000)) return;
+  proc.kill('SIGKILL');
+  const forceExited = await waitForProcessExit(proc, 5_000);
+  assert.equal(forceExited, true, 'Electron harness process must exit after SIGKILL');
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -186,9 +206,12 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
+  try {
+    await quitApp();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
+  }
 });
 
 test('renderer: Vault NO_STORAGE loading, error and retry states expose accessible semantics', { skip: !hasDisplay }, async () => {
