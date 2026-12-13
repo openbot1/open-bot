@@ -203,13 +203,13 @@ export default function InternetDataView({ onBack }: Props) {
       <p className="hint">{t('internet.intro')}</p>
       <p className="hint">{t('internet.braveNote')}</p>
       {lastChange && (
-        <p data-testid="internet-change-banner">
+        <p data-testid="internet-change-banner" role="status" aria-live="polite" aria-atomic="true">
           {t('internet.changedBanner', { url: lastChange.url })}
         </p>
       )}
       {loading && <p>{t('internet.loading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p>{notice}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="internet-data-error">{error}</p>}
+      {notice && <p role="status" aria-live="polite" aria-atomic="true" data-testid="internet-data-notice">{notice}</p>}
       <div className="row" style={{ gap: 8, marginBottom: 12 }}>
         <button
           className={tab === 'feeds' ? 'btn' : 'btn secondary'}
