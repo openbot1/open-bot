@@ -48,4 +48,19 @@ test('stdio shutdown awaits the drain before exiting and reports unconfirmed cle
     source.includes('process.exit(1)'),
     'failed or timed-out cleanup must not be reported as a clean exit',
   );
+  assert.ok(
+    source.includes('cleanupTasks.push(this.composioManager.close())'),
+    'Composio revoke failures must reach the shutdown barrier',
+  );
+  assert.ok(
+    source.includes('Promise.allSettled(cleanupTasks)'),
+    'shutdown must drain every cleanup task before reporting failure',
+  );
+
+  const clientSource = fs.readFileSync(
+    new URL('../packages/core/src/coordinator/client.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(clientSource.includes('const DISPOSE_EXIT_TIMEOUT_MS = 15_000;'));
+  assert.ok(clientSource.includes('DISPOSE_EXIT_TIMEOUT_MS)),'));
 });
