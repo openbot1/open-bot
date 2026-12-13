@@ -1518,6 +1518,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           onClick={() => fileInputRef.current?.click()}
           disabled={status !== 'idle'}
           title={t('chat.attachHint')}
+          aria-label={t('chat.attachHint')}
         >
           📎
         </button>
