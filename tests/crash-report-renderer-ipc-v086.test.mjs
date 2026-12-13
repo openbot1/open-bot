@@ -38,6 +38,7 @@ const harnessPath = path.join(tmpDir, 'harness.html');
 
 let child = null;
 let ws = null;
+let primaryWsUrl = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
@@ -119,12 +120,65 @@ async function connectCdp() {
     await sleep(500);
   }
   assert.ok(pageUrl, 'CDP harness page did not appear within ' + (CDP_DEADLINE_MS / 1000) + 's');
+  primaryWsUrl = pageUrl;
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   await waitFor(
     'typeof window.openBot?.reportRendererError === "function"',
     30000,
     'production preload API to be exposed',
+  );
+}
+
+async function disconnectCdp() {
+  const current = ws;
+  ws = null;
+  pending.clear();
+  if (!current) return;
+  await new Promise((resolve) => {
+    current.addEventListener('close', resolve, { once: true });
+    try { current.close(); } catch { resolve(); }
+  });
+}
+
+async function connectSecondaryCdp() {
+  const deadline = Date.now() + CDP_DEADLINE_MS;
+  let secondaryUrl = null;
+  while (Date.now() < deadline) {
+    try {
+      const targets = await (await fetch('http://127.0.0.1:' + CDP_PORT + '/json/list')).json();
+      const page = targets.find((target) =>
+        target.type === 'page' && target.url.includes('harness.html?secondary=1'),
+      );
+      if (page) {
+        secondaryUrl = page.webSocketDebuggerUrl;
+        break;
+      }
+    } catch {
+      // Wait for the hidden secondary BrowserWindow to finish loading.
+    }
+    await sleep(250);
+  }
+  assert.ok(secondaryUrl, 'secondary Electron renderer did not appear in CDP');
+  await disconnectCdp();
+  await attachWs(secondaryUrl);
+  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+  await waitFor(
+    'typeof window.openBot?.reportRendererError === "function"',
+    30000,
+    'production preload API in the secondary window',
+  );
+}
+
+async function reconnectPrimaryCdp() {
+  await disconnectCdp();
+  assert.ok(primaryWsUrl, 'primary CDP websocket URL must be retained');
+  await attachWs(primaryWsUrl);
+  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+  await waitFor(
+    'typeof window.openBot?.reportRendererError === "function"',
+    30000,
+    'production preload API in the primary window',
   );
 }
 
@@ -153,6 +207,7 @@ async function launchHarness() {
     'const ENABLED_FLAG = ' + JSON.stringify(enabledFlagPath) + ';',
     'const EXPECTED_RENDERER_URL = pathToFileURL(' + JSON.stringify(harnessPath) + ').href;',
     'let mainWindow = null;',
+    'let secondaryWindow = null;',
     'const store = new CrashReportStore(REPORT_DIR);',
     'const collector = new CrashCollector({',
     '  store,',
@@ -177,6 +232,8 @@ async function launchHarness() {
     '    webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false },',
     '  });',
     '  await mainWindow.loadFile(' + JSON.stringify(harnessPath) + ');',
+    '  secondaryWindow = new BrowserWindow({ width: 900, height: 640, show: false, webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false } });',
+    '  await secondaryWindow.loadURL(EXPECTED_RENDERER_URL + "?secondary=1");',
     '});',
   ];
   fs.writeFileSync(path.join(tmpDir, 'main.js'), mainLines.join('\n'), 'utf8');
@@ -257,6 +314,12 @@ test('renderer crash IPC: opt-in OFF stores nothing; opt-in ON persists a redact
   const disabled = await evalJs(invoke);
   assert.deepEqual(disabled, { saved: false }, 'opt-in OFF must return saved:false through the real preload');
   assert.equal(fs.existsSync(crashDir), false, 'opt-in OFF must not create the report directory');
+
+  await connectSecondaryCdp();
+  const untrusted = await evalJs(invoke);
+  assert.match(untrusted?.error ?? '', /Blocked IPC invocation from an untrusted renderer/);
+  assert.equal(fs.existsSync(crashDir), false, 'a second BrowserWindow must not invoke privileged crash IPC');
+  await reconnectPrimaryCdp();
 
   fs.writeFileSync(enabledFlagPath, 'true', 'utf8');
   const enabled = await evalJs(invoke);
