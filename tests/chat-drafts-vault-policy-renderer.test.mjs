@@ -304,3 +304,26 @@ test('renderer: NO_STORAGE never hydrates or rewrites persisted composer drafts'
   const visibleInput = await evalJs(`document.querySelector('.chat-input textarea')?.value ?? null`);
   assert.equal(visibleInput, typed, 'the user can still type while the draft remains session-only');
 });
+
+test('renderer: composer edits made before Vault verification are reconciled after persistence is allowed', () => {
+  const source = fs.readFileSync(
+    pathModule.join(APP_DIR, 'src', 'renderer', 'components', 'ChatView.tsx'),
+    'utf8',
+  );
+  const start = source.indexOf('// Do not read persisted drafts while the Vault policy is unknown or active.');
+  const end = source.indexOf('// --- voice state ---', start);
+  assert.ok(start >= 0 && end > start, 'composer draft hydration effect must remain identifiable');
+  const hydration = source.slice(start, end);
+  const persistenceGuard = hydration.indexOf('if (!draftsPersistenceAllowed) return;');
+  const hydratedMarker = hydration.indexOf('hydratedDraftBotRef.current = bot.id;');
+  assert.ok(persistenceGuard >= 0 && hydratedMarker > persistenceGuard,
+    'NO_STORAGE must not consume the one-time hydration marker before persistence is allowed');
+  assert.match(hydration, /const matchingDrafts = composerDraftsStore\.list\(\)\.filter/);
+  assert.match(hydration, /inputTouchedRef\.current \|\| currentInput\.trim\(\)/);
+  assert.match(hydration, /composerDraftsStore\.update\(/,
+    'text typed before Vault verification must replace an existing saved draft');
+  assert.match(hydration, /composerDraftsStore\.create\(/,
+    'text typed before Vault verification must become the active saved draft when none exists');
+  assert.match(hydration, /composerDraftsStore\.remove\(/,
+    'stale duplicate drafts and drafts explicitly cleared during bootstrap must be removed');
+});
