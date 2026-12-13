@@ -193,14 +193,20 @@ export default function App() {
       }
       return;
     }
-    const saved = uiLayoutStore.load();
-    if (!sidebarTouchedRef.current) {
-      setSidebarCollapsed(resolveSidebarCollapsed(
-        saved,
-        typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
-      ));
+    try {
+      const saved = uiLayoutStore.load();
+      if (!sidebarTouchedRef.current) {
+        setSidebarCollapsed(resolveSidebarCollapsed(
+          saved,
+          typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+        ));
+      }
+      setSidebarPersistenceAllowed(true);
+    } catch {
+      // Vault is confirmed off, but a failed preference read must not escape
+      // into Settings or enable writes from an unknown layout state.
+      setSidebarPersistenceAllowed(false);
     }
-    setSidebarPersistenceAllowed(true);
   }, []);
   useEffect(() => {
     let active = true;
