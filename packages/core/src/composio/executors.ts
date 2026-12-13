@@ -240,6 +240,7 @@ export class ComposioSessionManager {
       // Remote deletion is fail-closed: do not allow a replacement session
       // if Composio could not confirm revocation of the old session.
       let deleteError: unknown;
+      let routerDrainError: unknown;
       if (session && router) {
         try {
           await router.deleteSession(session.sessionId);
@@ -286,12 +287,12 @@ export class ComposioSessionManager {
             this.pendingSession = null;
             this.pendingSessionRouter = null;
           }
-          deleteError = undefined;
         } catch (err) {
-          deleteError = err;
+          routerDrainError = err;
         }
       }
-      if (deleteError !== undefined && this.pendingSession !== session) deleteError = undefined;
+      if (deleteError !== undefined && session && this.pendingSession !== session) deleteError = undefined;
+      if (routerDrainError !== undefined) throw routerDrainError;
       if (deleteError !== undefined) throw deleteError;
     })();
     this.invalidationPromise = cleanup;
