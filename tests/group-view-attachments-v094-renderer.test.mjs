@@ -225,6 +225,18 @@ test('renderer: message có ảnh hiện thumbnail đúng bytes', { skip: !hasDi
   );
   assert.ok(src.startsWith('data:image/png;base64,'), 'thumbnail is a data URL');
   assert.ok(src.endsWith(PNG_1X1), 'thumbnail carries the exact stored bytes');
+  const messageSemantics = await evalJs(`(() => {
+    const message = document.querySelector('[data-testid="group-message-m1"]');
+    const time = message?.querySelector('time');
+    return {
+      tagName: message?.tagName ?? null,
+      dateTime: time?.getAttribute('datetime') ?? null,
+      timestampText: time?.textContent ?? null,
+    };
+  })()`);
+  assert.equal(messageSemantics?.tagName, 'ARTICLE', 'a group message is exposed as an article');
+  assert.equal(messageSemantics?.dateTime, '2026-11-10T00:00:00.000Z', 'message time exposes its original ISO timestamp');
+  assert.ok(messageSemantics?.timestampText, 'the visible localized timestamp remains present');
   assert.ok((await evalJs(`window.__attachCalls ?? 0`)) >= 1, 'bytes fetched through getGroupAttachment');
 });
 
