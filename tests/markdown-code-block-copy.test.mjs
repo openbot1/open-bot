@@ -23,6 +23,17 @@ test('copy feedback is announced politely and clipboard fallback is cleaned up',
   assert.match(source, /finally \{[\s\S]*?textarea\?\.remove\(\)/);
 });
 
+test('clipboard fallback restores keyboard focus after removing its temporary textarea', () => {
+  const source = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(source, /const buttonRef = useRef<HTMLButtonElement>\(null\)/);
+  assert.match(source, /copyCode\(code, buttonRef\.current\)/);
+  assert.match(source, /ref=\{buttonRef\}[\s\S]*?type="button"/);
+  assert.match(
+    source,
+    /textarea\?\.remove\(\);[\s\S]*?restoreFocus\?\.isConnected[\s\S]*?restoreFocus\.focus\(\{ preventScroll: true \}\)/,
+  );
+});
+
 test('copy labels and success/failure feedback are present in every desktop locale', () => {
   for (const locale of ['en', 'vi', 'es', 'fr', 'ja', 'zh']) {
     const messages = JSON.parse(read(`apps/desktop/src/renderer/i18n/locales/${locale}.json`).toString());
