@@ -9594,8 +9594,8 @@
   "workspace.isolation": "最後の分離状態",
   "workspace.isolationNotRun": "まだ実行されていません。",
   "workspace.loadFailed": "ワークスペースを読み込めませんでした。",
-  "workspace.loading": "ワークスペースを読み込み中…",,
-  "workspace.localExecIsolationUnavailable": "この環境では分離されたコマンド実行を利用できません。ファイルの閲覧とスナップショットは引き続き利用できます。"
+  "workspace.loading": "ワークスペースを読み込み中…",
+  "workspace.localExecIsolationUnavailable": "この環境では分離されたコマンド実行を利用できません。ファイルの閲覧とスナップショットは引き続き利用できます。",
   "workspace.name": "名前",
   "workspace.notIsolated": "未分離",
   "workspace.operationInProgress": "ワークスペースの変更を適用中…",
