@@ -462,16 +462,18 @@ test('B-computers runtime: vòng đời box — tạo/start/chạy lệnh/pause/
   // --as floor 4GB (máy cấp 1GB RAM nhưng Node cần ≥4GB địa chỉ ảo).
   assert.equal(result.limitsApplied.maxMemoryBytes, 4 * GB);
   assert.equal(result.limitsApplied.maxProcesses, 256);
-  // prlimit chỉ enforce khi backend thật sự chạy. Lúc máy tải nặng,
-  // backend có thể lỗi setup nhất thời (vd bwrap không tạo được
-  // namespace) → runInBox thử lại rồi fallback chạy thường: khi đó
-  // enforced=false + reason ghi rõ backend lỗi, stdout vẫn đủ.
-  // Không được assert enforced=true mù — đó chính là flake đã gặp ở
-  // full suite (bwrap exit 1, stdout rỗng, trước khi có retry/fallback).
+  // "none" can mean either a post-spawn backend failure (where the
+  // plain fallback intentionally drops prlimit) or an unavailable runtime
+  // backend (where runInBox still wraps the plain command with prlimit).
+  // Assert the actual limit contract instead of treating both paths alike.
   if (result.isolation.kind === 'none') {
-    assert.equal(result.limitsApplied.enforced, false);
-    assert.match(result.limitsApplied.reason ?? '', /backend/);
-    assert.match(result.isolation.warning ?? '', /fallback/);
+    assert.equal(result.isolation.isolated, false);
+    assert.match(result.isolation.warning ?? '', /không cách ly/i);
+    if (result.limitsApplied.enforced) {
+      assert.equal(commandAvailable('prlimit'), true);
+    } else {
+      assert.match(result.limitsApplied.reason ?? '', /prlimit|backend/);
+    }
   } else {
     assert.equal(result.limitsApplied.enforced, commandAvailable('prlimit'));
     if (!result.limitsApplied.enforced) {
@@ -621,7 +623,7 @@ test('B-computers sandbox: spawn backend lỗi thì fallback chạy thường v�
   assert.equal(result.exitCode, 0);
   if (result.isolation.kind === 'none') {
     assert.equal(result.isolation.isolated, false);
-    assert.ok((result.isolation.warning ?? '').includes('fallback'));
+    assert.match(result.isolation.warning ?? '', /không cách ly/i);
   } else {
     assert.equal(result.isolation.kind, 'bwrap');
   }
