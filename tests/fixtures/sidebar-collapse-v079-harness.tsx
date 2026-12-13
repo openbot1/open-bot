@@ -12,8 +12,9 @@
  * the real vi.json through useT (default locale is vi).
  */
 import { createRoot, type Root } from 'react-dom/client';
+import { useState } from 'react';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
-import type { BotConfigLike, ThreadView } from '../../apps/desktop/src/renderer/types';
+import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
 
@@ -30,26 +31,29 @@ const THREADS: ThreadView[] = [{
   messageCount: 1,
   createdAt: '2026-12-09T00:00:00.000Z',
   updatedAt: '2026-12-09T00:00:00.000Z',
+}, {
+  id: 'thread-b',
+  botId: 'bot-a',
+  title: 'Thread B',
+  titleCustom: true,
+  messageCount: 2,
+  createdAt: '2026-12-08T00:00:00.000Z',
+  updatedAt: '2026-12-08T00:00:00.000Z',
 }];
 
 const noop = () => undefined;
 
-function mountSidebar(collapsed: boolean): boolean {
-  const el = document.getElementById('root');
-  if (!el) return false;
-  if (root) {
-    root.unmount();
-    root = null;
-  }
-  (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
-  (window as unknown as { __createBotCount: number }).__createBotCount = 0;
-  root = createRoot(el);
-  root.render(
-    <Sidebar
+function SidebarHarness({ collapsed }: { collapsed: boolean }) {
+  const [selectedBotId, setSelectedBotId] = useState('bot-a');
+  const [selectedThreadId, setSelectedThreadId] = useState('thread-a');
+  const [threadSearchResults, setThreadSearchResults] = useState<ThreadSearchHitView[] | null>(null);
+  return (
+<Sidebar
       bots={BOTS}
-      selectedBotId="bot-a"
+      selectedBotId={selectedBotId}
       onSelect={(id) => {
         (window as unknown as { __selectedBot: string | null }).__selectedBot = id;
+        setSelectedBotId(id);
       }}
       onCreate={() => {
         const state = window as unknown as { __createBotCount: number };
@@ -83,19 +87,41 @@ function mountSidebar(collapsed: boolean): boolean {
       onOpenEventLog={noop}
       onOpenConnectedApps={noop}
       threads={THREADS}
-      selectedThreadId="thread-a"
-      threadSearchResults={null}
-      onSelectThread={noop}
+      selectedThreadId={selectedThreadId}
+      threadSearchResults={threadSearchResults}
+      onSelectThread={setSelectedThreadId}
       onCreateThread={noop}
       onRenameThread={noop}
       onDeleteThread={noop}
-      onSearchThreads={noop}
+      onSearchThreads={(query) => {
+        const needle = query.trim().toLowerCase();
+        setThreadSearchResults(needle
+          ? THREADS.filter((thread) => thread.title.toLowerCase().includes(needle)).map((thread) => ({
+              thread,
+              snippet: 'matching title',
+              matchCount: 1,
+            }))
+          : null);
+      }}
       runningBotIds={new Set(['bot-a'])}
       pendingCounts={{ 'bot-b': 2 }}
       collapsed={collapsed}
       onToggleCollapse={noop}
-    />,
+    />
   );
+}
+
+function mountSidebar(collapsed: boolean): boolean {
+  const el = document.getElementById('root');
+  if (!el) return false;
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
+  (window as unknown as { __createBotCount: number }).__createBotCount = 0;
+  root = createRoot(el);
+  root.render(<SidebarHarness collapsed={collapsed} />);
   return true;
 }
 
