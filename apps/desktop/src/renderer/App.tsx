@@ -86,6 +86,7 @@ import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
 import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';
 import { resolveSidebarCollapsed } from './store/sidebarLayout';
+import { isVaultNoStorageStatus } from './store/vaultPolicy';
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -180,8 +181,16 @@ export default function App() {
     sidebarTouchedRef.current = true;
     setSidebarCollapsed((current) => !current);
   }, []);
-  const handleNoStorageChange = useCallback((enabled: boolean) => {
+  const handleNoStorageChange = useCallback((enabled: boolean | null) => {
     noStoragePolicyVersionRef.current += 1;
+    if (enabled === null) {
+      // An unavailable/malformed policy response may hide a successful
+      // NO_STORAGE enable; stop writes and purge client-persisted state.
+      setSidebarPersistenceAllowed(false);
+      const cleared = clearStoresForNoStorageWithStatus();
+      if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
+      return;
+    }
     if (enabled) {
       // Enforce the policy before cleanup; a failed removal is visible instead
       // of being silently reported as a completed NO_STORAGE purge.
@@ -209,8 +218,12 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const policyVersion = noStoragePolicyVersionRef.current;
-    void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then(({ enabled }) => {
+    void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then((status) => {
       if (!active || noStoragePolicyVersionRef.current !== policyVersion) return;
+      if (!isVaultNoStorageStatus(status)) {
+        throw new Error('Vault NO_STORAGE status is unavailable or malformed.');
+      }
+      const { enabled } = status;
       if (enabled) {
         const cleared = clearStoresForNoStorageWithStatus();
         if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
@@ -234,6 +247,8 @@ export default function App() {
       // Unknown Vault policy must fail closed: do not write client preferences.
       if (active && noStoragePolicyVersionRef.current === policyVersion) {
         setSidebarPersistenceAllowed(false);
+        const cleared = clearStoresForNoStorageWithStatus();
+        if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
       }
     });
     return () => { active = false; };
