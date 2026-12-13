@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * NotificationsSection (v0.87c) — OS notification preferences, rendered
@@ -52,7 +53,7 @@ export default function NotificationsSection() {
       });
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.notificationsLoadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.notificationsLoadError'))));
     } finally {
       setLoading(false);
     }
@@ -71,7 +72,7 @@ export default function NotificationsSection() {
       await window.openBot.setSettings({ notifications: { ...settings, [key]: next } });
       setSettingsState({ ...settings, [key]: next });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.notificationsSaveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.notificationsSaveError'))));
     } finally {
       setToggling(false);
     }
@@ -89,7 +90,7 @@ export default function NotificationsSection() {
         setNotice(t('settings.notificationsTestNotShown', { reason: result?.reason ?? 'unknown' }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.notificationsSaveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.notificationsSaveError'))));
     } finally {
       setTesting(false);
     }
