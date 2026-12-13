@@ -589,12 +589,18 @@ test('composio close during MCP client creation waits for and closes the late cl
   let createCalls = 0;
   let announceRemoteDelete;
   const remoteDeleted = new Promise((resolve) => { announceRemoteDelete = resolve; });
-  mock.state.onSessionDelete = announceRemoteDelete;
+  const fetchFn = async (url, init) => {
+    const response = await fetch(url, init);
+    const body = await response.text();
+    if (init?.method === 'DELETE') announceRemoteDelete(url);
+    return { status: response.status, text: async () => body };
+  };
   const lateClient = {
     callTool: async () => 'must not execute after close',
     close: async () => { closeCalls += 1; },
   };
   const manager = makeManager(mock, {
+    fetchFn,
     createMcpClient: async () => {
       createCalls += 1;
       announceCreate();
