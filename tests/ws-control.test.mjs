@@ -562,13 +562,27 @@ function tmpWorkspace() {
   return dir;
 }
 afterEach(() => {
-  // Each coordinator owns bot memory stores and optional providers. Close them
-  // before removing their workspace directories so the test worker can exit.
+  // AgentCoordinator owns provider processes, SQLite memories, harness
+  // resources and shared client pools. Attempt every cleanup even if one fails.
+  const cleanupErrors = [];
   for (const coordinator of coordinators.splice(0)) {
-    coordinator.shutdown();
+    try {
+      coordinator.shutdown();
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
   }
+
+  // A failed coordinator shutdown must not skip workspace cleanup.
   for (const dir of tmpDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+  }
+  if (cleanupErrors.length > 0) {
+    throw new AggregateError(cleanupErrors, 'WS control test cleanup failed.');
   }
 });
 
