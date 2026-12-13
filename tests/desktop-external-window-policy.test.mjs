@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { handleExternalWindowOpen, resolveExternalHttpUrl } from '../apps/desktop/src/main/externalUrl.ts';
+import { handleExternalMainFrameNavigation, handleExternalWindowOpen, isAllowedMainFrameNavigation, resolveExternalHttpUrl } from '../apps/desktop/src/main/externalUrl.ts';
 
 test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
   assert.equal(resolveExternalHttpUrl('https://example.com/login?flow=1'), 'https://example.com/login?flow=1');
@@ -83,4 +83,97 @@ test('Electron main window denies popup creation and delegates HTTP(S) links to 
   );
   assert.match(policySource, /return \{ action: 'deny' \};/,
     'the shared popup policy must always deny Electron child-window creation');
+});
+
+
+test('main-frame navigation stays in the packaged app document or trusted dev origin', () => {
+  assert.equal(
+    isAllowedMainFrameNavigation('file:///opt/open-bot/index.html', 'file:///opt/open-bot/index.html#settings', false),
+    true,
+  );
+  assert.equal(
+    isAllowedMainFrameNavigation('file:///opt/open-bot/index.html', 'file:///etc/passwd', false),
+    false,
+  );
+  assert.equal(
+    isAllowedMainFrameNavigation('file:///opt/open-bot/index.html', 'https://example.com/', false),
+    false,
+  );
+  assert.equal(
+    isAllowedMainFrameNavigation('http://localhost:5173/', 'http://localhost:5173/settings', true),
+    true,
+  );
+  assert.equal(
+    isAllowedMainFrameNavigation('http://localhost:5173/', 'http://example.com/', true),
+    false,
+  );
+  assert.equal(
+    isAllowedMainFrameNavigation('http://localhost:5173/', 'http://localhost:5174/', true),
+    false,
+  );
+});
+
+test('main-frame navigation always prevents untrusted destinations and opens safe HTTP(S) externally', async () => {
+  const opened = [];
+  let prevented = 0;
+  let failures = 0;
+  const preventNavigation = () => { prevented += 1; };
+  const onFailure = () => { failures += 1; };
+  const openExternal = (url) => { opened.push(url); };
+
+  handleExternalMainFrameNavigation(
+    { url: 'https://example.com/account' },
+    preventNavigation,
+    openExternal,
+    onFailure,
+  );
+  assert.equal(prevented, 1, 'the Electron window never navigates to the external URL');
+  assert.deepEqual(opened, ['https://example.com/account']);
+
+  for (const url of ['javascript:alert(1)', 'data:text/html,unsafe', 'file:///etc/passwd', 'https://user:pass@example.com']) {
+    handleExternalMainFrameNavigation({ url }, preventNavigation, openExternal, onFailure);
+  }
+  assert.equal(prevented, 5, 'every untrusted top-level navigation is blocked');
+  assert.deepEqual(opened, ['https://example.com/account'], 'unsupported and credentialed URLs never reach the system opener');
+  assert.equal(failures, 0);
+
+  handleExternalMainFrameNavigation(
+    { url: 'https://example.com/rejected' },
+    preventNavigation,
+    () => Promise.reject(new Error('system browser unavailable')),
+    onFailure,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(failures, 1, 'asynchronous system-browser failures are contained and reported');
+
+  handleExternalMainFrameNavigation(
+    { url: 'https://example.com/synchronous-failure' },
+    preventNavigation,
+    () => { throw new Error('synchronous open failure'); },
+    onFailure,
+  );
+  assert.equal(failures, 2, 'synchronous system-browser failures are contained and reported');
+});
+
+test('Electron main window installs popup and top-level navigation policies before renderer loading', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/main/main.ts', import.meta.url),
+    'utf8',
+  );
+  const start = source.indexOf('function createWindow(): void {');
+  const end = source.indexOf('function createSplashWindow(): void {', start);
+  assert.ok(start >= 0 && end > start, 'main window factory must remain identifiable');
+  const createWindow = source.slice(start, end);
+  const popupPolicy = createWindow.indexOf('setWindowOpenHandler');
+  const navigationPolicy = createWindow.indexOf("webContents.on('will-navigate'");
+  const firstLoad = createWindow.indexOf('mainWindow.loadURL');
+  const fileLoad = createWindow.indexOf('mainWindow.loadFile');
+  assert.ok(popupPolicy >= 0, 'main window must install a popup policy');
+  assert.ok(navigationPolicy >= 0, 'main window must install a top-level navigation policy');
+  assert.ok(firstLoad < 0 || (popupPolicy < firstLoad && navigationPolicy < firstLoad),
+    'both policies must be installed before loading renderer content');
+  assert.ok(fileLoad < 0 || (popupPolicy < fileLoad && navigationPolicy < fileLoad),
+    'both policies must be installed before loading renderer content');
+  assert.match(createWindow, /isAllowedMainFrameNavigation\(/);
+  assert.match(createWindow, /handleExternalMainFrameNavigation\(/);
 });
