@@ -9591,7 +9591,7 @@
   "workspace.filesRefresh": "Làm mới danh sách tệp",
   "workspace.intro": "Tạo workspace local hoặc container, theo dõi tài nguyên và khôi phục snapshot đã được kiểm tra toàn vẹn.",
   "workspace.isolated": "đã cách ly",
-  "workspace.isolation": "Cách ly gần nhất",
+  "workspace.isolation": "Mức cách ly hiện tại",
   "workspace.isolationNotRun": "Chưa có lần thực thi nào.",
   "workspace.loadFailed": "Không tải được workspace.",
   "workspace.loading": "Đang tải workspace…",
