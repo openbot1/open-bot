@@ -686,7 +686,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           instead of leaving a bare error line with no way forward. */}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" data-testid="mcp-marketplace-error">{error}</p>
           <button
             className="btn secondary"
             data-testid="mcp-marketplace-retry"
@@ -697,7 +697,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           </button>
         </>
       )}
-      {notice && <p className="success">{notice}</p>}
+      {notice && <p className="success" role="status" aria-live="polite" aria-atomic="true" data-testid="mcp-marketplace-notice">{notice}</p>}
 
       {tab === 'mcp' && botId && (
         <>
