@@ -561,11 +561,11 @@ function tmpWorkspace() {
   tmpDirs.push(dir);
   return dir;
 }
-afterEach(() => {
-  // Each coordinator owns bot memory stores and optional providers. Close them
-  // before removing their workspace directories so the test worker can exit.
+afterEach(async () => {
+  // Await provider / daemon / harness / MCP / plugin cleanup before removing
+  // workspaces. shutdown() remains synchronous for production RPC callers.
   for (const coordinator of coordinators.splice(0)) {
-    coordinator.shutdown();
+    await coordinator.shutdownAndWait();
   }
   for (const dir of tmpDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
