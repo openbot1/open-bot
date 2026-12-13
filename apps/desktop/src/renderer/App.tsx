@@ -84,7 +84,7 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
-import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';
+import { clearStoresForNoStorageWithStatus, setClientPersistenceAllowed, uiLayoutStore } from './store/persistedStore';
 import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from './store/sidebarLayout';
 import { isVaultNoStorageStatus } from './store/vaultPolicy';
 
@@ -203,6 +203,7 @@ export default function App() {
     if (!saved.ok) {
       // load() would return a default value here and hide the storage failure.
       // Keep writes disabled until the preference can be read reliably.
+      setClientPersistenceAllowed(false);
       setSidebarPersistenceAllowed(false);
       setLoadError(t('settings.vaultNoStorageError'));
       return;
@@ -213,6 +214,7 @@ export default function App() {
         typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
       ));
     }
+    setClientPersistenceAllowed(true);
     setSidebarPersistenceAllowed(true);
   }, [t]);
   useEffect(() => {
@@ -233,6 +235,7 @@ export default function App() {
       const saved = uiLayoutStore.loadWithStatus();
       if (!saved.ok) {
         setLoadError(t('settings.vaultNoStorageError'));
+        setClientPersistenceAllowed(false);
         setSidebarPersistenceAllowed(false);
         return;
       }
@@ -242,6 +245,7 @@ export default function App() {
           typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
         ));
       }
+      setClientPersistenceAllowed(true);
       setSidebarPersistenceAllowed(true);
     }).catch(() => {
       // Unknown Vault policy must fail closed: do not write client preferences.
