@@ -608,7 +608,7 @@ export default function GroupView({ bots, onBack }: Props) {
               </div>
             )}
             {attachNotice && (
-              <p className="hint" data-testid="group-attach-notice" style={{ margin: '0 0 6px' }}>
+              <p className="hint" data-testid="group-attach-notice" role="alert" style={{ margin: '0 0 6px' }}>
                 {attachNotice}
               </p>
             )}
