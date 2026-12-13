@@ -115,3 +115,14 @@ test('Event Stream applies display redaction to retained event payload previews'
   assert.ok(source.includes('JSON.stringify(redactToolEventValue(event.payload)).slice(0, 300)'));
   assert.ok(!source.includes('JSON.stringify(event.payload).slice(0, 300)'));
 });
+
+
+test('AG-UI Activity Feed redacts credential-like tool output previews before display', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/agui/ActivityFeed.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from '../toolEventRedaction';"));
+  assert.ok(source.includes('String(redactToolEventValue(item.outputPreview))'));
+  assert.ok(!source.includes('<p>{item.outputPreview}</p>'));
+});
