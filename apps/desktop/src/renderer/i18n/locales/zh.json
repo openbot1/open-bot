@@ -7690,7 +7690,7 @@
   "settings.vaultNoStorageDiscardConfirm": "改为删除 {count} 个临时密钥，而不保存到磁盘？确定 = 删除，取消 = 保存。",
   "settings.vaultNoStorageError": "无法更改无存储模式。",
   "settings.vaultNoStorageFlushConfirm": "关闭无存储模式会将 {count} 个临时密钥保存到磁盘。是否继续？",
-  "settings.vaultNoStorageHint": "开启后，密钥仅在当前会话中保留——关闭应用后将被丢弃，你需要重新输入。",
+  "settings.vaultNoStorageHint": "开启后，新密钥和新聊天草稿仅保存在当前会话中。已保存的聊天草稿和侧边栏布局偏好将从本地存储中删除；关闭应用后，临时数据将丢失。",
   "settings.vaultNoStorageLabel": "无存储模式（NO_STORAGE）",
   "settings.vaultNoStorageLoadError": "无法加载无存储模式。",
   "settings.vaultNoStorageLoading": "正在加载无存储模式…",
