@@ -175,6 +175,8 @@ export default function App() {
     ),
   );
   const [sidebarPersistenceAllowed, setSidebarPersistenceAllowed] = useState(false);
+  // Do not hydrate persisted composer drafts until the Vault policy is known.
+  const [clientPersistenceReady, setClientPersistenceReady] = useState(false);
   const sidebarTouchedRef = useRef(false);
   const noStoragePolicyVersionRef = useRef(0);
   // Remember incomplete NO_STORAGE purges across the later OFF transition.
@@ -190,6 +192,7 @@ export default function App() {
       // An unavailable/malformed policy response may hide a successful
       // NO_STORAGE enable; stop writes and purge client-persisted state.
       setSidebarPersistenceAllowed(false);
+      setClientPersistenceReady(false);
       const cleared = clearStoresForNoStorageWithStatus();
       noStorageClearPendingRef.current = cleared.failed.length > 0;
       if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
@@ -201,6 +204,7 @@ export default function App() {
       setSidebarPersistenceAllowed(false);
       const cleared = clearStoresForNoStorageWithStatus();
       noStorageClearPendingRef.current = cleared.failed.length > 0;
+      setClientPersistenceReady(true);
       if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
       return;
     }
@@ -233,6 +237,7 @@ export default function App() {
     }
     setClientPersistenceAllowed(true);
     setSidebarPersistenceAllowed(true);
+    setClientPersistenceReady(true);
   }, [t]);
   useEffect(() => {
     let active = true;
@@ -248,6 +253,7 @@ export default function App() {
         noStorageClearPendingRef.current = cleared.failed.length > 0;
         if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
         setSidebarPersistenceAllowed(false);
+        setClientPersistenceReady(true);
         return;
       }
       const saved = uiLayoutStore.loadWithStatus();
@@ -255,6 +261,7 @@ export default function App() {
         setLoadError(t('settings.vaultNoStorageError'));
         setClientPersistenceAllowed(false);
         setSidebarPersistenceAllowed(false);
+        setClientPersistenceReady(true);
         return;
       }
       if (!sidebarTouchedRef.current) {
@@ -265,10 +272,12 @@ export default function App() {
       }
       setClientPersistenceAllowed(true);
       setSidebarPersistenceAllowed(true);
+      setClientPersistenceReady(true);
     }).catch(() => {
       // Unknown Vault policy must fail closed: do not write client preferences.
       if (active && noStoragePolicyVersionRef.current === policyVersion) {
         setSidebarPersistenceAllowed(false);
+        setClientPersistenceReady(false);
         const cleared = clearStoresForNoStorageWithStatus();
         noStorageClearPendingRef.current = cleared.failed.length > 0;
         if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
@@ -1797,6 +1806,8 @@ export default function App() {
               )}
               <ChatView
                 bot={selectedBot}
+                draftsHydrationReady={clientPersistenceReady}
+                draftsPersistenceAllowed={sidebarPersistenceAllowed}
                 messages={messages}
                 status={status}
                 toolEvents={toolEvents}
