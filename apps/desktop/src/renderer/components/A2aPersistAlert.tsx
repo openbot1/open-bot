@@ -1,5 +1,6 @@
 import type { A2aPersistStatusView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   status: A2aPersistStatusView;
@@ -25,7 +26,7 @@ export default function A2aPersistAlert({ status, onDismiss }: Props) {
         <strong>{t('a2a.persistFailedTitle')}</strong>
         <p style={{ margin: '4px 0 0' }}>
           {t('a2a.persistFailedBody', {
-            error: status.lastError ?? t('a2a.persistUnknownError'),
+            error: String(redactToolEventValue(status.lastError ?? t('a2a.persistUnknownError'))),
             attempts: String(status.lastAttempts),
           })}
         </p>

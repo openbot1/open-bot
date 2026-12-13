@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * MCP Apps viewer (v0.97, Team T1).
@@ -121,7 +122,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
           '*',
         );
       };
-      setBridgeLog((log) => [...log.slice(-19), `${action}: ${JSON.stringify(payload).slice(0, 200)}`]);
+      setBridgeLog((log) => [...log.slice(-19), `${action}: ${JSON.stringify(redactToolEventValue(payload)).slice(0, 200)}`]);
       if (action === 'close') {
         reply({ closed: true });
         onClose?.();
@@ -129,7 +130,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
       }
       if (action === 'notify') {
         const message = typeof payload['message'] === 'string' ? payload['message'] : '';
-        if (message) onNotify?.(message);
+        if (message) onNotify?.(String(redactToolEventValue(message)));
         reply({ notified: true });
         return;
       }
@@ -140,7 +141,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
         }
         void onToolCall(payload)
           .then((result) => reply({ text: result }))
-          .catch((err: unknown) => reply(null, err instanceof Error ? err.message : 'Tool call failed.'));
+          .catch((err: unknown) => reply(null, String(redactToolEventValue(err instanceof Error ? err.message : 'Tool call failed.'))));
         return;
       }
       // get-data
@@ -150,7 +151,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
       }
       void onGetData(payload)
         .then((result) => reply(result))
-        .catch((err: unknown) => reply(null, err instanceof Error ? err.message : 'Data request failed.'));
+        .catch((err: unknown) => reply(null, String(redactToolEventValue(err instanceof Error ? err.message : 'Data request failed.'))));
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
