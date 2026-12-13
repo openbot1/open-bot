@@ -224,9 +224,9 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
           </select>
         </label>
       )}
-      {loading && <p data-testid="canvas-loading">{t('canvas.loading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p>{notice}</p>}
+      {loading && <p role="status" data-testid="canvas-loading">{t('canvas.loading')}</p>}
+      {error && <p className="error" role="alert" data-testid="canvas-error">{error}</p>}
+      {notice && <p role="status" data-testid="canvas-notice">{notice}</p>}
 
       {!loading && !error && effectiveBotId && summaries.length === 0 && !viewing && (
         <p data-testid="canvas-empty">{t('canvas.empty')}</p>
@@ -274,7 +274,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
         </section>
       ))}
 
-      {viewLoading && <p>{t('canvas.loading')}</p>}
+      {viewLoading && <p role="status" data-testid="canvas-view-loading">{t('canvas.loading')}</p>}
       {viewing && (
         <section className="card" data-testid="canvas-content">
           <h3>{viewing.title}</h3>
