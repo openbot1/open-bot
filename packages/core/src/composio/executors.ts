@@ -232,22 +232,45 @@ export class ComposioSessionManager {
       if (client) {
         await Promise.resolve().then(() => client.close()).catch(() => undefined);
       }
+
+      // Remote deletion is fail-closed: do not allow a replacement session
+      // if Composio could not confirm revocation of the old session.
+      let deleteError: unknown;
       if (session && router) {
-        // Closing the MCP transport alone leaves the remote Tool Router
-        // session executable; delete it with the router/key that created it.
-        await router.deleteSession(session.sessionId).catch(() => undefined);
+        try {
+          await router.deleteSession(session.sessionId);
+          if (this.pendingSession === session) {
+            this.pendingSession = null;
+            this.pendingSessionRouter = null;
+          }
+        } catch (err) {
+          deleteError = err;
+        }
       }
 
       // A connect that has not returned a client yet may finish after the
-      // cached client/session were cleared. connectSession() closes the late
-      // client and deletes its remote session before rejecting; await it here
-      // so concurrent shutdown/key rotation calls share one drain barrier.
+      // cached client/session were cleared. Always drain it, even if the
+      // first remote DELETE failed; its catch path can retry the DELETE.
       if (pending) {
         const pendingClient = await pending.catch(() => null);
         if (pendingClient && pendingClient !== client) {
           await Promise.resolve().then(() => pendingClient.close()).catch(() => undefined);
         }
       }
+
+      // Retry only when the pending connection did not already clear its
+      // session reference after a successful delete. A 404 is idempotent.
+      if (session && router && this.pendingSession === session) {
+        try {
+          await router.deleteSession(session.sessionId);
+          this.pendingSession = null;
+          this.pendingSessionRouter = null;
+          deleteError = undefined;
+        } catch (err) {
+          deleteError = err;
+        }
+      }
+      if (deleteError !== undefined) throw deleteError;
     })();
     this.invalidationPromise = cleanup;
     try {
@@ -595,9 +618,11 @@ export class ComposioSessionManager {
       // A REST session may already exist even when MCP connect fails or the
       // generation was invalidated before the client could be attached.
       if (createdSession && router && this.session !== createdSession && this.pendingSession === createdSession) {
+        // Clear the pending pointer only after the remote DELETE succeeds;
+        // invalidate() may retry if this cleanup attempt also fails.
+        await router.deleteSession(createdSession.sessionId);
         this.pendingSession = null;
         this.pendingSessionRouter = null;
-        await router.deleteSession(createdSession.sessionId).catch(() => undefined);
       }
       // Lỗi tạo session/nối MCP: không giữ client nửa vời.
       if (err instanceof ComposioError) throw err;
