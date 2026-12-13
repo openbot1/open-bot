@@ -38,9 +38,9 @@ function summarizeFailure(data) {
   }
 
   const summary = {};
-  if (typeof actualError.name === 'string') summary.name = actualError.name.slice(0, 120);
-  if (typeof actualError.code === 'string') summary.code = actualError.code.slice(0, 120);
-  if (typeof error.failureType === 'string') summary.failureType = error.failureType.slice(0, 120);
+  if (typeof actualError.name === 'string') summary.name = redactDiagnosticText(actualError.name).slice(0, 120);
+  if (typeof actualError.code === 'string') summary.code = redactDiagnosticText(actualError.code).slice(0, 120);
+  if (typeof error.failureType === 'string') summary.failureType = redactDiagnosticText(error.failureType).slice(0, 120);
   if (typeof actualError.message === 'string') summary.message = redactDiagnosticText(actualError.message);
   else if (typeof error.message === 'string') summary.message = redactDiagnosticText(error.message);
   if (Object.keys(summary).length === 0) summary.diagnosticUnavailable = true;
