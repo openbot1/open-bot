@@ -636,7 +636,8 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
   const fakeBwrapScript = [
     '#!/bin/sh',
     'if [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi',
-    'exit 1',
+    'printf "OPENBOT_SANDBOX_RUNTIME_PROBE_OK"',
+    'exit 0',
     '',
   ].join('\n');
   fs.writeFileSync(fakeBwrap, fakeBwrapScript, 'utf8');
