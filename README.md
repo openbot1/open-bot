@@ -9,6 +9,14 @@ Cập nhật tài liệu: 24/11/2026 (08:01 +07).
 - electron-builder có cấu hình đích AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS/Windows release được cấu hình fail-closed khi thiếu chứng chỉ; macOS còn yêu cầu notarization. Linux AppImage chưa có chữ ký GPG trong cấu hình hiện tại.
 - Việc một nền tảng có target đóng gói không chứng minh ứng dụng đã được chạy/kiểm thử trên nền tảng đó. Xem [docs/TESTING.md](docs/TESTING.md) để biết cách phân biệt bằng chứng trên GitHub CI với kết quả từ máy phát triển.
 
+### Current public snapshot and evidence boundary — 03 Dec 2026
+
+- Public GitHub `main` was read back at `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc` for this documentation update. Any newer local-main state is separate operator-reported state and must not be described as present on public `main` until a maintainer-approved snapshot push is completed.
+- Release-gate PRs and their evidence are tracked independently. An open or Draft PR is not landed, verified, or release-ready. Check the exact PR head SHA and its own required checks before relying on CI.
+- [Exact-head CI verification procedure](https://github.com/openbot1/open-bot/pull/97) explains how to reject checks from an old head or base snapshot. [CI sharding verification procedure](https://github.com/openbot1/open-bot/pull/98) defines the full 12-job shard inventory and PASS/HOLD criteria. Both are Draft/HOLD documentation proposals until reviewed and accepted.
+- Historical test summaries elsewhere in this README are dated records, not evidence for the current public `main` or a future release candidate. Do not reuse their counts as current gate results.
+- Current release blockers include exact-head CI for PR #67, independent review of its prerequisite #79, actual signing/notarization evidence, updater installation evidence, and the unresolved Drift-26 binary disposition. No production release GO is implied.
+
 ### Version source and hardening snapshot
 
 - **Nguồn version duy nhất:** trường `version` trong root `package.json`. Các version trong workspace manifests và `package-lock.json` là metadata mirror được đồng bộ bằng `npm run version:sync` và kiểm tra bằng `npm run version:check`. Không tự sửa version trong package con. PR #30 đã chuẩn hóa runtime consumers qua generated `APP_VERSION` modules và đã land trên local main tại `1fe41d25`; thay đổi này hiện chưa nằm trên public GitHub `main` do snapshot local chưa được đẩy. PR #29 v3 đã land trên local main trong snapshot `e38671d9`; Muse xác minh 0 blocker, focused checks 7/7, probe 27/27 và vùng chạm 145/145 trước khi land.
