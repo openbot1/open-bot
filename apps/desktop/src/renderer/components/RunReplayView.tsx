@@ -16,7 +16,7 @@
  * preload is not ready yet it returns null and the UI reports
  * "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   RunLogEventView,
   RunLogMetaView,
@@ -24,6 +24,7 @@ import type {
   RunReplayStateView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -215,12 +216,21 @@ export default function RunReplayView({ onBack }: Props) {
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
+  const runsLoadGenRef = useRef(0);
+
+  useLayoutEffect(() => () => {
+    // Ignore any run-list, event-page, verification or replay IPC that resolves after unmount.
+    loadGenRef.current += 1;
+    runsLoadGenRef.current += 1;
+  }, []);
 
   const loadRuns = useCallback(async () => {
+    const gen = ++runsLoadGenRef.current;
     setRunsLoading(true);
     setError('');
     try {
       const list = await callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs');
+      if (gen !== runsLoadGenRef.current) return;
       if (list === null) {
         setError(t('runlog.unavailable'));
         return;
@@ -228,9 +238,10 @@ export default function RunReplayView({ onBack }: Props) {
       setRuns(list);
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      if (gen !== runsLoadGenRef.current) return;
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     } finally {
-      setRunsLoading(false);
+      if (gen === runsLoadGenRef.current) setRunsLoading(false);
     }
   }, [selectedRunId, t]);
 
@@ -273,7 +284,7 @@ export default function RunReplayView({ onBack }: Props) {
         }
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
         if (!append) setEvents([]);
       } finally {
         if (gen === loadGenRef.current) {
@@ -285,24 +296,46 @@ export default function RunReplayView({ onBack }: Props) {
     [activeTypes, t],
   );
 
+  // Verification and replay share the same generation as the selected event page.
+  // Refresh uses this helper too, so invalidating stale responses never leaves their
+  // cleared detail panels permanently empty.
+  const loadRunDetails = useCallback((runId: string, gen: number): void => {
+    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId })
+      .then((v) => {
+        if (gen !== loadGenRef.current) return;
+        if (v !== null) setVerification(v);
+      })
+      .catch(() => undefined);
+    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId })
+      .then((r) => {
+        if (gen !== loadGenRef.current) return;
+        if (r !== null) setReplay(r);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Invalidate page, verification and replay reads during commit, before the
+  // next passive effect can start requests for the newly rendered selection.
+  useLayoutEffect(() => () => {
+    loadGenRef.current += 1;
+  }, [selectedRunId, loadPage, loadRunDetails]);
+
+  // A selected-run change must also invalidate a pending run-list callback
+  // before its replacement passive effect runs.
+  useLayoutEffect(() => () => {
+    runsLoadGenRef.current += 1;
+  }, [selectedRunId, t]);
+
   // Load events + verify + replay when the run or filter changes.
   useEffect(() => {
     if (!selectedRunId) return;
     loadGenRef.current += 1;
+    const gen = loadGenRef.current;
     setPageOffset(0);
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
-    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
-      .then((v) => {
-        if (v !== null) setVerification(v);
-      })
-      .catch(() => undefined);
-    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
-      .then((r) => {
-        if (r !== null) setReplay(r);
-      })
-      .catch(() => undefined);
-  }, [selectedRunId, loadPage]);
+    loadRunDetails(selectedRunId, gen);
+  }, [selectedRunId, loadPage, loadRunDetails]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
 
@@ -311,9 +344,11 @@ export default function RunReplayView({ onBack }: Props) {
     void loadRuns();
     if (selectedRunId) {
       loadGenRef.current += 1;
+      const gen = loadGenRef.current;
       void loadPage(selectedRunId, 0, false);
+      loadRunDetails(selectedRunId, gen);
     }
-  }, [loadRuns, loadPage, selectedRunId]);
+  }, [loadRuns, loadPage, loadRunDetails, selectedRunId]);
 
   const doPauseResume = useCallback(
     async (action: 'pause' | 'resume') => {
@@ -337,7 +372,7 @@ export default function RunReplayView({ onBack }: Props) {
         );
         refreshAll();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, refreshAll, t],
@@ -362,7 +397,7 @@ export default function RunReplayView({ onBack }: Props) {
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, loadRuns, t],
@@ -389,7 +424,7 @@ export default function RunReplayView({ onBack }: Props) {
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     }
   }, [selectedRunId, t]);
 
