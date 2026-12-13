@@ -197,6 +197,17 @@ test('renderer: message có ảnh hiện thumbnail đúng bytes', { skip: !hasDi
   assert.equal(await evalJs(`window.__mountGroup('with-attachments')`), true, 'mounting GroupView with-attachments');
   await waitFor(bodyHas('Nhóm 1'), 10_000, 'group list to load');
   await waitFor(bodyHas('xem ảnh này'), 10_000, 'message with attachment to load');
+  const historyRegion = await evalJs(`(() => {
+    const region = document.querySelector('[data-testid="group-messages-region"]');
+    return region ? {
+      role: region.getAttribute('role'),
+      label: region.getAttribute('aria-label'),
+      text: region.textContent ?? '',
+    } : null;
+  })()`);
+  assert.equal(historyRegion?.role, 'region', 'group message history is a navigable region');
+  assert.ok(historyRegion?.label?.includes('Nhóm 1'), 'group message history is named for the selected group');
+  assert.ok(historyRegion?.text.includes('xem ảnh này'), 'the named region contains the rendered group history');
   const accessibleName = await evalJs(`(() => {
     const input = document.querySelector('.group-main input[aria-label]');
     return input?.getAttribute('aria-label') ?? null;
