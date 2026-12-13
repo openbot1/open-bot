@@ -6,6 +6,7 @@ import type {
   CanvasSummaryView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import Markdown from './Markdown';
 
 interface Props {
@@ -148,7 +149,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       setError('');
     } catch (e) {
       if (requestId !== listRequestId.current) return;
-      setError(e instanceof Error ? e.message : t('canvas.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('canvas.loadError'))));
     } finally {
       if (requestId === listRequestId.current) setLoading(false);
     }
@@ -186,7 +187,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       setError('');
     } catch (e) {
       if (requestId !== viewRequestId.current) return;
-      setError(e instanceof Error ? e.message : t('canvas.readError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('canvas.readError'))));
       setViewing(null);
     } finally {
       if (requestId === viewRequestId.current) setViewLoading(false);
@@ -226,7 +227,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       await load(requestedBotId);
     } catch (e) {
       if (!mountedRef.current || effectiveBotIdRef.current !== requestedBotId) return;
-      setError(e instanceof Error ? e.message : t('canvas.deleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('canvas.deleteError'))));
     }
   };
 
