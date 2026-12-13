@@ -275,6 +275,22 @@ export class ComposioSessionManager {
           deleteError = err;
         }
       }
+
+      // Also drain sessions rejected inside router.createSession() before
+      // they could be returned to this manager (for example an untrusted MCP
+      // URL whose immediate DELETE failed).
+      if (router) {
+        try {
+          await router.retryPendingDeletions();
+          if (session && this.pendingSession === session) {
+            this.pendingSession = null;
+            this.pendingSessionRouter = null;
+          }
+          deleteError = undefined;
+        } catch (err) {
+          deleteError = err;
+        }
+      }
       if (deleteError !== undefined && this.pendingSession !== session) deleteError = undefined;
       if (deleteError !== undefined) throw deleteError;
     })();
