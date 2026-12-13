@@ -392,8 +392,10 @@ test('snapshot: create/list/restore/verify/delete/prune + rollback khi snapshot 
   const store = new WorkspaceSnapshotStore();
   assert.equal(store.prune(ws.meta, 1), 2);
   assert.equal(ws.listSnapshots().length, 1);
-  assert.equal(ws.deleteSnapshot('no-such-snap'), false);
-  assert.throws(() => ws.restoreSnapshot('no-such-snap'), /unknown snapshot/);
+  // A well-formed but absent ID exercises the not-found path after input validation.
+  const missingSnapshotId = 'snap-missing-00000000';
+  assert.equal(ws.deleteSnapshot(missingSnapshotId), false);
+  assert.throws(() => ws.restoreSnapshot(missingSnapshotId), /unknown snapshot/);
 });
 
 // ---------------------------------------------------------------------------
@@ -440,9 +442,17 @@ test('container: không có runtime → available=false; manager fallback local 
   assert.equal(ws.meta.backend, 'local');
   assert.equal(ws.meta.requestedBackend, 'container');
   assert.match(ws.meta.degradedReason ?? '', /docker\/podman/);
-  const run = await ws.exec('/bin/echo', ['fallback-works']);
-  assert.equal(run.exitCode, 0);
-  assert.match(run.stdout, /fallback-works/);
+  // Degraded local fallback may still run commands only when a real
+  // filesystem isolation backend is available. Platforms without one must
+  // refuse before spawning an unisolated host process.
+  try {
+    const run = await ws.exec('/bin/echo', ['fallback-works']);
+    assert.equal(run.isolation.isolated, true);
+    assert.equal(run.exitCode, 0);
+    assert.match(run.stdout, /fallback-works/);
+  } catch (err) {
+    assert.match(err instanceof Error ? err.message : String(err), /Sandbox isolation required/);
+  }
 });
 
 test('container: runner giả có docker → exec qua docker exec, quota bằng --cpus/--memory', async () => {

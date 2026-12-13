@@ -649,8 +649,12 @@ export class BotBoxManager {
         argv: ['unshare', '--user', '--map-root-user', '--pid', '--fork', command, ...args],
         isolation: {
           kind: 'unshare',
-          isolated: true,
-          detail: 'unshare (user + pid namespace — không giam mount)',
+          // User/PID namespaces do not isolate the host filesystem. Keep this
+          // usable for non-sensitive BotBox callers, but never treat it as a
+          // filesystem boundary for Workspace.exec or snapshot protection.
+          isolated: false,
+          detail: 'unshare (user + pid namespace only — no mount/filesystem isolation)',
+          warning: 'unshare does not isolate the host filesystem; protected workspace execution refuses this backend.',
         },
       };
     }
