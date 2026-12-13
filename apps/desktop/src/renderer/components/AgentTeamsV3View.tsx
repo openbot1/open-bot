@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Agent Teams v3 - dashboard (v1.11, Team T3).
@@ -162,19 +163,19 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                     ({pane.role === 'lead' ? 'lead' : pane.status})
                     {pane.currentTaskTitle ? ` — ${pane.currentTaskTitle}` : ''}
                     {pane.logLines.length > 0 && (
-                      <pre>{pane.logLines.slice(-5).map((l) => l.line).join('\n')}</pre>
+                      <pre>{String(redactToolEventValue(pane.logLines.slice(-5).map((l) => l.line).join('\n')))}</pre>
                     )}
                   </div>
                 ))}
               </div>
 
               <h4>
-                {t('teamsV3.challenges')} — {selected.challengeSummary}
+                {t('teamsV3.challenges')} — {String(redactToolEventValue(selected.challengeSummary))}
               </h4>
               <ul>
                 {selected.challenges.map((c) => (
                   <li key={c.id}>
-                    {c.challengerName} → {c.targetName} ({c.taskTitle}): {c.body} —{' '}
+                    {c.challengerName} → {c.targetName} ({c.taskTitle}): {String(redactToolEventValue(c.body))} —{' '}
                     {c.status === 'resolved' ? t('teamsV3.challengeResolved') : t('teamsV3.challengeOpen')}
                   </li>
                 ))}
@@ -184,7 +185,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
               <ul>
                 {selected.conversation.slice(-10).map((entry, i) => (
                   <li key={`${entry.at}-${i}`}>
-                    {new Date(entry.at).toLocaleString()} [{entry.kind}] {entry.fromName}: {entry.body}
+                    {new Date(entry.at).toLocaleString()} [{entry.kind}] {entry.fromName}: {String(redactToolEventValue(entry.body))}
                   </li>
                 ))}
               </ul>
