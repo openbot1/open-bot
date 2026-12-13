@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   buildCronExpression,
@@ -259,7 +260,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setSlackSecretExists(slackExists);
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.loadError'))));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -343,7 +344,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           : t('automations.seedSamplesAllExist', { skipped: skippedCount }),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.seedSamplesError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.seedSamplesError'))));
     } finally {
       setSeeding(false);
     }
@@ -473,7 +474,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           }
         } catch (e) {
           if (isCurrentCredentialAction(requestId)) {
-            setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+            setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.webhookKeyError'))));
           }
         }
       }
@@ -488,7 +489,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             }
           } catch (e) {
             if (isCurrentCredentialAction(requestId)) {
-              setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+              setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioSecretError'))));
             }
           }
         }
@@ -513,7 +514,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       }
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.createError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.createError'))));
       }
     } finally {
       if (mountedRef.current) setCreating(false);
@@ -530,7 +531,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         ),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.loadError'))));
     }
   };
 
@@ -552,7 +553,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.runAutomationNow(a.id);
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.loadError'))));
     } finally {
       clearRunning(a.id);
     }
@@ -565,7 +566,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.retryAutomationRun(runId);
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.retryError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.retryError'))));
     } finally {
       if (target) clearRunning(target.automationId);
     }
@@ -581,7 +582,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setKeyExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.webhookKeyError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -598,7 +599,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setKeyExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.webhookKeyError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -624,7 +625,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setNewKey((prev) => (prev?.automationId === a.id ? null : prev));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.webhookKeyError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -637,7 +638,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.testAutomationWebhook(a.id, { test: true, at: new Date().toISOString() });
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookTestError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.webhookTestError'))));
     } finally {
       clearRunning(a.id);
     }
@@ -660,7 +661,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setSlackSecretDraft((prev) => ({ ...prev, [a.id]: '' }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.slackSecretError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -683,7 +684,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setSlackSecretExists((prev) => ({ ...prev, [a.id]: false }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.slackSecretError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -695,7 +696,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.testSlackInbound(a.id);
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.slackTestError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.slackTestError'))));
     } finally {
       clearRunning(a.id);
     }
@@ -712,7 +713,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioSecretDraft((prev) => ({ ...prev, [a.id]: '' }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioSecretError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -735,7 +736,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioSecretExists((prev) => ({ ...prev, [a.id]: false }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioSecretError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -751,7 +752,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioTokenError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -767,7 +768,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioTokenError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -783,7 +784,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setNewComposioToken((prev) => (prev?.automationId === a.id ? null : prev));
     } catch (e) {
       if (isCurrentCredentialAction(requestId)) {
-        setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioTokenError'))));
       }
     } finally {
       finishCredentialAction(requestId);
@@ -795,7 +796,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.testComposioTrigger(a.id, { test: true, at: new Date().toISOString() });
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTestError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.composioTestError'))));
     } finally {
       clearRunning(a.id);
     }
@@ -821,7 +822,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       });
       setAllRuns((prev) => prev.filter((r) => r.automationId !== a.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('automations.loadError'))));
     }
   };
 
