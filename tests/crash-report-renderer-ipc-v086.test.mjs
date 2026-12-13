@@ -21,9 +21,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const PRELOAD = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'preload.js');
 const CRASH_CORE = path.join(REPO, 'packages', 'core', 'dist', 'crash', 'index.js');
@@ -287,6 +289,29 @@ test('wiring: production preload invokes the guarded renderer-crash IPC channel'
   assert.match(handlerSource, /stackValue\.slice\(0,\s*65536\)/);
   assert.match(handlerSource, /collector\.captureRendererError/);
   assert.match(handlerSource, /return \{ saved: report !== null/);
+});
+
+test('handler: bounds renderer payload and rejects empty or non-record input', () => {
+  const { handleRendererCrashReport } = require(RENDERER_CRASH_IPC);
+  let received = null;
+  const collector = {
+    captureRendererError(input) {
+      received = input;
+      return { id: 'report-test' };
+    },
+  };
+  const oversized = 'x'.repeat(65540);
+
+  assert.deepEqual(
+    handleRendererCrashReport({ message: oversized, stack: oversized }, collector),
+    { saved: true, id: 'report-test' },
+  );
+  assert.equal(received.message.length, 65536, 'message must be capped before collector use');
+  assert.equal(received.stack.length, 65536, 'stack must be capped before collector use');
+
+  assert.deepEqual(handleRendererCrashReport({ message: '  \t  ' }, collector), { saved: false });
+  assert.deepEqual(handleRendererCrashReport(null, collector), { saved: false });
+  assert.deepEqual(handleRendererCrashReport('not-an-object', collector), { saved: false });
 });
 
 test.before(async () => {
