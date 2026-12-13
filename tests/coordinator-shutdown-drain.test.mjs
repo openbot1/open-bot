@@ -74,6 +74,7 @@ test('Composio-facing CLI and harness teardown await the coordinator cleanup bar
   const required = [
     ['../apps/cli/src/cli.ts', boundedDrain],
     ['../scripts/composio-live-v072/live.mjs', boundedDrain],
+    ['composio-v058.test.mjs', boundedDrain],
     ['composio-live-harness-v059.test.mjs', boundedDrain],
     ['composio-seed-v059.test.mjs', boundedDrain],
     ['composio-userid-v088b.test.mjs', boundedDrain],
