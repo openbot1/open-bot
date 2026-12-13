@@ -185,6 +185,7 @@ const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(t
 // Visibility of a bot name: the `.name` span is display:none in the
 // collapsed rail (CSS), visible when expanded.
 const nameVisible = (botName) => `(() => { const els = [...document.querySelectorAll('.bot-item .name')].filter((e) => e.textContent.includes(${JSON.stringify(botName)})); if (els.length === 0) return 'missing'; return getComputedStyle(els[0]).display !== 'none' ? 'visible' : 'hidden'; })()`;
+const collapseToggleState = `(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return null; return { expanded: button.getAttribute('aria-expanded'), label: button.getAttribute('aria-label'), title: button.getAttribute('title') }; })()`;
 
 test.before(async () => {
   if (!hasDisplay) return;
@@ -195,6 +196,44 @@ test.after(async () => {
   await quitApp();
   fs.rmSync(tmpDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
+});
+
+test('renderer: collapse toggle exposes its current state and responds to clicks', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSidebar(false)`), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Bot A'), 10_000, 'sidebar to mount');
+
+  const expanded = await evalJs(collapseToggleState);
+  assert.ok(expanded?.label?.trim(), 'expanded toggle has an accessible name');
+  assert.equal(expanded.label, expanded.title, 'expanded accessible name matches its tooltip');
+  assert.equal(expanded.expanded, 'true', 'expanded sidebar exposes aria-expanded=true');
+
+  assert.equal(
+    await evalJs(`(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'clicking the sidebar collapse control',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'collapse toggle state to update after click',
+  );
+
+  const collapsed = await evalJs(collapseToggleState);
+  assert.ok(collapsed?.label?.trim(), 'collapsed toggle has an accessible name');
+  assert.equal(collapsed.label, collapsed.title, 'collapsed accessible name matches its tooltip');
+  assert.notEqual(collapsed.label, expanded.label, 'accessible name changes with the available action');
+  assert.equal(collapsed.expanded, 'false', 'collapsed sidebar exposes aria-expanded=false');
+
+  assert.equal(
+    await evalJs(`(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'clicking the sidebar expand control',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
+    10_000,
+    'expand toggle state to update after click',
+  );
 });
 
 test('renderer: expanded sidebar shows bot names; collapsed rail hides them', { skip: !hasDisplay }, async () => {
