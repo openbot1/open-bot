@@ -79,7 +79,6 @@ function startMockComposio() {
     sessionDeletes: 0,
     deleteStatus: 200,
     deletedSessionIds: [],
-    onSessionDelete: null,
     searchCalls: 0,
     schemaCalls: 0,
     executeCalls: 0,
@@ -141,7 +140,6 @@ function startMockComposio() {
         const sessionId = decodeURIComponent(deleteSessionMatch[1]);
         state.sessionDeletes += 1;
         state.deletedSessionIds.push(sessionId);
-        state.onSessionDelete?.(sessionId);
         sendJson(state.deleteStatus, { session_id: sessionId, deleted: state.deleteStatus >= 200 && state.deleteStatus < 300 });
         return;
       }
@@ -545,6 +543,21 @@ test('composio deletes a remote session when the returned MCP URL is rejected', 
   assert.equal(mock.state.sessionCreates, 1);
   assert.equal(mock.state.sessionDeletes, 1, 'rejected MCP URL must not leave its remote REST session alive');
   assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1']);
+  await manager.close();
+});
+
+test('composio treats remote DELETE 404 as an already-closed session', async () => {
+  const mock = await startMockComposio();
+  const manager = makeManager(mock);
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-delete-404-'), botId: 'delete-404' };
+
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'initial session' }, ctx);
+  mock.state.deleteStatus = 404;
+  await manager.invalidate();
+  assert.equal(manager.isConnected(), false);
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'session after 404' }, ctx);
+  assert.equal(mock.state.sessionCreates, 2, '404 means the prior remote session is already gone');
   await manager.close();
 });
 
