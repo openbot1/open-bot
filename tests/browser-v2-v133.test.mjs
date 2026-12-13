@@ -18,6 +18,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
 import {
   parseAriaSnapshot,
   serializeAriaSnapshot,
@@ -56,8 +57,6 @@ const CTX = { workspaceDir: '/tmp/open-bot-bw2-test', signal: undefined };
 // ---------------------------------------------------------------------------
 // a11y snapshot
 // ---------------------------------------------------------------------------
-
-import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
 
 test('a11y: parse snapshot Playwright -> nodes (role/name/ref/attrs)', () => {
   const nodes = parseAriaSnapshot(HOME_SNAPSHOT);
@@ -623,7 +622,7 @@ test('mcp: browser_evaluate_form answers allowed/blocked without submitting', as
 // ---------------------------------------------------------------------------
 
 test('tools v2: 8 tools, names + approval flags, snapshot needs navigation first', async () => {
-  const { createBrowserV2ToolsSessionForTesting } = await import('../packages/tools/dist/browserV2Tools.js');
+  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools } = createBrowserV2ToolsSession();
   assert.equal(tools.length, 8);
   const names = tools.map((t) => t.definition.name);
