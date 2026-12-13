@@ -121,7 +121,7 @@ function FeedRow({ item, onAnswerComponent }: { item: AgUiFeedItem; onAnswerComp
       ) : null}
       {item.kind === 'tool' && item.outputPreview ? <p>{String(redactToolEventValue(item.outputPreview))}</p> : null}
       {item.kind === 'state' && item.state ? (
-        <pre>{JSON.stringify(item.state, null, 2)}</pre>
+        <pre>{JSON.stringify(redactToolEventValue(item.state), null, 2)}</pre>
       ) : null}
       <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleTimeString()}</time>
     </li>
