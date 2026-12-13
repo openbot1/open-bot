@@ -47,7 +47,6 @@ test('MCP Apps Viewer sanitizes rejected tool and data bridge errors before repl
   assert.match(source, /\.then\(\(result\) => reply\(\{ text: result \}\)\)/,
     'successful tool result text remains unchanged');
 });
-});
 
 
 test('A2A persistence error banner redacts credential-like error text before display', () => {
