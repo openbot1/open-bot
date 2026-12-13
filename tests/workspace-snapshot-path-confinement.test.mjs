@@ -264,6 +264,10 @@ test('snapshot create and restore refuse to race with an active exec across fres
         /workspace commands are running/,
       );
       assert.throws(
+        () => other.listFiles(),
+        /workspace commands are running/,
+      );
+      assert.throws(
         () => other.writeFile('blocked-during-exec.txt', 'must-not-write'),
         /workspace commands are running/,
       );
