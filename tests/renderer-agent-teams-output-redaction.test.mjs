@@ -44,3 +44,22 @@ test('Run Replay redacts one-line event summaries as well as expanded payloads',
   assert.ok(!source.includes("truncateDisplay(asString(p['outputPreview']), 200)"));
   assert.ok(!source.includes("truncateDisplay(asString(p['firstError']), 300)"));
 });
+
+test('EventLog and RunReplay errors are sanitized before renderer display', () => {
+  const eventLog = read('../apps/desktop/src/renderer/components/EventLogView.tsx');
+  const replay = read('../apps/desktop/src/renderer/components/RunReplayView.tsx');
+  assert.ok(eventLog.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(replay.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.equal(
+    (eventLog.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length,
+    1,
+    'EventLog resync error is redacted',
+  );
+  assert.equal(
+    (replay.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length,
+    5,
+    'all RunReplay errors are redacted',
+  );
+  assert.doesNotMatch(eventLog, /setError\(e instanceof Error \? e\.message/);
+  assert.doesNotMatch(replay, /setError\(e instanceof Error \? e\.message/);
+});
