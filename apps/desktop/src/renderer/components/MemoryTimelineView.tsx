@@ -16,6 +16,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   MemoryV3BlockVersionView,
@@ -119,7 +120,7 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
       setEvents(buildTimelineEvents({ entries, blocks, versionsByBlock, runs }));
     } catch (e) {
       if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('memory.timeline.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.timeline.loadError'))));
     } finally {
       if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
@@ -162,7 +163,7 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
       await load(restoreBotId);
     } catch (e) {
       if (requestId !== restoreGeneration.current || restoreBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('memory.timeline.restoreError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.timeline.restoreError'))));
     } finally {
       if (requestId === restoreGeneration.current && restoreBotId === activeBotIdRef.current) setRestoring(false);
     }
