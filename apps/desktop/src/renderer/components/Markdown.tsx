@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { highlightCode, parseMarkdown, type MdBlock, type MdInline } from './markdownParser';
 
@@ -77,8 +77,7 @@ function BlockNodes({ blocks }: { blocks: MdBlock[] }) {
   );
 }
 
-
-async function copyCode(text: string): Promise<boolean> {
+async function copyCode(text: string, restoreFocus: HTMLElement | null): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -103,21 +102,28 @@ async function copyCode(text: string): Promise<boolean> {
     return false;
   } finally {
     textarea?.remove();
+    // Selecting the temporary textarea moves keyboard focus away from Copy.
+    // Restore it even when execCommand fails, provided the button still exists.
+    if (textarea && restoreFocus?.isConnected) {
+      restoreFocus.focus({ preventScroll: true });
+    }
   }
 }
 
 function CodeCopyButton({ code }: { code: string }) {
   const t = useT();
   const [result, setResult] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const handleCopy = async (): Promise<void> => {
-    const copied = await copyCode(code);
+    const copied = await copyCode(code, buttonRef.current);
     setResult(copied ? 'copied' : 'failed');
   };
 
   return (
     <div className="md-code-actions">
       <button
+        ref={buttonRef}
         type="button"
         className="md-code-copy"
         aria-label={t('chat.copyCode')}
