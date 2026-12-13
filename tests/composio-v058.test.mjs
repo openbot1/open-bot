@@ -521,15 +521,14 @@ test('composio close during MCP client creation waits for and closes the late cl
   );
 
   await createStarted;
-  const invalidating = manager.invalidate();
-  const closing = manager.close();
-  releaseClient(lateClient);
-  await Promise.all([invalidating, closing]);
-
-  await assert.rejects(
+  const pendingRejection = assert.rejects(
     pendingCall,
     (err) => err instanceof ComposioError && err.code === 'composio_session_failed' && /invalidated while it was connecting/.test(err.message),
   );
+  const invalidating = manager.invalidate();
+  const closing = manager.close();
+  releaseClient(lateClient);
+  await Promise.all([invalidating, closing, pendingRejection]);
   assert.equal(closeCalls, 1, 'a client created after close starts must be closed before close resolves');
   assert.equal(manager.isConnected(), false, 'a late client must not reattach to a closed manager');
   await manager.close();
