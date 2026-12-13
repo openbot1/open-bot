@@ -1,10 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 
-import {
+// The repository's package scopes intentionally omit "type":"module".
+// Transpile the TS source to an in-memory ESM module so this .mjs test does
+// not depend on Node's package-scope interpretation of a .ts import.
+const helperSource = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/toolEventRedaction.ts', import.meta.url),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(helperSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const {
   redactToolEventValue,
   REDACTED_TOOL_EVENT_VALUE,
-} from '../apps/desktop/src/renderer/components/toolEventRedaction.ts';
+} = await import(helperUrl);
 
 test('Risk Settings display redaction masks credential keys and nested values without mutating input', () => {
   const original = {
