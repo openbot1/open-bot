@@ -84,6 +84,8 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
+import { uiLayoutStore } from './store/persistedStore';
+import { resolveSidebarCollapsed } from './store/sidebarLayout';
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -163,12 +165,17 @@ export default function App() {
   const [approvalTrayOpen, setApprovalTrayOpen] = useState(false);
   const prevPendingTotalRef = useRef(0);
   // v0.79c (UI parity §7, responsive): collapsed sidebar (icon rail).
-  // Narrow windows (< 760px) start collapsed so the chat keeps usable
-  // width; the toggle in the sidebar flips it. No resize listener —
-  // auto-flipping on resize would fight the user's explicit choice.
+  // Respect the user's previous choice; only auto-collapse a narrow window
+  // when no preference has been saved yet.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth < 760,
+    () => resolveSidebarCollapsed(
+      uiLayoutStore.load(),
+      typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+    ),
   );
+  useEffect(() => {
+    uiLayoutStore.save({ sidebarCollapsed });
+  }, [sidebarCollapsed]);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
   // when its send() settles (or it is deleted); runs from automations /
