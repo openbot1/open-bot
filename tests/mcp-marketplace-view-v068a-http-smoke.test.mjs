@@ -269,7 +269,7 @@ async function quitApp() {
 
   const proc = child;
   child = null;
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  if (!Number.isInteger(proc.pid)) return;
 
   if (process.platform === 'win32') {
     // The smoke is normally skipped on Windows (no DISPLAY), but retain a
