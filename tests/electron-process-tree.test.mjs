@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { spawnProcessTree, terminateProcessTree } from './electron-process-tree.mjs';
+import {
+  runTaskkillForProcessTree,
+  spawnProcessTree,
+  terminateProcessTree,
+} from './electron-process-tree.mjs';
 
 function waitForLine(stream, pattern, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
@@ -37,6 +42,56 @@ function assertProcessGone(pid) {
     `process ${pid} should no longer exist after process-tree teardown`,
   );
 }
+
+function fakeTaskkill() {
+  const child = new EventEmitter();
+  let invocation;
+  return {
+    child,
+    spawnTaskkill: (...args) => {
+      invocation = args;
+      return child;
+    },
+    get invocation() {
+      return invocation;
+    },
+  };
+}
+
+test('taskkill adapter uses recursive force flags and accepts only exit code zero', async () => {
+  const fake = fakeTaskkill();
+  const result = runTaskkillForProcessTree(4321, fake.spawnTaskkill);
+  assert.deepEqual(fake.invocation, [
+    'taskkill',
+    ['/PID', '4321', '/T', '/F'],
+    { stdio: 'ignore', windowsHide: true },
+  ]);
+  fake.child.emit('exit', 0, null);
+  await assert.doesNotReject(result);
+});
+
+test('taskkill adapter rejects non-zero and unknown exit codes', async () => {
+  for (const code of [1, null]) {
+    const fake = fakeTaskkill();
+    const result = runTaskkillForProcessTree(4321, fake.spawnTaskkill);
+    fake.child.emit('exit', code, null);
+    await assert.rejects(result, /taskkill failed for process tree 4321/);
+  }
+});
+
+test('taskkill adapter rejects spawn errors and synchronous spawn failures', async () => {
+  const fake = fakeTaskkill();
+  const result = runTaskkillForProcessTree(4321, fake.spawnTaskkill);
+  fake.child.emit('error', Object.assign(new Error('taskkill missing'), { code: 'ENOENT' }));
+  await assert.rejects(result, /Failed to start taskkill for process tree 4321: taskkill missing/);
+
+  await assert.rejects(
+    runTaskkillForProcessTree(4321, () => {
+      throw new Error('spawn denied');
+    }),
+    /Failed to start taskkill for process tree 4321: spawn denied/,
+  );
+});
 
 test('terminateProcessTree stops the Electron-style parent and its child on every supported platform', async () => {
   // On POSIX, both processes inherit the dedicated process group created by
