@@ -64,3 +64,21 @@ test('stdio shutdown awaits the drain before exiting and reports unconfirmed cle
   assert.ok(clientSource.includes('const DISPOSE_EXIT_TIMEOUT_MS = 15_000;'));
   assert.ok(clientSource.includes('DISPOSE_EXIT_TIMEOUT_MS)),'));
 });
+
+test('Composio-facing CLI and harness teardown await the coordinator cleanup barrier', () => {
+  const read = (relativePath) => fs.readFileSync(
+    new URL(relativePath, import.meta.url),
+    'utf8',
+  );
+  const required = [
+    ['../apps/cli/src/cli.ts', 'await coordinator.shutdownAndWait();'],
+    ['../scripts/composio-live-v072/live.mjs', 'await coordinator.shutdownAndWait();'],
+    ['composio-live-harness-v059.test.mjs', 'await coordinator.shutdownAndWait();'],
+    ['composio-seed-v059.test.mjs', 'await coordinator.shutdownAndWait();'],
+    ['composio-userid-v088b.test.mjs', 'await coordinator.shutdownAndWait();'],
+    ['composio-connection-status-v089.test.mjs', 'await coordinator.shutdownAndWait();'],
+  ];
+  for (const [path, expected] of required) {
+    assert.ok(read(path).includes(expected), `${path} must await async coordinator resource cleanup`);
+  }
+});
