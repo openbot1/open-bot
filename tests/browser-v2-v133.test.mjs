@@ -738,7 +738,7 @@ test('session v2: REAL Chromium smoke — snapshot refs, clickRef, typeRef, diff
     try {
       navigated = await session.navigate(`data:text/html,${encodeURIComponent(html)}`);
     } catch (err) {
-      t.skip(`Chromium thật chưa cài được (${(err).message}) — chạy \`npx playwright install chromium\`.`);
+      t.skip(`Chromium remains fail-closed pending native process-egress containment: ${err.message}`);
       return;
     }
     assert.ok(navigated.startsWith('data:text/html'));
