@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+import { launchPlaywrightBrowser } from '../packages/tools/dist/browserAutomation.js';
+import { launchPlaywrightBrowserV2 } from '../packages/tools/dist/browserV2/driverV2.js';
+import { createBrowserSession } from '../packages/tools/dist/browserAutomation.js';
+import { BrowserV2Session } from '../packages/tools/dist/browserV2/driverV2.js';
+
+const v1Source = readFileSync(
+  new URL('../packages/tools/src/browserAutomation.ts', import.meta.url),
+  'utf8',
+);
+const v2Source = readFileSync(
+  new URL('../packages/tools/src/browserV2/driverV2.ts', import.meta.url),
+  'utf8',
+);
+const gateSource = readFileSync(
+  new URL('../packages/tools/src/browserProcessEgressBoundary.ts', import.meta.url),
+  'utf8',
+);
+const toolsIndexSource = readFileSync(
+  new URL('../packages/tools/src/index.ts', import.meta.url),
+  'utf8',
+);
+
+const unavailable = /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed/;
+
+test('default Browser v1 and v2 launchers reject before starting Chromium', async () => {
+  await assert.rejects(() => launchPlaywrightBrowser({ headless: true }), unavailable);
+  await assert.rejects(() => launchPlaywrightBrowserV2({ headless: true }), unavailable);
+});
+
+test('default Browser v1 and v2 sessions fail closed before the real launcher runs', async () => {
+  const v1 = createBrowserSession();
+  const v1Navigate = v1.tools.find((tool) => tool.definition.name === 'browser_navigate');
+  assert.ok(v1Navigate);
+  const v1Result = await v1Navigate.execute(
+    { url: 'data:text/html,<title>local</title>' },
+    { workspaceDir: process.cwd(), botId: 'test-bot' },
+  );
+  assert.match(v1Result, unavailable);
+  await v1.close();
+
+  const v2 = new BrowserV2Session();
+  await assert.rejects(
+    () => v2.navigate('data:text/html,<title>local</title>'),
+    unavailable,
+  );
+  await v2.close();
+});
+
+test('the fail-closed gate is unconditional and runs before each production launcher', () => {
+  assert.match(
+    v1Source,
+    /assertBrowserProcessEgressBoundaryReady\(\);\s*let browser;/,
+    'V1 direct launcher must gate before Chromium construction',
+  );
+  assert.match(
+    v2Source,
+    /assertBrowserProcessEgressBoundaryReady\(\);\s*let browser;/,
+    'V2 direct launcher must gate before Chromium construction',
+  );
+  assert.match(
+    v1Source,
+    /if \(!state\.testLauncher\) assertBrowserProcessEgressBoundaryReady\(\);\s*const launcher = state\.testLauncher \?\? launchPlaywrightBrowser/,
+    'V1 session must gate before selecting its production launcher',
+  );
+  assert.match(
+    v2Source,
+    /if \(!this\.testLauncher\) assertBrowserProcessEgressBoundaryReady\(\);\s*const launcher = this\.testLauncher \?\? launchPlaywrightBrowserV2/,
+    'V2 session must gate before selecting its production launcher',
+  );
+  assert.match(
+    gateSource,
+    /throw new Error\([\s\S]*process-tree TCP\/UDP egress boundary is installed/,
+  );
+  assert.doesNotMatch(gateSource, /process\.env|NODE_ENV|ALLOW_BROWSER/i);
+});
+
+test('production V1/V2 option contracts cannot inject a custom launcher', () => {
+  const v1Options = v1Source.match(/export interface BrowserAutomationOptions \{[\s\S]*?^\}/m)?.[0] ?? '';
+  const v2Options = v2Source.match(/export interface BrowserV2Options \{[\s\S]*?^\}/m)?.[0] ?? '';
+  assert.ok(v1Options, 'BrowserAutomationOptions must remain discoverable');
+  assert.ok(v2Options, 'BrowserV2Options must remain discoverable');
+  assert.doesNotMatch(v1Options, /createBrowser|BrowserLauncher/);
+  assert.doesNotMatch(v2Options, /createBrowser|BrowserV2Launcher/);
+  assert.doesNotMatch(toolsIndexSource, /createBrowserSessionForTesting|createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
+});
