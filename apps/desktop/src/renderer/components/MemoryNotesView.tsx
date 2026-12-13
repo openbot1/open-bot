@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BenchmarkReportView,
   BotConfigLike,
@@ -159,7 +160,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         id !== activeBotIdRef.current ||
         requestOrphansOnly !== orphansOnlyRef.current
       ) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     } finally {
       if (
         requestId === loadGeneration.current &&
@@ -223,7 +224,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         requestBotId !== activeBotIdRef.current ||
         requestQuery !== queryRef.current.trim()
       ) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -251,7 +252,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         requestBotId !== activeBotIdRef.current ||
         id !== selectedIdRef.current
       ) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -281,7 +282,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (e) {
       if (requestId !== createMutationGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -296,7 +297,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       const detail = await window.openBot.getMemoryNote({ botId, noteId: id, includeVersions: true });
       setSelected(detail);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -320,7 +321,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         requestBotId !== activeBotIdRef.current ||
         requestNoteId !== selectedIdRef.current
       ) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -349,7 +350,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         requestBotId !== activeBotIdRef.current ||
         requestNoteId !== selectedIdRef.current
       ) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -388,7 +389,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
         requestBotId !== activeBotIdRef.current ||
         requestNoteId !== selectedIdRef.current
       ) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -411,7 +412,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (e) {
       if (requestId !== deleteMutationGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -427,7 +428,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (e) {
       if (requestId !== restoreMutationGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -444,7 +445,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (e) {
       if (requestId !== conflictMutationGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -460,7 +461,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (e) {
       if (requestId !== conflictMutationGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -482,7 +483,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setShowGraph(true);
     } catch (e) {
       if (requestId !== graphGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -503,7 +504,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setShowTimeline(true);
     } catch (e) {
       if (requestId !== timelineGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
@@ -514,7 +515,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       const result = await window.openBot.runMemoryNotesBenchmark({ seed: 10101, personas: 10, topK: 10 });
       if ('metrics' in result) setBenchmark(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     } finally {
       setBenchRunning(false);
     }
@@ -532,7 +533,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (e) {
       if (requestId !== importMutationGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('notes.loadError'))));
     }
   };
 
