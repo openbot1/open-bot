@@ -249,7 +249,13 @@ export class ComposioSessionManager {
   async close(): Promise<void> {
     if (!this.closePromise) {
       this.closed = true;
-      this.closePromise = this.invalidate();
+      this.closePromise = (async () => {
+        await this.invalidate();
+        // The router caches the credential-bearing key for error redaction.
+        // Drop both references only after every in-flight connect is drained.
+        this.router = null;
+        this.routerKey = null;
+      })();
     }
     await this.closePromise;
   }
