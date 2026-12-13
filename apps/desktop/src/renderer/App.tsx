@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';
 import type { VisionAttachment } from './components/composer';
@@ -142,6 +142,10 @@ export default function App() {
   // below replaces the old `window.confirm` (system dialog, off-brand,
   // no clear warning). Set by deleteBot, cleared by cancel/confirm/Esc.
   const [deleteBotTarget, setDeleteBotTarget] = useState<BotConfigLike | null>(null);
+  const deleteBotOpenerRef = useRef<HTMLElement | null>(null);
+  const deleteBotDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteBotTitleId = useId();
+  const deleteBotDescriptionId = useId();
   const [loadError, setLoadError] = useState('');
   // M4: model picker (switch mid-chat) + provider rail for the chat
   // header source line. The rail is reloaded when the selected bot
@@ -434,6 +438,72 @@ export default function App() {
       // No document (tests) — the app still works in system theme.
     }
   }, []);
+
+  // v1.14: the root delete-bot alertdialog owns keyboard focus while open.
+  // Escape is intentionally left to the existing topmost-layer handler below.
+  useEffect(() => {
+    if (!deleteBotTarget) return undefined;
+    const dialog = deleteBotDialogRef.current;
+    const cancelButton = dialog?.querySelector<HTMLButtonElement>('[data-testid="delete-bot-cancel"]');
+    cancelButton?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const opener = deleteBotOpenerRef.current;
+      // Keep the opener ref across React StrictMode's effect cleanup/replay.
+      // The next delete action overwrites it; deleted triggers use the stable
+      // Sidebar create action as the logical next focus target.
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (opener && canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      document.querySelector<HTMLButtonElement>('[data-testid="sidebar-create-bot"]')?.focus();
+    };
+  }, [deleteBotTarget]);
 
   // v0.62 (UI-13): global shortcuts — Cmd/Ctrl+K toggles the command
   // palette; Esc closes the topmost layer (palette, then the delete-bot
@@ -1085,12 +1155,18 @@ export default function App() {
   /** v0.62 (UI-13): delete starts at the in-app confirm modal (the old
       `window.confirm` is gone) — confirmDeleteBot does the real work. */
   const deleteBot = (bot: BotConfigLike) => {
+    deleteBotOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     setDeleteBotTarget(bot);
   };
 
   const confirmDeleteBot = async () => {
     const bot = deleteBotTarget;
     if (!bot) return;
+    // The Delete trigger is removed from the Sidebar after this operation.
+    // Clear it before closing so the modal cleanup focuses the stable create action.
+    deleteBotOpenerRef.current = null;
     setDeleteBotTarget(null);
     await window.openBot.deleteBot(bot.id);
     // v0.60 (UI-11): a deleted bot is never running any more.
@@ -1833,16 +1909,20 @@ export default function App() {
       {deleteBotTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteBotTarget(null)}>
           <div
+            ref={deleteBotDialogRef}
             className="modal"
             role="alertdialog"
-            aria-label={t('app.deleteBotTitle')}
+            aria-modal="true"
+            aria-labelledby={deleteBotTitleId}
+            aria-describedby={deleteBotDescriptionId}
             data-testid="delete-bot-modal"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2>{t('app.deleteBotTitle')}</h2>
-            <p>{t('app.deleteBotConfirm', { name: deleteBotTarget.name })}</p>
+            <h2 id={deleteBotTitleId}>{t('app.deleteBotTitle')}</h2>
+            <p id={deleteBotDescriptionId}>{t('app.deleteBotConfirm', { name: deleteBotTarget.name })}</p>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setDeleteBotTarget(null)}>
+              <button className="btn secondary" data-testid="delete-bot-cancel" onClick={() => setDeleteBotTarget(null)}>
                 {t('botForm.cancel')}
               </button>
               <button
