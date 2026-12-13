@@ -37,3 +37,11 @@ test('MCP App host redacts iframe notification/error text but leaves tool replie
   assert.ok(source.includes("onNotify?.(String(redactToolEventValue(typeof payload['message'] === 'string' ? payload['message'] : '')), 'info')"));
   assert.ok(source.includes("content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }]"));
 });
+
+
+test('A2A persistence error banner redacts credential-like error text before display', () => {
+  const source = read('../apps/desktop/src/renderer/components/A2aPersistAlert.tsx');
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("String(redactToolEventValue(status.lastError ?? t('a2a.persistUnknownError')))"));
+  assert.ok(!source.includes("error: status.lastError ?? t('a2a.persistUnknownError')"));
+});
