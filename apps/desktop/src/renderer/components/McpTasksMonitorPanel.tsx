@@ -204,6 +204,7 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
                     aria-valuenow={progress}
                     aria-valuemin={0}
                     aria-valuemax={100}
+                    aria-label={t('mcpMonitor.progress', { percent: progress })}
                     title={t('mcpMonitor.progress', { percent: progress })}
                     style={{
                       marginTop: 6,
