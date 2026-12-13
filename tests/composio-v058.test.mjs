@@ -76,6 +76,8 @@ afterEach(async () => {
 function startMockComposio() {
   const state = {
     sessionCreates: 0,
+    sessionDeletes: 0,
+    deletedSessionIds: [],
     searchCalls: 0,
     schemaCalls: 0,
     executeCalls: 0,
@@ -126,6 +128,18 @@ function startMockComposio() {
           },
           toolkits: parsed.toolkits?.enable ?? [],
         });
+        return;
+      }
+      const deleteSessionMatch = /^\\/api\\/v3\\.1\\/tool_router\\/session\\/([^/]+)$/.exec(req.url ?? '');
+      if (req.method === 'DELETE' && deleteSessionMatch) {
+        if (req.headers['x-api-key'] !== FAKE_KEY && req.headers['x-api-key'] !== FAKE_KEY_2) {
+          sendJson(401, { error: 'invalid api key' });
+          return;
+        }
+        const sessionId = decodeURIComponent(deleteSessionMatch[1]);
+        state.sessionDeletes += 1;
+        state.deletedSessionIds.push(sessionId);
+        sendJson(200, { session_id: sessionId, deleted: true });
         return;
       }
       if (req.url !== '/mcp' || req.method !== 'POST') {
@@ -468,11 +482,18 @@ test('composio v058: toolkit đổi / invalidate() → session mới ở lần g
   toolkits = ['gmail', 'github'];
   await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'tạo issue' }, ctx);
   assert.equal(mock.state.sessionCreates, 2);
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1'], 'toolkit rotation deletes the prior remote session');
   await manager.invalidate();
   assert.equal(manager.isConnected(), false);
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1', 'sess-mock-2'], 'invalidate deletes the current remote session');
   await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'gửi mail' }, ctx);
   assert.equal(mock.state.sessionCreates, 3);
   await manager.close();
+  assert.deepEqual(
+    mock.state.deletedSessionIds,
+    ['sess-mock-1', 'sess-mock-2', 'sess-mock-3'],
+    'terminal close deletes the final remote session',
+  );
 });
 
 test('composio v058: MCP báo isError → ComposioError sạch, không crash turn', async () => {
@@ -530,6 +551,8 @@ test('composio close during MCP client creation waits for and closes the late cl
   releaseClient(lateClient);
   await Promise.all([invalidating, closing, pendingRejection]);
   assert.equal(closeCalls, 1, 'a client created after close starts must be closed before close resolves');
+  assert.equal(mock.state.sessionDeletes, 1, 'the remote session created before the late MCP client must also be deleted');
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1']);
   assert.equal(manager.isConnected(), false, 'a late client must not reattach to a closed manager');
   await manager.close();
   await assert.rejects(
