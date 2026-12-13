@@ -252,6 +252,23 @@ test('renderer: NO_STORAGE never hydrates or rewrites persisted composer drafts'
   })()`);
   assert.equal(seeded, true, 'seeding versioned client-persisted envelopes');
 
+  // Normal Vault mode must still restore a valid persisted draft.
+  await reloadApp();
+  await selectBot(botName);
+  await waitFor(
+    `document.querySelector('.chat-input textarea')?.value === 'stale persisted draft must not reappear'`,
+    10_000,
+    'saved composer draft to hydrate after normal Vault verification',
+  );
+  const normalMode = await evalJs(`({
+    layout: localStorage.getItem('open-bot:ui-layout'),
+    drafts: localStorage.getItem('open-bot:composer-drafts'),
+    input: document.querySelector('.chat-input textarea')?.value ?? null
+  })`);
+  assert.notEqual(normalMode.layout, null, 'normal Vault mode retains the sidebar preference');
+  assert.notEqual(normalMode.drafts, null, 'normal Vault mode retains persisted composer drafts');
+  assert.equal(normalMode.input, 'stale persisted draft must not reappear');
+
   assert.deepEqual(await evalJs('window.openBot.setVaultNoStorage(true)'), { enabled: true, pendingSecrets: 0 });
   await reloadApp();
   await selectBot(botName);
