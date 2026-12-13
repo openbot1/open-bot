@@ -380,11 +380,11 @@ test('browser: REAL Chromium smoke — navigate data: page, type, click, screens
   const session = createBrowserSession({ idleCloseMs: 0 });
   const tools = session.tools;
   try {
-    // Probe first: skip (do not fail) when Chromium is not installed.
-    // (browser_navigate never throws — it returns "Error: ..." strings.)
+    // The production launcher is intentionally disabled until native
+    // process-tree TCP/UDP containment is verified on this host.
     const probe = await tool('browser_navigate', tools).execute({ url: TEST_PAGE }, CTX(ws));
     if (probe.startsWith('Error:')) {
-      t.skip(`Chromium thật chưa cài được (${probe}) — chạy \`npx playwright install chromium\`.`);
+      t.skip(`Chromium remains fail-closed pending native process-egress containment: ${probe}`);
       return;
     }
     assert.equal(session.isOpen(), true, 'browser must be open after a successful navigate');
