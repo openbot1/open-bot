@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CheckpointSummaryView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   botId: string;
@@ -64,7 +65,7 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
       setRunsForBotId(requestedBotId);
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('checkpoint.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('checkpoint.loadError'))));
       setRuns([]);
       setRunsForBotId(requestedBotId);
     } finally {
@@ -97,7 +98,7 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
       void load();
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('checkpoint.replayError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('checkpoint.replayError'))));
     } finally {
       if (isCurrent()) setReplaying('');
     }
