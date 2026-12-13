@@ -38,7 +38,10 @@ import {
   createComposioVaultFileKeyReader,
   setComposioApiKey,
 } from '../packages/core/dist/composio/index.js';
-import { AgentCoordinator } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 import { CoordinatorClient } from '../packages/core/dist/coordinator/client.js';
 import { Vault } from '../packages/core/dist/vault/vault.js';
 
@@ -303,7 +306,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  await coordinator.shutdownAndWait();
+  await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
   for (const dir of botDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -462,7 +465,7 @@ test('composio v059 seed: bật source khi chưa có key → emit event composio
       1,
     );
   } finally {
-    await coord2.shutdownAndWait();
+    await waitForCoordinatorShutdownCleanup(() => coord2.shutdownAndWait(), 10_000);
   }
 });
 
@@ -515,7 +518,7 @@ test('composio v059 seed: không seed → vẫn fallback file reader như cũ (L
     } catch {
       // Bỏ qua.
     }
-    await coord3.shutdownAndWait();
+    await waitForCoordinatorShutdownCleanup(() => coord3.shutdownAndWait(), 10_000);
   }
 });
 
