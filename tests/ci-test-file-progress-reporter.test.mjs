@@ -88,3 +88,44 @@ test('CI test-file reporter emits interruption and run summary records', async (
   assert.equal(summary.success, false);
   assert.equal(summary.counts.tests, 3);
 });
+
+
+test('CI test-file reporter emits failure details immediately and redacts credentials', async () => {
+  const output = [];
+  const secret = 'ghp_abcdefghijklmnopqrstuvwxyz1234567890';
+  const error = new Error(
+    `request failed: Bearer bearer-secret password='two word secret' api_key=inline-key-secret ${secret} https://alice:url-secret@example.test/path`,
+  );
+  const source = events([
+    {
+      type: 'test:complete',
+      data: {
+        file: '/workspace/open-bot/tests/failing.test.mjs',
+        name: 'failing.test.mjs',
+        line: 88,
+        testId: 17,
+        details: { passed: false, duration_ms: 9, error },
+      },
+    },
+  ]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+
+  assert.equal(output.length, 2);
+  assert.match(output[0], /^\\[test-failure\\] /);
+  assert.match(output[1], /^\\[test-file-complete\\] /);
+
+  const failure = JSON.parse(output[0].replace(/^\\[test-failure\\] /, ''));
+  assert.equal(failure.file, '/workspace/open-bot/tests/failing.test.mjs');
+  assert.equal(failure.line, 88);
+  assert.equal(failure.testId, 17);
+  assert.equal(failure.duration_ms, 9);
+  assert.equal(failure.error.name, 'Error');
+  assert.match(failure.error.message, /Bearer \\[REDACTED\\]/);
+  assert.match(failure.error.message, /password=\\[REDACTED\\]/);
+  assert.match(failure.error.message, /api_key=\\[REDACTED\\]/);
+  assert.match(failure.error.message, /\\[TOKEN_REDACTED\\]/);
+  assert.match(failure.error.message, /\\[URL_CREDENTIALS_REDACTED\\]/);
+  assert.doesNotMatch(output.join(''), new RegExp(secret));
+  assert.doesNotMatch(output.join(''), /bearer-secret|two word secret|inline-key-secret|url-secret/);
+});
