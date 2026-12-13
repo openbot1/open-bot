@@ -553,10 +553,16 @@ test('composio close during MCP client creation waits for and closes the late cl
   );
   const invalidating = manager.invalidate();
   const closing = manager.close();
+  let deleteTimer;
   const deletedSessionId = await Promise.race([
     remoteDeleted,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('remote session was not deleted while MCP client factory remained pending')), 2_000)),
-  ]);
+    new Promise((_, reject) => {
+      deleteTimer = setTimeout(
+        () => reject(new Error('remote session was not deleted while MCP client factory remained pending')),
+        2_000,
+      );
+    }),
+  ]).finally(() => clearTimeout(deleteTimer));
   assert.equal(deletedSessionId, 'sess-mock-1');
   assert.equal(closeCalls, 0, 'MCP client factory is still pending when the remote session is deleted');
   releaseClient(lateClient);
