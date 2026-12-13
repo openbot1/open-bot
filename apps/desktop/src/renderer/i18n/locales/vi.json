@@ -9594,8 +9594,8 @@
   "workspace.isolation": "Cách ly gần nhất",
   "workspace.isolationNotRun": "Chưa có lần thực thi nào.",
   "workspace.loadFailed": "Không tải được workspace.",
-  "workspace.loading": "Đang tải workspace…",,
-  "workspace.localExecIsolationUnavailable": "Thực thi lệnh trong môi trường cách ly chưa khả dụng trên máy này. Bạn vẫn có thể duyệt tệp và quản lý snapshot."
+  "workspace.loading": "Đang tải workspace…",
+  "workspace.localExecIsolationUnavailable": "Thực thi lệnh trong môi trường cách ly chưa khả dụng trên máy này. Bạn vẫn có thể duyệt tệp và quản lý snapshot.",
   "workspace.name": "Tên",
   "workspace.notIsolated": "chưa cách ly",
   "workspace.operationInProgress": "Đang áp dụng thay đổi cho workspace…",
