@@ -38,6 +38,17 @@ test('MCP App host redacts iframe notification/error text but leaves tool replie
   assert.ok(source.includes("content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }]"));
 });
 
+test('MCP Apps Viewer sanitizes rejected tool and data bridge errors before replying to the frame', () => {
+  const source = read('../apps/desktop/src/renderer/components/McpAppsViewer.tsx');
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes(".catch((err: unknown) => reply(null, String(redactToolEventValue(err instanceof Error ? err.message : 'Tool call failed.'))));"));
+  assert.ok(source.includes(".catch((err: unknown) => reply(null, String(redactToolEventValue(err instanceof Error ? err.message : 'Data request failed.'))));"));
+  assert.doesNotMatch(source, /reply\(null, err instanceof Error \? err\.message/);
+  assert.match(source, /\.then\(\(result\) => reply\(\{ text: result \}\)\)/,
+    'successful tool result text remains unchanged');
+});
+});
+
 
 test('A2A persistence error banner redacts credential-like error text before display', () => {
   const source = read('../apps/desktop/src/renderer/components/A2aPersistAlert.tsx');
