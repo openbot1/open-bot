@@ -1547,6 +1547,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     setNoStorage(enabled);
     setNoStorageLoading(true);
     setNoStorageError('');
+    // Enabling NO_STORAGE must stop local persistence before the async Vault
+    // write begins; waiting for its response would leave a write race.
+    if (enabled) onNoStorageChange?.(true);
     try {
       const res = await callOpenBot<{ enabled: boolean; pendingSecrets: number }>(
         'vault:set-nostorage',
