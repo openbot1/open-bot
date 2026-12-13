@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike, ChannelMessageView, ChannelView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import ConfirmModal from './ConfirmModal';
 
 /**
@@ -26,6 +27,13 @@ interface Props {
 }
 
 const MODE_KEYS: ResponderMode[] = ['mentioned', 'all', 'round-robin', 'first', 'none'];
+
+
+function safeErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : fallback;
+  const safeMessage = redactToolEventValue(message);
+  return typeof safeMessage === 'string' ? safeMessage : fallback;
+}
 
 function isResponderMode(value: string): value is ResponderMode {
   return (MODE_KEYS as readonly string[]).includes(value);
@@ -163,7 +171,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         await operation();
       } catch (err) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : t('channels.updateError'));
+          setError(safeErrorMessage(err, t('channels.updateError')));
         }
       } finally {
         if (mountedRef.current) {
@@ -196,7 +204,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         if (newName.trim() === name) setNewName('');
         setError('');
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.createError'));
+        if (mountedRef.current) setError(safeErrorMessage(err, t('channels.createError')));
       }
     });
   }
@@ -215,7 +223,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         const { channel } = await window.openBot.updateChannel({ channelId, ...patch });
         if (mountedRef.current) refreshSelected(channel);
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.updateError'));
+        if (mountedRef.current) setError(safeErrorMessage(err, t('channels.updateError')));
       }
     });
   }
@@ -236,7 +244,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         await loadChannels();
         if (mountedRef.current && addBotId === targetBotId) setAddBotId('');
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.addBotError'));
+        if (mountedRef.current) setError(safeErrorMessage(err, t('channels.addBotError')));
       }
     });
   }
@@ -249,7 +257,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         await window.openBot.removeBotFromChannel({ channelId, botId });
         if (mountedRef.current) await loadChannels();
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.removeBotError'));
+        if (mountedRef.current) setError(safeErrorMessage(err, t('channels.removeBotError')));
       }
     });
   }
@@ -273,7 +281,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
           setMoveToId('');
         }
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.moveBotError'));
+        if (mountedRef.current) setError(safeErrorMessage(err, t('channels.moveBotError')));
       }
     });
   }
@@ -286,7 +294,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         setChannels((prev) => prev.filter((c) => c.id !== target.id));
         setSelectedId((current) => (current === target.id ? null : current));
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('channels.deleteError'));
+        if (mountedRef.current) setError(safeErrorMessage(err, t('channels.deleteError')));
       }
     });
   }
@@ -312,7 +320,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       }
     } catch (err) {
       if (selectedChannelGeneration.current === selectionGeneration) {
-        setError(err instanceof Error ? err.message : t('channels.sendError'));
+        setError(safeErrorMessage(err, t('channels.sendError')));
         setText(body);
       }
     } finally {
