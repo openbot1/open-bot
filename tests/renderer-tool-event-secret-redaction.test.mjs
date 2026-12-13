@@ -221,3 +221,14 @@ test('EventLog time-travel redacts last text, step summaries and expanded payloa
   assert.ok(source.includes('JSON.stringify(redactToolEventValue(entry.payload), null, 2)'));
   assert.ok(!source.includes('{JSON.stringify(entry.payload, null, 2)}'));
 });
+
+
+test('Event Stream sanitizes load errors before display', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventStreamView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("setError(String(redactToolEventValue((err as Error).message || t('eventStream.loadError'))))"));
+  assert.ok(!source.includes("setError((err as Error).message || t('eventStream.loadError'))"));
+});
