@@ -157,6 +157,9 @@ export class ComposioSessionManager {
   private connecting: Promise<ComposioMcpClientLike> | null = null;
   /** Incremented on invalidation so late connects cannot reattach stale MCP clients. */
   private connectionGeneration = 0;
+  /** Terminal shutdown: closed managers must never establish a new MCP client. */
+  private closed = false;
+  private closePromise: Promise<void> | null = null;
   private createdSessions = 0;
 
   constructor(opts: ComposioSessionManagerOptions) {
@@ -227,9 +230,13 @@ export class ComposioSessionManager {
     }
   }
 
-  /** Đóng hẳn (shutdown coordinator) — tương đương invalidate(). */
+  /** Đóng hẳn (shutdown coordinator); idempotent and terminal. */
   async close(): Promise<void> {
-    await this.invalidate();
+    if (!this.closePromise) {
+      this.closed = true;
+      this.closePromise = this.invalidate();
+    }
+    await this.closePromise;
   }
 
   /** Tìm tool theo mô tả task qua COMPOSIO_SEARCH_TOOLS. */
@@ -402,6 +409,12 @@ export class ComposioSessionManager {
     (toolName: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>
   > {
     while (true) {
+      if (this.closed) {
+        throw new ComposioError(
+          'composio_session_failed',
+          'Composio session manager is closed.',
+        );
+      }
       const toolkitsKey = this.enabledToolkitsKey();
       if (this.client && this.session && this.sessionToolkitsKey === toolkitsKey) {
         return this.callToolFn(this.client);
