@@ -253,6 +253,15 @@ export default function WorkspacePanel({
                   ? `${workspace.isolation.kind} · ${workspace.isolation.isolated ? t('workspace.isolated') : t('workspace.notIsolated')} — ${workspace.isolation.detail}`
                   : t('workspace.isolationNotRun')}
               </p>
+              {workspace.backend === 'local' && workspace.isolation !== null && !workspace.isolation.isolated ? (
+                <p
+                  className="workspace-warning"
+                  data-testid="workspace-local-exec-isolation-warning"
+                  role="note"
+                >
+                  {t('workspace.localExecIsolationUnavailable')}
+                </p>
+              ) : null}
 
               <div className="workspace-card-actions">
                 <button className="btn secondary" type="button" disabled={busy} onClick={() => onSnapshot(workspace.id)}>
