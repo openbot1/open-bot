@@ -13,6 +13,7 @@
  *   npm run build --workspace=@open-bot/tools
  *   node --test tests/browser-v2-webvoyager-v133.test.mjs
  */
+import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -35,8 +36,6 @@ const fixtureLookup = async (hostname) => {
   assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
   return [{ address: '8.8.8.8' }];
 };
-
-import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
 
 test('eval: 8 task mẫu, id duy nhất, startUrl đều trên fixture host', () => {
   assert.equal(WEBVOYAGER_TASKS.length, 8);
