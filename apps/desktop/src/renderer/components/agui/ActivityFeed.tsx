@@ -105,15 +105,15 @@ function FeedRow({ item, onAnswerComponent }: { item: AgUiFeedItem; onAnswerComp
   return (
     <li>
       <div>
-        <strong>{item.title}</strong>
+        <strong>{String(redactToolEventValue(item.title))}</strong>
         {item.kind === 'run' ? <span> · {runStatusLabel(t, item.runStatus)}</span> : null}
         {item.kind === 'tool' ? <span> · {toolStatusLabel(t, item.toolStatus)}</span> : null}
         {item.kind === 'activity' && item.progress !== undefined ? (
           <span> · {Math.round(item.progress * 100)}%</span>
         ) : null}
       </div>
-      {item.detail ? <p>{item.detail}</p> : null}
-      {item.kind === 'text' && item.text ? <p>{item.text}</p> : null}
+      {item.detail ? <p>{String(redactToolEventValue(item.detail))}</p> : null}
+      {item.kind === 'text' && item.text ? <p>{String(redactToolEventValue(item.text))}</p> : null}
       {item.kind === 'tool' && item.argKeys && item.argKeys.length > 0 ? (
         <p>
           {t('agui.feed.args')}: {item.argKeys.join(', ')}
