@@ -10,7 +10,7 @@
  * Props follow the MemoryView pattern (bots + botId + onSelectBot).
  * Mounted inside MemoryView under the "Memory blocks" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { BotConfigLike, MemoryBlockView, MemoryConsolidateView } from '../types';
 
@@ -38,11 +38,16 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   const [shareTargetId, setShareTargetId] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const loadGeneration = useRef(0);
 
   const load = async (id: string | null) => {
+    const requestId = ++loadGeneration.current;
     if (!id) {
       setBlocks([]);
       setConsolidateStatus(null);
+      setError('');
       setLoading(false);
       return;
     }
@@ -53,17 +58,22 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         window.openBot.listMemoryBlocks({ botId: id, includeDetached: true }),
         window.openBot.consolidateMemory({ botId: id, action: 'status' }),
       ]);
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setBlocks(list);
       setConsolidateStatus(status);
     } catch (e) {
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setError(e instanceof Error ? e.message : t('memoryBlock.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load(activeBot?.id ?? null);
+    return () => {
+      loadGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
