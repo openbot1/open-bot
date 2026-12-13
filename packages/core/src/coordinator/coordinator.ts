@@ -9564,7 +9564,8 @@ export class AgentCoordinator {
     const result = this.shutdown();
     await this.shutdownCleanup;
     return result;
-  }}
+  }
+}
 
 /**
  * stdio entry point: read NDJSON requests from stdin, write NDJSON
