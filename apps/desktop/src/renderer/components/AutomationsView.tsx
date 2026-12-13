@@ -845,7 +845,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         </button>
       </div>
       {seedMessage && (
-        <p className="success" data-testid="automations-seed-message">{seedMessage}</p>
+        <p className="success" data-testid="automations-seed-message" role="status" aria-live="polite" aria-atomic="true">{seedMessage}</p>
       )}
       {error && (
         <>

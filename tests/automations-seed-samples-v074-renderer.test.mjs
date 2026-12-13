@@ -201,6 +201,11 @@ test('renderer: bấm "Nạp dữ liệu mẫu" thì 4 sample xuất hiện + b�
   assert.equal(await evalJs(bodyHas('Morning brief (auto)')), false, 'no samples before seeding');
   assert.equal(await evalJs(clickTestId('automations-seed-samples')), true, 'clicking seed button');
   await waitFor(bodyHas('Đã nạp 4 automation mẫu (0 đã có sẵn).'), 10_000, 'seed success message to show');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="automations-seed-message"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'seed success is exposed as a polite atomic status',
+  );
   assert.equal(await evalJs(countSampleNames), 4, 'all 4 sample automations must be listed');
 });
 
@@ -210,6 +215,11 @@ test('renderer: seed khi đã đủ mẫu thì báo đã có đủ, danh sách v
   assert.equal(await evalJs(countSampleNames), 4, '4 samples listed before re-seeding');
   assert.equal(await evalJs(clickTestId('automations-seed-samples')), true, 'clicking seed button again');
   await waitFor(bodyHas('Dữ liệu mẫu đã có đủ (4 automation).'), 10_000, 'already-seeded message to show');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="automations-seed-message"][role="status"][aria-live="polite"][aria-atomic="true"]')`),
+    true,
+    'seed success is exposed as a polite atomic status',
+  );
   assert.equal(await evalJs(countSampleNames), 4, 're-seeding must not duplicate samples');
 });
 
