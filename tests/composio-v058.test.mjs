@@ -130,7 +130,7 @@ function startMockComposio() {
         });
         return;
       }
-      const deleteSessionMatch = /^\\/api\\/v3\\.1\\/tool_router\\/session\\/([^/]+)$/.exec(req.url ?? '');
+      const deleteSessionMatch = /^\/api\/v3\.1\/tool_router\/session\/([^/]+)$/.exec(req.url ?? '');
       if (req.method === 'DELETE' && deleteSessionMatch) {
         if (req.headers['x-api-key'] !== FAKE_KEY && req.headers['x-api-key'] !== FAKE_KEY_2) {
           sendJson(401, { error: 'invalid api key' });
