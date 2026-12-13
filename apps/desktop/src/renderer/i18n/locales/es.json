@@ -7690,7 +7690,7 @@
   "settings.vaultNoStorageDiscardConfirm": "¿Eliminar los {count} secretos temporales en lugar de guardarlos en el disco? Aceptar = eliminar, Cancelar = guardar.",
   "settings.vaultNoStorageError": "No se pudo cambiar el modo sin almacenamiento.",
   "settings.vaultNoStorageFlushConfirm": "Desactivar el modo sin almacenamiento guardará {count} secretos temporales en el disco. ¿Continuar?",
-  "settings.vaultNoStorageHint": "Si está activado, los secretos solo se conservan durante la sesión actual: al cerrar la app se descartan y tendrás que introducirlos de nuevo.",
+  "settings.vaultNoStorageHint": "Al activarlo, los secretos nuevos y los borradores de chat nuevos solo se conservan durante esta sesión. Los borradores guardados y la preferencia de diseño de la barra lateral se eliminan del almacenamiento local; los datos temporales se pierden al cerrar la app.",
   "settings.vaultNoStorageLabel": "Modo sin almacenamiento (NO_STORAGE)",
   "settings.vaultNoStorageLoadError": "No se pudo cargar el modo sin almacenamiento.",
   "settings.vaultNoStorageLoading": "Cargando modo sin almacenamiento…",
