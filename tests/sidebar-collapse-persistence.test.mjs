@@ -208,6 +208,7 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(settings.includes('const noStorageOperationVersionRef = useRef(0);'));
   assert.ok(settings.includes('operationVersion !== noStorageOperationVersionRef.current'));
   assert.ok(settings.includes('Number.isInteger(status.pendingSecrets)'), 'turning NO_STORAGE off requires a verified pending-secret count');
+  assert.ok(settings.indexOf('if (enabled) onNoStorageChange?.(true);') < settings.indexOf("'vault:set-nostorage'"), 'turning NO_STORAGE on must disable client writes before the async Vault mutation');
   assert.ok(!settings.includes('noStorageLoadedOnce'), 'stale one-shot load state is replaced by request generations');
   assert.ok(securityTab.includes('disabled={noStorageLoading || Boolean(noStorageError)}'));
   assert.ok(!settings.includes('clearStoresForNoStorage'), 'App owns renderer-store clearing to avoid duplicate clears');
