@@ -511,12 +511,12 @@ export default function GroupView({ bots, onBack }: Props) {
                 messages.length === 0 && <p className="empty">{t('group.empty')}</p>
               )}
               {messages.map((m) => (
-                <div key={m.id} style={{ marginBottom: 10 }}>
+                <article key={m.id} data-testid={`group-message-${m.id}`} style={{ marginBottom: 10 }}>
                   <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                     <strong style={{ color: 'var(--text)' }}>{m.botId ? m.botName : t('group.you')}</strong>
                     {m.delegated ? ` · ${t('group.delegated')}` : ''}
                     {' · '}
-                    {new Date(m.createdAt).toLocaleString()}
+                    <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString()}</time>
                   </div>
                   {/* v0.94c: attached-image thumbnails (lazy IPC load);
                       a missing/broken file shows a placeholder instead
@@ -551,7 +551,7 @@ export default function GroupView({ bots, onBack }: Props) {
                   {m.text ? (
                     <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</div>
                   ) : null}
-                </div>
+                </article>
               ))}
             </div>
             {/* v0.79a: the "replying…" line — names of the bots
