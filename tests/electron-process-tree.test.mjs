@@ -38,16 +38,13 @@ function assertProcessGone(pid) {
   );
 }
 
-test('terminateProcessTree stops the Electron-style parent and its child on POSIX', {
-  skip: process.platform === 'win32',
-}, async () => {
-  // The parent deliberately leaves a child process running and keeps its
-  // own event loop alive. Both inherit the dedicated process group created
-  // by spawnProcessTree(), matching Electron's renderer/utility descendants.
+test('terminateProcessTree stops the Electron-style parent and its child on every supported platform', async () => {
+  // On POSIX, both processes inherit the dedicated process group created by
+  // spawnProcessTree(). On Windows, taskkill /T must terminate the child tree.
   const parentScript = [
     "const { spawn } = require('node:child_process');",
     "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
-    "process.on('SIGTERM', () => child.once('exit', () => process.exit(0)));",
+    "if (process.platform !== 'win32') process.on('SIGTERM', () => child.once('exit', () => process.exit(0)));",
     "process.stdout.write('READY ' + child.pid + '\\n');",
     "setInterval(() => {}, 1000);",
   ].join('\n');
@@ -55,19 +52,24 @@ test('terminateProcessTree stops the Electron-style parent and its child on POSI
   const parent = spawnProcessTree(process.execPath, ['-e', parentScript], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  let childPid;
+  let terminated = false;
   try {
     const ready = await waitForLine(parent.stdout, /READY (\d+)/);
-    childPid = Number(ready[1]);
+    const childPid = Number(ready[1]);
     assert.ok(Number.isInteger(parent.pid));
     assert.ok(Number.isInteger(childPid));
 
     await terminateProcessTree(parent, { termTimeoutMs: 3000, killTimeoutMs: 2000 });
+    terminated = true;
 
     assertProcessGone(parent.pid);
     assertProcessGone(childPid);
   } finally {
-    // Idempotent cleanup also covers assertion and readiness failures.
-    await terminateProcessTree(parent, { termTimeoutMs: 1000, killTimeoutMs: 1000 });
+    // Retry cleanup only when the first teardown did not complete. Re-running
+    // taskkill after a successful Windows tree kill would correctly fail
+    // because the root PID no longer exists.
+    if (!terminated) {
+      await terminateProcessTree(parent, { termTimeoutMs: 1000, killTimeoutMs: 1000 });
+    }
   }
 });
