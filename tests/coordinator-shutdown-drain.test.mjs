@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+
+import {
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
+
+test('coordinator shutdown drain waits for async cleanup to settle', async () => {
+  let completed = false;
+  await waitForCoordinatorShutdownCleanup(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    completed = true;
+  }, 100);
+  assert.equal(completed, true);
+});
+
+test('coordinator shutdown drain surfaces cleanup failures', async () => {
+  await assert.rejects(
+    waitForCoordinatorShutdownCleanup(async () => {
+      throw new Error('remote session DELETE was not confirmed');
+    }, 100),
+    /remote session DELETE was not confirmed/,
+  );
+});
+
+test('coordinator shutdown drain has a bounded deadline', async () => {
+  await assert.rejects(
+    waitForCoordinatorShutdownCleanup(() => new Promise(() => undefined), 10),
+    /Coordinator shutdown cleanup exceeded its deadline after 10 ms/,
+  );
+});
+
+test('stdio shutdown awaits the drain before exiting and reports unconfirmed cleanup', () => {
+  const source = fs.readFileSync(
+    new URL('../packages/core/src/coordinator/coordinator.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    source.includes('waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait())'),
+    'stdio shutdown must await the cleanup completion barrier',
+  );
+  assert.ok(
+    source.includes('resource revocation is unconfirmed'),
+    'failed or timed-out cleanup must emit an explicit diagnostic',
+  );
+  assert.ok(
+    source.includes('process.exit(1)'),
+    'failed or timed-out cleanup must not be reported as a clean exit',
+  );
+});
