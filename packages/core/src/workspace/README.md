@@ -52,6 +52,8 @@ The Linux `unshare` fallback is not a filesystem boundary and is reported as
 `isolated: false`; plain-host fallback is refused for `Workspace.exec`.
 Container workspaces use their container mount boundary.
 
+Workspace file reads/writes and snapshot create/restore are refused while a managed workspace command is active. Callers receive a retryable busy error instead of racing an untrusted writer.
+
 Snapshot path checks defend against workspace-launched commands within these
 supported isolation boundaries. They do not claim protection from another
 host process running with the same OS account/administrator authority and
