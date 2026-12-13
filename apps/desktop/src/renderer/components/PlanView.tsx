@@ -593,6 +593,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           {selectedPlan.detail && <p style={{ color: 'var(--text-dim)' }}>{selectedPlan.detail}</p>}
           <div
             role="progressbar"
+            aria-labelledby="planner-progress-summary"
             aria-valuenow={progress.percent}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -612,7 +613,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               }}
             />
           </div>
-          <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+          <p id="planner-progress-summary" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
             {t('planner.progress', {
               done: String(progress.done),
               total: String(progress.total),
