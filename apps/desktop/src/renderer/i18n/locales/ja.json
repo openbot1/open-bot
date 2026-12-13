@@ -9591,7 +9591,7 @@
   "workspace.filesRefresh": "ファイルを更新",
   "workspace.intro": "ローカルまたはコンテナのワークスペースを作成し、リソース使用量を確認して、整合性を検証したスナップショットを復元します。",
   "workspace.isolated": "分離済み",
-  "workspace.isolation": "最後の分離状態",
+  "workspace.isolation": "現在の分離状態",
   "workspace.isolationNotRun": "まだ実行されていません。",
   "workspace.loadFailed": "ワークスペースを読み込めませんでした。",
   "workspace.loading": "ワークスペースを読み込み中…",
