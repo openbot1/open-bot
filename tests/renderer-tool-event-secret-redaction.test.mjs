@@ -104,3 +104,14 @@ test('ChatView applies display redaction to both tool arguments and tool results
   assert.ok(source.includes('const safeResult = redactToolEventValue(ev.result)'));
   assert.ok(source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)"));
 });
+
+
+test('Event Stream applies display redaction to retained event payload previews', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventStreamView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(event.payload)).slice(0, 300)'));
+  assert.ok(!source.includes('JSON.stringify(event.payload).slice(0, 300)'));
+});
