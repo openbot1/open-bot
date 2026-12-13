@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CrashReportSummaryView, CrashReportView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * CrashReportsSection (v0.86, P2-7) — opt-in crash reporting UI,
@@ -42,7 +43,7 @@ export default function CrashReportsSection() {
       setReports(await window.openBot.listCrashReports());
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsLoadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.crashReportsLoadError'))));
     } finally {
       setLoading(false);
     }
@@ -61,7 +62,7 @@ export default function CrashReportsSection() {
       setEnabled(next);
       setNotice(next ? t('settings.crashReportsEnabledNotice') : t('settings.crashReportsDisabledNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsToggleError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.crashReportsToggleError'))));
     } finally {
       setToggling(false);
     }
@@ -74,7 +75,7 @@ export default function CrashReportsSection() {
       setViewing(await window.openBot.getCrashReport(id));
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsReadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.crashReportsReadError'))));
       setViewing(null);
     } finally {
       setViewLoading(false);
@@ -89,7 +90,7 @@ export default function CrashReportsSection() {
       setNotice(t('settings.crashReportsDeleted'));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsDeleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.crashReportsDeleteError'))));
     }
   };
 
@@ -101,7 +102,7 @@ export default function CrashReportsSection() {
       setNotice(t('settings.crashReportsDeletedAll', { count: String(result.deleted) }));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsDeleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.crashReportsDeleteError'))));
     }
   };
 
