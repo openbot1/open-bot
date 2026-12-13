@@ -116,6 +116,7 @@ function CodeCopyButton({ code }: { code: string }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const handleCopy = async (): Promise<void> => {
+    setResult('idle');
     const copied = await copyCode(code, buttonRef.current);
     setResult(copied ? 'copied' : 'failed');
   };
