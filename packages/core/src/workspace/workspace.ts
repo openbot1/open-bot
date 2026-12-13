@@ -311,6 +311,9 @@ export class Workspace {
 
   /** Đọc file trong workspace (guard + symlink check). */
   readFile(relPath: string): string {
+    if (activeExecCountFor(this.meta) > 0) {
+      throw new Error('cannot read workspace files while workspace commands are running');
+    }
     this.guard.checkRead(this.meta.filesDir, relPath);
     const target = resolveWithinRoot(this.meta.filesDir, relPath, true);
     return fs.readFileSync(target, 'utf8');
@@ -318,6 +321,9 @@ export class Workspace {
 
   /** Ghi file trong workspace (guard + quota ghi + symlink check). */
   writeFile(relPath: string, content: string): void {
+    if (activeExecCountFor(this.meta) > 0) {
+      throw new Error('cannot write workspace files while workspace commands are running');
+    }
     this.guard.checkWrite(this.meta.filesDir, relPath);
     const window = new WorkspaceUsageWindow(this.meta.quota, this.meta.usage);
     const check = window.checkWrite(Buffer.byteLength(content, 'utf8'));
