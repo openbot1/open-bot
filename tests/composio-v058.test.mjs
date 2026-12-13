@@ -521,9 +521,10 @@ test('composio close during MCP client creation waits for and closes the late cl
   );
 
   await createStarted;
+  const invalidating = manager.invalidate();
   const closing = manager.close();
   releaseClient(lateClient);
-  await closing;
+  await Promise.all([invalidating, closing]);
 
   await assert.rejects(
     pendingCall,
