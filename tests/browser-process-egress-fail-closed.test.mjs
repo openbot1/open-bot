@@ -27,6 +27,10 @@ const toolsIndexSource = readFileSync(
   new URL('../packages/tools/src/index.ts', import.meta.url),
   'utf8',
 );
+const browserV2IndexSource = readFileSync(
+  new URL('../packages/tools/src/browserV2/index.ts', import.meta.url),
+  'utf8',
+);
 
 const unavailable = /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed/;
 
@@ -90,4 +94,5 @@ test('production V1/V2 option contracts cannot inject a custom launcher', () => 
   assert.doesNotMatch(v1Options, /createBrowser|BrowserLauncher/);
   assert.doesNotMatch(v2Options, /createBrowser|BrowserV2Launcher/);
   assert.doesNotMatch(toolsIndexSource, /createBrowserSessionForTesting|createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
+  assert.doesNotMatch(browserV2IndexSource, /createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
 });
