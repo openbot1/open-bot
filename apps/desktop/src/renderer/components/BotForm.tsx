@@ -4,6 +4,7 @@ import ModelPicker from './ModelPicker';
 import ComputerStatusPanel from './ComputerStatusPanel';
 import { BOT_COLORS, botColor } from './botColors';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   initial: BotConfigLike | null; // null = create new
@@ -130,7 +131,7 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
         color,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('botForm.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('botForm.saveError'))));
     } finally {
       setSaving(false);
     }
@@ -342,7 +343,7 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
           <p className="hint">{t('botForm.budgetCostLimitHint')}</p>
         </div>
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert" aria-atomic="true" data-testid="bot-form-error">{error}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn secondary" onClick={onCancel}>{t('botForm.cancel')}</button>
           <button className="btn" onClick={submit} disabled={saving}>{saving ? t('botForm.saving') : t('botForm.save')}</button>
