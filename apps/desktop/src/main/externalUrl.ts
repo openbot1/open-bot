@@ -59,8 +59,12 @@ export function isTrustedMainWindowNavigation(raw: unknown, trustedEntryUrl: str
     const candidate = new URL(raw);
     const trusted = new URL(trustedEntryUrl);
     if (candidate.protocol !== trusted.protocol) return false;
+    if (candidate.username || candidate.password || trusted.username || trusted.password) return false;
     if (trusted.protocol === 'file:') {
-      return candidate.pathname === trusted.pathname;
+      // Compare the host as well as the path so a UNC file://host/... URL
+      // cannot masquerade as the local packaged renderer entrypoint.
+      return candidate.hostname === trusted.hostname &&
+        candidate.pathname === trusted.pathname;
     }
     return candidate.origin === trusted.origin && candidate.pathname === trusted.pathname;
   } catch {
