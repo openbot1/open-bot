@@ -9591,7 +9591,7 @@
   "workspace.filesRefresh": "Actualiser les fichiers",
   "workspace.intro": "Créez des espaces locaux ou en conteneur, consultez l’utilisation des ressources et restaurez un instantané vérifié.",
   "workspace.isolated": "isolé",
-  "workspace.isolation": "Dernière isolation",
+  "workspace.isolation": "Isolation actuelle",
   "workspace.isolationNotRun": "Aucune exécution pour le moment.",
   "workspace.loadFailed": "Impossible de charger les espaces.",
   "workspace.loading": "Chargement des espaces…",
