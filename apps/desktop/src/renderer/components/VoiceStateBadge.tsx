@@ -69,26 +69,34 @@ export default function VoiceStateBadge({
   const showSwitcher = onVoiceChange && voices && voices.length > 0;
   return (
     <div data-testid="voice-state-badge" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span
-          style={{
-            display: 'inline-block',
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            background: color,
-          }}
-        />
-        <strong style={{ color }}>{t(STATE_KEYS[callState])}</strong>
-        {voiceName && (
-          <span style={{ color: '#6b7280' }}>
-            {t('voice.v6.currentVoice', { name: voiceName })}
-          </span>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span
+            aria-hidden="true"
+            style={{
+              display: 'inline-block',
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              background: color,
+            }}
+          />
+          <strong style={{ color }}>{t(STATE_KEYS[callState])}</strong>
+          {voiceName && (
+            <span style={{ color: '#6b7280' }}>
+              {t('voice.v6.currentVoice', { name: voiceName })}
+            </span>
+          )}
+        </div>
+        {networkDegraded && (
+          <div style={{ color: '#c0392b', fontSize: 12 }}>{t('voice.v6.networkDegraded')}</div>
         )}
       </div>
-      {networkDegraded && (
-        <div style={{ color: '#c0392b', fontSize: 12 }}>{t('voice.v6.networkDegraded')}</div>
-      )}
       {showSwitcher && (
         <div className="field" style={{ maxWidth: 320 }}>
           <label htmlFor="voice-v6-switch">{t('voice.v6.voiceLabel')}</label>
