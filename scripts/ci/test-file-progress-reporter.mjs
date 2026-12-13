@@ -27,11 +27,18 @@ function summarizeFailure(data) {
     return { diagnosticUnavailable: true };
   }
 
+  let actualError = error;
+  for (let depth = 0; depth < 3; depth += 1) {
+    if (!actualError.cause || typeof actualError.cause !== 'object') break;
+    actualError = actualError.cause;
+  }
+
   const summary = {};
-  if (typeof error.name === 'string') summary.name = error.name.slice(0, 120);
-  if (typeof error.code === 'string') summary.code = error.code.slice(0, 120);
+  if (typeof actualError.name === 'string') summary.name = actualError.name.slice(0, 120);
+  if (typeof actualError.code === 'string') summary.code = actualError.code.slice(0, 120);
   if (typeof error.failureType === 'string') summary.failureType = error.failureType.slice(0, 120);
-  if (typeof error.message === 'string') summary.message = redactDiagnosticText(error.message);
+  if (typeof actualError.message === 'string') summary.message = redactDiagnosticText(actualError.message);
+  else if (typeof error.message === 'string') summary.message = redactDiagnosticText(error.message);
   if (Object.keys(summary).length === 0) summary.diagnosticUnavailable = true;
   return summary;
 }
