@@ -1,4 +1,5 @@
 import test from 'node:test';
+import ts from 'typescript';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,19 @@ const source = fs.readFileSync(
   path.join(root, 'apps', 'desktop', 'src', 'renderer', 'components', 'EventLogView.tsx'),
   'utf8',
 );
+
+const HELPER = readFileSync(
+  path.join(root, 'apps', 'desktop', 'src', 'renderer', 'components', 'toolEventRedaction.ts'),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(HELPER, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
 
 test('event-log tail resync is scoped to the current bot and filter before mutating state', () => {
   assert.match(source, /import \{[^}]*useLayoutEffect[^}]*\} from 'react'/);
@@ -59,4 +73,27 @@ test('a stale resync cannot block or release a newer generation lock', () => {
     resync,
     /finally \{\s*if \(resyncingGenRef\.current === gen\) \{\s*resyncingGenRef\.current = null;\s*\}\s*\}/,
   );
+});
+
+test('EventLog load/resync exceptions are sanitized after the current-generation guard', () => {
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  const expected = "setError(String(redactToolEventValue(e instanceof Error ? e.message : t('eventlog.loadError'))));";
+  assert.equal(source.split(expected).length - 1, 1);
+  assert.doesNotMatch(source, /setError\(e instanceof Error \? e\.message/);
+  const catchAt = source.indexOf('catch (e) {');
+  const guardAt = source.indexOf('if (gen !== loadGenRef.current) return;', catchAt);
+  const setterAt = source.indexOf(expected, catchAt);
+  assert.ok(guardAt > catchAt && setterAt > guardAt, 'stale generation is discarded before sanitized error is published');
+  const messages = [
+    'EventLog resync failed: Bearer INLINE_EVENTLOG_TOKEN',
+    'api_key=INLINE_EVENTLOG_KEY',
+    'https://user:INLINE_EVENTLOG_PASSWORD@eventlog.example/resync',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_EVENTLOG_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+  }
+  const ordinary = 'The event log could not be refreshed. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
