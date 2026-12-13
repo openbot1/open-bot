@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { clearStoresForNoStorageWithStatus, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
+import { clearStoresForNoStorageWithStatus, composerDraftsStore, setClientPersistenceAllowed, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
 import { PersistedStore as CorePersistedStore } from '../packages/core/src/client/persistedStore.ts';
 import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
 import { isVaultNoStorageStatus } from '../apps/desktop/src/renderer/store/vaultPolicy.ts';
@@ -38,6 +38,47 @@ test('responsive first-run defaults are not persisted until the user chooses a l
   assert.equal(shouldPersistSidebarPreference(true, true), true, 'an explicit choice is persisted once policy allows it');
 });
 
+test('NO_STORAGE closes every renderer client-persistence writer, including composer drafts', () => {
+  const storage = new Map();
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: {
+      localStorage: {
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: (key) => storage.delete(key),
+      },
+    },
+  });
+
+  try {
+    setClientPersistenceAllowed(false);
+    assert.equal(uiLayoutStore.save({ sidebarCollapsed: true }), false);
+    composerDraftsStore.create({ botId: 'bot-1', text: 'temporary draft' });
+    assert.equal(storage.has('open-bot:ui-layout'), false, 'unknown/NO_STORAGE policy blocks layout writes');
+    assert.equal(storage.has('open-bot:composer-drafts'), false, 'unknown/NO_STORAGE policy blocks composer-draft writes');
+    assert.equal(composerDraftsStore.list().length, 0, 'blocked draft writes do not become persisted entries');
+
+    setClientPersistenceAllowed(true);
+    composerDraftsStore.create({ botId: 'bot-1', text: 'persisted draft' });
+    assert.equal(composerDraftsStore.list().length, 1, 'verified normal Vault mode allows draft persistence');
+
+    const cleared = clearStoresForNoStorageWithStatus();
+    assert.deepEqual(cleared.failed, []);
+    assert.ok(cleared.cleared.includes('open-bot:composer-drafts'));
+    assert.equal(storage.has('open-bot:composer-drafts'), false);
+
+    composerDraftsStore.create({ botId: 'bot-1', text: 'must remain in memory only' });
+    assert.equal(storage.has('open-bot:composer-drafts'), false, 'clearing stores also keeps later writes blocked');
+  } finally {
+    setClientPersistenceAllowed(false);
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  }
+});
+
 test('ui-layout persisted store round-trips the sidebar preference as a global client setting', () => {
   const storage = new Map();
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -54,6 +95,7 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
   });
 
   try {
+    setClientPersistenceAllowed(true);
     assert.deepEqual(uiLayoutStore.load(), {}, 'missing layout preference uses the responsive first-run fallback');
     assert.equal(uiLayoutStore.save({ sidebarCollapsed: true }), true);
     assert.deepEqual(uiLayoutStore.load(), { sidebarCollapsed: true });
@@ -73,6 +115,7 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
     assert.equal(storage.has('open-bot:ui-layout'), false, 'NO_STORAGE clears the persisted layout envelope');
     assert.deepEqual(uiLayoutStore.load(), {}, 'cleared layout returns to the responsive first-run fallback');
   } finally {
+    setClientPersistenceAllowed(false);
     if (previousWindow) {
       Object.defineProperty(globalThis, 'window', previousWindow);
     } else {
@@ -184,7 +227,7 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   const settings = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsView.tsx'), 'utf8');
   const securityTab = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsSecurityTab.tsx'), 'utf8');
 
-  assert.ok(app.includes("import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';"));
+  assert.ok(app.includes("import { clearStoresForNoStorageWithStatus, setClientPersistenceAllowed, uiLayoutStore } from './store/persistedStore';"));
   assert.ok(app.includes('handleNoStorageChange'));
   assert.ok(app.includes("import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from './store/sidebarLayout';"));
   assert.ok(app.includes("import { isVaultNoStorageStatus } from './store/vaultPolicy';"));
@@ -202,6 +245,8 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(app.includes('if (!saved.ok)'));
   assert.ok(app.includes('a failed preference read'));
   assert.ok(app.includes('if (shouldPersistSidebarPreference(sidebarPersistenceAllowed, sidebarTouchedRef.current))'));
+  assert.ok(app.includes('setClientPersistenceAllowed(false);'));
+  assert.ok(app.includes('setClientPersistenceAllowed(true);'));
   assert.ok(app.includes('onToggleCollapse={toggleSidebarCollapsed}'));
   assert.ok(app.includes('sidebarTouchedRef.current = true'));
   assert.ok(app.includes('noStoragePolicyVersionRef.current !== policyVersion'));
