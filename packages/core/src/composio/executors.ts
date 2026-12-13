@@ -223,8 +223,12 @@ export class ComposioSessionManager {
     const router = this.session ? this.router : (this.pendingSessionRouter ?? this.router);
     this.client = null;
     this.session = null;
-    this.pendingSession = null;
-    this.pendingSessionRouter = null;
+    // Retain/promote the remote-session reference until DELETE is confirmed.
+    // ensureCallTool() will retry deletion before it can open a replacement.
+    if (session && router) {
+      this.pendingSession = session;
+      this.pendingSessionRouter = router;
+    }
     this.sessionToolkitsKey = '';
     this.connectionsCheckedKey = '';
 
@@ -258,8 +262,9 @@ export class ComposioSessionManager {
         }
       }
 
-      // Retry only when the pending connection did not already clear its
-      // session reference after a successful delete. A 404 is idempotent.
+      // Retry a failed delete if a pending connect did not already clear the
+      // reference. A 404 is idempotent. Never open a replacement after an
+      // unconfirmed remote deletion.
       if (session && router && this.pendingSession === session) {
         try {
           await router.deleteSession(session.sessionId);
@@ -270,6 +275,7 @@ export class ComposioSessionManager {
           deleteError = err;
         }
       }
+      if (deleteError !== undefined && this.pendingSession !== session) deleteError = undefined;
       if (deleteError !== undefined) throw deleteError;
     })();
     this.invalidationPromise = cleanup;
@@ -484,6 +490,16 @@ export class ComposioSessionManager {
       }
       if (this.connecting) {
         return this.awaitConnection(this.connecting, this.connectionGeneration);
+      }
+      if (this.pendingSession && this.pendingSessionRouter) {
+        const staleSession = this.pendingSession;
+        const staleRouter = this.pendingSessionRouter;
+        await staleRouter.deleteSession(staleSession.sessionId);
+        if (this.pendingSession === staleSession) {
+          this.pendingSession = null;
+          this.pendingSessionRouter = null;
+        }
+        continue;
       }
       if (this.session && this.sessionToolkitsKey !== toolkitsKey) {
         await this.invalidate();
