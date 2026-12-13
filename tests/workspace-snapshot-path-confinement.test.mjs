@@ -1182,3 +1182,65 @@ test('restore rollback does not enumerate or remove an outside directory swapped
   assert.equal(fs.readFileSync(path.join(backupDir, 'second.txt'), 'utf8'), 'second-original');
   assert.equal(fs.readdirSync(detachedFilesDir).length, 0, 'the opened original rollback directory was empty after backup');
 });
+
+
+test('snapshot creation does not enumerate an outside directory swapped in after opening the files root', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  const filesDir = workspace.meta.filesDir;
+  const detachedFilesDir = `${filesDir}.detached-before-snapshot-scan`;
+  const outside = path.join(root, 'outside-snapshot-scan');
+  fs.mkdirSync(outside);
+  const canary = path.join(outside, 'outside-canary.txt');
+  fs.writeFileSync(canary, 'must-not-be-enumerated-or-copied', 'utf8');
+
+  const originalOpendirSync = fsDefault.opendirSync;
+  let swapped = false;
+  try {
+    // Open the genuine workspace files directory, then replace its pathname
+    // before walkFiles performs its first read. The opened handle must not be
+    // used to bless a path which now points at an outside symlink.
+    fsDefault.opendirSync = (directory, options) => {
+      const handle = originalOpendirSync(directory, options);
+      if (!swapped && path.resolve(String(directory)) === path.resolve(filesDir)) {
+        fsDefault.renameSync(filesDir, detachedFilesDir);
+        fsDefault.symlinkSync(outside, filesDir, 'dir');
+        swapped = true;
+      }
+      return handle;
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.createSnapshot('must-not-follow-replaced-files-root'),
+      /workspace snapshot directory changed while opening scan/,
+    );
+  } finally {
+    fsDefault.opendirSync = originalOpendirSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(swapped, true, 'the test must replace the workspace files root after opendir returns');
+  assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+  assert.equal(
+    fs.readFileSync(canary, 'utf8'),
+    'must-not-be-enumerated-or-copied',
+    'the external canary must remain byte-for-byte unchanged',
+  );
+  assert.deepEqual(
+    fs.readdirSync(path.join(workspace.meta.dir, 'snapshots'))
+      .filter((entry) => entry.startsWith('snap-'))
+      .sort(),
+    [snapshot.id],
+    'a rejected scan must not leave a partial snapshot directory',
+  );
+  assert.equal(
+    fs.readFileSync(path.join(detachedFilesDir, 'state.txt'), 'utf8'),
+    'snapshot-state',
+    'the original workspace data remains in the detached directory',
+  );
+});

@@ -186,12 +186,24 @@ function walkFiles(root: string): string[] {
     // Enumerate incrementally so a single enormous directory cannot allocate
     // an unbounded Dirent array before the file/entry budgets are applied.
     const directoryStat = fs.lstatSync(dir);
-    if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+    const isOriginalDirectory = (stat: fs.Stats): boolean =>
+      stat.isDirectory() &&
+      !stat.isSymbolicLink() &&
+      stat.dev === directoryStat.dev &&
+      stat.ino === directoryStat.ino;
+    if (!isOriginalDirectory(directoryStat)) {
       throw new Error('workspace snapshot directory changed to a non-directory or symbolic link');
     }
+
+    // Open before enumerating, then verify the pathname still names the
+    // directory whose identity was checked. A symlink swap after opendir()
+    // must fail before the opened handle reads even one entry.
     const directory = fs.opendirSync(dir);
     const entries: fs.Dirent[] = [];
     try {
+      if (!isOriginalDirectory(fs.lstatSync(dir))) {
+        throw new Error('workspace snapshot directory changed while opening scan');
+      }
       while (true) {
         const entry = directory.readSync();
         if (entry === null) break;
@@ -200,6 +212,9 @@ function walkFiles(root: string): string[] {
           throw new Error(`workspace snapshot exceeds the ${MAX_SNAPSHOT_ENTRIES} scanned-entry limit`);
         }
         entries.push(entry);
+      }
+      if (!isOriginalDirectory(fs.lstatSync(dir))) {
+        throw new Error('workspace snapshot directory changed while enumerating scan');
       }
     } finally {
       directory.closeSync();
@@ -210,6 +225,9 @@ function walkFiles(root: string): string[] {
       left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
     );
     for (const entry of entries) {
+      if (!isOriginalDirectory(fs.lstatSync(dir))) {
+        throw new Error('workspace snapshot directory changed before reading an entry');
+      }
       const full = path.join(dir, entry.name);
       const stat = fs.lstatSync(full);
       if (stat.isSymbolicLink()) {
