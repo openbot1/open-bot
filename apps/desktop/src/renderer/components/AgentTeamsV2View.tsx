@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TeamV2Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Agent Teams v2 - dashboard (v1.10, Team T3).
@@ -192,8 +193,8 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                       )
                         ? ` (${t('teamsV2.ready')})`
                         : ''}
-                      {task.resultSummary ? ` — ${task.resultSummary}` : ''}
-                      {task.error ? ` — ${task.error}` : ''}
+                      {task.resultSummary ? ` — ${String(redactToolEventValue(task.resultSummary))}` : ''}
+                      {task.error ? ` — ${String(redactToolEventValue(task.error))}` : ''}
                     </li>
                   ))}
                 </ul>
@@ -223,7 +224,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                     <li key={fork.id}>
                       {fork.name} — {t('teamsV2.forkDepth', { depth: fork.depth })} — {fork.status}
                       {fork.merged ? ` (${t('teamsV2.merged')})` : ''} — {fork.task}
-                      {fork.resultSummary ? ` — ${fork.resultSummary}` : ''}
+                      {fork.resultSummary ? ` — ${String(redactToolEventValue(fork.resultSummary))}` : ''}
                       {fork.artifacts.length > 0 ? ` — ${fork.artifacts.join(', ')}` : ''}
                     </li>
                   ))}
@@ -240,7 +241,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                   {selected.recentMessages.map((m) => (
                     <li key={m.id}>
                       [{m.kind}] {t('teamsV2.from')}: {m.fromName} →{' '}
-                      {m.toName === '*' ? '★' : m.toName}: {m.body}
+                      {m.toName === '*' ? '★' : m.toName}: {String(redactToolEventValue(m.body))}
                       {m.read ? '' : ` (${t('teamsV2.unread')})`}
                     </li>
                   ))}
@@ -254,7 +255,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.reviewFeedback.map((review) => (
                     <li key={review.taskId}>
-                      {review.taskId}: {review.feedback} ({review.reviewer})
+                      {review.taskId}: {String(redactToolEventValue(review.feedback))} ({review.reviewer})
                     </li>
                   ))}
                 </ul>
