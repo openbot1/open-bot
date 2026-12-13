@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { MediaKeyStatusView } from '../types';
 
 /** Media providers in render order (mirrors core MEDIA_PROVIDERS). */
@@ -100,7 +101,7 @@ export default function MediaKeysSection() {
         setError(t('settings.mediaKeys.saveError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'))));
     } finally {
       setBusy(null);
     }
@@ -121,7 +122,7 @@ export default function MediaKeysSection() {
         setError(t('settings.mediaKeys.saveError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'))));
     } finally {
       setBusy(null);
     }
