@@ -423,82 +423,92 @@ test('B-computers runtime: buildQemuBootArgs — RAM đổi MB, core lấy nguy�
 
 test('B-computers runtime: vòng đời box — tạo/start/chạy lệnh/pause/resume/stop/destroy', async () => {
   const rootDir = makeTempDir();
-  const runtime = new BotComputerRuntime({ rootDir, backends: fakeBackends() });
-  const plan = planComputers(fakeMachineProfile(), [{ botId: 'bot1' }], fakeBackends());
-  assert.equal(plan.allocations.length, 1);
-  const created = runtime.createComputer(plan.allocations[0]);
-  assert.equal(created.id, 'computer-bot1');
-  assert.equal(created.state, 'stopped');
-  assert.equal(created.level, 'vm'); // planner chọn VM trên máy mạnh giả
-  // Máy-tính-bot mức VM chưa có image thì start báo lỗi rõ ràng, không giả vờ boot.
-  const vmStarted = await runtime.startComputer('bot1');
-  assert.equal(vmStarted.state, 'error');
-  assert.match(vmStarted.lastError ?? '', /disk image/);
-
-  // Đổi sang box để chạy lệnh thật.
-  const boxRuntime = new BotComputerRuntime({
-    rootDir: path.join(rootDir, 'box-runtime'),
-    backends: fakeBackends(),
-  });
-  const boxPlan = planComputers(
-    fakeMachineProfile({ virtualization: { supported: false, kvmAvailable: false } }),
-    [{ botId: 'bot2' }],
-    fakeBackends(),
-  );
-  const boxCreated = boxRuntime.createComputer(boxPlan.allocations[0]);
-  assert.equal(boxCreated.level, 'container');
-  const started = await boxRuntime.startComputer('bot2');
-  assert.equal(started.state, 'running');
-  assert.ok(started.diskUsedBytes !== null && started.diskUsedBytes >= 0);
-
-  // Chạy lệnh thật trong máy-tính-bot (/bin/echo — nhẹ, không cần nhiều
-  // bộ nhớ ảo; bwrap bind /bin nên thấy được).
-  const result = await boxRuntime.runInComputer('bot2', '/bin/echo', ['hi-computer']);
-  assert.match(result.stdout, /hi-computer/);
-  assert.equal(result.exitCode, 0);
-  assert.ok(result.limitsApplied);
-  // Container 1 core x timeout 120s -> cpuSeconds = 120.
-  assert.equal(result.limitsApplied.cpuSeconds, 120);
-  // --as floor 4GB (máy cấp 1GB RAM nhưng Node cần ≥4GB địa chỉ ảo).
-  assert.equal(result.limitsApplied.maxMemoryBytes, 4 * GB);
-  assert.equal(result.limitsApplied.maxProcesses, 256);
-  // "none" can mean either a post-spawn backend failure (where the
-  // plain fallback intentionally drops prlimit) or an unavailable runtime
-  // backend (where runInBox still wraps the plain command with prlimit).
-  // Assert the actual limit contract instead of treating both paths alike.
-  if (result.isolation.kind === 'none') {
-    assert.equal(result.isolation.isolated, false);
-    assert.match(result.isolation.warning ?? '', /không cách ly/i);
-    if (result.limitsApplied.enforced) {
-      assert.equal(commandAvailable('prlimit'), true);
+  let runtime;
+  let boxRuntime;
+  try {
+    runtime = new BotComputerRuntime({ rootDir, backends: fakeBackends() });
+    const plan = planComputers(fakeMachineProfile(), [{ botId: 'bot1' }], fakeBackends());
+    assert.equal(plan.allocations.length, 1);
+    const created = runtime.createComputer(plan.allocations[0]);
+    assert.equal(created.id, 'computer-bot1');
+    assert.equal(created.state, 'stopped');
+    assert.equal(created.level, 'vm'); // planner chọn VM trên máy mạnh giả
+    // Máy-tính-bot mức VM chưa có image thì start báo lỗi rõ ràng, không giả vờ boot.
+    const vmStarted = await runtime.startComputer('bot1');
+    assert.equal(vmStarted.state, 'error');
+    assert.match(vmStarted.lastError ?? '', /disk image/);
+  
+    // Đổi sang box để chạy lệnh thật.
+    boxRuntime = new BotComputerRuntime({
+      rootDir: path.join(rootDir, 'box-runtime'),
+      backends: fakeBackends(),
+    });
+    const boxPlan = planComputers(
+      fakeMachineProfile({ virtualization: { supported: false, kvmAvailable: false } }),
+      [{ botId: 'bot2' }],
+      fakeBackends(),
+    );
+    const boxCreated = boxRuntime.createComputer(boxPlan.allocations[0]);
+    assert.equal(boxCreated.level, 'container');
+    const started = await boxRuntime.startComputer('bot2');
+    assert.equal(started.state, 'running');
+    assert.ok(started.diskUsedBytes !== null && started.diskUsedBytes >= 0);
+  
+    // Chạy lệnh thật trong máy-tính-bot (/bin/echo — nhẹ, không cần nhiều
+    // bộ nhớ ảo; bwrap bind /bin nên thấy được).
+    const result = await boxRuntime.runInComputer('bot2', '/bin/echo', ['hi-computer']);
+    assert.match(result.stdout, /hi-computer/);
+    assert.equal(result.exitCode, 0);
+    assert.ok(result.limitsApplied);
+    // Container 1 core x timeout 120s -> cpuSeconds = 120.
+    assert.equal(result.limitsApplied.cpuSeconds, 120);
+    // --as floor 4GB (máy cấp 1GB RAM nhưng Node cần ≥4GB địa chỉ ảo).
+    assert.equal(result.limitsApplied.maxMemoryBytes, 4 * GB);
+    assert.equal(result.limitsApplied.maxProcesses, 256);
+    // "none" can mean either a post-spawn backend failure (where the
+    // plain fallback intentionally drops prlimit) or an unavailable runtime
+    // backend (where runInBox still wraps the plain command with prlimit).
+    // Assert the actual limit contract instead of treating both paths alike.
+    if (result.isolation.kind === 'none') {
+      assert.equal(result.isolation.isolated, false);
+      assert.match(result.isolation.warning ?? '', /không cách ly/i);
+      if (result.limitsApplied.enforced) {
+        assert.equal(commandAvailable('prlimit'), true);
+      } else {
+        assert.match(result.limitsApplied.reason ?? '', /prlimit|backend/);
+      }
     } else {
-      assert.match(result.limitsApplied.reason ?? '', /prlimit|backend/);
+      assert.equal(result.limitsApplied.enforced, commandAvailable('prlimit'));
+      if (!result.limitsApplied.enforced) {
+        assert.ok((result.limitsApplied.reason ?? '').includes('prlimit'));
+      }
     }
-  } else {
-    assert.equal(result.limitsApplied.enforced, commandAvailable('prlimit'));
-    if (!result.limitsApplied.enforced) {
-      assert.ok((result.limitsApplied.reason ?? '').includes('prlimit'));
-    }
+  
+    // Pause chặn lệnh mới; resume mở lại; stop dừng hẳn.
+    boxRuntime.pauseComputer('bot2');
+    assert.equal(boxRuntime.getComputer('bot2')?.state, 'paused');
+    await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /paused/);
+    boxRuntime.resumeComputer('bot2');
+    assert.equal(boxRuntime.getComputer('bot2')?.state, 'running');
+    const stopped = await boxRuntime.stopComputer('bot2');
+    assert.equal(stopped.state, 'stopped');
+    await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /stopped/);
+  
+    // Bền vững: runtime mới đọc lại computers.json; máy đang stopped giữ nguyên.
+    const reloaded = new BotComputerRuntime({ rootDir: path.join(rootDir, 'box-runtime') });
+    assert.equal(reloaded.getComputer('bot2')?.state, 'stopped');
+    assert.equal(reloaded.getComputer('bot2')?.level, 'container');
+  
+    assert.equal(await boxRuntime.destroyComputer('bot2'), true);
+    assert.equal(boxRuntime.getComputer('bot2'), undefined);
+    assert.equal(await boxRuntime.destroyComputer('bot2'), false);
+  } finally {
+    // Every assertion path must release the real computer runtimes. The
+    // successful path already destroyed bot2; destroy is idempotent and also
+    // covers failures before stop/destroy are reached.
+    if (boxRuntime) await boxRuntime.destroyComputer('bot2').catch(() => undefined);
+    if (runtime) await runtime.destroyComputer('bot1').catch(() => undefined);
   }
-
-  // Pause chặn lệnh mới; resume mở lại; stop dừng hẳn.
-  boxRuntime.pauseComputer('bot2');
-  assert.equal(boxRuntime.getComputer('bot2')?.state, 'paused');
-  await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /paused/);
-  boxRuntime.resumeComputer('bot2');
-  assert.equal(boxRuntime.getComputer('bot2')?.state, 'running');
-  const stopped = await boxRuntime.stopComputer('bot2');
-  assert.equal(stopped.state, 'stopped');
-  await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /stopped/);
-
-  // Bền vững: runtime mới đọc lại computers.json; máy đang stopped giữ nguyên.
-  const reloaded = new BotComputerRuntime({ rootDir: path.join(rootDir, 'box-runtime') });
-  assert.equal(reloaded.getComputer('bot2')?.state, 'stopped');
-  assert.equal(reloaded.getComputer('bot2')?.level, 'container');
-
-  assert.equal(await boxRuntime.destroyComputer('bot2'), true);
-  assert.equal(boxRuntime.getComputer('bot2'), undefined);
-  assert.equal(await boxRuntime.destroyComputer('bot2'), false);
 });
 
 test('B-computers runtime: VM boot với image + fake spawn — argv QEMU đúng, pid được ghi', async () => {
