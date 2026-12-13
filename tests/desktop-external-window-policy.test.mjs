@@ -75,8 +75,12 @@ test('Electron main window denies popup creation and delegates HTTP(S) links to 
   assert.ok(policy >= 0, 'main window must install a popup policy');
   assert.ok(firstLoad < 0 || policy < firstLoad, 'popup policy must be installed before loading renderer content');
   assert.ok(fileLoad < 0 || policy < fileLoad, 'popup policy must be installed before loading renderer content');
-  assert.match(createWindow, /resolveExternalHttpUrl\(url\)/);
-  assert.match(createWindow, /shell\.openExternal\(externalUrl\)/);
-  assert.match(createWindow, /return \{ action: 'deny' \};/,
-    'never create an Electron child window for an untrusted external URL');
+  assert.match(createWindow, /handleExternalWindowOpen\(/);
+  assert.match(createWindow, /\(url\) => shell\.openExternal\(url\)/);
+  const policySource = readFileSync(
+    new URL('../apps/desktop/src/main/externalUrl.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(policySource, /return \{ action: 'deny' \};/,
+    'the shared popup policy must always deny Electron child-window creation');
 });
