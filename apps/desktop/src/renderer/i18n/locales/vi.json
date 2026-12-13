@@ -7690,7 +7690,7 @@
   "settings.vaultNoStorageDiscardConfirm": "Xoá {count} secret tạm thay vì lưu xuống đĩa? OK = xoá, Hủy = lưu.",
   "settings.vaultNoStorageError": "Không đổi được chế độ không lưu trữ.",
   "settings.vaultNoStorageFlushConfirm": "Tắt chế độ không lưu trữ sẽ lưu {count} secret tạm xuống đĩa. Tiếp tục?",
-  "settings.vaultNoStorageHint": "Khi bật, secret chỉ giữ trong phiên làm việc — tắt app là mất và bạn phải nhập lại.",
+  "settings.vaultNoStorageHint": "Khi bật, secret mới và bản nháp chat mới chỉ giữ trong phiên. Bản nháp chat đã lưu và lựa chọn sidebar đã lưu sẽ bị xoá khỏi bộ nhớ cục bộ; dữ liệu tạm mất khi tắt app.",
   "settings.vaultNoStorageLabel": "Chế độ không lưu trữ (NO_STORAGE)",
   "settings.vaultNoStorageLoadError": "Không tải được chế độ không lưu trữ.",
   "settings.vaultNoStorageLoading": "Đang tải chế độ không lưu trữ…",
