@@ -727,7 +727,7 @@ test('mcp: serveStdio speaks NDJSON (initialize -> tools/call -> parse error)', 
   await server.session.close();
 });
 
-test('session v2: REAL Chromium smoke — snapshot refs, clickRef, typeRef, diff (skips when no Chromium)', async (t) => {
+test('session v2: REAL Chromium smoke — snapshot refs, clickRef, typeRef, diff (skips while fail-closed)', async (t) => {
   const session = new BrowserV2Session({ egress: { allowedHosts: [] } });
   try {
     const html =
