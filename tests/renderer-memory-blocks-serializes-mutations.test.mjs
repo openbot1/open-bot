@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import ts from 'typescript';
 
 const source = readFileSync(
   new URL('../apps/desktop/src/renderer/components/MemoryBlocksView.tsx', import.meta.url),
   'utf8',
 );
+
+const HELPER = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/toolEventRedaction.ts', import.meta.url),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(HELPER, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
 
 test('MemoryBlocks mutations share one synchronous action lock and a bot-scoped generation', () => {
   assert.match(source, /const actionInFlight = useRef\(false\)/);
@@ -52,4 +66,35 @@ test('MemoryBlocks controls in both attached and detached rows receive the share
   assert.equal((source.match(/busy=\{actionBusy !== null\}/g) || []).length, 2);
   assert.equal((source.match(/disabled=\{props\.busy\}/g) || []).length, 6);
   assert.equal((source.match(/disabled=\{props\.busy \|\|/g) || []).length, 3);
+});
+
+test('MemoryBlocks error messages are redacted before renderer display', () => {
+  assert.ok(SOURCE.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  const fallbacks = [
+    ['memoryBlock.loadError', 1],
+    ['memoryBlock.createError', 1],
+    ['memoryBlock.saveError', 4],
+    ['memoryBlock.deleteError', 1],
+    ['memoryBlock.exportError', 1],
+    ['memoryBlock.importError', 1],
+    ['memoryBlock.consolidateError', 1],
+  ];
+  for (const [fallback, count] of fallbacks) {
+    const expected = `setError(String(redactToolEventValue(e instanceof Error ? e.message : t('${fallback}'))));`;
+    assert.equal(SOURCE.split(expected).length - 1, count, `${fallback} paths use display-only redaction`);
+  }
+  assert.equal((SOURCE.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length, 10);
+  assert.doesNotMatch(SOURCE, /setError\(e instanceof Error \? e\.message/);
+  const messages = [
+    'Memory block create failed: Bearer INLINE_BLOCK_TOKEN',
+    'Memory block export rejected api_key=INLINE_BLOCK_KEY',
+    'https://user:INLINE_BLOCK_PASSWORD@memory.example/blocks',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_BLOCK_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+  }
+  const ordinary = 'The memory block could not be saved. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
