@@ -42,20 +42,30 @@ async function waitForProcessGroupExit(pid, timeoutMs) {
 }
 
 function killWindowsProcessTree(pid) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
       stdio: 'ignore',
       windowsHide: true,
     });
-    killer.once('error', resolve);
-    killer.once('exit', resolve);
+    killer.once('error', (error) => {
+      reject(new Error(`Failed to start taskkill for process tree ${pid}: ${error.message}`));
+    });
+    killer.once('exit', (code, signal) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      reject(new Error(
+        `taskkill failed for process tree ${pid} (exit code ${code ?? 'unknown'}, signal ${signal ?? 'none'})`,
+      ));
+    });
   });
 }
 
 /**
  * Terminate the entire process tree, including descendants that outlive
- * their direct parent. A failure to reap a POSIX process group is surfaced
- * so CI does not report a green test while leaving worker processes behind.
+ * their direct parent. Failures are surfaced so CI cannot report a green
+ * test while leaving worker processes behind.
  */
 export async function terminateProcessTree(child, {
   termTimeoutMs = 3000,
