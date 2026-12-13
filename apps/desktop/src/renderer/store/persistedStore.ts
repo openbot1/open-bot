@@ -60,16 +60,17 @@ function isEnvelope(value: unknown): value is StoreEnvelope {
   );
 }
 
-/** Gửi report `client_persistence` về main (guard: preload cũ thì chỉ log). */
 // Renderer client persistence is closed until the Vault policy is verified.
 // This protects every registered client store (not just the sidebar layout)
 // while NO_STORAGE is active or its state is unknown.
 let clientPersistenceAllowed = false;
 
+/** Permit client-store writes only after the Vault policy is verified as disabled. */
 export function setClientPersistenceAllowed(allowed: boolean): void {
   clientPersistenceAllowed = allowed;
 }
 
+/** Gửi report `client_persistence` về main (guard: preload cũ thì chỉ log). */
 function reportTelemetry(report: ClientPersistenceReport): void {
   try {
     const api = window.openBot as unknown as {
