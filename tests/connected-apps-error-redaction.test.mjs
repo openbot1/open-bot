@@ -28,6 +28,10 @@ test('Connected Apps display redactor removes common credential, URL user-info, 
     ['workspace error at /home/alice/open-bot/private/config.json', '/home/alice/open-bot/private/config.json'],
     ['filesystem error at C:\\Users\\alice\\AppData\\secret.json', 'C:\\Users\\alice\\AppData\\secret.json'],
     ['token=sk_test_12345678901234567890', 'sk_test_12345678901234567890'],
+    ['OpenAI request: sk-proj_ABCDEFGHIJKLMNOP', 'sk-proj_ABCDEFGHIJKLMNOP'],
+    ['Slack request: xoxb-1234567890-abcdef', 'xoxb-1234567890-abcdef'],
+    ['GitLab request: glpat-abcdefghijklmnopqrst', 'glpat-abcdefghijklmnopqrst'],
+    ['AWS request: AKIAABCDEFGHIJKLMNOP', 'AKIAABCDEFGHIJKLMNOP'],
   ];
   for (const [message, secret] of cases) {
     const displayed = redactConnectedAppError(message);
