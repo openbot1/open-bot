@@ -9591,7 +9591,7 @@
   "workspace.filesRefresh": "Refresh files",
   "workspace.intro": "Create local or container-backed workspaces, inspect resource usage, and restore a verified snapshot.",
   "workspace.isolated": "isolated",
-  "workspace.isolation": "Last isolation",
+  "workspace.isolation": "Current isolation",
   "workspace.isolationNotRun": "No execution has been run yet.",
   "workspace.loadFailed": "Could not load workspaces.",
   "workspace.loading": "Loading workspaces…",
