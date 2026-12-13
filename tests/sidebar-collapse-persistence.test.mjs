@@ -54,14 +54,22 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
   }
 });
 
-test('App initializes sidebar state from the persisted layout and saves every user toggle', () => {
+test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves user toggles', () => {
   const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
+  const settings = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsView.tsx'), 'utf8');
+
   assert.ok(app.includes("import { uiLayoutStore } from './store/persistedStore';"));
   assert.ok(app.includes("import { resolveSidebarCollapsed } from './store/sidebarLayout';"));
   assert.match(
     app,
-    /useState\(\(\) => resolveSidebarCollapsed\(\s*uiLayoutStore\.load\(\),\s*typeof window !== 'undefined' \? window\.innerWidth : Number\.POSITIVE_INFINITY,/,
+    /useState\(\(\) => resolveSidebarCollapsed\(\s*\{\},\s*typeof window !== 'undefined' \? window\.innerWidth : Number\.POSITIVE_INFINITY,/,
   );
-  assert.ok(app.includes('uiLayoutStore.save({ sidebarCollapsed })'));
+  assert.ok(app.includes('window.openBot.getVaultNoStorage()'));
+  assert.ok(app.includes('if (enabled) {\n        uiLayoutStore.clear();\n        setSidebarPersistenceAllowed(false);'));
+  assert.ok(app.includes('if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed })'));
   assert.match(app, /onToggleCollapse=\{\(\) => setSidebarCollapsed\(\(v\) => !v\)\}/);
+
+  assert.ok(settings.includes('onNoStorageChange?: (enabled: boolean) => void;'));
+  assert.ok(settings.includes('onNoStorageChange?.(res.enabled);'));
+  assert.ok(app.includes('onNoStorageChange={handleNoStorageChange}'));
 });
