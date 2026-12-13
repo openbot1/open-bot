@@ -167,3 +167,15 @@ test('EventLog applies display redaction to retained harness event payloads', ()
   assert.ok(source.includes('JSON.stringify(redactToolEventValue(entry.payload), null, 2)'));
   assert.ok(!source.includes('JSON.stringify(entry.payload, null, 2)'));
 });
+
+
+test('tool-event display bounds nested payload depth and array size like core sanitization', () => {
+  const largeArray = Array.from({ length: 60 }, (_, index) => ({ index }));
+  const deeplyNested = { a: { b: { c: { d: { sessionId: 'TOO_DEEP_SESSION_SECRET' } } } } };
+  const redacted = redactToolEventValue({ largeArray, deeplyNested });
+
+  assert.equal(redacted.largeArray.length, 50, 'display arrays are capped at the core sanitizer limit');
+  assert.deepEqual(redacted.largeArray[0], { index: 0 });
+  assert.deepEqual(redacted.largeArray[49], { index: 49 });
+  assert.equal(redacted.deeplyNested.a.b.c.d, '[nested content omitted]');
+});
