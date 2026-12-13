@@ -18,6 +18,7 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { ComposioPollStatusView } from '../types';
+import { redactConnectedAppError } from './connectedAppErrorRedaction';
 
 export interface ComposioPollingSectionProps {
   /** Per-poller status (null = never loaded). */
@@ -130,7 +131,7 @@ function PollerRow(props: {
       {status.consecutiveFailures > 0 && (
         <p className="hint">
           {t('settings.composioPoll.failures', { count: String(status.consecutiveFailures) })}
-          {status.lastError ? ` — ${status.lastError}` : ''}
+          {status.lastError ? ` — ${redactConnectedAppError(status.lastError)}` : ''}
         </p>
       )}
       {!props.keyConfigured && <p className="hint">{t('settings.composioPoll.keyMissing')}</p>}
@@ -144,7 +145,7 @@ export function ComposioPollingSection(props: ComposioPollingSectionProps) {
     <section className="card">
       <h3>{t('settings.composioPoll.title')}</h3>
       <p className="hint">{t('settings.composioPoll.intro')}</p>
-      {props.error && <p className="error" role="alert">{props.error}</p>}
+      {props.error && <p className="error" role="alert">{redactConnectedAppError(props.error)}</p>}
       {props.loading && !props.statuses ? (
         <p className="hint" data-testid="composio-poll-loading">
           {t('settings.composioPoll.loading')}
