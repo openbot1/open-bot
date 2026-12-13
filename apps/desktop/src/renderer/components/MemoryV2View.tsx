@@ -19,6 +19,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   MemoryV2GraphView,
@@ -87,7 +88,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setProvenance(p);
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('memoryV2.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryV2.loadError'))));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -145,7 +146,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setSearch(result);
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('memoryV2.searchError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryV2.searchError'))));
     } finally {
       if (isCurrent()) setSearching(false);
     }
@@ -172,7 +173,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryV2.sleepUpdated'));
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('memoryV2.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryV2.saveError'))));
     }
   };
 
@@ -193,7 +194,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryV2.sleepRan', { stored: result.report?.factsStored ?? 0 }));
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : t('memoryV2.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryV2.saveError'))));
     }
   };
 
