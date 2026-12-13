@@ -31,6 +31,9 @@ entries); `FileMcpAuditLog` appends every entry to a JSONL file and
 rebuilds the chain on load (corrupt lines counted and skipped).
 
 Existing JSONL entries are loaded unchanged so their original hash chain remains verifiable. Consequently, records created before the current redaction policy may still contain raw session IDs or credentials in previously stored fields. This change applies to newly recorded entries and does not rewrite or silently discard historical records; any historical-log sanitization/rotation requires a separately reviewed policy that preserves audit evidence.
+
+**Sharing warning:** `exportJsonLines()` preserves legacy rows unchanged for chain verification. A file containing any pre-v2 entries is **not safe to share by default**, even though newly recorded v2 entries are sanitized. Treat mixed/legacy exports as sensitive until every v1 row has been independently reviewed or sanitized by a separate, evidence-preserving export workflow. The phrase “safe to share” applies only to newly recorded v2 entries, not arbitrary historical JSONL files.
+
 `verifyChain()` detects edits to any kept entry.
 
 **Query** (`query` / `summarize`): filter by server, method, tool,
