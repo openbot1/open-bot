@@ -219,7 +219,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
       <div>
         {error ? (
           <>
-            <p className="error">{error}</p>
+            <p className="error" role="alert" aria-atomic="true" data-testid="model-picker-load-error">{error}</p>
             {/* v0.71 (audit): the rail load had a loading line and an
                 error but no retry — reopening the picker was the only
                 way to reload. */}
@@ -362,7 +362,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
           </div>
         );
       })}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="model-picker-action-error">{error}</p>}
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
         <span className="hint" data-testid="model-picker-updated-at">
           {refreshInfo?.updatedAt
