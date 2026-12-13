@@ -27,6 +27,7 @@ test('clipboard fallback restores keyboard focus after removing its temporary te
   const source = read('apps/desktop/src/renderer/components/Markdown.tsx');
   assert.match(source, /const buttonRef = useRef<HTMLButtonElement>\(null\)/);
   assert.match(source, /copyCode\(code, buttonRef\.current\)/);
+  assert.match(source, /setResult\('idle'\)[\s\S]*?copyCode\(code, buttonRef\.current\)/);
   assert.match(source, /ref=\{buttonRef\}[\s\S]*?type="button"/);
   assert.match(
     source,
