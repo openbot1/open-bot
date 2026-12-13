@@ -322,6 +322,7 @@ function makeManager(mock, opts = {}) {
     getEnabledToolkits: opts.getEnabledToolkits ?? (() => ['gmail']),
     baseUrl: `http://127.0.0.1:${mock.port}/api/v3.1`,
     ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : { fetchFn: mockFetchFn() }),
+    ...(opts.deleteTimeoutMs !== undefined ? { deleteTimeoutMs: opts.deleteTimeoutMs } : {}),
     ...(opts.createMcpClient ? { createMcpClient: opts.createMcpClient } : {}),
   });
 }
@@ -561,6 +562,60 @@ test('composio retries rejected-session DELETE before creating a replacement ses
   );
   assert.equal(mock.state.sessionCreates, 2);
   assert.equal(mock.state.sessionDeletes, 3);
+  await manager.close();
+});
+
+test('composio aborts a stalled remote DELETE and retries before opening a replacement session', async () => {
+  const mock = await startMockComposio();
+  const realFetch = mockFetchFn();
+  let stallDelete = false;
+  let aborted = false;
+  let deleteAttempts = 0;
+  const fetchFn = async (url, init = {}) => {
+    if (init.method === 'DELETE' && stallDelete) {
+      deleteAttempts += 1;
+      return new Promise((_resolve, reject) => {
+        const signal = init.signal;
+        if (signal?.aborted) {
+          aborted = true;
+          reject(new Error('DELETE aborted'));
+          return;
+        }
+        signal?.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('DELETE aborted'));
+        }, { once: true });
+      });
+    }
+    return realFetch(url, init);
+  };
+  const manager = makeManager(mock, { fetchFn, deleteTimeoutMs: 25 });
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-delete-timeout-'), botId: 'delete-timeout' };
+
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'initial session' }, ctx);
+  assert.equal(mock.state.sessionCreates, 1);
+
+  stallDelete = true;
+  await assert.rejects(
+    manager.invalidate(),
+    (err) => err instanceof ComposioError &&
+      err.code === 'composio_session_failed' &&
+      /DELETE exceeded its 25 ms deadline/.test(err.message),
+  );
+  assert.equal(aborted, true, 'the in-flight HTTP request must receive AbortSignal.abort()');
+  assert.equal(manager.isConnected(), false);
+
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'must wait for deletion' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_session_failed',
+  );
+  assert.equal(mock.state.sessionCreates, 1, 'a stalled DELETE must block replacement session creation');
+
+  stallDelete = false;
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after deletion' }, ctx);
+  assert.equal(deleteAttempts, 2, 'the pending remote deletion is retried before opening a new session');
+  assert.equal(mock.state.sessionCreates, 2);
   await manager.close();
 });
 
