@@ -173,7 +173,8 @@ async function waitForStatus(expected) {
 async function clickCopy({ rejectClipboard, execResult, execThrows = false }) {
   return evalJs(`(() => {
     window.__rejectClipboard = ${JSON.stringify(rejectClipboard)};
-    window.__execResult = ${JSON.stringify(execResult)};\n    window.__execThrows = ${JSON.stringify(execThrows)};
+    window.__execResult = ${JSON.stringify(execResult)};
+    window.__execThrows = ${JSON.stringify(execThrows)};
     window.__execObserved = null;
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -190,7 +191,8 @@ async function clickCopy({ rejectClipboard, execResult, execThrows = false }) {
         activeTag: document.activeElement?.tagName ?? null,
         activeValue: document.activeElement?.value ?? null,
       };
-      if (window.__execThrows) throw new Error('execCommand failed for test');\n      return window.__execResult;
+      if (window.__execThrows) throw new Error('execCommand failed for test');
+      return window.__execResult;
     };
     const button = document.querySelector('button[data-testid="md-code-copy"]');
     if (!button) return false;
@@ -199,7 +201,6 @@ async function clickCopy({ rejectClipboard, execResult, execThrows = false }) {
     return true;
   })()`);
 }
-
 async function copySnapshot() {
   return evalJs(`(() => {
     const button = document.querySelector('button[data-testid="md-code-copy"]');
@@ -248,6 +249,14 @@ test('Markdown copy keeps keyboard focus for Clipboard API and fallback success/
     assert.equal(result.execObserved?.activeTag, 'TEXTAREA');
     assert.equal(result.execObserved?.activeValue, result.renderedSource);
 
+    // A thrown execCommand error must also clean up and restore focus.
+    assert.equal(await clickCopy({ rejectClipboard: true, execResult: true, execThrows: true }), true);
+    await waitForStatus('Could not copy code.');
+    result = await copySnapshot();
+    assert.equal(result.activeIsCopyButton, true);
+    assert.equal(result.textareaCount, 0);
+    assert.equal(result.execObserved?.activeTag, 'TEXTAREA');
+    assert.equal(result.execObserved?.activeValue, result.renderedSource);
     assert.equal(pageExceptions.length, 0, `uncaught renderer exceptions: ${pageExceptions.slice(0, 3).join('\n')}`);
   } finally {
     await quitHarness();
