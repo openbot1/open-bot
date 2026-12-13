@@ -177,6 +177,9 @@ export default function App() {
   const [sidebarPersistenceAllowed, setSidebarPersistenceAllowed] = useState(false);
   const sidebarTouchedRef = useRef(false);
   const noStoragePolicyVersionRef = useRef(0);
+  // Remember incomplete NO_STORAGE purges across the later OFF transition.
+  // Do not re-enable client writes until every registered store has cleared.
+  const noStorageClearPendingRef = useRef(false);
   const toggleSidebarCollapsed = useCallback(() => {
     sidebarTouchedRef.current = true;
     setSidebarCollapsed((current) => !current);
@@ -188,6 +191,7 @@ export default function App() {
       // NO_STORAGE enable; stop writes and purge client-persisted state.
       setSidebarPersistenceAllowed(false);
       const cleared = clearStoresForNoStorageWithStatus();
+      noStorageClearPendingRef.current = cleared.failed.length > 0;
       if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
       return;
     }
@@ -196,8 +200,21 @@ export default function App() {
       // of being silently reported as a completed NO_STORAGE purge.
       setSidebarPersistenceAllowed(false);
       const cleared = clearStoresForNoStorageWithStatus();
+      noStorageClearPendingRef.current = cleared.failed.length > 0;
       if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
       return;
+    }
+    if (noStorageClearPendingRef.current) {
+      // Retry failed removals before honoring an OFF transition; otherwise a
+      // stale draft could reappear as soon as persistence is re-enabled.
+      setClientPersistenceAllowed(false);
+      setSidebarPersistenceAllowed(false);
+      const retried = clearStoresForNoStorageWithStatus();
+      noStorageClearPendingRef.current = retried.failed.length > 0;
+      if (retried.failed.length > 0) {
+        setLoadError(t('settings.vaultNoStorageError'));
+        return;
+      }
     }
     const saved = uiLayoutStore.loadWithStatus();
     if (!saved.ok) {
@@ -228,6 +245,7 @@ export default function App() {
       const { enabled } = status;
       if (enabled) {
         const cleared = clearStoresForNoStorageWithStatus();
+        noStorageClearPendingRef.current = cleared.failed.length > 0;
         if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
         setSidebarPersistenceAllowed(false);
         return;
@@ -252,6 +270,7 @@ export default function App() {
       if (active && noStoragePolicyVersionRef.current === policyVersion) {
         setSidebarPersistenceAllowed(false);
         const cleared = clearStoresForNoStorageWithStatus();
+        noStorageClearPendingRef.current = cleared.failed.length > 0;
         if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
       }
     });
