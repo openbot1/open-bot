@@ -105,6 +105,8 @@ export interface ComposioSessionManagerOptions {
   baseUrl?: string;
   /** Fetch tiêm được (mặc định global fetch qua router). */
   fetchFn?: ComposioFetchFn;
+  /** Bound remote DELETE requests; defaults to the router's 10s deadline. */
+  deleteTimeoutMs?: number;
   /** Tạo MCP client — mặc định `connectMcp` thật; test có thể tiêm mock. */
   createMcpClient?: (config: {
     name: string;
@@ -138,6 +140,7 @@ export class ComposioSessionManager {
   private readonly getEnabledToolkitsFn: () => string[];
   private readonly baseUrl?: string;
   private readonly fetchFn?: ComposioFetchFn;
+  private readonly deleteTimeoutMs?: number;
   private readonly createMcpClientFn: (
     config: { name: string; url: string; headers: Record<string, string> },
   ) => Promise<ComposioMcpClientLike>;
@@ -173,6 +176,7 @@ export class ComposioSessionManager {
     this.getEnabledToolkitsFn = opts.getEnabledToolkits;
     this.baseUrl = opts.baseUrl;
     this.fetchFn = opts.fetchFn;
+    this.deleteTimeoutMs = opts.deleteTimeoutMs;
     this.createMcpClientFn = opts.createMcpClient ?? defaultCreateMcpClient;
   }
 
@@ -616,6 +620,7 @@ export class ComposioSessionManager {
           apiKey: key,
           ...(this.baseUrl ? { baseUrl: this.baseUrl } : {}),
           ...(this.fetchFn ? { fetchFn: this.fetchFn } : {}),
+          ...(this.deleteTimeoutMs !== undefined ? { deleteTimeoutMs: this.deleteTimeoutMs } : {}),
         });
         this.router = router;
         this.routerKey = key;
