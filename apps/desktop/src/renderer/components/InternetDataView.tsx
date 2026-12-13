@@ -23,6 +23,7 @@ import type {
   InternetWatchChangedPayloadView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   onBack: () => void;
@@ -79,7 +80,7 @@ export default function InternetDataView({ onBack }: Props) {
       setData(nextData);
     } catch (e) {
       if (!mountedRef.current || generation !== loadGenerationRef.current) return;
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
     } finally {
       if (mountedRef.current && generation === loadGenerationRef.current) {
         setLoading(false);
@@ -113,7 +114,7 @@ export default function InternetDataView({ onBack }: Props) {
       setFeedTitle('');
       setNotice(t('internet.subscribed', { count: String(result.itemCount) }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
     } finally {
       setBusy(false);
     }
@@ -127,7 +128,7 @@ export default function InternetDataView({ onBack }: Props) {
       setData(await window.openBot.unsubscribeInternetFeed(feed));
       setNotice(t('internet.unsubscribed'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
     } finally {
       setBusy(false);
     }
@@ -154,7 +155,7 @@ export default function InternetDataView({ onBack }: Props) {
       await load();
     } catch (e) {
       if (isCurrentRead()) {
-        setError(e instanceof Error ? e.message : t('internet.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
       }
     } finally {
       if (isCurrentRead()) setReadingFeedId(null);
@@ -177,7 +178,7 @@ export default function InternetDataView({ onBack }: Props) {
       setWatchUrl('');
       setNotice(t('internet.watchAdded'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
     } finally {
       setBusy(false);
     }
@@ -191,7 +192,7 @@ export default function InternetDataView({ onBack }: Props) {
       setData(await window.openBot.removeInternetWatch(watch));
       setNotice(t('internet.watchRemoved'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
     } finally {
       setBusy(false);
     }
@@ -210,7 +211,7 @@ export default function InternetDataView({ onBack }: Props) {
         changed: String(changed),
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('internet.loadError'))));
     } finally {
       setCheckingWatchId(null);
     }
