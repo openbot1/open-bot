@@ -41,12 +41,24 @@ async function waitForProcessGroupExit(pid, timeoutMs) {
   }
 }
 
-function killWindowsProcessTree(pid) {
+/**
+ * Run taskkill with explicit success semantics. The spawn seam is injectable
+ * so non-zero exits and spawn failures can be tested on every CI platform.
+ */
+export function runTaskkillForProcessTree(pid, spawnTaskkill = spawn) {
   return new Promise((resolve, reject) => {
-    const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
-      stdio: 'ignore',
-      windowsHide: true,
-    });
+    let killer;
+    try {
+      killer = spawnTaskkill('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      reject(new Error(`Failed to start taskkill for process tree ${pid}: ${message}`));
+      return;
+    }
+
     killer.once('error', (error) => {
       reject(new Error(`Failed to start taskkill for process tree ${pid}: ${error.message}`));
     });
@@ -60,6 +72,10 @@ function killWindowsProcessTree(pid) {
       ));
     });
   });
+}
+
+async function killWindowsProcessTree(pid) {
+  await runTaskkillForProcessTree(pid);
 }
 
 /**
