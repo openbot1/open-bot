@@ -38,10 +38,12 @@ test('main-window navigation permits only the trusted renderer entry document', 
     true,
   );
   assert.equal(isTrustedMainWindowNavigation('file:///opt/open-bot/renderer/other.html', trustedFile), false);
+  assert.equal(isTrustedMainWindowNavigation('file://remote-host/opt/open-bot/renderer/index.html', trustedFile), false);
   assert.equal(isTrustedMainWindowNavigation('https://example.com/', trustedFile), false);
 
   const trustedDev = 'http://localhost:5173/';
   assert.equal(isTrustedMainWindowNavigation('http://localhost:5173/?hot=1#settings', trustedDev), true);
+  assert.equal(isTrustedMainWindowNavigation('http://user@localhost:5173/', trustedDev), false);
   assert.equal(isTrustedMainWindowNavigation('http://localhost:5174/', trustedDev), false);
   assert.equal(isTrustedMainWindowNavigation('http://localhost:5173/attacker.html', trustedDev), false);
   assert.equal(isTrustedMainWindowNavigation('https://localhost:5173/', trustedDev), false);
