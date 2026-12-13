@@ -298,6 +298,8 @@ export class ComposioSessionManager {
           // Drop both references even if best-effort remote deletion fails.
           this.router = null;
           this.routerKey = null;
+          this.pendingSession = null;
+          this.pendingSessionRouter = null;
         }
       })();
     }
