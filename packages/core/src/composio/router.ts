@@ -55,7 +55,7 @@ import { redactComposioKey } from './keyStore';
 
 export type ComposioFetchFn = (
   url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string },
+  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<{ status: number; text: () => Promise<string> }>;
 
 export interface ComposioToolRouterOptions {
@@ -65,11 +65,13 @@ export interface ComposioToolRouterOptions {
   baseUrl?: string;
   /** Fetch tiêm được (mặc định global fetch). */
   fetchFn?: ComposioFetchFn;
+  /** Deadline for remote session revocation; defaults to 10 seconds. */
+  deleteTimeoutMs?: number;
 }
 
 function defaultFetch(
   url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string },
+  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal },
 ): Promise<{ status: number; text: () => Promise<string> }> {
   return fetch(url, init).then(async (res) => ({
     status: res.status,
@@ -104,6 +106,7 @@ export class ComposioToolRouter {
   private readonly apiKey: string | null;
   private readonly baseUrl: string;
   private readonly fetchFn: ComposioFetchFn;
+  private readonly deleteTimeoutMs: number;
   /** Remote sessions whose DELETE failed; retry before any replacement session. */
   private readonly pendingDeletionIds = new Set<string>();
 
@@ -112,6 +115,10 @@ export class ComposioToolRouter {
     this.apiKey = key ? key : null;
     this.baseUrl = (opts.baseUrl ?? COMPOSIO_API_BASE_URL).replace(/\/+$/, '');
     this.fetchFn = opts.fetchFn ?? defaultFetch;
+    this.deleteTimeoutMs = opts.deleteTimeoutMs ?? 10_000;
+    if (!Number.isInteger(this.deleteTimeoutMs) || this.deleteTimeoutMs < 1 || this.deleteTimeoutMs > 120_000) {
+      throw new Error(`Composio session DELETE deadline must be between 1 and 120000 ms, got ${String(this.deleteTimeoutMs)}.`);
+    }
   }
 
   /** Đã có key chưa (chỉ boolean — không lộ key). */
@@ -240,27 +247,46 @@ export class ComposioToolRouter {
       throw new ComposioError('composio_session_failed', 'Xóa Composio session cần sessionId không rỗng.');
     }
     const apiKey = this.requireApiKey();
-    let response: { status: number; text: () => Promise<string> };
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let response: { status: number; body: string };
     try {
-      response = await this.fetchFn(
-        `${this.baseUrl}/tool_router/session/${encodeURIComponent(sessionId)}`,
-        {
-          method: 'DELETE',
-          headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-        },
-      );
+      // Bound headers + body, then abort the request so a stalled DELETE
+      // cannot leave a socket open during coordinator shutdown.
+      response = await Promise.race([
+        (async () => {
+          const result = await this.fetchFn(
+            `${this.baseUrl}/tool_router/session/${encodeURIComponent(sessionId)}`,
+            {
+              method: 'DELETE',
+              headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+              signal: controller.signal,
+            },
+          );
+          return { status: result.status, body: result.status === 404 ? '' : await result.text().catch(() => '') };
+        })(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`Composio session DELETE exceeded its ${this.deleteTimeoutMs} ms deadline.`));
+          }, this.deleteTimeoutMs);
+        }),
+      ]);
     } catch (err) {
+      controller.abort();
       this.pendingDeletionIds.add(sessionId);
       throw new ComposioError(
         'composio_session_failed',
         this.sanitize(`Không xóa được Composio session: ${err instanceof Error ? err.message : String(err)}`),
       );
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
     if (response.status === 404) {
       this.pendingDeletionIds.delete(sessionId);
       return;
     }
-    const body = await response.text().catch(() => '');
+    const body = response.body;
     if (response.status < 200 || response.status >= 300) {
       this.pendingDeletionIds.add(sessionId);
       const hint = body ? this.sanitize(body.slice(0, 300)) : '';
