@@ -608,13 +608,12 @@ test('B-computers runtime: shedIfBusy tạm dừng máy ưu tiên thấp khi hos
   assert.equal(runtime.getComputer('high')?.state, 'paused');
 });
 
-test('B-computers sandbox: spawn backend lỗi thì fallback chạy thường vẫn trả đủ stdout (race close)', async () => {
-  // Hồi quy cho race trong BotBoxManager.runInBox: khi spawn backend lỗi
-  // (vd hết tài nguyên lúc fork) và đã fallback sang tiến trình khác,
-  // tiến trình cũ đóng lại không được kết thúc sớm bằng stdout rỗng —
-  // fallback chưa kịp chạy đã finish. Test ép backend bwrap: máy không
-  // có bwrap thì spawn lỗi -> fallback; máy có bwrap thì lệnh chạy
-  // trong bwrap — cả hai đường đều phải in ra.
+test('B-computers sandbox: unavailable bwrap uses an honest plain fallback with complete stdout', async () => {
+  // This smoke test covers both capability outcomes: if the host can create
+  // the bwrap namespace, the command executes inside it; if the runtime probe
+  // denies namespace creation, runInBox takes plainFallback before spawn.
+  // The deterministic spawn-error/stale-close race is exercised separately
+  // by the following test with an injected child-process seam.
   const rootDir = makeTempDir();
   const manager = new BotBoxManager({ rootDir });
   manager.createBox('racebot', { isolation: 'bwrap' });
