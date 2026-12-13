@@ -183,8 +183,14 @@ export default function App() {
   const handleNoStorageChange = useCallback((enabled: boolean) => {
     noStoragePolicyVersionRef.current += 1;
     if (enabled) {
-      clearStoresForNoStorage();
+      // Enforce the policy before best-effort cleanup; a cleanup/reporting
+      // error must never make App continue writing client preferences.
       setSidebarPersistenceAllowed(false);
+      try {
+        clearStoresForNoStorage();
+      } catch {
+        // Store-level failures are reported by the registry; policy remains fail-closed.
+      }
       return;
     }
     const saved = uiLayoutStore.load();
