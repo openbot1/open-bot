@@ -103,6 +103,12 @@ test('agui renderer: generative UI never renders event content as HTML or code',
   }
 });
 
+test('agui renderer: progressbar has a non-empty accessible name', () => {
+  const src = readFileSync(join(aguiDir, 'GenerativeUi.tsx'), 'utf-8');
+  assert.ok(src.includes('const accessibleLabel = label?.trim() ? label : request.title;'));
+  assert.match(src, /role="progressbar"\s+aria-label=\{accessibleLabel\}/);
+});
+
 test('agui renderer: feed reducer never mutates input and caps the feed', () => {
   let items = [];
   const event = makeAgUiEvent('ACTIVITY', 'run-1', { kind: 'note', label: 'step' }, { botId: 'bot-1' });
