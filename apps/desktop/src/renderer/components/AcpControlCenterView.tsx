@@ -8,6 +8,7 @@ import type {
   AcpControlTurnView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * ACP Control Center view (v1.12, Team T4) — managed external CLI
@@ -114,7 +115,7 @@ export default function AcpControlCenterView({
       else setError(t('acpControl.loadError'));
     } catch (err) {
       if (!mountedRef.current || requestId !== snapshotLoadGeneration.current) return;
-      setError((err as Error).message || t('acpControl.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('acpControl.loadError'))));
     } finally {
       if (mountedRef.current && requestId === snapshotLoadGeneration.current) setLoading(false);
     }
@@ -163,7 +164,7 @@ export default function AcpControlCenterView({
       else setError(t('acpControl.loadError'));
     } catch (err) {
       if (!mountedRef.current || requestId !== discoveryGeneration.current) return;
-      setError((err as Error).message || t('acpControl.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('acpControl.loadError'))));
     } finally {
       if (mountedRef.current && requestId === discoveryGeneration.current) setDiscovering(false);
     }
@@ -178,7 +179,7 @@ export default function AcpControlCenterView({
         if (!mountedRef.current) return;
         await load();
       } catch (err) {
-        if (mountedRef.current) setError((err as Error).message || t('acpControl.actionError'));
+        if (mountedRef.current) setError(String(redactToolEventValue((err as Error).message || t('acpControl.actionError'))));
       } finally {
         finishAction();
       }
@@ -217,7 +218,7 @@ export default function AcpControlCenterView({
       setBudgetEditor(null);
       await load();
     } catch (err) {
-      if (mountedRef.current) setError((err as Error).message || t('acpControl.actionError'));
+      if (mountedRef.current) setError(String(redactToolEventValue((err as Error).message || t('acpControl.actionError'))));
     } finally {
       finishAction();
     }
@@ -448,7 +449,7 @@ export default function AcpControlCenterView({
                     </button>
                   )
                 )}
-                {found.error && <span> — {found.error}</span>}
+                {found.error && <span> — {String(redactToolEventValue(found.error))}</span>}
               </li>
             ))}
           </ul>
