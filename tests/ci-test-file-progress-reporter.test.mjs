@@ -50,7 +50,72 @@ test('CI test-file reporter emits start and completion records with file metadat
   assert.equal(completed.testId, started.testId);
   assert.equal(completed.passed, true);
   assert.equal(completed.duration_ms, 42);
+  assert.equal('failure' in completed, false);
   assert.equal(typeof completed.at, 'string');
+});
+
+test('CI test-file reporter emits bounded redacted failure details without stacks', async () => {
+  const output = [];
+  const source = events([
+    {
+      type: 'test:complete',
+      data: {
+        file: '/workspace/open-bot/tests/failing.test.mjs',
+        name: 'failing.test.mjs',
+        line: 24,
+        testId: 9,
+        details: {
+          passed: false,
+          duration_ms: 12,
+          error: {
+            name: 'AssertionError',
+            code: 'ERR_ASSERTION',
+            failureType: 'testCodeFailure',
+            message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" at https://alice:URL_PASSWORD@mcp.example/private',
+            stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
+          },
+        },
+      },
+    },
+  ]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+
+  assert.equal(output.length, 1);
+  const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
+  assert.equal(completed.passed, false);
+  assert.equal(completed.failure.name, 'AssertionError');
+  assert.equal(completed.failure.code, 'ERR_ASSERTION');
+  assert.equal(completed.failure.failureType, 'testCodeFailure');
+  assert.ok(completed.failure.message.includes('Bearer [REDACTED]'));
+  assert.ok(completed.failure.message.includes('api_key=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('password=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('https://[REDACTED]@mcp.example/private'));
+  assert.ok(!JSON.stringify(completed).includes('INLINE_BEARER_SECRET'));
+  assert.ok(!JSON.stringify(completed).includes('INLINE_API_KEY'));
+  assert.ok(!JSON.stringify(completed).includes('URL_PASSWORD'));
+  assert.ok(!JSON.stringify(completed).includes('must not be logged'));
+  assert.ok(completed.failure.message.length <= 2000);
+});
+
+test('CI test-file reporter marks failure diagnostics unavailable when no error payload exists', async () => {
+  const output = [];
+  const source = events([
+    {
+      type: 'test:complete',
+      data: {
+        file: 'tests/no-detail.test.mjs',
+        name: 'no-detail.test.mjs',
+        line: 1,
+        testId: 11,
+        details: { passed: false, duration_ms: 3 },
+      },
+    },
+  ]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+  const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
+  assert.deepEqual(completed.failure, { diagnosticUnavailable: true });
 });
 
 test('CI test-file reporter emits interruption and run summary records', async () => {
