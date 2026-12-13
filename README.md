@@ -2,19 +2,15 @@
 
 ## Trạng thái production / Production status
 
-Cập nhật tài liệu: 24/11/2026 (08:01 +07).
+Cập nhật: 02/12/2026 (22:08 +07).
 
-- Repo hiện dùng GitHub Releases làm kênh phân phối dự kiến. Tại lần kiểm tra trong release-gate, repo chưa có release/artifact đã publish.
-- Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app**; nút kiểm tra bản mới không đồng nghĩa với auto-install.
-- electron-builder có cấu hình đích AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS/Windows release được cấu hình fail-closed khi thiếu chứng chỉ; macOS còn yêu cầu notarization. Linux AppImage chưa có chữ ký GPG trong cấu hình hiện tại.
-- Việc một nền tảng có target đóng gói không chứng minh ứng dụng đã được chạy/kiểm thử trên nền tảng đó. Xem [docs/TESTING.md](docs/TESTING.md) để biết cách phân biệt bằng chứng trên GitHub CI với kết quả từ máy phát triển.
-
-### Version source and hardening snapshot
-
-- **Nguồn version duy nhất:** trường `version` trong root `package.json`. Các version trong workspace manifests và `package-lock.json` là metadata mirror được đồng bộ bằng `npm run version:sync` và kiểm tra bằng `npm run version:check`. Không tự sửa version trong package con. PR #30 đã chuẩn hóa runtime consumers qua generated `APP_VERSION` modules và đã land trên local main tại `1fe41d25`; thay đổi này hiện chưa nằm trên public GitHub `main` do snapshot local chưa được đẩy. PR #29 v3 đã land trên local main trong snapshot `e38671d9`; Muse xác minh 0 blocker, focused checks 7/7, probe 27/27 và vùng chạm 145/145 trước khi land.
-- Hardening đã bao phủ các ranh giới: IPC sender validation; egress/SSRF (bao gồm nhận diện bare `curl`/`wget` targets); Vault fallback; MCP config-file permissions; router local-model child-environment filtering; webhook approval-payload minimisation; chặn skill prompt-injection trước khi đưa nội dung vào prompt; và disclosure rằng plugin chạy ở process riêng vẫn giữ quyền của cùng OS user.
-- **Snapshot local/remote (maintainer-reported, 24/11/2026 08:01 +07):** local main hiện ở `e38671d9`; PR #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`), #33 (`bcfa06c1`) và PR #29 v3 (`0df9e0cd`, land trong snapshot `e38671d9`) đã land local. Gate trên `e38671d9`: build + typecheck exit 0; full suite báo **12,824 pass / 3 fail / 19 skipped** (12,846 test). Cả 3 fail đều là timeout CDP 120 giây ở `automations-seed-samples-v074-renderer`; chạy riêng file đó retest **3/3 pass**, và 7 test mới của #29 đều pass trong suite. Vì full-suite lần đầu vẫn có 3 fail, không gọi gate hiện tại là xanh; retest riêng chỉ chứng minh flake không tái hiện trong lần chạy lẻ. Gate #30 riêng trên SHA `1fe41d25` đã xanh lúc 07:17 +07: **12,820 pass / 0 fail / 19 skipped**; đây không phải kết quả của `e38671d9`. Remote GitHub `main` vẫn `f17b8675`. Approval `709d77cc` còn chờ nhưng gắn manifest cũ; manifest mới từ `e38671d9` có 41 file in-scope, đã loại 26 file drift, chưa được đẩy. PR #34/#35 LAND-READY chờ land; #36 chờ kiểm chứng và phụ thuộc #34.
-- Chỉ coi một thay đổi là đã land khi nó có mặt trên đúng source snapshot/commit. Không suy ra trạng thái remote từ local main hoặc từ việc một PR đã được mở.
+- Public GitHub `main`: `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, commit `snapshot: local main 5ee33a1c (PRs #45, #46, #47)` (2026-11-29T08:20:49Z), không đổi từ 29/11. Maintainer-reported local `main`: `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`, 2.235 commits, clean tree, 3.992 tracked files / 1.532.490 lines; TS/TSX: 2.465 files / 1.018.727 lines. Đây là số liệu local do maintainer xác minh, không phải dữ liệu public GitHub. Commit label không chứng minh tree/bytes đồng nhất: Drift-26 ghi nhận 18 binary paths chưa được byte-level reconcile.
+- Có 36 PR đang mở; cả 36 đều Draft + HOLD, 0 land-ready (maintainer-verified lúc 22:08 +07). PR mở không đồng nghĩa với code đã được tích hợp vào `main`.
+- GitHub Releases API hiện không có release nào được publish. Không có bằng chứng phát hành artifact production chỉ từ cấu hình build hoặc tài liệu release.
+- Updater hiện kiểm tra release theo track và mở trang release chính thức để tải thủ công. **Ứng dụng chưa tự tải, xác minh rồi cài bản cập nhật trong app.**
+- electron-builder có target AppImage (Linux), DMG (macOS) và NSIS (Windows). macOS/Windows cần signing; macOS cần notarization. Linux AppImage hiện không được GPG-sign.
+- CI #85 đã đóng: 30/30 job completed, 7 success / 12 failure / 11 cancelled; chỉ Ubuntu shard 2/4 xanh ở cả hai run. PR #91 đề xuất Linux shard timeout 355 phút (chưa được xác minh), PR #93 bổ sung file-level progress diagnostics; cả hai vẫn Draft + HOLD. Xem [docs/TESTING.md](docs/TESTING.md).
+- Release gate vẫn HOLD: chưa được publish cho tới khi có bằng chứng trên đúng source SHA và artifact cuối cùng, bao gồm signing/notarization, hash reconciliation và các bước acceptance tương ứng.
 
 ## Tiếng Việt
 
@@ -47,7 +43,7 @@ npm run build
 npm run typecheck
 ```
 
-Full-suite gate (run on the exact commit being considered for landing):
+Local full-suite validation (run on the exact commit being considered for landing; see [docs/TESTING.md](docs/TESTING.md) for current CI limitations):
 
 ```bash
 # Linux
@@ -113,7 +109,7 @@ npm run build
 npm run typecheck
 ```
 
-Full-suite gate (run on the exact commit being considered for landing):
+Local full-suite validation (run on the exact commit being considered for landing; see [docs/TESTING.md](docs/TESTING.md) for current CI limitations):
 
 ```bash
 # Linux
@@ -136,12 +132,17 @@ Create a key with the provider you choose, then enter it in Settings or follow [
 - Self-update currently provides **check + notification + opening the download page**; it does not download and install updates in-app.
 - Computer-use has platform limitations. A packaging target is not evidence that computer-use is supported on Wayland/macOS/Windows. See [docs/unbuildable-gaps-v086.md](docs/unbuildable-gaps-v086.md).
 
-### Version source and hardening snapshot
+### Production readiness snapshot
 
-- **Single version source:** the `version` field in the root `package.json`. Workspace manifest versions and `package-lock.json` entries are synchronized metadata mirrors maintained by `npm run version:sync` and checked by `npm run version:check`. Do not edit workspace versions independently. PR #30 standardized runtime consumers through generated `APP_VERSION` modules and has landed on local main at `1fe41d25`; this change is not yet present on public GitHub `main` because the local snapshot has not been pushed. PR #29 v3 has landed on local main in snapshot `e38671d9`; Muse reported 0 blockers, focused checks 7/7, probe 27/27 and touched-area tests 145/145 before landing.
-- Hardening work covers IPC sender validation; egress/SSRF controls (including bare `curl`/`wget` target detection); Vault fallback; MCP config-file permissions; router local-model child-environment filtering; webhook approval-payload minimisation; prompt-injection blocking before skill content enters prompts; and disclosure that a separate plugin process still runs with the same OS user's privileges.
-- **Local/remote snapshot (maintainer-reported, 24 Nov 2026 08:01 +07):** local main is `e38671d9`; PRs #28 (`8522ce7b`), #30 (`1fe41d25`), #32 (`5c8eac59`), #33 (`bcfa06c1`) and PR #29 v3 (`0df9e0cd`, included in the `e38671d9` landing snapshot) have landed locally. The gate on `e38671d9` reports build + typecheck exit 0 and full suite **12,824 passed / 3 failed / 19 skipped** (12,846 tests). All three failures are 120-second CDP timeouts in `automations-seed-samples-v074-renderer`; rerunning that test file alone passed **3/3**, and all seven new #29 tests passed in the full run. Because the initial full run still reported three failures, this snapshot is **not described as full-suite green**; the isolated rerun only shows the flake did not reproduce in that retry. The separate #30 gate on SHA `1fe41d25` was green at 07:17 +07: **12,820 passed / 0 failed / 19 skipped**; that result is not for `e38671d9`. Public GitHub `main` remains `f17b8675`. Approval `709d77cc` is still pending but refers to the old manifest; the rebuilt manifest from `e38671d9` contains 41 in-scope files after excluding 26 drift files and has not been pushed. PRs #34/#35 are LAND-READY and waiting to land; #36 awaits verification and depends on #34.
-- Treat a change as landed only when it is present on the exact source snapshot/commit being released. Do not infer remote state from local main or from an opened PR.
+As of 2 Dec 2026 (22:08 +07):
+
+- Public GitHub `main` is `75ccf14b58e6c6caaaa4d8c92e1c22e96b2a70bc`, commit `snapshot: local main 5ee33a1c (PRs #45, #46, #47)` (2026-11-29T08:20:49Z), unchanged since 29 Nov. Maintainer-reported local `main` is `5ee33a1c6e87a25bbb12a45b144bc3fc3acd85ef`, 2,235 commits, clean, 3,992 tracked files / 1,532,490 lines; TS/TSX: 2,465 files / 1,018,727 lines. These local measurements are operator-verified, not public GitHub facts. Drift-26 records 18 binary paths without byte-level reconciliation.
+- There are 36 open pull requests; all 36 are Draft + HOLD and none is land-ready (maintainer-verified 22:08 +07). An open PR is not integrated into `main`.
+- The GitHub Releases API currently reports no published releases. Packaging configuration or release documentation is not evidence of a production artifact.
+- The updater currently checks release tracks and opens the official release page for manual download. **It does not download, verify, or install updates in-app.**
+- electron-builder declares Linux AppImage, macOS DMG, and Windows NSIS targets. macOS/Windows require signing; macOS also requires notarization. The Linux AppImage is not GPG-signed.
+- PR #85 is closed with all 30 jobs completed: 7 success / 12 failure / 11 cancelled. Ubuntu shard 2/4 is the only full-suite shard green in both runs. PR #91 proposes a 355-minute Linux shard timeout (not yet validated); PR #93 adds file-level progress diagnostics. Both remain Draft + HOLD. See [docs/TESTING.md](docs/TESTING.md).
+- The release gate remains HOLD until exact-source and final-artifact evidence is complete, including signing/notarization, byte reconciliation, and platform acceptance.
 
 ### Release builds
 
