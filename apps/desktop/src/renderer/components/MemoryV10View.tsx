@@ -26,6 +26,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   V10BlockView,
@@ -91,7 +92,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setQuarantine(qu);
     } catch (err) {
       if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
-      setError((err as Error).message);
+      setError(String(redactToolEventValue(err instanceof Error ? err.message : String(err))));
     } finally {
       if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
@@ -132,7 +133,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryV10.recallFound', { count: String(res.hits.length) }));
     } catch (err) {
       if (requestId !== recallRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError((err as Error).message);
+      setError(String(redactToolEventValue(err instanceof Error ? err.message : String(err))));
     } finally {
       if (requestId === recallRequestGeneration.current && requestBotId === activeBotIdRef.current) {
         setSearching('');
@@ -155,7 +156,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setTimeline(entries);
     } catch (err) {
       if (requestId !== timelineRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError((err as Error).message);
+      setError(String(redactToolEventValue(err instanceof Error ? err.message : String(err))));
     } finally {
       if (requestId === timelineRequestGeneration.current && requestBotId === activeBotIdRef.current) {
         setSearching('');
@@ -176,7 +177,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (err) {
       if (requestId !== quarantineRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError((err as Error).message);
+      setError(String(redactToolEventValue(err instanceof Error ? err.message : String(err))));
     } finally {
       if (requestId === quarantineRequestGeneration.current && requestBotId === activeBotIdRef.current) {
         setSearching('');
@@ -204,7 +205,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       await load(requestBotId);
     } catch (err) {
       if (requestId !== rollbackRequestGeneration.current || requestBotId !== activeBotIdRef.current) return;
-      setError((err as Error).message);
+      setError(String(redactToolEventValue(err instanceof Error ? err.message : String(err))));
     } finally {
       if (requestId === rollbackRequestGeneration.current && requestBotId === activeBotIdRef.current) {
         setSearching('');
