@@ -174,37 +174,51 @@ export default function App() {
     ),
   );
   const [sidebarPersistenceAllowed, setSidebarPersistenceAllowed] = useState(false);
+  const sidebarTouchedRef = useRef(false);
+  const noStoragePolicyVersionRef = useRef(0);
+  const toggleSidebarCollapsed = useCallback(() => {
+    sidebarTouchedRef.current = true;
+    setSidebarCollapsed((current) => !current);
+  }, []);
   const handleNoStorageChange = useCallback((enabled: boolean) => {
+    noStoragePolicyVersionRef.current += 1;
     if (enabled) {
       clearStoresForNoStorage();
       setSidebarPersistenceAllowed(false);
       return;
     }
     const saved = uiLayoutStore.load();
-    setSidebarCollapsed(resolveSidebarCollapsed(
-      saved,
-      typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
-    ));
+    if (!sidebarTouchedRef.current) {
+      setSidebarCollapsed(resolveSidebarCollapsed(
+        saved,
+        typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+      ));
+    }
     setSidebarPersistenceAllowed(true);
   }, []);
   useEffect(() => {
     let active = true;
+    const policyVersion = noStoragePolicyVersionRef.current;
     void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then(({ enabled }) => {
-      if (!active) return;
+      if (!active || noStoragePolicyVersionRef.current !== policyVersion) return;
       if (enabled) {
         clearStoresForNoStorage();
         setSidebarPersistenceAllowed(false);
         return;
       }
       const saved = uiLayoutStore.load();
-      setSidebarCollapsed(resolveSidebarCollapsed(
-        saved,
-        typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
-      ));
+      if (!sidebarTouchedRef.current) {
+        setSidebarCollapsed(resolveSidebarCollapsed(
+          saved,
+          typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+        ));
+      }
       setSidebarPersistenceAllowed(true);
     }).catch(() => {
       // Unknown storage policy must fail closed: do not write client preferences.
-      if (active) setSidebarPersistenceAllowed(false);
+      if (active && noStoragePolicyVersionRef.current === policyVersion) {
+        setSidebarPersistenceAllowed(false);
+      }
     });
     return () => { active = false; };
   }, []);
@@ -1404,7 +1418,7 @@ export default function App() {
         runningBotIds={runningBotIds}
         pendingCounts={countPendingByBot(approvals, harnessPermissions, interrupts)}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={toggleSidebarCollapsed}
       />
 
       {/* v0.28: A2A persist-failure banner — shown in every view, not
