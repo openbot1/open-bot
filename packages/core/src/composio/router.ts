@@ -207,14 +207,14 @@ export class ComposioToolRouter {
       (typeof json['mcp_url'] === 'string' ? (json['mcp_url'] as string) : '') ||
       (typeof json['url'] === 'string' ? (json['url'] as string) : '');
     if (!sessionId || !mcpUrl) {
-      if (sessionId) await this.deleteSession(sessionId).catch(() => undefined);
+      if (sessionId) await this.deleteSession(sessionId);
       throw new ComposioError(
         'composio_invalid_response',
         'Composio trả session thiếu session_id hoặc mcp.url.',
       );
     }
     if (!isTrustedComposioMcpUrl(mcpUrl)) {
-      await this.deleteSession(sessionId).catch(() => undefined);
+      await this.deleteSession(sessionId);
       throw new ComposioError(
         'composio_invalid_mcp_url',
         'Composio trả MCP URL không nằm trên *.composio.dev — từ chối để tránh SSRF.',
