@@ -26,6 +26,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   V10BlockView,
@@ -80,7 +81,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setBlocks(bl);
       setQuarantine(qu);
     } catch (err) {
-      setError((err as Error).message);
+      setError(String(redactToolEventValue((err as Error).message)));
     } finally {
       setLoading(false);
     }
@@ -104,7 +105,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setRecallHits(res.hits);
       setNotice(t('memoryV10.recallFound', { count: String(res.hits.length) }));
     } catch (err) {
-      setError((err as Error).message);
+      setError(String(redactToolEventValue((err as Error).message)));
     } finally {
       setSearching('');
     }
@@ -118,7 +119,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       const entries = await window.openBot.getMemoryV10Timeline({ botId: activeBot.id, subject: timelineSubject.trim() });
       setTimeline(entries);
     } catch (err) {
-      setError((err as Error).message);
+      setError(String(redactToolEventValue((err as Error).message)));
     } finally {
       setSearching('');
     }
@@ -133,7 +134,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryV10.quarantineDecided', { status: res.status }));
       await load(activeBot.id);
     } catch (err) {
-      setError((err as Error).message);
+      setError(String(redactToolEventValue((err as Error).message)));
     } finally {
       setSearching('');
     }
@@ -155,7 +156,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setRollbackVersion('');
       await load(activeBot.id);
     } catch (err) {
-      setError((err as Error).message);
+      setError(String(redactToolEventValue((err as Error).message)));
     } finally {
       setSearching('');
     }
