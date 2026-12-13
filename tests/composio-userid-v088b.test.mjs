@@ -372,11 +372,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  try {
-    coordinator.shutdown();
-  } catch {
-    // Best-effort.
-  }
+  await coordinator.shutdownAndWait();
   for (const dir of botDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -484,11 +480,7 @@ test('composio v088b (d5): constructor opts.composio.userId — coordinator kh�
       usingDefaultUserId: false,
     });
   } finally {
-    try {
-      coord2.shutdown();
-    } catch {
-      // Best-effort.
-    }
+    await coord2.shutdownAndWait();
     await new Promise((resolve) => mock2.server.close(() => resolve()));
   }
 });
