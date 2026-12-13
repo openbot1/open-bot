@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Event-stream viewer (v1.03) — the cross-run lens over the
@@ -99,7 +100,7 @@ export default function EventStreamView({ onBack }: Props) {
       setSummary(result.summary);
       setBuckets(result.buckets);
     } catch (err) {
-      setError((err as Error).message || t('eventStream.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('eventStream.loadError'))));
     } finally {
       setLoading(false);
     }
