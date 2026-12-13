@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface SkillRow {
   name: string;
@@ -34,7 +35,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setSkills(await window.openBot.listSkills());
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -48,7 +49,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       await window.openBot.toggleSkill(name, enabled);
       setSkills((prev) => prev.map((s) => (s.name === name ? { ...s, enabled } : s)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.toggleError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.toggleError'))));
     }
   };
 
@@ -62,7 +63,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
         setError(t('skills.reloadErrors', { count: String(res.errors.length) }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.loadError'))));
     }
   };
 
@@ -82,7 +83,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setViewContent(res.content);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.readError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.readError'))));
       setViewing('');
     } finally {
       setViewLoading(false);
@@ -105,7 +106,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setViewContent('');
       await load();
     } catch (e) {
-      setInstallError(e instanceof Error ? e.message : t('skills.installError'));
+      setInstallError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.installError'))));
     } finally {
       setInstalling(false);
     }
