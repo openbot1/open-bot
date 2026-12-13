@@ -112,20 +112,20 @@ test('CI test-file reporter emits failure details immediately and redacts creden
   for await (const line of testFileProgressReporter(source)) output.push(line);
 
   assert.equal(output.length, 2);
-  assert.match(output[0], /^\\[test-failure\\] /);
-  assert.match(output[1], /^\\[test-file-complete\\] /);
+  assert.match(output[0], /^\[test-failure\] /);
+  assert.match(output[1], /^\[test-file-complete\] /);
 
-  const failure = JSON.parse(output[0].replace(/^\\[test-failure\\] /, ''));
+  const failure = JSON.parse(output[0].replace(/^\[test-failure\] /, ''));
   assert.equal(failure.file, '/workspace/open-bot/tests/failing.test.mjs');
   assert.equal(failure.line, 88);
   assert.equal(failure.testId, 17);
   assert.equal(failure.duration_ms, 9);
   assert.equal(failure.error.name, 'Error');
-  assert.match(failure.error.message, /Bearer \\[REDACTED\\]/);
-  assert.match(failure.error.message, /password=\\[REDACTED\\]/);
-  assert.match(failure.error.message, /api_key=\\[REDACTED\\]/);
-  assert.match(failure.error.message, /\\[TOKEN_REDACTED\\]/);
-  assert.match(failure.error.message, /\\[URL_CREDENTIALS_REDACTED\\]/);
+  assert.match(failure.error.message, /Bearer \[REDACTED\]/);
+  assert.match(failure.error.message, /password=\[REDACTED\]/);
+  assert.match(failure.error.message, /api_key=\[REDACTED\]/);
+  assert.match(failure.error.message, /\[TOKEN_REDACTED\]/);
+  assert.match(failure.error.message, /\[URL_CREDENTIALS_REDACTED\]/);
   assert.doesNotMatch(output.join(''), new RegExp(secret));
   assert.doesNotMatch(output.join(''), /bearer-secret|two word secret|inline-key-secret|url-secret/);
 });
