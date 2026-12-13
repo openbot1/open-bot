@@ -786,6 +786,9 @@ try {
   } catch {
     // Bỏ qua.
   }
-  await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
-  for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
+  try {
+    await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
+  } finally {
+    for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
