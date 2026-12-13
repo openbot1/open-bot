@@ -1477,7 +1477,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     if (!enabled && prev) {
       let pending: number;
       try {
-        const status = await callOpenBot<{ enabled: boolean; pendingSecrets?: number }>(
+        const status = await callOpenBot<{ enabled: boolean; pendingSecrets: number }>(
           'vault:get-nostorage',
           'getVaultNoStorage',
         );
@@ -1544,7 +1544,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     setNoStorageLoading(true);
     setNoStorageError('');
     try {
-      const res = await callOpenBot<{ enabled: boolean; pendingSecrets?: number }>(
+      const res = await callOpenBot<{ enabled: boolean; pendingSecrets: number }>(
         'vault:set-nostorage',
         'setVaultNoStorage',
         enabled,
