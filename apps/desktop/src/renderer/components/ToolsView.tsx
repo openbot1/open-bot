@@ -22,6 +22,7 @@ import type {
   ListBotToolsResultView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /** Essential communication tools — disabling one leaves the agent unable to ask the user back (see ESSENTIAL_TOOLS in toolFilter.ts). */
 const ESSENTIAL_TOOLS = new Set([
@@ -67,7 +68,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     try {
       setData(await window.openBot.listBotTools(id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('tools.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('tools.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -75,7 +76,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       setSkillsData(await window.openBot.listBotSkills(id));
     } catch (e) {
       setSkillsData(null);
-      setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
+      setSkillsError(String(redactToolEventValue(e instanceof Error ? e.message : t('tools.skillsLoadError'))));
     }
   };
 
@@ -153,7 +154,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
             }
           : prev,
       );
-      setError(e instanceof Error ? e.message : t('tools.toggleError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('tools.toggleError'))));
     } finally {
       setBusyTool(null);
     }
@@ -200,7 +201,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
             }
           : prev,
       );
-      setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
+      setSkillsError(String(redactToolEventValue(e instanceof Error ? e.message : t('tools.skillsToggleError'))));
     } finally {
       setBusySkill(null);
     }
