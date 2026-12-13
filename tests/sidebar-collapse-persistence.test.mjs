@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
+import { clearStoresForNoStorage, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
 import { resolveSidebarCollapsed } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,6 +45,10 @@ test('ui-layout persisted store round-trips the sidebar preference as a global c
 
     assert.equal(uiLayoutStore.save({ sidebarCollapsed: false }), true);
     assert.deepEqual(uiLayoutStore.load(), { sidebarCollapsed: false });
+
+    clearStoresForNoStorage();
+    assert.equal(storage.has('open-bot:ui-layout'), false, 'NO_STORAGE clears the persisted layout envelope');
+    assert.deepEqual(uiLayoutStore.load(), {}, 'cleared layout returns to the responsive first-run fallback');
   } finally {
     if (previousWindow) {
       Object.defineProperty(globalThis, 'window', previousWindow);
