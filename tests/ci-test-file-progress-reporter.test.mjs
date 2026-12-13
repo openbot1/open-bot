@@ -75,7 +75,7 @@ test('CI test-file reporter emits bounded redacted failure details without stack
             cause: {
               name: 'AssertionError',
               code: 'ERR_ASSERTION',
-              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" token=INLINE_TOKEN sk-abcdefghijklmnopqrstuvwxyz1234 AKIAABCDEFGHIJKLMNOP ghp_abcdefghijklmnopqrstuvwxyz1234567890 -----BEGIN PRIVATE KEY-----PRIVATE_MATERIAL-----END PRIVATE KEY----- at https://alice:URL_PASSWORD@mcp.example/private',
+              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" token=INLINE_TOKEN sk-ant-abcdefghijklmnopqrstuvwxyz1234 hf_abcdefghijklmnopqrstuvwxyz1234567890 xoxb-1234567890-abcdefghij AKIAABCDEFGHIJKLMNOP ghp_abcdefghijklmnopqrstuvwxyz1234567890 -----BEGIN PRIVATE KEY-----PRIVATE_MATERIAL-----END PRIVATE KEY----- at https://alice:URL_PASSWORD@mcp.example/private',
               stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
             },
           },
@@ -101,7 +101,8 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.ok(completed.failure.message.includes('https://[REDACTED]@mcp.example/private'));
   for (const secret of [
     'INLINE_BEARER_SECRET', 'INLINE_API_KEY', 'INLINE_TOKEN',
-    'sk-abcdefghijklmnopqrstuvwxyz1234', 'AKIAABCDEFGHIJKLMNOP',
+    'sk-ant-abcdefghijklmnopqrstuvwxyz1234', 'hf_abcdefghijklmnopqrstuvwxyz1234567890',
+    'xoxb-1234567890-abcdefghij', 'AKIAABCDEFGHIJKLMNOP',
     'ghp_abcdefghijklmnopqrstuvwxyz1234567890', 'PRIVATE_MATERIAL', 'URL_PASSWORD',
   ]) {
     assert.ok(!JSON.stringify(completed).includes(secret), `diagnostic output leaked ${secret}`);
