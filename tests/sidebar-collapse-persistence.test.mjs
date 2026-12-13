@@ -235,6 +235,7 @@ test('NO_STORAGE clear reports client-persisted keys that could not be removed',
     assert.equal(uiLayoutStore.loadWithStatus().ok, true);
     assert.equal(uiLayoutStore.load().sidebarCollapsed, undefined, 'the old value must not reappear after the retry');
   } finally {
+    setClientPersistenceAllowed(false);
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else delete globalThis.window;
   }
