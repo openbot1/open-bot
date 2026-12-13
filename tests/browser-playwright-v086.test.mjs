@@ -27,6 +27,7 @@ import {
   BROWSER_TOOLS,
   createBrowserTools,
   createBrowserSession,
+  createBrowserSessionForTesting,
   validateNavigateUrl,
 } from '../packages/tools/dist/browserAutomation.js';
 
@@ -215,7 +216,7 @@ const TEST_PAGE =
 test('browser: fake flow navigate -> extract -> type -> click -> screenshot', async () => {
   const ws = makeTempWorkspace();
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher });
+  const session = createBrowserSessionForTesting({}, launcher);
   const tools = session.tools;
   try {
     assert.equal(session.isOpen(), false);
@@ -268,7 +269,7 @@ test('browser: fake flow navigate -> extract -> type -> click -> screenshot', as
 
 test('browser: click/type/screenshot/extract without navigate return a clear error', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   try {
     for (const [name, args] of [
       ['browser_click', { selector: '#go' }],
@@ -287,7 +288,7 @@ test('browser: click/type/screenshot/extract without navigate return a clear err
 
 test('browser: type refuses secret-looking tokens; click on missing element errors', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   const tools = session.tools;
   try {
     await tool('browser_navigate', tools).execute({ url: TEST_PAGE }, CTX(ws));
@@ -313,7 +314,7 @@ test('browser: type refuses secret-looking tokens; click on missing element erro
 
 test('browser: screenshot path traversal stays inside the workspace', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   try {
     await tool('browser_navigate', session.tools).execute({ url: TEST_PAGE }, CTX(ws));
     // From browser/screenshots/, 4x "../" escapes the workspace root.
@@ -335,8 +336,8 @@ test('browser: sessions are independent; idle timeout closes the browser', async
   const ws = makeTempWorkspace();
   const launcherA = makeFakeLauncher();
   const launcherB = makeFakeLauncher();
-  const a = createBrowserSession({ createBrowser: launcherA, idleCloseMs: 60 });
-  const b = createBrowserSession({ createBrowser: launcherB, idleCloseMs: 0 });
+  const a = createBrowserSessionForTesting({ idleCloseMs: 60 }, launcherA);
+  const b = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcherB);
   try {
     await tool('browser_navigate', a.tools).execute({ url: TEST_PAGE }, CTX(ws));
     await tool('browser_navigate', b.tools).execute({ url: TEST_PAGE }, CTX(ws));
@@ -355,7 +356,7 @@ test('browser: sessions are independent; idle timeout closes the browser', async
 
 test('browser: extract by selector returns only that element', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   try {
     await tool('browser_navigate', session.tools).execute({ url: TEST_PAGE }, CTX(ws));
     const out = JSON.parse(
