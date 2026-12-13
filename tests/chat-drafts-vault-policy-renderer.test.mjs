@@ -335,10 +335,12 @@ test('renderer: composer edits made before Vault verification are reconciled aft
   const end = source.indexOf('// --- voice state ---', start);
   assert.ok(start >= 0 && end > start, 'composer draft hydration effect must remain identifiable');
   const hydration = source.slice(start, end);
-  const persistenceGuard = hydration.indexOf('if (!draftsPersistenceAllowed) return;');
+  const lockedGuard = hydration.indexOf('if (!draftsHydrationReady || !draftsPersistenceAllowed) {');
   const hydratedMarker = hydration.indexOf('hydratedDraftBotRef.current = bot.id;');
-  assert.ok(persistenceGuard >= 0 && hydratedMarker > persistenceGuard,
-    'NO_STORAGE must not consume the one-time hydration marker before persistence is allowed');
+  assert.ok(lockedGuard >= 0 && hydratedMarker > lockedGuard,
+    'the one-time hydration marker must only be set after policy verification');
+  assert.match(hydration.slice(lockedGuard, hydratedMarker), /hydratedDraftBotRef\.current = null;/,
+    'a Vault lock must re-arm reconciliation for a later verified OFF transition');
   assert.match(hydration, /const matchingDrafts = composerDraftsStore\.list\(\)\.filter/);
   assert.match(hydration, /inputTouchedRef\.current \|\| currentInput\.trim\(\)/);
   assert.match(hydration, /composerDraftsStore\.update\(/,
