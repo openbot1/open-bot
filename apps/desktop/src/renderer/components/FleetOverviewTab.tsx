@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetOverviewView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Fleet overview tab (v1.03) — the fleet-wide picture inside the
@@ -57,7 +58,7 @@ export default function FleetOverviewTab() {
       }
       setOverview(data);
     } catch (err) {
-      setError((err as Error).message || t('fleetOverview.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('fleetOverview.loadError'))));
     } finally {
       setLoading(false);
     }
