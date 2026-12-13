@@ -38,6 +38,7 @@ const workspaceKeys = [
   'workspace.isolated',
   'workspace.notIsolated',
   'workspace.isolationNotRun',
+  'workspace.localExecIsolationUnavailable',
   'workspace.restoreSelect',
   'workspace.snapshotsEmpty',
   'workspace.restoreWarning',
@@ -140,4 +141,16 @@ test('workspace IPC errors keep absolute host paths in the main process only', (
   assert.ok(main.includes('const pathSeparator = String.fromCharCode(92)'));
   assert.ok(main.includes("channel.startsWith('workspaces:')"));
   assert.ok(main.includes('Workspace operation failed. Check application logs for details.'));
+});
+
+
+test('local workspaces explain when isolated command execution is unavailable', () => {
+  const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
+  assert.match(
+    panel,
+    /workspace\.backend === 'local' && workspace\.isolation !== null && !workspace\.isolation\.isolated/,
+  );
+  assert.match(panel, /data-testid="workspace-local-exec-isolation-warning"/);
+  assert.match(panel, /role="note"/);
+  assert.match(panel, /workspace\.localExecIsolationUnavailable/);
 });
