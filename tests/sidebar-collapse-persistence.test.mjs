@@ -129,9 +129,11 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   );
   assert.ok(app.includes('window.openBot.getVaultNoStorage()'));
   assert.ok(app.includes('if (enabled) {'));
-  assert.ok(app.includes('setSidebarPersistenceAllowed(false);\n      try {\n        clearStoresForNoStorage();'));
-  assert.ok(app.includes('cleanup/reporting error must never make App continue writing client preferences'));
-  assert.ok(app.includes('a failed preference read must not escape into Settings or enable writes'));
+  assert.ok(app.includes('clearStoresForNoStorageWithStatus()'));
+  assert.ok(app.includes('cleared.failed.length > 0'));
+  assert.ok(app.includes('uiLayoutStore.loadWithStatus()'));
+  assert.ok(app.includes('if (!saved.ok)'));
+  assert.ok(app.includes('a failed preference read'));
   assert.ok(app.includes('if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed })'));
   assert.ok(app.includes('onToggleCollapse={toggleSidebarCollapsed}'));
   assert.ok(app.includes('sidebarTouchedRef.current = true'));
