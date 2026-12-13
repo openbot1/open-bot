@@ -9594,7 +9594,8 @@
   "workspace.isolation": "Last isolation",
   "workspace.isolationNotRun": "No execution has been run yet.",
   "workspace.loadFailed": "Could not load workspaces.",
-  "workspace.loading": "Loading workspaces…",
+  "workspace.loading": "Loading workspaces…",,
+  "workspace.localExecIsolationUnavailable": "Isolated command execution is unavailable on this host. File browsing and snapshots remain available."
   "workspace.name": "Name",
   "workspace.notIsolated": "not isolated",
   "workspace.operationInProgress": "Applying workspace changes…",
