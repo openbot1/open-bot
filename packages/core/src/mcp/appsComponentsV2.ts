@@ -330,7 +330,7 @@ export function renderAppComponentV2(component: AppComponentV2): string {
     case 'progressBar': {
       const max = component.max ?? 100;
       const pct = Math.max(0, Math.min(100, Math.round((component.value / max) * 100)));
-      return `<div class="ob-field"><span>${escapeAppComponentText(component.label)}${component.showPercent === true ? ` — ${pct}%` : ''}</span><div class="ob-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div></div>`;
+      return `<div class="ob-field"><span>${escapeAppComponentText(component.label)}${component.showPercent === true ? ` — ${pct}%` : ''}</span><div class="ob-progress" role="progressbar" aria-label="${escapeAppComponentAttr(component.label)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div></div>`;
     }
     case 'badge': {
       const tone = component.tone ?? 'info';
