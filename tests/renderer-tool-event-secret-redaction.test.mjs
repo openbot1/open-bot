@@ -124,5 +124,7 @@ test('AG-UI Activity Feed redacts credential-like tool output previews before di
   );
   assert.ok(source.includes("import { redactToolEventValue } from '../toolEventRedaction';"));
   assert.ok(source.includes('String(redactToolEventValue(item.outputPreview))'));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(item.state), null, 2)'));
   assert.ok(!source.includes('<p>{item.outputPreview}</p>'));
+  assert.ok(!source.includes('JSON.stringify(item.state, null, 2)'));
 });
