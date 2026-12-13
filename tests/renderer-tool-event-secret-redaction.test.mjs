@@ -156,3 +156,14 @@ test('tool-event display matches core secret-key coverage without hiding token u
     outputTokens: 456,
   }, 'display redaction must not mutate the original tool event');
 });
+
+
+test('EventLog applies display redaction to retained harness event payloads', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventLogView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(entry.payload), null, 2)'));
+  assert.ok(!source.includes('JSON.stringify(entry.payload, null, 2)'));
+});
