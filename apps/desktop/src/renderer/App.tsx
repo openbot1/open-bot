@@ -84,7 +84,7 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
-import { clearStoresForNoStorage, uiLayoutStore } from './store/persistedStore';
+import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';
 import { resolveSidebarCollapsed } from './store/sidebarLayout';
 
 function uid(): string {
@@ -183,57 +183,61 @@ export default function App() {
   const handleNoStorageChange = useCallback((enabled: boolean) => {
     noStoragePolicyVersionRef.current += 1;
     if (enabled) {
-      // Enforce the policy before best-effort cleanup; a cleanup/reporting
-      // error must never make App continue writing client preferences.
+      // Enforce the policy before cleanup; a failed removal is visible instead
+      // of being silently reported as a completed NO_STORAGE purge.
       setSidebarPersistenceAllowed(false);
-      try {
-        clearStoresForNoStorage();
-      } catch {
-        // Store-level failures are reported by the registry; policy remains fail-closed.
-      }
+      const cleared = clearStoresForNoStorageWithStatus();
+      if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
       return;
     }
-    try {
-      const saved = uiLayoutStore.load();
-      if (!sidebarTouchedRef.current) {
-        setSidebarCollapsed(resolveSidebarCollapsed(
-          saved,
-          typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
-        ));
-      }
-      setSidebarPersistenceAllowed(true);
-    } catch {
-      // Vault is confirmed off, but a failed preference read must not escape
-      // into Settings or enable writes from an unknown layout state.
+    const saved = uiLayoutStore.loadWithStatus();
+    if (!saved.ok) {
+      // load() would return a default value here and hide the storage failure.
+      // Keep writes disabled until the preference can be read reliably.
       setSidebarPersistenceAllowed(false);
+      setLoadError(t('settings.vaultNoStorageError'));
+      return;
     }
-  }, []);
+    if (!sidebarTouchedRef.current) {
+      setSidebarCollapsed(resolveSidebarCollapsed(
+        saved.value,
+        typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+      ));
+    }
+    setSidebarPersistenceAllowed(true);
+  }, [t]);
   useEffect(() => {
     let active = true;
     const policyVersion = noStoragePolicyVersionRef.current;
     void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then(({ enabled }) => {
       if (!active || noStoragePolicyVersionRef.current !== policyVersion) return;
       if (enabled) {
-        clearStoresForNoStorage();
+        const cleared = clearStoresForNoStorageWithStatus();
+        if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
         setSidebarPersistenceAllowed(false);
         return;
       }
-      const saved = uiLayoutStore.load();
+      const saved = uiLayoutStore.loadWithStatus();
+      if (!saved.ok) {
+        setLoadError(t('settings.vaultNoStorageError'));
+        setSidebarPersistenceAllowed(false);
+        return;
+      }
       if (!sidebarTouchedRef.current) {
         setSidebarCollapsed(resolveSidebarCollapsed(
-          saved,
+          saved.value,
           typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
         ));
       }
       setSidebarPersistenceAllowed(true);
     }).catch(() => {
-      // Unknown storage policy must fail closed: do not write client preferences.
+      // Unknown Vault policy must fail closed: do not write client preferences.
       if (active && noStoragePolicyVersionRef.current === policyVersion) {
         setSidebarPersistenceAllowed(false);
       }
     });
     return () => { active = false; };
-  }, []);
+  }, [t]);
   useEffect(() => {
     if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed });
   }, [sidebarCollapsed, sidebarPersistenceAllowed]);
