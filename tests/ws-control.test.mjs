@@ -636,7 +636,7 @@ test('coordinator stopRun: run chưa chạy (đang xếp hàng) bị huỷ trư�
 });
 
 test('coordinator run: không đưa runId thì tự sinh và echo lại; stopRun id lạ báo stopped:false', async () => {
-  const coordinator = trackCoordinator(new AgentCoordinator({ toolFactory: () => [] });
+  const coordinator = trackCoordinator(new AgentCoordinator({ toolFactory: () => [] }));
   await createMockBot(coordinator, 'ws-g', 'xong nhanh');
   const result = await coordinator.run({ botId: 'ws-g', text: 'hỏi nhanh' });
   assert.equal(typeof result.runId, 'string');
