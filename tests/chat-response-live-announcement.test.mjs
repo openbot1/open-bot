@@ -11,7 +11,7 @@ test('ChatView announces one completed assistant response without making the str
   const chatView = read('apps/desktop/src/renderer/components/ChatView.tsx');
 
   assert.match(chatView, /responseAnnouncementPendingRef\.current = true/);
-  assert.match(chatView, /responseStartMessageIdRef\.current = messages\[messages\.length - 1\]\?\.id \?\?threadId\\?: string \\| null/);
+  assert.match(chatView, /responseStartMessageIdRef\.current = messages\[messages\.length - 1\]\?\.id \?\? null/);
   assert.match(chatView, /if \(status !== 'idle'\) \{\s*responseRunStartedRef\.current = true;/);
   assert.match(chatView, /latestMessage\.role !== 'assistant'/);
   assert.match(chatView, /latestMessage\.text\.trim\(\)\.length === 0/);
@@ -26,7 +26,7 @@ test('pending response announcements are cancelled when the bot or thread change
   const chatView = read('apps/desktop/src/renderer/components/ChatView.tsx');
   const app = read('apps/desktop/src/renderer/App.tsx');
 
-  assert.match(chatView, /threadId: string \| null/);
+  assert.match(chatView, /threadId\?: string \| null/);
   assert.match(chatView, /responseConversationKey = JSON\.stringify\(\[bot\?\.id \?\? null, threadId\]\)/);
   assert.match(chatView, /responseConversationKeyRef\.current !== responseConversationKey/);
   assert.match(chatView, /responseAnnouncementPendingRef\.current = false/);
