@@ -33,6 +33,7 @@ const JS_TIMEOUT_MS = 15000;
 const hasDisplay = Boolean(process.env.DISPLAY);
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-renderer-crash-ipc-'));
 const crashDir = path.join(tmpDir, 'crash-reports');
+const enabledFlagPath = path.join(tmpDir, 'crash-reporting-enabled');
 const harnessPath = path.join(tmpDir, 'harness.html');
 
 let child = null;
@@ -141,6 +142,7 @@ async function launchHarness() {
   fs.writeFileSync(harnessPath, '<!doctype html>\n<meta charset="utf-8">\n<title>Renderer crash IPC integration</title>\n<main>Renderer crash IPC integration harness</main>\n', 'utf8');
 
   const mainLines = [
+    'const fs = require("node:fs");',
     'const path = require("node:path");',
     'const { pathToFileURL } = require("node:url");',
     'const { app, BrowserWindow, ipcMain } = require("electron");',
@@ -148,13 +150,13 @@ async function launchHarness() {
     'const { assertTrustedMainWindowIpcSender } = require(' + JSON.stringify(IPC_GUARD) + ');',
     'const PRELOAD = ' + JSON.stringify(PRELOAD) + ';',
     'const REPORT_DIR = ' + JSON.stringify(crashDir) + ';',
+    'const ENABLED_FLAG = ' + JSON.stringify(enabledFlagPath) + ';',
     'const EXPECTED_RENDERER_URL = pathToFileURL(' + JSON.stringify(harnessPath) + ').href;',
-    'let enabled = false;',
     'let mainWindow = null;',
     'const store = new CrashReportStore(REPORT_DIR);',
     'const collector = new CrashCollector({',
     '  store,',
-    '  isEnabled: () => enabled,',
+    '  isEnabled: () => { try { return fs.readFileSync(ENABLED_FLAG, "utf8") === "true"; } catch { return false; } },',
     '  source: "main",',
     '  appVersion: "0.2.0-integration-test",',
     '  redactOpts: { homeDir: "/home/private-user", username: "private-user" },',
@@ -167,12 +169,6 @@ async function launchHarness() {
     '  const report = collector.captureRendererError({ message, ...(stack ? { stack } : {}) });',
     '  return { saved: report !== null, ...(report ? { id: report.id } : {}) };',
     '});',
-    'process.on("message", (message) => {',
-    '  if (message?.type === "set-crash-reporting-enabled") {',
-    '    enabled = message.enabled === true;',
-    '    if (process.send) process.send({ type: "crash-reporting-enabled", enabled });',
-    '  }',
-    '});',
     'app.whenReady().then(async () => {',
     '  mainWindow = new BrowserWindow({',
     '    width: 900,',
@@ -184,33 +180,16 @@ async function launchHarness() {
     '});',
   ];
   fs.writeFileSync(path.join(tmpDir, 'main.js'), mainLines.join('\n'), 'utf8');
+  fs.writeFileSync(enabledFlagPath, 'false', 'utf8');
 
   child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=' + CDP_PORT], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', () => {});
   child.stderr.on('data', () => {});
   await connectCdp();
-}
-
-function setMainOptIn(enabled) {
-  assert.ok(child && child.connected, 'Electron main-process IPC channel must be available');
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child?.off('message', onMessage);
-      reject(new Error('timed out waiting for main-process opt-in acknowledgement'));
-    }, 5000);
-    const onMessage = (message) => {
-      if (message?.type !== 'crash-reporting-enabled' || message.enabled !== enabled) return;
-      clearTimeout(timer);
-      child?.off('message', onMessage);
-      resolve();
-    };
-    child.on('message', onMessage);
-    child.send({ type: 'set-crash-reporting-enabled', enabled });
-  });
 }
 
 async function quitHarness() {
@@ -279,7 +258,7 @@ test('renderer crash IPC: opt-in OFF stores nothing; opt-in ON persists a redact
   assert.deepEqual(disabled, { saved: false }, 'opt-in OFF must return saved:false through the real preload');
   assert.equal(fs.existsSync(crashDir), false, 'opt-in OFF must not create the report directory');
 
-  await setMainOptIn(true);
+  fs.writeFileSync(enabledFlagPath, 'true', 'utf8');
   const enabled = await evalJs(invoke);
   assert.equal(enabled?.saved, true, 'opt-in ON must save through real IPC; got ' + JSON.stringify(enabled));
   assert.equal(typeof enabled.id, 'string', 'saved report returns its local id');
