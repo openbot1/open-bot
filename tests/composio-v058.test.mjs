@@ -78,6 +78,7 @@ function startMockComposio() {
     sessionCreates: 0,
     sessionDeletes: 0,
     deletedSessionIds: [],
+    onSessionDelete: null,
     searchCalls: 0,
     schemaCalls: 0,
     executeCalls: 0,
@@ -139,6 +140,7 @@ function startMockComposio() {
         const sessionId = decodeURIComponent(deleteSessionMatch[1]);
         state.sessionDeletes += 1;
         state.deletedSessionIds.push(sessionId);
+        state.onSessionDelete?.(sessionId);
         sendJson(200, { session_id: sessionId, deleted: true });
         return;
       }
@@ -524,6 +526,9 @@ test('composio close during MCP client creation waits for and closes the late cl
   const pendingClient = new Promise((resolve) => { releaseClient = resolve; });
   let closeCalls = 0;
   let createCalls = 0;
+  let announceRemoteDelete;
+  const remoteDeleted = new Promise((resolve) => { announceRemoteDelete = resolve; });
+  mock.state.onSessionDelete = announceRemoteDelete;
   const lateClient = {
     callTool: async () => 'must not execute after close',
     close: async () => { closeCalls += 1; },
@@ -548,6 +553,12 @@ test('composio close during MCP client creation waits for and closes the late cl
   );
   const invalidating = manager.invalidate();
   const closing = manager.close();
+  const deletedSessionId = await Promise.race([
+    remoteDeleted,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('remote session was not deleted while MCP client factory remained pending')), 2_000)),
+  ]);
+  assert.equal(deletedSessionId, 'sess-mock-1');
+  assert.equal(closeCalls, 0, 'MCP client factory is still pending when the remote session is deleted');
   releaseClient(lateClient);
   await Promise.all([invalidating, closing, pendingRejection]);
   assert.equal(closeCalls, 1, 'a client created after close starts must be closed before close resolves');
