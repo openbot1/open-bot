@@ -727,7 +727,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
                   {step.attempts > 0 ? ` · ${t('planner.attempts', { count: String(step.attempts) })}` : ''}
                 </span>
                 {step.error && (
-                  <div style={{ fontSize: 13, color: '#b91c1c' }}>{step.error}</div>
+                  <div style={{ fontSize: 13, color: '#b91c1c' }} role="alert" aria-atomic="true">{step.error}</div>
                 )}
                 {/* v0.98: manual step controls are local-only — a
                     coordinator plan's steps are driven by its run. */}
