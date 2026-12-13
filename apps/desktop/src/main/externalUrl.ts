@@ -47,3 +47,23 @@ export function handleExternalWindowOpen(
   }
   return { action: 'deny' };
 }
+
+/**
+ * Permit only the app's own main-frame document to remain in the Electron
+ * window. Query/hash changes are allowed; protocol, origin and pathname
+ * must still match the exact trusted entry URL.
+ */
+export function isTrustedMainWindowNavigation(raw: unknown, trustedEntryUrl: string): boolean {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 8192) return false;
+  try {
+    const candidate = new URL(raw);
+    const trusted = new URL(trustedEntryUrl);
+    if (candidate.protocol !== trusted.protocol) return false;
+    if (trusted.protocol === 'file:') {
+      return candidate.pathname === trusted.pathname;
+    }
+    return candidate.origin === trusted.origin && candidate.pathname === trusted.pathname;
+  } catch {
+    return false;
+  }
+}
