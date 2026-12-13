@@ -88,3 +88,15 @@ test('chat workbench: streaming preserves history position and exposes jump-to-l
   assert.match(source, /chat\.jumpToLatest/);
   assert.match(source, /shouldFollowChatRef\.current = true/);
 });
+
+test('chat workbench: stale clipboard completions cannot overwrite newer feedback or changed content', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(chat, /messageCopyRequestRef/);
+  assert.match(chat, /requestId !== messageCopyRequestRef\\.current/);
+  assert.match(chat, /messageCopyState !== null && messageCopyState\\.id === m\\.id && messageCopyState\\.text === m\\.text/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(markdown, /copyRequestRef/);
+  assert.match(markdown, /requestId !== copyRequestRef\\.current/);
+  assert.match(markdown, /copyState\\?\\.text === block\\.text/);
+});

@@ -80,12 +80,17 @@ function BlockNodes({ blocks }: { blocks: MdBlock[] }) {
 
 function CodeBlock({ block }: { block: Extract<MdBlock, { kind: 'code' }> }) {
   const t = useT();
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [copyState, setCopyState] = useState<{ text: string; result: 'copied' | 'failed' } | null>(null);
+  const copyRequestRef = useRef(0);
   const spans = useMemo(() => highlightCode(block.text), [block.text]);
+  const currentCopyState = copyState?.text === block.text ? copyState.result : 'idle';
 
   const copyCode = async () => {
+    const requestId = ++copyRequestRef.current;
+    setCopyState(null);
     const copied = await copyTextToClipboard(block.text);
-    setCopyState(copied ? 'copied' : 'failed');
+    if (requestId !== copyRequestRef.current) return;
+    setCopyState({ text: block.text, result: copied ? 'copied' : 'failed' });
   };
 
   return (
@@ -98,10 +103,10 @@ function CodeBlock({ block }: { block: Extract<MdBlock, { kind: 'code' }> }) {
           data-testid="copy-code-button"
           aria-live="polite"
           aria-atomic="true"
-          aria-label={t(copyState === 'copied' ? 'chat.copiedCode' : copyState === 'failed' ? 'chat.copyFailed' : 'chat.copyCode')}
+          aria-label={t(currentCopyState === 'copied' ? 'chat.copiedCode' : currentCopyState === 'failed' ? 'chat.copyFailed' : 'chat.copyCode')}
           onClick={() => void copyCode()}
         >
-          {copyState === 'copied' ? t('chat.copiedCode') : copyState === 'failed' ? t('chat.copyFailed') : t('chat.copyCode')}
+          {currentCopyState === 'copied' ? t('chat.copiedCode') : currentCopyState === 'failed' ? t('chat.copyFailed') : t('chat.copyCode')}
         </button>
       </div>
       <pre>
