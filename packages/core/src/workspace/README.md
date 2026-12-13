@@ -52,6 +52,8 @@ The Linux `unshare` fallback is not a filesystem boundary and is reported as
 `isolated: false`; plain-host fallback is refused for `Workspace.exec`.
 Container workspaces use their container mount boundary.
 
+`Workspace.status().isolation` reports the current backend's detected capability even before the first command is attempted. It is not a claim that a prior command succeeded. Each returned `WorkspaceExecResult.isolation` remains the outcome for that individual run; `WorkspaceMeta.lastIsolation` is updated only when the backend returns a run result.
+
 Snapshot path checks defend against workspace-launched commands within these
 supported isolation boundaries. They do not claim protection from another
 host process running with the same OS account/administrator authority and
