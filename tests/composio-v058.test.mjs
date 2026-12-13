@@ -77,6 +77,7 @@ function startMockComposio() {
   const state = {
     sessionCreates: 0,
     sessionDeletes: 0,
+    deleteStatus: 200,
     deletedSessionIds: [],
     onSessionDelete: null,
     searchCalls: 0,
@@ -141,7 +142,7 @@ function startMockComposio() {
         state.sessionDeletes += 1;
         state.deletedSessionIds.push(sessionId);
         state.onSessionDelete?.(sessionId);
-        sendJson(200, { session_id: sessionId, deleted: true });
+        sendJson(state.deleteStatus, { session_id: sessionId, deleted: state.deleteStatus >= 200 && state.deleteStatus < 300 });
         return;
       }
       if (req.url !== '/mcp' || req.method !== 'POST') {
@@ -544,6 +545,37 @@ test('composio deletes a remote session when the returned MCP URL is rejected', 
   assert.equal(mock.state.sessionCreates, 1);
   assert.equal(mock.state.sessionDeletes, 1, 'rejected MCP URL must not leave its remote REST session alive');
   assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1']);
+  await manager.close();
+});
+
+test('composio refuses to create a replacement session until remote deletion is confirmed', async () => {
+  const mock = await startMockComposio();
+  const manager = makeManager(mock);
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-delete-fail-'), botId: 'delete-fail' };
+
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'initial session' }, ctx);
+  assert.equal(mock.state.sessionCreates, 1);
+
+  mock.state.deleteStatus = 503;
+  await assert.rejects(
+    manager.invalidate(),
+    (err) => err instanceof ComposioError && err.code === 'composio_http_error',
+  );
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'must remain blocked' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_http_error',
+  );
+  assert.equal(mock.state.sessionCreates, 1, 'failed remote deletion must block opening a replacement session');
+
+  mock.state.deleteStatus = 200;
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after deletion succeeds' }, ctx);
+  assert.equal(mock.state.sessionCreates, 2);
+  assert.deepEqual(mock.state.deletedSessionIds.slice(0, 3), [
+    'sess-mock-1',
+    'sess-mock-1',
+    'sess-mock-1',
+  ]);
   await manager.close();
 });
 
