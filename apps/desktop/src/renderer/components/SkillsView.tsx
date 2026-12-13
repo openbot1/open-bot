@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface SkillRow {
   name: string;
@@ -34,7 +35,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setSkills(await window.openBot.listSkills());
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -48,7 +49,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       await window.openBot.toggleSkill(name, enabled);
       setSkills((prev) => prev.map((s) => (s.name === name ? { ...s, enabled } : s)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.toggleError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.toggleError'))));
     }
   };
 
@@ -62,7 +63,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
         setError(t('skills.reloadErrors', { count: String(res.errors.length) }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.loadError'))));
     }
   };
 
@@ -82,7 +83,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setViewContent(res.content);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.readError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.readError'))));
       setViewing('');
     } finally {
       setViewLoading(false);
@@ -105,7 +106,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setViewContent('');
       await load();
     } catch (e) {
-      setInstallError(e instanceof Error ? e.message : t('skills.installError'));
+      setInstallError(String(redactToolEventValue(e instanceof Error ? e.message : t('skills.installError'))));
     } finally {
       setInstalling(false);
     }
@@ -117,7 +118,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       <h2>{t('skills.title')}</h2>
       <p>{t('skills.intro')}</p>
       {loading && <p data-testid="skills-loading">{t('skills.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" data-testid="skills-error">{error}</p>}
       {skills.map((s) => (
         <section key={s.name} className="card">
           <h3>{s.name} <span className="badge">v{s.version}</span> {s.source === 'builtin' && <span>{t('skills.builtin')}</span>}</h3>
@@ -165,8 +166,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       <section className="card">
         <h3>{t('skills.installTitle')}</h3>
         <p>{t('skills.installIntro')}</p>
-        {installError && <p className="error">{installError}</p>}
-        {installSuccess && <p>{installSuccess}</p>}
+        {installError && <p className="error" role="alert" data-testid="skills-install-error">{installError}</p>}
+        {installSuccess && <p role="status" aria-live="polite" aria-atomic="true" data-testid="skills-install-success">{installSuccess}</p>}
         <label>
           {t('skills.installName')}
           <input
