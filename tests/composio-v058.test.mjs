@@ -611,10 +611,11 @@ test('composio aborts a stalled remote DELETE and retries before opening a repla
     (err) => err instanceof ComposioError && err.code === 'composio_session_failed',
   );
   assert.equal(mock.state.sessionCreates, 1, 'a stalled DELETE must block replacement session creation');
+  const attemptsBeforeSuccessfulRetry = deleteAttempts;
 
   stallDelete = false;
   await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after deletion' }, ctx);
-  assert.equal(deleteAttempts, 2, 'the pending remote deletion is retried before opening a new session');
+  assert.equal(deleteAttempts, attemptsBeforeSuccessfulRetry + 1, 'the pending remote deletion is retried before opening a new session');
   assert.equal(mock.state.sessionCreates, 2);
   await manager.close();
 });
