@@ -197,6 +197,16 @@ test('renderer: message có ảnh hiện thumbnail đúng bytes', { skip: !hasDi
   assert.equal(await evalJs(`window.__mountGroup('with-attachments')`), true, 'mounting GroupView with-attachments');
   await waitFor(bodyHas('Nhóm 1'), 10_000, 'group list to load');
   await waitFor(bodyHas('xem ảnh này'), 10_000, 'message with attachment to load');
+  const accessibleName = await evalJs(`(() => {
+    const input = document.querySelector('.group-main input[aria-label]');
+    return input?.getAttribute('aria-label') ?? null;
+  })()`);
+  const placeholder = await evalJs(`(() => {
+    const input = document.querySelector('.group-main input[aria-label]');
+    return input?.getAttribute('placeholder') ?? null;
+  })()`);
+  assert.ok(accessibleName, 'group message composer input has an explicit accessible name');
+  assert.equal(accessibleName, placeholder, 'accessible name matches the visible placeholder');
   const src = await waitFor(
     `(() => { const img = document.querySelector('[data-testid="group-thumb-att-1"]'); return img ? img.getAttribute('src') : null; })()`,
     10_000,
