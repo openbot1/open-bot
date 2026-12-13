@@ -9594,7 +9594,8 @@
   "workspace.isolation": "最近一次隔离",
   "workspace.isolationNotRun": "尚未执行。",
   "workspace.loadFailed": "无法加载工作区。",
-  "workspace.loading": "正在加载工作区…",
+  "workspace.loading": "正在加载工作区…",,
+  "workspace.localExecIsolationUnavailable": "此设备当前无法执行隔离命令。文件浏览和快照功能仍可使用。"
   "workspace.name": "名称",
   "workspace.notIsolated": "未隔离",
   "workspace.operationInProgress": "正在应用工作区更改…",
