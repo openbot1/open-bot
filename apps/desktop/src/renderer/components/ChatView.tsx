@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { BotConfigLike, ChatMessageView, ToolCallView } from '../types';
 import { useT } from '../i18n/useT';
 import { composerDraftsStore } from '../store/persistedStore';
@@ -210,6 +210,34 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // v0.63 (vision channel): image the user clicked to view large
   // (data URL built from the bubble's own base64 — never logged).
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
+  const imagePreviewTitleId = useId();
+  const imagePreviewCloseRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!previewImage) return undefined;
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    imagePreviewCloseRef.current?.focus();
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setPreviewImage(null);
+        return;
+      }
+      if (event.key === 'Tab') {
+        // The close button is the only focusable control in this image viewer.
+        event.preventDefault();
+        imagePreviewCloseRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [previewImage]);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   // v0.59 (UI-2): Stop was pressed while a run is in flight. The button
@@ -1630,13 +1658,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         <div
           className="image-preview-overlay"
           role="dialog"
-          aria-label={previewImage.name}
+          aria-modal="true"
+          aria-labelledby={imagePreviewTitleId}
           onClick={() => setPreviewImage(null)}
         >
           <div className="image-preview-box" onClick={(e) => e.stopPropagation()}>
             <div className="image-preview-head">
-              <span className="composer-chip-name">{previewImage.name}</span>
-              <button type="button" className="btn secondary" onClick={() => setPreviewImage(null)}>
+              <span id={imagePreviewTitleId} className="composer-chip-name">{previewImage.name}</span>
+              <button ref={imagePreviewCloseRef} type="button" className="btn secondary" onClick={() => setPreviewImage(null)}>
                 {t('chat.closeImagePreview')}
               </button>
             </div>
