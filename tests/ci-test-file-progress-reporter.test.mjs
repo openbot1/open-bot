@@ -75,7 +75,7 @@ test('CI test-file reporter emits bounded redacted failure details without stack
             cause: {
               name: 'AssertionError',
               code: 'ERR_ASSERTION',
-              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" token=INLINE_TOKEN sk-ant-abcdefghijklmnopqrstuvwxyz1234 hf_abcdefghijklmnopqrstuvwxyz1234567890 xoxb-1234567890-abcdefghij AKIAABCDEFGHIJKLMNOP ghp_abcdefghijklmnopqrstuvwxyz1234567890 -----BEGIN PRIVATE KEY-----PRIVATE_MATERIAL-----END PRIVATE KEY----- at https://alice:URL_PASSWORD@mcp.example/private',
+              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" token=INLINE_TOKEN sk-ant-abcdefghijklmnopqrstuvwxyz1234 hf_abcdefghijklmnopqrstuvwxyz1234567890 xoxb-1234567890-abcdefghij AKIAABCDEFGHIJKLMNOP ghp_abcdefghijklmnopqrstuvwxyz1234567890 AWS_SECRET_ACCESS_KEY=AWS_SECRET_MATERIAL_123456 AWS_ACCESS_KEY_ID=INLINE_AWS_ACCESS_KEY_ID AWS_SESSION_TOKEN=INLINE_AWS_SESSION_TOKEN AWS_SECURITY_TOKEN=INLINE_AWS_SECURITY_TOKEN -----BEGIN PRIVATE KEY-----PRIVATE_MATERIAL-----END PRIVATE KEY----- at https://alice:URL_PASSWORD@mcp.example/private',
               stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
             },
           },
@@ -96,6 +96,10 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.ok(completed.failure.message.includes('api_key=[REDACTED]'));
   assert.ok(completed.failure.message.includes('password=[REDACTED]'));
   assert.ok(completed.failure.message.includes('token=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_SECRET_ACCESS_KEY=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_ACCESS_KEY_ID=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_SESSION_TOKEN=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_SECURITY_TOKEN=[REDACTED]'));
   assert.ok(completed.failure.message.includes('[REDACTED TOKEN]'));
   assert.ok(completed.failure.message.includes('[REDACTED PRIVATE KEY]'));
   assert.ok(completed.failure.message.includes('https://[REDACTED]@mcp.example/private'));
@@ -103,7 +107,10 @@ test('CI test-file reporter emits bounded redacted failure details without stack
     'INLINE_BEARER_SECRET', 'INLINE_API_KEY', 'INLINE_TOKEN',
     'sk-ant-abcdefghijklmnopqrstuvwxyz1234', 'hf_abcdefghijklmnopqrstuvwxyz1234567890',
     'xoxb-1234567890-abcdefghij', 'AKIAABCDEFGHIJKLMNOP',
-    'ghp_abcdefghijklmnopqrstuvwxyz1234567890', 'PRIVATE_MATERIAL', 'URL_PASSWORD',
+    'ghp_abcdefghijklmnopqrstuvwxyz1234567890',
+    'AWS_SECRET_MATERIAL_123456', 'INLINE_AWS_ACCESS_KEY_ID',
+    'INLINE_AWS_SESSION_TOKEN', 'INLINE_AWS_SECURITY_TOKEN',
+    'PRIVATE_MATERIAL', 'URL_PASSWORD',
   ]) {
     assert.ok(!JSON.stringify(completed).includes(secret), `diagnostic output leaked ${secret}`);
   }
