@@ -1425,7 +1425,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                           src: `data:${att.mimeType};base64,${att.data}`,
                           name: att.name ?? t('chat.attachedImageFallback'),
                         });
-                      }
+                      }}
                       title={att.name ?? t('chat.attachedImageFallback')}
                     >
                       <img
