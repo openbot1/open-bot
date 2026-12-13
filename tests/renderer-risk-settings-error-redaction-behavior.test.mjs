@@ -132,5 +132,5 @@ test('Risk Settings display redaction bounds nested depth and array size', () =>
   assert.equal(redacted.largeArray.length, 50);
   assert.deepEqual(redacted.largeArray[0], { index: 0 });
   assert.deepEqual(redacted.largeArray[49], { index: 49 });
-  assert.equal(redacted.deeplyNested.a.b.c.d, '[nested content omitted]');
+  assert.equal(redacted.deeplyNested.a.b.c, '[nested content omitted]');
 });
