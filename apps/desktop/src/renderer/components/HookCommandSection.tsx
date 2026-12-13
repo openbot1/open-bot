@@ -15,6 +15,7 @@
  * 3. Recent hook runs — the execution log (newest first).
  */
 import { useState } from 'react';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { HookCommandView, HookTestRunView, TestGateView } from '../types';
 import type { SettingsShared } from './settings/settingsShared';
 
@@ -348,13 +349,13 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
           {testRun.result.ok && testRun.result.decision ? (
             <p>
               {t('settings.hooksCommandTestDecision', { action: testRun.result.decision.action })}
-              {testRun.result.decision.reason ? ` — ${testRun.result.decision.reason}` : ''}
+              {testRun.result.decision.reason ? ` — ${String(redactToolEventValue(testRun.result.decision.reason))}` : ''}
             </p>
           ) : (
-            <p className="error">{testRun.result.error ?? t('settings.hooksCommandSaveError')}</p>
+            <p className="error">{String(redactToolEventValue(testRun.result.error ?? t('settings.hooksCommandSaveError')))}</p>
           )}
-          {testRun.result.stdout.trim() && <pre>{testRun.result.stdout.trim()}</pre>}
-          {testRun.result.stderr.trim() && <pre>{testRun.result.stderr.trim()}</pre>}
+          {testRun.result.stdout.trim() && <pre>{String(redactToolEventValue(testRun.result.stdout.trim()))}</pre>}
+          {testRun.result.stderr.trim() && <pre>{String(redactToolEventValue(testRun.result.stderr.trim()))}</pre>}
           <p className="hint">{t('settings.hooksCommandTestCwd', { cwd: testRun.result.cwd })}</p>
           <button className="btn secondary" onClick={() => setTestRun(null)}>
             {t('settings.cancel')}
@@ -536,8 +537,8 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
               <li key={r.seq}>
                 <strong>{r.hookName}</strong> · {r.event} · {r.action} · {r.durationMs}ms
                 {r.timedOut ? ` · ${t('settings.hooksLogTimeout')}` : ''}
-                {r.reason ? ` — ${r.reason}` : ''}
-                {r.error ? ` — ${r.error}` : ''}
+                {r.reason ? ` — ${String(redactToolEventValue(r.reason))}` : ''}
+                {r.error ? ` — ${String(redactToolEventValue(r.error))}` : ''}
               </li>
             ))}
           </ul>
