@@ -15,7 +15,9 @@ function redactDiagnosticText(value) {
     // AWS environment variables contain underscores, so their suffixes do not
     // meet the word-boundary checks used by the generic token assignment rule.
     .replace(/\b(AWS_(?:SECRET_ACCESS_KEY|ACCESS_KEY_ID|SESSION_TOKEN|SECURITY_TOKEN)\b[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&]+)/gi, '$1[REDACTED]')
-    .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant-)?[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16})\b/g, '[REDACTED TOKEN]')
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant-)?[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|npm_[A-Za-z0-9_-]{20,}|glpat-[A-Za-z0-9_-]{20,}|dop_v1_[A-Za-z0-9_-]{20,})\b/g, '[REDACTED TOKEN]')
+    // JWTs are sometimes logged without an Authorization/Bearer prefix.
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED JWT]')
     .replace(/\b((?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token|token|password|passwd|secret|authorization|credential|client[_-]?secret|cookie|signature)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi, '$1[REDACTED]')
     .replace(/https?:\/\/[^/\s:@]+:[^/@\s]+@/gi, 'https://[REDACTED]@')
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED PRIVATE KEY]')
