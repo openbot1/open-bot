@@ -43,7 +43,10 @@ import {
   ComposioSessionManager,
   createComposioMetaTools,
 } from '../packages/core/dist/composio/index.js';
-import { AgentCoordinator } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 
 /** Fake key — distinctive so tests can prove it never leaks. */
 const FAKE_KEY = 'ck_mock_CONNSTATUS_12345_do_not_use';
@@ -453,7 +456,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  await coordinator.shutdownAndWait();
+  await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
   for (const dir of botDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
