@@ -308,11 +308,7 @@ export class BrowserV2Session {
     }
     if (!this.testLauncher) assertBrowserProcessEgressBoundaryReady();
     const launcher = this.testLauncher ?? launchPlaywrightBrowserV2;
-    const driver = await launcher({
-      headless: true,
-      allowLocalUrls: this.opts.allowLocalUrls,
-      lookupFn: this.opts.lookupFn,
-    });
+    const driver = await launcher({ headless: true });
     this.state.driver = driver;
     try {
       this.state.page = await driver.newPage();
