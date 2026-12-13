@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { resolveExternalHttpUrl } from '../apps/desktop/src/main/externalUrl.ts';
+import { handleExternalWindowOpen, resolveExternalHttpUrl } from '../apps/desktop/src/main/externalUrl.ts';
 
 test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
   assert.equal(resolveExternalHttpUrl('https://example.com/login?flow=1'), 'https://example.com/login?flow=1');
@@ -25,6 +25,39 @@ test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
   ]) {
     assert.equal(resolveExternalHttpUrl(value), null, `reject ${String(value).slice(0, 80)}`);
   }
+});
+
+test('external popup handler always denies child windows and delegates only safe HTTP(S) URLs', async () => {
+  const opened = [];
+  let failures = 0;
+  const onFailure = () => { failures += 1; };
+  const openExternal = (url) => { opened.push(url); };
+
+  const valid = handleExternalWindowOpen({ url: 'https://example.com/login' }, openExternal, onFailure);
+  assert.deepEqual(valid, { action: 'deny' });
+  assert.deepEqual(opened, ['https://example.com/login']);
+
+  for (const url of ['javascript:alert(1)', 'file:///tmp/secret', 'data:text/html,unsafe', 'https://user:pass@example.com']) {
+    const denied = handleExternalWindowOpen({ url }, openExternal, onFailure);
+    assert.deepEqual(denied, { action: 'deny' });
+  }
+  assert.deepEqual(opened, ['https://example.com/login'], 'invalid URLs never reach the system opener');
+  assert.equal(failures, 0);
+
+  handleExternalWindowOpen(
+    { url: 'https://example.com/failure' },
+    () => Promise.reject(new Error('system browser unavailable')),
+    onFailure,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(failures, 1, 'rejected system-browser opens are contained and reported');
+
+  handleExternalWindowOpen(
+    { url: 'https://example.com/synchronous-failure' },
+    () => { throw new Error('synchronous open failure'); },
+    onFailure,
+  );
+  assert.equal(failures, 2, 'synchronous opener failures are contained and reported');
 });
 
 test('Electron main window denies popup creation and delegates HTTP(S) links to the system browser', () => {
