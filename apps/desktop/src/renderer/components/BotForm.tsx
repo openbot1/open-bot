@@ -4,6 +4,7 @@ import ModelPicker from './ModelPicker';
 import ComputerStatusPanel from './ComputerStatusPanel';
 import { BOT_COLORS, botColor } from './botColors';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   initial: BotConfigLike | null; // null = create new
@@ -130,7 +131,7 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
         color,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('botForm.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('botForm.saveError'))));
     } finally {
       setSaving(false);
     }
