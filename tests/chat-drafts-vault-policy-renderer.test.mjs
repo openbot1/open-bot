@@ -164,6 +164,23 @@ async function reloadApp() {
   await connectCdp();
 }
 
+function waitForProcessExit(processRef, timeoutMs) {
+  if (processRef.exitCode !== null || processRef.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      processRef.off('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    processRef.once('exit', onExit);
+    // Cover an exit observed between the first state check and listener setup.
+    if (processRef.exitCode !== null || processRef.signalCode !== null) onExit();
+  });
+}
+
 async function quitApp() {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -173,11 +190,12 @@ async function quitApp() {
   if (!child) return;
   const processRef = child;
   child = null;
-  const exited = new Promise((resolve) => processRef.once('exit', resolve));
+  if (processRef.exitCode !== null || processRef.signalCode !== null) return;
   processRef.kill('SIGTERM');
-  const didExit = await Promise.race([exited.then(() => true), sleep(10_000).then(() => false)]);
-  if (!didExit) processRef.kill('SIGKILL');
-  await exited.catch(() => undefined);
+  if (await waitForProcessExit(processRef, 10_000)) return;
+  processRef.kill('SIGKILL');
+  const forceExited = await waitForProcessExit(processRef, 10_000);
+  assert.equal(forceExited, true, 'Electron process must exit after SIGKILL during teardown');
 }
 
 async function selectBot(name) {
@@ -203,11 +221,14 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  for (const dir of [profileDir, workspaceDir]) {
-    fs.rmSync(dir, { recursive: true, force: true });
+  try {
+    await quitApp();
+  } finally {
+    for (const dir of [profileDir, workspaceDir]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    assert.equal(pageExceptions.length, 0, `renderer exceptions: ${pageExceptions.slice(0, 3).join('\\n')}`);
   }
-  assert.equal(pageExceptions.length, 0, `renderer exceptions: ${pageExceptions.slice(0, 3).join('\\n')}`);
 });
 
 test('renderer: NO_STORAGE never hydrates or rewrites persisted composer drafts', { skip: !hasDisplay }, async () => {
