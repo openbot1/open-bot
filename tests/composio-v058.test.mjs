@@ -623,7 +623,7 @@ test('composio close during MCP client creation waits for and closes the late cl
   const fetchFn = async (url, init) => {
     const response = await fetch(url, init);
     const body = await response.text();
-    if (init?.method === 'DELETE') announceRemoteDelete(url);
+    if (init?.method === 'DELETE') announceRemoteDelete(decodeURIComponent(new URL(url).pathname.split('/').at(-1) ?? ''));
     return { status: response.status, text: async () => body };
   };
   const lateClient = {
