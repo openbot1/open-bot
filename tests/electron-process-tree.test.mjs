@@ -70,6 +70,16 @@ test('taskkill adapter uses recursive force flags and accepts only exit code zer
   await assert.doesNotReject(result);
 });
 
+
+test('taskkill adapter rejects a missing root PID instead of claiming descendant cleanup', async () => {
+  const fake = fakeTaskkill();
+  const result = runTaskkillForProcessTree(4321, fake.spawnTaskkill);
+  // taskkill reports a missing root PID as a non-zero result. Descendant
+  // cleanup is unknown in this case, so it must never be treated as success.
+  fake.child.emit('exit', 128, null);
+  await assert.rejects(result, /taskkill failed for process tree 4321 \(exit code 128/);
+});
+
 test('taskkill adapter rejects non-zero and unknown exit codes', async () => {
   for (const code of [1, null]) {
     const fake = fakeTaskkill();
