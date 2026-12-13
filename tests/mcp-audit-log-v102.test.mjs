@@ -11,6 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as crypto from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
@@ -262,6 +263,63 @@ test('hash chain: verifies clean, detects tampering after reload from file', () 
   assert.equal(verification.ok, false);
   assert.equal(verification.firstBadSeq, 2);
   assert.match(verification.reason ?? '', /hash mismatch/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('file store preserves legacy v1 hash rows while new v2 entries fingerprint session IDs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-audit-v1-legacy-'));
+  const file = path.join(dir, 'audit.jsonl');
+  const rawLegacySessionId = 'RAW_LEGACY_SESSION_ID_MUST_NOT_BE_SHARED';
+
+  // Construct a valid v1 row using the exact canonical field order used by
+  // the pre-v2 audit writer. The fixture intentionally contains a raw legacy
+  // session identifier to prove loading does not silently rewrite evidence.
+  const legacyContent = {
+    version: 1,
+    id: '1-legacy-v1-entry',
+    seq: 1,
+    at: '2026-12-01T00:00:00.000Z',
+    direction: 'client',
+    server: 'legacy-server',
+    method: 'tools/call',
+    tool: 'legacy-tool',
+    resourceUri: null,
+    promptName: null,
+    caller: 'desktop',
+    sessionId: rawLegacySessionId,
+    requestId: null,
+    args: null,
+    resultSummary: 'legacy result',
+    outcome: 'ok',
+    errorCode: null,
+    errorMessage: null,
+    durationMs: 12,
+    prevHash: 'GENESIS',
+  };
+  const legacyEntry = {
+    ...legacyContent,
+    hash: crypto.createHash('sha256').update(JSON.stringify(legacyContent), 'utf8').digest('hex'),
+  };
+  fs.writeFileSync(file, `${JSON.stringify(legacyEntry)}\\n`, 'utf8');
+
+  const log = new FileMcpAuditLog(file);
+  assert.equal(log.loadedEntries, 1);
+  assert.equal(log.verifyChain().ok, true, 'the untouched legacy v1 row retains its original hash');
+
+  const rawNewSessionId = 'NEW_SESSION_ID_SHOULD_BE_FINGERPRINTED';
+  const appended = record(log, { sessionId: rawNewSessionId });
+  assert.equal(appended.version, 2);
+  assert.match(appended.sessionId ?? '', /^sha256:[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(appended).includes(rawNewSessionId));
+  assert.equal(log.verifyChain().ok, true, 'the mixed v1 -> v2 chain remains verifiable');
+
+  const rows = fs.readFileSync(file, 'utf8').trim().split('\\n').map((line) => JSON.parse(line));
+  assert.deepEqual(rows[0], legacyEntry, 'legacy v1 evidence must remain byte-semantically unchanged');
+  assert.equal(rows[1].version, 2);
+  assert.match(rows[1].sessionId, /^sha256:[a-f0-9]{64}$/);
+  assert.ok(log.exportJsonLines().includes(rawLegacySessionId), 'mixed export retains raw legacy evidence and is not safe to share by default');
+  assert.ok(!log.exportJsonLines().includes(rawNewSessionId), 'new v2 session IDs are never stored raw');
+
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
