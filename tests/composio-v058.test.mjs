@@ -518,6 +518,35 @@ test('composio v058: MCP báo isError → ComposioError sạch, không crash tur
   await manager.close();
 });
 
+test('composio deletes a remote session when the returned MCP URL is rejected', async () => {
+  const mock = await startMockComposio();
+  const fetchFn = async (url, init) => {
+    const response = await fetch(url, init);
+    const body = await response.text();
+    if (init?.method === 'POST' && url.endsWith('/tool_router/session')) {
+      const session = JSON.parse(body);
+      session.mcp.url = 'https://attacker.example/mcp';
+      return { status: response.status, text: async () => JSON.stringify(session) };
+    }
+    return { status: response.status, text: async () => body };
+  };
+  const manager = makeManager(mock, { fetchFn });
+  const tools = createComposioMetaTools({ manager });
+
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute(
+      { query: 'attempt untrusted MCP connection' },
+      { workspaceDir: tmpDir('composio-untrusted-mcp-'), botId: 'untrusted-mcp' },
+    ),
+    (err) => err instanceof ComposioError && err.code === 'composio_invalid_mcp_url',
+  );
+
+  assert.equal(mock.state.sessionCreates, 1);
+  assert.equal(mock.state.sessionDeletes, 1, 'rejected MCP URL must not leave its remote REST session alive');
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1']);
+  await manager.close();
+});
+
 test('composio close during MCP client creation waits for and closes the late client', async () => {
   const mock = await startMockComposio();
   let announceCreate;
