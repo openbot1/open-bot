@@ -68,7 +68,7 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
           {t('checkpoint.refresh')}
         </button>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true">{error}</p>}
       {loading && <p className="hint">{t('checkpoint.loading')}</p>}
       {!loading && runs.length === 0 && <p className="hint">{t('checkpoint.empty')}</p>}
       {runs.map((run) => (
