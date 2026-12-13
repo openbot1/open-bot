@@ -91,8 +91,8 @@ export type ChatMessageWithVision = ChatMessageView & {
 interface Props {
   bot: BotConfigLike | null;
   messages: ChatMessageWithVision[];
-  /** Current conversation identity; prevents announcements leaking across thread switches. */
-  threadId: string | null;
+  /** Current conversation identity; omitted by standalone renderer harnesses. */
+  threadId?: string | null;
   status: ChatStatus;
   toolEvents: ToolEvent[];
   /**
