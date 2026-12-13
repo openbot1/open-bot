@@ -118,6 +118,35 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.ok(completed.failure.message.length <= 2000);
 });
 
+test('CI test-file reporter redacts error metadata fields as well as the message', async () => {
+  const output = [];
+  const source = events([{
+    type: 'test:complete',
+    data: {
+      details: {
+        passed: false,
+        error: {
+          name: 'AWS_SECRET_ACCESS_KEY=INLINE_NAME_SECRET',
+          code: 'AWS_SESSION_TOKEN=INLINE_CODE_SECRET',
+          failureType: 'AWS_ACCESS_KEY_ID=INLINE_FAILURE_TYPE_SECRET',
+          cause: { message: 'safe root cause' },
+        },
+      },
+    },
+  }]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+  const completed = JSON.parse(output[0].replace(/^\\[test-file-complete\\] /, ''));
+
+  assert.equal(completed.failure.name, 'AWS_SECRET_ACCESS_KEY=[REDACTED]');
+  assert.equal(completed.failure.code, 'AWS_SESSION_TOKEN=[REDACTED]');
+  assert.equal(completed.failure.failureType, 'AWS_ACCESS_KEY_ID=[REDACTED]');
+  const serialized = JSON.stringify(completed);
+  for (const secret of ['INLINE_NAME_SECRET', 'INLINE_CODE_SECRET', 'INLINE_FAILURE_TYPE_SECRET']) {
+    assert.ok(!serialized.includes(secret), `diagnostic metadata leaked ${secret}`);
+  }
+});
+
 test('CI test-file reporter marks failure diagnostics unavailable when no error payload exists', async () => {
   const output = [];
   const source = events([
