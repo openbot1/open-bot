@@ -157,6 +157,8 @@ export class ComposioSessionManager {
   private connecting: Promise<ComposioMcpClientLike> | null = null;
   /** Incremented on invalidation so late connects cannot reattach stale MCP clients. */
   private connectionGeneration = 0;
+  /** Shared completion barrier so concurrent invalidate/close calls drain the same connect. */
+  private invalidationPromise: Promise<void> | null = null;
   /** Terminal shutdown: closed managers must never establish a new MCP client. */
   private closed = false;
   private closePromise: Promise<void> | null = null;
@@ -205,6 +207,11 @@ export class ComposioSessionManager {
 
   /** Huỷ session + client cache; drain any in-flight connect before returning. */
   async invalidate(): Promise<void> {
+    if (this.invalidationPromise) {
+      await this.invalidationPromise;
+      return;
+    }
+
     this.connectionGeneration += 1;
     const pending = this.connecting;
     this.connecting = null;
@@ -214,19 +221,27 @@ export class ComposioSessionManager {
     this.sessionToolkitsKey = '';
     this.connectionsCheckedKey = '';
 
-    if (client) {
-      await client.close().catch(() => undefined);
-    }
-
-    // A connect that has not returned a client yet may finish after the
-    // cached client was cleared. connectSession() sees the generation
-    // change and closes that late client before rejecting; await it here
-    // so shutdown/key rotation cannot return while a child is still opening.
-    if (pending) {
-      const pendingClient = await pending.catch(() => null);
-      if (pendingClient && pendingClient !== client) {
-        await pendingClient.close().catch(() => undefined);
+    const cleanup = (async () => {
+      if (client) {
+        await Promise.resolve().then(() => client.close()).catch(() => undefined);
       }
+
+      // A connect that has not returned a client yet may finish after the
+      // cached client was cleared. connectSession() sees the generation
+      // change and closes that late client before rejecting; await it here
+      // so concurrent shutdown/key rotation calls share one drain barrier.
+      if (pending) {
+        const pendingClient = await pending.catch(() => null);
+        if (pendingClient && pendingClient !== client) {
+          await Promise.resolve().then(() => pendingClient.close()).catch(() => undefined);
+        }
+      }
+    })();
+    this.invalidationPromise = cleanup;
+    try {
+      await cleanup;
+    } finally {
+      if (this.invalidationPromise === cleanup) this.invalidationPromise = null;
     }
   }
 
@@ -414,6 +429,10 @@ export class ComposioSessionManager {
           'composio_session_failed',
           'Composio session manager is closed.',
         );
+      }
+      if (this.invalidationPromise) {
+        await this.invalidationPromise;
+        continue;
       }
       const toolkitsKey = this.enabledToolkitsKey();
       if (this.client && this.session && this.sessionToolkitsKey === toolkitsKey) {
