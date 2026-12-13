@@ -2,11 +2,40 @@
  * CI-only progress reporter for Node.js v24's process-isolated test runner.
  *
  * With the default process isolation, the parent test runner reports each
- * test file as a child-process test. Emit those dequeue/complete events
- * immediately so a timeout log identifies the last file that started but
- * did not complete. This intentionally does not claim per-test-function
- * visibility; that would require changing test isolation semantics.
+ * test file as a child-process test. Emit dequeue/complete events immediately
+ * so a timeout log identifies the last file that started but did not complete.
+ *
+ * Failed file events also include a bounded, redacted error summary. Do not
+ * emit stack traces, assertion objects, or arbitrary nested values: test
+ * failures can contain tokens, private fixture data, or environment values.
  */
+function redactDiagnosticText(value) {
+  return String(value)
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi, '$1 [REDACTED]')
+    .replace(/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret|authorization|credential|client[_-]?secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi, '$1[REDACTED]')
+    .replace(/https?:\/\/[^/\s:@]+:[^/@\s]+@/gi, 'https://[REDACTED]@')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED PRIVATE KEY]')
+    .slice(0, 2000);
+}
+
+function summarizeFailure(data) {
+  const error = data?.details?.error ?? data?.error;
+  if (!error || typeof error !== 'object') {
+    if (typeof error === 'string') {
+      return { message: redactDiagnosticText(error) };
+    }
+    return { diagnosticUnavailable: true };
+  }
+
+  const summary = {};
+  if (typeof error.name === 'string') summary.name = error.name.slice(0, 120);
+  if (typeof error.code === 'string') summary.code = error.code.slice(0, 120);
+  if (typeof error.failureType === 'string') summary.failureType = error.failureType.slice(0, 120);
+  if (typeof error.message === 'string') summary.message = redactDiagnosticText(error.message);
+  if (Object.keys(summary).length === 0) summary.diagnosticUnavailable = true;
+  return summary;
+}
+
 export default async function* testFileProgressReporter(source) {
   for await (const event of source) {
     const data = event.data ?? {};
@@ -23,14 +52,16 @@ export default async function* testFileProgressReporter(source) {
     }
 
     if (event.type === 'test:complete') {
+      const passed = data.details?.passed ?? null;
       yield `[test-file-complete] ${JSON.stringify({
         at: new Date().toISOString(),
         file: data.file ?? data.entryFile ?? null,
         name: data.name,
         line: data.line ?? null,
         testId: data.testId ?? null,
-        passed: data.details?.passed ?? null,
+        passed,
         duration_ms: data.details?.duration_ms ?? null,
+        ...(passed === false ? { failure: summarizeFailure(data) } : {}),
       })}\n`;
       continue;
     }
