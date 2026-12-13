@@ -85,7 +85,7 @@ import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
 import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';
-import { resolveSidebarCollapsed } from './store/sidebarLayout';
+import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from './store/sidebarLayout';
 import { isVaultNoStorageStatus } from './store/vaultPolicy';
 
 function uid(): string {
@@ -254,7 +254,9 @@ export default function App() {
     return () => { active = false; };
   }, [t]);
   useEffect(() => {
-    if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed });
+    if (shouldPersistSidebarPreference(sidebarPersistenceAllowed, sidebarTouchedRef.current)) {
+      uiLayoutStore.save({ sidebarCollapsed });
+    }
   }, [sidebarCollapsed, sidebarPersistenceAllowed]);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
