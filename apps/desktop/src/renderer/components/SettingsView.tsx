@@ -2006,7 +2006,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         {!error && <p>{t('settings.loading')}</p>}
         {error && (
           <>
-            <p className="error">{error}</p>
+            <p className="error" role="alert" aria-atomic="true" data-testid="settings-load-error">{error}</p>
             <button className="btn secondary" data-testid="settings-retry" onClick={() => void loadSettings()}>
               {t('settings.retry')}
             </button>
@@ -2102,8 +2102,8 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       <p style={{ color: 'var(--text-dim)' }}>
         {t('settings.intro')}
       </p>
-      {error && <p className="error">{error}</p>}
-      {saved && <p className="success">{t('settings.saved')}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="settings-error">{error}</p>}
+      {saved && <p className="success" role="status" aria-live="polite" aria-atomic="true" data-testid="settings-saved">{t('settings.saved')}</p>}
       <SettingsTabBar
         tabs={SETTINGS_TABS}
         activeTab={activeTab}
