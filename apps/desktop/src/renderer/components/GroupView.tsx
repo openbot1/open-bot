@@ -497,7 +497,12 @@ export default function GroupView({ bots, onBack }: Props) {
                 {t('group.addBot')}
               </button>
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0, marginBottom: 12 }}>
+            <div
+              role="region"
+              aria-label={`${t('group.title')}: ${selected.name}`}
+              data-testid="group-messages-region"
+              style={{ flex: 1, overflowY: 'auto', minHeight: 0, marginBottom: 12 }}
+            >
               {messagesLoading ? (
                 <p className="hint" data-testid="group-messages-loading">{t('group.messagesLoading')}</p>
               ) : (
