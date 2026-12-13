@@ -17,6 +17,7 @@ import type {
   WebhookView,
 } from '../types';
 import { setLocale } from '../i18n';
+import { isVaultNoStorageStatus } from '../store/vaultPolicy';
 import { useLocale, useT } from '../i18n/useT';
 import SettingsTabBar from './SettingsTabBar';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -139,7 +140,7 @@ interface Props {
   /** Open the standalone Connected apps view (wired by App). */
   onOpenConnectedApps?: () => void;
   /** Notify App when the Vault NO_STORAGE policy is loaded or changed. */
-  onNoStorageChange?: (enabled: boolean) => void;
+  onNoStorageChange?: (enabled: boolean | null) => void;
 }
 
 export default function SettingsView({ onBack, botId = null, onOpenConnectedApps, onNoStorageChange }: Props) {
@@ -666,15 +667,17 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const res = await callOpenBot<{ enabled: boolean }>('vault:get-nostorage', 'getVaultNoStorage');
       if (operationVersion !== noStorageOperationVersionRef.current) return;
-      if (res) {
+      if (isVaultNoStorageStatus(res)) {
         setNoStorage(res.enabled);
         onNoStorageChange?.(res.enabled);
         setNoStorageError('');
       } else {
+        onNoStorageChange?.(null);
         setNoStorageError(t('settings.vaultNoStorageLoadError'));
       }
     } catch {
       if (operationVersion === noStorageOperationVersionRef.current) {
+        onNoStorageChange?.(null);
         setNoStorageError(t('settings.vaultNoStorageLoadError'));
       }
     } finally {
@@ -1482,7 +1485,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
           'getVaultNoStorage',
         );
         if (operationVersion !== noStorageOperationVersionRef.current) return;
-        if (!status) {
+        if (!isVaultNoStorageStatus(status)) {
           throw new Error('Unable to read the confirmed NO_STORAGE state and pending-secret count.');
         }
         if (!status.enabled) {
@@ -1499,6 +1502,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         pending = status.pendingSecrets as number;
       } catch {
         if (operationVersion === noStorageOperationVersionRef.current) {
+          onNoStorageChange?.(null);
           setNoStorageError(t('settings.vaultNoStorageError'));
           setError(t('settings.vaultNoStorageError'));
           setNoStorageLoading(false);
@@ -1551,8 +1555,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         { discardTemporarySecrets },
       );
       if (operationVersion !== noStorageOperationVersionRef.current) return;
-      if (res === null) {
+      if (!isVaultNoStorageStatus(res)) {
         setNoStorage(prev);
+        onNoStorageChange?.(null);
         setNoStorageError(t('settings.vaultNoStorageError'));
         setError(t('settings.vaultNoStorageError'));
         return;
@@ -1571,6 +1576,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     } catch {
       if (operationVersion === noStorageOperationVersionRef.current) {
         setNoStorage(prev);
+        onNoStorageChange?.(null);
         setNoStorageError(t('settings.vaultNoStorageError'));
         setError(t('settings.vaultNoStorageError'));
       }
