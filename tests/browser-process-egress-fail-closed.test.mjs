@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { launchPlaywrightBrowser } from '../packages/tools/dist/browserAutomation.js';
-import { launchPlaywrightBrowserV2 } from '../packages/tools/dist/browserV2/driverV2.js';
-import { createBrowserSession } from '../packages/tools/dist/browserAutomation.js';
-import { BrowserV2Session } from '../packages/tools/dist/browserV2/driverV2.js';
+import {
+  createBrowserSession,
+  launchPlaywrightBrowser,
+} from '../packages/tools/dist/browserAutomation.js';
+import {
+  BrowserV2Session,
+  launchPlaywrightBrowserV2,
+} from '../packages/tools/dist/browserV2/driverV2.js';
 
 const v1Source = readFileSync(
   new URL('../packages/tools/src/browserAutomation.ts', import.meta.url),
