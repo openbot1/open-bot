@@ -98,5 +98,5 @@ test('chat workbench: stale clipboard completions cannot overwrite newer feedbac
   const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
   assert.match(markdown, /copyRequestRef/);
   assert.match(markdown, /requestId !== copyRequestRef\.current/);
-  assert.match(markdown, /copyState\\?\.text === block\.text/);
+  assert.match(markdown, /copyState\?\.text === block\.text/);
 });
