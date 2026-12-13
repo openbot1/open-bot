@@ -301,7 +301,8 @@ export const composerDraftsStore = new DraftStore<ComposerDraftValue>(composerDr
 
 /** Bố cục UI chung (không gắn tài khoản). */
 export interface UiLayoutValue {
-  sidebarCollapsed: boolean;
+  /** Undefined only before the user has chosen a sidebar layout. */
+  sidebarCollapsed?: boolean;
 }
 
 export const uiLayoutStore = rendererStoreRegistry.register(
@@ -310,7 +311,7 @@ export const uiLayoutStore = rendererStoreRegistry.register(
     schemaVersion: 1,
     scope: 'client-persisted',
     accountSensitive: false,
-    defaultValue: { sidebarCollapsed: false },
+    defaultValue: {},
   }),
 );
 
