@@ -300,7 +300,7 @@ test('file store preserves legacy v1 hash rows while new v2 entries fingerprint 
     ...legacyContent,
     hash: crypto.createHash('sha256').update(JSON.stringify(legacyContent), 'utf8').digest('hex'),
   };
-  fs.writeFileSync(file, `${JSON.stringify(legacyEntry)}\\n`, 'utf8');
+  fs.writeFileSync(file, `${JSON.stringify(legacyEntry)}\n`, 'utf8');
 
   const log = new FileMcpAuditLog(file);
   assert.equal(log.loadedEntries, 1);
@@ -313,7 +313,7 @@ test('file store preserves legacy v1 hash rows while new v2 entries fingerprint 
   assert.ok(!JSON.stringify(appended).includes(rawNewSessionId));
   assert.equal(log.verifyChain().ok, true, 'the mixed v1 -> v2 chain remains verifiable');
 
-  const rows = fs.readFileSync(file, 'utf8').trim().split('\\n').map((line) => JSON.parse(line));
+  const rows = fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(rows[0], legacyEntry, 'legacy v1 evidence must remain byte-semantically unchanged');
   assert.equal(rows[1].version, 2);
   assert.match(rows[1].sessionId, /^sha256:[a-f0-9]{64}$/);
