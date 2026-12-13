@@ -145,6 +145,9 @@ export class ComposioSessionManager {
   private router: ComposioToolRouter | null = null;
   private routerKey: string | null = null;
   private session: ComposioSession | null = null;
+  /** Remote session created while the MCP client factory is still pending. */
+  private pendingSession: ComposioSession | null = null;
+  private pendingSessionRouter: ComposioToolRouter | null = null;
   private sessionToolkitsKey = '';
   /**
    * v0.89c (Team E): session đã được kiểm tra connection Active
@@ -216,10 +219,12 @@ export class ComposioSessionManager {
     const pending = this.connecting;
     this.connecting = null;
     const client = this.client;
-    const session = this.session;
-    const router = this.router;
+    const session = this.session ?? this.pendingSession;
+    const router = this.session ? this.router : (this.pendingSessionRouter ?? this.router);
     this.client = null;
     this.session = null;
+    this.pendingSession = null;
+    this.pendingSessionRouter = null;
     this.sessionToolkitsKey = '';
     this.connectionsCheckedKey = '';
 
@@ -560,6 +565,10 @@ export class ComposioSessionManager {
       const toolkits = toolkitsKey ? toolkitsKey.split(',') : [];
       const session = await router.createSession({ userId: this.userId, toolkits });
       createdSession = session;
+      // Publish the remote session ID before awaiting the MCP factory so
+      // invalidate()/close() can delete it even if that factory is slow.
+      this.pendingSession = session;
+      this.pendingSessionRouter = router;
       this.createdSessions += 1;
       if (generation !== this.connectionGeneration) {
         throw new ComposioError(
@@ -577,13 +586,17 @@ export class ComposioSessionManager {
         );
       }
       this.session = session;
+      this.pendingSession = null;
+      this.pendingSessionRouter = null;
       this.sessionToolkitsKey = toolkitsKey;
       this.client = client;
       return client;
     } catch (err) {
       // A REST session may already exist even when MCP connect fails or the
       // generation was invalidated before the client could be attached.
-      if (createdSession && router && this.session !== createdSession) {
+      if (createdSession && router && this.session !== createdSession && this.pendingSession === createdSession) {
+        this.pendingSession = null;
+        this.pendingSessionRouter = null;
         await router.deleteSession(createdSession.sessionId).catch(() => undefined);
       }
       // Lỗi tạo session/nối MCP: không giữ client nửa vời.
