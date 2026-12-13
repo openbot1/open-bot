@@ -10,6 +10,7 @@ import type {
   TrustedMarketplaceKeyLike,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   MARKETPLACE_ALL_TAGS,
@@ -137,7 +138,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -153,7 +154,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       // snapshot may have been removed since the last load).
       await loadDowngradeInfos(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     }
   };
 
@@ -197,7 +198,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setTrustedKeys(await window.openBot.listTrustedMarketplaceKeys());
     } catch (e) {
       setTrustedKeysError(
-        e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
+        String(redactToolEventValue(e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'))),
       );
     } finally {
       setTrustedKeysLoading(false);
@@ -281,7 +282,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           status: 'error',
           tools: [],
           truncated: false,
-          error: e instanceof Error ? e.message : t('mcp.loadError'),
+          error: String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))),
         },
       }));
     } finally {
@@ -346,7 +347,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -382,7 +383,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       const rows = await window.openBot.checkMcpUpdates(botId);
       setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -400,7 +401,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setRemoteServers(entries);
       setNotice(t('mcp.remoteCatalogLoaded', { count: String(entries.length) }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setRemoteLoading(false);
     }
@@ -430,7 +431,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setPreparedPlugin(prepared);
     } catch (e) {
       setPreparedPlugin(null);
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setPluginBusy(false);
     }
@@ -454,7 +455,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setNotice(t('plugin.installedOk', { name: prepared.name }));
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setPluginBusy(false);
     }
@@ -478,7 +479,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setNotice(t('plugin.updatedOk', { name: prepared.name }));
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setPluginBusy(false);
     }
@@ -493,7 +494,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setNotice(t('plugin.uninstalledOk', { name: plugin.name }));
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setPluginBusy(false);
     }
@@ -535,7 +536,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       // info row (and the button) must be re-read, not just flipped.
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setDowngradeBusyId(null);
     }
@@ -575,7 +576,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       await loadTrustedKeys();
     } catch (e) {
       setAddKeyError(
-        e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
+        String(redactToolEventValue(e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'))),
       );
     } finally {
       setAddKeyBusy(false);
@@ -600,7 +601,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setNotice(t('plugin.removeKeyOk', { label: key.label ?? key.keyId }));
       await loadTrustedKeys();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setRemoveKeyBusyId(null);
     }
@@ -631,7 +632,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       });
       setNotice(t('mcp.uninstalledOk', { name: server.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -874,7 +875,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                 )}
                 {!probing && probe?.status === 'error' && (
                   <p className="error">
-                    {t('mcp.toolsLoadError', { message: probe.error ?? '' })}
+                    {t('mcp.toolsLoadError', { message: String(redactToolEventValue(probe.error ?? '')) })}
                   </p>
                 )}
                 {!probing && probe?.status === 'ok' && probe.tools.length === 0 && (
