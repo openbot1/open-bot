@@ -141,7 +141,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
         }
         void onToolCall(payload)
           .then((result) => reply({ text: result }))
-          .catch((err: unknown) => reply(null, err instanceof Error ? err.message : 'Tool call failed.'));
+          .catch((err: unknown) => reply(null, String(redactToolEventValue(err instanceof Error ? err.message : 'Tool call failed.'))));
         return;
       }
       // get-data
@@ -151,7 +151,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
       }
       void onGetData(payload)
         .then((result) => reply(result))
-        .catch((err: unknown) => reply(null, err instanceof Error ? err.message : 'Data request failed.'));
+        .catch((err: unknown) => reply(null, String(redactToolEventValue(err instanceof Error ? err.message : 'Data request failed.'))));
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
