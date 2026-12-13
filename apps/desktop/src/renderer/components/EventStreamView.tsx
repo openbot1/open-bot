@@ -6,6 +6,7 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Event-stream viewer (v1.03) — the cross-run lens over the
@@ -14,10 +15,11 @@ import { useT } from '../i18n/useT';
  * Left: run list (newest first). Main: a text/type filter over the
  * events of the selected runs, a summary (counts per type, errors,
  * tokens, tool calls), per-minute buckets (burst shape), and the
- * newest events first. Events are already sanitised in core (no
- * secrets, tool args keep key names only), so the UI renders them
- * directly. Data flows over IPC `runlog:list` + `runlog:event-stream`
- * (see main.ts) — this view reads no T1 code directly.
+ * newest events first. Core sanitises persisted event payloads
+ * (tool.call retains argument key names, not values); the renderer also
+ * applies display-only credential redaction as defense in depth before
+ * showing payload previews. Data flows over IPC `runlog:list` +
+ * `runlog:event-stream` (see main.ts) — this view reads no T1 code directly.
  */
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
@@ -228,7 +230,7 @@ export default function EventStreamView({ onBack }: Props) {
                 #{event.seq} · {event.runId.slice(0, 8)} · {new Date(event.at).toLocaleTimeString()}
               </span>
               <div style={{ color: '#555', wordBreak: 'break-word' }}>
-                {JSON.stringify(event.payload).slice(0, 300)}
+                {JSON.stringify(redactToolEventValue(event.payload)).slice(0, 300)}
               </div>
             </div>
           ))}
