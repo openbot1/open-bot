@@ -155,6 +155,8 @@ export class ComposioSessionManager {
   private client: ComposioMcpClientLike | null = null;
   /** Promise nối session đang chạy — hai call đồng thời dùng chung một session. */
   private connecting: Promise<ComposioMcpClientLike> | null = null;
+  /** Incremented on invalidation so late connects cannot reattach stale MCP clients. */
+  private connectionGeneration = 0;
   private createdSessions = 0;
 
   constructor(opts: ComposioSessionManagerOptions) {
@@ -198,19 +200,29 @@ export class ComposioSessionManager {
     return this.session !== null && this.client !== null;
   }
 
-  /** Huỷ session + client cache (đổi toolkit/tắt source/shutdown gọi). Lần gọi sau tạo mới. */
+  /** Huỷ session + client cache; drain any in-flight connect before returning. */
   async invalidate(): Promise<void> {
+    this.connectionGeneration += 1;
+    const pending = this.connecting;
     this.connecting = null;
     const client = this.client;
     this.client = null;
     this.session = null;
     this.sessionToolkitsKey = '';
     this.connectionsCheckedKey = '';
+
     if (client) {
-      try {
-        await client.close();
-      } catch {
-        // Đóng client cũ lỗi cũng không làm hỏng lần gọi sau.
+      await client.close().catch(() => undefined);
+    }
+
+    // A connect that has not returned a client yet may finish after the
+    // cached client was cleared. connectSession() sees the generation
+    // change and closes that late client before rejecting; await it here
+    // so shutdown/key rotation cannot return while a child is still opening.
+    if (pending) {
+      const pendingClient = await pending.catch(() => null);
+      if (pendingClient && pendingClient !== client) {
+        await pendingClient.close().catch(() => undefined);
       }
     }
   }
@@ -389,22 +401,42 @@ export class ComposioSessionManager {
   private async ensureCallTool(): Promise<
     (toolName: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>
   > {
-    const toolkitsKey = this.enabledToolkitsKey();
-    if (this.client && this.session && this.sessionToolkitsKey === toolkitsKey) {
-      return this.callToolFn(this.client);
+    while (true) {
+      const toolkitsKey = this.enabledToolkitsKey();
+      if (this.client && this.session && this.sessionToolkitsKey === toolkitsKey) {
+        return this.callToolFn(this.client);
+      }
+      if (this.connecting) {
+        return this.awaitConnection(this.connecting, this.connectionGeneration);
+      }
+      if (this.session && this.sessionToolkitsKey !== toolkitsKey) {
+        await this.invalidate();
+        continue;
+      }
+
+      const generation = this.connectionGeneration;
+      const connecting = this.connectSession(toolkitsKey, generation);
+      this.connecting = connecting;
+      try {
+        return await this.awaitConnection(connecting, generation);
+      } finally {
+        if (this.connecting === connecting) this.connecting = null;
+      }
     }
-    if (this.connecting) {
-      const client = await this.connecting;
-      return this.callToolFn(client);
+  }
+
+  private async awaitConnection(
+    connecting: Promise<ComposioMcpClientLike>,
+    generation: number,
+  ): Promise<(toolName: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>> {
+    const client = await connecting;
+    if (generation !== this.connectionGeneration || this.client !== client) {
+      throw new ComposioError(
+        'composio_session_failed',
+        'Composio session was invalidated while it was connecting — try again.',
+      );
     }
-    const connecting = this.connectSession(toolkitsKey);
-    this.connecting = connecting;
-    try {
-      const client = await connecting;
-      return this.callToolFn(client);
-    } finally {
-      if (this.connecting === connecting) this.connecting = null;
-    }
+    return this.callToolFn(client);
   }
 
   /** Toolkit đang bật (đã sắp xếp, lọc rỗng) — nguồn cho session + kiểm tra connection. */
@@ -443,8 +475,11 @@ export class ComposioSessionManager {
     };
   }
 
-  /** Tạo session REST + nối MCP client (chạy một lần nhờ `connecting`). */
-  private async connectSession(toolkitsKey: string): Promise<ComposioMcpClientLike> {
+  /** Tạo session REST + nối MCP client; stale generations close late clients. */
+  private async connectSession(
+    toolkitsKey: string,
+    generation: number,
+  ): Promise<ComposioMcpClientLike> {
     let apiKey: string | null;
     try {
       apiKey = this.getApiKeyFn();
@@ -462,26 +497,34 @@ export class ComposioSessionManager {
     }
     const key = apiKey.trim();
     try {
-      if (!this.router || this.routerKey !== key) {
-        this.router = new ComposioToolRouter({
+      let router = this.router;
+      if (!router || this.routerKey !== key) {
+        router = new ComposioToolRouter({
           apiKey: key,
           ...(this.baseUrl ? { baseUrl: this.baseUrl } : {}),
           ...(this.fetchFn ? { fetchFn: this.fetchFn } : {}),
         });
+        this.router = router;
         this.routerKey = key;
       }
-      // Key đổi hoặc toolkit đổi → session cũ không còn đúng nữa.
-      if (this.session && this.sessionToolkitsKey !== toolkitsKey) {
-        await this.invalidate();
-      }
-      if (this.client && this.session) {
-        return this.client;
-      }
       const toolkits = toolkitsKey ? toolkitsKey.split(',') : [];
-      const session = await this.router.createSession({ userId: this.userId, toolkits });
+      const session = await router.createSession({ userId: this.userId, toolkits });
       this.createdSessions += 1;
-      const config = this.router.buildMcpConfig(session);
+      if (generation !== this.connectionGeneration) {
+        throw new ComposioError(
+          'composio_session_failed',
+          'Composio session was invalidated while it was connecting — try again.',
+        );
+      }
+      const config = router.buildMcpConfig(session);
       const client = await this.createMcpClientFn(config);
+      if (generation !== this.connectionGeneration) {
+        await client.close().catch(() => undefined);
+        throw new ComposioError(
+          'composio_session_failed',
+          'Composio session was invalidated while it was connecting — try again.',
+        );
+      }
       this.session = session;
       this.sessionToolkitsKey = toolkitsKey;
       this.client = client;
