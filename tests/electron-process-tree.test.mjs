@@ -128,3 +128,43 @@ test('terminateProcessTree stops the Electron-style parent and its child on ever
     }
   }
 });
+
+
+test('terminateProcessTree stops a surviving descendant after the original parent has exited on POSIX', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const parentScript = [
+    "const { spawn } = require('node:child_process');",
+    "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
+    "process.stdout.write('READY ' + child.pid + '\\n', () => process.exit(0));",
+  ].join('\\n');
+
+  const parent = spawnProcessTree(process.execPath, ['-e', parentScript], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const parentExited = new Promise((resolve, reject) => {
+    parent.once('exit', resolve);
+    parent.once('error', reject);
+  });
+  let childPid;
+  let terminated = false;
+  try {
+    const ready = await waitForLine(parent.stdout, /READY (\\d+)/);
+    childPid = Number(ready[1]);
+    await parentExited;
+
+    assert.ok(Number.isInteger(parent.pid));
+    assert.ok(Number.isInteger(childPid));
+    assert.doesNotThrow(() => process.kill(childPid, 0), 'descendant must still be alive after its parent exits');
+
+    await terminateProcessTree(parent, { termTimeoutMs: 3000, killTimeoutMs: 2000 });
+    terminated = true;
+
+    assertProcessGone(parent.pid);
+    assertProcessGone(childPid);
+  } finally {
+    if (!terminated) {
+      await terminateProcessTree(parent, { termTimeoutMs: 1000, killTimeoutMs: 1000 });
+    }
+  }
+});
