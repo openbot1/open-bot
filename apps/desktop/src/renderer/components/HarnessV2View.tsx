@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   bots: BotConfigLike[];
@@ -230,7 +231,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       setHealth(asHealthList(healthList));
       setEvents(asEventList(tail));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('harness2.loadError'))));
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -408,7 +409,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       setFormMessage('');
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.createError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('harness2.createError'))));
     }
   };
 
@@ -417,7 +418,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       await window.openBot.setHarnessRoutineEnabled(routine.id, !routine.enabled);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('harness2.loadError'))));
     }
   };
 
@@ -426,7 +427,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       await window.openBot.runHarnessRoutineNow(routine.id);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('harness2.loadError'))));
     }
   };
 
@@ -439,7 +440,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       await window.openBot.retryHarnessRoutineRun(failed.id);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('harness2.loadError'))));
     }
   };
 
@@ -460,7 +461,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       }
       await loadAll(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('harness2.loadError'))));
     }
   };
 
