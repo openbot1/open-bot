@@ -128,3 +128,31 @@ test('AG-UI Activity Feed redacts credential-like tool output previews before di
   assert.ok(!source.includes('<p>{item.outputPreview}</p>'));
   assert.ok(!source.includes('JSON.stringify(item.state, null, 2)'));
 });
+
+
+test('tool-event display matches core secret-key coverage without hiding token usage counters', () => {
+  const original = {
+    sessionId: 'SESSION_ID_SECRET_123456',
+    privateMaterial: 'PRIVATE_FIELD_SECRET_123456',
+    tokenValue: 'TOKEN_FIELD_SECRET_123456',
+    nested: { sessionCookie: 'SESSION_COOKIE_SECRET_123456' },
+    inputTokens: 123,
+    outputTokens: 456,
+  };
+  assert.deepEqual(redactToolEventValue(original), {
+    sessionId: REDACTED_TOOL_EVENT_VALUE,
+    privateMaterial: REDACTED_TOOL_EVENT_VALUE,
+    tokenValue: REDACTED_TOOL_EVENT_VALUE,
+    nested: { sessionCookie: REDACTED_TOOL_EVENT_VALUE },
+    inputTokens: 123,
+    outputTokens: 456,
+  });
+  assert.deepEqual(original, {
+    sessionId: 'SESSION_ID_SECRET_123456',
+    privateMaterial: 'PRIVATE_FIELD_SECRET_123456',
+    tokenValue: 'TOKEN_FIELD_SECRET_123456',
+    nested: { sessionCookie: 'SESSION_COOKIE_SECRET_123456' },
+    inputTokens: 123,
+    outputTokens: 456,
+  }, 'display redaction must not mutate the original tool event');
+});
