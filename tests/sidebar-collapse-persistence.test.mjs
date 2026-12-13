@@ -197,6 +197,7 @@ test('ui-layout loadWithStatus exposes blocked and corrupt storage instead of hi
 test('NO_STORAGE clear reports client-persisted keys that could not be removed', () => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const values = new Map([['open-bot:ui-layout', 'existing-layout']]);
+  let denyRemoval = true;
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
@@ -204,7 +205,7 @@ test('NO_STORAGE clear reports client-persisted keys that could not be removed',
         getItem: (key) => values.get(key) ?? null,
         setItem: (key, value) => values.set(key, value),
         removeItem: (key) => {
-          if (key === 'open-bot:ui-layout') throw new Error('storage removal denied');
+          if (key === 'open-bot:ui-layout' && denyRemoval) throw new Error('storage removal denied');
           values.delete(key);
         },
       },
@@ -223,6 +224,16 @@ test('NO_STORAGE clear reports client-persisted keys that could not be removed',
       'a failed deletion must not reopen the write gate or allow the key to be repopulated',
     );
     assert.equal(values.get('open-bot:ui-layout'), 'existing-layout');
+
+    // The OFF transition must retry a prior failed purge before reopening writes.
+    denyRemoval = false;
+    const retried = clearStoresForNoStorageWithStatus();
+    assert.deepEqual(retried.failed, []);
+    assert.ok(retried.cleared.includes('open-bot:ui-layout'));
+    assert.equal(values.has('open-bot:ui-layout'), false, 'stale persisted preference is removed before re-enable');
+    setClientPersistenceAllowed(true);
+    assert.equal(uiLayoutStore.loadWithStatus().ok, true);
+    assert.equal(uiLayoutStore.load().sidebarCollapsed, undefined, 'the old value must not reappear after the retry');
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else delete globalThis.window;
@@ -248,6 +259,11 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(app.includes('if (enabled) {'));
   assert.ok(app.includes('clearStoresForNoStorageWithStatus()'));
   assert.ok(app.includes('cleared.failed.length > 0'));
+  assert.ok(app.includes('const noStorageClearPendingRef = useRef(false);'));
+  assert.ok(app.includes('if (noStorageClearPendingRef.current)'));
+  assert.ok(app.includes('const retried = clearStoresForNoStorageWithStatus();'));
+  assert.ok(app.includes('noStorageClearPendingRef.current = retried.failed.length > 0;'));
+  assert.ok(app.indexOf('if (noStorageClearPendingRef.current)') < app.indexOf('const saved = uiLayoutStore.loadWithStatus();'));
   assert.ok(app.includes('uiLayoutStore.loadWithStatus()'));
   assert.ok(app.includes('if (!saved.ok)'));
   assert.ok(app.includes('a failed preference read'));
