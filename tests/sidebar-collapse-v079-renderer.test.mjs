@@ -79,6 +79,19 @@ function sendCdp(method, params = {}) {
   });
 }
 
+async function ensureXFocus({ attempts = 5, settleMs = 300 } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      await sendCdp('Page.bringToFront');
+    } catch {
+      // A missing or inactive page will fail the hasFocus check below.
+    }
+    await sleep(settleMs);
+    if (await evalJs('document.hasFocus()')) return true;
+  }
+  return false;
+}
+
 function dispatchKey(type, key, code, windowsVirtualKeyCode) {
   return sendCdp('Input.dispatchKeyEvent', {
     type,
@@ -280,11 +293,16 @@ test('renderer: collapsed create action exposes a localized name and supports ke
   assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`), '+', 'collapsed visual remains icon-only');
   assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).tagName`), 'BUTTON', 'action remains a native keyboard-operable button');
 
-  await evalJs(`(() => { window.focus(); document.querySelector(${JSON.stringify(selector)}).focus(); return true; })()`);
+  assert.equal(
+    await ensureXFocus(),
+    true,
+    'Electron harness owns X focus before keyboard activation',
+  );
+  await evalJs(`document.querySelector(${JSON.stringify(selector)}).focus()`);
   assert.equal(
     await evalJs(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`),
     true,
-    'the localized create button owns keyboard focus before activation',
+    'the localized create button owns DOM focus before Enter',
   );
   const before = await evalJs('window.__createBotCount');
   await pressKey('Enter', 'Enter', 13);
