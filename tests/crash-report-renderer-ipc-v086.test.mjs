@@ -143,7 +143,7 @@ async function launchHarness() {
   const mainLines = [
     'const path = require("node:path");',
     'const { pathToFileURL } = require("node:url");',
-    'const { app, BrowserWindow, ipcMain } = require(' + JSON.stringify(path.join(REPO, 'node_modules', 'electron')) + ');',
+    'const { app, BrowserWindow, ipcMain } = require("electron");',
     'const { CrashCollector, CrashReportStore } = require(' + JSON.stringify(CRASH_CORE) + ');',
     'const { assertTrustedMainWindowIpcSender } = require(' + JSON.stringify(IPC_GUARD) + ');',
     'const PRELOAD = ' + JSON.stringify(PRELOAD) + ';',
