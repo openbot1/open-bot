@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
+import { resolveExternalHttpUrl } from './externalUrl';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -12699,6 +12700,19 @@ function createWindow(): void {
       // W9a): renderer load, IPC hoạt động.
       sandbox: true,
     },
+  });
+
+  // Never create Electron child windows for links supplied by MCP servers,
+  // agent output, or other renderer content. Open only validated HTTP(S)
+  // destinations in the operating-system browser, outside the app preload.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const externalUrl = resolveExternalHttpUrl(url);
+    if (externalUrl) {
+      void shell.openExternal(externalUrl).catch(() => {
+        console.error('[open-bot] Unable to open external HTTP(S) link in the system browser.');
+      });
+    }
+    return { action: 'deny' };
   });
 
   // v0.7: đo thời gian renderer load xong (để so sánh hiệu quả V8
