@@ -8,6 +8,7 @@ import type {
   FleetConsoleUserView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 // v1.03 (Team T6): overview + scheduling tabs live in their own files.
 import FleetOverviewTab from './FleetOverviewTab';
 import FleetScheduleTab from './FleetScheduleTab';
@@ -127,7 +128,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setOverview(ov);
       setUsers(us);
     } catch (err) {
-      setError((err as Error).message || t('fleetConsole.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('fleetConsole.loadError'))));
     } finally {
       setLoading(false);
     }
