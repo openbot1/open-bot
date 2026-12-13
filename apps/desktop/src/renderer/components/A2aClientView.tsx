@@ -135,7 +135,7 @@ export default function A2aClientView({ onBack }: Props) {
       <p>{t('a2a.intro')}</p>
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" data-testid="a2a-client-error">{error}</p>
           {/* v0.71 (audit): the trusted-agents load had a loading line
               and an error but no retry — leaving the view was the only
               way to reload. */}
@@ -144,7 +144,7 @@ export default function A2aClientView({ onBack }: Props) {
           </button>
         </>
       )}
-      {notice && <p className="notice ok">{notice}</p>}
+      {notice && <p className="notice ok" role="status" aria-live="polite" aria-atomic="true" data-testid="a2a-client-notice">{notice}</p>}
 
       <h3>{t('a2a.trustButton')}</h3>
       <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.urlLabel')}</label>
