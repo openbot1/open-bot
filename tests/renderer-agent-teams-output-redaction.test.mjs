@@ -20,6 +20,8 @@ test('Agent Teams v1 and v2 redact teammate summaries, errors, mailbox and revie
   assert.ok(v2.includes('String(redactToolEventValue(review.feedback))'));
   assert.ok(!v2.includes('${fork.resultSummary}'));
   assert.ok(!v2.includes('{review.feedback}'));
+  assert.ok(v2.includes('String(redactToolEventValue(e.message))'));
+  assert.ok(!v2.includes('] {e.message}'));
 });
 
 test('Agent Teams v3 redacts challenge, conversation and agent log text before display', () => {
