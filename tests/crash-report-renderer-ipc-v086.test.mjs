@@ -109,7 +109,7 @@ async function connectCdp() {
   while (Date.now() < deadline) {
     try {
       const targets = await (await fetch('http://127.0.0.1:' + CDP_PORT + '/json/list')).json();
-      const page = targets.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+      const page = targets.find((target) => target.type === 'page' && target.url.includes('harness.html') && !target.url.includes('secondary=1'));
       if (page) {
         pageUrl = page.webSocketDebuggerUrl;
         break;
