@@ -783,10 +783,6 @@ try {
   } catch {
     // Bỏ qua.
   }
-  try {
-    coordinator.shutdown();
-  } catch {
-    // Bỏ qua.
-  }
+  await coordinator.shutdownAndWait();
   for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
 }
