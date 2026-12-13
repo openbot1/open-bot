@@ -75,7 +75,7 @@ test('CI test-file reporter emits bounded redacted failure details without stack
             cause: {
               name: 'AssertionError',
               code: 'ERR_ASSERTION',
-              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" at https://alice:URL_PASSWORD@mcp.example/private',
+              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" token=INLINE_TOKEN sk-abcdefghijklmnopqrstuvwxyz1234 AKIAABCDEFGHIJKLMNOP ghp_abcdefghijklmnopqrstuvwxyz1234567890 -----BEGIN PRIVATE KEY-----PRIVATE_MATERIAL-----END PRIVATE KEY----- at https://alice:URL_PASSWORD@mcp.example/private',
               stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
             },
           },
@@ -95,10 +95,17 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.ok(completed.failure.message.includes('Bearer [REDACTED]'));
   assert.ok(completed.failure.message.includes('api_key=[REDACTED]'));
   assert.ok(completed.failure.message.includes('password=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('token=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('[REDACTED TOKEN]'));
+  assert.ok(completed.failure.message.includes('[REDACTED PRIVATE KEY]'));
   assert.ok(completed.failure.message.includes('https://[REDACTED]@mcp.example/private'));
-  assert.ok(!JSON.stringify(completed).includes('INLINE_BEARER_SECRET'));
-  assert.ok(!JSON.stringify(completed).includes('INLINE_API_KEY'));
-  assert.ok(!JSON.stringify(completed).includes('URL_PASSWORD'));
+  for (const secret of [
+    'INLINE_BEARER_SECRET', 'INLINE_API_KEY', 'INLINE_TOKEN',
+    'sk-abcdefghijklmnopqrstuvwxyz1234', 'AKIAABCDEFGHIJKLMNOP',
+    'ghp_abcdefghijklmnopqrstuvwxyz1234567890', 'PRIVATE_MATERIAL', 'URL_PASSWORD',
+  ]) {
+    assert.ok(!JSON.stringify(completed).includes(secret), `diagnostic output leaked ${secret}`);
+  }
   assert.ok(!JSON.stringify(completed).includes('must not be logged'));
   assert.ok(completed.failure.message.length <= 2000);
 });
