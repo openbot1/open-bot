@@ -66,7 +66,10 @@ import {
 } from '../packages/core/dist/composio/index.js';
 import { ComposioToolRouter } from '../packages/core/dist/composio/router.js';
 import { connectMcp } from '../packages/core/dist/mcp/client.js';
-import { AgentCoordinator } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 import { Vault } from '../packages/core/dist/vault/vault.js';
 
 /** Fake key — mock only, không phải key thật. */
@@ -481,7 +484,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  await coordinator.shutdownAndWait();
+  await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
   await new Promise((resolve) => mock.server.close(() => resolve()));
   for (const dir of harnessTmpDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
