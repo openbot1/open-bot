@@ -486,7 +486,10 @@ test('composio v088b (d5): constructor opts.composio.userId â€” coordinator khá»
       usingDefaultUserId: false,
     });
   } finally {
-    await waitForCoordinatorShutdownCleanup(() => coord2.shutdownAndWait(), 10_000);
-    await new Promise((resolve) => mock2.server.close(() => resolve()));
+    try {
+      await waitForCoordinatorShutdownCleanup(() => coord2.shutdownAndWait(), 10_000);
+    } finally {
+      await new Promise((resolve) => mock2.server.close(() => resolve()));
+    }
   }
 });
