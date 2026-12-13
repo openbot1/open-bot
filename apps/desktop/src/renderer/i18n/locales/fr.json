@@ -9594,7 +9594,8 @@
   "workspace.isolation": "Dernière isolation",
   "workspace.isolationNotRun": "Aucune exécution pour le moment.",
   "workspace.loadFailed": "Impossible de charger les espaces.",
-  "workspace.loading": "Chargement des espaces…",
+  "workspace.loading": "Chargement des espaces…",,
+  "workspace.localExecIsolationUnavailable": "L’exécution de commandes isolées n’est pas disponible sur cet appareil. La navigation dans les fichiers et les instantanés reste disponible."
   "workspace.name": "Nom",
   "workspace.notIsolated": "non isolé",
   "workspace.operationInProgress": "Application des modifications à l’espace de travail…",
