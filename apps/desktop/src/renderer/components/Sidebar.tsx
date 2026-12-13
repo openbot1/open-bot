@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useModalFocus } from './useModalFocus';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -8,6 +9,42 @@ import {
   sortBots,
   type BotMetaMap,
 } from './botManager';
+
+interface ThreadDeleteDialogProps {
+  thread: ThreadView;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function ThreadDeleteDialog({ thread, onCancel, onConfirm }: ThreadDeleteDialogProps) {
+  const t = useT();
+  const titleId = useId();
+  const messageId = useId();
+  const { dialogRef, focusFallbackOnClose } = useModalFocus({
+    fallbackTestId: 'thread-new',
+    onEscape: onCancel,
+  });
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div ref={dialogRef} className="modal" role="alertdialog" aria-modal="true"
+        aria-labelledby={titleId} aria-describedby={messageId}
+        data-testid="thread-delete-dialog" tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}>
+        <h2 id={titleId}>{t('thread.deleteTitle')}</h2>
+        <p id={messageId}>{t('thread.deleteConfirm', { title: thread.title })}</p>
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+          <button type="button" className="btn secondary" data-testid="thread-delete-cancel" onClick={onCancel}>
+            {t('botForm.cancel')}
+          </button>
+          <button type="button" className="btn danger" data-testid="thread-delete-confirm"
+            onClick={() => { focusFallbackOnClose(); onConfirm(); }}>
+            {t('thread.delete')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   bots: BotConfigLike[];
@@ -128,16 +165,13 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   // modal below); picking a destination closes it too.
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
-    if (!navOpen && !deleteTarget) return undefined;
+    if (!navOpen) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setNavOpen(false);
-        setDeleteTarget(null);
-      }
+      if (e.key === 'Escape') setNavOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navOpen, deleteTarget]);
+  }, [navOpen]);
   const navItems = [
     { key: 'dashboard', label: `📊 ${t('sidebar.dashboard')}`, onOpen: onOpenDashboard },
     { key: 'plans', label: `🗺️ ${t('sidebar.plans')}`, onOpen: onOpenPlanner },
@@ -220,7 +254,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           {collapsed ? '»' : '«'}
         </button>
       </div>
-      <button className="btn" onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
+      <button type="button" className="btn" data-testid="sidebar-create-bot" onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
       <h2>{t('sidebar.yourBots')}</h2>
       <input
         type="search"
@@ -413,7 +447,8 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                   >
                     ✏️
                   </button>
-                  <button className="icon-btn" title={t('thread.delete')} onClick={() => setDeleteTarget(thread)}>🗑️</button>
+                  <button type="button" className="icon-btn" title={t('thread.delete')} aria-label={t('thread.delete')}
+                    data-testid="thread-delete" onClick={() => setDeleteTarget(thread)}>🗑️</button>
                 </div>
               ))}
             </>
@@ -462,26 +497,14 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
         {t('sidebar.localFirstNote')}
       </p>
       {deleteTarget && (
-        <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t('thread.deleteTitle')}</h2>
-            <p>{t('thread.deleteConfirm', { title: deleteTarget.title })}</p>
-            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setDeleteTarget(null)}>
-                {t('botForm.cancel')}
-              </button>
-              <button
-                className="btn danger"
-                onClick={() => {
-                  onDeleteThread(deleteTarget.id);
-                  setDeleteTarget(null);
-                }}
-              >
-                {t('thread.delete')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ThreadDeleteDialog thread={deleteTarget}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            const threadId = deleteTarget.id;
+            setDeleteTarget(null);
+            onDeleteThread(threadId);
+          }}
+        />
       )}
     </aside>
   );
