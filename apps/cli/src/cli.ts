@@ -856,11 +856,7 @@ async function executeBotRun(opts: {
       runId: result.runId ?? '',
     };
   } finally {
-    try {
-      coordinator.shutdown();
-    } catch {
-      // Shutdown là best-effort.
-    }
+    await coordinator.shutdownAndWait();
   }
 }
 
