@@ -50,7 +50,7 @@
  * process-egress gate.
  *
  * Exported as BROWSER_TOOLS (defaults) + createBrowserTools() /
- * createBrowserSession() (overridable timeouts / launcher), mirroring
+ * createBrowserSession() (overridable timeouts / URL policy, not launcher), mirroring
  * COMPUTER_USE_TOOLS in computerUse.ts. This module registers
  * nothing itself; the coordinator wires it into the registry.
  */
