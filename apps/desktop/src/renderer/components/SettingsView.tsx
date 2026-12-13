@@ -18,7 +18,6 @@ import type {
 } from '../types';
 import { setLocale } from '../i18n';
 import { useLocale, useT } from '../i18n/useT';
-import { clearStoresForNoStorage } from '../store/persistedStore';
 import SettingsTabBar from './SettingsTabBar';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import SettingsGeneralTab from './SettingsGeneralTab';
@@ -1541,15 +1540,6 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       }
       setNoStorage(res.enabled);
       onNoStorageChange?.(res.enabled);
-      // v0.54 (P1-10): enabling NO_STORAGE deletes every client-persisted store
-      // of the renderer (chat drafts, UI layout, ...) — no data stays on disk.
-      if (res.enabled) {
-        try {
-          clearStoresForNoStorage();
-        } catch {
-          // A failed store delete (telemetry already reported) still leaves the Vault toggle correct.
-        }
-      }
       if (!enabled && discardTemporarySecrets) {
         // Temporary secrets were deleted — refresh the vault list in the UI.
         try {
