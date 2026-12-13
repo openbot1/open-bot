@@ -303,11 +303,7 @@ after(async () => {
       // Bỏ qua.
     }
   }
-  try {
-    coordinator.shutdown();
-  } catch {
-    // Best-effort.
-  }
+  await coordinator.shutdownAndWait();
   for (const dir of botDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -466,11 +462,7 @@ test('composio v059 seed: bật source khi chưa có key → emit event composio
       1,
     );
   } finally {
-    try {
-      coord2.shutdown();
-    } catch {
-      // Bỏ qua.
-    }
+    await coord2.shutdownAndWait();
   }
 });
 
@@ -523,11 +515,7 @@ test('composio v059 seed: không seed → vẫn fallback file reader như cũ (L
     } catch {
       // Bỏ qua.
     }
-    try {
-      coord3.shutdown();
-    } catch {
-      // Bỏ qua.
-    }
+    await coord3.shutdownAndWait();
   }
 });
 
