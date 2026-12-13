@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { redactConnectedAppError } from '../apps/desktop/src/renderer/components/connectedAppErrorRedaction.ts';
+import ts from 'typescript';
+
+const helperSource = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/connectedAppErrorRedaction.ts', import.meta.url),
+  'utf8',
+);
+const compiledHelper = ts.transpileModule(helperSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const { redactConnectedAppError } = await import(helperUrl);
 
 const root = new URL('../apps/desktop/src/renderer/components/', import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), 'utf8');
