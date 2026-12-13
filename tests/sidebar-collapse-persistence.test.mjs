@@ -59,13 +59,14 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   const settings = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/SettingsView.tsx'), 'utf8');
 
   assert.ok(app.includes("import { clearStoresForNoStorage, uiLayoutStore } from './store/persistedStore';"));
+  assert.ok(app.includes('handleNoStorageChange'));
   assert.ok(app.includes("import { resolveSidebarCollapsed } from './store/sidebarLayout';"));
   assert.match(
     app,
     /useState\(\(\) => resolveSidebarCollapsed\(\s*\{\},\s*typeof window !== 'undefined' \? window\.innerWidth : Number\.POSITIVE_INFINITY,/,
   );
   assert.ok(app.includes('window.openBot.getVaultNoStorage()'));
-  assert.ok(app.includes('if (enabled) {\n        clearStoresForNoStorage();\n        setSidebarPersistenceAllowed(false);'));
+  assert.ok(app.includes('if (enabled) {\n      clearStoresForNoStorage();\n      setSidebarPersistenceAllowed(false);'));
   assert.ok(app.includes('if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed })'));
   assert.ok(app.includes('onToggleCollapse={toggleSidebarCollapsed}'));
   assert.ok(app.includes('sidebarTouchedRef.current = true'));
@@ -73,5 +74,6 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
 
   assert.ok(settings.includes('onNoStorageChange?: (enabled: boolean) => void;'));
   assert.ok(settings.includes('onNoStorageChange?.(res.enabled);'));
+  assert.ok(!settings.includes('clearStoresForNoStorage'), 'App owns renderer-store clearing to avoid duplicate clears');
   assert.ok(app.includes('onNoStorageChange={handleNoStorageChange}'));
 });
