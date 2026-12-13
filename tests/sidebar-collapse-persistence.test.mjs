@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { clearStoresForNoStorageWithStatus, uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
 import { PersistedStore as CorePersistedStore } from '../packages/core/src/client/persistedStore.ts';
-import { resolveSidebarCollapsed } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
+import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
 import { isVaultNoStorageStatus } from '../apps/desktop/src/renderer/store/vaultPolicy.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,6 +29,13 @@ test('sidebar layout preference wins over viewport defaults and narrow first-run
   assert.equal(resolveSidebarCollapsed({ sidebarCollapsed: false }, 700), false, 'saved expanded choice wins on narrow window');
   assert.equal(resolveSidebarCollapsed({ sidebarCollapsed: true }, 1400), true, 'saved collapsed choice wins on wide window');
   assert.equal(resolveSidebarCollapsed({ sidebarCollapsed: 'invalid' }, 1000), false, 'invalid preference falls back safely');
+});
+
+test('responsive first-run defaults are not persisted until the user chooses a layout', () => {
+  assert.equal(shouldPersistSidebarPreference(false, false), false, 'Vault policy must allow persistence first');
+  assert.equal(shouldPersistSidebarPreference(true, false), false, 'viewport-derived first-run state is not a user choice');
+  assert.equal(shouldPersistSidebarPreference(false, true), false, 'an early user choice waits for verified Vault policy');
+  assert.equal(shouldPersistSidebarPreference(true, true), true, 'an explicit choice is persisted once policy allows it');
 });
 
 test('ui-layout persisted store round-trips the sidebar preference as a global client setting', () => {
@@ -179,7 +186,7 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
 
   assert.ok(app.includes("import { clearStoresForNoStorageWithStatus, uiLayoutStore } from './store/persistedStore';"));
   assert.ok(app.includes('handleNoStorageChange'));
-  assert.ok(app.includes("import { resolveSidebarCollapsed } from './store/sidebarLayout';"));
+  assert.ok(app.includes("import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from './store/sidebarLayout';"));
   assert.ok(app.includes("import { isVaultNoStorageStatus } from './store/vaultPolicy';"));
   assert.ok(app.includes('if (!isVaultNoStorageStatus(status))'));
   assert.ok(app.includes('if (enabled === null)'));
@@ -194,7 +201,7 @@ test('App gates sidebar persistence on the Vault NO_STORAGE policy and saves use
   assert.ok(app.includes('uiLayoutStore.loadWithStatus()'));
   assert.ok(app.includes('if (!saved.ok)'));
   assert.ok(app.includes('a failed preference read'));
-  assert.ok(app.includes('if (sidebarPersistenceAllowed) uiLayoutStore.save({ sidebarCollapsed })'));
+  assert.ok(app.includes('if (shouldPersistSidebarPreference(sidebarPersistenceAllowed, sidebarTouchedRef.current))'));
   assert.ok(app.includes('onToggleCollapse={toggleSidebarCollapsed}'));
   assert.ok(app.includes('sidebarTouchedRef.current = true'));
   assert.ok(app.includes('noStoragePolicyVersionRef.current !== policyVersion'));
