@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+import { uiLayoutStore } from '../apps/desktop/src/renderer/store/persistedStore.ts';
+import { resolveSidebarCollapsed } from '../apps/desktop/src/renderer/store/sidebarLayout.ts';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('sidebar layout preference wins over viewport defaults and narrow first-run windows collapse', () => {
+  assert.equal(resolveSidebarCollapsed({}, 700), true, 'narrow first-run window starts collapsed');
+  assert.equal(resolveSidebarCollapsed({}, 1000), false, 'wide first-run window starts expanded');
+  assert.equal(resolveSidebarCollapsed({ sidebarCollapsed: false }, 700), false, 'saved expanded choice wins on narrow window');
+  assert.equal(resolveSidebarCollapsed({ sidebarCollapsed: true }, 1400), true, 'saved collapsed choice wins on wide window');
+  assert.equal(resolveSidebarCollapsed({ sidebarCollapsed: 'invalid' }, 1000), false, 'invalid preference falls back safely');
+});
+
+test('ui-layout persisted store round-trips the sidebar preference as a global client setting', () => {
+  const storage = new Map();
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: {
+      localStorage: {
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: (key) => storage.delete(key),
+      },
+    },
+  });
+
+  try {
+    assert.deepEqual(uiLayoutStore.load(), {}, 'missing layout preference uses the responsive first-run fallback');
+    assert.equal(uiLayoutStore.save({ sidebarCollapsed: true }), true);
+    assert.deepEqual(uiLayoutStore.load(), { sidebarCollapsed: true });
+
+    const envelope = JSON.parse(storage.get('open-bot:ui-layout'));
+    assert.equal(envelope.schemaVersion, 1);
+    assert.equal(envelope.scope, 'client-persisted');
+    assert.equal(envelope.accountSensitive, false, 'layout must survive account switches');
+    assert.deepEqual(envelope.value, { sidebarCollapsed: true });
+
+    assert.equal(uiLayoutStore.save({ sidebarCollapsed: false }), true);
+    assert.deepEqual(uiLayoutStore.load(), { sidebarCollapsed: false });
+  } finally {
+    if (previousWindow) {
+      Object.defineProperty(globalThis, 'window', previousWindow);
+    } else {
+      delete globalThis.window;
+    }
+  }
+});
+
+test('App initializes sidebar state from the persisted layout and saves every user toggle', () => {
+  const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
+  assert.ok(app.includes("import { uiLayoutStore } from './store/persistedStore';"));
+  assert.ok(app.includes("import { resolveSidebarCollapsed } from './store/sidebarLayout';"));
+  assert.match(
+    app,
+    /useState\(\(\) => resolveSidebarCollapsed\(\s*uiLayoutStore\.load\(\),\s*typeof window !== 'undefined' \? window\.innerWidth : Number\.POSITIVE_INFINITY,/,
+  );
+  assert.ok(app.includes('uiLayoutStore.save({ sidebarCollapsed })'));
+  assert.match(app, /onToggleCollapse=\{\(\) => setSidebarCollapsed\(\(v\) => !v\)\}/);
+});
