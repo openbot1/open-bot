@@ -642,6 +642,7 @@ export default function GroupView({ bots, onBack }: Props) {
                   if (e.key === 'Enter') void send();
                 }}
                 placeholder={t('group.messagePlaceholder')}
+                aria-label={t('group.messagePlaceholder')}
                 style={{ flex: 1, minWidth: 0 }}
               />
               <button
