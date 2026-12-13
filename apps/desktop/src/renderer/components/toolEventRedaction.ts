@@ -6,7 +6,8 @@
  */
 export const REDACTED_TOOL_EVENT_VALUE = '<redacted>';
 
-const SECRET_KEY_RE = /(?:api[_-]?(?:key|token)|access[_-]?(?:key|token)|refresh[_-]?token|auth|^token$|[_-]token$|secret|password|passwd|pwd|authorization|bearer|private[_-]?key|credential|passphrase|cookie|client[_-]?secret|signature|^sig$)/i;
+const SECRET_KEY_RE = /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
+const TOKEN_COUNT_KEYS = new Set(['inputTokens', 'outputTokens']);
 
 const SECRET_VALUE_RE = /Bearer\s+[^\s"'<>]+|sk-[A-Za-z0-9_-]{4,}|xai-[A-Za-z0-9_-]{4,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/i;
 
@@ -25,7 +26,7 @@ function containsCredential(value: string): boolean {
 
 /** Return a safe, non-mutating copy for UI display; never use for tool execution. */
 export function redactToolEventValue(value: unknown, key = ''): unknown {
-  if (key && SECRET_KEY_RE.test(key)) return REDACTED_TOOL_EVENT_VALUE;
+  if (key && !TOKEN_COUNT_KEYS.has(key) && SECRET_KEY_RE.test(key)) return REDACTED_TOOL_EVENT_VALUE;
 
   if (typeof value === 'string') {
     return containsCredential(value) ? REDACTED_TOOL_EVENT_VALUE : value;
