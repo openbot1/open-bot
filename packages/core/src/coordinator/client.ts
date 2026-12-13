@@ -1361,8 +1361,9 @@ export class CoordinatorClient {
   private disposePromise: Promise<void> | undefined;
 
   /**
-   * Shut the coordinator down and wait for it to exit; after 5s the
-   * child is killed. Safe to call more than once.
+   * Shut the coordinator down and wait for it to exit. Allow the child up to
+   * 15 seconds to finish its bounded asynchronous cleanup drain before kill.
+   * Safe to call more than once.
    */
   dispose(): Promise<void> {
     if (!this.disposePromise) this.disposePromise = this.doDispose();
