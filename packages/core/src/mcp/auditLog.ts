@@ -9,10 +9,11 @@
  * and tamper-evident: entries form a SHA-256 hash chain, so editing or
  * deleting a middle entry breaks `verifyChain()`.
  *
- * Security: arguments and results are redacted BEFORE they are stored —
- * secret-looking keys (api key, token, password, authorization, ...) are
- * replaced with `[REDACTED]` and long values are truncated. Error messages
- * are also sanitized at the record boundary before truncation and storage.
+ * Security: newly recorded v2 arguments, results, metadata and error
+ * messages are redacted BEFORE they are stored. FileMcpAuditLog preserves
+ * legacy v1 rows unchanged to keep their hash chain verifiable; mixed/legacy
+ * exports may still contain historical secrets and must not be assumed safe
+ * to share.
  *
  * Pure Node stdlib, no dependency. Used by both `mcp/client.ts`
  * (direction 'client') and `mcp/server.ts` (direction 'server').
