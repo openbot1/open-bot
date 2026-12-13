@@ -79,6 +79,7 @@ function sendCdp(method, params = {}) {
   });
 }
 
+
 async function ensureXFocus({ attempts = 5, settleMs = 300 } = {}) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
@@ -93,23 +94,36 @@ async function ensureXFocus({ attempts = 5, settleMs = 300 } = {}) {
 }
 
 function dispatchKey(type, key, code, windowsVirtualKeyCode) {
-  return sendCdp('Input.dispatchKeyEvent', {
-    type,
-    key,
-    code,
-    windowsVirtualKeyCode,
-    nativeVirtualKeyCode: windowsVirtualKeyCode,
-    ...(key === ' ' && type === 'keyDown' ? { text: ' ' } : {}),
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP key dispatch timed out: ${type} ${key}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (m) => {
+      clearTimeout(timer);
+      if (m.error) return reject(new Error(`CDP key dispatch failed: ${m.error.message ?? JSON.stringify(m.error)}`));
+      resolve(true);
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Input.dispatchKeyEvent',
+      params: {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode,
+        nativeVirtualKeyCode: windowsVirtualKeyCode,
+        ...(key === ' ' && type === 'keyDown' ? { text: ' ' } : {}),
+      },
+    }));
   });
 }
 
 async function pressKey(key, code, windowsVirtualKeyCode) {
-  // CDP can keep sending input to a background page when the Electron
-  // window loses activation under Xvfb. Bring this page forward before
-  // testing native keyboard activation; do not replace it with .click().
+  // Match #141's corrected renderer harness: activate the Electron page
+  // and send Enter as a non-text control key for Chromium's native action.
   await sendCdp('Page.bringToFront');
-  // Enter is a non-text control key in CDP; rawKeyDown invokes the
-  // native button activation default action in Chromium.
   const downType = key === 'Enter' ? 'rawKeyDown' : 'keyDown';
   await dispatchKey(downType, key, code, windowsVirtualKeyCode);
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
@@ -293,20 +307,49 @@ test('renderer: collapsed create action exposes a localized name and supports ke
   assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`), '+', 'collapsed visual remains icon-only');
   assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).tagName`), 'BUTTON', 'action remains a native keyboard-operable button');
 
-  assert.equal(
-    await ensureXFocus(),
-    true,
-    'Electron harness owns X focus before keyboard activation',
-  );
+  assert.equal(await ensureXFocus(), true, 'Electron harness owns X focus before keyboard activation');
   await evalJs(`document.querySelector(${JSON.stringify(selector)}).focus()`);
   assert.equal(
     await evalJs(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`),
     true,
-    'the localized create button owns DOM focus before Enter',
+    'create action owns DOM focus before Enter',
   );
   const before = await evalJs('window.__createBotCount');
   await pressKey('Enter', 'Enter', 13);
   await waitFor(`window.__createBotCount === ${before + 1}`, 5_000, 'Enter activates the create action');
   await pressKey(' ', 'Space', 32);
   await waitFor(`window.__createBotCount === ${before + 2}`, 5_000, 'Space activates the create action');
+});
+
+
+test('renderer: bot and thread icon actions expose localized accessible names', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread row to mount');
+
+  const iconButtons = await evalJs(`(() => [...document.querySelectorAll('[data-testid="sidebar"] button.icon-btn')].map((button) => ({
+    title: button.getAttribute('title'),
+    label: button.getAttribute('aria-label'),
+  })))()`);
+  assert.ok(iconButtons.length >= 10, 'bot and thread management actions are present');
+  assert.equal(
+    iconButtons.every((button) => button.title && button.label === button.title),
+    true,
+    'every icon-only management action must expose the same localized accessible name as its tooltip',
+  );
+
+  const navMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.ok(navMenu, 'navigation menu button exists');
+  assert.equal(navMenu.label, navMenu.title, 'navigation menu name matches its current localized tooltip');
+
+  await evalJs('window.__mountSidebar(true)');
+  await waitFor(`document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed')`, 10_000, 'collapsed navigation state to commit');
+  const collapsedNavMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { text: button.textContent.trim(), title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
+  assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
 });
