@@ -24,7 +24,7 @@
  * @open-bot/tools). Props follow the MemoryView pattern (bots + botId +
  * onSelectBot).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -59,12 +59,17 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   const [notice, setNotice] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef(botId);
+  activeBotIdRef.current = botId;
+  const loadGeneration = useRef(0);
 
   const load = async (id: string | null) => {
+    const requestId = ++loadGeneration.current;
     if (!id) {
       setStats(null);
       setBlocks([]);
       setQuarantine([]);
+      setError('');
       setLoading(false);
       return;
     }
@@ -76,20 +81,26 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
         window.openBot.listMemoryV10Blocks({ botId: id }),
         window.openBot.listMemoryV10Quarantine({ botId: id }),
       ]);
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setStats(st);
       setBlocks(bl);
       setQuarantine(qu);
     } catch (err) {
+      if (requestId !== loadGeneration.current || id !== activeBotIdRef.current) return;
       setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (requestId === loadGeneration.current && id === activeBotIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load(botId);
+    return () => {
+      loadGeneration.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
+
 
   const runRecall = async () => {
     if (!activeBot || recallQuery.trim() === '') return;
