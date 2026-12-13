@@ -24,7 +24,7 @@ Schema version 2 changes the meaning of `sessionId` to a stable SHA-256 fingerpr
 replaced too; long strings / payloads are truncated (500 chars per
 string, 4 000 chars per serialized args object). Redaction happens
 **before** storage — a raw secret never reaches the log, the file, or
-the UI. `McpAuditLog.exportJsonLines()` is safe to share.
+the UI. `McpAuditLog.exportJsonLines()` preserves sanitized newly recorded v2 entries; mixed or legacy JSONL files may still contain historical credentials (see the sharing warning below).
 
 **Storage**: `McpAuditLog` is an in-memory ring buffer (default 2 000
 entries); `FileMcpAuditLog` appends every entry to a JSONL file and
