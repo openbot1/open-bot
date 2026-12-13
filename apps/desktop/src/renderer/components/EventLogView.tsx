@@ -32,6 +32,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStatusView, HarnessThreadLogEntryView, HarnessThreadLogView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import { appendLiveEventLogEntries, eventLogEntryKey, mergeEventLogEntries } from './eventLogMerge';
 import EventLogViewer from './EventLogViewer';
 
@@ -680,7 +681,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
                           wordBreak: 'break-word',
                         }}
                       >
-                        {JSON.stringify(entry.payload, null, 2)}
+                        {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
                       </pre>
                     )}
                   </li>
