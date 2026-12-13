@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /** Local mirror of the core RiskRule shape (see global.d.ts). */
 interface RiskRuleView {
@@ -75,7 +76,9 @@ interface BudgetHistoryView {
 }
 
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  const safeMessage = redactToolEventValue(message);
+  return typeof safeMessage === 'string' ? safeMessage : String(safeMessage);
 }
 
 function shortId(id: string): string {
