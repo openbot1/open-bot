@@ -576,8 +576,8 @@ test('composio aborts a stalled remote DELETE and retries before opening a repla
   let aborted = false;
   let deleteAttempts = 0;
   const fetchFn = async (url, init = {}) => {
+    if (init.method === 'DELETE') deleteAttempts += 1;
     if (init.method === 'DELETE' && stallDelete) {
-      deleteAttempts += 1;
       return new Promise((_resolve, reject) => {
         const signal = init.signal;
         if (signal?.aborted) {
