@@ -28,6 +28,7 @@ const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron')
 const PRELOAD = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'preload.js');
 const CRASH_CORE = path.join(REPO, 'packages', 'core', 'dist', 'crash', 'index.js');
 const IPC_GUARD = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'ipcSenderGuard.js');
+const RENDERER_CRASH_IPC = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'rendererCrashReportIpc.js');
 const CDP_PORT = 9900 + (process.pid % 90);
 const JS_TIMEOUT_MS = 15000;
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -183,7 +184,7 @@ async function reconnectPrimaryCdp() {
 }
 
 async function launchHarness() {
-  for (const required of [ELECTRON, PRELOAD, CRASH_CORE, IPC_GUARD]) {
+  for (const required of [ELECTRON, PRELOAD, CRASH_CORE, IPC_GUARD, RENDERER_CRASH_IPC]) {
     assert.ok(fs.existsSync(required), 'required built artifact is missing: ' + required);
   }
 
@@ -202,6 +203,7 @@ async function launchHarness() {
     'const { app, BrowserWindow, ipcMain } = require("electron");',
     'const { CrashCollector, CrashReportStore } = require(' + JSON.stringify(CRASH_CORE) + ');',
     'const { assertTrustedMainWindowIpcSender } = require(' + JSON.stringify(IPC_GUARD) + ');',
+    'const { handleRendererCrashReport } = require(' + JSON.stringify(RENDERER_CRASH_IPC) + ');',
     'const PRELOAD = ' + JSON.stringify(PRELOAD) + ';',
     'const REPORT_DIR = ' + JSON.stringify(crashDir) + ';',
     'const ENABLED_FLAG = ' + JSON.stringify(enabledFlagPath) + ';',
@@ -218,11 +220,7 @@ async function launchHarness() {
     '});',
     'ipcMain.handle("crash-report:renderer", (event, payload) => {',
     '  assertTrustedMainWindowIpcSender(event, mainWindow, EXPECTED_RENDERER_URL, "crash-report:renderer");',
-    '  const message = typeof payload?.message === "string" ? payload.message.slice(0, 65536) : "";',
-    '  const stack = typeof payload?.stack === "string" ? payload.stack.slice(0, 65536) : undefined;',
-    '  if (message.trim() === "") return { saved: false };',
-    '  const report = collector.captureRendererError({ message, ...(stack ? { stack } : {}) });',
-    '  return { saved: report !== null, ...(report ? { id: report.id } : {}) };',
+    '  return handleRendererCrashReport(payload, collector);',
     '});',
     'app.whenReady().then(async () => {',
     '  mainWindow = new BrowserWindow({',
@@ -268,6 +266,7 @@ async function quitHarness() {
 test('wiring: production preload invokes the guarded renderer-crash IPC channel', () => {
   const preload = fs.readFileSync(path.join(REPO, 'apps/desktop/src/main/preload.ts'), 'utf8');
   const main = fs.readFileSync(path.join(REPO, 'apps/desktop/src/main/main.ts'), 'utf8');
+  const handlerSource = fs.readFileSync(path.join(REPO, 'apps/desktop/src/main/rendererCrashReportIpc.ts'), 'utf8');
 
   assert.match(
     preload,
@@ -279,13 +278,15 @@ test('wiring: production preload invokes the guarded renderer-crash IPC channel'
     'main-window invoke registrations must validate the trusted top-level renderer',
   );
 
+  assert.match(main, /import \{ handleRendererCrashReport \} from '\.\/rendererCrashReportIpc';/);
   const start = main.indexOf("registerMainWindowIpcHandler(\n    'crash-report:renderer'");
   assert.notEqual(start, -1, 'production main process must register crash-report:renderer');
-  const handler = main.slice(start, start + 1600);
-  assert.match(handler, /payload\?\.message[\s\S]{0,180}slice\(0,\s*65536\)/);
-  assert.match(handler, /payload\?\.stack[\s\S]{0,180}slice\(0,\s*65536\)/);
-  assert.match(handler, /getCrashCollector\(\)\.captureRendererError/);
-  assert.match(handler, /return \{ saved: report !== null/);
+  const handler = main.slice(start, start + 600);
+  assert.match(handler, /handleRendererCrashReport\(payload,\s*getCrashCollector\(\)\)/);
+  assert.match(handlerSource, /messageValue\.slice\(0,\s*65536\)/);
+  assert.match(handlerSource, /stackValue\.slice\(0,\s*65536\)/);
+  assert.match(handlerSource, /collector\.captureRendererError/);
+  assert.match(handlerSource, /return \{ saved: report !== null/);
 });
 
 test.before(async () => {
