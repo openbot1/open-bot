@@ -37,13 +37,13 @@ function evalJs(expression) {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(\`CDP evaluate timed out after \${JS_TIMEOUT_MS}ms: \${expression.slice(0, 120)}\`));
+      reject(new Error(`CDP evaluate timed out after ${JS_TIMEOUT_MS}ms: ${expression.slice(0, 120)}`));
     }, JS_TIMEOUT_MS);
     pending.set(id, (message) => {
       clearTimeout(timer);
-      if (message.error) return reject(new Error(\`CDP \${message.error.message ?? JSON.stringify(message.error)}\`));
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
       if (message.result?.exceptionDetails) {
-        return reject(new Error(\`renderer evaluation threw: \${JSON.stringify(message.result.exceptionDetails).slice(0, 500)}\`));
+        return reject(new Error(`renderer evaluation threw: ${JSON.stringify(message.result.exceptionDetails).slice(0, 500)}`));
       }
       resolve(message.result?.result?.value);
     });
@@ -79,7 +79,7 @@ async function connectCdp() {
   let pageUrl = null;
   while (Date.now() < deadline) {
     try {
-      const targets = await (await fetch(\`http://127.0.0.1:\${CDP_PORT}/json/list\`)).json();
+      const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
       const page = targets.find((target) => target.type === 'page' && target.url.includes('harness.html'));
       if (page) {
         pageUrl = page.webSocketDebuggerUrl;
@@ -90,13 +90,13 @@ async function connectCdp() {
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, \`CDP page target did not appear within \${CDP_DEADLINE_MS / 1000}s\`);
+  assert.ok(pageUrl, `CDP page target did not appear within ${CDP_DEADLINE_MS / 1000}s`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
 
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
-    if (await evalJs(\`typeof window.__mountVaultNoStorage === 'function'\`)) return;
+    if (await evalJs(`typeof window.__mountVaultNoStorage === 'function'`)) return;
     await sleep(300);
   }
   throw new Error('Vault NO_STORAGE harness did not become available within 30s');
@@ -109,7 +109,7 @@ async function launchHarness() {
     version: '0.0.0',
     main: 'main.js',
   }), 'utf8');
-  fs.writeFileSync(path.join(tmpDir, 'main.js'), \`
+  fs.writeFileSync(path.join(tmpDir, 'main.js'), `
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 app.whenReady().then(() => {
@@ -120,14 +120,14 @@ app.whenReady().then(() => {
   });
   win.loadFile(path.join(__dirname, 'harness.html'));
 });
-\`, 'utf8');
-  fs.writeFileSync(path.join(tmpDir, 'harness.html'), \`<!doctype html>
+`, 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
 <title>Vault NO_STORAGE accessibility harness</title>
 <link rel="stylesheet" href="./styles.css">
 <div id="root"></div>
 <script src="./bundle.js"></script>
-\`, 'utf8');
+`, 'utf8');
   fs.copyFileSync(
     path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
     path.join(tmpDir, 'styles.css'),
@@ -142,7 +142,7 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', \`--remote-debugging-port=\${CDP_PORT}\`], {
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -177,7 +177,7 @@ async function waitFor(expression, timeoutMs, label) {
     }
     await sleep(200);
   }
-  throw new Error(\`timed out waiting for \${label}; last value: \${JSON.stringify(lastValue)}\`);
+  throw new Error(`timed out waiting for ${label}; last value: ${JSON.stringify(lastValue)}`);
 }
 
 test.before(async () => {
@@ -188,14 +188,14 @@ test.before(async () => {
 test.after(async () => {
   await quitApp();
   fs.rmSync(tmpDir, { recursive: true, force: true });
-  assert.equal(pageExceptions.length, 0, \`renderer threw: \${pageExceptions.slice(0, 3).join('\\n')}\`);
+  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
 });
 
 test('renderer: Vault NO_STORAGE loading, error and retry states expose accessible semantics', { skip: !hasDisplay }, async () => {
-  assert.equal(await evalJs(\`window.__mountVaultNoStorage('loading')\`), true);
-  await waitFor(\`document.querySelector('[data-testid="nostorage-loading"]') !== null\`, 10_000, 'Vault policy loading state');
+  assert.equal(await evalJs(`window.__mountVaultNoStorage('loading')`), true);
+  await waitFor(`document.querySelector('[data-testid="nostorage-loading"]') !== null`, 10_000, 'Vault policy loading state');
 
-  const loading = await evalJs(\`(() => {
+  const loading = await evalJs(`(() => {
     const status = document.querySelector('[data-testid="nostorage-loading"]');
     const toggle = document.querySelector('input[type="checkbox"]');
     return {
@@ -205,7 +205,7 @@ test('renderer: Vault NO_STORAGE loading, error and retry states expose accessib
       disabled: toggle?.disabled ?? null,
       label: toggle?.labels?.[0]?.textContent?.trim() ?? '',
     };
-  })()\`);
+  })()`);
   assert.deepEqual(loading, {
     role: 'status',
     live: 'polite',
@@ -214,18 +214,18 @@ test('renderer: Vault NO_STORAGE loading, error and retry states expose accessib
     label: 'settings.vaultNoStorageLabel',
   });
 
-  assert.equal(await evalJs(\`window.__mountVaultNoStorage('ready')\`), true);
-  await waitFor(\`document.querySelector('[data-testid="nostorage-loading"]') === null\`, 10_000, 'Vault policy ready state');
-  const ready = await evalJs(\`(() => {
+  assert.equal(await evalJs(`window.__mountVaultNoStorage('ready')`), true);
+  await waitFor(`document.querySelector('[data-testid="nostorage-loading"]') === null`, 10_000, 'Vault policy ready state');
+  const ready = await evalJs(`(() => {
     const toggle = document.querySelector('input[type="checkbox"]');
     return { disabled: toggle?.disabled ?? null, label: toggle?.labels?.[0]?.textContent?.trim() ?? '' };
-  })()\`);
+  })()`);
   assert.equal(ready.disabled, false, 'the policy toggle is available only after loading completes');
   assert.equal(ready.label, 'settings.vaultNoStorageLabel', 'the checkbox keeps its visible label');
 
-  assert.equal(await evalJs(\`window.__mountVaultNoStorage('error')\`), true);
-  await waitFor(\`document.querySelector('[data-testid="nostorage-error"]') !== null\`, 10_000, 'Vault policy error state');
-  const error = await evalJs(\`(() => {
+  assert.equal(await evalJs(`window.__mountVaultNoStorage('error')`), true);
+  await waitFor(`document.querySelector('[data-testid="nostorage-error"]') !== null`, 10_000, 'Vault policy error state');
+  const error = await evalJs(`(() => {
     const message = document.querySelector('[data-testid="nostorage-error"]');
     const retry = document.querySelector('[data-testid="nostorage-retry"]');
     const toggle = document.querySelector('input[type="checkbox"]');
@@ -239,7 +239,7 @@ test('renderer: Vault NO_STORAGE loading, error and retry states expose accessib
       toggleDisabled: toggle?.disabled ?? null,
       retryDisabled: retry?.disabled ?? null,
     };
-  })()\`);
+  })()`);
   assert.equal(error.role, 'alert', 'Vault policy failures are announced assertively');
   assert.equal(error.atomic, 'true', 'the complete error is announced as one update');
   assert.equal(error.text, 'Vault NO_STORAGE status could not be verified.');
@@ -249,6 +249,6 @@ test('renderer: Vault NO_STORAGE loading, error and retry states expose accessib
   assert.equal(error.toggleDisabled, true, 'unknown Vault policy must keep the toggle disabled');
   assert.equal(error.retryDisabled, false, 'the retry action remains available');
 
-  await evalJs(\`document.querySelector('[data-testid="nostorage-retry"]').click()\`);
+  await evalJs(`document.querySelector('[data-testid="nostorage-retry"]').click()`);
   assert.equal(await evalJs('window.__vaultRetryCount'), 1, 'retry invokes the supplied Vault reload handler');
 });
