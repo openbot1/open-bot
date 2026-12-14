@@ -72,7 +72,10 @@ test('public Browser V1/V2 options cannot inject a launcher around the fail-clos
 });
 
 test('the tools package root keeps production Browser factories public but not test-only factories', async () => {
-  const publicTools = await import('@open-bot/tools');
+  const publicToolsModule = await import('@open-bot/tools');
+  // Node may expose a CommonJS workspace package through the default export
+  // when its nearest package.json does not declare type: module.
+  const publicTools = publicToolsModule.default ?? publicToolsModule;
 
   assert.equal(typeof publicTools.createBrowserSession, 'function');
   assert.equal(typeof publicTools.createBrowserV2Session, 'function');
