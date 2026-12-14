@@ -212,10 +212,10 @@
 }
 
 .agent-teams-v3-pane-log {
-  background: #111820;
-  border: 1px solid #293746;
+  background: var(--bg-chat);
+  border: 1px solid var(--border);
   border-radius: 7px;
-  color: #d8e4ef;
+  color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
   line-height: 1.55;
