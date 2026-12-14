@@ -1291,9 +1291,12 @@ test('restore rollback revalidates directory identity after lstat and before ope
 
   const originalCopyFileSync = fsDefault.copyFileSync;
   const originalLstatSync = fsDefault.lstatSync;
+  const originalOpenDirSync = fsDefault.opendirSync;
   let copyFailed = false;
   let filesRootLstatCount = 0;
   let swapped = false;
+  let openedExternalDirectory = false;
+  let externalDirectoryRead = false;
 
   try {
     fsDefault.copyFileSync = (source, destination, mode) => {
@@ -1318,6 +1321,18 @@ test('restore rollback revalidates directory identity after lstat and before ope
       }
       return stat;
     };
+    fsDefault.opendirSync = (target, options) => {
+      const directory = originalOpenDirSync(target, options);
+      if (swapped && path.resolve(String(target)) === path.resolve(filesDir)) {
+        openedExternalDirectory = true;
+        const originalReadSync = directory.readSync.bind(directory);
+        directory.readSync = (...args) => {
+          externalDirectoryRead = true;
+          return originalReadSync(...args);
+        };
+      }
+      return directory;
+    };
     syncBuiltinESMExports();
 
     assert.throws(
@@ -1327,12 +1342,15 @@ test('restore rollback revalidates directory identity after lstat and before ope
   } finally {
     fsDefault.copyFileSync = originalCopyFileSync;
     fsDefault.lstatSync = originalLstatSync;
+    fsDefault.opendirSync = originalOpenDirSync;
     syncBuiltinESMExports();
   }
 
   assert.equal(copyFailed, true, 'the restore copy must enter rollback after backup is complete');
-  assert.equal(filesRootLstatCount >= 3, true, 'the test must reach clearDirContents initial lstat');
+  assert.equal(filesRootLstatCount >= 4, true, 'the test must reach the identity recheck after opendir');
   assert.equal(swapped, true, 'the workspace root must be replaced after lstat returns');
+  assert.equal(openedExternalDirectory, true, 'opendir must encounter the replacement symlink target');
+  assert.equal(externalDirectoryRead, false, 'the opened external directory must be rejected before any entry is read');
   assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
   assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-canary');
 
