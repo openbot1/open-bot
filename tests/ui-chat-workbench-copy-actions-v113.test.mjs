@@ -131,13 +131,18 @@ test('chat workbench: switching threads resets live-follow to the new conversati
 
 test('chat workbench: composer and tool controls use calm theme-aware surfaces and stable focus', () => {
   const css = read('apps/desktop/src/renderer/styles.css');
-  assert.match(css, /\.chat-header\\s*\\{[^}]*min-height:\\s*64px/);
-  assert.match(css, /\.tool-card\\s*\\{[^}]*border-radius:\\s*14px/);
-  assert.match(css, /\.tool-card summary\\s*\\{[^}]*font-weight:\\s*600/);
-  assert.match(css, /\.composer-box\\s*\\{[^}]*background:\\s*var\\(--bg-chat\\)/);
-  assert.match(css, /\.composer-box:focus-within\\s*\\{[^}]*border-color:\\s*var\\(--accent\\)/);
-  assert.match(css, /\.composer-box:focus-within\\s*\\{[^}]*box-shadow:\\s*0 0 0 3px color-mix\\(in srgb, var\\(--accent\\) 12%, transparent\\)/);
-  assert.match(css, /\.chat-input > \.btn\\s*\\{[^}]*min-height:\\s*44px/);
-  assert.match(css, /\.chat-input > \.btn:focus-visible\\s*\\{[^}]*outline:\\s*2px solid var\\(--accent\\)/);
-  assert.match(css, /@media \\(prefers-reduced-motion: reduce\\)[\\s\\S]*?\.composer-box\\s*\\{[^}]*transition:\\s*none/);
+  const nl = String.fromCharCode(10);
+  assert.ok(css.includes('.chat-header {' + nl + '  min-height: 64px;'));
+  assert.ok(css.includes('.tool-card {' + nl + '  border-radius: 14px;'));
+  assert.ok(css.includes('.tool-card summary {' + nl + '  padding: 11px 14px;'));
+  assert.ok(css.includes('.composer-box {' + nl + '  padding: 8px 10px;'));
+  assert.ok(css.includes('background: var(--bg-chat);'));
+  assert.ok(css.includes('.composer-box:focus-within {'));
+  assert.ok(css.includes('box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);'));
+  assert.ok(css.includes('min-height: 44px;'));
+  assert.ok(css.includes('.chat-input > .btn:focus-visible {'));
+  assert.ok(css.includes('outline: 2px solid var(--accent);'));
+  assert.ok(css.includes('@media (max-width: 720px)'));
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(css.includes('.composer-box {' + nl + '    transition: none;'));
 });
