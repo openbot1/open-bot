@@ -26,6 +26,9 @@ import {
   EgressTelemetry,
   extractNetworkTargets,
   validateEgressPolicy,
+  getConfiguredNat64Prefixes,
+  getEffectiveNat64Prefixes,
+  isPrivateIp,
 } from '../packages/core/dist/egress/index.js';
 import {
   resolveTeamEgressPolicy,
@@ -77,6 +80,105 @@ async function rejectsEgress(promise, kind) {
 // ---------------------------------------------------------------------------
 // Fail-closed mặc định
 // ---------------------------------------------------------------------------
+
+function nat64Address(prefixLength, ipv4) {
+  const prefixGroups = [0x2001, 0x4860, 0x0100, 0, 0, 0, 0, 0];
+  let value = prefixGroups.reduce((result, group) => (result << 16n) | BigInt(group), 0n);
+  value &= ((1n << BigInt(prefixLength)) - 1n) << BigInt(128 - prefixLength);
+  const octets = ipv4.split('.').map(Number);
+  const v4 = octets.reduce((result, octet) => (result << 8n) | BigInt(octet), 0n);
+  if (prefixLength === 96) value |= v4;
+  else {
+    const highBits = 64 - prefixLength;
+    const lowBits = 32 - highBits;
+    const high = v4 >> BigInt(lowBits);
+    const lowMask = lowBits === 0 ? 0n : (1n << BigInt(lowBits)) - 1n;
+    const low = v4 & lowMask;
+    value |= high << 64n;
+    if (lowBits > 0) value |= low << BigInt(128 - (72 + lowBits));
+  }
+  return Array.from({ length: 8 }, (_, index) =>
+    ((value >> BigInt((7 - index) * 16)) & 0xffffn).toString(16),
+  ).join(':');
+}
+
+function nat64Prefix(prefixLength) {
+  return nat64Address(prefixLength, '0.0.0.0') + '/' + prefixLength;
+}
+
+test('egress: malformed operator NAT64 prefix-list inputs use one diagnostic across callers', () => {
+  assert.throws(
+    () => getEffectiveNat64Prefixes(null),
+    /Invalid operator NAT64 prefix list/,
+  );
+  assert.throws(
+    () => getEffectiveNat64Prefixes('2001:4860::/96'),
+    /Invalid operator NAT64 prefix list/,
+  );
+  assert.throws(
+    () => getEffectiveNat64Prefixes(['not-an-ip/96']),
+    /Invalid operator NAT64 prefix;/,
+  );
+});
+
+test('egress: operator-configured RFC 6052 NAT64 prefixes classify embedded IPv4 for every allowed prefix length', () => {
+  for (const prefixLength of [32, 40, 48, 56, 64, 96]) {
+    const prefix = nat64Prefix(prefixLength);
+    assert.equal(isPrivateIp(nat64Address(prefixLength, '169.254.169.254'), [prefix]), true, prefix);
+    assert.equal(isPrivateIp(nat64Address(prefixLength, '8.8.8.8'), [prefix]), false, prefix);
+  }
+  assert.equal(isPrivateIp('2001:4860:100:0:100:0:808:808', ['2001:4860:100:0:100:0::/96']), true, 'non-zero RFC 6052 u octet must fail closed');
+  const validPublic64 = nat64Address(64, '8.8.8.8');
+  const invalidSuffix64 = validPublic64.replace(/:0$/, ':1');
+  assert.equal(isPrivateIp(invalidSuffix64, [nat64Prefix(64)]), true, 'non-zero RFC 6052 suffix must fail closed');
+  assert.equal(isPrivateIp(validPublic64, ['2001:4860:101::/64']), false, 'non-matching operator prefix must not decode this address');
+
+  const nestedPrivateAddress = nat64Address(96, '169.254.169.254');
+  const overlappingPrefixes = ['2001:4860::/32', '2001:4860:100::/96'];
+  assert.equal(
+    isPrivateIp(nestedPrivateAddress, overlappingPrefixes),
+    true,
+    'overlapping /32 and /96 Pref64 interpretations must fail closed when the broad prefix decodes a public address',
+  );
+  assert.equal(
+    isPrivateIp(nestedPrivateAddress, [...overlappingPrefixes].reverse()),
+    true,
+    'overlapping Pref64 classification must not depend on configured prefix order',
+  );
+});
+
+test('egress: mapped, NAT64, 6to4 and special IPv6 forms cannot bypass private IP checks', () => {
+  for (const address of [
+    '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1',
+    '64:ff9b::a00:1', '64:ff9b::a9fe:a9fe', '64:ff9b::169.254.169.254', '64:ff9b:1::a9fe:a9fe',
+    '2002:a00:1::', '2002:a9fe:a9fe::', '2002:808:808::', '::a00:1',
+    'fec0::1', '100::1', '2001::1', '2001:2:1::1', '2001:5::1', '2001:1f::1', '2001:40::1', '2001:db8::1', '3fff::1', '1000::1', '4000::1',
+    '192.0.0.1', '192.0.0.8', '192.0.0.170', '192.0.0.171', '192.88.99.1', '192.88.99.2', '198.18.0.1', '198.19.255.254',
+  ]) {
+    assert.equal(isPrivateIp(address), true, address + ' must be classified as non-public');
+  }
+  for (const address of ['192.0.0.9', '192.0.0.10', '::ffff:808:808', '64:ff9b::808:808', '2001:1::1', '2001:1::2', '2001:1::3', '2001:3::1', '2001:4:112::1', '2001:20::1', '2001:2f:abcd::1', '2001:30::1', '2001:3f:abcd::1']) {
+    assert.equal(isPrivateIp(address), false, address + ' is globally reachable and must remain public');
+  }
+});
+
+test('egress: operator NAT64 prefixes load from environment and fail closed when malformed', () => {
+  const original = process.env.OPEN_BOT_NAT64_PREFIXES;
+  try {
+    process.env.OPEN_BOT_NAT64_PREFIXES = '2001:4860:100::/96';
+    assert.deepEqual(getConfiguredNat64Prefixes(), ['2001:4860:100::/96']);
+    assert.deepEqual(getEffectiveNat64Prefixes([]), ['2001:4860:100::/96'], 'empty caller prefix list cannot disable operator configuration');
+    assert.equal(isPrivateIp('2001:4860:100::a9fe:a9fe'), true, 'embedded metadata IPv4 is private');
+    assert.equal(isPrivateIp('2001:4860:100::a9fe:a9fe', []), true, 'explicit empty array cannot bypass operator NAT64 policy');
+    assert.equal(isPrivateIp('2001:4860:100::5db8:d822'), false, 'embedded public IPv4 remains public');
+    process.env.OPEN_BOT_NAT64_PREFIXES = 'not-a-prefix';
+    assert.throws(() => getConfiguredNat64Prefixes(), /Invalid OPEN_BOT_NAT64_PREFIXES/);
+    assert.throws(() => isPrivateIp('93.184.216.34'), /Invalid OPEN_BOT_NAT64_PREFIXES/);
+  } finally {
+    if (original === undefined) delete process.env.OPEN_BOT_NAT64_PREFIXES;
+    else process.env.OPEN_BOT_NAT64_PREFIXES = original;
+  }
+});
 
 test('egress: không có policy thì chặn (unconfigured) — undefined, null, tắt', async () => {
   await rejectsEgress(checkEgress('https://example.com', undefined), 'unconfigured');
@@ -132,10 +234,11 @@ test('egress: allowlist host — khớp exact + wildcard, ngoài list chặn kh�
 });
 
 test('egress: allowlist IP/CIDR — trong dải qua, ngoài dải chặn', async () => {
-  const policy = { mode: 'allowlist', allowIpRanges: ['93.184.216.0/24', '2001:db8::/32'] };
+  const policy = { mode: 'allowlist', allowIpRanges: ['93.184.216.0/24', '2001:4860:4860::/48'] };
   assert.equal((await checkEgress('https://93.184.216.10/', policy)).reason, 'allowlisted-ip');
   // IPv6 trong URL phải có ngoặc vuông (chuẩn WHATWG URL).
-  assert.equal((await checkEgress('https://[2001:db8::1]/', policy)).reason, 'allowlisted-ip');
+  assert.equal((await checkEgress('https://[2001:4860:4860::8888]/', policy)).reason, 'allowlisted-ip');
+  await rejectsEgress(checkEgress('https://[2001:db8::1]/', policy), 'blocked');
   await rejectsEgress(checkEgress('https://8.8.8.8/', policy), 'blocked');
   await rejectsEgress(checkEgress('https://93.184.217.1/', policy), 'blocked');
   // Dải TEST-NET (203.0.113.0/24) là đích "private" theo luật SSRF nên
@@ -674,4 +777,26 @@ test('egress: daemon session_write chặn dòng curl tới host cấm, dòng là
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('egress: stalled DNS fails closed within the shared lookup deadline', async () => {
+  const policy = { mode: 'allow-public' };
+  const startedAt = Date.now();
+  await rejectsEgress(
+    checkEgress('https://stalled-egress.example/', policy, {
+      dnsTimeoutMs: 25,
+      lookupFn: () => new Promise(() => {}),
+    }),
+    'unreachable',
+  );
+  assert.ok(Date.now() - startedAt < 1_000, 'shared egress DNS must be bounded');
+  await assert.rejects(
+    assertEgressUrl('https://stalled-ssrf.example/', policy, {
+      dnsTimeoutMs: 25,
+      lookupFn: () => new Promise(() => {}),
+    }),
+    (error) => error instanceof EgressError && error.kind === 'unreachable',
+    'egress-aware SSRF validation must use the same DNS deadline',
+  );
 });
