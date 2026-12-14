@@ -38,7 +38,7 @@ test('Agent Teams v3 renders a responsive, sectioned coordination workspace', ()
 });
 
 test('Agent Teams v3 styling uses theme tokens and adapts to compact windows', () => {
-  for (const token of ['var(--bg-panel)', 'var(--bg-chat)', 'var(--border)', 'var(--accent)']) {
+  for (const token of ['var(--bg-panel)', 'var(--bg-chat)', 'var(--border)', 'var(--text-dim)']) {
     assert.ok(styles.includes(token), `missing theme token ${token}`);
   }
   assert.ok(styles.includes('@media (max-width: 900px)'));
