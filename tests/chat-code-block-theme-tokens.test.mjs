@@ -55,8 +55,8 @@ test('fenced code surfaces use semantic tokens rather than fixed dark-theme colo
 test('Light, System Dark and explicit Dark define complete code-block palettes', () => {
   const palettes = [
     paletteFor(':root'),
-    paletteFor(':root:not\\(\\[data-theme\\]\\)'),
-    paletteFor(':root\\[data-theme="dark"\\]'),
+    paletteFor(':root:not([data-theme])'),
+    paletteFor(':root[data-theme="dark"]'),
   ];
 
   for (const palette of palettes) {
@@ -81,7 +81,7 @@ test('Light, System Dark and explicit Dark define complete code-block palettes',
 });
 
 test('Paper theme has a warm code palette independent of Light and Dark', () => {
-  const paper = paletteFor(':root\\[data-theme="paper"\\]');
+  const paper = paletteFor(':root[data-theme="paper"]');
   assert.equal(color(paper, '--md-code-bg'), '#f3ead8');
   assert.equal(color(paper, '--md-code-head-bg'), '#eadfc9');
   assert.equal(color(paper, '--md-code-text'), '#352b1e');
@@ -100,9 +100,9 @@ test('syntax highlighting and the code-copy control follow the active palette', 
 test('code text, syntax, header labels and copy controls meet WCAG AA contrast', () => {
   const palettes = [
     paletteFor(':root'),
-    paletteFor(':root:not\\(\\[data-theme\\]\\)'),
-    paletteFor(':root\\[data-theme="dark"\\]'),
-    paletteFor(':root\\[data-theme="paper"\\]'),
+    paletteFor(':root:not([data-theme])'),
+    paletteFor(':root[data-theme="dark"]'),
+    paletteFor(':root[data-theme="paper"]'),
   ];
 
   for (const palette of palettes) {
