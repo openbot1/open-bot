@@ -1272,3 +1272,75 @@ test('snapshot creation does not enumerate an outside directory swapped in after
     'the original workspace data remains in the detached directory',
   );
 });
+
+
+test('restore rollback revalidates directory identity after lstat and before opening enumeration', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('second.txt', 'second-original');
+  const filesDir = workspace.meta.filesDir;
+  const detachedFilesDir = `${filesDir}.detached`;
+  const outside = path.join(root, 'outside-before-enumeration');
+  fs.mkdirSync(outside);
+  const canary = path.join(outside, 'must-not-be-enumerated-or-cleared.txt');
+  fs.writeFileSync(canary, 'outside-canary', 'utf8');
+
+  const originalCopyFileSync = fsDefault.copyFileSync;
+  const originalLstatSync = fsDefault.lstatSync;
+  let copyFailed = false;
+  let filesRootLstatCount = 0;
+  let swapped = false;
+
+  try {
+    fsDefault.copyFileSync = (source, destination, mode) => {
+      if (!copyFailed && String(source).includes(path.join('snapshots', snapshot.id, 'files'))) {
+        copyFailed = true;
+        throw new Error('force restore into rollback directory cleanup');
+      }
+      return originalCopyFileSync(source, destination, mode);
+    };
+    fsDefault.lstatSync = (target, options) => {
+      const stat = originalLstatSync(target, options);
+      if (copyFailed && path.resolve(String(target)) === path.resolve(filesDir)) {
+        filesRootLstatCount += 1;
+        // Two checks belong to assertWorkspaceFilesRoot() in restore's catch
+        // path. The third is clearDirContents()' initial lstat; replace the
+        // pathname immediately after it returns, before opendirSync().
+        if (filesRootLstatCount === 3 && !swapped) {
+          fs.renameSync(filesDir, detachedFilesDir);
+          fs.symlinkSync(outside, filesDir, 'dir');
+          swapped = true;
+        }
+      }
+      return stat;
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /restore failed and rollback was incomplete; backup preserved at /,
+    );
+  } finally {
+    fsDefault.copyFileSync = originalCopyFileSync;
+    fsDefault.lstatSync = originalLstatSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(copyFailed, true, 'the restore copy must enter rollback after backup is complete');
+  assert.equal(filesRootLstatCount >= 3, true, 'the test must reach clearDirContents initial lstat');
+  assert.equal(swapped, true, 'the workspace root must be replaced after lstat returns');
+  assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-canary');
+
+  const backupDirs = fs.readdirSync(workspace.meta.dir)
+    .filter((entry) => entry.startsWith('.restore-backup-'));
+  assert.equal(backupDirs.length, 1, 'rollback must preserve the backup after detecting the path swap');
+  const backupDir = path.join(workspace.meta.dir, backupDirs[0]);
+  assert.equal(fs.readFileSync(path.join(backupDir, 'state.txt'), 'utf8'), 'snapshot-state');
+  assert.equal(fs.readFileSync(path.join(backupDir, 'second.txt'), 'utf8'), 'second-original');
+  assert.equal(fs.readFileSync(path.join(detachedFilesDir, 'state.txt'), 'utf8'), 'snapshot-state');
+});
