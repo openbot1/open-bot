@@ -1,6 +1,6 @@
 name: Native draft release
 
-# Deliberately manual-only. Dispatch from the exact protected release tag; never from a PR or push.
+# Deliberately manual-only. Dispatch from the exact release tag after tag-protection configuration; never from a PR or push.
 on:
   workflow_dispatch:
     inputs:
@@ -34,7 +34,7 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
     steps:
-      - name: Require dispatch from the exact protected release tag
+      - name: Require dispatch from the exact tag with protection configured
         shell: bash
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -49,11 +49,11 @@ jobs:
             exit 1
           fi
           if [[ "$GITHUB_REF_PROTECTED" != "true" ]]; then
-            echo "::error::The selected release tag has no GitHub branch-protection/ruleset configuration."
+            echo "::error::GitHub reports no branch-protection/ruleset configuration for the selected tag."
             exit 1
           fi
 
-      - name: Checkout the protected release tag selected for this run
+      - name: Checkout the release tag selected for this run
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
