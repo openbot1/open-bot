@@ -53,9 +53,10 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout the release tag selected for this run
+      - name: Checkout the immutable commit that triggered this tag dispatch
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
