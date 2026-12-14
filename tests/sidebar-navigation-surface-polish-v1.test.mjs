@@ -39,12 +39,12 @@ test('Selected bot and thread controls expose current selection to assistive tec
 
 
 test('Sidebar navigation popup uses a labeled navigation landmark, not an incomplete ARIA menu pattern', () => {
-  assert.match(sidebar, /import \\{ useEffect, useId, useState \\} from 'react'/);
-  assert.match(sidebar, /<nav className="sidebar-nav" aria-label=\\{t\\('sidebar\\.navMenu'\\)\\}>/);
-  assert.match(sidebar, /aria-controls=\\{navPanelId\\}/);
-  assert.match(sidebar, /<div className="sidebar-nav-dropdown" id=\\{navPanelId\\}/);
-  assert.doesNotMatch(sidebar, /aria-haspopup="menu"/);
-  assert.doesNotMatch(sidebar, /role="menu"/);
+  assert.ok(sidebar.includes("import { useEffect, useId, useState } from 'react';"));
+  assert.ok(sidebar.includes("<nav className=\"sidebar-nav\" aria-label={t('sidebar.navMenu')}>"));
+  assert.ok(sidebar.includes("aria-controls={navPanelId}"));
+  assert.ok(sidebar.includes('<div className="sidebar-nav-dropdown" id={navPanelId}'));
+  assert.ok(!sidebar.includes('aria-haspopup="menu"'));
+  assert.ok(!sidebar.includes('role="menu"'));
 });
 
 test('Sidebar preserves selected and focused navigation in Windows forced-colors mode', () => {
