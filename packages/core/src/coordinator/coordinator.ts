@@ -8575,17 +8575,27 @@ export class AgentCoordinator {
     const entry = this.getBot(params.botId);
     const threadId =
       typeof params.threadId === 'string' && params.threadId ? params.threadId : undefined;
-    // v0.65: includeAttachments re-reads stored images for display
-    // only (default false — run-context readers stay text-only).
-    const messages = entry.memory.getHistory(params.botId, params.limit ?? 50, threadId, {
-      includeAttachments: params.includeAttachments === true,
-    });
+    // v0.65: display reloads use a separate projection that carries
+    // persisted creation timestamps and attachments. Agent history keeps
+    // the original provider-facing shape and never includes UI metadata.
+    if (params.includeAttachments === true) {
+      const messages = entry.memory.getHistoryForDisplay(
+        params.botId,
+        params.limit ?? 50,
+        threadId,
+      );
+      return {
+        messages: messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          createdAt: m.createdAt,
+          ...(m.attachments && m.attachments.length > 0 ? { attachments: m.attachments } : {}),
+        })),
+      };
+    }
+    const messages = entry.memory.getHistory(params.botId, params.limit ?? 50, threadId);
     return {
-      messages: messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        ...(m.attachments && m.attachments.length > 0 ? { attachments: m.attachments } : {}),
-      })),
+      messages: messages.map((m) => ({ role: m.role, content: m.content })),
     };
   }
 

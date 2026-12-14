@@ -351,6 +351,7 @@ test('vision persistence: coordinator saveMessage/getHistory RPC round-trip', as
       },
     });
     const { thread } = coordinator.createThread({ botId: 'bot-vision' });
+    const savedAt = Date.now();
     const saved = coordinator.saveMessage({
       botId: 'bot-vision',
       role: 'user',
@@ -367,7 +368,8 @@ test('vision persistence: coordinator saveMessage/getHistory RPC round-trip', as
     const dbBytes = fs.readFileSync(path.join(ws, '.open-bot', 'memory.db'));
     assert.ok(!dbBytes.toString('latin1').includes(MARKER_B64), 'DB must not contain marker base64');
 
-    // Display reload: attachments come back byte-identical.
+    // Display reload: attachments and their original persisted timestamp
+    // come back together. The renderer must not substitute the current reload time.
     const withImages = coordinator.getHistory({
       botId: 'bot-vision',
       limit: 50,
@@ -376,9 +378,14 @@ test('vision persistence: coordinator saveMessage/getHistory RPC round-trip', as
     });
     assert.equal(withImages.messages.length, 1);
     assert.deepEqual(withImages.messages[0].attachments, [MARKER]);
-    // Default: text only.
+    assert.equal(typeof withImages.messages[0].createdAt, 'number');
+    assert.ok(Number.isFinite(withImages.messages[0].createdAt));
+    assert.ok(withImages.messages[0].createdAt >= savedAt);
+    assert.ok(withImages.messages[0].createdAt <= Date.now());
+    // Default: provider-facing history remains text-only and has no UI timestamp.
     const plain = coordinator.getHistory({ botId: 'bot-vision', limit: 50, threadId: thread.id });
     assert.equal(plain.messages[0].attachments, undefined);
+    assert.equal(plain.messages[0].createdAt, undefined);
     // Same through getThreadHistory.
     const viaThread = coordinator.getThreadHistory({
       threadId: thread.id,
