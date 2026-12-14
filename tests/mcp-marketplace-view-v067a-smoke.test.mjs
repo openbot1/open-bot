@@ -88,8 +88,12 @@ const REGISTRY = {
     },
   ],
 };
-for (const appDir of ['@open-bot/desktop', 'open-bot']) {
-  const dir = path.join(xdgDir, appDir, 'marketplace');
+for (const userDataDir of [
+  path.join(xdgDir, '@open-bot/desktop'),
+  path.join(xdgDir, 'open-bot'),
+  cdpUserDataDir,
+]) {
+  const dir = path.join(userDataDir, 'marketplace');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
 }
