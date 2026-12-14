@@ -38,20 +38,54 @@ test('live tool-call payloads redact nested secret fields and known provider key
   }, 'redaction must not mutate the original event');
 });
 
-test('live tool results redact bearer, provider-key and free-form credential patterns', () => {
+test('live tool-call payloads cover pwd, AWS key id, signatures and sig properties', () => {
   const safe = sanitizeToolEventPayload({
-    callId: 'call-2',
-    ok: false,
-    output: [
-      'Authorization: Bearer INLINE_RESULT_BEARER',
-      'provider returned sk-ant-1234567890abcdef',
-      'debug apiKey=INLINE_RESULT_API_KEY',
-    ].join('\n'),
+    args: {
+      pwd: 'INLINE_PWD_SECRET',
+      awsAccessKeyId: 'AKIAABCDEFGHIJKLMNOP',
+      signature: 'SIGNATURE_FIELD_SECRET',
+      sig: 'SIG_FIELD_SECRET',
+      safe: 'ordinary text',
+    },
   });
 
-  assert.doesNotMatch(safe.output, /INLINE_RESULT_BEARER|sk-ant-1234567890abcdef|INLINE_RESULT_API_KEY/);
-  assert.match(safe.output, /Bearer <redacted>/);
-  assert.match(safe.output, /<redacted>/);
+  assert.deepEqual(safe.args, {
+    pwd: REDACTED,
+    awsAccessKeyId: REDACTED,
+    signature: REDACTED,
+    sig: REDACTED,
+    safe: 'ordinary text',
+  });
+});
+
+test('live tool results redact common provider tokens, signed URLs and private-key blocks', () => {
+  const secretValues = [
+    'token ghp_123456789012345678901234567890123456',
+    'Hugging Face hf_' + 'H'.repeat(32),
+    'AWS secret AWS_SECRET_ACCESS_KEY=AWS_SECRET_MATERIAL_123456',
+    'https://alice:URL_PASSWORD_SECRET@mcp.example/resource?X-Amz-Credential=AWS_PRESIGNED_CREDENTIAL_SECRET&X-Amz-Signature=AWS_PRESIGNED_SIGNATURE_SECRET&view=summary',
+    'https://mcp.example/resource?X-Amz-Credential=AWS_PRESIGNED_CREDENTIAL_ONLY&X-Amz-Signature=AWS_PRESIGNED_SIGNATURE_ONLY&view=summary',
+    'AWS_SESSION_TOKEN=AWS_SESSION_TOKEN_SECRET_MATERIAL',
+    'X-Amz-Security-Token: AWS_HEADER_SESSION_TOKEN_SECRET',
+    '-----BEGIN PRIVATE KEY-----\\nPRIVATE_MATERIAL\\n-----END PRIVATE KEY-----',
+    "password: 'a multi word secret'",
+    'pwd=INLINE_PWD_ASSIGNMENT_SECRET',
+    'MISTRAL_API_KEY=MISTRAL_ENV_SECRET_MATERIAL_123456',
+    'AZURE_OPENAI_API_KEY=AZURE_ENV_SECRET_MATERIAL_123456',
+    'Authorization: Bearer TEXT_HEADER_SECRET_MATERIAL',
+    'jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzZWNyZXQifQ.signature-material-123456',
+  ];
+
+  for (const value of secretValues) {
+    assert.equal(sanitizeToolEventPayload(value), REDACTED, value);
+  }
+
+  const result = sanitizeToolEventPayload({
+    callId: 'call-2',
+    ok: false,
+    output: 'Authorization: Bearer INLINE_RESULT_BEARER',
+  });
+  assert.equal(result.output, REDACTED);
 });
 
 test('live tool payloads stay bounded without applying the log-only 2 KB text limit', () => {
