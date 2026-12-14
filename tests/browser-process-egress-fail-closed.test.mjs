@@ -71,6 +71,18 @@ test('public Browser V1/V2 options cannot inject a launcher around the fail-clos
   assert.doesNotMatch(toolsIndexSource, /createBrowserSessionForTesting|createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
 });
 
+test('the tools package root keeps production Browser factories public but not test-only factories', async () => {
+  const publicTools = await import('@open-bot/tools');
+
+  assert.equal(typeof publicTools.createBrowserSession, 'function');
+  assert.equal(typeof publicTools.createBrowserV2Session, 'function');
+  assert.equal(typeof publicTools.createBrowserV2ToolsSession, 'function');
+
+  assert.equal(publicTools.createBrowserSessionForTesting, undefined);
+  assert.equal(publicTools.createBrowserV2SessionForTesting, undefined);
+  assert.equal(publicTools.createBrowserV2ToolsSessionForTesting, undefined);
+});
+
 test('the tools package blocks deep imports into compiled Browser test-only launcher helpers', async () => {
   const internalSubpaths = [
     '@open-bot/tools/dist/browserAutomation.js',
