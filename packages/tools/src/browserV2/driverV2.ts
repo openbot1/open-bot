@@ -21,12 +21,14 @@
  *    độ, có qua vision fallback không, và lần chặn nào.
  *  - Snapshot sau mỗi step đi qua `SnapshotCache`: model chỉ nhận diff.
  *
- * Khi không có browser thật (test / CI không có Chromium): dùng fake
- * launcher (`createFakeBrowserV2Driver` trong file test helper, hoặc
- * bất kỳ `BrowserV2Launcher` nào caller inject) — mọi logic gate/cache/
- * diff đều chạy y hệt.
+ * Khi không có browser thật (test / CI không có Chromium), fixture
+ * tests dùng factory nội bộ riêng. `BrowserV2Options` production không
+ * nhận custom launcher; session mặc định luôn đi qua fail-closed gate.
  */
 import { chromium } from 'playwright';
+import { assertBrowserProcessEgressBoundaryReady } from '../browserProcessEgressBoundary';
+import { disablePageWebRtc, startBrowserEgressProxy } from '../browserNetworkProxy';
+import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -45,6 +47,12 @@ export type { EgressGateDecision };
 const DEFAULT_NAVIGATION_TIMEOUT_MS = 30_000;
 const DEFAULT_ACTION_TIMEOUT_MS = 10_000;
 const DEFAULT_IDLE_CLOSE_MS = 5 * 60_000;
+
+const BROWSER_V2_TEST_LAUNCHER = Symbol('browser-v2-test-launcher');
+interface BrowserV2TestLauncherCapability {
+  [BROWSER_V2_TEST_LAUNCHER]: true;
+  launcher: BrowserV2Launcher;
+}
 
 // ---------------------------------------------------------------------------
 // Driver v2 (mở rộng page driver v1)
@@ -74,20 +82,45 @@ export interface BrowserDriverV2 {
   close(): Promise<void>;
 }
 
-export type BrowserV2Launcher = (opts: { headless: boolean }) => Promise<BrowserDriverV2>;
+export type BrowserV2Launcher = (opts: {
+  headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
+}) => Promise<BrowserDriverV2>;
 
 /** Launcher Playwright thật (headless Chromium). */
 export async function launchPlaywrightBrowserV2(opts: {
   headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
 }): Promise<BrowserDriverV2> {
+  // Do not start even the loopback listener until a native process-tree boundary exists.
+  assertBrowserProcessEgressBoundaryReady();
+  const egressProxy = await startBrowserEgressProxy({
+    allowLocalUrls: opts.allowLocalUrls,
+    lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes,
+  });
   let browser;
+  let context;
   try {
-    const launchArgs =
-      typeof process.getuid === 'function' && process.getuid() === 0
-        ? ['--no-sandbox']
-        : [];
+    const launchArgs = [
+      ...(typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : []),
+      '--disable-quic',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    ];
     browser = await chromium.launch({ headless: opts.headless, args: launchArgs });
+    // Configure the allowlisted proxy on the isolated BrowserContext itself.
+    // Playwright 1.65.0 sends this as proxyServer/proxyBypassList on
+    // Target.createBrowserContext; every page must use this exact context.
+    context = await browser.newContext({
+      proxy: { server: egressProxy.server, bypass: '<-loopback>' },
+    });
   } catch (err) {
+    await browser?.close().catch(() => undefined);
+    await egressProxy.close().catch(() => undefined);
     throw new Error(
       `Failed to launch Chromium via Playwright: ${(err as Error).message} ` +
         `(Is a Chromium build installed? Run \`npx playwright install chromium\`.)`,
@@ -95,7 +128,8 @@ export async function launchPlaywrightBrowserV2(opts: {
   }
   return {
     async newPage(): Promise<BrowserV2PageDriver> {
-      const page = await browser.newPage();
+      const page = await context.newPage();
+      await disablePageWebRtc(page);
       const base: BrowserPageDriver = {
         url: () => page.url(),
         title: () => page.title(),
@@ -132,7 +166,13 @@ export async function launchPlaywrightBrowserV2(opts: {
         },
       };
     },
-    close: () => browser.close().catch(() => undefined),
+    close: async () => {
+      try {
+        await browser.close().catch(() => undefined);
+      } finally {
+        await egressProxy.close().catch(() => undefined);
+      }
+    },
   };
 }
 
@@ -144,12 +184,12 @@ export interface BrowserV2Options {
   defaultNavigationTimeoutMs?: number;
   defaultActionTimeoutMs?: number;
   idleCloseMs?: number;
-  /** Cho phép http(s) tới loopback/private (mặc định false — SSRF guard). */
+  /** Cho phép localhost/loopback tường minh chỉ; LAN riêng và metadata vẫn bị chặn. */
   allowLocalUrls?: boolean;
   /** DNS resolver cho SSRF check (test inject fake). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
-  /** Override launcher (test inject fake; mặc định Playwright thật). */
-  createBrowser?: BrowserV2Launcher;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
   /** Cấu hình egress gate (allowlist domain). */
   egress?: EgressGateOptions;
   /** Cấu hình snapshot cache (diff threshold...). */
@@ -226,22 +266,26 @@ export class BrowserV2Session {
   readonly cache: SnapshotCache;
   readonly vision: VisionFallback;
   private readonly opts: Required<
-    Omit<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
+    Omit<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
   > &
-    Pick<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'workspaceDir'>;
+    Pick<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes' | 'workspaceDir'>;
+  private readonly testLauncher?: BrowserV2Launcher;
   private readonly state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
   private stepCounter = 0;
   private stepLog: BrowserV2StepRecord[] = [];
   private currentUrl = '';
 
-  constructor(opts: BrowserV2Options = {}) {
+  constructor(opts: BrowserV2Options = {}, testCapability?: BrowserV2TestLauncherCapability) {
+    this.testLauncher = testCapability && testCapability[BROWSER_V2_TEST_LAUNCHER]
+      ? testCapability.launcher
+      : undefined;
     this.opts = {
       defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
       defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
       idleCloseMs: opts.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
-      createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
+      nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes),
       workspaceDir: opts.workspaceDir,
     };
     this.gate = new BrowserEgressGate(opts.egress ?? {});
@@ -295,8 +339,14 @@ export class BrowserV2Session {
       armIdleTimer(this.state, this.opts.idleCloseMs);
       return this.state.page;
     }
-    const launcher = this.opts.createBrowser ?? launchPlaywrightBrowserV2;
-    const driver = await launcher({ headless: true });
+    if (!this.testLauncher) assertBrowserProcessEgressBoundaryReady();
+    const launcher = this.testLauncher ?? launchPlaywrightBrowserV2;
+    const driver = await launcher({
+      headless: true,
+      allowLocalUrls: this.opts.allowLocalUrls,
+      lookupFn: this.opts.lookupFn,
+      nat64Prefixes: this.opts.nat64Prefixes,
+    });
     this.state.driver = driver;
     try {
       this.state.page = await driver.newPage();
@@ -324,6 +374,7 @@ export class BrowserV2Session {
     const url = await validateNavigateUrl(rawUrl, {
       allowLocalUrls: this.opts.allowLocalUrls,
       lookupFn: this.opts.lookupFn,
+      nat64Prefixes: this.opts.nat64Prefixes,
     });
     const page = await this.ensurePage(ctx?.signal);
     await page.goto(url.toString(), { timeout: this.opts.defaultNavigationTimeoutMs });
@@ -511,7 +562,18 @@ function countNodesOf(nodes: A11yNode[]): number {
   return n;
 }
 
-/** Tạo session v2 (factory — giống `createBrowserSession` của v1). */
+/** Tạo session v2; mọi launch mặc định phải qua native process-boundary gate. */
 export function createBrowserV2Session(opts: BrowserV2Options = {}): BrowserV2Session {
   return new BrowserV2Session(opts);
+}
+
+/**
+ * Internal fixture/test factory. Not re-exported from the public tools index.
+ * BrowserV2Options intentionally has no caller-supplied launcher field.
+ */
+export function createBrowserV2SessionForTesting(
+  opts: BrowserV2Options,
+  launcher: BrowserV2Launcher,
+): BrowserV2Session {
+  return new BrowserV2Session(opts, { [BROWSER_V2_TEST_LAUNCHER]: true, launcher });
 }
