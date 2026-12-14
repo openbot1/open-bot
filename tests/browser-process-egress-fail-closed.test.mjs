@@ -22,7 +22,6 @@ const toolsIndexSource = readFileSync(
   'utf8',
 );
 
-
 const unavailable = /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed/;
 
 test('default Browser v1 and v2 launchers fail closed without starting the proxy or Chromium', async () => {
@@ -70,4 +69,20 @@ test('public Browser V1/V2 options cannot inject a launcher around the fail-clos
   );
 
   assert.doesNotMatch(toolsIndexSource, /createBrowserSessionForTesting|createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
+});
+
+test('the tools package blocks deep imports into compiled Browser test-only launcher helpers', async () => {
+  const internalSubpaths = [
+    '@open-bot/tools/dist/browserAutomation.js',
+    '@open-bot/tools/dist/browserV2/driverV2.js',
+    '@open-bot/tools/dist/browserV2Tools.js',
+  ];
+
+  for (const specifier of internalSubpaths) {
+    await assert.rejects(
+      () => import(specifier),
+      (error) => error?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+      `internal test helper path must not be package-importable: ${specifier}`,
+    );
+  }
 });
