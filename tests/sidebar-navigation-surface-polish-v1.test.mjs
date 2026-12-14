@@ -36,3 +36,32 @@ test('Selected bot and thread controls expose current selection to assistive tec
   assert.ok(sidebar.includes("aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}"));
   assert.ok(sidebar.includes("aria-current={thread.id === selectedThreadId ? 'true' : undefined}"));
 });
+
+test('icon-only Sidebar controls expose localized accessible names', () => {
+  const controls = [
+    ["onClick={onCreate}", "aria-label={t('sidebar.createBot')}"],
+    ["onClick={() => onEdit(bot)}", "aria-label={t('sidebar.editBot')}"],
+    ["onClick={() => onClone(bot)}", "aria-label={t('sidebar.cloneBot')}"],
+    ["onClick={() => onDelete(bot)}", "aria-label={t('sidebar.deleteBot')}"],
+    ["onClick={() => {\n                      setRenamingId(thread.id);", "aria-label={t('thread.rename')}"],
+    ["onClick={() => setDeleteTarget(thread)}", "aria-label={t('thread.delete')}"],
+    ["onClick={() => setNavOpen((v) => !v)}", "aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}"],
+  ];
+
+  for (const [action, accessibleName] of controls) {
+    const actionIndex = sidebar.indexOf(action);
+    assert.notEqual(actionIndex, -1, `expected Sidebar control: ${action}`);
+    const buttonStart = sidebar.lastIndexOf('<button', actionIndex);
+    const buttonEnd = sidebar.indexOf('>', actionIndex);
+    assert.ok(buttonStart >= 0 && buttonEnd > buttonStart, `expected button for ${action}`);
+    assert.ok(
+      sidebar.slice(buttonStart, buttonEnd).includes(accessibleName),
+      `expected accessible name ${accessibleName}`,
+    );
+  }
+});
+
+test('Sidebar navigation menu uses menuitem semantics for its destinations', () => {
+  assert.match(sidebar, /role="menu"[^>]*data-testid="sidebar-nav-dropdown"/);
+  assert.match(sidebar, /role="menuitem"\s+data-nav-key=\{item\.key\}/);
+});
