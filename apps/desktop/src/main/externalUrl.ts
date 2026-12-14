@@ -18,7 +18,7 @@ export function resolveExternalHttpUrl(raw: unknown): string | null {
 
 /** Mail links are supported by the Markdown renderer and leave the app via
  * the OS mail handler. Keep this scheme narrow: no authority/host, credentials,
- * control characters, or empty recipient/query-only target. */
+ * control characters, or an entirely empty mailto target. */
 export function resolveExternalMailtoUrl(raw: unknown): string | null {
   if (
     typeof raw !== 'string' ||
@@ -33,7 +33,7 @@ export function resolveExternalMailtoUrl(raw: unknown): string | null {
     const url = new URL(raw);
     if (url.protocol !== 'mailto:') return null;
     if (url.hostname || url.username || url.password || url.port) return null;
-    if (!url.pathname) return null;
+    if (!url.pathname && !url.search) return null;
     return url.toString();
   } catch {
     return null;
