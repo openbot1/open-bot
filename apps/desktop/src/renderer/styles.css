@@ -333,3 +333,113 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .eval-v111-item.selected { border-color: var(--accent); }
 .eval-v111-detail { margin: 0 20px 12px; padding: 8px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
 .eval-v111-detail p { margin: 4px 0; }
+
+
+/* v1.12 (Workbench polish): give the primary conversation surface a
+ * calmer reading measure, clearer assistant/tool surfaces and a focused
+ * composer. All colours continue to come from the active theme tokens. */
+.chat-header {
+  min-height: 64px;
+  padding: 14px clamp(18px, 3vw, 32px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.035);
+}
+.chat-header h2 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.chat-body {
+  padding: clamp(24px, 4vw, 40px) clamp(18px, 5vw, 56px);
+  gap: 18px;
+  scroll-padding-block: 24px;
+}
+.msg {
+  width: fit-content;
+  max-width: min(860px, 84%);
+  padding: 14px 18px;
+  border-radius: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.045);
+}
+.msg.assistant {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-top-left-radius: 6px;
+}
+.msg.user {
+  border: 1px solid transparent;
+  border-bottom-right-radius: 6px;
+}
+.msg.system {
+  width: auto;
+  max-width: 90%;
+  padding: 4px 10px;
+  box-shadow: none;
+}
+.tool-card {
+  width: min(860px, 88%);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+}
+.tool-card summary {
+  padding: 11px 14px;
+  font-weight: 600;
+}
+.tool-card pre {
+  padding: 14px 16px;
+  line-height: 1.55;
+}
+.chat-input {
+  align-items: flex-end;
+  gap: 10px;
+  padding: 16px clamp(18px, 3vw, 32px) 20px;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.035);
+}
+.composer-box {
+  padding: 8px 10px;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-chat);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.composer-box textarea {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  line-height: 1.5;
+  box-shadow: none;
+}
+.composer-box textarea:focus {
+  outline: none;
+  border-color: transparent;
+}
+.chat-input > .btn {
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: 10px;
+}
+.chat-input > .btn.secondary {
+  background: var(--bg-chat);
+}
+@media (max-width: 900px) {
+  .chat-body { padding: 22px 18px; }
+  .msg { max-width: 90%; }
+}
+@media (max-width: 720px) {
+  .chat-body { padding: 18px 14px; gap: 14px; }
+  .msg { max-width: 100%; padding: 12px 14px; }
+  .tool-card { width: 100%; }
+  .chat-input { gap: 8px; padding: 12px; }
+  .chat-input > .btn { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-box { transition: none; }
+}
