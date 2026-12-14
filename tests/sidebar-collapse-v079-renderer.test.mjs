@@ -120,10 +120,16 @@ function dispatchKey(type, key, code, windowsVirtualKeyCode) {
   });
 }
 
+async function insertText(text) {
+  // Use the renderer's focused element and Chromium's text-input path.
+  // Synthetic DOM events do not exercise the browser's real input pipeline.
+  await sendCdp('Input.insertText', { text });
+}
+
 async function pressKey(key, code, windowsVirtualKeyCode) {
-  // Callers bring the Electron page forward and focus the target first.
-  // Re-activating the page after DOM focus can move focus away from the
-  // control under Xvfb, so dispatch the native key sequence directly.
+  // Callers bring the Electron page forward before focusing the target.
+  // Do not call Page.bringToFront here: it can move focus away from the
+  // focused control under Xvfb immediately before native activation.
   const downType = key === 'Enter' ? 'rawKeyDown' : 'keyDown';
   await dispatchKey(downType, key, code, windowsVirtualKeyCode);
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
@@ -352,4 +358,101 @@ test('renderer: bot and thread icon actions expose localized accessible names', 
   })()`);
   assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
   assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
+});
+
+
+test('renderer: bot and thread selection state updates aria-pressed in expanded and collapsed sidebars', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread B'), 10_000, 'both thread rows to mount');
+
+  const botState = (id) => `document.querySelector('[data-bot-id="${id}"] > button.bot-item')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(botState('bot-a')), 'true', 'initially selected Bot A is pressed');
+  assert.equal(await evalJs(botState('bot-b')), 'false', 'unselected Bot B is not pressed');
+  await evalJs(`document.querySelector('[data-bot-id="bot-b"] > button.bot-item').click()`);
+  await waitFor(`document.querySelector('[data-bot-id="bot-b"] > button.bot-item')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'Bot B selected state to update');
+  assert.equal(await evalJs(botState('bot-a')), 'false', 'previous bot selection clears');
+  assert.equal(await evalJs(botState('bot-b')), 'true', 'new bot selection is exposed');
+
+  const threadState = (title) => `document.querySelector('[data-testid="thread-row"] button.bot-item[title="${title}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(threadState('Thread A')), 'true', 'initially selected Thread A is pressed');
+  assert.equal(await evalJs(threadState('Thread B')), 'false', 'unselected Thread B is not pressed');
+  await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'Thread B selected state to update');
+  assert.equal(await evalJs(threadState('Thread A')), 'false', 'previous thread selection clears');
+  assert.equal(await evalJs(threadState('Thread B')), 'true', 'new thread selection is exposed');
+
+  assert.equal(await evalJs('window.__mountSidebar(true)'), true, 'mounting Sidebar collapsed');
+  await waitFor(bodyHas('Bot A'), 10_000, 'collapsed bot rail to mount');
+  const avatarState = (id) => `document.querySelector('button.bot-avatar[data-bot-id="${id}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(avatarState('bot-a')), 'true', 'collapsed selected avatar exposes pressed state');
+  assert.equal(await evalJs(avatarState('bot-b')), 'false', 'collapsed unselected avatar is not pressed');
+  await evalJs(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]').click()`);
+  await waitFor(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'collapsed Bot B selection state to update');
+  assert.equal(await evalJs(avatarState('bot-a')), 'false', 'collapsed previous bot selection clears');
+});
+
+
+test('renderer: thread search result exposes selected state and selects the matching thread', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread list to mount');
+
+  const search = 'document.querySelector(\'[data-testid="thread-search"]\')';
+  await evalJs(`${search}.focus()`);
+  await insertText('Thread');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"] button[aria-pressed]').length === 2`,
+    5_000,
+    'both matching thread search results to render',
+  );
+
+  const resultState = (title) => `document.querySelector('[data-testid="thread-row"] button.bot-item[title="${title}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(resultState('Thread A')), 'true', 'current thread search result is pressed');
+  assert.equal(await evalJs(resultState('Thread B')), 'false', 'other thread search result is not pressed');
+
+  const threadBResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')`;
+  assert.equal(await ensureXFocus(), true, 'Electron harness owns X focus before thread-search Enter');
+  await evalJs(`${threadBResult}.focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === ${threadBResult}`),
+    true,
+    'Thread B search result owns DOM focus before Enter',
+  );
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(
+    `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`,
+    5_000,
+    'Enter activates the focused search result, closes search, and exposes the new selection in the thread list',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed')`),
+    'false',
+    'previous thread selection clears after choosing a search result with Enter',
+  );
+
+  await evalJs(`${search}.focus()`);
+  await insertText('Thread');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"] button[aria-pressed]').length === 2`,
+    5_000,
+    'thread search results to render again for Space-key activation',
+  );
+  const threadAResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')`;
+  assert.equal(await ensureXFocus(), true, 'Electron harness regains X focus before thread-search Space');
+  await evalJs(`${threadAResult}.focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === ${threadAResult}`),
+    true,
+    'Thread A search result owns DOM focus before Space',
+  );
+  await pressKey(' ', 'Space', 32);
+  await waitFor(
+    `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed') === 'true'`,
+    5_000,
+    'Space activates the focused search result and updates the selected thread',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed')`),
+    'false',
+    'previous thread selection clears after choosing a search result with Space',
+  );
 });
