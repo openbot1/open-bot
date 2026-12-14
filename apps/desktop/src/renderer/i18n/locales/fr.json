@@ -795,6 +795,7 @@
   "chat.dropFilesHere": "Déposez les fichiers ici pour les joindre",
   "chat.emptyGreeting": "Aucun message pour l'instant. Dites bonjour à {name} !",
   "chat.fileNotReadable": "Impossible de lire « {name} » comme texte.",
+  "chat.historyRegionLabel": "Conversation avec {name}",
   "chat.imageAttachedNote": "Image jointe « {name} » ({size}) — le bot ne peut pas encore voir les images, veuillez décrire l'image avec des mots.",
   "chat.imageUnavailable": "Image indisponible — le fichier est manquant ou endommagé.",
   "chat.inputPlaceholder": "Écrivez au bot… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)",

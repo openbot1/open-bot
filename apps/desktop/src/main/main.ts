@@ -4220,7 +4220,9 @@ async function historyFromMemory(
           id: randomUUID(),
           role: r.role as 'user' | 'assistant' | 'system',
           text: r.content,
-          createdAt: Date.now(),
+          // A history reload must preserve the SQLite timestamp, not the
+          // time this view happened to request the messages.
+          createdAt: r.createdAt ?? Number.NaN,
           ...(r.attachments && r.attachments.length > 0
             ? { attachments: r.attachments }
             : {}),

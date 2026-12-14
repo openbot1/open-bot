@@ -28,6 +28,7 @@ import {
   type BrowserTtsVoice,
 } from '../voice/ttsBrowser';
 import Markdown from './Markdown';
+import { copyTextToClipboard } from './clipboard';
 import ComposerAutocomplete from './ComposerAutocomplete';
 import {
   ATTACHMENT_MAX_FILE_BYTES,
@@ -123,6 +124,12 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary);
 }
 
+function formatChatMessageTimestamp(timestamp: number): { dateTime: string; label: string } | null {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+  return { dateTime: date.toISOString(), label: date.toLocaleString() };
+}
+
 /** Screen the user is looking at during a voice call (P0-1 surface
  *  register). The spoken reply is shaped for this surface: a desk user
  *  sees the transcript/diff, a CarPlay user sees nothing. The type
@@ -161,8 +168,32 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
 
 export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+
+  const copyMessage = async (id: string, text: string): Promise<void> => {
+    const copied = await copyTextToClipboard(text);
+    setMessageCopyState({ id, result: copied ? 'copied' : 'failed' });
+  };
   const [input, setInput] = useState('');
+  const [messageCopyState, setMessageCopyState] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // Keep the reader anchored to history while new messages/tools stream in.
+  // Auto-follow is enabled only while the viewport remains near the latest item.
+  const shouldFollowChatRef = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const awayFromLatest = distanceFromBottom > 80;
+    shouldFollowChatRef.current = !awayFromLatest;
+    setShowJumpToLatest(awayFromLatest);
+  };
+  const jumpToLatest = () => {
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -483,8 +514,20 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
 
   useEffect(() => {
     const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && shouldFollowChatRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    }
   }, [messages, toolEvents, status]);
+
+  // A different bot is a different conversation context: begin at its latest
+  // messages instead of carrying the previous conversation's scroll position.
+  useEffect(() => {
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [bot?.id]);
 
   useEffect(() => {
     if (!bot) return;
@@ -739,6 +782,9 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setAttachments([]);
     setAttachNotice(null);
     setAutocomplete(null);
+    // Explicitly submitting a prompt returns the conversation to live-follow mode.
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
     onSend(text, vision.length > 0 ? vision : undefined);
   };
 
@@ -1295,12 +1341,24 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         )}
       </header>
 
-      <div className="chat-body" ref={bodyRef}>
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
+        {messages.map((m) => {
+          const timestamp = formatChatMessageTimestamp(m.createdAt);
+          return (
+            <article
+              key={m.id}
+              className={`msg ${m.role}`}
+              aria-label={
+                m.role === 'user'
+                  ? t('voice.v9.turn.user')
+                  : m.role === 'assistant'
+                    ? bot.name
+                    : undefined
+              }
+            >
             {/* v0.63 (vision channel): user bubbles carry their images
                 as thumbnails (data URL built from the bubble's own
                 base64 — never logged); click to view large. v0.65:
@@ -1370,19 +1428,45 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 kills the utterance (system engine or browser voice)
                 and resets the state immediately. */}
             {m.role === 'assistant' && m.text && (
-              <button
-                className="btn secondary msg-speak"
-                data-testid={`speak-${m.id}`}
-                onClick={() =>
-                  void (speakingId === m.id ? stopSpeaking() : speakMessage(m.id, m.text))
-                }
-                title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
-              >
-                {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
-              </button>
+              <div className="msg-actions">
+                <button
+                  type="button"
+                  className="msg-action"
+                  data-testid={`copy-message-${m.id}`}
+                  aria-live="polite"
+                  aria-atomic="true"
+                  aria-label={
+                    messageCopyState?.id === m.id
+                      ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
+                      : t('chat.copyMessage')
+                  }
+                  onClick={() => void copyMessage(m.id, m.text)}
+                >
+                  {messageCopyState?.id === m.id
+                    ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
+                    : t('chat.copyMessage')}
+                </button>
+                <button
+                  type="button"
+                  className="msg-action msg-speak"
+                  data-testid={`speak-${m.id}`}
+                  onClick={() =>
+                    void (speakingId === m.id ? stopSpeaking() : speakMessage(m.id, m.text))
+                  }
+                  title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
+                >
+                  {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
+                </button>
+              </div>
             )}
-          </div>
-        ))}
+            {timestamp && (
+              <time className="msg-time" dateTime={timestamp.dateTime}>
+                {timestamp.label}
+              </time>
+            )}
+          </article>
+          );
+        })}
         {toolEvents.map((ev) => (
           <details key={ev.id} className="tool-card" open={!ev.done}>
             <summary>
@@ -1404,6 +1488,16 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </details>
         ))}
+        {showJumpToLatest && (
+          <button
+            type="button"
+            className="chat-jump-latest"
+            data-testid="chat-jump-to-latest"
+            onClick={jumpToLatest}
+          >
+            ↓ {t('chat.jumpToLatest')}
+          </button>
+        )}
         {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
         {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}

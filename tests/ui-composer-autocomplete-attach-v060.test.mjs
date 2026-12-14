@@ -362,7 +362,7 @@ test('ChatView attachment icon button exposes an explicit localized accessible n
   const markerIndex = chat.indexOf(marker);
   assert.ok(markerIndex >= 0, 'attachment action is present');
   const openingStart = chat.lastIndexOf('<button', markerIndex);
-  const openingEnd = chat.indexOf('>\n          📎', markerIndex);
+  const openingEnd = chat.indexOf('>\\n          📎', markerIndex);
   assert.ok(openingStart >= 0 && openingEnd > markerIndex, 'attachment action has an opening button tag');
   const openingTag = chat.slice(openingStart, openingEnd);
   assert.ok(
