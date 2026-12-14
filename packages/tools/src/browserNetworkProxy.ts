@@ -345,6 +345,7 @@ export async function startBrowserEgressProxy(
       const destroyUpstream = () => upstream.destroy();
       let upstreamTimer: ReturnType<typeof setTimeout> | undefined;
       let socketConnected = false;
+      let upstreamResponseStarted = false;
       const clearUpstreamTimer = () => {
         if (upstreamTimer) clearTimeout(upstreamTimer);
         upstreamTimer = undefined;
@@ -389,6 +390,7 @@ export async function startBrowserEgressProxy(
       });
 
       upstream.once('response', (upstreamRes) => {
+        upstreamResponseStarted = true;
         armUpstreamTimer();
         res.writeHead(
           upstreamRes.statusCode ?? 502,
@@ -418,7 +420,11 @@ export async function startBrowserEgressProxy(
         }
         badGatewayResponse(res);
       });
-      upstream.once('close', clearUpstreamTimer);
+      upstream.once('close', () => {
+        // ClientRequest can close before the response body finishes. Keep the
+        // idle deadline armed until IncomingMessage reaches end/close.
+        if (!upstreamResponseStarted) clearUpstreamTimer();
+      });
       req.pipe(upstream);
     }).catch(() => deniedResponse(res));
   });
