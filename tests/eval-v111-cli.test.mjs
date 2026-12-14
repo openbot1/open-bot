@@ -39,7 +39,17 @@ function runCli(dataDir, args) {
 
 function runCliOk(dataDir, args) {
   const result = runCli(dataDir, args);
-  assert.equal(result.status, 0, `open-bot ${args.join(' ')} failed (status ${result.status}): ${result.stderr}`);
+  assert.equal(
+    result.status,
+    0,
+    `open-bot ${args.join(' ')} failed: ${JSON.stringify({
+      status: result.status,
+      signal: result.signal,
+      error: result.error?.message,
+      stdout: result.stdout,
+      stderr: result.stderr,
+    })}`,
+  );
   return result.stdout;
 }
 
