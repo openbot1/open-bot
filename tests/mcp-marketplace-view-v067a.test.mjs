@@ -264,7 +264,7 @@ test('CDP marketplace smoke seeds the fake registry inside its isolated Electron
   assert.ok(smoke.includes('cdpUserDataDir,'), 'isolated CDP profile is one of the seeded app-data candidates');
   assert.ok(smoke.includes("const dir = path.join(userDataDir, 'marketplace')"));
   assert.ok(smoke.includes("path.join(dir, 'mcp-servers.json')"));
-});;
+});
 
 test('wiring: every new mcp.* key exists in both locales with matching placeholders', () => {
   const vi = JSON.parse(read(path.join(renderer, 'i18n/locales/vi.json')));
