@@ -34,14 +34,39 @@ test('the platform-test matrix checks version mirrors before build can auto-sync
   assert.ok(build > check, 'version:check must run before build');
 });
 
-test('both version checks follow dependency installation', () => {
-  assert.equal(CI.split('run: npm run version:check').length - 1, 2);
-  const blocks = CI.split('run: npm run version:check');
-  assert.equal(blocks.length, 3);
-  for (const before of blocks.slice(0, 2)) {
-    const install = before.lastIndexOf('run: npm ci');
-    assert.ok(install >= 0, 'each version check must follow npm ci');
+
+test('the browser SSRF job checks version mirrors before its build and Chromium install', () => {
+  const job = jobSection('browser-ssrf');
+  const install = job.indexOf('run: npm ci');
+  const check = job.indexOf('run: npm run version:check');
+  const chromium = job.indexOf('run: npx playwright install --with-deps chromium');
+  const build = job.indexOf('run: npm run build');
+  assert.ok(install >= 0, 'browser-ssrf job must install dependencies');
+  assert.ok(check > install, 'browser-ssrf version:check must follow npm ci');
+  assert.ok(chromium > check, 'browser-ssrf version:check must precede Chromium installation');
+  assert.ok(build > chromium, 'browser-ssrf must build after Chromium dependencies are installed');
+});
+
+test('all build jobs check version mirrors after dependency installation', () => {
+  const jobs = [
+    ['build-test', 'platform'],
+    ['platform', 'browser-ssrf'],
+    ['browser-ssrf', null],
+  ];
+  for (const [name, nextName] of jobs) {
+    const job = jobSection(name, nextName);
+    const check = job.indexOf('run: npm run version:check');
+    const build = job.indexOf('run: npm run build');
+    const install = check >= 0 ? job.lastIndexOf('run: npm ci', check) : -1;
+    assert.ok(install >= 0, name + ' version check must follow npm ci');
+    assert.ok(check > install, name + ' must check version mirrors after dependency installation');
+    assert.ok(build > check, name + ' must check version mirrors before build');
   }
+  assert.equal(
+    CI.split('run: npm run version:check').length - 1,
+    jobs.length,
+    'update this build-job inventory when CI adds or removes a build job',
+  );
 });
 
 test('CI uses the read-only check command, never the synchronizing command', () => {
