@@ -12733,7 +12733,7 @@ function createWindow(): void {
     handleExternalWindowOpen(
       details,
       (url) => shell.openExternal(url),
-      () => console.error('[open-bot] Unable to open external HTTP(S) link in the system browser.'),
+      () => console.error('[open-bot] Unable to open an external link in the system handler.'),
     ),
   );
 
