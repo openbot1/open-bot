@@ -703,9 +703,6 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .chat-input {
   flex-wrap: wrap;
 }
-.chat-input .composer-box {
-  min-width: 0;
-}
 .chat-input > .btn {
   flex: 0 0 auto;
   min-height: 44px;
