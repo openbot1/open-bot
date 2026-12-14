@@ -1342,5 +1342,5 @@ test('restore rollback revalidates directory identity after lstat and before ope
   const backupDir = path.join(workspace.meta.dir, backupDirs[0]);
   assert.equal(fs.readFileSync(path.join(backupDir, 'state.txt'), 'utf8'), 'snapshot-state');
   assert.equal(fs.readFileSync(path.join(backupDir, 'second.txt'), 'utf8'), 'second-original');
-  assert.equal(fs.readFileSync(path.join(detachedFilesDir, 'state.txt'), 'utf8'), 'snapshot-state');
+  assert.deepEqual(fs.readdirSync(detachedFilesDir), [], 'the original files were already secured in the rollback backup');
 });
