@@ -24,7 +24,7 @@ test('Agent Teams v3 renders a responsive, sectioned coordination workspace', ()
     'className="main agent-teams-v3-view"',
     'className="agent-teams-v3-header"',
     'className="agent-teams-v3-detail"',
-    'className="agent-teams-v3-summary"',
+    'agent-teams-v3-panel agent-teams-v3-summary',
     'className="agent-teams-v3-teammate-list"',
     'className="agent-teams-v3-wave-list"',
     'className="agent-teams-v3-pane-grid"',
