@@ -27,10 +27,13 @@ export function resolveExternalMailtoUrl(raw: unknown): string | null {
     /[\x00-\x1f\x7f]/.test(raw)
   ) return null;
   try {
+    // Reject encoded CR/LF and other control bytes too; a mail handler may
+    // decode recipient/header fields after the URL leaves the application.
+    if (/[\x00-\x1f\x7f]/.test(decodeURIComponent(raw))) return null;
     const url = new URL(raw);
     if (url.protocol !== 'mailto:') return null;
     if (url.hostname || url.username || url.password || url.port) return null;
-    if (!url.pathname && !url.search) return null;
+    if (!url.pathname) return null;
     return url.toString();
   } catch {
     return null;
