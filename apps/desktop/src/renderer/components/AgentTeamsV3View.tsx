@@ -230,7 +230,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 <ul className="agent-teams-v3-activity-list">
                 {selected.conversation.slice(-10).map((entry, i) => (
                   <li key={`${entry.at}-${i}`} className="agent-teams-v3-activity-item">
-                    <time dateTime={new Date(entry.at).toISOString()}>
+                    <time>
                       {new Date(entry.at).toLocaleString()}
                     </time>
                     <span className="agent-teams-v3-activity-kind">{entry.kind}</span>
