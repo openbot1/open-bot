@@ -257,6 +257,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               data-bot-id={bot.id}
               title={bot.name}
               aria-label={bot.name}
+              aria-current={bot.id === selectedBotId ? 'true' : undefined}
               onClick={() => onSelect(bot.id)}
             >
               {botInitial(bot.name)}
@@ -271,7 +272,13 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               {botInitial(bot.name)}
             </span>
           )}
-          <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelect(bot.id)} title={bot.description?.trim() ? `${bot.name} — ${bot.description.trim()}` : bot.name}>
+          <button
+            className="bot-item"
+            style={{ border: 'none', padding: 0 }}
+            onClick={() => onSelect(bot.id)}
+            title={bot.description?.trim() ? `${bot.name} — `${bot.description.trim()}` : bot.name}
+            aria-current={bot.id === selectedBotId ? 'true' : undefined}
+          >
             <span className="name">
               {bot.name}
               <span className="meta">{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</span>
@@ -359,6 +366,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                   <button
                     className="bot-item"
                     style={{ border: 'none', padding: 0 }}
+                    aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}
                     onClick={() => {
                       onSelectThread(hit.thread.id);
                       setQuery('');
@@ -394,7 +402,13 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                       aria-label={t('thread.renamePlaceholder')}
                     />
                   ) : (
-                    <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelectThread(thread.id)} title={thread.title}>
+                    <button
+                      className="bot-item"
+                      style={{ border: 'none', padding: 0 }}
+                      onClick={() => onSelectThread(thread.id)}
+                      title={thread.title}
+                      aria-current={thread.id === selectedThreadId ? 'true' : undefined}
+                    >
                       <span className="name">
                         {thread.title}
                         <span className="meta">
@@ -421,14 +435,13 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
         </>
       )}
       <div style={{ flex: 1 }} />
-      <div className="sidebar-nav">
+      <nav className="sidebar-nav" aria-label={t('sidebar.navMenu')}>
         <button
           className="btn secondary"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
           aria-expanded={navOpen}
-          aria-haspopup="menu"
-          onClick={() => setNavOpen((v) => !v)}
+remove menu popup          onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
           {collapsed ? '⋯' : t('sidebar.navMenu')}
@@ -439,7 +452,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
             <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
-            <div className="sidebar-nav-dropdown" role="menu" data-testid="sidebar-nav-dropdown">
+            <div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown">
             {navItems.map((item) => (
               <button
                 key={item.key}
@@ -457,7 +470,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             </div>
           </>
         )}
-      </div>
+      </nav>
       <p className="sidebar-note" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 0' }}>
         {t('sidebar.localFirstNote')}
       </p>
