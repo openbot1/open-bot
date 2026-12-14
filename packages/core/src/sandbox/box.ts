@@ -486,7 +486,7 @@ export class BotBoxManager {
           // setup diagnostic so CI can distinguish a missing binary from a
           // namespace/kernel denial without ever retrying as an unsandboxed run.
           const rawDiagnostic = backendDiagnostic || (backendSetupFailed(stderr) ? stderr : '');
-          const diagnostic = rawDiagnostic.trim().replace(/[\\r\\n\\t]+/g, ' ').slice(0, 800);
+          const diagnostic = rawDiagnostic.trim().replace(/[\r\n\t]+/g, ' ').slice(0, 800);
           const diagnosticSuffix = diagnostic ? ` Backend diagnostic: ${diagnostic}.` : '';
           reject(new Error(`Sandbox isolation required for box "${box.id}" but backend "${requested}" failed.${diagnosticSuffix} Refusing to run without isolation.`));
           return;
