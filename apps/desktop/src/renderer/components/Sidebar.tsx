@@ -220,7 +220,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           {collapsed ? '»' : '«'}
         </button>
       </div>
-      <button className="btn" onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
+      <button className="btn" aria-label={t('sidebar.createBot')} onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
       <h2>{t('sidebar.yourBots')}</h2>
       <input
         type="search"
@@ -313,9 +313,9 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           <button className="icon-btn" title={botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')} aria-label={botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')} onClick={() => onTogglePin(bot.id)}>📌</button>
           <button className="icon-btn" title={t('botMgmt.hide')} aria-label={t('botMgmt.hide')} onClick={() => onToggleHide(bot.id)}>🙈</button>
           <button className="icon-btn" title={t('botMgmt.copyId')} aria-label={t('botMgmt.copyId')} onClick={() => onCopyConversationId(bot.id)}>🔗</button>
-          <button className="icon-btn" title={t('sidebar.editBot')} onClick={() => onEdit(bot)}>✏️</button>
-          <button className="icon-btn" title={t('sidebar.cloneBot')} onClick={() => onClone(bot)}>📋</button>
-          <button className="icon-btn" title={t('sidebar.deleteBot')} onClick={() => onDelete(bot)}>🗑️</button>
+          <button className="icon-btn" title={t('sidebar.editBot')} aria-label={t('sidebar.editBot')} onClick={() => onEdit(bot)}>✏️</button>
+          <button className="icon-btn" title={t('sidebar.cloneBot')} aria-label={t('sidebar.cloneBot')} onClick={() => onClone(bot)}>📋</button>
+          <button className="icon-btn" title={t('sidebar.deleteBot')} aria-label={t('sidebar.deleteBot')} onClick={() => onDelete(bot)}>🗑️</button>
         </div>
       ))}
       {hidden.length > 0 && (
@@ -412,6 +412,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                   <button
                     className="icon-btn"
                     title={t('thread.rename')}
+                    aria-label={t('thread.rename')}
                     onClick={() => {
                       setRenamingId(thread.id);
                       setRenameValue(thread.title);
@@ -419,7 +420,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                   >
                     ✏️
                   </button>
-                  <button className="icon-btn" title={t('thread.delete')} onClick={() => setDeleteTarget(thread)}>🗑️</button>
+                  <button className="icon-btn" title={t('thread.delete')} aria-label={t('thread.delete')} onClick={() => setDeleteTarget(thread)}>🗑️</button>
                 </div>
               ))}
             </>
@@ -434,6 +435,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           data-testid="sidebar-nav-menu"
           aria-expanded={navOpen}
           aria-haspopup="menu"
+          aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
@@ -451,6 +453,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 key={item.key}
                 type="button"
                 className="btn secondary"
+                role="menuitem"
                 data-nav-key={item.key}
                 onClick={() => {
                   setNavOpen(false);
