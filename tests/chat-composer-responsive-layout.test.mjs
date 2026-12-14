@@ -10,13 +10,13 @@ const responsiveCss = css.slice(
   css.lastIndexOf('/* v1.14 (Workbench responsive composer):'),
 );
 
-test('Chat composer can wrap actions instead of shrinking the input indefinitely', () => {
+test('Chat composer can wrap action controls at intermediate window widths', () => {
   assert.match(responsiveCss, /\.chat-input\s*\{[^}]*flex-wrap:\s*wrap/);
   assert.match(responsiveCss, /\.chat-input \.composer-box\s*\{[^}]*min-width:\s*0/);
   assert.match(responsiveCss, /\.chat-input > \.btn\s*\{[^}]*flex:\s*0 0 auto;[\s\S]*?min-height:\s*44px/);
 });
 
-test('narrow Chat windows keep a full-width composer above its action row', () => {
+test('narrow Chat windows keep the composer above touch-sized actions', () => {
   const mobileRules = responsiveCss.slice(responsiveCss.lastIndexOf('@media (max-width: 720px)'));
   assert.match(
     mobileRules,
