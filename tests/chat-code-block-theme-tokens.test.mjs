@@ -8,7 +8,7 @@ const styles = readFileSync(
 );
 
 function paletteFor(selector) {
-  const lines = styles.split(/\\r?\\n/);
+  const lines = styles.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === `${selector} {`);
   assert.notEqual(start, -1, `missing theme selector: ${selector}`);
 
@@ -21,7 +21,7 @@ function paletteFor(selector) {
       if (character === '}') depth -= 1;
     }
     if (index > start && depth > 0) body.push(line);
-    if (depth === 0) return body.join('\\n');
+    if (depth === 0) return body.join('\n');
   }
 
   assert.fail(`unterminated theme block: ${selector}`);
