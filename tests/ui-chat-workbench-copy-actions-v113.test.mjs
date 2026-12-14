@@ -128,3 +128,16 @@ test('chat workbench: switching threads resets live-follow to the new conversati
   assert.ok(effect.includes('setShowJumpToLatest(false)'));
   assert.ok(effect.includes('el.scrollTop = el.scrollHeight'));
 });
+
+test('chat workbench: composer and tool controls use calm theme-aware surfaces and stable focus', () => {
+  const css = read('apps/desktop/src/renderer/styles.css');
+  assert.match(css, /\.chat-header\\s*\\{[^}]*min-height:\\s*64px/);
+  assert.match(css, /\.tool-card\\s*\\{[^}]*border-radius:\\s*14px/);
+  assert.match(css, /\.tool-card summary\\s*\\{[^}]*font-weight:\\s*600/);
+  assert.match(css, /\.composer-box\\s*\\{[^}]*background:\\s*var\\(--bg-chat\\)/);
+  assert.match(css, /\.composer-box:focus-within\\s*\\{[^}]*border-color:\\s*var\\(--accent\\)/);
+  assert.match(css, /\.composer-box:focus-within\\s*\\{[^}]*box-shadow:\\s*0 0 0 3px color-mix\\(in srgb, var\\(--accent\\) 12%, transparent\\)/);
+  assert.match(css, /\.chat-input > \.btn\\s*\\{[^}]*min-height:\\s*44px/);
+  assert.match(css, /\.chat-input > \.btn:focus-visible\\s*\\{[^}]*outline:\\s*2px solid var\\(--accent\\)/);
+  assert.match(css, /@media \\(prefers-reduced-motion: reduce\\)[\\s\\S]*?\.composer-box\\s*\\{[^}]*transition:\\s*none/);
+});
