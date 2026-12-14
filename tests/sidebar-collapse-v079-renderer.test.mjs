@@ -62,7 +62,7 @@ function evalJs(expression) {
   });
 }
 
-function dispatchKeyEvent(type, key, code, keyCode) {
+function dispatchKeyEvent(type, key, code, keyCode, text) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
@@ -86,13 +86,17 @@ function dispatchKeyEvent(type, key, code, keyCode) {
         code,
         windowsVirtualKeyCode: keyCode,
         nativeVirtualKeyCode: keyCode,
+        ...(text === undefined ? {} : { text, unmodifiedText: text }),
       },
     }));
   });
 }
 
 async function pressKey(key, code, keyCode) {
-  await dispatchKeyEvent('keyDown', key, code, keyCode);
+  // Match Chromium/Puppeteer's CDP convention: printable keys carry their
+  // layout-produced text; non-printing keys use rawKeyDown.
+  const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : undefined;
+  await dispatchKeyEvent(text ? 'keyDown' : 'rawKeyDown', key, code, keyCode, text);
   await dispatchKeyEvent('keyUp', key, code, keyCode);
 }
 
