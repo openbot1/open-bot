@@ -304,6 +304,74 @@ test('webhook ssrf: operator NAT64 prefixes block embedded private IPv4 before d
   );
 });
 
+test('webhook internal opt-in still validates DNS answers and pins the actual socket lookup', async () => {
+  const dir = makeTempDir();
+  let lookupCalls = 0;
+  let requestCalls = 0;
+  let pinnedAnswers = [];
+  try {
+    const dispatcher = new WebhookDispatcher({
+      storePath: path.join(dir, 'webhooks.json'),
+      allowInternalUrls: true,
+      lookupFn: async (hostname) => {
+        lookupCalls += 1;
+        assert.equal(hostname, 'internal.service.local');
+        // The explicit opt-in permits this private answer, but must not skip
+        // validation or allow the transport to perform a second DNS lookup.
+        return [{ address: '10.0.0.5' }];
+      },
+      requestFn: async (url, options) => {
+        requestCalls += 1;
+        assert.equal(url.hostname, 'internal.service.local');
+        assert.equal(typeof options.lookup, 'function', 'opt-in must still pin the transport lookup');
+        pinnedAnswers = await new Promise((resolve, reject) => {
+          options.lookup(url.hostname, { all: true }, (error, addresses) => {
+            if (error) reject(error);
+            else resolve(addresses);
+          });
+        });
+        return { ok: true, status: 204 };
+      },
+    });
+    dispatcher.add('http://internal.service.local/hook', ['run.done']);
+
+    const results = await dispatcher.dispatch(EVENT);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].ok, true);
+    assert.equal(results[0].status, 204);
+    assert.equal(lookupCalls, 1, 'DNS must be resolved exactly once for the delivery');
+    assert.equal(requestCalls, 1);
+    assert.deepEqual(pinnedAnswers, [{ address: '10.0.0.5', family: 4 }]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('webhook internal opt-in still rejects malformed DNS answers before opening transport', async () => {
+  const dir = makeTempDir();
+  let requestCalls = 0;
+  try {
+    const dispatcher = new WebhookDispatcher({
+      storePath: path.join(dir, 'webhooks.json'),
+      allowInternalUrls: true,
+      lookupFn: async () => [{ address: 'not-an-ip-address' }],
+      requestFn: async () => {
+        requestCalls += 1;
+        return { ok: true, status: 204 };
+      },
+    });
+    dispatcher.add('https://internal-opt-in.example/hook', ['run.done']);
+
+    const results = await dispatcher.dispatch(EVENT);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].ok, false);
+    assert.match(results[0].error, /DNS answer không phải IP hợp lệ/);
+    assert.equal(requestCalls, 0, 'malformed DNS answers must never reach the transport');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('webhook ssrf: dispatch pins every validated DNS answer for dual-stack fallback without resolving again', async () => {
   const dir = makeTempDir();
   let lookupCalls = 0;
