@@ -123,6 +123,12 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary);
 }
 
+function formatChatMessageTimestamp(timestamp: number): { dateTime: string; label: string } | null {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+  return { dateTime: date.toISOString(), label: date.toLocaleString() };
+}
+
 /** Screen the user is looking at during a voice call (P0-1 surface
  *  register). The spoken reply is shaped for this surface: a desk user
  *  sees the transcript/diff, a CarPlay user sees nothing. The type
@@ -1299,8 +1305,20 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
+        {messages.map((m) => {
+          const timestamp = formatChatMessageTimestamp(m.createdAt);
+          return (
+            <article
+              key={m.id}
+              className={`msg ${m.role}`}
+              aria-label={
+                m.role === 'user'
+                  ? t('voice.v9.turn.user')
+                  : m.role === 'assistant'
+                    ? bot.name
+                    : undefined
+              }
+            >
             {/* v0.63 (vision channel): user bubbles carry their images
                 as thumbnails (data URL built from the bubble's own
                 base64 — never logged); click to view large. v0.65:
@@ -1381,8 +1399,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
               </button>
             )}
-          </div>
-        ))}
+            {timestamp && (
+              <time className="msg-time" dateTime={timestamp.dateTime}>
+                {timestamp.label}
+              </time>
+            )}
+          </article>
+          );
+        })}
         {toolEvents.map((ev) => (
           <details key={ev.id} className="tool-card" open={!ev.done}>
             <summary>
