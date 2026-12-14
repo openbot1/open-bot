@@ -18,6 +18,8 @@ test('Chat Workbench uses a bounded reading surface and distinct assistant/tool 
 test('Composer has a visible keyboard-focus state and keeps active-theme surfaces', () => {
   assert.match(styles, /\.composer-box\s*\{[^}]*background:\s*var\(--bg-chat\)/s);
   assert.match(styles, /\.composer-box:focus-within\s*\{[^}]*border-color:\s*var\(--accent\)/s);
+  assert.match(styles, /\.composer-box:focus-within\s*\{[^}]*box-shadow:\s*0 0 0 3px color-mix\(in srgb, var\(--accent\) 12%, transparent\)/s);
+  assert.doesNotMatch(styles, /rgba\(37,\s*99,\s*235,\s*0\.12\)/);
   assert.match(styles, /\.composer-box textarea:focus\s*\{[^}]*outline:\s*none/s);
   assert.match(styles, /\.chat-input > \.btn\s*\{[^}]*min-height:\s*44px/s);
 });
