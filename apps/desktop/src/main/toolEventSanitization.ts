@@ -9,13 +9,14 @@
  */
 import {
   REDACTED,
-  RUN_LOG_ARRAY_LIMIT,
-  RUN_LOG_DEPTH_LIMIT,
   redactSecrets,
   sanitizeRunLogString,
 } from '@open-bot/core';
 
 const MAX_TOOL_EVENT_DISPLAY_STRING_CHARS = 20_000;
+// Keep the durable sanitizer's structural bounds without using its 2 KB text cap.
+const MAX_TOOL_EVENT_ARRAY_ITEMS = 50;
+const MAX_TOOL_EVENT_DEPTH = 4;
 const SECRET_KEY_RE = /token|secret|password|passwd|api[-_]?key|auth|credential|bearer|session|private/i;
 const TOKEN_COUNT_KEYS = new Set([
   'inputTokens',
@@ -35,10 +36,10 @@ function sanitizeValue(value: unknown, knownSecrets: readonly string[], depth: n
     );
   }
   if (typeof value === 'number' || typeof value === 'boolean') return value;
-  if (depth >= RUN_LOG_DEPTH_LIMIT) return '[nested content omitted]';
+  if (depth >= MAX_TOOL_EVENT_DEPTH) return '[nested content omitted]';
   if (Array.isArray(value)) {
     return value
-      .slice(0, RUN_LOG_ARRAY_LIMIT)
+      .slice(0, MAX_TOOL_EVENT_ARRAY_ITEMS)
       .map((entry) => sanitizeValue(entry, knownSecrets, depth + 1));
   }
   if (typeof value === 'object') {
