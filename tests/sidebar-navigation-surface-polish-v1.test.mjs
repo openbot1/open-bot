@@ -37,6 +37,16 @@ test('Selected bot and thread controls expose current selection to assistive tec
   assert.ok(sidebar.includes("aria-current={thread.id === selectedThreadId ? 'true' : undefined}"));
 });
 
+
+test('Sidebar navigation popup uses a labeled navigation landmark, not an incomplete ARIA menu pattern', () => {
+  assert.match(sidebar, /import \\{ useEffect, useId, useState \\} from 'react'/);
+  assert.match(sidebar, /<nav className="sidebar-nav" aria-label=\\{t\\('sidebar\\.navMenu'\\)\\}>/);
+  assert.match(sidebar, /aria-controls=\\{navPanelId\\}/);
+  assert.match(sidebar, /<div className="sidebar-nav-dropdown" id=\\{navPanelId\\}/);
+  assert.doesNotMatch(sidebar, /aria-haspopup="menu"/);
+  assert.doesNotMatch(sidebar, /role="menu"/);
+});
+
 test('Sidebar preserves selected and focused navigation in Windows forced-colors mode', () => {
   const start = css.indexOf('@media (forced-colors: active)');
   assert.ok(start >= 0, 'forced-colors rules must be present');
