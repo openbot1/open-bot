@@ -61,7 +61,9 @@ test('icon-only Sidebar controls expose localized accessible names', () => {
   }
 });
 
-test('Sidebar navigation menu uses menuitem semantics for its destinations', () => {
-  assert.match(sidebar, /role="menu"[^>]*data-testid="sidebar-nav-dropdown"/);
-  assert.match(sidebar, /role="menuitem"\s+data-nav-key=\{item\.key\}/);
+test('Sidebar navigation destinations remain native buttons inside a labelled navigation landmark', () => {
+  assert.match(sidebar, /<nav className="sidebar-nav" aria-label=\{t\('sidebar\.navMenu'\)\}>/);
+  assert.match(sidebar, /className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown"/);
+  assert.match(sidebar, /type="button"\s+className="btn secondary"\s+data-nav-key=\{item\.key\}/);
+  assert.doesNotMatch(sidebar, /role="menu(?:item)?"/);
 });
