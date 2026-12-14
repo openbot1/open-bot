@@ -327,6 +327,120 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   .approval-tray { width: auto; max-height: 45vh; border-left: none; border-top: 1px solid var(--border); }
 }
 
+/* v1.12 (Workbench polish): clarify the bot/thread navigation hierarchy.
+ * Selection uses the existing .active state, so this presentation layer
+ * does not depend on the unmerged aria-pressed branch. */
+.sidebar {
+  padding: 14px 12px;
+  gap: 10px;
+}
+.sidebar > .row:first-child {
+  min-height: 40px;
+  padding: 2px 4px 6px;
+}
+.sidebar h1 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.sidebar h2 {
+  margin: 14px 8px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.sidebar input[type="search"] {
+  min-height: 38px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--bg-chat);
+}
+.sidebar input[type="search"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.sidebar .bot-item {
+  min-height: 40px;
+  padding: 7px 9px;
+  gap: 9px;
+  border-radius: 10px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.sidebar .bot-item.active {
+  background: var(--bubble-bot);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.sidebar .bot-item.active > .bot-item {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.sidebar .bot-item .meta {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.sidebar .bot-item .desc {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.sidebar .bot-item .icon-btn {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+}
+.sidebar .bot-item .icon-btn:hover {
+  background: var(--bg-chat);
+  color: var(--text);
+}
+.sidebar-nav {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.sidebar-nav > .btn {
+  min-height: 40px;
+  border-radius: 10px;
+  text-align: left;
+}
+.sidebar-nav-dropdown {
+  padding: 8px;
+  border-radius: 14px;
+}
+.sidebar-nav-dropdown .btn {
+  min-height: 38px;
+  margin-bottom: 2px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  text-align: left;
+  font-weight: 500;
+}
+.sidebar-nav-dropdown .btn:hover {
+  background: var(--bg-chat);
+  border-color: var(--border);
+}
+.sidebar-nav-dropdown .btn:focus-visible,
+.sidebar-nav > .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sidebar.collapsed {
+  padding: 12px 8px;
+}
+.sidebar.collapsed .bot-item.active {
+  box-shadow: none;
+  border-color: var(--accent);
+}
+.sidebar.collapsed .bot-avatar {
+  width: 34px;
+  height: 34px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .bot-item { transition: none; }
+}
+
 /* v1.11 (Đội T2): Harbor eval view — task/profile lists + detail. */
 .eval-v111-list { display: flex; flex-direction: column; gap: 6px; margin: 0 20px 12px; }
 .eval-v111-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; cursor: pointer; font-size: 13px; color: var(--text); }
