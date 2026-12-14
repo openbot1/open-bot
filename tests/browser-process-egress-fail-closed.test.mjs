@@ -96,3 +96,20 @@ test('production V1/V2 option contracts cannot inject a custom launcher', () => 
   assert.doesNotMatch(toolsIndexSource, /createBrowserSessionForTesting|createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
   assert.doesNotMatch(browserV2IndexSource, /createBrowserV2SessionForTesting|createBrowserV2ToolsSessionForTesting/);
 });
+
+
+test('the tools package does not expose Browser test-launcher helpers through deep imports', async () => {
+  const internalSubpaths = [
+    '@open-bot/tools/dist/browserAutomation.js',
+    '@open-bot/tools/dist/browserV2/driverV2.js',
+    '@open-bot/tools/dist/browserV2Tools.js',
+  ];
+
+  for (const specifier of internalSubpaths) {
+    await assert.rejects(
+      () => import(specifier),
+      (error) => error?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+      `internal test helper path must not be package-importable: ${specifier}`,
+    );
+  }
+});
