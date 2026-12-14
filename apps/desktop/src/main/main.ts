@@ -12685,6 +12685,64 @@ function registerIpc(): void {
 // Cửa sổ + vòng đời app
 // ---------------------------------------------------------------------------
 
+/**
+ * Only the bundled renderer entry (or the fixed Vite dev origin) is trusted
+ * inside the privileged desktop window. External web content must stay in
+ * the user's system browser and must never receive a renderer-created window.
+ */
+function isTrustedRendererUrl(rawUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  if (process.env.OPEN_BOT_DEV === '1') {
+    return url.origin === 'http://localhost:5173';
+  }
+
+  const appEntry = pathToFileURL(
+    path.join(__dirname, '..', 'renderer', 'index.html'),
+  ).href;
+  return url.href === appEntry;
+}
+
+/** Open only ordinary web links externally; reject custom/file/data schemes. */
+function openExternalHttpUrl(rawUrl: string): void {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return;
+  }
+
+  if (
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.username !== '' ||
+    url.password !== ''
+  ) {
+    return;
+  }
+
+  void shell.openExternal(url.href).catch((err: unknown) => {
+    console.error(
+      '[open-bot] Không mở được liên kết ngoài:',
+      err instanceof Error ? err.message : String(err),
+    );
+  });
+}
+
+/** Keep top-level document navigation inside the trusted renderer entry. */
+function guardRendererNavigation(
+  event: { preventDefault(): void },
+  rawUrl: string,
+): void {
+  if (isTrustedRendererUrl(rawUrl)) return;
+  event.preventDefault();
+  openExternalHttpUrl(rawUrl);
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -12699,6 +12757,23 @@ function createWindow(): void {
       // W9a): renderer load, IPC hoạt động.
       sandbox: true,
     },
+  });
+
+  // External documents must never become a child Electron window with
+  // renderer privileges. Route normal web links to the system browser.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (!isTrustedRendererUrl(url)) openExternalHttpUrl(url);
+    return { action: 'deny' };
+  });
+
+  // A link or redirect must not replace the privileged local renderer.
+  // Programmatic loadFile/loadURL during bootstrap is unaffected by these
+  // user/page-initiated navigation events.
+  mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
+    guardRendererNavigation(event, navigationUrl);
+  });
+  mainWindow.webContents.on('will-redirect', (event, navigationUrl) => {
+    guardRendererNavigation(event, navigationUrl);
   });
 
   // v0.7: đo thời gian renderer load xong (để so sánh hiệu quả V8
