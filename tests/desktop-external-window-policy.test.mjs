@@ -6,6 +6,8 @@ import {
   handleExternalWindowOpen,
   isTrustedMainWindowNavigation,
   resolveExternalHttpUrl,
+  resolveExternalMailtoUrl,
+  resolveExternalLink,
 } from '../apps/desktop/src/main/externalUrl.ts';
 
 test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
@@ -31,6 +33,29 @@ test('external link resolver accepts only credential-free HTTP(S) URLs', () => {
   }
 });
 
+test('external mail links retain the Markdown-supported mailto scheme without allowing URI authorities', () => {
+  assert.equal(resolveExternalMailtoUrl('mailto:help@example.com'), 'mailto:help@example.com');
+  assert.equal(
+    resolveExternalMailtoUrl('mailto:help@example.com?subject=Open%20Bot&body=Hello'),
+    'mailto:help@example.com?subject=Open%20Bot&body=Hello',
+  );
+  assert.equal(resolveExternalLink('mailto:help@example.com'), 'mailto:help@example.com');
+  assert.equal(resolveExternalLink('https://example.com/path'), 'https://example.com/path');
+
+  for (const value of [
+    'mailto:',
+    'mailto://example.com/path',
+    'mailto://user:pass@example.com',
+    'mailto:help@example.com\\r\\nBcc:attacker@example.com',
+    'javascript:alert(1)',
+    'file:///tmp/secret',
+    'tel:+12025550123',
+  ]) {
+    assert.equal(resolveExternalMailtoUrl(value), null, 'reject mailto/non-mail URL: ' + JSON.stringify(value));
+    assert.equal(resolveExternalLink(value), null, 'reject unsupported external URL: ' + JSON.stringify(value));
+  }
+});
+
 test('main-window navigation permits only the trusted renderer entry document', () => {
   const trustedFile = 'file:///opt/open-bot/renderer/index.html';
   assert.equal(
@@ -49,7 +74,7 @@ test('main-window navigation permits only the trusted renderer entry document', 
   assert.equal(isTrustedMainWindowNavigation('https://localhost:5173/', trustedDev), false);
 });
 
-test('external popup handler always denies child windows and delegates only safe HTTP(S) URLs', async () => {
+test('external popup handler always denies child windows and delegates only safe HTTP(S)/mailto URLs', async () => {
   const opened = [];
   let failures = 0;
   const onFailure = () => { failures += 1; };
@@ -57,13 +82,15 @@ test('external popup handler always denies child windows and delegates only safe
 
   const valid = handleExternalWindowOpen({ url: 'https://example.com/login' }, openExternal, onFailure);
   assert.deepEqual(valid, { action: 'deny' });
-  assert.deepEqual(opened, ['https://example.com/login']);
+  const mailto = handleExternalWindowOpen({ url: 'mailto:help@example.com?subject=Open%20Bot' }, openExternal, onFailure);
+  assert.deepEqual(mailto, { action: 'deny' });
+  assert.deepEqual(opened, ['https://example.com/login', 'mailto:help@example.com?subject=Open%20Bot']);
 
-  for (const url of ['javascript:alert(1)', 'file:///tmp/secret', 'data:text/html,unsafe', 'https://user:pass@example.com']) {
+  for (const url of ['javascript:alert(1)', 'file:///tmp/secret', 'data:text/html,unsafe', 'ftp://example.com/file', 'tel:+12025550123', 'mailto:', 'mailto://example.com/path', 'https://user:pass@example.com']) {
     const denied = handleExternalWindowOpen({ url }, openExternal, onFailure);
     assert.deepEqual(denied, { action: 'deny' });
   }
-  assert.deepEqual(opened, ['https://example.com/login'], 'invalid URLs never reach the system opener');
+  assert.deepEqual(opened, ['https://example.com/login', 'mailto:help@example.com?subject=Open%20Bot'], 'invalid URLs never reach the system opener');
   assert.equal(failures, 0);
 
   handleExternalWindowOpen(
