@@ -244,12 +244,34 @@ test('snapshot create and restore refuse to race with an active exec across fres
     hostBudget: HOST_BUDGET,
   });
   const separateManagerInstance = freshManager.get(workspace.id);
-  const command = workspace.exec('node', ['-e', 'setTimeout(() => {}, 750)']);
+
+  // Exercise the shared active-exec registry with a controlled backend. The
+  // guard/registry is under test here; spawning a real process would make this
+  // regression depend on the host's optional bubblewrap namespace support.
+  const backend = workspace.backend;
+  const originalExec = backend.exec;
+  let finishExec;
+  backend.exec = () => new Promise((resolve) => {
+    finishExec = () => resolve({
+      workspaceId: workspace.id,
+      command: 'node',
+      args: ['controlled-active-exec'],
+      isolation: { kind: 'none', isolated: false, detail: 'test-controlled backend; no process launched' },
+      exitCode: 0,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      writeCapExceeded: false,
+      quotaDenied: false,
+      workspaceBytes: workspace.meta.usage.diskBytes,
+      durationMs: 1,
+    });
+  });
+  const command = workspace.exec('node', ['controlled-active-exec']);
 
   try {
-    // Workspace.exec increments the process-shared count synchronously before
-    // its first await, even though the command's Workspace instance is private.
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(typeof finishExec, 'function', 'the controlled backend must be holding an active exec');
     for (const other of [workspace, sameManagerInstance, separateManagerInstance]) {
       assert.throws(
         () => other.createSnapshot('while-command-runs'),
@@ -281,8 +303,9 @@ test('snapshot create and restore refuse to race with an active exec across fres
       /workspace commands are running/,
     );
   } finally {
-    const result = await command;
-    assert.equal(result.exitCode, 0, result.stderr);
+    finishExec?.();
+    await command;
+    backend.exec = originalExec;
   }
 
   assert.doesNotThrow(() => separateManagerInstance.restoreSnapshot(snapshot.id));
@@ -291,7 +314,6 @@ test('snapshot create and restore refuse to race with an active exec across fres
   assert.equal(separateManagerInstance.readFile('after-exec.txt'), 'now-allowed');
   assert.equal(fs.existsSync(path.join(workspace.meta.filesDir, 'blocked-during-exec.txt')), false);
 });
-
 
 test('snapshot creation fails closed and removes partial metadata when a workspace subtree cannot be read', (t) => {
   if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
@@ -368,7 +390,7 @@ test('snapshot creation refuses symlinks instead of silently omitting workspace 
 
   assert.throws(
     () => workspace.createSnapshot('must-not-omit-symlink'),
-    /does not support non-regular entries/,
+    /does not support symbolic links|does not support non-regular entries/,
   );
   const snapshotDirs = fs.readdirSync(path.join(workspace.meta.dir, 'snapshots'))
     .filter((entry) => entry.startsWith('snap-'))
@@ -663,8 +685,13 @@ test('snapshot creation rejects more than 10000 files and removes the partial sn
 test('restore rollback refuses to enumerate a workspace root replaced by a symlink', () => {
   const source = read('packages/core/src/workspace/snapshot.ts');
   assert.match(source, /function clearDirContents\(dir: string\): void/);
-  assert.match(source, /stat = fs\.lstatSync\(dir\)/);
-  assert.match(source, /if \(!stat\.isDirectory\(\) \|\| stat\.isSymbolicLink\(\)\)/);
+  assert.match(source, /initialStat = fs\.lstatSync\(dir\)/);
+  assert.match(source, /stat\.dev === initialStat\.dev/);
+  assert.match(source, /stat\.ino === initialStat\.ino/);
+  assert.ok(source.includes('const directory = fs.opendirSync(dir);'));
+  assert.ok(source.includes('const entry = directory.readSync();'));
+  assert.ok(source.includes('if (!isOriginalDirectory(fs.lstatSync(dir)))'));
+  assert.ok(source.includes('fs.rmSync(path.join(dir, entry), { recursive: true, force: true })'));
   assert.match(source, /workspace restore rollback root is no longer a regular directory/);
   assert.match(source, /if \(backupComplete\) clearDirContents\(filesDir\)/);
   assert.match(source, /function assertWorkspaceFilesRoot\(meta: WorkspaceMeta\): void/);
