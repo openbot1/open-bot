@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HarnessEventKindView, HarnessThreadLogEntryView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import {
   buildTimeTravelSteps,
   formatTimeTravelSpan,
@@ -234,12 +235,12 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
             )}
             {state.lastTool && (
               <p style={{ margin: '0 0 4px' }}>
-                {t('eventLogTravel.lastTool')}: <code>{state.lastTool}</code>
+                {t('eventLogTravel.lastTool')}: <code>{String(redactToolEventValue(state.lastTool))}</code>
               </p>
             )}
             {state.lastText && (
               <p style={{ margin: 0 }}>
-                {t('eventLogTravel.lastText')}: “{state.lastText.slice(0, 200)}”
+                {t('eventLogTravel.lastText')}: “{String(redactToolEventValue(state.lastText)).slice(0, 200)}”
               </p>
             )}
             {state.step === 0 && <p style={{ margin: 0 }}>{t('eventLogTravel.nothingYet')}</p>}
@@ -260,7 +261,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
                         >
                           {entry.kind}
                         </span>
-                        <strong>{timeTravelStepLabel(entry)}</strong>
+                        <strong>{String(redactToolEventValue(timeTravelStepLabel(entry)))}</strong>
                       </span>
                       <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
                         #{i + 1} · {formatTime(entry.at)}
@@ -287,7 +288,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
                           wordBreak: 'break-word',
                         }}
                       >
-                        {JSON.stringify(entry.payload, null, 2)}
+                        {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
                       </pre>
                     )}
                   </li>
@@ -306,7 +307,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
                           >
                             {entry.kind}
                           </span>
-                          <span>{timeTravelStepLabel(entry)}</span>
+                          <span>{String(redactToolEventValue(timeTravelStepLabel(entry)))}</span>
                         </span>
                         <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
                           #{i + 1} · {formatTime(entry.at)} · {t('eventLogTravel.future')}
