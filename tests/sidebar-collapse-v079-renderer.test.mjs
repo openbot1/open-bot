@@ -121,9 +121,9 @@ function dispatchKey(type, key, code, windowsVirtualKeyCode) {
 }
 
 async function pressKey(key, code, windowsVirtualKeyCode) {
-  // Match #141's corrected renderer harness: activate the Electron page
-  // and send Enter as a non-text control key for Chromium's native action.
-  await sendCdp('Page.bringToFront');
+  // Callers bring the Electron page forward and focus the target first.
+  // Re-activating the page after DOM focus can move focus away from the
+  // control under Xvfb, so dispatch the native key sequence directly.
   const downType = key === 'Enter' ? 'rawKeyDown' : 'keyDown';
   await dispatchKey(downType, key, code, windowsVirtualKeyCode);
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
