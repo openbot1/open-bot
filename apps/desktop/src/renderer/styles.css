@@ -108,6 +108,72 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .msg.assistant { align-self: flex-start; background: var(--bubble-bot); }
 .msg.system { align-self: center; background: transparent; color: var(--text-dim); font-size: 13px; }
 .status { color: var(--text-dim); font-size: 13px; align-self: flex-start; }
+
+/* Give live Chat activity a compact, theme-aware state surface. The
+ * selector deliberately requires role=status so ordinary status labels
+ * elsewhere in the desktop keep their existing presentation. */
+.status[role="status"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: min(100%, 860px);
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-panel) 88%, var(--bg-chat));
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.status[role="status"]::before {
+  content: "";
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 24%, transparent);
+  animation: open-bot-status-pulse 1.7s ease-out infinite;
+}
+
+@keyframes open-bot-status-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 24%, transparent);
+    opacity: 1;
+  }
+  55% {
+    box-shadow: 0 0 0 5px transparent;
+    opacity: 0.78;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status[role="status"]::before {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .status[role="status"] {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .status[role="status"]::before {
+    background: Highlight;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .status[role="status"] {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
 .tool-card { align-self: flex-start; width: 78%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); overflow: hidden; }
 .tool-card summary { cursor: pointer; padding: 8px 12px; font-size: 13px; }
 .tool-card pre { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); font-size: 12px; overflow-x: auto; background: var(--bg-chat); }
