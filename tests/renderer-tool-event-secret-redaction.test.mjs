@@ -65,6 +65,11 @@ test('tool-event display redacts common provider tokens and private-key blocks i
     '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
     "password: 'a multi word secret'",
     'pwd=INLINE_PWD_ASSIGNMENT_SECRET',
+    'MISTRAL_API_KEY=MISTRAL_ENV_SECRET_MATERIAL_123456',
+    'AZURE_OPENAI_API_KEY=AZURE_ENV_SECRET_MATERIAL_123456',
+    'Authorization: Bearer TEXT_HEADER_SECRET_MATERIAL',
+    'jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzZWNyZXQifQ.signature-material-123456',
+
   ];
 
   for (const value of values) {
