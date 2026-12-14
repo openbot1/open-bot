@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { createBrowserV2ToolsSession, PlaywrightMcpServer } from '../packages/tools/dist/index.js';
+import { createBrowserTools, BROWSER_TOOLS, createBrowserV2ToolsSession, PlaywrightMcpServer } from '../packages/tools/dist/index.js';
 
 import {
   createBrowserSession,
@@ -143,5 +143,23 @@ test('default Playwright MCP server returns an isError denial before Chromium la
     assert.equal(server.session.isOpen(), false, 'MCP denial must not leave a browser session open');
   } finally {
     await server.session.close();
+  }
+});
+
+test('public Browser v1 factory and default registry fail closed before Chromium launch', async () => {
+  const context = { workspaceDir: process.cwd(), botId: 'test-bot' };
+  const entrypoints = [
+    ['createBrowserTools()', createBrowserTools()],
+    ['BROWSER_TOOLS', BROWSER_TOOLS],
+  ];
+
+  for (const [label, tools] of entrypoints) {
+    const navigate = tools.find((tool) => tool.definition.name === 'browser_navigate');
+    assert.ok(navigate, `${label} must expose browser_navigate`);
+    const result = await navigate.execute(
+      { url: 'data:text/html,<title>local</title>' },
+      context,
+    );
+    assert.match(result, unavailable, `${label} must refuse Browser launch without process containment`);
   }
 });
