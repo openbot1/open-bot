@@ -43,8 +43,23 @@ const bundlePath = path.join(tmpDir, 'bundle.js');
 let child = null;
 let ws = null;
 let nextId = 1;
+let childExit = null;
+let childSpawnError = null;
+let childStderrTail = '';
 const pending = new Map();
 const pageExceptions = [];
+const MAX_STARTUP_STDERR_CHARS = 6000;
+
+function cdpStartupDiagnostic() {
+  const details = [];
+  if (childSpawnError) details.push(`spawn error: ${childSpawnError}`);
+  if (childExit) {
+    details.push(`Electron exited (code=${childExit.code ?? 'null'}, signal=${childExit.signal ?? 'none'})`);
+  }
+  const stderr = childStderrTail.trim().replace(/[\r\n\t]+/g, ' ').slice(-MAX_STARTUP_STDERR_CHARS);
+  if (stderr) details.push(`stderr tail: ${stderr}`);
+  return details.join('; ') || 'Electron remained alive without exposing the harness page or writing stderr';
+}
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -93,6 +108,7 @@ async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
       const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
       const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
@@ -102,7 +118,10 @@ async function connectCdp() {
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; ${cdpStartupDiagnostic()}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -150,7 +169,15 @@ app.whenReady().then(() => {
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.on('error', (error) => {
+    childSpawnError = error.message;
+  });
+  child.on('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.on('data', (chunk) => {
+    childStderrTail = (childStderrTail + chunk.toString('utf8')).slice(-MAX_STARTUP_STDERR_CHARS);
+  });
   await connectCdp();
 }
 
