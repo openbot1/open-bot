@@ -7,16 +7,23 @@ const ROOT = process.cwd();
 const WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
 
-test('native release workflow is manual-only and restricted to the default branch', () => {
+test('native release workflow is manual-only and requires the exact tag ref with protection configured', () => {
   assert.match(WORKFLOW, /^on:\n  workflow_dispatch:/m);
   assert.doesNotMatch(WORKFLOW, /^  (?:push|pull_request|release):/m);
-  assert.ok(WORKFLOW.includes('GITHUB_REF') && WORKFLOW.includes('refs/heads/main'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF_TYPE') && WORKFLOW.includes('"tag"'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF') && WORKFLOW.includes('refs/tags/$RELEASE_TAG'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF_PROTECTED') && WORKFLOW.includes('"true"'));
+  assert.ok(WORKFLOW.includes('Checkout the release tag selected for this run'));
+  assert.ok(!WORKFLOW.includes('refs/heads/main'));
+  assert.ok(!WORKFLOW.includes('ref: refs/tags/'));
   assert.ok(WORKFLOW.includes('cancel-in-progress: false'));
   assert.match(WORKFLOW, /permissions:\n  contents: write/);
 });
 
 test('release input is bound to the root product version and an immutable full source SHA', () => {
-  assert.ok(WORKFLOW.includes('refs/tags/${{ inputs.release_tag }}'));
+  assert.ok(WORKFLOW.includes('RELEASE_TAG: ${{ inputs.release_tag }}'));
+  assert.ok(WORKFLOW.includes('refs/tags/$RELEASE_TAG'));
+  assert.ok(!WORKFLOW.includes('ref: refs/tags/${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes("['describe', '--tags', '--exact-match', 'HEAD']"));
   assert.ok(WORKFLOW.includes("join('\\\\.')"));
   assert.ok(WORKFLOW.includes("execFileSync('git', ['describe', '--tags', '--exact-match', 'HEAD']"));
