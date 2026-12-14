@@ -79,6 +79,20 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .bot-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: var(--radius); border: 1px solid transparent; background: transparent; color: var(--text); text-align: left; width: 100%; }
 .bot-item:hover { background: var(--bg-chat); }
 .bot-item.active { background: var(--bubble-bot); border-color: var(--border); }
+
+/* Selection is both announced through aria-pressed and visible in the rail.
+   Use theme tokens so the accent survives light, dark and paper themes. */
+.bot-item[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.bot-item[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-panel));
+}
+.bot-avatar[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 .bot-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-item .meta { font-size: 12px; color: var(--text-dim); display: block; }
 /* v0.77 (UI parity §3.3): bot short description under the name — same
