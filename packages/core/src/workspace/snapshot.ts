@@ -501,7 +501,16 @@ export class WorkspaceSnapshotStore {
   get(meta: WorkspaceMeta, snapshotId: string): { snapMeta: WorkspaceSnapshotMeta; manifest: WorkspaceSnapshotManifestEntry[] } {
     assertWorkspaceDirectory(meta);
     validateSnapshotId(snapshotId);
-    const dir = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}`, true);
+    let dir: string;
+    try {
+      dir = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}`, true);
+    } catch (err) {
+      // Keep the public not-found contract stable without hiding traversal or symlink errors.
+      if (err instanceof Error && err.message.startsWith('file does not exist in workspace:')) {
+        throw new Error(`unknown snapshot "${snapshotId}" for workspace "${meta.id}"`);
+      }
+      throw err;
+    }
     let snapMeta: WorkspaceSnapshotMeta;
     let manifest: unknown;
     try {
