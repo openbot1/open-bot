@@ -186,7 +186,7 @@ Keep the Release in draft if the helper fails, any platform asset is missing, or
 
 ## Native draft release workflow (manual, one platform per run)
 
-After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only, must be dispatched from `main`, checks that the requested tag points to the exact checked-out commit and matches the root `package.json` version, then builds/tests on the native runner before calling the existing `release:mac`, `release:win` or `release:linux` command.
+After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only and must be dispatched by selecting the exact existing release tag as the workflow ref (not `main` or another branch). Its validation job requires `GITHUB_REF_TYPE=tag`, exact equality between `GITHUB_REF` and the `release_tag` input, and `GITHUB_REF_PROTECTED=true` before it checks out the selected tag, binds the tag to the root `package.json` version and immutable source SHA, and starts any native build job. GitHub documents `GITHUB_REF_PROTECTED` as true when branch protection or rulesets are configured for the triggering ref; this is a configuration signal, not proof that the configured ruleset is actively enforced. Confirm the tag ruleset's active enforcement separately under the repository release gate (#134).
 
 Before enabling it, create a GitHub Environment named `release` and configure required reviewers / deployment protection. Store these values as **environment secrets**, never repository files:
 
