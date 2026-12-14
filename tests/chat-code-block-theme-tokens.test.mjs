@@ -8,10 +8,23 @@ const styles = readFileSync(
 );
 
 function paletteFor(selector) {
-  const match = styles.match(new RegExp(selector + String.raw`\s*\{([\s\S]*?)\n\}`));
-  return match?.[1] ?? '';
-}
+  const escapedSelector = selector.replace(/[.*+?^\u0024{}()|[\\]\\\\]/g, '\\$&');
+  const selectorPattern = new RegExp(`(?:^|\\n)\\s*${escapedSelector}\\s*\\{`);
+  const match = selectorPattern.exec(styles);
+  assert.ok(match, `missing theme selector: ${selector}`);
 
+  const openingBrace = match.index + match[0].lastIndexOf('{');
+  let depth = 0;
+  for (let index = openingBrace; index < styles.length; index += 1) {
+    if (styles[index] === '{') depth += 1;
+    if (styles[index] === '}') {
+      depth -= 1;
+      if (depth === 0) return styles.slice(openingBrace + 1, index);
+    }
+  }
+
+  assert.fail(`unterminated theme block: ${selector}`);
+}
 function color(palette, token) {
   const match = palette.match(new RegExp(token + String.raw`:\s*(#[0-9a-fA-F]{6})`));
   assert.ok(match, `missing color token: ${token}`);
