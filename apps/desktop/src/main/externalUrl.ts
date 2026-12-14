@@ -24,7 +24,7 @@ export function resolveExternalMailtoUrl(raw: unknown): string | null {
     typeof raw !== 'string' ||
     raw.length === 0 ||
     raw.length > 8192 ||
-    /[\\u0000-\\u001f\\u007f]/.test(raw)
+    /[\x00-\x1f\x7f]/.test(raw)
   ) return null;
   try {
     const url = new URL(raw);
