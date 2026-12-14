@@ -40,11 +40,11 @@ test('external mail links retain the Markdown-supported mailto scheme without al
     'mailto:help@example.com?subject=Open%20Bot&body=Hello',
   );
   assert.equal(resolveExternalLink('mailto:help@example.com'), 'mailto:help@example.com');
+  assert.equal(resolveExternalMailtoUrl('mailto:?subject=Open%20Bot'), 'mailto:?subject=Open%20Bot');
   assert.equal(resolveExternalLink('https://example.com/path'), 'https://example.com/path');
 
   for (const value of [
     'mailto:',
-    'mailto:?subject=No%20recipient',
     'mailto://example.com/path',
     'mailto://user:pass@example.com',
     'mailto:help@example.com' + String.fromCharCode(13, 10) + 'Bcc:attacker@example.com',
