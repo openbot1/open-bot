@@ -68,11 +68,13 @@ test('sandbox runs a trivial command and reports sandboxed flag honestly', async
   const dir = mkdtempSync(join(tmpdir(), 'eval-harness-v2-sandbox-'));
   try {
     const ok = await runInEvalSandbox('node -e "console.log(42)"', dir, 10_000);
-    assert.equal(ok.passed, true);
-    assert.equal(ok.exitCode, 0);
-    assert.match(ok.stdout, /42/);
-    assert.equal(ok.sandboxed, isBwrapAvailable());
-    if (!ok.sandboxed) assert.match(ok.sandboxWarning ?? '', /bwrap/);
+    assert.equal(ok.passed, true, `sandbox success result: ${JSON.stringify(ok)}`);
+    assert.equal(ok.exitCode, 0, `sandbox success result: ${JSON.stringify(ok)}`);
+    assert.match(ok.stdout, /42/, `sandbox success result: ${JSON.stringify(ok)}`);
+    // Binary presence is not proof that this kernel permits namespace setup.
+    // The runtime flag must reflect actual bwrap execution, not PATH discovery.
+    if (ok.sandboxed) assert.equal(isBwrapAvailable(), true);
+    else assert.match(ok.sandboxWarning ?? '', /bwrap/);
     const fail = await runInEvalSandbox('node -e "process.exit(3)"', dir, 10_000);
     assert.equal(fail.passed, false);
     assert.equal(fail.exitCode, 3);
@@ -91,7 +93,7 @@ test('scripted executor with oracle plan passes sample add task (issue-patch)', 
     concurrency: 2,
   });
   assert.equal(result.taskId, 'v2-sample-add');
-  assert.equal(result.passRate, 1);
+  assert.equal(result.passRate, 1, `Eval Harness v2 task result: ${JSON.stringify(result)}`);
   assert.equal(result.meanScore, 1);
   assert.equal(result.trials.length, 2);
   for (const trial of result.trials) {
@@ -106,7 +108,9 @@ test('scripted executor with oracle plan passes sample add task (issue-patch)', 
     assert.equal(trial.steps, 3);
     assert.equal(trial.inputTokens, 1000);
     assert.ok(trial.estimatedCostUsd >= 0);
-    assert.equal(trial.sandboxed, isBwrapAvailable());
+    assert.equal(typeof trial.sandboxed, 'boolean');
+    if (trial.sandboxed) assert.equal(isBwrapAvailable(), true);
+    else assert.match(trial.sandboxWarning ?? '', /bwrap/);
   }
 });
 
