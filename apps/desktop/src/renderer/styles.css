@@ -224,14 +224,40 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 /* v0.59 (UI-1): Markdown inside assistant bubbles. The bubble keeps its
  * 78% max-width; code blocks and tables scroll horizontally inside it
  * instead of breaking the layout. */
-.msg .md { overflow-wrap: break-word; }
-.msg .md-p { margin: 0 0 8px; }
+.msg .md {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+.msg .md > :first-child { margin-block-start: 0; }
+.msg .md-p { margin: 0 0 0.9em; line-height: 1.72; }
 .msg .md-p:last-child { margin-bottom: 0; }
-.msg a { color: var(--accent); }
-.md-h1 { font-size: 16px; margin: 4px 0 8px; }
-.md-h2 { font-size: 15px; margin: 4px 0 8px; }
-.md-h3 { font-size: 14px; margin: 4px 0 6px; }
-.md-inline-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: rgba(127, 127, 127, 0.18); border-radius: 4px; padding: 1px 5px; }
+.msg .md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  text-underline-offset: 2px;
+}
+.msg .md a:hover { text-decoration-color: currentColor; }
+.msg .md a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.md-h1 { color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; margin: 1.1em 0 0.45em; }
+.md-h2 { color: var(--text); font-size: 16px; font-weight: 680; line-height: 1.35; letter-spacing: -0.015em; margin: 1.05em 0 0.4em; }
+.md-h3 { color: var(--text); font-size: 14px; font-weight: 650; line-height: 1.4; margin: 1em 0 0.35em; }
+.md-inline-code {
+  color: var(--text);
+  background: var(--bg-chat);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.12em 0.38em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  white-space: break-spaces;
+}
 .md-code { margin: 4px 0 8px; border: 1px solid var(--md-code-border); border-radius: 10px; overflow: hidden; max-width: 100%; background: var(--md-code-bg); }
 .md-code-head { font-size: 11px; color: var(--md-code-muted); padding: 7px 10px; border-bottom: 1px solid var(--md-code-border); background: var(--md-code-head-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .md-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.6; }
@@ -240,17 +266,47 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .tok-str { color: var(--md-code-string); }
 .tok-com { color: var(--md-code-comment); font-style: italic; }
 .tok-num { color: var(--md-code-number); }
-.md-list { margin: 0 0 8px; padding-left: 20px; }
-.md-list li { margin-bottom: 2px; }
+.md-list { margin: 0 0 0.95em; padding-inline-start: 1.5em; }
+.md-list li { margin-block: 0.28em; padding-inline-start: 0.12em; line-height: 1.65; }
+.md-list li::marker { color: var(--accent); font-weight: 650; }
 .md-list .md-p { margin: 0; }
-.md-table-wrap { overflow-x: auto; max-width: 100%; margin: 4px 0 8px; }
-.md-table { border-collapse: collapse; font-size: 13px; width: 100%; }
-.md-table th, .md-table td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
-.md-table th { background: var(--bg-panel); font-weight: 600; }
-.md-quote { margin: 4px 0 8px; padding: 6px 12px; border-left: 3px solid var(--border); color: var(--text-dim); }
+.md-list .md-list { margin-block: 0.45em 0.25em; }
+.md-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 10px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.md-table { border-collapse: collapse; font-size: 13px; line-height: 1.55; width: 100%; }
+.md-table th, .md-table td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th { background: var(--bg-panel); color: var(--text); font-weight: 650; }
+.md-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-panel) 72%, var(--bg-chat)); }
+.md-table tbody tr:last-child td { border-bottom: 0; }
+.md-quote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--bg-chat);
+  color: var(--text);
+}
 .md-quote .md-p { margin: 0; }
-.md-hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
-.md-img { max-width: 100%; border-radius: 6px; }
+.md-quote .md-p + .md-p { margin-top: 0.65em; }
+.md-hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+.md-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 10px 0;
+}
 /* UI-10 (v0.60): first-run onboarding — centred card, numbered steps. */
 .onboarding { max-width: 620px; margin: 0 auto; }
 .onboarding-steps { margin: 16px 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.5; }
