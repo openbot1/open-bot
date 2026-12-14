@@ -196,6 +196,15 @@ Before enabling it, create a GitHub Environment named `release` and configure re
 
 Run the workflow sequentially for `mac`, `win`, and `linux` using the same exact `release_tag`. A per-tag concurrency lock prevents overlapping upload jobs. Each job reruns version-check, build, typecheck, the full suite and platform tests on the tag's immutable commit SHA. It then confirms that the GitHub Release remains a draft and the target's installer assets are uploaded with positive sizes and SHA-256 metadata.
 
+GitHub requires a `workflow_dispatch` workflow to exist on the default branch and, before it can be dispatched against an arbitrary tag through the CLI/API, to have been run at least once. If this workflow has never been dispatched, perform one bootstrap invocation from `main` after the workflow is merged; the validation job is expected to fail at the tag-ref guard before any native build job or release environment starts. Thereafter dispatch each platform against the exact tag ref with the same input, for example:
+
+```bash
+TAG=v0.2.0
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=mac
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=win
+gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=linux
+```
+
 The workflow never publishes the Release automatically, does not replace the native artifact verification steps above, and does not make Linux AppImage signed. After all targets finish, complete the macOS Gatekeeper/notarization/stapler checks, Windows Authenticode publisher-identity check, Linux unsigned acknowledgement, and the local-vs-downloaded byte reconciliation step. Keep the Release in draft until the approval record is complete.
 
 
