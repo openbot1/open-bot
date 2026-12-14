@@ -55,7 +55,7 @@ test('electron navigation: child windows are always denied and top-level navigat
   const createWindow = extract(
     source,
     'function createWindow(): void {',
-    '\n}\n\n/** v0.7 — GIAI ĐOẠN 1',
+    '\n}\n\n/** v0.7 — GIAI ĐOẠN 1:',
   );
 
   assert.match(
@@ -72,7 +72,7 @@ test('electron navigation: child windows are always denied and top-level navigat
     /on\('will-redirect', \(event, navigationUrl\) => \{\s*guardRendererNavigation\(event, navigationUrl\);\s*\}\)/,
   );
 
-  const guard = extract(source, 'function guardRendererNavigation', '\n/** Only the bundled renderer entry');
+  const guard = extract(source, 'function guardRendererNavigation', '\n\nfunction createWindow(): void {');
   assert.match(guard, /if \(isTrustedRendererUrl\(rawUrl\)\) return/);
   assert.match(guard, /event\.preventDefault\(\)/);
   assert.match(guard, /openExternalHttpUrl\(rawUrl\)/);
