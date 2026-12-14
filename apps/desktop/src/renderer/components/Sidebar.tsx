@@ -276,7 +276,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             className="bot-item"
             style={{ border: 'none', padding: 0 }}
             onClick={() => onSelect(bot.id)}
-            title={bot.description?.trim() ? `${bot.name} — `${bot.description.trim()}` : bot.name}
+            title={bot.description?.trim() ? `${bot.name} — ${bot.description.trim()}` : bot.name}
             aria-current={bot.id === selectedBotId ? 'true' : undefined}
           >
             <span className="name">
@@ -441,7 +441,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
           aria-expanded={navOpen}
-remove menu popup          onClick={() => setNavOpen((v) => !v)}
+          onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
           {collapsed ? '⋯' : t('sidebar.navMenu')}
