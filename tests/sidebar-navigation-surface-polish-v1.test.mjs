@@ -36,3 +36,16 @@ test('Selected bot and thread controls expose current selection to assistive tec
   assert.ok(sidebar.includes("aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}"));
   assert.ok(sidebar.includes("aria-current={thread.id === selectedThreadId ? 'true' : undefined}"));
 });
+
+test('Sidebar preserves selected and focused navigation in Windows forced-colors mode', () => {
+  const start = css.indexOf('@media (forced-colors: active)');
+  assert.ok(start >= 0, 'forced-colors rules must be present');
+  const forced = css.slice(start);
+
+  assert.match(forced, /\.sidebar \.bot-item\.active\s*\{[^}]*border-color:\s*Highlight/);
+  assert.match(forced, /\.sidebar \.bot-item\.active\s*\{[^}]*outline:\s*1px solid Highlight/);
+  assert.match(forced, /\.sidebar\.collapsed \.bot-item\.active\s*\{[^}]*outline:\s*2px solid Highlight/);
+  assert.match(forced, /\.sidebar \.bot-item:focus-visible[\s\S]*?outline:\s*2px solid Highlight/);
+  assert.match(forced, /\.sidebar input\[type="search"\][\s\S]*?border:\s*1px solid CanvasText/);
+  assert.match(forced, /\.sidebar-nav-dropdown \.btn:hover\s*\{[^}]*border-color:\s*CanvasText/);
+});
