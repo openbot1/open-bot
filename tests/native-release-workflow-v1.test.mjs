@@ -13,7 +13,8 @@ test('native release workflow is manual-only and requires the exact tag ref with
   assert.ok(WORKFLOW.includes('GITHUB_REF_TYPE') && WORKFLOW.includes('"tag"'));
   assert.ok(WORKFLOW.includes('GITHUB_REF') && WORKFLOW.includes('refs/tags/$RELEASE_TAG'));
   assert.ok(WORKFLOW.includes('GITHUB_REF_PROTECTED') && WORKFLOW.includes('"true"'));
-  assert.ok(WORKFLOW.includes('Checkout the release tag selected for this run'));
+  assert.ok(WORKFLOW.includes('Checkout the immutable commit that triggered this tag dispatch'));
+  assert.ok(WORKFLOW.includes('ref: ${{ github.sha }}'));
   assert.ok(!WORKFLOW.includes('refs/heads/main'));
   assert.ok(!WORKFLOW.includes('ref: refs/tags/'));
   assert.ok(WORKFLOW.includes('cancel-in-progress: false'));
