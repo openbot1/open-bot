@@ -107,6 +107,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .image-preview-img { max-width: 85vw; max-height: 75vh; object-fit: contain; border-radius: 6px; }
 .msg.assistant { align-self: flex-start; background: var(--bubble-bot); }
 .msg.system { align-self: center; background: transparent; color: var(--text-dim); font-size: 13px; }
+.msg-time { display: block; margin-top: 6px; color: var(--text-dim); font-size: 11px; line-height: 1.2; text-align: right; }
+.msg.user .msg-time { color: var(--bubble-user-text); opacity: .75; }
 .status { color: var(--text-dim); font-size: 13px; align-self: flex-start; }
 .tool-card { align-self: flex-start; width: 78%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); overflow: hidden; }
 .tool-card summary { cursor: pointer; padding: 8px 12px; font-size: 13px; }
