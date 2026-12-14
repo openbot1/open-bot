@@ -19,6 +19,7 @@ export interface WebRtcInitPage {
 import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, isPrivateIp, withDnsLookupTimeout } from './ssrf';
 
+
 export type BrowserProxyLookupFn = (
   hostname: string,
 ) => Promise<Array<{ address: string }>>;
@@ -33,11 +34,7 @@ export type BrowserProxyConnectFn = (options: {
 
 export type BrowserProxyRequestFn = (options: RequestOptions) => ClientRequest;
 
-export const DEFAULT_BROWSER_HTTP_UPSTREAM_TIMEOUT_MS = 30_000;
-
 export interface BrowserEgressProxyOptions {
-  /** Idle deadline for ordinary HTTP upstream connect/response/body progress (default 30000; range 1..120000). */
-  httpUpstreamTimeoutMs?: number;
   /** Explicit localhost/loopback only; RFC1918, link-local and metadata remain blocked. */
   allowLocalUrls?: boolean;
   /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
@@ -50,6 +47,12 @@ export interface BrowserEgressProxyOptions {
   connectFn?: BrowserProxyConnectFn;
   /** HTTP request injection for local controlled-server tests; production uses http.request(). */
   requestFn?: BrowserProxyRequestFn;
+  /** Absolute HTTP upstream deadline in milliseconds (default 30000; test seam, range 1..120000). */
+  upstreamTimeoutMs?: number;
+  /** Upstream TCP connection deadline in milliseconds (default 10000; test seam, range 1..120000). */
+  connectTimeoutMs?: number;
+  /** Optional test-only observer for HTTP parser errors on the loopback proxy listener. */
+  onClientErrorForTests?: (error: Error) => void;
 }
 
 export interface BrowserEgressProxy {
@@ -108,6 +111,8 @@ interface ResolvedEndpoint {
 }
 
 const BLOCKED_BODY = 'Blocked by browser egress policy.';
+const UPSTREAM_CONNECT_TIMEOUT_MS = 10_000;
+const UPSTREAM_HTTP_TIMEOUT_MS = 30_000;
 
 function normalizeHost(hostname: string): string {
   let host = hostname.trim().toLowerCase();
@@ -303,10 +308,6 @@ function defaultConnect(options: { host: string; port: number; family: number; p
 export async function startBrowserEgressProxy(
   options: BrowserEgressProxyOptions = {},
 ): Promise<BrowserEgressProxy> {
-  const httpUpstreamTimeoutMs = options.httpUpstreamTimeoutMs ?? DEFAULT_BROWSER_HTTP_UPSTREAM_TIMEOUT_MS;
-  if (!Number.isInteger(httpUpstreamTimeoutMs) || httpUpstreamTimeoutMs < 1 || httpUpstreamTimeoutMs > 120_000) {
-    throw new Error('Invalid browser HTTP upstream timeout (expected 1..120000 ms).');
-  }
   const policyOptions: BrowserEgressProxyOptions = {
     ...options,
     nat64Prefixes: getEffectiveNat64Prefixes(options.nat64Prefixes),
@@ -314,6 +315,14 @@ export async function startBrowserEgressProxy(
   const sockets = new Set<Duplex>();
   const connectSocket = options.connectFn ?? defaultConnect;
   const request = options.requestFn ?? httpRequest;
+  const upstreamTimeoutMs = options.upstreamTimeoutMs ?? UPSTREAM_HTTP_TIMEOUT_MS;
+  if (!Number.isFinite(upstreamTimeoutMs) || upstreamTimeoutMs < 1 || upstreamTimeoutMs > 120_000) {
+    throw new Error(`Browser HTTP upstream timeout must be between 1 and 120000 ms, got ${String(upstreamTimeoutMs)}.`);
+  }
+  const connectTimeoutMs = options.connectTimeoutMs ?? UPSTREAM_CONNECT_TIMEOUT_MS;
+  if (!Number.isFinite(connectTimeoutMs) || connectTimeoutMs < 1 || connectTimeoutMs > 120_000) {
+    throw new Error(`Browser upstream connect timeout must be between 1 and 120000 ms, got ${String(connectTimeoutMs)}.`);
+  }
 
   const trackSocket = (socket: Duplex): void => {
     sockets.add(socket);
@@ -330,8 +339,22 @@ export async function startBrowserEgressProxy(
     }
 
     const port = url.port ? parsePort(url.port) : 80;
+    let clientGone = false;
+    let upstream: ClientRequest | null = null;
+    const abortUpstream = (): void => {
+      clientGone = true;
+      upstream?.destroy();
+    };
+    // Register before DNS lookup: the browser may disconnect while resolution
+    // is pending. A late continuation must never create an outbound request.
+    req.once('aborted', abortUpstream);
+    res.once('close', () => {
+      if (!res.writableEnded) abortUpstream();
+    });
+
     void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
-      const upstream = request({
+      if (clientGone || req.aborted || res.destroyed || res.writableEnded) return;
+      const outgoing = request({
         hostname: endpoint.address,
         family: endpoint.family,
         port: endpoint.port,
@@ -340,93 +363,63 @@ export async function startBrowserEgressProxy(
         headers: filteredHeaders(req.headers, url.host),
         agent: false,
       });
-
-      upstream.on('socket', trackSocket);
-      const destroyUpstream = () => upstream.destroy();
-      let upstreamTimer: ReturnType<typeof setTimeout> | undefined;
-      let socketConnected = false;
-      let upstreamResponseStarted = false;
-      const clearUpstreamTimer = () => {
-        if (upstreamTimer) clearTimeout(upstreamTimer);
-        upstreamTimer = undefined;
-      };
-      const armUpstreamTimer = () => {
-        clearUpstreamTimer();
-        upstreamTimer = setTimeout(() => {
-          const timeoutError = new Error(
-            `Browser HTTP upstream made no progress for ${httpUpstreamTimeoutMs} ms.`,
-          );
-          timeoutError.name = 'TimeoutError';
-          upstream.destroy(timeoutError);
-        }, httpUpstreamTimeoutMs);
-        upstreamTimer.unref?.();
-      };
-
-      // Start before socket assignment to bound a stalled TCP connect. Once
-      // connected, reset on request upload, response headers and body chunks
-      // so long active transfers are not cut off by an absolute wall clock.
-      armUpstreamTimer();
-      upstream.once('socket', (socket) => {
-        if (socket.connecting) {
-          socket.once('connect', () => {
-            socketConnected = true;
-            armUpstreamTimer();
-          });
-        } else {
-          socketConnected = true;
-          armUpstreamTimer();
+      upstream = outgoing;
+      const connectTimer = setTimeout(() => {
+        outgoing.destroy(new Error('Browser HTTP upstream TCP connection exceeded its deadline.'));
+      }, connectTimeoutMs);
+      connectTimer.unref?.();
+      const clearConnectTimer = (): void => clearTimeout(connectTimer);
+      outgoing.on('socket', (socket) => {
+        trackSocket(socket);
+        // Node emits this socket before its TCP connection completes. Enforce
+        // the shorter connect budget independently of the full HTTP deadline.
+        if (socket.connecting) socket.once('connect', clearConnectTimer);
+        else clearConnectTimer();
+      });
+      const requestTimer = setTimeout(() => {
+        outgoing.destroy(new Error('Browser HTTP upstream exceeded its absolute request deadline.'));
+      }, upstreamTimeoutMs);
+      const clearRequestTimer = (): void => clearTimeout(requestTimer);
+      // Bound both the total upstream operation and idle socket periods. This
+      // covers connection establishment, response headers, and response body;
+      // client disconnect still destroys the request immediately.
+      outgoing.setTimeout(upstreamTimeoutMs, () => {
+        outgoing.destroy(new Error('Browser HTTP upstream was idle beyond its deadline.'));
+      });
+      outgoing.once('close', () => { clearConnectTimer(); clearRequestTimer(); });
+      outgoing.once('response', (upstreamRes) => {
+        clearConnectTimer();
+        if (clientGone || res.destroyed) {
+          clearRequestTimer();
+          upstreamRes.destroy();
+          return;
         }
-      });
-      req.on('data', () => {
-        if (socketConnected) armUpstreamTimer();
-      });
-      req.once('aborted', () => {
-        clearUpstreamTimer();
-        destroyUpstream();
-      });
-      res.once('close', () => {
-        clearUpstreamTimer();
-        if (!res.writableEnded) upstream.destroy();
-      });
-
-      upstream.once('response', (upstreamRes) => {
-        upstreamResponseStarted = true;
-        armUpstreamTimer();
+        upstreamRes.once('end', clearRequestTimer);
+        upstreamRes.once('aborted', () => {
+          clearRequestTimer();
+          res.destroy();
+        });
+        upstreamRes.once('error', () => {
+          clearRequestTimer();
+          res.destroy();
+        });
+        upstreamRes.once('close', clearRequestTimer);
         res.writeHead(
           upstreamRes.statusCode ?? 502,
           upstreamRes.statusMessage,
           outboundResponseHeaders(upstreamRes.headers),
         );
-        upstreamRes.once('aborted', () => {
-          clearUpstreamTimer();
-          res.destroy();
-        });
-        upstreamRes.on('data', armUpstreamTimer);
-        upstreamRes.once('end', clearUpstreamTimer);
-        upstreamRes.once('close', clearUpstreamTimer);
         upstreamRes.pipe(res);
       });
-      upstream.once('error', (error) => {
-        clearUpstreamTimer();
-        if ((error as NodeJS.ErrnoException).name === 'TimeoutError') {
-          if (res.headersSent) res.destroy();
-          else {
-            res.statusCode = 504;
-            res.setHeader('content-type', 'text/plain; charset=utf-8');
-            res.setHeader('connection', 'close');
-            res.end('Browser HTTP upstream timed out.');
-          }
-          return;
-        }
-        badGatewayResponse(res);
+      outgoing.once('error', () => {
+        clearConnectTimer();
+        clearRequestTimer();
+        if (!clientGone && !res.destroyed) badGatewayResponse(res);
       });
-      upstream.once('close', () => {
-        // ClientRequest can close before the response body finishes. Keep the
-        // idle deadline armed until IncomingMessage reaches end/close.
-        if (!upstreamResponseStarted) clearUpstreamTimer();
-      });
-      req.pipe(upstream);
-    }).catch(() => deniedResponse(res));
+      req.pipe(outgoing);
+    }).catch(() => {
+      if (!clientGone && !res.destroyed) deniedResponse(res);
+    });
   });
 
   server.on('connect', (req, clientSocket, head) => {
@@ -438,24 +431,69 @@ export async function startBrowserEgressProxy(
       return;
     }
 
+    let clientGone = clientSocket.destroyed;
+    let pendingUpstream: Socket | null = null;
+    const abortPendingConnect = (): void => {
+      clientGone = true;
+      pendingUpstream?.destroy();
+      // Before the tunnel is established, peer EOF aborts the request. Close
+      // the still-readable half of the socket too, so the browser cannot hang
+      // waiting for a response to a cancelled CONNECT/upgrade.
+      clientSocket.destroy();
+    };
+    const abortClientConnection = (): void => {
+      clientGone = true;
+      pendingUpstream?.destroy();
+    };
+    clientSocket.once('end', abortPendingConnect);
+    clientSocket.once('close', abortClientConnection);
+    clientSocket.once('error', abortClientConnection);
+
     void resolveEndpoint(target.hostname, target.port, policyOptions).then((endpoint) => {
+      if (clientGone || clientSocket.destroyed) return;
       const upstream = connectSocket({
         host: endpoint.address,
         port: endpoint.port,
         family: endpoint.family,
         purpose: 'connect',
       });
+      pendingUpstream = upstream;
       trackSocket(clientSocket);
       trackSocket(upstream);
 
+      let settled = false;
+      const connectTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (!clientGone && !clientSocket.destroyed) {
+          writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        }
+        upstream.destroy();
+      }, connectTimeoutMs);
+      connectTimer.unref?.();
+
       const failBeforeConnect = () => {
-        writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        if (settled) return;
+        settled = true;
+        clearTimeout(connectTimer);
+        if (!clientGone && !clientSocket.destroyed) {
+          writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        }
         upstream.destroy();
       };
       upstream.once('error', failBeforeConnect);
-      clientSocket.once('error', () => upstream.destroy());
+      upstream.once('close', failBeforeConnect);
       upstream.once('connect', () => {
-        if (clientSocket.destroyed) {
+        if (settled) {
+          upstream.destroy();
+          return;
+        }
+        // The pre-connect EOF handler is no longer needed. Once established,
+        // pipe() must preserve TCP half-close semantics for the tunnel.
+        clientSocket.off('end', abortPendingConnect);
+        settled = true;
+        clearTimeout(connectTimer);
+        if (clientGone || clientSocket.destroyed) {
           upstream.destroy();
           return;
         }
@@ -466,7 +504,9 @@ export async function startBrowserEgressProxy(
         clientSocket.pipe(upstream);
         upstream.pipe(clientSocket);
       });
-    }).catch(() => writeSocketStatus(clientSocket, 403, 'Forbidden'));
+    }).catch(() => {
+      if (!clientGone && !clientSocket.destroyed) writeSocketStatus(clientSocket, 403, 'Forbidden');
+    });
   });
 
   server.on('upgrade', (req, clientSocket, head) => {
@@ -479,24 +519,69 @@ export async function startBrowserEgressProxy(
     }
 
     const port = url.port ? parsePort(url.port) : 80;
+    let clientGone = clientSocket.destroyed;
+    let pendingUpstream: Socket | null = null;
+    const abortPendingConnect = (): void => {
+      clientGone = true;
+      pendingUpstream?.destroy();
+      // Before the tunnel is established, peer EOF aborts the request. Close
+      // the still-readable half of the socket too, so the browser cannot hang
+      // waiting for a response to a cancelled CONNECT/upgrade.
+      clientSocket.destroy();
+    };
+    const abortClientConnection = (): void => {
+      clientGone = true;
+      pendingUpstream?.destroy();
+    };
+    clientSocket.once('end', abortPendingConnect);
+    clientSocket.once('close', abortClientConnection);
+    clientSocket.once('error', abortClientConnection);
+
     void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
+      if (clientGone || clientSocket.destroyed) return;
       const upstream = connectSocket({
         host: endpoint.address,
-        port: endpoint.port,
+        port,
         family: endpoint.family,
         purpose: 'websocket',
       });
+      pendingUpstream = upstream;
       trackSocket(clientSocket);
       trackSocket(upstream);
 
+      let settled = false;
+      const connectTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (!clientGone && !clientSocket.destroyed) {
+          writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        }
+        upstream.destroy();
+      }, connectTimeoutMs);
+      connectTimer.unref?.();
+
       const failBeforeConnect = () => {
-        writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        if (settled) return;
+        settled = true;
+        clearTimeout(connectTimer);
+        if (!clientGone && !clientSocket.destroyed) {
+          writeSocketStatus(clientSocket, 502, 'Bad Gateway');
+        }
         upstream.destroy();
       };
       upstream.once('error', failBeforeConnect);
-      clientSocket.once('error', () => upstream.destroy());
+      upstream.once('close', failBeforeConnect);
       upstream.once('connect', () => {
-        if (clientSocket.destroyed) {
+        if (settled) {
+          upstream.destroy();
+          return;
+        }
+        // The pre-connect EOF handler is no longer needed. Once established,
+        // pipe() must preserve TCP half-close semantics for the tunnel.
+        clientSocket.off('end', abortPendingConnect);
+        settled = true;
+        clearTimeout(connectTimer);
+        if (clientGone || clientSocket.destroyed) {
           upstream.destroy();
           return;
         }
@@ -521,11 +606,16 @@ export async function startBrowserEgressProxy(
         clientSocket.pipe(upstream);
         upstream.pipe(clientSocket);
       });
-    }).catch(() => writeSocketStatus(clientSocket, 403, 'Forbidden'));
+    }).catch(() => {
+      if (!clientGone && !clientSocket.destroyed) writeSocketStatus(clientSocket, 403, 'Forbidden');
+    });
   });
 
   server.on('connection', trackSocket);
-  server.on('clientError', (_error, socket) => writeSocketStatus(socket, 400, 'Bad Request'));
+  server.on('clientError', (error, socket) => {
+    options.onClientErrorForTests?.(error);
+    writeSocketStatus(socket, 400, 'Bad Request');
+  });
 
   await new Promise<void>((resolve, reject) => {
     const onError = (error: Error) => {
