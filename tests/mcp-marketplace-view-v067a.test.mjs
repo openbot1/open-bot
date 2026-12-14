@@ -257,6 +257,16 @@ test('wiring: main registers mcp-marketplace:tools with a session cache (ok/need
   assert.match(main, /MarketplaceProbeCache,/);
 });
 
+
+test('CDP marketplace smoke seeds the fake registry inside its isolated Electron profile', () => {
+  const smoke = read(path.join(here, 'mcp-marketplace-view-v067a-smoke.test.mjs'));
+  const seedLoop = smoke.match(/for \(const userDataDir of \[([\\s\\S]*?)\]\\) \{([\\s\\S]*?)\\n\}/);
+  assert.ok(seedLoop, 'marketplace smoke exposes one explicit user-data seed loop');
+  assert.match(seedLoop[1], /cdpUserDataDir/, 'isolated CDP profile is one of the seeded app-data candidates');
+  assert.match(seedLoop[2], /path\\.join\\(userDataDir, 'marketplace'\\)/);
+  assert.match(seedLoop[2], /mcp-servers\\.json/);
+});
+
 test('wiring: every new mcp.* key exists in both locales with matching placeholders', () => {
   const vi = JSON.parse(read(path.join(renderer, 'i18n/locales/vi.json')));
   const en = JSON.parse(read(path.join(renderer, 'i18n/locales/en.json')));
