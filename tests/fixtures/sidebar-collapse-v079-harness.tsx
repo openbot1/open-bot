@@ -13,7 +13,7 @@
  */
 import { createRoot, type Root } from 'react-dom/client';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
-import type { BotConfigLike } from '../../apps/desktop/src/renderer/types';
+import type { BotConfigLike, ThreadView } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
 
@@ -21,6 +21,16 @@ const BOTS: BotConfigLike[] = [
   { id: 'bot-a', name: 'Bot A', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
   { id: 'bot-b', name: 'Bot B', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
 ];
+
+const THREADS: ThreadView[] = [{
+  id: 'thread-a',
+  botId: 'bot-a',
+  title: 'Thread A',
+  titleCustom: true,
+  messageCount: 1,
+  createdAt: '2026-12-09T00:00:00.000Z',
+  updatedAt: '2026-12-09T00:00:00.000Z',
+}];
 
 const noop = () => undefined;
 
@@ -72,8 +82,8 @@ function mountSidebar(collapsed: boolean): boolean {
       onOpenInternetData={noop}
       onOpenEventLog={noop}
       onOpenConnectedApps={noop}
-      threads={[]}
-      selectedThreadId={null}
+      threads={THREADS}
+      selectedThreadId="thread-a"
       threadSearchResults={null}
       onSelectThread={noop}
       onCreateThread={noop}
