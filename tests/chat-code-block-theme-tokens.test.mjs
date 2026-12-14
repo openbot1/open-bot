@@ -8,19 +8,20 @@ const styles = readFileSync(
 );
 
 function paletteFor(selector) {
-  const escapedSelector = selector.replace(/[.*+?^\u0024{}()|[\\]\\\\]/g, '\\$&');
-  const selectorPattern = new RegExp(`(?:^|\\n)\\s*${escapedSelector}\\s*\\{`);
-  const match = selectorPattern.exec(styles);
-  assert.ok(match, `missing theme selector: ${selector}`);
+  const lines = styles.split(/\\r?\\n/);
+  const start = lines.findIndex((line) => line.trim() === `${selector} {`);
+  assert.notEqual(start, -1, `missing theme selector: ${selector}`);
 
-  const openingBrace = match.index + match[0].lastIndexOf('{');
   let depth = 0;
-  for (let index = openingBrace; index < styles.length; index += 1) {
-    if (styles[index] === '{') depth += 1;
-    if (styles[index] === '}') {
-      depth -= 1;
-      if (depth === 0) return styles.slice(openingBrace + 1, index);
+  const body = [];
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index];
+    for (const character of line) {
+      if (character === '{') depth += 1;
+      if (character === '}') depth -= 1;
     }
+    if (index > start && depth > 0) body.push(line);
+    if (depth === 0) return body.join('\\n');
   }
 
   assert.fail(`unterminated theme block: ${selector}`);
