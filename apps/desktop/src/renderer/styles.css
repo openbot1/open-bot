@@ -696,3 +696,35 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 
 .msg-time { display: block; margin-top: 6px; color: var(--text-dim); font-size: 11px; line-height: 1.2; text-align: right; }
 .msg.user .msg-time { color: var(--bubble-user-text); opacity: .75; }
+
+/* v1.14 (Workbench responsive composer): let the input keep its reading
+ * width and move actions onto their own row when the window is narrow.
+ * The JSX order remains input first, then attachment/voice/send actions. */
+.chat-input {
+  flex-wrap: wrap;
+}
+.chat-input .composer-box {
+  min-width: 0;
+}
+.chat-input > .btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.chat-input > .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .chat-input {
+    justify-content: flex-end;
+    align-items: stretch;
+  }
+  .chat-input .composer-box {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .chat-input > .btn {
+    min-height: 44px;
+  }
+}
