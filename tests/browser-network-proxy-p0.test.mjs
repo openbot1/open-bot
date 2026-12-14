@@ -374,3 +374,53 @@ test('browser proxy bounds DNS lookup and never opens a late upstream after time
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(upstreamCalls, 0, 'late DNS completion must not start an outbound request');
 });
+
+
+test('browser proxy expires an HTTP upstream whose TCP connection never completes', async (t) => {
+  const proxy = await startBrowserEgressProxy({
+    httpUpstreamTimeoutMs: 25,
+    lookupFn: async () => [{ address: '93.184.216.34' }],
+    requestFn: (options) => http.request({
+      ...options,
+      createConnection: () => new net.Socket(),
+    }),
+  });
+  t.after(() => proxy.close());
+
+  const response = await proxiedRequest(proxy.server, 'http://held-connect.test/resource');
+  assert.equal(response.status, 504);
+  assert.equal(response.body, 'Browser HTTP upstream timed out.');
+});
+
+test('browser proxy expires an HTTP upstream that accepts a request but never sends response headers', async (t) => {
+  const stalledServer = http.createServer(() => {
+    // Deliberately keep the accepted request open without writing headers.
+  });
+  const stalledPort = await listen(stalledServer);
+  t.after(() => closeServer(stalledServer));
+
+  const proxy = await startBrowserEgressProxy({
+    httpUpstreamTimeoutMs: 25,
+    lookupFn: async () => [{ address: '93.184.216.34' }],
+    requestFn: (options) => http.request({
+      ...options,
+      hostname: '127.0.0.1',
+      port: stalledPort,
+    }),
+  });
+  t.after(() => proxy.close());
+
+  const response = await proxiedRequest(proxy.server, 'http://held-response.test/resource');
+  assert.equal(response.status, 504);
+  assert.equal(response.body, 'Browser HTTP upstream timed out.');
+});
+
+test('browser proxy validates the HTTP upstream idle timeout range before binding', async () => {
+  for (const httpUpstreamTimeoutMs of [0, -1, 120_001, 1.5, Number.NaN]) {
+    await assert.rejects(
+      startBrowserEgressProxy({ httpUpstreamTimeoutMs }),
+      /Invalid browser HTTP upstream timeout/,
+      `reject invalid HTTP upstream timeout ${String(httpUpstreamTimeoutMs)}`,
+    );
+  }
+});
