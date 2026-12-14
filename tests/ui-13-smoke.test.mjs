@@ -295,9 +295,13 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       getComputedStyle(el).visibility === 'visible' &&
       !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
     );
-    if (items.length < 2) return false;
-    items[items.length - 1].focus();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    // With the combobox/listbox semantics, result options are intentionally
+    // removed from the Tab sequence. The search input may be the only
+    // sequentially focusable control; Tab must still remain inside the dialog.
+    if (items.length === 0) return false;
+    const last = items[items.length - 1];
+    last.focus();
+    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     return document.activeElement === items[0];
   })()`), true, 'Tab from the final visible control wraps to the first');
   assert.equal(await evalJsStrict(`(() => {
@@ -311,8 +315,9 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       getComputedStyle(el).visibility === 'visible' &&
       !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
     );
-    input?.focus();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    if (!input || items.length === 0) return false;
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     return document.activeElement === items[items.length - 1];
   })()`), true, 'Shift+Tab from the first control wraps to the final visible control');
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
