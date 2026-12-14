@@ -694,3 +694,44 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   .sidebar .bot-item { transition: none; }
 }
 
+/* Windows High Contrast / forced-colors: keep selected and focused navigation
+ * distinguishable without relying on theme fills, box-shadows or hover colour. */
+@media (forced-colors: active) {
+  .sidebar {
+    border-inline-end: 1px solid CanvasText;
+  }
+
+  .sidebar input[type="search"] {
+    border: 1px solid CanvasText;
+  }
+
+  .sidebar .bot-item {
+    border: 1px solid transparent;
+  }
+
+  .sidebar .bot-item.active {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+    box-shadow: inset 3px 0 0 Highlight;
+  }
+
+  .sidebar.collapsed .bot-item.active {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+
+  .sidebar .bot-item:focus-visible,
+  .sidebar input[type="search"]:focus-visible,
+  .sidebar-nav > .btn:focus-visible,
+  .sidebar-nav-dropdown .btn:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .sidebar-nav-dropdown .btn:hover {
+    border-color: CanvasText;
+  }
+}
+
