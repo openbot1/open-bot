@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
+import { sanitizeToolEventPayload } from './toolEventSanitization';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -3298,10 +3299,12 @@ function routeCoordinatorEvent(event: AgentEvent): void {
       sendToRenderer('chat:delta', { botId, delta: event.payload });
       break;
     case 'toolcall':
-      sendToRenderer('chat:toolcall', { botId, call: event.payload });
+      // Live renderer IPC is separate from sanitized harness/run logs.
+      // Redact credential-shaped values before leaving the main process.
+      sendToRenderer('chat:toolcall', { botId, call: sanitizeToolEventPayload(event.payload, knownProviderKeys()) });
       break;
     case 'toolresult':
-      sendToRenderer('chat:toolresult', { botId, result: event.payload });
+      sendToRenderer('chat:toolresult', { botId, result: sanitizeToolEventPayload(event.payload, knownProviderKeys()) });
       break;
     case 'approval-needed': {
       const payload = event.payload as {
@@ -3311,15 +3314,26 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         argsSummary?: string;
         risk?: unknown;
       };
+      const knownSecrets = knownProviderKeys();
+      const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets);
+      const safeReason = payload.reason === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.reason, knownSecrets);
+      const safeArgsSummary = payload.argsSummary === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.argsSummary, knownSecrets);
+      const safeRisk = payload.risk === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.risk, knownSecrets);
       sendToRenderer('chat:approval-needed', {
         botId,
         callId: payload.callId,
-        call: payload.call,
-        ...(payload.reason !== undefined ? { reason: payload.reason } : {}),
-        ...(payload.argsSummary !== undefined ? { argsSummary: payload.argsSummary } : {}),
+        call: safeCall,
+        ...(safeReason !== undefined ? { reason: safeReason } : {}),
+        ...(safeArgsSummary !== undefined ? { argsSummary: safeArgsSummary } : {}),
         // v1.01 (Đội T3, risk budget): risk loop đã chấm — renderer hiện
         // badge risk trên thẻ duyệt.
-        ...(payload.risk !== undefined ? { risk: payload.risk } : {}),
+        ...(safeRisk !== undefined ? { risk: safeRisk } : {}),
       });
       // v0.87c: OS notification — bot cần duyệt (dedupe theo callId:
       // cùng 1 lần duyệt chỉ báo 1 lần trong cửa sổ 10s).
@@ -3330,7 +3344,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
       void getWebhookDispatcher().dispatch({
         kind: 'approval.needed',
         at: new Date().toISOString(),
-        data: { botId, callId: payload.callId, call: payload.call },
+        data: { botId, callId: payload.callId, call: safeCall },
       }).catch(() => undefined);
       break;
     }
