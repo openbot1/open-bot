@@ -29,3 +29,10 @@ test('Sidebar polish respects the existing collapsed rail and reduced-motion pre
   assert.match(css, /\.sidebar\.collapsed \.bot-avatar\s*\{[^}]*width:\s*34px;[\s\S]*?height:\s*34px/);
   assert.match(css, /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.sidebar \.bot-item\s*\{[^}]*transition:\s*none/);
 });
+
+test('Selected bot and thread controls expose current selection to assistive technology', () => {
+  const selectedBotState = "aria-current={bot.id === selectedBotId ? 'true' : undefined}";
+  assert.equal(sidebar.split(selectedBotState).length - 1, 2);
+  assert.ok(sidebar.includes("aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}"));
+  assert.ok(sidebar.includes("aria-current={thread.id === selectedThreadId ? 'true' : undefined}"));
+});
