@@ -200,6 +200,8 @@ export const WEBHOOK_EVENT_KINDS: readonly WebhookEventKind[] = [
 
 
 export interface WebhookSsrfCheckOptions {
+  /** Explicit internal-target opt-in; DNS validation and socket pinning still apply. */
+  allowInternalUrls?: boolean;
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   /** DNS lookup deadline in milliseconds (default 5000; range 1..120000). */
@@ -246,13 +248,13 @@ async function resolveWebhookUrlPublic(
   const host = rawHost.startsWith('[') && rawHost.endsWith(']')
     ? rawHost.slice(1, -1)
     : rawHost;
-  if (host === 'localhost' || host.endsWith('.localhost')) {
+  if (!opts.allowInternalUrls && (host === 'localhost' || host.endsWith('.localhost'))) {
     throw new Error(
       `Chặn SSRF: webhook "${url.hostname}" là host nội bộ (localhost) — webhook không được POST tới service nội bộ.`,
     );
   }
   if (isIP(host) !== 0) {
-    if (isPrivateIp(host, nat64Prefixes)) {
+    if (!opts.allowInternalUrls && isPrivateIp(host, nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: webhook "${url.hostname}" là IP nội bộ/riêng — webhook không được POST tới service nội bộ.`,
       );
@@ -286,7 +288,7 @@ async function resolveWebhookUrlPublic(
         `Chặn SSRF: webhook "${url.hostname}" resolve ra DNS answer không phải IP hợp lệ (${address || 'empty answer'}) — không gửi.`,
       );
     }
-    if (isPrivateIp(address, nat64Prefixes)) {
+    if (!opts.allowInternalUrls && isPrivateIp(address, nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: webhook "${url.hostname}" resolve ra IP nội bộ/riêng (${address}) — webhook không được POST tới service nội bộ.`,
       );
@@ -525,24 +527,27 @@ export class WebhookDispatcher {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      let resolved: ResolvedWebhookUrl | undefined;
-      if (!this.allowInternalUrls) {
-        try {
-          // Resolve and validate exactly once, then pin the actual HTTP(S)
-          // socket lookup to that approved address to close the rebinding gap.
-          // DNS validation is part of the same delivery budget as HTTP(S).
-          // The resolver may not be cancellable, but a late result must never
-          // resume this method and start an outbound transport request.
-          resolved = await awaitWithAbort(
-            resolveWebhookUrlPublic(webhook.url, { lookupFn: this.lookupFn, nat64Prefixes: this.nat64Prefixes }),
-            controller.signal,
-            this.timeoutMs,
-          );
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.warn(`[webhooks] ${message} — không gửi tới ${webhook.url}.`);
-          return { ...base, error: message };
-        }
+      let resolved: ResolvedWebhookUrl;
+      try {
+        // Always resolve hostnames once and pin the actual socket lookup to
+        // the checked answer set. allowInternalUrls relaxes only the private-IP
+        // classification; it must never disable DNS validation or pinning.
+        // DNS validation is part of the same delivery budget as HTTP(S).
+        // The resolver may not be cancellable, but a late result must never
+        // resume this method and start an outbound transport request.
+        resolved = await awaitWithAbort(
+          resolveWebhookUrlPublic(webhook.url, {
+            allowInternalUrls: this.allowInternalUrls,
+            lookupFn: this.lookupFn,
+            nat64Prefixes: this.nat64Prefixes,
+          }),
+          controller.signal,
+          this.timeoutMs,
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn(`[webhooks] ${message} — không gửi tới ${webhook.url}.`);
+        return { ...base, error: message };
       }
 
       const headers: Record<string, string> = {
@@ -567,14 +572,11 @@ export class WebhookDispatcher {
         body,
         signal: controller.signal,
         agent: this.agent,
-        ...(resolved?.pinnedAddresses
+        ...(resolved.pinnedAddresses
           ? { lookup: createPinnedLookup(resolved.pinnedAddresses) }
           : {}),
       };
-      const response = await this.requestFn(
-        resolved?.url ?? new URL(webhook.url),
-        transportOptions,
-      );
+      const response = await this.requestFn(resolved.url, transportOptions);
       return { ...base, ok: response.ok, status: response.status };
     } catch (err) {
       const message =
