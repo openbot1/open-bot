@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -127,7 +127,6 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   // a wall of buttons. Esc closes the menu (and the thread-delete
   // modal below); picking a destination closes it too.
   const [navOpen, setNavOpen] = useState(false);
-  const navPanelId = useId();
   useEffect(() => {
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -434,7 +433,6 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
           aria-expanded={navOpen}
-          aria-controls={navPanelId}
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
@@ -446,7 +444,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
             <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
-            <div className="sidebar-nav-dropdown" id={navPanelId} data-testid="sidebar-nav-dropdown">
+            <div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown">
             {navItems.map((item) => (
               <button
                 key={item.key}
