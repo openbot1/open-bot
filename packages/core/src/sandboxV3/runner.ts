@@ -35,6 +35,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { isolationKindAvailable } from '../sandbox/env';
 import { randomUUID } from 'node:crypto';
 import { SandboxV3EgressGate } from './egressPolicy';
 import type { SandboxV3EgressCheck, SandboxV3EgressRequest } from './types';
@@ -726,18 +727,9 @@ export function resolveSessionCwd(workdir: string, cwd: string): string | undefi
   return absolute;
 }
 
-/** True when the `bwrap` binary is on PATH (best-effort probe). */
+/** True only when bwrap can create the namespaces used by the runner. */
 export function probeBwrapAvailable(): boolean {
-  const pathVar = process.env.PATH ?? '';
-  for (const dir of pathVar.split(path.delimiter)) {
-    if (dir === '') continue;
-    try {
-      if (fs.existsSync(path.join(dir, 'bwrap'))) return true;
-    } catch {
-      // Ignore unreadable PATH entries.
-    }
-  }
-  return false;
+  return isolationKindAvailable('bwrap');
 }
 
 /**
