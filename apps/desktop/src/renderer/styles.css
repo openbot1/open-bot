@@ -554,3 +554,159 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     transition: none;
   }
 }
+
+/* v1.12 (Workbench polish): clarify the bot/thread navigation hierarchy.
+ * Selection uses the existing .active state, so this presentation layer
+ * does not depend on the unmerged aria-pressed branch. */
+.sidebar {
+  padding: 14px 12px;
+  gap: 10px;
+}
+.sidebar > .row:first-child {
+  min-height: 40px;
+  padding: 2px 4px 6px;
+}
+.sidebar h1 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.sidebar h2 {
+  margin: 14px 8px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.sidebar input[type="search"] {
+  min-height: 38px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--bg-chat);
+}
+.sidebar input[type="search"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.sidebar .bot-item {
+  min-height: 40px;
+  padding: 7px 9px;
+  gap: 9px;
+  border-radius: 10px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.sidebar .bot-item.active {
+  background: var(--bubble-bot);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.sidebar .bot-item.active > .bot-item {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.sidebar .bot-item .meta {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.sidebar .bot-item .desc {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.sidebar .bot-item .icon-btn {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+}
+.sidebar .bot-item .icon-btn:hover {
+  background: var(--bg-chat);
+  color: var(--text);
+}
+.sidebar-nav {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.sidebar-nav > .btn {
+  min-height: 40px;
+  border-radius: 10px;
+  text-align: left;
+}
+.sidebar-nav-dropdown {
+  padding: 8px;
+  border-radius: 14px;
+}
+.sidebar-nav-dropdown .btn {
+  min-height: 38px;
+  margin-bottom: 2px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  text-align: left;
+  font-weight: 500;
+}
+.sidebar-nav-dropdown .btn:hover {
+  background: var(--bg-chat);
+  border-color: var(--border);
+}
+.sidebar-nav-dropdown .btn:focus-visible,
+.sidebar-nav > .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sidebar.collapsed {
+  padding: 12px 8px;
+}
+.sidebar.collapsed .bot-item.active {
+  box-shadow: none;
+  border-color: var(--accent);
+}
+.sidebar.collapsed .bot-avatar {
+  width: 34px;
+  height: 34px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .bot-item { transition: none; }
+}
+
+/* Windows High Contrast / forced-colors: keep selected and focused navigation
+ * distinguishable without relying on theme fills, box-shadows or hover colour. */
+@media (forced-colors: active) {
+  .sidebar {
+    border-inline-end: 1px solid CanvasText;
+  }
+
+  .sidebar input[type="search"] {
+    border: 1px solid CanvasText;
+  }
+
+  .sidebar .bot-item {
+    border: 1px solid transparent;
+  }
+
+  .sidebar .bot-item.active {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+    box-shadow: inset 3px 0 0 Highlight;
+  }
+
+  .sidebar.collapsed .bot-item.active {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+
+  .sidebar .bot-item:focus-visible,
+  .sidebar input[type="search"]:focus-visible,
+  .sidebar-nav > .btn:focus-visible,
+  .sidebar-nav-dropdown .btn:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .sidebar-nav-dropdown .btn:hover {
+    border-color: CanvasText;
+  }
+}
+
