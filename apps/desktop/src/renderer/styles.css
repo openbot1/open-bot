@@ -468,3 +468,89 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+
+/* v1.15 — consolidate non-conflicting Workbench surface polish. The assistant
+ * remains a document-like reading canvas; the composer and tool affordances
+ * gain clearer focus, spacing and touch targets. */
+.chat-header {
+  min-height: 64px;
+  padding: 14px clamp(18px, 3vw, 32px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.035);
+}
+.chat-header h2 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.chat-body {
+  scroll-padding-block: 24px;
+}
+.tool-card {
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+}
+.tool-card summary {
+  padding: 11px 14px;
+  font-weight: 600;
+}
+.tool-card pre {
+  padding: 14px 16px;
+  line-height: 1.55;
+}
+.chat-input {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.composer-box {
+  padding: 8px 10px;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-chat);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.composer-box textarea {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  line-height: 1.5;
+  box-shadow: none;
+}
+.composer-box textarea:focus {
+  outline: none;
+  border-color: transparent;
+}
+.chat-input > .btn {
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: 10px;
+}
+.chat-input > .btn.secondary {
+  background: var(--bg-chat);
+}
+.chat-input > .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .chat-input {
+    gap: 8px;
+    padding: 12px;
+  }
+  .chat-input > .btn {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-box {
+    transition: none;
+  }
+}
