@@ -62,4 +62,6 @@ test('release guide documents protected environment setup and manual target-by-t
   assert.ok(GUIDE.includes('Environment named `release`'));
   assert.ok(GUIDE.includes('one platform per run'));
   assert.ok(GUIDE.includes('never publishes the Release automatically'));
+  assert.ok(GUIDE.includes('gh workflow run native-draft-release.yml --ref'));
+  assert.ok(GUIDE.includes('bootstrap invocation from `main`'));
 });
