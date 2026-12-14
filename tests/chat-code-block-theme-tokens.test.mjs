@@ -41,7 +41,7 @@ test('fenced code surfaces use semantic tokens rather than fixed dark-theme colo
 test('Light, System Dark and explicit Dark define complete code-block palettes', () => {
   const palettes = [
     paletteFor(':root'),
-    paletteFor(':root:not(\\[data-theme\\])'),
+    paletteFor(':root:not\\(\\[data-theme\\]\\)'),
     paletteFor(':root\\[data-theme="dark"\\]'),
   ];
 
@@ -86,7 +86,7 @@ test('syntax highlighting and the code-copy control follow the active palette', 
 test('code text, syntax, header labels and copy controls meet WCAG AA contrast', () => {
   const palettes = [
     paletteFor(':root'),
-    paletteFor(':root:not(\\[data-theme\\])'),
+    paletteFor(':root:not\\(\\[data-theme\\]\\)'),
     paletteFor(':root\\[data-theme="dark"\\]'),
     paletteFor(':root\\[data-theme="paper"\\]'),
   ];
