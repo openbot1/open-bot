@@ -17,7 +17,7 @@ test('live tool-call payloads redact nested secret fields and known provider key
         Authorization: 'Bearer INLINE_BEARER_SECRET',
         accept: 'application/json',
       },
-      query: \`request using \${knownSecret}\`,
+      query: 'request using ' + knownSecret,
       inputTokens: 123,
       nested: [{ sessionCookie: 'INLINE_SESSION_SECRET', visible: 'safe value' }],
     },
