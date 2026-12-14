@@ -15,6 +15,32 @@ export function resolveExternalHttpUrl(raw: unknown): string | null {
     return null;
   }
 }
+
+/** Mail links are supported by the Markdown renderer and leave the app via
+ * the OS mail handler. Keep this scheme narrow: no authority/host, credentials,
+ * control characters, or empty recipient/query-only target. */
+export function resolveExternalMailtoUrl(raw: unknown): string | null {
+  if (
+    typeof raw !== 'string' ||
+    raw.length === 0 ||
+    raw.length > 8192 ||
+    /[\\u0000-\\u001f\\u007f]/.test(raw)
+  ) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'mailto:') return null;
+    if (url.hostname || url.username || url.password || url.port) return null;
+    if (!url.pathname && !url.search) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Only schemes supported by the renderer's safe Markdown-link contract. */
+export function resolveExternalLink(raw: unknown): string | null {
+  return resolveExternalHttpUrl(raw) ?? resolveExternalMailtoUrl(raw);
+}
 export interface ExternalWindowOpenDetails {
   url: unknown;
 }
@@ -22,7 +48,7 @@ export interface ExternalWindowOpenDetails {
 export type ExternalUrlOpener = (url: string) => void | Promise<unknown>;
 
 /**
- * Always deny Electron child windows. Valid external HTTP(S) URLs are handed
+ * Always deny Electron child windows. Valid HTTP(S) and mailto URLs are handed
  * to the injected system-browser opener; invalid schemes are inert.
  */
 export function handleExternalWindowOpen(
@@ -30,7 +56,7 @@ export function handleExternalWindowOpen(
   openExternal: ExternalUrlOpener,
   onOpenFailure: () => void,
 ): { action: 'deny' } {
-  const externalUrl = resolveExternalHttpUrl(details.url);
+  const externalUrl = resolveExternalLink(details.url);
   if (externalUrl) {
     const reportFailure = () => {
       try {
