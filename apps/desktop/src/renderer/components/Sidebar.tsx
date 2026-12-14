@@ -424,13 +424,12 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
         </>
       )}
       <div style={{ flex: 1 }} />
-      <div className="sidebar-nav">
+      <nav className="sidebar-nav" aria-label={t('sidebar.navigation')}>
         <button
           className="btn secondary"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
           aria-expanded={navOpen}
-          aria-haspopup="menu"
           aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
@@ -443,7 +442,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
             <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
-            <div className="sidebar-nav-dropdown" role="menu" data-testid="sidebar-nav-dropdown">
+            <div className="sidebar-nav-dropdown" data-testid="sidebar-nav-dropdown">
             {navItems.map((item) => (
               <button
                 key={item.key}
@@ -461,7 +460,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             </div>
           </>
         )}
-      </div>
+      </nav>
       <p className="sidebar-note" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 0' }}>
         {t('sidebar.localFirstNote')}
       </p>

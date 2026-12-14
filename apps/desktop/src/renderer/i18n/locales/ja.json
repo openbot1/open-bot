@@ -7741,6 +7741,7 @@
   "sidebar.memory": "記憶",
   "sidebar.navMenu": "⋯ メニュー",
   "sidebar.navMenuClose": "メニューを閉じる",
+  "sidebar.navigation": "ワークスペースのナビゲーション",
   "sidebar.noBotResults": "一致するボットがありません。",
   "sidebar.noBots": "まだボットがありません。",
   "sidebar.pendingApprovals": "{count}件の承認待ち",
