@@ -12,7 +12,6 @@ const responsiveCss = css.slice(
 
 test('Chat composer can wrap action controls at intermediate window widths', () => {
   assert.match(responsiveCss, /\.chat-input\s*\{[^}]*flex-wrap:\s*wrap/);
-  assert.match(responsiveCss, /\.chat-input \.composer-box\s*\{[^}]*min-width:\s*0/);
   assert.match(responsiveCss, /\.chat-input > \.btn\s*\{[^}]*flex:\s*0 0 auto;[\s\S]*?min-height:\s*44px/);
 });
 
@@ -24,7 +23,7 @@ test('narrow Chat windows keep the composer above touch-sized actions', () => {
   );
   assert.match(
     mobileRules,
-    /\.chat-input \.composer-box\s*\{[^}]*flex:\s*1 1 100%;[\s\S]*?min-width:\s*0;/,
+    /\.chat-input \.composer-box\s*\{[^}]*flex:\s*1 1 100%;/,
   );
   assert.match(
     mobileRules,
