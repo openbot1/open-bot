@@ -44,9 +44,12 @@ test('external mail links retain the Markdown-supported mailto scheme without al
 
   for (const value of [
     'mailto:',
+    'mailto:?subject=No%20recipient',
     'mailto://example.com/path',
     'mailto://user:pass@example.com',
     'mailto:help@example.com' + String.fromCharCode(13, 10) + 'Bcc:attacker@example.com',
+    'mailto:help@example.com?subject=%0d%0aBcc%3Aattacker%40example.com',
+    'mailto:help@example.com?subject=%E0%A4%A',
     'javascript:alert(1)',
     'file:///tmp/secret',
     'tel:+12025550123',
@@ -109,7 +112,7 @@ test('external popup handler always denies child windows and delegates only safe
   assert.equal(failures, 2, 'synchronous opener failures are contained and reported');
 });
 
-test('Electron main window denies popup creation and delegates HTTP(S)/mailto links to the system browser', () => {
+test('Electron main window denies popup creation and delegates HTTP(S)/mailto links to the system handler', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/main/main.ts', import.meta.url),
     'utf8',
