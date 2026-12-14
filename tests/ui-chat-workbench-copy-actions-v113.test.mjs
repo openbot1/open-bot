@@ -117,14 +117,14 @@ test('chat workbench: jump-to-latest preserves keyboard focus when its button is
 test('chat workbench: switching threads resets live-follow to the new conversation', () => {
   const app = read('apps/desktop/src/renderer/App.tsx');
   const source = read('apps/desktop/src/renderer/components/ChatView.tsx');
-  assert.match(app, /<ChatView[\\s\\S]*?conversationKey=\\{selectedThreadId\\}/);
-  assert.match(source, /conversationKey\\?: string \\| null/);
-  assert.match(source, /\\}, \\[bot\\?\\.id, conversationKey\\]\\);/);
+  assert.ok(app.includes('conversationKey={selectedThreadId}'));
+  assert.ok(source.includes('conversationKey?: string | null;'));
+  assert.ok(source.includes('}, [bot?.id, conversationKey]);'));
   const start = source.indexOf('// A different bot or thread is a new conversation context.');
   const end = source.indexOf('}, [bot?.id, conversationKey]);', start);
   assert.ok(start >= 0 && end > start, 'conversation context reset effect must be discoverable');
   const effect = source.slice(start, end);
-  assert.match(effect, /shouldFollowChatRef\\.current = true/);
-  assert.match(effect, /setShowJumpToLatest\\(false\\)/);
-  assert.match(effect, /el\\.scrollTop = el\\.scrollHeight/);
+  assert.ok(effect.includes('shouldFollowChatRef.current = true'));
+  assert.ok(effect.includes('setShowJumpToLatest(false)'));
+  assert.ok(effect.includes('el.scrollTop = el.scrollHeight'));
 });
