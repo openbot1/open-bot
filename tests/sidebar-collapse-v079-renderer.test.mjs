@@ -104,12 +104,10 @@ function dispatchKey(type, key, code, windowsVirtualKeyCode) {
 }
 
 async function pressKey(key, code, windowsVirtualKeyCode) {
-  // CDP can keep sending input to a background page when the Electron
-  // window loses activation under Xvfb. Bring this page forward before
-  // testing native keyboard activation; do not replace it with .click().
-  await sendCdp('Page.bringToFront');
-  // Enter is a non-text control key in CDP; rawKeyDown invokes the
-  // native button activation default action in Chromium.
+  // Callers bring the Electron page forward and focus the target first.
+  // Re-activating the page after DOM focus can move focus away from the
+  // control under Xvfb, so dispatch the native key sequence directly.
+  // Enter is a non-text control key; rawKeyDown triggers native activation.
   const downType = key === 'Enter' ? 'rawKeyDown' : 'keyDown';
   await dispatchKey(downType, key, code, windowsVirtualKeyCode);
   await dispatchKey('keyUp', key, code, windowsVirtualKeyCode);
