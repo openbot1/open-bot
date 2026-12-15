@@ -325,6 +325,7 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   assert.equal(ollamaValue, 'smoke-model', 'switching tabs must not lose the typed Ollama input');
 
   // Search: "webhook" finds only the API section (across tabs).
+  await setSearch('webhook');
   const webhookSearchRelationships = await evalJs(`(() => {
     const input = document.querySelector('[data-testid="settings-search"]');
     const results = document.querySelector('[data-testid="settings-search-results"]');
@@ -355,10 +356,10 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   assert.equal(webhookSearchStatus?.live, 'polite', 'search count is announced politely');
   assert.ok(webhookSearchStatus?.text.includes('1'), 'one matching Settings section is announced');
 
-  const vaultSearchStatus = await evalJs(`document.querySelector('[data-testid="settings-search-status"]')?.textContent ?? ''`);
-  assert.ok(vaultSearchStatus.includes('2'), 'two matching Settings sections are announced');
   // Search: "vault" finds Vault (+ 1Password, a password vault).
   await setSearch('vault');
+  const vaultSearchStatus = await evalJs(`document.querySelector('[data-testid="settings-search-status"]')?.textContent ?? ''`);
+  assert.ok(vaultSearchStatus.includes('2'), 'two matching Settings sections are announced');
   sections = await visibleSections();
   assert.deepEqual(sections, ['vault', 'onePassword'], `search "vault" must show vault + onePassword, got ${sections}`);
   // Clearing the query restores the active tab (Bot & Model).
