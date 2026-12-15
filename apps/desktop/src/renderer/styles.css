@@ -210,6 +210,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
  * scrolls on its own; search filters sections across all tabs. */
 .settings-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .settings-tab.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.settings-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius); }
 .settings-search { width: 100%; max-width: 420px; }
 
 /* v0.60 (UI-8): per-turn token/usage footer under an assistant bubble. */
