@@ -799,6 +799,7 @@
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
   "chat.emptyGreeting": "Chưa có tin nhắn nào. Hãy chào {name} nhé!",
+  "chat.historyRegionLabel": "Cuộc trò chuyện với {name}",
   "chat.fileNotReadable": "Không đọc được file “{name}” dạng text.",
   "chat.imageAttachedNote": "Đã đính kèm ảnh “{name}” ({size}) — bot chưa xem được ảnh, hãy mô tả nội dung ảnh bằng chữ.",
   "chat.imageUnavailable": "Không xem được ảnh — file đã mất hoặc hỏng.",
