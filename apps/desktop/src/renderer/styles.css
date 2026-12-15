@@ -1052,3 +1052,32 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   color: var(--bubble-user-text);
   opacity: 0.75;
 }
+
+/* Selection is announced through aria-pressed and also visible in the rail.
+ * Theme-derived surfaces preserve the selected bot/thread in every theme. */
+.sidebar .bot-item[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.sidebar .bot-item[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-panel));
+}
+.sidebar.collapsed .bot-avatar[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .sidebar .bot-item[aria-pressed="true"] {
+    border-color: Highlight;
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+    box-shadow: inset 3px 0 0 Highlight;
+  }
+  .sidebar.collapsed .bot-avatar[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
