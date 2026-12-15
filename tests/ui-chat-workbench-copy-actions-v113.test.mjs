@@ -204,3 +204,15 @@ test('Sidebar preserves selected and focused navigation in Windows forced-colors
   assert.match(forced, /\.sidebar input\[type="search"\][\s\S]*?border:\s*1px solid CanvasText/);
   assert.match(forced, /\.sidebar-nav-dropdown \.btn:hover\s*\{[^}]*border-color:\s*CanvasText/);
 });
+
+test('chat workbench: stale clipboard completions cannot overwrite newer feedback or changed content', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(chat, /messageCopyRequestRef/);
+  assert.match(chat, /requestId !== messageCopyRequestRef\.current/);
+  assert.match(chat, /messageCopyState !== null && messageCopyState\.id === m\.id && messageCopyState\.text === m\.text/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(markdown, /copyRequestRef/);
+  assert.match(markdown, /requestId !== copyRequestRef\.current/);
+  assert.match(markdown, /copyState\?\.text === block\.text/);
+});

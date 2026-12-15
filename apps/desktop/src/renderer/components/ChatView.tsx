@@ -170,13 +170,17 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
 
 export default function ChatView({ bot, conversationKey, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+  const messageCopyRequestRef = useRef(0);
 
   const copyMessage = async (id: string, text: string): Promise<void> => {
+    const requestId = ++messageCopyRequestRef.current;
+    setMessageCopyState(null);
     const copied = await copyTextToClipboard(text);
-    setMessageCopyState({ id, result: copied ? 'copied' : 'failed' });
+    if (requestId !== messageCopyRequestRef.current) return;
+    setMessageCopyState({ id, text, result: copied ? 'copied' : 'failed' });
   };
   const [input, setInput] = useState('');
-  const [messageCopyState, setMessageCopyState] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
+  const [messageCopyState, setMessageCopyState] = useState<{ id: string; text: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const latestMessageRef = useRef<HTMLDivElement>(null);
   // Keep the reader anchored to history while new messages/tools stream in.
@@ -1446,13 +1450,13 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
                   aria-live="polite"
                   aria-atomic="true"
                   aria-label={
-                    messageCopyState?.id === m.id
+                    messageCopyState !== null && messageCopyState.id === m.id && messageCopyState.text === m.text
                       ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
                       : t('chat.copyMessage')
                   }
                   onClick={() => void copyMessage(m.id, m.text)}
                 >
-                  {messageCopyState?.id === m.id
+                  {messageCopyState !== null && messageCopyState.id === m.id && messageCopyState.text === m.text
                     ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
                     : t('chat.copyMessage')}
                 </button>
