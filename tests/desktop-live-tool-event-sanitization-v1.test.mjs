@@ -113,3 +113,26 @@ test('main process sanitizes tool-call, tool-result, approval and approval-webho
   assert.ok(source.includes('const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets)'));
   assert.ok(source.includes('data: { botId, callId: payload.callId, call: safeCall }'));
 });
+
+test('main process sanitizes interrupt and voice tool-call payloads before IPC', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/main/main.ts', import.meta.url),
+    'utf8',
+  );
+  const interruptStart = source.indexOf("case 'interrupt-needed':");
+  const interruptEnd = source.indexOf("case 'mcp.elicitation-needed':", interruptStart);
+  const interruptRoute = source.slice(interruptStart, interruptEnd);
+  assert.ok(interruptRoute.includes('sanitizeToolEventPayload(payload.reason, knownSecrets)'));
+  assert.ok(interruptRoute.includes('sanitizeToolEventPayload(payload.question, knownSecrets)'));
+  assert.ok(interruptRoute.includes('sanitizeToolEventPayload(payload.toolCall, knownSecrets)'));
+  assert.ok(!interruptRoute.includes('toolCall: payload.toolCall'));
+
+  const voiceStart = source.indexOf('function forwardVoiceSessionEvent');
+  const realtimeStart = source.indexOf('function forwardRealtimeSessionEvent');
+  const voiceRoute = source.slice(voiceStart, realtimeStart);
+  const realtimeEnd = source.indexOf('function realtimeProviderFor', realtimeStart);
+  const realtimeRoute = source.slice(realtimeStart, realtimeEnd);
+  assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.call, knownSecrets)'));
+  assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.outcome, knownSecrets)'));
+  assert.ok(realtimeRoute.includes('sanitizeToolEventPayload(event.call, knownProviderKeys())'));
+});

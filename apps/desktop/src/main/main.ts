@@ -2920,15 +2920,19 @@ function forwardVoiceSessionEvent(event: VoiceSessionEvent): void {
         surfaceIds: event.surfaceIds,
       });
       break;
-    case 'toolcall':
+    case 'toolcall': {
+      const knownSecrets = knownProviderKeys();
       send('voice:toolcall', {
         botId: event.botId,
-        call: event.call,
-        outcome: event.outcome,
+        call: sanitizeToolEventPayload(event.call, knownSecrets),
+        outcome: event.outcome === undefined
+          ? undefined
+          : sanitizeToolEventPayload(event.outcome, knownSecrets),
         surface: event.surface,
         surfaceIds: event.surfaceIds,
       });
       break;
+    }
     case 'error':
       send('voice:error', {
         botId: event.botId,
@@ -3049,7 +3053,11 @@ function forwardRealtimeSessionEvent(botId: string, event: RealtimeSessionEvent)
       send('voice:audio', { botId, audioBase64: event.audioBase64 });
       break;
     case 'toolcall':
-      send('voice:toolcall', { botId, call: event.call, outcome: undefined });
+      send('voice:toolcall', {
+        botId,
+        call: sanitizeToolEventPayload(event.call, knownProviderKeys()),
+        outcome: undefined,
+      });
       break;
     case 'error':
       send('voice:error', { botId, message: event.message });
@@ -3397,14 +3405,22 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question?: string;
         toolCall?: unknown;
       };
+      const knownSecrets = knownProviderKeys();
+      const safeReason = sanitizeToolEventPayload(payload.reason, knownSecrets);
+      const safeQuestion = payload.question === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.question, knownSecrets);
+      const safeToolCall = payload.toolCall === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.toolCall, knownSecrets);
       sendToRenderer('chat:interrupt-needed', {
         botId,
         requestId: payload.requestId,
         runId: payload.runId,
         stepIndex: payload.stepIndex,
-        reason: payload.reason,
-        ...(payload.question !== undefined ? { question: payload.question } : {}),
-        ...(payload.toolCall !== undefined ? { toolCall: payload.toolCall } : {}),
+        reason: safeReason,
+        ...(safeQuestion !== undefined ? { question: safeQuestion } : {}),
+        ...(safeToolCall !== undefined ? { toolCall: safeToolCall } : {}),
       });
       break;
     }
