@@ -128,15 +128,15 @@ function registryJson(httpPort) {
 }
 
 function seedRegistry(httpPort) {
-  for (const appDir of ['@open-bot/desktop', 'open-bot']) {
-    const dir = path.join(xdgDir, appDir, 'marketplace');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'mcp-servers.json'),
-      JSON.stringify(registryJson(httpPort), null, 2),
-      'utf8',
-    );
-  }
+  // --user-data-dir overrides Electron's default XDG-derived userData path.
+  // Seed the registry under that exact path so the main-process IPC reads it.
+  const dir = path.join(cdpUserDataDir, 'marketplace');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'mcp-servers.json'),
+    JSON.stringify(registryJson(httpPort), null, 2),
+    'utf8',
+  );
 }
 
 function evalJs(expression) {

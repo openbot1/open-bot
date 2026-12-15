@@ -7,9 +7,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rendererFiles = [
   'tests/automations-composio-v083-renderer.test.mjs',
-  'tests/connected-apps-v067b-smoke.test.mjs',
   'tests/crash-reports-v086-renderer.test.mjs',
-  'tests/mcp-marketplace-view-v067a-smoke.test.mjs',
   'tests/github-pat-revalidate-e2e-v071.test.mjs',
   'tests/tts-v081-renderer.test.mjs',
   'tests/group-view-v073-renderer.test.mjs',
@@ -49,6 +47,8 @@ const fullAppFiles = [
   'tests/vision-renderer-smoke.test.mjs',
   'tests/mcp-marketplace-view-v068a-http-smoke.test.mjs',
   'tests/vault-confirm-l5-click.test.mjs',
+  'tests/connected-apps-v067b-smoke.test.mjs',
+  'tests/mcp-marketplace-view-v067a-smoke.test.mjs',
 ];
 
 const scriptFiles = [
@@ -79,6 +79,21 @@ test('multi-instance UI verification uses one Chromium-assigned port per isolate
     assert.match(source, /readDevToolsPort\(this\.cdpUserDataDir\)/, relativePath);
     assert.ok(source.indexOf('this.xdgDir = fs.mkdtempSync') < source.indexOf("this.cdpUserDataDir = path.join(this.xdgDir, 'electron-profile')"), 'each instance profile must derive from its own XDG directory', relativePath);
     assert.doesNotMatch(source, /this\.cdpPort|process\.pid %/, relativePath);
+  }
+});
+
+const dedicatedProfileFiles = [
+  'tests/github-pat-revalidate-e2e-v071.test.mjs',
+];
+
+test('dedicated renderer profiles use Chromium-assigned CDP ports', () => {
+  for (const relativePath of dedicatedProfileFiles) {
+    const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, relativePath);
+    assert.match(source, /--user-data-dir=\$\{cdpUserDataDir\}/, relativePath);
+    assert.match(source, /readDevToolsPort\(cdpUserDataDir\)/, relativePath);
+    assert.match(source, /const cdpUserDataDir = fs\.mkdtempSync/, relativePath);
+    assert.doesNotMatch(source, /CDP_PORT|process\.pid %/, relativePath);
   }
 });
 

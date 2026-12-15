@@ -103,7 +103,7 @@ async function connectCdp() {
       `port=${cdpPort ?? 'not-published'}; lastFetchError=${lastFetchError ?? 'none'}`,
   );
   await attachWs(pageUrl);
-  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+  cdp.send('Runtime.enable');
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
     const ok = await evalJs(`typeof window.__mountCanvas === 'function'`);
