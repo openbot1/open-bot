@@ -2111,24 +2111,41 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         query={query}
         onQueryChange={setQuery}
       />
-      {matched ? (
-        matched.length === 0 ? (
-          <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
-        ) : (
-          SETTINGS_TABS.map((tab) => {
-            const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
-            if (ids.length === 0) return null;
-            return (
-              <div key={tab.id}>
-                <h3>{t(tab.labelKey)}</h3>
-                {renderTab(tab.id, ids)}
-              </div>
-            );
-          })
-        )
-      ) : (
-        renderTab(activeTab)
+      {matched !== null && (
+        <div
+          role="region"
+          aria-label={t('settings.searchPlaceholder')}
+          aria-live="polite"
+          data-testid="settings-search-results"
+        >
+          {matched.length === 0 ? (
+            <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
+          ) : (
+            SETTINGS_TABS.map((tab) => {
+              const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
+              if (ids.length === 0) return null;
+              return (
+                <div key={tab.id}>
+                  <h3>{t(tab.labelKey)}</h3>
+                  {renderTab(tab.id, ids)}
+                </div>
+              );
+            })
+          )}
+        </div>
       )}
+      {SETTINGS_TABS.map((tab) => (
+        <div
+          key={tab.id}
+          id={`settings-panel-${tab.id}`}
+          role="tabpanel"
+          aria-labelledby={`settings-tab-${tab.id}`}
+          tabIndex={0}
+          hidden={matched !== null || activeTab !== tab.id}
+        >
+          {matched === null && activeTab === tab.id ? renderTab(tab.id) : null}
+        </div>
+      ))}
       {pendingConfirm && (
         <ConfirmModal
           title={pendingConfirm.title}

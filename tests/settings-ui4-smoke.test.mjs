@@ -210,6 +210,17 @@ async function clickTab(tabId) {
   await sleep(500);
 }
 
+async function pressTabKey(tabId, key) {
+  const ok = await evalJs(`(() => {
+    const tab = document.querySelector('[data-tab="${tabId}"]');
+    if (!tab) return false;
+    tab.focus();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }));
+    return true;
+  })()`);
+  assert.equal(ok, true, `tab [data-tab="${tabId}"] not found for ${key}`);
+}
+
 /** Type into the Settings search box (React controlled input). */
 async function setSearch(value) {
   const got = await evalJs(`(() => {
@@ -274,6 +285,39 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   assert.ok(sections.includes('language'), `General tab must show language, got ${sections}`);
   assert.ok(sections.includes('update'), `General tab must show update, got ${sections}`);
   assert.ok(!sections.includes('api'), `General tab must NOT show the API section, got ${sections}`);
+  // Tabs expose complete relationships and a single roving tab stop.
+  const semantics = await evalJs(`(() => {
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    return {
+      listLabel: document.querySelector('[role="tablist"]')?.getAttribute('aria-label'),
+      selected: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.dataset.tab),
+      tabStops: tabs.filter((tab) => tab.tabIndex === 0).map((tab) => tab.dataset.tab),
+      linkedPanels: tabs.every((tab) => {
+        const panel = document.getElementById(tab.getAttribute('aria-controls'));
+        return tab.id && panel?.getAttribute('role') === 'tabpanel'
+          && panel.getAttribute('aria-labelledby') === tab.id;
+      }),
+    };
+  })()`);
+  assert.equal(semantics.listLabel, 'Cài đặt & API key', 'tablist has a localized name');
+  assert.deepEqual(semantics.selected, ['general'], 'General is selected initially');
+  assert.deepEqual(semantics.tabStops, ['general'], 'only the active tab is tabbable');
+  assert.equal(semantics.linkedPanels, true, 'every tab references a correctly labelled panel');
+
+  // Arrow navigation wraps in both directions; Home and End jump to extremes.
+  await pressTabKey('general', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'bot-model' && document.querySelector('[data-tab="bot-model"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight activates and focuses Bot & Model');
+  await pressTabKey('bot-model', 'ArrowLeft');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowLeft activates and focuses General');
+  await pressTabKey('general', 'End');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'advanced' && document.querySelector('[data-tab="advanced"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'End activates and focuses Advanced');
+  await pressTabKey('advanced', 'Home');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'Home activates and focuses General');
+  await pressTabKey('general', 'ArrowLeft');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'advanced' && document.querySelector('[data-tab="advanced"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowLeft wraps to Advanced');
+  await pressTabKey('advanced', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight wraps to General');
+
 
   // Advanced tab: Local API visible, General sections hidden.
   await clickTab('advanced');
