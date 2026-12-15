@@ -271,6 +271,10 @@ test('tab bar + search input are wired in SettingsView', () => {
   assert.ok(tabBar.includes('data-tab={tab.id}'), 'tab buttons must carry data-tab for tests/smoke');
   assert.ok(tabBar.includes('data-testid="settings-search"'), 'search input must carry a test id');
   assert.ok(tabBar.includes("t('settings.searchPlaceholder')"), 'search input must use the i18n placeholder');
+  assert.ok(tabBar.includes("aria-controls={query.trim().length > 0 ? 'settings-search-results' : undefined}"), 'search input controls the results region only while searching');
+  assert.ok(tabBar.includes("aria-describedby={query.trim().length > 0 ? 'settings-search-status' : undefined}"), 'search input is described by the live result count only while searching');
+  assert.ok(SETTINGS_VIEW.includes('id="settings-search-results"'), 'search results expose the controlled region ID');
+  assert.ok(SETTINGS_VIEW.includes('id="settings-search-status"'), 'search result count exposes the described status ID');
 });
 
 test('Settings tabs expose roving keyboard focus and linked tab panels', () => {

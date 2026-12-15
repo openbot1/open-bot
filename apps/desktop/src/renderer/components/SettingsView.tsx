@@ -2113,11 +2113,13 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       />
       {matched !== null && (
         <div
+          id="settings-search-results"
           role="region"
           aria-label={t('settings.searchPlaceholder')}
           data-testid="settings-search-results"
         >
           <p
+            id="settings-search-status"
             className="hint"
             role="status"
             aria-live="polite"

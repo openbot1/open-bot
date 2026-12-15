@@ -346,6 +346,25 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
 
   // Search: "webhook" finds only the API section (across tabs).
   await setSearch('webhook');
+  const webhookSearchRelationships = await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="settings-search"]');
+    const results = document.querySelector('[data-testid="settings-search-results"]');
+    const status = document.querySelector('[data-testid="settings-search-status"]');
+    return {
+      controls: input?.getAttribute('aria-controls') ?? null,
+      describedBy: input?.getAttribute('aria-describedby') ?? null,
+      controlsResolved: input?.getAttribute('aria-controls') === results?.id && results?.id === 'settings-search-results',
+      describedByResolved: input?.getAttribute('aria-describedby') === status?.id && status?.id === 'settings-search-status',
+      statusInsideResults: Boolean(results && status && results.contains(status)),
+    };
+  })()`);
+  assert.deepEqual(webhookSearchRelationships, {
+    controls: 'settings-search-results',
+    describedBy: 'settings-search-status',
+    controlsResolved: true,
+    describedByResolved: true,
+    statusInsideResults: true,
+  }, 'search input exposes valid controls and description relationships while results are shown');
   assert.equal(await evalJs(`document.querySelector('[role="tablist"]')?.hidden ?? false`), true, 'tablist is hidden while search results replace tab panels');
   sections = await visibleSections();
   assert.deepEqual(sections, ['api'], `search "webhook" must show only api, got ${sections}`);
@@ -364,6 +383,14 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   assert.ok(vaultSearchStatus.includes('2'), 'two matching Settings sections are announced');
   // Clearing the query restores the active tab (Bot & Model).
   await setSearch('');
+  const clearedSearchRelationships = await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="settings-search"]');
+    return {
+      controls: input?.getAttribute('aria-controls') ?? null,
+      describedBy: input?.getAttribute('aria-describedby') ?? null,
+    };
+  })()`);
+  assert.deepEqual(clearedSearchRelationships, { controls: null, describedBy: null }, 'clearing search removes references to the unrendered results region');
   assert.equal(await evalJs(`document.querySelector('[role="tablist"]')?.hidden ?? true`), false, 'clearing search restores the tablist');
   sections = await visibleSections();
   assert.ok(sections.includes('provider-openai'), `clearing search must restore the active tab, got ${sections}`);

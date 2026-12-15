@@ -79,6 +79,8 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder={t('settings.searchPlaceholder')}
           aria-label={t('settings.searchPlaceholder')}
+          aria-controls={query.trim().length > 0 ? 'settings-search-results' : undefined}
+          aria-describedby={query.trim().length > 0 ? 'settings-search-status' : undefined}
         />
       </div>
     </div>
