@@ -7624,6 +7624,7 @@
   "settings.saveError": "Impossible d'enregistrer les réglages.",
   "settings.saved": "Réglages enregistrés.",
   "settings.searchNoResults": "Aucun réglage ne correspond à « {query} ».",
+  "settings.searchMatches": "{count} sections de paramètres correspondent.",
   "settings.searchPlaceholder": "Rechercher dans les réglages…",
   "settings.sessionImportEmpty": "Aucune session à importer.",
   "settings.sessionImportIntro": "Importe des sessions de Codex CLI ou Claude Code sur cette machine. Seuls les fichiers de session sont lus — les identifiants ne sont jamais touchés.",
