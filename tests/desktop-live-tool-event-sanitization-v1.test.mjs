@@ -132,7 +132,7 @@ test('known redaction values cover stored and session-only credential namespaces
   assert.ok(collector.includes('vault.getSecret(namespace, id)'), 'read values only for in-process redaction');
   assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
   assert.ok(!collector.includes('vault.listNamespaces()'), 'do not scan arbitrary/custom Vault namespaces on every event');
-  for (const namespace of ['provider', 'session', 'oauth', 'oauth-refresh', 'api', 'service-account', 'mcp', 'plugin', 'gateway', 'acp']) {
+  for (const namespace of ['acp', 'a2a', 'api', 'automation-webhook-keys', 'connector', 'composio-oauth-refresh', 'composio-trigger-keys', 'gateway', 'github', 'media', 'mcp', 'mcp-oauth', 'mcp-oauth-client', 'oauth', 'oauth-refresh', 'plugin', 'provider', 'service-account', 'session', 'slack-inbound-keys', 'webhook', 'x']) {
     assert.ok(collector.includes(`'${namespace}'`), `include the ${namespace} namespace for session-only secrets`);
   }
 });
