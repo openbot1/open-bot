@@ -427,3 +427,22 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .workspace-file-dir .workspace-file-folder-toggle { color: var(--accent); }
 .workspace-file-folder-toggle:hover { color: var(--text); background: var(--bg-panel); }
 .workspace-file-folder-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Keyboard bypass for the persistent sidebar and global navigation. */
+.skip-link {
+  position: fixed;
+  top: -48px;
+  left: 12px;
+  z-index: 10000;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.skip-link:focus-visible {
+  top: 12px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

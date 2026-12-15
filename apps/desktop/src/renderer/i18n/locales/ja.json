@@ -388,6 +388,7 @@
   "app.runningTasks": "実行中のタスク {count} 件",
   "app.sendError": "メッセージを送信できませんでした。",
   "app.showTasks": "タスクとルーチン ▾",
+  "app.skipToMain": "メインコンテンツへスキップ",
   "approval.allowAlways": "常に許可",
   "approval.allowAlwaysScope": "ボット{bot}のツール{tool}を常に許可します。このツール、このボットのみです。「設定 → 自動承認ルール」で解除できます。",
   "approval.allowOnce": "今回のみ許可",
