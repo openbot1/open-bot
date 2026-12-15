@@ -22,9 +22,10 @@ test('renderer root catches render failures and reports them without showing raw
   assert.match(boundary, /aria-labelledby="renderer-error-title"/);
   assert.match(boundary, /<main[\s\S]*?className="renderer-error-screen"[\s\S]*?tabIndex={-1}/);
   const alertStart = boundary.indexOf('role="alert"');
-  const reloadStart = boundary.indexOf('window.location.reload()', alertStart);
-  assert.ok(alertStart >= 0 && reloadStart > alertStart, 'the live alert is rendered before the recovery action');
-  assert.doesNotMatch(boundary.slice(alertStart, reloadStart), /<button/, 'interactive recovery action stays outside the alert live region');
+  const alertEnd = boundary.indexOf('</div>', alertStart);
+  const reloadButtonStart = boundary.indexOf('<button', alertEnd);
+  assert.ok(alertStart >= 0 && alertEnd > alertStart && reloadButtonStart > alertEnd, 'the alert region closes before the recovery action');
+  assert.doesNotMatch(boundary.slice(alertStart, alertEnd), /<button/, 'interactive recovery action stays outside the alert live region');
   assert.match(boundary, /fallbackRef\.current\?\.focus\(\)/);
   assert.match(boundary, /window\.location\.reload\(\)/);
   assert.match(boundary, /app\.rendererErrorTitle/);
