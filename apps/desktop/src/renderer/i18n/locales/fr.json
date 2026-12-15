@@ -9618,7 +9618,7 @@
   "workspace.snapshotsEmpty": "Aucun instantané pour le moment.",
   "workspace.statusActive": "Actif",
   "workspace.statusDegraded": "Dégradé",
-  "workspace.statusStopped": "Arrêté",
   "workspace.statusDestroyed": "Détruit",
+  "workspace.statusStopped": "Arrêté",
   "workspace.title": "Espaces de travail"
 }

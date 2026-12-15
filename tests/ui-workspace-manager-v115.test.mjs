@@ -46,8 +46,8 @@ const workspaceKeys = [
   'workspace.resourceBudget',
   'workspace.statusActive',
   'workspace.statusDegraded',
-  'workspace.statusStopped',
   'workspace.statusDestroyed',
+  'workspace.statusStopped',
 ];
 
 test('workspace IPC uses the trusted main-window registration boundary', () => {

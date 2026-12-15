@@ -9618,7 +9618,7 @@
   "workspace.snapshotsEmpty": "Chưa có snapshot.",
   "workspace.statusActive": "Đang hoạt động",
   "workspace.statusDegraded": "Suy giảm",
-  "workspace.statusStopped": "Đã dừng",
   "workspace.statusDestroyed": "Đã hủy",
+  "workspace.statusStopped": "Đã dừng",
   "workspace.title": "Workspace"
 }

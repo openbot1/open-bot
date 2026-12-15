@@ -9618,7 +9618,7 @@
   "workspace.snapshotsEmpty": "暂无快照。",
   "workspace.statusActive": "运行中",
   "workspace.statusDegraded": "降级",
-  "workspace.statusStopped": "已停止",
   "workspace.statusDestroyed": "已销毁",
+  "workspace.statusStopped": "已停止",
   "workspace.title": "工作区"
 }
