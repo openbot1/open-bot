@@ -4220,7 +4220,7 @@ async function historyFromMemory(
           id: randomUUID(),
           role: r.role as 'user' | 'assistant' | 'system',
           text: r.content,
-          createdAt: Date.now(),
+          createdAt: r.createdAt ?? Number.NaN,
           ...(r.attachments && r.attachments.length > 0
             ? { attachments: r.attachments }
             : {}),
