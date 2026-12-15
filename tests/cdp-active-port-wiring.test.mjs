@@ -51,6 +51,37 @@ const fullAppFiles = [
   'tests/vault-confirm-l5-click.test.mjs',
 ];
 
+const scriptFiles = [
+  'scripts/smoke-eventlog-v092b.mjs',
+  'scripts/smoke-eventlog-v093b.mjs',
+];
+
+const multiInstanceFiles = [
+  'tests/ui-13-verify-smoke.test.mjs',
+];
+
+test('Event Log smoke scripts use Chromium-assigned ports in their dedicated user-data directory', () => {
+  for (const relativePath of scriptFiles) {
+    const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, relativePath);
+    assert.match(source, /--user-data-dir=\$\{USER_DATA\}/, relativePath);
+    assert.match(source, /readDevToolsPort\(userDataDir\)/, relativePath);
+    assert.match(source, /waitForDevToolsPort\(USER_DATA/, relativePath);
+    assert.doesNotMatch(source, /DEBUG_PORT|process\.pid %/, relativePath);
+  }
+});
+
+test('multi-instance UI verification uses one Chromium-assigned port per isolated profile', () => {
+  for (const relativePath of multiInstanceFiles) {
+    const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, relativePath);
+    assert.match(source, /--user-data-dir=\$\{this\.cdpUserDataDir\}/, relativePath);
+    assert.match(source, /readDevToolsPort\(this\.cdpUserDataDir\)/, relativePath);
+    assert.ok(source.indexOf('this.xdgDir = fs.mkdtempSync') < source.indexOf("this.cdpUserDataDir = path.join(this.xdgDir, 'electron-profile')"), 'each instance profile must derive from its own XDG directory', relativePath);
+    assert.doesNotMatch(source, /this\.cdpPort|process\.pid %/, relativePath);
+  }
+});
+
 test('full-app Electron smokes use Chromium-assigned CDP ports and isolated user-data profiles', () => {
   for (const relativePath of fullAppFiles) {
     const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');

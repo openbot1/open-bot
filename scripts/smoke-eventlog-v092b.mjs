@@ -41,6 +41,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readDevToolsPort } from '../tests/cdp-active-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_DIR = path.join(ROOT, 'apps', 'desktop');
@@ -55,7 +56,7 @@ const SHOTS_DIR = REFRESH_EVIDENCE
 const BOT_ID = 'smoke-ollama';
 const BOT_NAME = 'Smoke Ollama';
 const MODEL = 'qwen2.5:0.5b';
-const DEBUG_PORT = 9300 + (process.pid % 300); // động như các smoke khác — tránh đụng port khi chạy song song
+ // động như các smoke khác — tránh đụng port khi chạy song song
 
 const args = new Set(process.argv.slice(2));
 const KEEP = args.has('--keep');
@@ -72,6 +73,16 @@ function step(name, ok, detail = '') {
 }
 function fail(name, detail) {
   step(name, false, detail);
+}
+
+async function waitForDevToolsPort(userDataDir, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const port = await readDevToolsPort(userDataDir);
+    if (port !== null) return port;
+    await sleep(500);
+  }
+  throw new Error(`Chromium did not publish DevToolsActivePort in ${timeoutMs}ms for ${userDataDir}`);
 }
 
 async function getJson(url, tries = 120) {
@@ -125,7 +136,7 @@ async function main() {
   // ---- Khởi động app thật dưới xvfb ----
   const app = spawn(
     'xvfb-run',
-    ['-a', ELECTRON, '.', '--no-sandbox', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${USER_DATA}`],
+    ['-a', ELECTRON, '.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${USER_DATA}`],
     { cwd: APP_DIR, stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   let mainOut = '';
@@ -151,7 +162,8 @@ async function main() {
   let evalJs = null;
 
   try {
-    const targets = await getJson(`http://127.0.0.1:${DEBUG_PORT}/json/list`);
+    const debugPort = await waitForDevToolsPort(USER_DATA, Math.max(1, timeLeft()));
+    const targets = await getJson(`http://127.0.0.1:${debugPort}/json/list`);
     const page = targets.find((t) => t.type === 'page');
     if (!page) throw new Error(`không có page target (targets: ${targets.map((t) => t.type).join(',')})`);
     ws = new WebSocket(page.webSocketDebuggerUrl);
