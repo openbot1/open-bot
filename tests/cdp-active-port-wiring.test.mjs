@@ -35,6 +35,7 @@ const rendererFiles = [
   'tests/plugin-marketplace-ui-v094a.test.mjs',
   'tests/mcp-marketplace-view-v068c-renderer.test.mjs',
   'tests/tasks-badge-marketplace-preview-v077-renderer.test.mjs',
+  'tests/settings-loading-v068c-renderer.test.mjs',
 ];
 
 const fullAppFiles = [
@@ -46,6 +47,8 @@ const fullAppFiles = [
   'tests/confirm-modal-automations-smoke.test.mjs',
   'tests/automations-runs-changed-smoke-v066.test.mjs',
   'tests/vision-renderer-smoke.test.mjs',
+  'tests/mcp-marketplace-view-v068a-http-smoke.test.mjs',
+  'tests/vault-confirm-l5-click.test.mjs',
 ];
 
 test('full-app Electron smokes use Chromium-assigned CDP ports and isolated user-data profiles', () => {
