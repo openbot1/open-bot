@@ -50,7 +50,7 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
 
   return (
     <div>
-      <div className="settings-tabs" role="tablist" aria-label={t('settings.title')} aria-orientation="horizontal">
+      <div className="settings-tabs" role="tablist" aria-label={t('settings.title')} aria-orientation="horizontal" hidden={query.trim().length > 0}>
         {tabs.map((tab, index) => (
           <button
             key={tab.id}
