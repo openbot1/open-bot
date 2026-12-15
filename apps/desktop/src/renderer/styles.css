@@ -800,3 +800,138 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* v1.16 — readable Markdown typography for the document-like assistant canvas.
+ * Fenced code continues to use the dedicated Light/Dark/Paper token palette above. */
+.msg .md {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+.msg .md > :first-child { margin-block-start: 0; }
+.msg .md-p { margin: 0 0 0.9em; line-height: 1.72; }
+.msg .md-p:last-child { margin-bottom: 0; }
+.msg .md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  text-underline-offset: 2px;
+}
+.msg .md a:hover { text-decoration-color: currentColor; }
+.msg .md a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.md-h1 { color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; margin: 1.1em 0 0.45em; }
+.md-h2 { color: var(--text); font-size: 16px; font-weight: 680; line-height: 1.35; letter-spacing: -0.015em; margin: 1.05em 0 0.4em; }
+.md-h3 { color: var(--text); font-size: 14px; font-weight: 650; line-height: 1.4; margin: 1em 0 0.35em; }
+.md-inline-code {
+  color: var(--text);
+  background: var(--bg-chat);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.12em 0.38em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  white-space: break-spaces;
+}
+.md-list { margin: 0 0 0.95em; padding-inline-start: 1.5em; }
+.md-list li { margin-block: 0.28em; padding-inline-start: 0.12em; line-height: 1.65; }
+.md-list li::marker { color: var(--accent); font-weight: 650; }
+.md-list .md-p { margin: 0; }
+.md-list .md-list { margin-block: 0.45em 0.25em; }
+.md-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 10px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.md-table { border-collapse: collapse; font-size: 13px; line-height: 1.55; width: 100%; }
+.md-table th, .md-table td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th { background: var(--bg-panel); color: var(--text); font-weight: 650; }
+.md-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-panel) 72%, var(--bg-chat)); }
+.md-table tbody tr:last-child td { border-bottom: 0; }
+.md-quote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--bg-chat);
+  color: var(--text);
+}
+.md-quote .md-p { margin: 0; }
+.md-quote .md-p + .md-p { margin-top: 0.65em; }
+.md-hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+.md-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 10px 0;
+}
+
+/* Live assistant activity: style only semantic status regions. */
+.status[role="status"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: min(100%, 860px);
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-panel) 88%, var(--bg-chat));
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.status[role="status"]::before {
+  content: "";
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 24%, transparent);
+  animation: open-bot-status-pulse 1.7s ease-out infinite;
+}
+@keyframes open-bot-status-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 24%, transparent);
+    opacity: 1;
+  }
+  55% {
+    box-shadow: 0 0 0 5px transparent;
+    opacity: 0.78;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status[role="status"]::before { animation: none; }
+}
+@media (forced-colors: active) {
+  .status[role="status"] {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .status[role="status"]::before {
+    background: Highlight;
+    box-shadow: none;
+  }
+}
+@media (max-width: 720px) {
+  .status[role="status"] {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
