@@ -14,16 +14,16 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'packages/tools/package.j
 test('test-only browser launchers stay out of public options and package barrels', () => {
   const v1Options = v1.slice(v1.indexOf('export interface BrowserAutomationOptions'), v1.indexOf('type ResolvedBrowserOptions'));
   const v2Options = v2.slice(v2.indexOf('export interface BrowserV2Options'), v2.indexOf('export interface BrowserV2StepRecord'));
-  assert.doesNotMatch(v1Options, /createBrowser\\s*\\?/);
-  assert.doesNotMatch(v2Options, /createBrowser\\s*\\?/);
+  assert.doesNotMatch(v1Options, /createBrowser\s*\?/);
+  assert.doesNotMatch(v2Options, /createBrowser\s*\?/);
 
   for (const testOnlyFactory of [
     'createBrowserSessionForTesting',
     'createBrowserV2SessionForTesting',
     'createBrowserV2ToolsSessionForTesting',
   ]) {
-    assert.doesNotMatch(index, new RegExp(`\\\\b${testOnlyFactory}\\\\b`), `${testOnlyFactory} must not be exported from the package root`);
-    assert.doesNotMatch(browserV2Index, new RegExp(`\\\\b${testOnlyFactory}\\\\b`), `${testOnlyFactory} must not be exported from the Browser V2 barrel`);
+    assert.ok(!index.includes(testOnlyFactory), `${testOnlyFactory} must not be exported from the package root`);
+    assert.ok(!browserV2Index.includes(testOnlyFactory), `${testOnlyFactory} must not be exported from the Browser V2 barrel`);
   }
 
   assert.deepEqual(Object.keys(pkg.exports ?? {}), ['.'], 'package exports must expose only the guarded root entry');
