@@ -22,7 +22,7 @@ export interface WorkspacePanelProps {
   error: string;
   onBack: () => void;
   onRefresh: () => void;
-  onCreate: (backend: 'local' | 'container', name: string) => void;
+  onCreate: (backend: 'local' | 'container', name: string) => Promise<boolean>;
   onSnapshot: (workspaceId: string) => void;
   onRestore: (workspaceId: string, snapshotId: string) => void;
   onListFiles: (workspaceId: string) => Promise<WorkspaceFileEntryView[]>;
@@ -51,6 +51,7 @@ export default function WorkspacePanel({
 }: WorkspacePanelProps) {
   const t = useT();
   const [name, setName] = useState('');
+  const nameEditGenerationRef = useRef(0);
   const [selectedSnapshots, setSelectedSnapshots] = useState<Record<string, string>>({});
   const [restoreTarget, setRestoreTarget] = useState<{ workspaceId: string; snapshotId: string } | null>(null);
   const [fileBrowserOpen, setFileBrowserOpen] = useState<Record<string, boolean>>({});
@@ -121,6 +122,17 @@ export default function WorkspacePanel({
     setRestoreTarget(null);
   };
 
+  const createWorkspace = async (backend: 'local' | 'container'): Promise<void> => {
+    const submittedName = name;
+    const editGeneration = nameEditGenerationRef.current;
+    const created = await onCreate(backend, submittedName);
+    // Clear only if the user has not edited the field since this request began.
+    // A generation counter also preserves a deliberately re-entered identical name.
+    if (created && nameEditGenerationRef.current === editGeneration) {
+      setName('');
+    }
+  };
+
   return (
     <div className="main workspace-page">
       <header className="workspace-page-header">
@@ -142,17 +154,20 @@ export default function WorkspacePanel({
           <span>{t('workspace.name')}</span>
           <input
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              nameEditGenerationRef.current += 1;
+              setName(event.target.value);
+            }}
             maxLength={80}
             placeholder={t('workspace.createNamePlaceholder')}
             aria-label={t('workspace.name')}
           />
         </label>
         <div className="workspace-create-actions">
-          <button className="btn" type="button" disabled={busy} onClick={() => { onCreate('local', name); setName(''); }}>
+          <button className="btn" type="button" disabled={busy} onClick={() => void createWorkspace('local')}>
             {t('workspace.create')} · {t('workspace.backendLocal')}
           </button>
-          <button className="btn secondary" type="button" disabled={busy} onClick={() => { onCreate('container', name); setName(''); }}>
+          <button className="btn secondary" type="button" disabled={busy} onClick={() => void createWorkspace('container')}>
             {t('workspace.create')} · {t('workspace.backendContainer')}
           </button>
         </div>
