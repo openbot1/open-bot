@@ -18,7 +18,7 @@ const MAX_TOOL_EVENT_DISPLAY_STRING_CHARS = 20_000;
 const MAX_TOOL_EVENT_ARRAY_ITEMS = 50;
 const MAX_TOOL_EVENT_DEPTH = 4;
 const SECRET_KEY_RE =
-  /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
+  /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|authorization|authentication|auth(?!or)|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
 const TOKEN_COUNT_KEYS = new Set([
   'inputTokens',
   'outputTokens',
@@ -37,6 +37,54 @@ const URL_USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 const JWT_VALUE_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/;
 const PRIVATE_KEY_BLOCK_RE =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
+
+const STRUCTURED_SECRET_FIELD_RE =
+  /(?:access|refresh|id|oauth|auth)?token$|^(?:api|access|secret|signing)?key$|^(?:client)?secret$|^credentials?$|^(?:password|passwd|pwd|bearer|privatekey|cookie|signature|authorization)$/i;
+
+/**
+ * Extract opaque credential values from JSON-serialized Vault entries such
+ * as MCP OAuth tokens and connector TokenSets. This lets live-event redaction
+ * match an individual access/refresh token, not only the enclosing JSON blob.
+ */
+export function extractStructuredSecretValues(serialized: string): string[] {
+  if (
+    typeof serialized !== 'string'
+    || serialized.length > 256_000
+    || !/^[\s]*[\[{]/.test(serialized)
+  ) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(serialized);
+  } catch {
+    return [];
+  }
+
+  const values = new Set<string>();
+  let visited = 0;
+  const visit = (value: unknown, depth: number): void => {
+    if (depth > 8 || visited >= 512) return;
+    visited += 1;
+
+    if (Array.isArray(value)) {
+      for (const entry of value.slice(0, 64)) visit(entry, depth + 1);
+      return;
+    }
+    if (typeof value !== 'object' || value === null) return;
+
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>).slice(0, 128)) {
+      const normalizedKey = key.toLowerCase().replace(/[-_]/g, '');
+      if (typeof entry === 'string' && normalizedKey.length > 0 && STRUCTURED_SECRET_FIELD_RE.test(normalizedKey)) {
+        if (entry.length > 0) values.add(entry);
+      } else if (entry !== null && typeof entry === 'object') {
+        visit(entry, depth + 1);
+      }
+    }
+  };
+
+  visit(parsed, 0);
+  return [...values];
+}
 
 function containsCredential(value: string): boolean {
   return SECRET_VALUE_RE.test(value)
