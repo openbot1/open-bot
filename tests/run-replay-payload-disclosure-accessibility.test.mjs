@@ -13,5 +13,7 @@ test('Run Replay payload disclosure exposes its expanded state and event context
 
 test('Run Replay payload remains rendered only while its event is expanded', () => {
   assert.ok(source.includes('{isOpen && ('));
-  assert.ok(source.includes('JSON.stringify(event.payload, null, 2)'));
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(event.payload), null, 2)'));
+  assert.ok(!source.includes('JSON.stringify(event.payload, null, 2)'));
 });
