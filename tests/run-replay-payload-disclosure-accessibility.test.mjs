@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../apps/desktop/src/renderer/components/Run
 
 test('Run Replay payload disclosure exposes its expanded state and event context', () => {
   assert.ok(source.includes('aria-expanded={isOpen}'));
-  assert.ok(source.includes("`aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}`"));
+  assert.ok(source.includes("aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}"));
   assert.ok(source.includes('onClick={() => toggleExpanded(key)}'));
 });
 
