@@ -101,6 +101,24 @@ test('live tool payloads stay bounded without applying the log-only 2 KB text li
   assert.equal(safe.deeplyNested.a.b.c.d, undefined, 'values beyond the four-level bound are omitted');
 });
 
+test('token-count key exemptions apply only to finite numeric values', () => {
+  const safe = sanitizeToolEventPayload({
+    inputTokens: 123,
+    outputTokens: 0,
+    totalTokens: 'opaque-secret-not-a-token-count',
+    tokensUsed: 'another-secret-shaped-string',
+    tokensBefore: Number.POSITIVE_INFINITY,
+    ordinary: 'visible',
+  });
+
+  assert.equal(safe.inputTokens, 123);
+  assert.equal(safe.outputTokens, 0);
+  assert.equal(safe.totalTokens, REDACTED, 'a string under a token-count key is not a numeric counter');
+  assert.equal(safe.tokensUsed, REDACTED, 'all token-count exceptions require numeric values');
+  assert.equal(safe.tokensBefore, REDACTED, 'non-finite numbers are not valid token counters');
+  assert.equal(safe.ordinary, 'visible');
+});
+
 test('main process sanitizes tool-call, tool-result, approval and approval-webhook IPC surfaces', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/main/main.ts', import.meta.url),
