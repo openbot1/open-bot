@@ -84,10 +84,7 @@ function sendCdp(method, params) {
 
 async function pressKey(key, code, virtualKeyCode, text) {
   const keyParams = { key, code, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
-  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'rawKeyDown' });
-  if (text !== undefined) {
-    await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'char', text, unmodifiedText: text });
-  }
+  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyDown', text, unmodifiedText: text });
   await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyUp' });
 }
 function attachWs(pageUrl) {
