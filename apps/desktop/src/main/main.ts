@@ -3369,12 +3369,16 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         detail?: string;
         allowable: boolean;
       };
+      const knownSecrets = knownProviderKeys();
+      const safeDetail = payload.detail === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.detail, knownSecrets);
       sendToRenderer('chat:harness-permission-needed', {
         requestId: payload.requestId,
         botId: payload.botId,
         engine: payload.engine,
         method: payload.method,
-        ...(payload.detail !== undefined ? { detail: payload.detail } : {}),
+        ...(safeDetail !== undefined ? { detail: safeDetail } : {}),
         allowable: payload.allowable,
       });
       break;
@@ -3385,11 +3389,14 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question: string;
         options?: string[];
       };
+      const knownSecrets = knownProviderKeys();
       sendToRenderer('chat:ask-user', {
         botId,
         requestId: payload.requestId,
-        question: payload.question,
-        options: payload.options,
+        question: sanitizeToolEventPayload(payload.question, knownSecrets),
+        options: payload.options === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.options, knownSecrets),
       });
       break;
     }
@@ -3444,14 +3451,19 @@ function routeCoordinatorEvent(event: AgentEvent): void {
           default?: string | number | boolean | string[];
         }>;
       };
+      const knownSecrets = knownProviderKeys();
       sendToRenderer('chat:elicitation-needed', {
         botId,
         elicitationId: payload.elicitationId,
-        serverName: payload.serverName,
-        message: payload.message,
+        serverName: sanitizeToolEventPayload(payload.serverName, knownSecrets),
+        message: sanitizeToolEventPayload(payload.message, knownSecrets),
         mode: payload.mode,
-        url: payload.url,
-        fields: payload.fields,
+        url: payload.url === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.url, knownSecrets),
+        fields: payload.fields === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.fields, knownSecrets),
       });
       break;
     }
