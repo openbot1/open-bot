@@ -346,6 +346,7 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
 
   // Search: "webhook" finds only the API section (across tabs).
   await setSearch('webhook');
+  assert.equal(await evalJs(`document.querySelector('[role="tablist"]')?.hidden ?? false`), true, 'tablist is hidden while search results replace tab panels');
   sections = await visibleSections();
   assert.deepEqual(sections, ['api'], `search "webhook" must show only api, got ${sections}`);
   const webhookSearchStatus = await evalJs(`(() => {
@@ -363,6 +364,7 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   assert.ok(vaultSearchStatus.includes('2'), 'two matching Settings sections are announced');
   // Clearing the query restores the active tab (Bot & Model).
   await setSearch('');
+  assert.equal(await evalJs(`document.querySelector('[role="tablist"]')?.hidden ?? true`), false, 'clearing search restores the tablist');
   sections = await visibleSections();
   assert.ok(sections.includes('provider-openai'), `clearing search must restore the active tab, got ${sections}`);
 
