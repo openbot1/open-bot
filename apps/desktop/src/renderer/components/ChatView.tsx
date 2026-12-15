@@ -1343,7 +1343,7 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
         )}
       </header>
 
-      <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll}>
+      <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
@@ -1486,8 +1486,16 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
             ↓ {t('chat.jumpToLatest')}
           </button>
         )}
-        {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
-        {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
+        {status === 'thinking' && (
+          <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="chat-thinking-status">
+            {t('chat.thinking')}
+          </div>
+        )}
+        {status === 'tool' && (
+          <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="chat-tool-status">
+            {t('chat.toolWorking')}
+          </div>
+        )}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
@@ -1579,7 +1587,7 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
           )}
           {dragOver && <div className="composer-drop-hint">{t('chat.dropFilesHere')}</div>}
           {attachNotice && (
-            <div className="status" data-testid="attach-notice">
+            <div className="status" data-testid="attach-notice" role="alert" aria-atomic="true">
               {attachNotice}
             </div>
           )}
@@ -1600,6 +1608,7 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
           onClick={() => fileInputRef.current?.click()}
           disabled={status !== 'idle'}
           title={t('chat.attachHint')}
+          aria-label={t('chat.attachHint')}
         >
           📎
         </button>
