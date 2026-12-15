@@ -333,3 +333,49 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .eval-v111-item.selected { border-color: var(--accent); }
 .eval-v111-detail { margin: 0 20px 12px; padding: 8px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
 .eval-v111-detail p { margin: 4px 0; }
+
+
+/* Dashboard KPI cards: navigable cards are native buttons; read-only
+ * metrics remain static content and do not enter the tab order. */
+.dashboard-card {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg-panel);
+  color: var(--text);
+  text-align: left;
+}
+.dashboard-card-label,
+.dashboard-card-value,
+.dashboard-card-hint {
+  display: block;
+}
+.dashboard-card-label {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.dashboard-card-value {
+  margin-top: 4px;
+  font-size: 24px;
+  font-weight: 600;
+}
+.dashboard-card-hint {
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.dashboard-card-action {
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+}
+.dashboard-card-action:hover {
+  border-color: var(--accent);
+}
+.dashboard-card-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
