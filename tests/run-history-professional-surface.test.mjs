@@ -28,6 +28,8 @@ test('Event Stream uses reusable filter, summary, run-chip, bucket and event sur
     'event-stream-event',
     'event-stream-event-payload',
   ]) assert.ok(view.includes(name), 'missing Event Stream UI class ' + name);
+  assert.match(view, /aria-label={t\('eventStream\.textPlaceholder'\)}/);
+  assert.match(view, /type="search"/);
 });
 
 test('run-history UI has responsive, theme-aware, high-contrast and reduced-motion styles', () => {
