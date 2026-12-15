@@ -181,27 +181,34 @@ export default function DashboardView({
               marginTop: 16,
             }}
           >
-            {cards.map((card) => (
-              <div
-                key={card.label}
-                data-testid="dashboard-card"
-                onClick={card.onClick}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  padding: '12px 14px',
-                  cursor: card.onClick ? 'pointer' : 'default',
-                }}
-              >
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
-                <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
-                {card.hint && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                    {card.hint}
-                  </div>
-                )}
-              </div>
-            ))}
+            {cards.map((card) => {
+              const content = (
+                <>
+                  <span className="dashboard-card-label">{card.label}</span>
+                  <span className="dashboard-card-value">{card.value}</span>
+                  {card.hint && <span className="dashboard-card-hint">{card.hint}</span>}
+                </>
+              );
+              return card.onClick ? (
+                <button
+                  key={card.label}
+                  type="button"
+                  className="dashboard-card dashboard-card-action"
+                  data-testid="dashboard-card"
+                  onClick={card.onClick}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div
+                  key={card.label}
+                  className="dashboard-card"
+                  data-testid="dashboard-card"
+                >
+                  {content}
+                </div>
+              );
+            })}
           </div>
 
           <h3 style={{ marginTop: 24 }}>{t('dashboard.topToolsToday')}</h3>
