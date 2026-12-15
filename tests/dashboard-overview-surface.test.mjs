@@ -47,3 +47,8 @@ test('dashboard styling adapts to compact windows, reduced motion and forced col
   assert.ok(styles.includes('var(--accent)'));
   assert.ok(styles.includes(':focus-visible'));
 });
+
+test('dashboard loading state announces the complete update atomically', () => {
+  assert.ok(component.includes('aria-busy={loading}'));
+  assert.ok(component.includes('role="status" aria-live="polite" aria-atomic="true" data-testid="dashboard-loading"'));
+});
