@@ -258,6 +258,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               title={bot.name}
               aria-label={bot.name}
               aria-current={bot.id === selectedBotId ? 'true' : undefined}
+              aria-pressed={bot.id === selectedBotId}
               onClick={() => onSelect(bot.id)}
             >
               {botInitial(bot.name)}
@@ -278,6 +279,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             onClick={() => onSelect(bot.id)}
             title={bot.description?.trim() ? `${bot.name} — ${bot.description.trim()}` : bot.name}
             aria-current={bot.id === selectedBotId ? 'true' : undefined}
+            aria-pressed={bot.id === selectedBotId}
           >
             <span className="name">
               {bot.name}
@@ -367,6 +369,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                     className="bot-item"
                     style={{ border: 'none', padding: 0 }}
                     aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}
+                    aria-pressed={hit.thread.id === selectedThreadId}
                     onClick={() => {
                       onSelectThread(hit.thread.id);
                       setQuery('');
@@ -408,6 +411,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                       onClick={() => onSelectThread(thread.id)}
                       title={thread.title}
                       aria-current={thread.id === selectedThreadId ? 'true' : undefined}
+                      aria-pressed={thread.id === selectedThreadId}
                     >
                       <span className="name">
                         {thread.title}
