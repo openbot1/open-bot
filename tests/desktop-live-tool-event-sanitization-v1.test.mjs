@@ -244,8 +244,8 @@ test('main process sanitizes external permission, ask-user and MCP elicitation p
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.message, knownSecrets)'));
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.url, knownSecrets)'));
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.fields, knownSecrets)'));
-  assert.ok(!/url:\\s*payload\\.url\\s*,/.test(elicitationRoute), 'elicitation URL must not be forwarded raw');
-  assert.ok(!/fields:\\s*payload\\.fields\\s*,/.test(elicitationRoute), 'elicitation fields must not be forwarded raw');
+  assert.ok(!/url:\s*payload\.url\s*,/.test(elicitationRoute), 'elicitation URL must not be forwarded raw');
+  assert.ok(!/fields:\s*payload\.fields\s*,/.test(elicitationRoute), 'elicitation fields must not be forwarded raw');
 });
 
 test('live tool-event sanitization preserves __proto__ as data without changing the output prototype', () => {
@@ -255,7 +255,7 @@ test('live tool-event sanitization preserves __proto__ as data without changing 
 
   const safe = sanitizeToolEventPayload(payload);
 
-  assert.equal(Object.getPrototypeOf(safe), Object.prototype, 'payload keys must not change the sanitized object's prototype');
+  assert.equal(Object.getPrototypeOf(safe), Object.prototype, "payload keys must not change the sanitized object prototype");
   assert.equal(Object.hasOwn(safe, '__proto__'), true, '__proto__ must remain an ordinary own data property');
   assert.equal(safe['__proto__'].apiKey, REDACTED, 'nested credential-shaped fields still redact');
   assert.equal(safe.constructor.prototype.sessionToken, REDACTED, 'constructor/prototype payload fields remain data and are recursively sanitized');
