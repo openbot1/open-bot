@@ -485,7 +485,7 @@ export default function RunReplayView({ onBack }: Props) {
               </li>
             ))}
           </ul>
-        </div>
+        </aside>
 
         {/* Event timeline of the selected run */}
         <section className="run-history-detail">
@@ -607,17 +607,15 @@ export default function RunReplayView({ onBack }: Props) {
                             <div className="row run-history-event-actions">
                               <button
                                 type="button"
-                                className="btn secondary"
+                                className="btn secondary run-history-small-action"
                                 aria-expanded={isOpen}
                                 aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
-                                className="btn secondary run-history-small-action"
                                 onClick={() => toggleExpanded(key)}
                               >
                                 {isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')}
                               </button>
                               <button
                                 type="button"
-                                className="btn secondary"
                                 className="btn secondary run-history-small-action"
                                 onClick={() => void doFork(event.seq)}
                                 title={t('runlog.forkFromHereTitle')}
