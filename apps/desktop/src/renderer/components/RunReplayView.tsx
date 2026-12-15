@@ -8,9 +8,9 @@
  * the replayed state of the run.
  *
  * Data flows through IPC `runlog:*` (the coordinator child reads the
- * store under `<userDataDir>/run-logs/`). Payloads are already
- * sanitised in core (no secrets, tool args keep key names only), so
- * the UI renders them directly.
+ * store under `<userDataDir>/run-logs/`). Core sanitises persisted payloads;
+ * the renderer also applies display-only credential redaction to retained
+ * text and payloads before display. IPC values and stored logs are unchanged.
  * IPC goes through the `callOpenBot` helper (the EventLogView pattern):
  * try the channel name first, then the camelCase spelling; when
  * preload is not ready yet it returns null and the UI reports
@@ -24,6 +24,7 @@ import type {
   RunReplayStateView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -84,6 +85,10 @@ function asStringList(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string');
 }
 
+function safeDisplayString(value: unknown): string {
+  return asString(redactToolEventValue(value));
+}
+
 function truncateDisplay(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}…`;
@@ -119,17 +124,17 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       const parent = asString(p['parentRunId']);
       return parent
         ? t('runlog.summary.forkedFrom', { parent, seq: String(p['forkFromSeq'] ?? '') })
-        : asString(p['title']);
+        : safeDisplayString(p['title']);
     }
     case 'run.prompt':
-      return truncateDisplay(asString(p['text']), 300);
+      return truncateDisplay(safeDisplayString(p['text']), 300);
     case 'model.response': {
       const calls = Array.isArray(p['toolCalls'])
         ? (p['toolCalls'] as Array<Record<string, unknown>>)
             .map((c) => asString(c['tool']))
             .filter((s) => s !== '')
         : [];
-      const text = truncateDisplay(asString(p['text']), 200);
+      const text = truncateDisplay(safeDisplayString(p['text']), 200);
       return calls.length > 0 ? `${text}${text ? ' · ' : ''}→ ${calls.join(', ')}` : text;
     }
     case 'tool.call': {
@@ -137,23 +142,23 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       return keys.length > 0 ? `${asString(p['tool'])}(${keys.join(', ')})` : asString(p['tool']);
     }
     case 'tool.result': {
-      const out = truncateDisplay(asString(p['outputPreview']), 200);
+      const out = truncateDisplay(safeDisplayString(p['outputPreview']), 200);
       return out ? `${asString(p['tool'])} · ${asString(p['status'])} · ${out}` : `${asString(p['tool'])} · ${asString(p['status'])}`;
     }
     case 'file.change':
-      return `${asString(p['kind'])} ${asString(p['path'])}`;
+      return safeDisplayString(`${asString(p['kind'])} ${asString(p['path'])}`);
     case 'compile.error':
-      return truncateDisplay(asString(p['firstError']), 300);
+      return truncateDisplay(safeDisplayString(p['firstError']), 300);
     case 'run.paused':
     case 'run.resumed':
-      return asString(p['reason']);
+      return safeDisplayString(p['reason']);
     case 'run.forked':
       return `${asString(p['side'])} ↔ ${asString(p['otherRunId'])} @seq ${String(p['atSeq'] ?? '')}`;
     case 'run.completed':
-      return truncateDisplay(asString(p['finalText']), 200);
+      return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
     case 'run.aborted':
-      return truncateDisplay(asString(p['message']), 300);
+      return truncateDisplay(safeDisplayString(p['message']), 300);
     case 'approval.request':
       return asString(p['tool']);
     case 'approval.decision':
@@ -228,7 +233,7 @@ export default function RunReplayView({ onBack }: Props) {
       setRuns(list);
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     } finally {
       setRunsLoading(false);
     }
@@ -273,7 +278,7 @@ export default function RunReplayView({ onBack }: Props) {
         }
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
         if (!append) setEvents([]);
       } finally {
         if (gen === loadGenRef.current) {
@@ -337,7 +342,7 @@ export default function RunReplayView({ onBack }: Props) {
         );
         refreshAll();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, refreshAll, t],
@@ -362,7 +367,7 @@ export default function RunReplayView({ onBack }: Props) {
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, loadRuns, t],
@@ -389,7 +394,7 @@ export default function RunReplayView({ onBack }: Props) {
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     }
   }, [selectedRunId, t]);
 
@@ -459,7 +464,7 @@ export default function RunReplayView({ onBack }: Props) {
                 >
                   <span className="row run-history-run-heading">
                     <strong className="run-history-run-title">
-                      {run.title ?? run.runId.slice(0, 12)}
+                      {safeDisplayString(run.title ?? run.runId.slice(0, 12))}
                     </strong>
                     <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
                       {statusLabel(t, run.status)}
@@ -551,7 +556,7 @@ export default function RunReplayView({ onBack }: Props) {
                 <div className="run-history-replay-card">
                   <h3 style={{ marginTop: 0 }}>{t('runlog.replayTitle')}</h3>
                   <p style={{ margin: '4px 0' }}>
-                    {t('runlog.replayPrompt', { prompt: replay.prompt || '—' })}
+                    {t('runlog.replayPrompt', { prompt: safeDisplayString(replay.prompt || '—') })}
                   </p>
                   <p style={{ margin: '4px 0', color: 'var(--text-dim)' }}>
                     {t('runlog.replayStats', {
@@ -567,7 +572,7 @@ export default function RunReplayView({ onBack }: Props) {
                   {replay.errors.length > 0 && (
                     <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
                       {replay.errors.map((e, i) => (
-                        <li key={i} style={{ color: '#b91c1c' }}>{e}</li>
+                        <li key={i} style={{ color: '#b91c1c' }}>{safeDisplayString(e)}</li>
                       ))}
                     </ul>
                   )}
@@ -625,7 +630,7 @@ export default function RunReplayView({ onBack }: Props) {
                             </div>
                             {isOpen && (
                               <pre className="run-history-event-payload">
-                                {JSON.stringify(event.payload, null, 2)}
+                                {JSON.stringify(redactToolEventValue(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>

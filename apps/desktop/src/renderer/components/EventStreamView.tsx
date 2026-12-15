@@ -6,6 +6,7 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Event-stream viewer (v1.03) — the cross-run lens over the
@@ -14,10 +15,10 @@ import { useT } from '../i18n/useT';
  * Left: run list (newest first). Main: a text/type filter over the
  * events of the selected runs, a summary (counts per type, errors,
  * tokens, tool calls), per-minute buckets (burst shape), and the
- * newest events first. Events are already sanitised in core (no
- * secrets, tool args keep key names only), so the UI renders them
- * directly. Data flows over IPC `runlog:list` + `runlog:event-stream`
- * (see main.ts) — this view reads no T1 code directly.
+ * newest events first. Core sanitises persisted event payloads; the renderer
+ * also applies display-only credential redaction as defense in depth before
+ * showing payload previews. Data flows over IPC `runlog:list` +
+ * `runlog:event-stream` (see main.ts) — this view reads no T1 code directly.
  */
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
@@ -97,7 +98,7 @@ export default function EventStreamView({ onBack }: Props) {
       setSummary(result.summary);
       setBuckets(result.buckets);
     } catch (err) {
-      setError((err as Error).message || t('eventStream.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('eventStream.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -161,7 +162,7 @@ export default function EventStreamView({ onBack }: Props) {
                 aria-pressed={selectedRunIds.includes(run.runId)}
                 onClick={() => toggleRun(run.runId)}
               >
-                {run.title ?? run.runId.slice(0, 8)} · {run.status}
+                {String(redactToolEventValue(run.title ?? run.runId.slice(0, 8)))} · {run.status}
               </button>
             ))}
           </div>
@@ -232,7 +233,7 @@ export default function EventStreamView({ onBack }: Props) {
                 </span>
               </div>
               <p className="event-stream-event-payload">
-                {JSON.stringify(event.payload).slice(0, 300)}
+                {JSON.stringify(redactToolEventValue(event.payload)).slice(0, 300)}
               </p>
             </article>
           ))}
