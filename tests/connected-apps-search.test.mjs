@@ -69,7 +69,7 @@ test('connected apps search: ignores Vietnamese diacritics and letter case', () 
 });
 
 test('connected apps search: searches app descriptions and tool names/descriptions', () => {
-  assert.deepEqual(ids('repository'), ['github']);
+  assert.deepEqual(ids('repositories'), ['github']);
   assert.deepEqual(ids('review request'), ['github']);
   assert.deepEqual(ids('needs approval'), ['github']);
 });
