@@ -799,6 +799,7 @@
   "chat.defaultModel": "既定モデル",
   "chat.dropFilesHere": "ここにファイルをドロップして添付",
   "chat.emptyGreeting": "まだメッセージがありません。{name}に挨拶してみましょう！",
+  "chat.historyRegionLabel": "{name}との会話",
   "chat.fileNotReadable": "「{name}」をテキストとして読み込めませんでした。",
   "chat.imageAttachedNote": "画像「{name}」（{size}）を添付しました。ボットはまだ画像を見ることができないため、画像の内容を言葉で説明してください。",
   "chat.imageUnavailable": "画像を利用できません。ファイルが見つからないか、破損しています。",
