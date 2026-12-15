@@ -204,3 +204,53 @@ test('Sidebar preserves selected and focused navigation in Windows forced-colors
   assert.match(forced, /\.sidebar input\[type="search"\][\s\S]*?border:\s*1px solid CanvasText/);
   assert.match(forced, /\.sidebar-nav-dropdown \.btn:hover\s*\{[^}]*border-color:\s*CanvasText/);
 });
+
+test('chat workbench: stale clipboard completions cannot overwrite newer feedback or changed content', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(chat, /messageCopyRequestRef/);
+  assert.match(chat, /requestId !== messageCopyRequestRef\.current/);
+  assert.match(chat, /messageCopyState !== null && messageCopyState.id === m.id && messageCopyState.text === m.text/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(markdown, /copyRequestRef/);
+  assert.match(markdown, /requestId !== copyRequestRef\.current/);
+  assert.match(markdown, /copyState\?\.text === block.text/);
+});
+
+test('chat workbench: message and code copy feedback is announced through persistent polite status regions', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  assert.match(chat, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(chat, /messageCopyState === null[\s\S]*?chat\.copiedMessage[\s\S]*?chat\.copyFailed/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  assert.match(markdown, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(markdown, /currentCopyState === 'idle'[\s\S]*?chat\.copiedCode[\s\S]*?chat\.copyFailed/);
+
+  const css = read('apps/desktop/src/renderer/styles.css');
+  assert.match(css, /\.chat-sr-only\s*\{[\s\S]*?clip-path:\s*inset\(50%\)/);
+});
+
+test('copy controls use one persistent live region and do not duplicate button-level announcements', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  const tick = String.fromCharCode(96);
+  const messageMarkerAt = chat.indexOf('data-testid={' + tick + 'copy-message-');
+  const messageStart = chat.lastIndexOf('<button', messageMarkerAt);
+  const messageEndAt = chat.indexOf('</button>', messageMarkerAt);
+  const messageButton = messageStart >= 0 && messageEndAt >= messageMarkerAt
+    ? chat.slice(messageStart, messageEndAt + '</button>'.length)
+    : '';
+  assert.ok(messageButton.length > 0, 'assistant copy button must be present');
+  assert.doesNotMatch(messageButton, /aria-live|aria-atomic/);
+  assert.match(chat, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  const codeMarkerAt = markdown.indexOf('data-testid="copy-code-button"');
+  const codeStart = markdown.lastIndexOf('<button', codeMarkerAt);
+  const codeEndAt = markdown.indexOf('</button>', codeMarkerAt);
+  const codeButton = codeStart >= 0 && codeEndAt >= codeMarkerAt
+    ? markdown.slice(codeStart, codeEndAt + '</button>'.length)
+    : '';
+  assert.ok(codeButton.length > 0, 'code copy button must be present');
+  assert.doesNotMatch(codeButton, /aria-live|aria-atomic/);
+  assert.match(markdown, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+});

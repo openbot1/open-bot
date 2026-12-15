@@ -810,6 +810,7 @@
   "chat.noBotSelected": "Chọn một bot ở cột bên trái, hoặc tạo bot mới để bắt đầu trò chuyện.",
   "chat.noSlashCommands": "Chưa có lệnh slash — thêm file .md vào .open-bot/commands trong workspace của bot.",
   "chat.removeAttachment": "Gỡ đính kèm",
+  "chat.responseReady": "Có phản hồi mới từ {name}.",
   "chat.runStopped": "Đã dừng lượt chạy.",
   "chat.send": "Gửi",
   "chat.speak": "Nghe",

@@ -810,6 +810,7 @@
   "chat.noBotSelected": "请在左侧栏中选择一个机器人，或创建新机器人开始聊天。",
   "chat.noSlashCommands": "暂无斜杠命令——请在机器人工作区的 .open-bot/commands 中添加 .md 文件。",
   "chat.removeAttachment": "移除附件",
+  "chat.responseReady": "来自 {name} 的新回复。",
   "chat.runStopped": "运行已停止。",
   "chat.send": "发送",
   "chat.speak": "朗读",

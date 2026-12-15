@@ -1759,6 +1759,7 @@ export default function App() {
               <ChatView
                 bot={selectedBot}
                 conversationKey={selectedThreadId}
+                threadId={selectedThreadId}
                 messages={messages}
                 status={status}
                 toolEvents={toolEvents}

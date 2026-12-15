@@ -810,6 +810,7 @@
   "chat.noBotSelected": "Choisissez un bot dans la colonne de gauche, ou créez un nouveau bot pour commencer à discuter.",
   "chat.noSlashCommands": "Aucune commande slash pour l'instant — ajoutez des fichiers .md dans .open-bot/commands de l'espace de travail du bot.",
   "chat.removeAttachment": "Retirer la pièce jointe",
+  "chat.responseReady": "Nouvelle réponse de {name}.",
   "chat.runStopped": "Exécution arrêtée.",
   "chat.send": "Envoyer",
   "chat.speak": "Écouter",
