@@ -23,6 +23,7 @@ test('affected Electron renderer smokes use Chromium-owned CDP ports and isolate
     assert.match(source, /--remote-debugging-port=0/, relativePath);
     assert.match(source, /--user-data-dir=\$\{cdpUserDataDir\}/, relativePath);
     assert.match(source, /readDevToolsPort\(cdpUserDataDir\)/, relativePath);
+    assert.ok(source.indexOf('const tmpDir =') < source.indexOf("const cdpUserDataDir = path.join(tmpDir, 'electron-profile');"), 'profile path must be initialized after tmpDir', relativePath);
     assert.doesNotMatch(source, /CDP_PORT|reserveCdpPort|getAvailableCdpPort/, relativePath);
   }
 });

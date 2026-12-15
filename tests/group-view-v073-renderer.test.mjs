@@ -32,13 +32,13 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-group-view-v073-'));
+const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
