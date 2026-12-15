@@ -940,16 +940,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .md-h1 { color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; margin: 1.1em 0 0.45em; }
 .md-h2 { color: var(--text); font-size: 16px; font-weight: 680; line-height: 1.35; letter-spacing: -0.015em; margin: 1.05em 0 0.4em; }
 .md-h3 { color: var(--text); font-size: 14px; font-weight: 650; line-height: 1.4; margin: 1em 0 0.35em; }
-.md-inline-code {
-  color: var(--text);
-  background: var(--bg-chat);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 0.12em 0.38em;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.9em;
-  white-space: break-spaces;
-}
+
 .md-list { margin: 0 0 0.95em; padding-inline-start: 1.5em; }
 .md-list li { margin-block: 0.28em; padding-inline-start: 0.12em; line-height: 1.65; }
 .md-list li::marker { color: var(--accent); font-weight: 650; }
