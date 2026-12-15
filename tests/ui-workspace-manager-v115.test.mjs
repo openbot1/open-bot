@@ -107,7 +107,7 @@ test('workspace panel requires selecting and confirming the snapshot before rest
 test('workspace route is reachable from sidebar and app renders the connected panel', () => {
   const app = read('apps/desktop/src/renderer/App.tsx');
   const sidebar = read('apps/desktop/src/renderer/components/Sidebar.tsx');
-  assert.doesNotMatch(read('apps/desktop/src/renderer/components/WorkspacePanel.tsx'), /<main\\b|<\\/main>/);
+  assert.doesNotMatch(read('apps/desktop/src/renderer/components/WorkspacePanel.tsx'), /<main\b|<\/main>/);
   assert.match(read('apps/desktop/src/renderer/components/WorkspacePanel.tsx'), /<div className="main workspace-page">/);
     assert.match(app, /view === 'workspaces'/);
   assert.match(app, /window\.openBot\.listWorkspaces\(\)/);
