@@ -233,13 +233,25 @@ test('chat workbench: message and code copy feedback is announced through persis
 
 test('copy controls use one persistent live region and do not duplicate button-level announcements', () => {
   const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
-  const messageButton = chat.match(/<button[\\s\\S]*?data-testid=\\{\\x60copy-message-\\$\\{m\\.id\\}\\x60\\}[\\s\\S]*?<\\/button>/)?.[0] ?? '';
+  const messageMarker = 'data-testid={`copy-message-${m.id}`}';
+  const messageMarkerAt = chat.indexOf(messageMarker);
+  const messageStart = chat.lastIndexOf('<button', messageMarkerAt);
+  const messageEndAt = chat.indexOf('</button>', messageMarkerAt);
+  const messageButton = messageStart >= 0 && messageEndAt >= messageMarkerAt
+    ? chat.slice(messageStart, messageEndAt + '</button>'.length)
+    : '';
   assert.ok(messageButton.length > 0, 'assistant copy button must be present');
   assert.doesNotMatch(messageButton, /aria-live|aria-atomic/);
   assert.match(chat, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
 
   const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
-  const codeButton = markdown.match(/<button[\\s\\S]*?data-testid="copy-code-button"[\\s\\S]*?<\\/button>/)?.[0] ?? '';
+  const codeMarker = 'data-testid="copy-code-button"';
+  const codeMarkerAt = markdown.indexOf(codeMarker);
+  const codeStart = markdown.lastIndexOf('<button', codeMarkerAt);
+  const codeEndAt = markdown.indexOf('</button>', codeMarkerAt);
+  const codeButton = codeStart >= 0 && codeEndAt >= codeMarkerAt
+    ? markdown.slice(codeStart, codeEndAt + '</button>'.length)
+    : '';
   assert.ok(codeButton.length > 0, 'code copy button must be present');
   assert.doesNotMatch(codeButton, /aria-live|aria-atomic/);
   assert.match(markdown, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
