@@ -1320,19 +1320,12 @@ const KNOWN_SECRET_NAMESPACES = [
 ] as const;
 
 /**
- * Collect known Vault values only in main-process memory for a single
- * redaction operation. Do not cache plaintext credentials across events.
- * A read failure must not break renderer event delivery; structural key and
- * token-pattern redaction still applies to the payload.
+ * Collect known values only from the repository's credential namespaces.
+ * Do not enumerate arbitrary Vault namespaces (the store can contain up to
+ * 1,000 entries) or cache plaintext credentials across events. listSecrets()
+ * also includes session-only entries in each known namespace.
  */
 function knownVaultSecrets(): string[] {
-  const namespaces = new Set<string>(KNOWN_SECRET_NAMESPACES);
-  try {
-    for (const namespace of vault.listNamespaces()) namespaces.add(namespace);
-  } catch {
-    // Use the standard namespaces below when the Vault index is unavailable.
-  }
-
   const secrets = new Set<string>();
   for (const namespace of namespaces) {
     let ids: string[];
