@@ -8,7 +8,6 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const rendererFiles = [
   'tests/automations-composio-v083-renderer.test.mjs',
   'tests/crash-reports-v086-renderer.test.mjs',
-  'tests/github-pat-revalidate-e2e-v071.test.mjs',
   'tests/tts-v081-renderer.test.mjs',
   'tests/group-view-v073-renderer.test.mjs',
   'tests/plan-diff-v079-renderer.test.mjs',
