@@ -474,3 +474,59 @@ test('renderer: thread search result exposes selected state and selects the matc
     'previous thread selection clears after choosing a search result with Space',
   );
 });
+
+
+test('renderer: collapsed create action exposes a localized name and supports keyboard activation', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(true)'), true, 'mounting Sidebar collapsed');
+  const selector = 'button.btn[aria-label="Tạo bot mới"]';
+  await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 10_000, 'localized create action to appear');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).getAttribute('title')`), 'Tạo bot mới', 'collapsed button exposes a matching tooltip');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`), '+', 'collapsed visual remains icon-only');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).tagName`), 'BUTTON', 'action remains a native keyboard-operable button');
+
+  assert.equal(await ensureXFocus(), true, 'Electron harness owns X focus before keyboard activation');
+  await evalJs(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`),
+    true,
+    'create action owns DOM focus before Enter',
+  );
+  const before = await evalJs('window.__createBotCount');
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(`window.__createBotCount === ${before + 1}`, 5_000, 'Enter activates the create action');
+  await pressKey(' ', 'Space', 32);
+  await waitFor(`window.__createBotCount === ${before + 2}`, 5_000, 'Space activates the create action');
+});
+
+
+test('renderer: bot and thread icon actions expose localized accessible names', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread row to mount');
+
+  const iconButtons = await evalJs(`(() => [...document.querySelectorAll('[data-testid="sidebar"] button.icon-btn')].map((button) => ({
+    title: button.getAttribute('title'),
+    label: button.getAttribute('aria-label'),
+  })))()`);
+  assert.ok(iconButtons.length >= 10, 'bot and thread management actions are present');
+  assert.equal(
+    iconButtons.every((button) => button.title && button.label === button.title),
+    true,
+    'every icon-only management action must expose the same localized accessible name as its tooltip',
+  );
+
+  const navMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.ok(navMenu, 'navigation menu button exists');
+  assert.equal(navMenu.label, navMenu.title, 'navigation menu name matches its current localized tooltip');
+
+  await evalJs('window.__mountSidebar(true)');
+  await waitFor(`document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed')`, 10_000, 'collapsed navigation state to commit');
+  const collapsedNavMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { text: button.textContent.trim(), title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
+  assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
+});
