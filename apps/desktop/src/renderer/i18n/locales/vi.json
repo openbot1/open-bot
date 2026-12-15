@@ -9616,5 +9616,9 @@
   "workspace.snapshotRestore": "Khôi phục snapshot",
   "workspace.snapshots": "Snapshot",
   "workspace.snapshotsEmpty": "Chưa có snapshot.",
+  "workspace.statusActive": "Đang hoạt động",
+  "workspace.statusDegraded": "Suy giảm",
+  "workspace.statusStopped": "Đã dừng",
+  "workspace.statusDestroyed": "Đã hủy",
   "workspace.title": "Workspace"
 }

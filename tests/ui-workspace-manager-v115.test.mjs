@@ -44,6 +44,10 @@ const workspaceKeys = [
   'workspace.restoreConfirm',
   'workspace.cancel',
   'workspace.resourceBudget',
+  'workspace.statusActive',
+  'workspace.statusDegraded',
+  'workspace.statusStopped',
+  'workspace.statusDestroyed',
 ];
 
 test('workspace IPC uses the trusted main-window registration boundary', () => {
@@ -143,4 +147,11 @@ test('workspace IPC errors keep absolute host paths in the main process only', (
   assert.match(main, /ipcMain\.handle\(channel, async \(event, \.\.\.args\) =>/);
   assert.match(main, /return await handler\(event, \.\.\.args\)/,
     'promise rejections must pass through the workspace IPC sanitizer');
+});
+
+
+test('workspace lifecycle badges translate backend status values', () => {
+  const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
+  assert.match(panel, /WORKSPACE_STATUS_LABEL_KEYS: Record<WorkspaceSummaryView\['status'\], string>/);
+  assert.match(panel, /\{t\(WORKSPACE_STATUS_LABEL_KEYS\[workspace\.status\]\)\}/);
 });

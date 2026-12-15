@@ -9616,5 +9616,9 @@
   "workspace.snapshotRestore": "Restore snapshot",
   "workspace.snapshots": "Snapshots",
   "workspace.snapshotsEmpty": "No snapshots yet.",
+  "workspace.statusActive": "Active",
+  "workspace.statusDegraded": "Degraded",
+  "workspace.statusStopped": "Stopped",
+  "workspace.statusDestroyed": "Destroyed",
   "workspace.title": "Workspaces"
 }

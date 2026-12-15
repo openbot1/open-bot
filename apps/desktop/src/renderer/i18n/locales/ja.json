@@ -9616,5 +9616,9 @@
   "workspace.snapshotRestore": "スナップショットを復元",
   "workspace.snapshots": "スナップショット",
   "workspace.snapshotsEmpty": "スナップショットはまだありません。",
+  "workspace.statusActive": "稼働中",
+  "workspace.statusDegraded": "劣化",
+  "workspace.statusStopped": "停止",
+  "workspace.statusDestroyed": "破棄済み",
   "workspace.title": "ワークスペース"
 }

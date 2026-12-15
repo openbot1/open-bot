@@ -9616,5 +9616,9 @@
   "workspace.snapshotRestore": "Restaurer l’instantané",
   "workspace.snapshots": "Instantanés",
   "workspace.snapshotsEmpty": "Aucun instantané pour le moment.",
+  "workspace.statusActive": "Actif",
+  "workspace.statusDegraded": "Dégradé",
+  "workspace.statusStopped": "Arrêté",
+  "workspace.statusDestroyed": "Détruit",
   "workspace.title": "Espaces de travail"
 }

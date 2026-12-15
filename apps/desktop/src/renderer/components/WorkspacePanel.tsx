@@ -36,6 +36,13 @@ function formatBytes(bytes: number): string {
   return `${Math.round(bytes)} B`;
 }
 
+const WORKSPACE_STATUS_LABEL_KEYS: Record<WorkspaceSummaryView['status'], string> = {
+  active: 'workspace.statusActive',
+  degraded: 'workspace.statusDegraded',
+  stopped: 'workspace.statusStopped',
+  destroyed: 'workspace.statusDestroyed',
+};
+
 export default function WorkspacePanel({
   workspaces,
   snapshotsByWorkspace,
@@ -211,7 +218,7 @@ export default function WorkspacePanel({
                   <h2>{workspace.name}</h2>
                   <p>{workspace.id}</p>
                 </div>
-                <span className={`workspace-status workspace-status-${workspace.status}`}>{workspace.status}</span>
+                <span className={`workspace-status workspace-status-${workspace.status}`}>{t(WORKSPACE_STATUS_LABEL_KEYS[workspace.status])}</span>
               </div>
 
               <div className="workspace-card-meta">
