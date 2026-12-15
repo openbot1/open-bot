@@ -7624,6 +7624,7 @@
   "settings.saveError": "无法保存设置。",
   "settings.saved": "设置已保存。",
   "settings.searchNoResults": "没有与“{query}”匹配的设置。",
+  "settings.searchMatches": "找到 {count} 个匹配的设置部分。",
   "settings.searchPlaceholder": "搜索设置…",
   "settings.sessionImportEmpty": "没有可导入的会话。",
   "settings.sessionImportIntro": "从本机的 Codex CLI 或 Claude Code 导入会话。只读取会话文件——绝不触碰凭据。",
