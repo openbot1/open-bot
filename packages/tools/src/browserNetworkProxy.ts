@@ -116,7 +116,9 @@ function normalizeHost(hostname: string): string {
 }
 
 function isLocalHostname(hostname: string): boolean {
-  return hostname === 'localhost' || hostname.endsWith('.localhost');
+  // A trailing root dot is equivalent to the undotted DNS name.
+  const host = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+  return host === 'localhost' || host.endsWith('.localhost');
 }
 
 function isLoopbackAddress(address: string): boolean {
