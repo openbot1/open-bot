@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { sanitizeToolEventPayload } from './toolEventSanitization';
+import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -1349,7 +1349,12 @@ function knownVaultSecrets(): string[] {
     for (const id of ids) {
       try {
         const value = vault.getSecret(namespace, id);
-        if (value) secrets.add(value);
+        if (value) {
+          secrets.add(value);
+          for (const structuredSecret of extractStructuredSecretValues(value)) {
+            secrets.add(structuredSecret);
+          }
+        }
       } catch {
         // An unreadable entry cannot be compared; never leak its error here.
       }
