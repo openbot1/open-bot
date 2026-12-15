@@ -4,9 +4,21 @@
 
 name: CI
 
+# CI executes untrusted pull-request code; grant only repository read access.
+permissions:
+  contents: read
+
+# Supersede older runs only for the same workflow, event and ref.
+# A new commit or PR update must not leave stale full-suite work queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
+  # Feature branches receive the authoritative matrix through pull_request.
+  # Keep a separate push matrix only for main to avoid duplicate PR-branch runs.
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
     branches: ["**"]
 
@@ -23,6 +35,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -76,6 +90,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
