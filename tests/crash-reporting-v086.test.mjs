@@ -342,6 +342,10 @@ test('collector: renderer error input is recorded as renderer-error', () => {
   const dir = makeTempDir('open-bot-crash-renderer-');
   const store = new CrashReportStore(dir);
   const collector = new CrashCollector({ store, isEnabled: () => true, source: 'main', redactOpts: REDACT });
+  const mainReport = collector.capture('uncaughtException', new Error('main process failure'));
+  assert.ok(mainReport);
+  assert.equal(mainReport.source, 'main');
+  assert.equal(mainReport.nodeVersion, process.version);
   const report = collector.captureRendererError({
     message: `Uncaught TypeError at ${FAKE_HOME}/bundle.js`,
     stack: `TypeError\n    at foo (${FAKE_HOME}/bundle.js:3:1)`,
