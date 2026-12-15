@@ -75,13 +75,13 @@ class RendererErrorBoundary extends React.Component<React.PropsWithChildren, Ren
         <main
           ref={this.fallbackRef}
           className="renderer-error-screen"
-          role="alert"
-          aria-labelledby="renderer-error-title"
           tabIndex={-1}
         >
           <section className="renderer-error-card">
-            <h1 id="renderer-error-title">{t('app.rendererErrorTitle')}</h1>
-            <p>{t('app.rendererErrorDescription')}</p>
+            <div role="alert" aria-labelledby="renderer-error-title">
+              <h1 id="renderer-error-title">{t('app.rendererErrorTitle')}</h1>
+              <p>{t('app.rendererErrorDescription')}</p>
+            </div>
             <button className="btn" type="button" onClick={() => window.location.reload()}>
               {t('app.rendererErrorReload')}
             </button>
