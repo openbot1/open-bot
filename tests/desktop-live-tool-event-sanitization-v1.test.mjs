@@ -171,6 +171,8 @@ test('main process sanitizes interrupt and voice tool-call payloads before IPC',
   assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.call, knownSecrets)'));
   assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.outcome, knownSecrets)'));
   assert.ok(realtimeRoute.includes('sanitizeToolEventPayload(event.call, knownVaultSecrets())'));
+  assert.ok(voiceRoute.includes('message: sanitizeToolEventPayload(event.message, knownVaultSecrets())'));
+  assert.ok(realtimeRoute.includes('message: sanitizeToolEventPayload(event.message, knownVaultSecrets())'));
 });
 
 
