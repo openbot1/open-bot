@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 
 test('Run Replay uses a responsive two-pane run-history surface with theme-token styling', () => {
   const view = read('apps/desktop/src/renderer/components/RunReplayView.tsx');
-  assert.match(view, /className="run-replay-view"/);
+  assert.match(view, /className="panel run-replay-view"/);
   assert.match(view, /className="run-history-layout"/);
   assert.match(view, /className="run-history-sidebar"/);
   assert.match(view, /className="run-history-detail"/);
