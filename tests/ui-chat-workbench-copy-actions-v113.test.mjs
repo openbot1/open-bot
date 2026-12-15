@@ -94,7 +94,12 @@ test('chat workbench: jump-to-latest preserves keyboard focus when its button is
   const source = read('apps/desktop/src/renderer/components/ChatView.tsx');
   assert.ok(source.includes('const latestMessageRef = useRef<HTMLDivElement>(null)'));
   assert.ok(source.includes('ref={index === messages.length - 1 ? latestMessageRef : undefined}'));
-  assert.ok(source.includes('<div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll}>'));
+  const historyRegion = source.match(/<div className="chat-body"[^>]*>/)?.[0] ?? '';
+  assert.match(historyRegion, /ref={bodyRef}/);
+  assert.match(historyRegion, /tabIndex={-1}/);
+  assert.match(historyRegion, /onScroll={handleChatScroll}/);
+  assert.match(historyRegion, /role="region"/);
+  assert.match(historyRegion, /data-testid="chat-history-region"/);
   assert.ok(source.includes('tabIndex={-1}\n            className={`msg ${m.role}`}'));
 
   const start = source.indexOf('const jumpToLatest = () => {');
@@ -179,11 +184,12 @@ test('Selected bot and thread controls expose current selection to assistive tec
 
 
 test('Sidebar navigation uses a labeled landmark and exposes the native disclosure state', () => {
-  assert.ok(sidebar.includes("<nav className=\"sidebar-nav\" aria-label={t('sidebar.navMenu')}>"));
-  assert.ok(sidebar.includes("aria-expanded={navOpen}"));
+  assert.ok(sidebar.includes("<nav className=\"sidebar-nav\" aria-label={t('sidebar.navigation')}>"));
+  assert.ok(sidebar.includes('aria-expanded={navOpen}'));
+  assert.ok(sidebar.includes('aria-controls="sidebar-nav-dropdown"'));
+  assert.ok(sidebar.includes('id="sidebar-nav-dropdown"'));
   assert.ok(!sidebar.includes('aria-haspopup="menu"'));
   assert.ok(!sidebar.includes('role="menu"'));
-  assert.ok(!sidebar.includes('aria-controls='));
 });
 
 test('Sidebar preserves selected and focused navigation in Windows forced-colors mode', () => {

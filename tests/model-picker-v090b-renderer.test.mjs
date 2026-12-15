@@ -122,7 +122,7 @@ async function connectCdp() {
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
     try {
-      const ok = await evalJs(`typeof window.__mountPicker === 'function' && typeof window.__mountForm === 'function'`);
+      const ok = await evalJs(`typeof window.__mountModelPicker === 'function' && typeof window.__mountBotForm === 'function'`);
       if (ok) return;
     } catch {
       // Harness bundle may still be evaluating.

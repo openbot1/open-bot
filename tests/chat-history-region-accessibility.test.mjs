@@ -26,7 +26,7 @@ test('Chat history is a named landmark for the active bot', () => {
     'name the region with the current bot and provide a no-selection fallback',
   );
   assert.match(opening, /data-testid="chat-history-region"/);
-  assert.ok(chatView.indexOf('{messages.map((m)') > chatView.indexOf(opening));
+  assert.ok(chatView.indexOf('{messages.map((m, index)') > chatView.indexOf(opening));
   assert.ok(chatView.indexOf('{toolEvents.map((ev)') > chatView.indexOf(opening));
   assert.doesNotMatch(opening, /aria-live/, 'do not announce streaming transcript updates');
 });
