@@ -98,8 +98,44 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   const privateWebSocketPort = await listen(privateWebSocketServer);
 
   let publicHits = 0;
+  let redirectLoopHits = 0;
+  let dnsRebindLookups = 0;
+  let dnsRebindPrivateHits = 0;
   const publicServer = http.createServer((req, res) => {
     publicHits += 1;
+    if (req.url === '/dns-rebind-start') {
+      res.writeHead(302, {
+        location: 'http://rebind.test:' + publicPort + '/dns-rebind-private',
+        connection: 'close',
+      });
+      res.end('redirecting to the same hostname after its DNS answer changes');
+      return;
+    }
+    if (req.url === '/dns-rebind-private') {
+      dnsRebindPrivateHits += 1;
+      res.end('must not receive a request after the resolver changes to loopback');
+      return;
+    }
+    if (req.url === '/redirect-loop-a') {
+      redirectLoopHits += 1;
+      res.writeHead(302, {
+        location: '/redirect-loop-b',
+        'cache-control': 'no-store',
+        connection: 'close',
+      });
+      res.end('redirect loop A');
+      return;
+    }
+    if (req.url === '/redirect-loop-b') {
+      redirectLoopHits += 1;
+      res.writeHead(302, {
+        location: '/redirect-loop-a',
+        'cache-control': 'no-store',
+        connection: 'close',
+      });
+      res.end('redirect loop B');
+      return;
+    }
     if (req.url === '/subresource-page') {
       res.writeHead(200, { 'content-type': 'text/html', connection: 'close' });
       res.end('<!doctype html><img src="http://public.test:' + publicPort + '/subresource-redirect">');
@@ -147,6 +183,10 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   proxy = await startBrowserEgressProxy({
     lookupFn: async (hostname) => {
       resolvedHosts.push(hostname);
+      if (hostname === 'rebind.test') {
+        dnsRebindLookups += 1;
+        return [{ address: dnsRebindLookups === 1 ? '93.184.216.34' : '127.0.0.1' }];
+      }
       assert.ok(hostname === 'public.test' || hostname === 'tunnel.test', 'unexpected Chromium proxy DNS target: ' + hostname);
       return [{ address: '93.184.216.34' }];
     },
@@ -498,4 +538,41 @@ test('real Chromium sends a public-to-loopback redirect through the proxy and pr
   }
 
   assert.equal(privateHits, 0, 'IPv4, IPv6 and localhost endpoints must receive zero requests');
+
+  // Real Chromium DNS-rebinding case: the same hostname first resolves to a
+  // controlled public address, then to loopback on the redirect hop. The
+  // proxy must resolve again and reject before the second upstream is opened.
+  const rebindResponse = await page.goto('http://rebind.test:' + publicPort + '/dns-rebind-start', {
+    waitUntil: 'domcontentloaded',
+    timeout: 5_000,
+  });
+  assert.ok(rebindResponse, 'DNS-rebinding navigation must return the proxy denial response');
+  assert.equal(rebindResponse.status(), 403, 'the changed private DNS answer must be blocked before the redirect request');
+  assert.equal(dnsRebindLookups, 2, 'the same hostname must be resolved independently for both redirect hops');
+  assert.deepEqual(resolvedHosts.slice(-2), ['rebind.test', 'rebind.test']);
+  assert.equal(dnsRebindPrivateHits, 0, 'the redirected loopback endpoint must receive zero requests');
+  assert.equal(privateHits, 0, 'no private listener may receive a request during DNS rebinding');
+
+  // Exercise a genuine redirect loop in real Chromium. Every served hop must
+  // still traverse proxy-side DNS validation, and Chromium must terminate the
+  // loop rather than leaving the navigation pending indefinitely.
+  const loopLookupsBefore = resolvedHosts.length;
+  const loopHitsBefore = redirectLoopHits;
+  await assert.rejects(
+    () => page.goto('http://public.test:' + publicPort + '/redirect-loop-a', {
+      waitUntil: 'domcontentloaded',
+      timeout: 15_000,
+    }),
+    /ERR_TOO_MANY_REDIRECTS/,
+    'Chromium must terminate the controlled redirect loop',
+  );
+  const loopLookups = resolvedHosts.slice(loopLookupsBefore).filter((hostname) => hostname === 'public.test');
+  const loopRequests = redirectLoopHits - loopHitsBefore;
+  assert.ok(loopRequests >= 2, 'Chromium must follow multiple controlled loop hops');
+  assert.ok(
+    loopLookups.length >= loopRequests,
+    'every redirect-loop request served by the fixture must have passed proxy DNS validation',
+  );
+  assert.equal(privateHits, 0, 'redirect-loop handling must not reach a private endpoint');
+  assert.equal(dnsRebindPrivateHits, 0, 'the rejected DNS-rebinding redirect target must remain untouched');
 });
