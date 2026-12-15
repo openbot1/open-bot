@@ -17,6 +17,10 @@ test('renderer root catches render failures and reports them without showing raw
 
   assert.match(boundary, /static getDerivedStateFromError/);
   assert.match(boundary, /componentDidCatch\(error: Error\)/);
+  const mountStart = boundary.indexOf('componentDidMount(): void');
+  const updateStart = boundary.indexOf('componentDidUpdate(', mountStart);
+  assert.ok(mountStart >= 0 && updateStart > mountStart, 'initial fallback focus is handled on mount as well as later updates');
+  assert.match(boundary.slice(mountStart, updateStart), /if \(this\.state\.hasError\)[\s\S]*?fallbackRef\.current\?\.focus\(\)/, 'a crash on the first render focuses the fallback after it is mounted');
   assert.match(boundary, /reportRendererError\(/);
   assert.match(boundary, /role="alert"/);
   assert.match(boundary, /aria-labelledby="renderer-error-title"/);
