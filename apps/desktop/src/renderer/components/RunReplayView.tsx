@@ -445,37 +445,52 @@ export default function RunReplayView({ onBack }: Props) {
             {runs.map((run) => (
               <li
                 key={run.runId}
-                onClick={() => setSelectedRunId(run.runId)}
                 style={{
-                  cursor: 'pointer',
                   borderColor: run.runId === selectedRunId ? '#0369a1' : undefined,
                   background: run.runId === selectedRunId ? 'var(--bg)' : undefined,
                 }}
               >
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
-                    {run.title ?? run.runId.slice(0, 12)}
-                  </strong>
-                  <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
-                    {statusLabel(t, run.status)}
+                <button
+                  type="button"
+                  aria-pressed={run.runId === selectedRunId}
+                  onClick={() => setSelectedRunId(run.runId)}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    padding: 0,
+                    border: 0,
+                    background: 'transparent',
+                    color: 'inherit',
+                    font: 'inherit',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span className="row" style={{ justifyContent: 'space-between' }}>
+                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
+                      {run.title ?? run.runId.slice(0, 12)}
+                    </strong>
+                    <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
+                      {statusLabel(t, run.status)}
+                    </span>
                   </span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                  {run.botId} · {formatTime(run.startedAt)}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                  {t('runlog.runStats', {
-                    events: String(run.eventCount),
-                    tools: String(run.toolCalls),
-                    files: String(run.fileChanges),
-                    errors: String(run.errors),
-                  })}
-                </div>
-                {run.parentRunId && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
-                  </div>
-                )}
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+                    {run.botId} · {formatTime(run.startedAt)}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    {t('runlog.runStats', {
+                      events: String(run.eventCount),
+                      tools: String(run.toolCalls),
+                      files: String(run.fileChanges),
+                      errors: String(run.errors),
+                    })}
+                  </span>
+                  {run.parentRunId && (
+                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
+                    </span>
+                  )}
+                </button>
               </li>
             ))}
           </ul>
@@ -612,6 +627,8 @@ export default function RunReplayView({ onBack }: Props) {
                               <button
                                 type="button"
                                 className="btn secondary"
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
                                 style={{ padding: '2px 8px', fontSize: 12 }}
                                 onClick={() => toggleExpanded(key)}
                               >
