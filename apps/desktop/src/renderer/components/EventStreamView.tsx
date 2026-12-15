@@ -156,6 +156,7 @@ export default function EventStreamView({ onBack }: Props) {
               <button
                 key={run.runId}
                 className={selectedRunIds.includes(run.runId) ? 'btn' : 'btn secondary'}
+                aria-pressed={selectedRunIds.includes(run.runId)}
                 style={{ fontSize: 12, padding: '2px 8px' }}
                 onClick={() => toggleRun(run.runId)}
               >
