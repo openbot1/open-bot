@@ -18,5 +18,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "types": "dist/index.d.ts",
-  "version": "0.2.0"
+  "version": "0.2.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  }
 }

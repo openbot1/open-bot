@@ -5,10 +5,14 @@ const v2=fs.readFileSync(path.join(root,'packages/tools/src/browserV2/driverV2.t
 const v2t=fs.readFileSync(path.join(root,'packages/tools/src/browserV2Tools.ts'),'utf8');
 const idx=fs.readFileSync(path.join(root,'packages/tools/src/index.ts'),'utf8');
 const v2idx=fs.readFileSync(path.join(root,'packages/tools/src/browserV2/index.ts'),'utf8');
+const pkg=JSON.parse(fs.readFileSync(path.join(root,'packages/tools/package.json'),'utf8'));
 test('test-only launcher injection is absent from public options and package barrels',()=>{
  const a=v1.slice(v1.indexOf('export interface BrowserAutomationOptions'),v1.indexOf('type ResolvedBrowserOptions'));
  const b=v2.slice(v2.indexOf('export interface BrowserV2Options'),v2.indexOf('export interface BrowserV2StepRecord'));
  assert.doesNotMatch(a,/createBrowser\s*\?/);assert.doesNotMatch(b,/createBrowser\s*\?/);
  assert.doesNotMatch(idx,/createBrowserSessionForTesting/);assert.doesNotMatch(v2idx,/createBrowserV2SessionForTesting/);
  assert.doesNotMatch(v2t,/export function createBrowserV2ToolsSessionForTesting/);
+ assert.deepEqual(Object.keys(pkg.exports ?? {}),['.'],'package exports must expose only the guarded root entry');
+ assert.equal(pkg.exports['.'].types,'./dist/index.d.ts');
+ assert.equal(pkg.exports['.'].default,'./dist/index.js');
 });
