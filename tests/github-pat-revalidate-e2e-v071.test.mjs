@@ -47,11 +47,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9860 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 /** TTL cache xác thực lại rút ngắn cho test (production mặc định 1 giờ). */
 const REVALIDATE_CACHE_MS = 200;
@@ -112,6 +112,7 @@ async function startMock() {
 // CDP harness — mẫu từ tests/connected-apps-v067b-smoke.test.mjs.
 // ---------------------------------------------------------------------------
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-github-pat-revalidate-v071-e2e-xdg-'));
+const cdpUserDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-github-pat-revalidate-v071-cdp-'));
 let child = null;
 let ws = null;
 let nextId = 1;
@@ -160,21 +161,34 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let observedPort = null;
+  let lastFetchError = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+      const port = await readDevToolsPort(cdpUserDataDir);
+      if (port === null) {
+        await sleep(250);
+        continue;
+      }
+      observedPort = port;
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+      if (!response.ok) {
+        throw new Error(`CDP /json/list returned HTTP ${response.status}`);
+      }
+      const list = await response.json();
       const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
       if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+    } catch (error) {
+      lastFetchError = error instanceof Error ? error.message : String(error);
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; assigned port: ${observedPort ?? 'not published'}; last fetch error: ${lastFetchError ?? 'none'}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -187,7 +201,7 @@ async function connectCdp() {
 }
 
 async function launchApp(mockPort) {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${cdpUserDataDir}`], {
     cwd: APP_DIR,
     env: {
       ...process.env,
@@ -299,6 +313,7 @@ test.after(async () => {
   await quitApp();
   await new Promise((resolve) => mockServer.close(() => resolve()));
   fs.rmSync(xdgDir, { recursive: true, force: true });
+  fs.rmSync(cdpUserDataDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 

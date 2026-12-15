@@ -31,6 +31,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -57,8 +58,8 @@ try {
 class AppHandle {
   constructor(tag) {
     this.tag = tag;
-    this.cdpPort = 9500 + (process.pid % 400) + (tag === 'B' ? 200 : 0);
     this.xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), `open-bot-ui13-${tag}-xdg-`));
+    this.cdpUserDataDir = path.join(this.xdgDir, 'electron-profile');
     this.child = null;
     this.ws = null;
     this.nextId = 1;
@@ -115,24 +116,36 @@ class AppHandle {
   }
 
   async connectCdp() {
-    // v0.84f: 60s, not 30s — under full-suite load on this small VM a
-    // cold second Electron instance can take >30s before it serves its
-    // CDP page (the v0.84 suite missed 30s; the app itself was fine
-    // and served the page shortly after). The assertion is unchanged,
-    // only the load allowance grows.
+    // Resolve each app instance's port from its own isolated Electron profile.
     const deadline = Date.now() + 60_000;
     let pageUrl = null;
+    let cdpPort = null;
+    let lastFetchError = null;
     while (Date.now() < deadline) {
       try {
-        const list = await (await fetch(`http://127.0.0.1:${this.cdpPort}/json/list`)).json();
-        const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-      } catch {
-        // DevTools not up yet.
+        if (cdpPort === null) cdpPort = await readDevToolsPort(this.cdpUserDataDir);
+        if (cdpPort === null) {
+          lastFetchError = 'DevToolsActivePort not published yet';
+        } else {
+          const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+          if (!response.ok) {
+            lastFetchError = `HTTP ${response.status}`;
+          } else {
+            const list = await response.json();
+            const main = list.find((target) => target.type === 'page' && target.url.includes('index.html'));
+            if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+          }
+        }
+      } catch (error) {
+        lastFetchError = `${error.name}: ${error.message}`;
       }
       await sleep(500);
     }
-    assert.ok(pageUrl, 'CDP page target (index.html) did not appear in 60s');
+    assert.ok(
+      pageUrl,
+      `CDP page target (index.html) did not appear in 60s; ` +
+        `port=${cdpPort ?? 'not-published'}; lastFetchError=${lastFetchError ?? 'none'}`,
+    );
     await this.attachWs(pageUrl);
     this.ws.send(JSON.stringify({ id: this.nextId++, method: 'Runtime.enable', params: {} }));
     this.ws.send(JSON.stringify({ id: this.nextId++, method: 'Page.enable', params: {} }));
@@ -146,7 +159,9 @@ class AppHandle {
   }
 
   async launch() {
-    this.child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${this.cdpPort}`], {
+    fs.mkdirSync(this.cdpUserDataDir, { recursive: true });
+    fs.rmSync(path.join(this.cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+    this.child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${this.cdpUserDataDir}`], {
       cwd: APP_DIR,
       env: { ...process.env, XDG_CONFIG_HOME: this.xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
