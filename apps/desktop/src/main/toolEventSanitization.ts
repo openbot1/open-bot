@@ -67,7 +67,10 @@ function sanitizeValue(value: unknown, knownSecrets: readonly string[], depth: n
   if (typeof value === 'object') {
     const safe: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      if (!TOKEN_COUNT_KEYS.has(key) && SECRET_KEY_RE.test(key)) {
+      const isNumericTokenCount = TOKEN_COUNT_KEYS.has(key)
+        && typeof entry === 'number'
+        && Number.isFinite(entry);
+      if (!isNumericTokenCount && SECRET_KEY_RE.test(key)) {
         safe[key] = REDACTED;
       } else {
         safe[key] = sanitizeValue(entry, knownSecrets, depth + 1);
