@@ -1,5 +1,17 @@
 import type { ConnectedAppView } from '../../types';
-import { normalizeSearchText } from './settingsTabs.ts';
+/**
+ * Keep this small normalizer local so the helper can be imported directly by
+ * Node's native TypeScript test runner without loading renderer-only modules.
+ * Keep behavior aligned with settingsTabs.normalizeSearchText.
+ */
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd');
+}
 
 /**
  * Filter the connected-app catalogue by user-visible metadata.
