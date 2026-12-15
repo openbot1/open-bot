@@ -206,6 +206,17 @@ async function mountScenario(scenario) {
   assert.equal(await evalJs(`window.__mountConnectedApps(${JSON.stringify(scenario)})`), true, `mounting ${scenario}`);
 }
 
+async function setConnectedAppsSearch(value) {
+  return evalJs(`(() => {
+    const input = document.querySelector('[data-testid="connected-apps-search"]');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+}
+
 const hasTestId = (id) => `!!document.querySelector('[data-testid=${JSON.stringify(id)}]')`;
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 
@@ -274,6 +285,32 @@ test('renderer: Composio loading / empty / error + retry', { skip: !hasDisplay }
   assert.equal(await evalJs(hasTestId('composio-retry')), false, 'retry button gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Không tải được trạng thái Composio.')), false, 'error text gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Chưa có Composio API key')), true, 'loaded section shows the key-missing line');
+});
+
+test('renderer: connected-apps search filters apps and tool metadata without hiding Composio', { skip: !hasDisplay }, async () => {
+  await mountScenario('apps-loaded');
+  await waitFor(hasTestId('connected-apps-search'), 10_000, 'connected-apps search field to appear');
+  await waitFor(bodyHas('Local Notes'), 10_000, 'first app to appear before filtering');
+  assert.equal(await evalJs(bodyHas('Local Files')), true, 'both apps start visible');
+  assert.equal(await evalJs(bodyHas('Composio (tích hợp thêm, opt-in)')), true, 'Composio section starts visible');
+
+  assert.equal(await setConnectedAppsSearch('local files'), true, 'typing an app label query');
+  await waitFor(bodyHas('Local Files'), 10_000, 'matching app to remain visible');
+  assert.equal(await evalJs(bodyHas('Local Notes')), false, 'non-matching app is filtered out');
+
+  assert.equal(await setConnectedAppsSearch('notes_read'), true, 'searching by a tool name');
+  await waitFor(bodyHas('Local Notes'), 10_000, 'app matching the tool name to appear');
+  assert.equal(await evalJs(bodyHas('Local Files')), false, 'other app remains filtered out');
+
+  assert.equal(await setConnectedAppsSearch('no-such-connector'), true, 'typing a query with no matches');
+  await waitFor(hasTestId('connected-apps-search-status'), 10_000, 'no-results message to appear');
+  assert.equal(await evalJs("document.querySelector('#connected-apps-results')?.children.length ?? -1"), 0, 'the filtered result container is empty');
+  assert.equal(await evalJs(bodyHas('Local Notes')), false, 'no app card is shown for an unmatched query');
+  assert.equal(await evalJs(bodyHas('Composio (tích hợp thêm, opt-in)')), true, 'Composio remains visible outside the filtered app list');
+
+  assert.equal(await setConnectedAppsSearch(''), true, 'clearing the search');
+  await waitFor(bodyHas('Local Notes'), 10_000, 'first app to return after clearing');
+  assert.equal(await evalJs(bodyHas('Local Files')), true, 'second app returns after clearing');
 });
 
 test('renderer: GitHub PAT flow — paste token, save, connected, disconnect', { skip: !hasDisplay }, async () => {
