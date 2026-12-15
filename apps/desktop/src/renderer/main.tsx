@@ -59,6 +59,12 @@ class RendererErrorBoundary extends React.Component<React.PropsWithChildren, Ren
       error instanceof Error ? error.stack : undefined,
     );
   }
+  componentDidMount(): void {
+    // The first render can fail before componentDidUpdate ever runs.
+    if (this.state.hasError) {
+      this.fallbackRef.current?.focus();
+    }
+  }
 
   componentDidUpdate(
     _previousProps: Readonly<React.PropsWithChildren>,
