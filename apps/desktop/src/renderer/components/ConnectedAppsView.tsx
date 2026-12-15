@@ -17,11 +17,13 @@
  * the same three states (loading / empty / error + retry) when its
  * state is still null.
  */
+import { useState } from 'react';
 import { useT } from '../i18n/useT';
 import { CONNECTOR_META } from './SettingsView';
 import { ComposioAppsSection } from './ComposioAppsSection';
 import { ComposioPollingSection } from './ComposioPollingSection';
 import { useConnectedApps } from './settings/useConnectedApps';
+import { filterConnectedApps } from './settings/connectedAppsSearch';
 
 interface Props {
   onBack: () => void;
@@ -43,6 +45,8 @@ export default function ConnectedAppsView({ onBack }: Props) {
     composioPollStatus, composioPollLoading, composioPollBusy, composioPollError,
     reloadComposioPollStatus, pollComposioNow, setComposioPollEnabled, setComposioPollInterval,
   } = useConnectedApps();
+  const [appsQuery, setAppsQuery] = useState('');
+  const filteredApps = filterConnectedApps(connectedApps, appsQuery, appStatusText, t('settings.appsNeedsApproval'));
 
   return (
     <div className="panel">
@@ -76,7 +80,36 @@ export default function ConnectedAppsView({ onBack }: Props) {
             <p className="hint">{t('settings.appsEmptyHint')}</p>
           </>
         )}
-        {connectedApps.map((a) => {
+        {connectedApps.length > 0 && (
+          <div className="field">
+            <label htmlFor="connected-apps-search">{t('settings.appsSearchLabel')}</label>
+            <input
+              id="connected-apps-search"
+              data-testid="connected-apps-search"
+              className="settings-search"
+              type="search"
+              value={appsQuery}
+              onChange={(event) => setAppsQuery(event.target.value)}
+              placeholder={t('settings.appsSearchPlaceholder')}
+              aria-controls="connected-apps-results"
+            />
+          </div>
+        )}
+        {appsQuery.trim() !== '' && connectedApps.length > 0 && (
+          <p
+            className="hint"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="connected-apps-search-status"
+          >
+            {filteredApps.length === 0
+              ? t('settings.appsSearchNoResults', { query: appsQuery.trim() })
+              : t('settings.appsSearchMatches', { count: String(filteredApps.length) })}
+          </p>
+        )}
+        <div id="connected-apps-results" data-testid="connected-apps-results">
+          {filteredApps.map((a) => {
           const meta = CONNECTOR_META.find((c) => c.id === a.app.id);
           return (
             <div key={a.app.id}>
@@ -182,7 +215,8 @@ export default function ConnectedAppsView({ onBack }: Props) {
               )}
             </div>
           );
-        })}
+          })}
+        </div>
         {appTokenError && <p className="error">{appTokenError}</p>}
         {connectorMessage && <p>{connectorMessage}</p>}
         {/* v0.57: Composio — key input (password, never stored in the
