@@ -1376,7 +1376,7 @@ export default function App() {
     };
   }, [view, loadWorkspaces]);
 
-  const handleWorkspaceCreate = async (backend: 'local' | 'container', name: string) => {
+  const handleWorkspaceCreate = async (backend: 'local' | 'container', name: string): Promise<boolean> => {
     setWorkspaceBusy(true);
     setWorkspaceError('');
     try {
@@ -1386,8 +1386,10 @@ export default function App() {
         ...(selectedBotId ? { botId: selectedBotId } : {}),
       });
       await loadWorkspaces();
+      return true;
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : t('workspace.createFailed'));
+      return false;
     } finally {
       setWorkspaceBusy(false);
     }
@@ -1549,7 +1551,7 @@ export default function App() {
               error={workspaceError}
               onBack={() => setView('chat')}
               onRefresh={() => void loadWorkspaces()}
-              onCreate={(backend, name) => void handleWorkspaceCreate(backend, name)}
+              onCreate={(backend, name) => handleWorkspaceCreate(backend, name)}
               onSnapshot={(workspaceId) => void handleWorkspaceSnapshot(workspaceId)}
               onRestore={(workspaceId, snapshotId) => void handleWorkspaceRestore(workspaceId, snapshotId)}
               onListFiles={(workspaceId) => window.openBot.listWorkspaceFiles(workspaceId)}
