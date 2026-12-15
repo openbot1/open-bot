@@ -2968,7 +2968,7 @@ function forwardVoiceSessionEvent(event: VoiceSessionEvent): void {
     case 'error':
       send('voice:error', {
         botId: event.botId,
-        message: event.message,
+        message: sanitizeToolEventPayload(event.message, knownVaultSecrets()),
         surface: event.surface,
         surfaceIds: event.surfaceIds,
       });
@@ -3092,7 +3092,7 @@ function forwardRealtimeSessionEvent(botId: string, event: RealtimeSessionEvent)
       });
       break;
     case 'error':
-      send('voice:error', { botId, message: event.message });
+      send('voice:error', { botId, message: sanitizeToolEventPayload(event.message, knownVaultSecrets()) });
       break;
     case 'state':
     case 'interrupted':
