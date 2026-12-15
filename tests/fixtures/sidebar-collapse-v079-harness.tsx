@@ -11,6 +11,7 @@
  * The mock data holds no secret and no real account. The sidebar reads
  * the real vi.json through useT (default locale is vi).
  */
+import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
 import type { BotConfigLike } from '../../apps/desktop/src/renderer/types';
@@ -33,8 +34,10 @@ function mountSidebar(collapsed: boolean): boolean {
   }
   (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
   root = createRoot(el);
-  root.render(
-    <Sidebar
+  function HarnessSidebar() {
+    const [currentCollapsed, setCurrentCollapsed] = useState(collapsed);
+    return (
+      <Sidebar
       bots={BOTS}
       selectedBotId="bot-a"
       onSelect={(id) => {
@@ -78,10 +81,12 @@ function mountSidebar(collapsed: boolean): boolean {
       onSearchThreads={noop}
       runningBotIds={new Set(['bot-a'])}
       pendingCounts={{ 'bot-b': 2 }}
-      collapsed={collapsed}
-      onToggleCollapse={noop}
-    />,
-  );
+      collapsed={currentCollapsed}
+      onToggleCollapse={() => setCurrentCollapsed((value) => !value)}
+      />
+    );
+  }
+  root.render(<HarnessSidebar />);
   return true;
 }
 
