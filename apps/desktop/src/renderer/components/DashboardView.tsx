@@ -183,7 +183,7 @@ export default function DashboardView({
       </header>
 
       {loading && (
-        <div className="dashboard-loading" role="status" aria-live="polite">
+        <div className="dashboard-loading" role="status" aria-live="polite" aria-atomic="true" data-testid="dashboard-loading">
           <span className="dashboard-loading-indicator" aria-hidden="true" />
           <span>{t('dashboard.loading')}</span>
           <div className="dashboard-skeleton-grid" aria-hidden="true">
