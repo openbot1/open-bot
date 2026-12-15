@@ -417,8 +417,7 @@ test('snapshot, restore and destroy share active-exec protection across manager 
         );
         assert.throws(
           () => handle.listFiles(),
-          /workspace commands are running/,
-          'listing must not race a managed command that can replace workspace entries',
+          /cannot list workspace files while workspace commands are running/,
         );
       }
       assert.throws(() => manager.destroy(workspace.id), /workspace commands are running/);
@@ -429,6 +428,7 @@ test('snapshot, restore and destroy share active-exec protection across manager 
     }
 
     assert.doesNotThrow(() => separateManagerHandle.restoreSnapshot(snapshot.id));
+    assert.doesNotThrow(() => separateManagerHandle.listFiles());
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
