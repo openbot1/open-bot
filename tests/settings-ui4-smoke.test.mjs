@@ -348,10 +348,19 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   await setSearch('webhook');
   sections = await visibleSections();
   assert.deepEqual(sections, ['api'], `search "webhook" must show only api, got ${sections}`);
+  const webhookSearchStatus = await evalJs(`(() => {
+    const status = document.querySelector('[data-testid="settings-search-status"]');
+    return status ? { role: status.getAttribute('role'), live: status.getAttribute('aria-live'), text: status.textContent ?? '' } : null;
+  })()`);
+  assert.equal(webhookSearchStatus?.role, 'status', 'search count has status semantics');
+  assert.equal(webhookSearchStatus?.live, 'polite', 'search count is announced politely');
+  assert.ok(webhookSearchStatus?.text.includes('1'), 'one matching Settings section is announced');
   // Search: "vault" finds Vault (+ 1Password, a password vault).
   await setSearch('vault');
   sections = await visibleSections();
   assert.deepEqual(sections, ['vault', 'onePassword'], `search "vault" must show vault + onePassword, got ${sections}`);
+  const vaultSearchStatus = await evalJs(`document.querySelector('[data-testid="settings-search-status"]')?.textContent ?? ''`);
+  assert.ok(vaultSearchStatus.includes('2'), 'two matching Settings sections are announced');
   // Clearing the query restores the active tab (Bot & Model).
   await setSearch('');
   sections = await visibleSections();

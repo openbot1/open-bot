@@ -303,3 +303,13 @@ test('Settings keyboard tablist prevents native arrow scrolling and handles empt
   assert.ok(tabBar.includes('nextIndex = (index - 1 + tabs.length) % tabs.length;'), 'ArrowLeft wraps to the last tab');
   assert.ok(tabBar.includes('tabRefs.current[nextIndex]?.focus()'), 'the selected destination receives DOM focus');
 });
+
+
+test('Settings search announces a concise result count instead of making all result controls live', () => {
+  assert.ok(SETTINGS_VIEW.includes('data-testid="settings-search-results"'), 'search results remain a named region');
+  assert.ok(SETTINGS_VIEW.includes('data-testid="settings-search-status"'), 'a separate concise status is rendered');
+  assert.ok(SETTINGS_VIEW.includes('role="status"'), 'search feedback uses status semantics');
+  assert.ok(SETTINGS_VIEW.includes('aria-live="polite"'), 'search feedback is announced politely');
+  assert.ok(SETTINGS_VIEW.includes("t('settings.searchMatches', { count: String(matched.length) })"), 'matching section count is announced');
+  assert.ok(SETTINGS_VIEW.includes("t('settings.searchNoResults', { query: query.trim() })"), 'empty results remain explicitly announced');
+});

@@ -7624,6 +7624,7 @@
   "settings.saveError": "設定を保存できませんでした。",
   "settings.saved": "設定を保存しました。",
   "settings.searchNoResults": "「{query}」に一致する設定がありません。",
+  "settings.searchMatches": "一致する設定セクションが {count} 件見つかりました。",
   "settings.searchPlaceholder": "設定を検索…",
   "settings.sessionImportEmpty": "インポートできるセッションが見つかりませんでした。",
   "settings.sessionImportIntro": "このマシンの Codex CLI または Claude Code からセッションをインポートします。セッションファイルのみを読み取り、認証情報には決して触れません。",

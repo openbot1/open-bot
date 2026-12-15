@@ -2115,23 +2115,29 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         <div
           role="region"
           aria-label={t('settings.searchPlaceholder')}
-          aria-live="polite"
           data-testid="settings-search-results"
         >
-          {matched.length === 0 ? (
-            <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
-          ) : (
-            SETTINGS_TABS.map((tab) => {
-              const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
-              if (ids.length === 0) return null;
-              return (
-                <div key={tab.id}>
-                  <h3>{t(tab.labelKey)}</h3>
-                  {renderTab(tab.id, ids)}
-                </div>
-              );
-            })
-          )}
+          <p
+            className="hint"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="settings-search-status"
+          >
+            {matched.length === 0
+              ? t('settings.searchNoResults', { query: query.trim() })
+              : t('settings.searchMatches', { count: String(matched.length) })}
+          </p>
+          {matched.length > 0 && SETTINGS_TABS.map((tab) => {
+            const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
+            if (ids.length === 0) return null;
+            return (
+              <div key={tab.id}>
+                <h3>{t(tab.labelKey)}</h3>
+                {renderTab(tab.id, ids)}
+              </div>
+            );
+          })}
         </div>
       )}
       {SETTINGS_TABS.map((tab) => (
