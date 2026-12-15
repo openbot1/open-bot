@@ -7624,6 +7624,7 @@
   "settings.saveError": "No se pudieron guardar los ajustes.",
   "settings.saved": "Ajustes guardados.",
   "settings.searchNoResults": "Ningún ajuste coincide con «{query}».",
+  "settings.searchMatches": "Se encontraron {count} secciones de configuración.",
   "settings.searchPlaceholder": "Buscar ajustes…",
   "settings.sessionImportEmpty": "No se encontraron sesiones para importar.",
   "settings.sessionImportIntro": "Importa sesiones de Codex CLI o Claude Code en esta máquina. Solo se leen archivos de sesión — las credenciales nunca se tocan.",
