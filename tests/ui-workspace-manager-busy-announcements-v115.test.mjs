@@ -22,6 +22,8 @@ test('workspace grid exposes async busy state and has a persistent live region o
   assert.match(panel, /<div className="workspace-sr-only" role="status" aria-live="polite" aria-atomic="true">/);
   assert.match(panel, /loading \? t\('workspace\.loading'\) : busy \? t\('workspace\.operationInProgress'\) : ''/);
   assert.match(panel, /className="workspace-empty" aria-hidden="true"/);
+  assert.match(panel, /\{!loading && !busy && workspaces\.length === 0 \? <p className="workspace-empty">/);
+  assert.doesNotMatch(panel, /\{!loading && workspaces\.length === 0 \? <p className="workspace-empty">/);
   assert.ok(panel.indexOf('workspace-sr-only') < panel.indexOf('className="workspace-grid"'));
   assert.match(css, /\.workspace-sr-only\s*\{[\s\S]*?clip:\s*rect\(0, 0, 0, 0\)/);
 });
