@@ -66,6 +66,28 @@ function evalJs(expression) {
   });
 }
 
+function sendCdp(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after ${JS_TIMEOUT_MS}ms`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result);
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function pressKey(key, code, virtualKeyCode) {
+  const params = { key, code, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await sendCdp('Input.dispatchKeyEvent', { ...params, type: 'keyDown' });
+  await sendCdp('Input.dispatchKeyEvent', { ...params, type: 'keyUp' });
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -267,18 +289,18 @@ test('renderer: dashboard bot row opens that bot', { skip: !hasDisplay }, async 
 test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting DashboardView');
   await waitFor(
-    "document.querySelectorAll('[data-testid=\"dashboard-card\"]').length === 9",
+    "document.querySelectorAll('[data-testid=\\"dashboard-card\\"]').length === 9",
     15_000,
     'dashboard cards to load',
   );
 
-  const semantics = await evalJs("(() => {\n" +
-    "  const cards = [...document.querySelectorAll('[data-testid=dashboard-card]')];\n" +
-    "  const find = (label) => cards.find((card) => card.textContent.includes(label));\n" +
-    "  const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];\n" +
-    "  const actions = actionLabels.map((label) => { const card = find(label); return { label, tagName: card?.tagName, tabIndex: card?.tabIndex }; });\n" +
-    "  const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');\n" +
-    "  return { count: cards.length, actions, staticCount: staticCards.length, staticAreNonFocusable: staticCards.every((card) => card.tagName === 'DIV' && card.tabIndex === -1) };\n" +
+  const semantics = await evalJs("(() => {\\n" +
+    "  const cards = [...document.querySelectorAll('[data-testid=dashboard-card]')];\\n" +
+    "  const find = (label) => cards.find((card) => card.textContent.includes(label));\\n" +
+    "  const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];\\n" +
+    "  const actions = actionLabels.map((label) => { const card = find(label); return { label, tagName: card?.tagName, tabIndex: card?.tabIndex }; });\\n" +
+    "  const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');\\n" +
+    "  return { count: cards.length, actions, staticCount: staticCards.length, staticAreNonFocusable: staticCards.every((card) => card.tagName === 'DIV' && card.tabIndex === -1) };\\n" +
     "})()");
   assert.equal(semantics.count, 9, 'dashboard still shows all nine KPI cards');
   assert.deepEqual(
@@ -293,6 +315,22 @@ test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !
   );
   assert.equal(semantics.staticCount, 6, 'six read-only KPIs remain static');
   assert.equal(semantics.staticAreNonFocusable, true, 'read-only metrics must not become fake keyboard controls');
+
+  const focusCard = (label) => evalJs(`(() => {
+    const button = [...document.querySelectorAll('button[data-testid="dashboard-card"]')]
+      .find((card) => card.textContent.includes(${JSON.stringify(label)}));
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(await focusCard('Khối memory'), true, 'memory action can receive DOM focus');
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor("window.__lastDashboardAction === 'memory'", 2_000, 'Enter activates the focused memory action');
+
+  await evalJs('window.__lastDashboardAction = null');
+  assert.equal(await focusCard('Automation'), true, 'automations action can receive DOM focus');
+  await pressKey(' ', 'Space', 32);
+  await waitFor("window.__lastDashboardAction === 'automations'", 2_000, 'Space activates the focused automations action');
 });
 
 test('renderer: seeded stuck plan shows the stuck banner on mount', { skip: !hasDisplay }, async () => {
