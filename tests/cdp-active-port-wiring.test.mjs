@@ -37,6 +37,24 @@ const rendererFiles = [
   'tests/tasks-badge-marketplace-preview-v077-renderer.test.mjs',
 ];
 
+const fullAppFiles = [
+  'tests/skills-view-v066b-smoke.test.mjs',
+  'tests/settings-ui4-smoke.test.mjs',
+  'tests/threads-ui5-smoke.test.mjs',
+  'tests/ui-13-smoke.test.mjs',
+];
+
+test('full-app Electron smokes use Chromium-assigned CDP ports and isolated user-data profiles', () => {
+  for (const relativePath of fullAppFiles) {
+    const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, relativePath);
+    assert.match(source, /--user-data-dir=\$\{cdpUserDataDir\}/, relativePath);
+    assert.match(source, /readDevToolsPort\(cdpUserDataDir\)/, relativePath);
+    assert.ok(source.indexOf('xdgDir = fs.mkdtempSync') < source.indexOf("cdpUserDataDir = path.join(xdgDir, 'electron-profile')"), 'CDP profile must be derived from the isolated XDG directory', relativePath);
+    assert.doesNotMatch(source, /CDP_PORT/, relativePath);
+  }
+});
+
 test('affected Electron renderer smokes use Chromium-owned CDP ports and isolated profiles', () => {
   for (const relativePath of rendererFiles) {
     const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
