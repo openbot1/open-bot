@@ -698,7 +698,8 @@ export class WorkspaceSnapshotStore {
           );
           const dest = resolveSnapshotPath(filesDir, entry.relPath, false);
           fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.copyFileSync(src, dest);
+          // Exclusive creation prevents a final-component symlink planted after path validation from being followed.
+          fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
           assertWorkspaceFilesRoot(meta);
           if (!fs.lstatSync(dest).isFile() || sha256File(dest) !== entry.sha256) {
             throw new Error(`restored file failed verification: ${entry.relPath}`);

@@ -153,6 +153,57 @@ test('snapshot restore rejects a symlink destination before moving existing work
   assert.ok(fs.lstatSync(destination).isSymbolicLink(), 'rejected restore must not replace or follow the symlink');
 });
 
+
+test('snapshot restore does not follow a destination symlink planted after path validation', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('file symlink creation requires platform privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  const externalFile = path.join(root, 'outside-raced-destination.txt');
+  fs.writeFileSync(externalFile, 'outside-canary', 'utf8');
+
+  const snapshotFilesDir = path.join(
+    workspace.meta.dir,
+    'snapshots',
+    snapshot.id,
+    'files',
+  );
+  const destination = path.join(workspace.meta.filesDir, 'state.txt');
+  const originalCopyFileSync = fsDefault.copyFileSync;
+  let planted = false;
+
+  try {
+    // Restore validates the missing destination before copy. Plant a symlink
+    // at that exact final component immediately before the underlying copy.
+    fsDefault.copyFileSync = (source, target, mode) => {
+      const sourcePath = path.resolve(String(source));
+      if (!planted && sourcePath.startsWith(path.resolve(snapshotFilesDir) + path.sep)) {
+        fs.symlinkSync(externalFile, String(target));
+        planted = true;
+      }
+      return originalCopyFileSync(source, target, mode);
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /restore failed, workspace rolled back/,
+    );
+  } finally {
+    fsDefault.copyFileSync = originalCopyFileSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(planted, true, 'the test must plant the symlink after restore path validation');
+  assert.equal(fs.readFileSync(externalFile, 'utf8'), 'outside-canary');
+  assert.equal(workspace.readFile('state.txt'), 'live-state', 'failed restore must roll back original workspace data');
+  assert.equal(fs.lstatSync(destination).isSymbolicLink(), false, 'rollback must restore a regular destination file');
+});
+
+
 test('snapshot restore rejects a symlink inside the snapshot source tree', () => {
   if (process.platform === 'win32') return;
   const { root, workspace, snapshot } = makeWorkspace();
