@@ -1,5 +1,5 @@
 import type { ConnectedAppView } from '../../types';
-import { normalizeSearchText } from './settingsTabs';
+import { normalizeSearchText } from './settingsTabs.ts';
 
 /**
  * Filter the connected-app catalogue by user-visible metadata.
