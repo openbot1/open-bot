@@ -131,7 +131,8 @@ const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = {
   "internet-data": "sidebar.internetData",
   "mcp-tasks-monitor": "sidebar.mcpTasksMonitor",
   "doctor-team": "sidebar.doctorTeam",
-  "acp-control": "sidebar.acpControl"
+  "acp-control": "sidebar.acpControl",
+  "workspaces": "workspace.title"
 };
 
 /** v0.60 (UI-10): localStorage may be unavailable — never crash on it. */
