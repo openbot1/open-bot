@@ -463,7 +463,9 @@ export class Workspace {
       status: this.meta.status,
       ...(this.meta.degradedReason ? { degradedReason: this.meta.degradedReason } : {}),
       profile: this.meta.profile ?? 'standard',
-      isolation: this.meta.lastIsolation ?? null,
+      // Report the current backend's detected isolation capability even before a command runs.
+      // Actual per-run outcomes remain on WorkspaceExecResult and in meta.lastIsolation.
+      isolation: this.backend.isolation,
       quota: { ...this.meta.quota },
       usage,
       snapshotCount: this.snapshots.list(this.meta).length,
