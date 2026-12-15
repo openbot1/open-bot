@@ -130,6 +130,8 @@ export default function EventStreamView({ onBack }: Props) {
 
       <div className="row event-stream-filters">
         <input
+          type="search"
+          aria-label={t('eventStream.textPlaceholder')}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t('eventStream.textPlaceholder')}
