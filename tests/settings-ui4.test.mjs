@@ -276,6 +276,7 @@ test('tab bar + search input are wired in SettingsView', () => {
 test('Settings tabs expose roving keyboard focus and linked tab panels', () => {
   const tabBar = src('SettingsTabBar.tsx');
   assert.ok(tabBar.includes('role="tablist"'), 'tablist role is present');
+  assert.ok(tabBar.includes('hidden={query.trim().length > 0}'), 'tablist is hidden while cross-tab search replaces its tab panels');
   const styles = readFileSync(join(renderer, 'styles.css'), 'utf-8');
   assert.ok(styles.includes('.settings-tab:focus-visible'), 'keyboard-focused Settings tab has a visible focus style');
   assert.ok(styles.includes('outline: 2px solid var(--accent)'), 'focus indicator uses the theme accent token');
