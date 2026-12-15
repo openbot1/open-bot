@@ -27,6 +27,18 @@ test('Agent Teams V3 redacts free-form agent logs, task titles, challenges and c
   assert.ok(teams.includes('String(redactToolEventValue(c.taskTitle))'));
   assert.ok(teams.includes('String(redactToolEventValue(c.body))'));
   assert.ok(teams.includes('String(redactToolEventValue(entry.body))'));
+  assert.ok(teams.includes('String(redactToolEventValue(d.teamName))'));
+  assert.ok(teams.includes('String(redactToolEventValue(selected.teamName))'));
+  assert.ok(teams.includes('String(redactToolEventValue(selected.goal))'));
+  assert.ok(teams.includes('String(redactToolEventValue(b.name))'));
+  assert.ok(teams.includes('String(redactToolEventValue(b.currentTaskTitle))'));
+  assert.ok(teams.includes('String(redactToolEventValue(pane.name))'));
+  assert.ok(teams.includes('String(redactToolEventValue(c.challengerName))'));
+  assert.ok(teams.includes('String(redactToolEventValue(c.targetName))'));
+  assert.ok(teams.includes('String(redactToolEventValue(entry.fromName))'));
+  assert.ok(teams.includes('String(redactToolEventValue(s.sessionId))'));
+  assert.ok(teams.includes('String(redactToolEventValue(s.teamName))'));
+  assert.ok(teams.includes('String(redactToolEventValue(w))'));
   assert.doesNotMatch(teams, /<pre className="agent-teams-v3-pane-log">\{pane\.logLines/);
   assert.doesNotMatch(teams, /\{c\.body\}/);
   assert.doesNotMatch(teams, /\{entry\.body\}/);

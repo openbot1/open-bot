@@ -116,7 +116,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 data-testid={`agent-teams-v3-team-${d.teamId}`}
                 onClick={() => setSelectedId(d.teamId)}
               >
-                {d.teamName} ({d.status})
+                {String(redactToolEventValue(d.teamName))} ({d.status})
               </button>
             ))}
           </div>
@@ -125,7 +125,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
               <section className="agent-teams-v3-panel agent-teams-v3-summary" aria-labelledby="agent-teams-v3-summary-title">
                 <div className="agent-teams-v3-summary-heading">
                   <h3 id="agent-teams-v3-summary-title">
-                    {selected.teamName} — {selected.goal}
+                    {String(redactToolEventValue(selected.teamName))} — {String(redactToolEventValue(selected.goal))}
                   </h3>
                 </div>
                 <div className="agent-teams-v3-summary-grid">
@@ -142,10 +142,10 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                     </p>
                     <div className="agent-teams-v3-warning-list">
                       {selected.cost.warnings.map((w) => (
-                        <p key={w} className="agent-teams-v3-warning">{w}</p>
+                        <p key={w} className="agent-teams-v3-warning">{String(redactToolEventValue(w))}</p>
                       ))}
                       {selected.sizeWarnings.map((w) => (
-                        <p key={w} className="agent-teams-v3-warning">{w}</p>
+                        <p key={w} className="agent-teams-v3-warning">{String(redactToolEventValue(w))}</p>
                       ))}
                     </div>
                   </div>
@@ -159,8 +159,8 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 <ul className="agent-teams-v3-teammate-list">
                 {selected.leadBoard.map((b) => (
                   <li key={b.id} className="agent-teams-v3-teammate">
-                    <strong>{b.name}</strong> ({b.role === 'lead' ? 'lead' : b.status})
-                    {b.currentTaskTitle ? ` — ${b.currentTaskTitle}` : ''}
+                    <strong>{String(redactToolEventValue(b.name))}</strong> ({b.role === 'lead' ? 'lead' : b.status})
+                    {b.currentTaskTitle ? ` — ${String(redactToolEventValue(b.currentTaskTitle))}` : ''}
                     {b.currentWave !== undefined ? ` — ${t('teamsV3.wave')} ${b.currentWave + 1}` : ''}
                     {b.unreadMessages > 0 ? ` — ${b.unreadMessages} ${t('teamsV2.unread')}` : ''}
                     {b.openChallenges > 0 ? ` — ${b.openChallenges} ${t('teamsV3.challenge')}` : ''}
@@ -195,7 +195,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 {selected.panes.map((pane) => (
                   <article className="agent-teams-v3-pane" key={pane.teammateId}>
                     <strong>
-                      [{pane.row},{pane.col}] {pane.name}
+                      [{pane.row},{pane.col}] {String(redactToolEventValue(pane.name))}
                     </strong>{' '}
                     ({pane.role === 'lead' ? 'lead' : pane.status})
                     {pane.currentTaskTitle ? ` — ${String(redactToolEventValue(pane.currentTaskTitle))}` : ''}
@@ -214,7 +214,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 <ul className="agent-teams-v3-activity-list">
                 {selected.challenges.map((c) => (
                   <li key={c.id} className="agent-teams-v3-activity-item">
-                    <strong>{c.challengerName} → {c.targetName}</strong>
+                    <strong>{String(redactToolEventValue(c.challengerName))} → {String(redactToolEventValue(c.targetName))}</strong>
                     <span>{String(redactToolEventValue(c.taskTitle))}: {String(redactToolEventValue(c.body))}</span>
                     <span className="agent-teams-v3-activity-status">
                       {c.status === 'resolved' ? t('teamsV3.challengeResolved') : t('teamsV3.challengeOpen')}
@@ -235,7 +235,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       {new Date(entry.at).toLocaleString()}
                     </time>
                     <span className="agent-teams-v3-activity-kind">{entry.kind}</span>
-                    <span><strong>{entry.fromName}:</strong> {String(redactToolEventValue(entry.body))}</span>
+                    <span><strong>{String(redactToolEventValue(entry.fromName))}:</strong> {String(redactToolEventValue(entry.body))}</span>
                   </li>
                 ))}
                 </ul>
@@ -248,7 +248,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 <ul className="agent-teams-v3-activity-list">
                 {selected.backgroundSessions.map((s) => (
                   <li key={s.sessionId} className="agent-teams-v3-activity-item">
-                    <strong>{s.sessionId} → {s.teamName}</strong>
+                    <strong>{String(redactToolEventValue(s.sessionId))} → {String(redactToolEventValue(s.teamName))}</strong>
                     <span>({s.status}) — {t('teamsV3.wave')} {s.currentWave + 1}/{s.totalWaves}, {s.tasksDone}/{s.tasksTotal} task</span>
                   </li>
                 ))}
