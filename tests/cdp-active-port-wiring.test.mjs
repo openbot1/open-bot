@@ -42,6 +42,10 @@ const fullAppFiles = [
   'tests/settings-ui4-smoke.test.mjs',
   'tests/threads-ui5-smoke.test.mjs',
   'tests/ui-13-smoke.test.mjs',
+  'tests/ui-markdown-stop-smoke-v059.test.mjs',
+  'tests/confirm-modal-automations-smoke.test.mjs',
+  'tests/automations-runs-changed-smoke-v066.test.mjs',
+  'tests/vision-renderer-smoke.test.mjs',
 ];
 
 test('full-app Electron smokes use Chromium-assigned CDP ports and isolated user-data profiles', () => {
