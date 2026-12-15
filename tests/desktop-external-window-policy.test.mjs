@@ -49,6 +49,8 @@ test('external mail links retain the Markdown-supported mailto scheme without al
     'mailto://user:pass@example.com',
     'mailto:help@example.com' + String.fromCharCode(13, 10) + 'Bcc:attacker@example.com',
     'mailto:help@example.com?subject=%0d%0aBcc%3Aattacker%40example.com',
+    'mailto:help@example.com?subject=%250d%250aBcc%3Aattacker%40example.com',
+    'mailto:help@example.com?subject=%25250d%25250aBcc%3Aattacker%40example.com',
     'mailto:help@example.com?subject=%E0%A4%A',
     'javascript:alert(1)',
     'file:///tmp/secret',
