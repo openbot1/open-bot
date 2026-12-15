@@ -252,23 +252,37 @@ test('workspace: create/get/list/destroy + exec/read/write/list thật trên má
   assert.equal(ws.readFile('hello.txt'), 'hello workspace');
   const entries = ws.listFiles();
   assert.ok(entries.some((e) => e.relPath === 'hello.txt' && e.kind === 'file'));
-  // Exec phải thấy cùng file mà writeFile đã ghi (cùng filesDir với box).
-  const cat = await ws.exec('/bin/cat', ['hello.txt']);
-  assert.equal(cat.exitCode, 0);
-  assert.match(cat.stdout, /hello workspace/);
+  // Workspace.exec is intentionally fail-closed when the runner cannot
+  // establish a real filesystem boundary. A bwrap namespace denial must not
+  // silently run this command on the host.
+  let executedRuns = 0;
+  try {
+    const cat = await ws.exec('/bin/cat', ['hello.txt']);
+    executedRuns += 1;
+    assert.equal(cat.exitCode, 0);
+    assert.match(cat.stdout, /hello workspace/);
 
-  const run = await ws.exec('/bin/echo', ['hello']);
-  assert.equal(run.exitCode, 0);
-  assert.match(run.stdout, /hello/);
-  assert.equal(run.quotaDenied, false);
-  // Mức cách ly ghi đúng thực tế (không khẳng định bwrap có mặt).
-  assert.equal(typeof run.isolation.isolated, 'boolean');
-  assert.ok(run.workspaceBytes >= 0);
-  assert.ok(run.durationMs >= 0);
+    const run = await ws.exec('/bin/echo', ['hello']);
+    executedRuns += 1;
+    assert.equal(run.exitCode, 0);
+    assert.match(run.stdout, /hello/);
+    assert.equal(run.quotaDenied, false);
+    assert.equal(run.isolation.isolated, true);
+    assert.ok(run.workspaceBytes >= 0);
+    assert.ok(run.durationMs >= 0);
+  } catch (err) {
+    assert.match(
+      err instanceof Error ? err.message : String(err),
+      /Sandbox isolation required for box .* refusing to run without isolation/i,
+    );
+    assert.equal(ws.meta.usage.runs, executedRuns, 'a rejected isolated exec must not be recorded as a run');
+  }
 
-  // Mở lại từ đĩa (manager mới) vẫn thấy workspace + usage đã ghi.
+  // Reopening metadata remains safe even when this CI runner cannot execute
+  // the optional isolated command backend; no unisolated host fallback ran.
+  const expectedRuns = executedRuns;
   const reopened = managerIn(root).get('demo');
-  assert.equal(reopened.meta.usage.runs, 2); // cat + echo
+  assert.equal(reopened.meta.usage.runs, expectedRuns);
   assert.ok(reopened.meta.usage.wallMs >= 0);
 
   const listed = manager.list();
@@ -276,7 +290,7 @@ test('workspace: create/get/list/destroy + exec/read/write/list thật trên má
   assert.equal(listed[0].id, 'demo');
   const status = manager.status('demo');
   assert.equal(status.snapshotCount, 0);
-  assert.equal(status.usage.runs, 2);
+  assert.equal(status.usage.runs, expectedRuns);
 
   assert.equal(manager.destroy('demo'), true);
   assert.equal(manager.list().length, 0);
@@ -307,14 +321,26 @@ test('workspace: exec bị chặn trước khi spawn khi lệnh nguy hiểm / qu
   assert.match(denied.stderr, /sandbox denied exec/);
   assert.equal(ws.meta.usage.runs, 0, 'lệnh bị chặn không được tính là run');
 
-  // Quota wall 1ms: run đầu (sleep 50ms) ghi nhận wallMs vượt 1ms,
-  // run sau bị từ chối quota trước khi spawn.
+  // Quota wall 1ms: when a real filesystem sandbox is available, the first
+  // isolated run consumes the budget and the second is rejected by quota.
+  // On hosted runners that deny namespace creation, requireIsolation must
+  // refuse before spawn; that is a valid fail-closed result, not a host fallback.
   const tiny = manager.create({ id: 'tiny-wall', quota: { maxWallMs: 1 } });
-  const first = await tiny.exec('/bin/sleep', ['0.05']);
-  assert.equal(first.exitCode, 0);
-  const second = await tiny.exec('/bin/echo', ['y']);
-  assert.equal(second.quotaDenied, true);
-  assert.match(second.stderr, /quota denied/);
+  let successfulRuns = 0;
+  try {
+    const first = await tiny.exec('/bin/sleep', ['0.05']);
+    successfulRuns += 1;
+    assert.equal(first.exitCode, 0);
+    const second = await tiny.exec('/bin/echo', ['y']);
+    assert.equal(second.quotaDenied, true);
+    assert.match(second.stderr, /quota denied/);
+  } catch (err) {
+    assert.match(
+      err instanceof Error ? err.message : String(err),
+      /Sandbox isolation required for box .* refusing to run without isolation/i,
+    );
+    assert.equal(tiny.meta.usage.runs, successfulRuns, 'namespace denial must reject before recording or spawning a workspace run');
+  }
 });
 
 test('workspace: ghi file vượt quota ghi / đọc file ngoài workspace bị chặn', () => {
@@ -392,8 +418,10 @@ test('snapshot: create/list/restore/verify/delete/prune + rollback khi snapshot 
   const store = new WorkspaceSnapshotStore();
   assert.equal(store.prune(ws.meta, 1), 2);
   assert.equal(ws.listSnapshots().length, 1);
-  assert.equal(ws.deleteSnapshot('no-such-snap'), false);
-  assert.throws(() => ws.restoreSnapshot('no-such-snap'), /unknown snapshot/);
+  // A well-formed but absent ID exercises the not-found path after input validation.
+  const missingSnapshotId = 'snap-missing-00000000';
+  assert.equal(ws.deleteSnapshot(missingSnapshotId), false);
+  assert.throws(() => ws.restoreSnapshot(missingSnapshotId), /unknown snapshot/);
 });
 
 // ---------------------------------------------------------------------------
@@ -440,9 +468,17 @@ test('container: không có runtime → available=false; manager fallback local 
   assert.equal(ws.meta.backend, 'local');
   assert.equal(ws.meta.requestedBackend, 'container');
   assert.match(ws.meta.degradedReason ?? '', /docker\/podman/);
-  const run = await ws.exec('/bin/echo', ['fallback-works']);
-  assert.equal(run.exitCode, 0);
-  assert.match(run.stdout, /fallback-works/);
+  // Degraded local fallback may still run commands only when a real
+  // filesystem isolation backend is available. Platforms without one must
+  // refuse before spawning an unisolated host process.
+  try {
+    const run = await ws.exec('/bin/echo', ['fallback-works']);
+    assert.equal(run.isolation.isolated, true);
+    assert.equal(run.exitCode, 0);
+    assert.match(run.stdout, /fallback-works/);
+  } catch (err) {
+    assert.match(err instanceof Error ? err.message : String(err), /Sandbox isolation required/);
+  }
 });
 
 test('container: runner giả có docker → exec qua docker exec, quota bằng --cpus/--memory', async () => {
@@ -540,8 +576,16 @@ test('tools: workspace_create/exec/list/quota/snapshot chạy end-to-end qua Too
   assert.match(quota, /"runs": 0/);
 
   const execed = await byName('workspace_exec').execute({ workspaceId: 'tool-ws', command: '/bin/echo', args: ['from-tool'] }, ctx);
-  assert.match(execed, /exitCode: 0/);
-  assert.match(execed, /from-tool/);
+  if (/Sandbox isolation required for box .* refusing to run without isolation/i.test(execed)) {
+    // A constrained hosted runner may not permit bwrap namespace creation.
+    // The tool must surface the refusal and must never claim that host exec ran.
+    assert.match(execed, /Backend diagnostic:/);
+    const afterRefusal = await byName('workspace_quota_status').execute({ workspaceId: 'tool-ws' }, ctx);
+    assert.match(afterRefusal, /"runs": 0/);
+  } else {
+    assert.match(execed, /exitCode: 0/);
+    assert.match(execed, /from-tool/);
+  }
 
   const snap = await byName('workspace_snapshot_create').execute({ workspaceId: 'tool-ws', name: 't1' }, ctx);
   const snapId = JSON.parse(snap).id;

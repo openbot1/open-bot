@@ -239,6 +239,25 @@ test('M6 run: requireIsolation never falls back to a host spawn after backend fa
   assert.ok(spawnAttempts <= 1);
 });
 
+test('M6 run: unshare-only namespaces are rejected when filesystem isolation is required', async () => {
+  const root = makeTempDir();
+  let spawnAttempts = 0;
+  const mgr = new BotBoxManager({
+    rootDir: root,
+    spawnProcess: () => {
+      spawnAttempts += 1;
+      throw new Error('unexpected spawn without filesystem isolation');
+    },
+  });
+  mgr.createBox('bot-required-unshare', { isolation: 'unshare' });
+
+  await assert.rejects(
+    () => mgr.runInBox('bot-required-unshare', '/bin/sh', ['-c', 'touch must-not-run'], { requireIsolation: true }),
+    /Sandbox isolation required/,
+  );
+  assert.equal(spawnAttempts, 0, 'unshare-only execution must be rejected before spawning');
+});
+
 test('M6 turn: resetPerTurn xoá workspace nhưng giữ auth', async () => {
   const root = makeTempDir();
   const mgr = new BotBoxManager({ rootDir: root });
