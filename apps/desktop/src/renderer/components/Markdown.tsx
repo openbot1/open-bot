@@ -106,8 +106,6 @@ function CodeBlock({ block }: { block: Extract<MdBlock, { kind: 'code' }> }) {
           type="button"
           className="md-code-copy"
           data-testid="copy-code-button"
-          aria-live="polite"
-          aria-atomic="true"
           aria-label={t(currentCopyState === 'copied' ? 'chat.copiedCode' : currentCopyState === 'failed' ? 'chat.copyFailed' : 'chat.copyCode')}
           onClick={() => void copyCode()}
         >

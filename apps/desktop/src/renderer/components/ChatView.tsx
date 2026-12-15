@@ -1453,8 +1453,6 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
                   type="button"
                   className="msg-action"
                   data-testid={`copy-message-${m.id}`}
-                  aria-live="polite"
-                  aria-atomic="true"
                   aria-label={
                     messageCopyState !== null && messageCopyState.id === m.id && messageCopyState.text === m.text
                       ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')

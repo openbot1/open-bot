@@ -229,3 +229,18 @@ test('chat workbench: message and code copy feedback is announced through persis
   const css = read('apps/desktop/src/renderer/styles.css');
   assert.match(css, /\.chat-sr-only\s*\{[\s\S]*?clip-path:\s*inset\(50%\)/);
 });
+
+
+test('copy controls use one persistent live region and do not duplicate button-level announcements', () => {
+  const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+  const messageButton = chat.match(/<button[\\s\\S]*?data-testid=\\{\\x60copy-message-\\$\\{m\\.id\\}\\x60\\}[\\s\\S]*?<\\/button>/)?.[0] ?? '';
+  assert.ok(messageButton.length > 0, 'assistant copy button must be present');
+  assert.doesNotMatch(messageButton, /aria-live|aria-atomic/);
+  assert.match(chat, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+
+  const markdown = read('apps/desktop/src/renderer/components/Markdown.tsx');
+  const codeButton = markdown.match(/<button[\\s\\S]*?data-testid="copy-code-button"[\\s\\S]*?<\\/button>/)?.[0] ?? '';
+  assert.ok(codeButton.length > 0, 'code copy button must be present');
+  assert.doesNotMatch(codeButton, /aria-live|aria-atomic/);
+  assert.match(markdown, /className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true"/);
+});
