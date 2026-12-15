@@ -9,7 +9,8 @@ const read = (relativePath) => readFileSync(path.join(root, relativePath), 'utf8
 
 test('renderer HTML exposes an accessible boot fallback before JavaScript starts', () => {
   const html = read('apps/desktop/src/renderer/index.html');
-  assert.match(html, /<main id="boot-fallback" role="status" aria-live="polite" aria-atomic="true">/);
+  assert.match(html, /<main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true">/);
+  assert.match(html, /class="boot-fallback"/, 'the static node must receive the layout class defined by styles.css');
   assert.match(html, /Đang khởi động Open Bot/);
   assert.match(html, /href="\.\/index\.html"/);
   assert.ok(html.indexOf('id="boot-fallback"') < html.indexOf('id="root"'));
