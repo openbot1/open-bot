@@ -7624,6 +7624,7 @@
   "settings.saveError": "Không lưu được cài đặt.",
   "settings.saved": "Đã lưu cài đặt.",
   "settings.searchNoResults": "Không tìm thấy cài đặt nào cho “{query}”.",
+  "settings.searchMatches": "Tìm thấy {count} nhóm cài đặt phù hợp.",
   "settings.searchPlaceholder": "Tìm cài đặt…",
   "settings.sessionImportEmpty": "Không tìm thấy session nào để nhập.",
   "settings.sessionImportIntro": "Nhập session từ Codex CLI hoặc Claude Code trên máy này. Chỉ đọc file session — không bao giờ chạm tới credential.",
