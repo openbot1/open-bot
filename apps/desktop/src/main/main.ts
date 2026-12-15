@@ -1302,21 +1302,33 @@ function defaultModelFor(providerId: string): string {
 }
 
 /**
- * Secret namespaces whose values may legitimately appear in live tool/approval
- * payloads. listNamespaces() covers persisted/custom namespaces; this explicit
- * set also discovers session-only values in standard namespaces.
+ * Credential namespaces whose values may appear in live tool/approval/error
+ * payloads. Keep this explicit list in sync with Vault-backed auth, OAuth,
+ * webhook and signing-key stores; it also discovers session-only values.
  */
 const KNOWN_SECRET_NAMESPACES = [
-  'provider',
-  'session',
+  'acp',
+  'a2a',
+  'api',
+  'automation-webhook-keys',
+  'connector',
+  'composio-oauth-refresh',
+  'composio-trigger-keys',
+  'gateway',
+  'github',
+  'media',
+  'mcp',
+  'mcp-oauth',
+  'mcp-oauth-client',
   'oauth',
   'oauth-refresh',
-  'api',
-  'service-account',
-  'mcp',
   'plugin',
-  'gateway',
-  'acp',
+  'provider',
+  'service-account',
+  'session',
+  'slack-inbound-keys',
+  'webhook',
+  'x',
 ] as const;
 
 /**
