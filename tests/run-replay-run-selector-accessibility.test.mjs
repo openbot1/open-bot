@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../apps/desktop/src/renderer/components/RunReplayView.tsx', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../apps/desktop/src/renderer/styles.css', import.meta.url), 'utf8');
 const listStart = source.indexOf('{runs.map((run) => (');
 const timelineStart = source.indexOf('{/* Event timeline', listStart);
 const runList = source.slice(listStart, timelineStart);
@@ -24,7 +25,11 @@ test('Run Replay run selection uses a native button with selected state', () => 
 });
 
 test('Run Replay selector keeps the selected-row style and run metadata', () => {
-  assert.ok(runList.includes("borderColor: run.runId === selectedRunId ? '#0369a1' : undefined"));
+  assert.match(
+    runList,
+    /className=\{`run-history-run-item\$\{run\.runId === selectedRunId \? ' is-selected' : ''\}`\}/,
+  );
+  assert.match(styles, /\.run-history-run-item\.is-selected\s*\{[^}]*border-color:\s*var\(--accent\)/s);
   assert.ok(runList.includes('statusLabel(t, run.status)'));
   assert.ok(runList.includes("t('runlog.runStats'"));
   assert.ok(runList.includes('formatTime(run.startedAt)'));
