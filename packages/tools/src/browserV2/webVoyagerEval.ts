@@ -634,8 +634,7 @@ export interface WebVoyagerRunnerOptions {
 
 function defaultSessionFactory(): BrowserV2Session {
   const { launcher } = createFixtureDriver();
-  return new BrowserV2Session({
-    createBrowser: launcher,
+  return createBrowserV2SessionForTesting({
     // The fixture hostname is intentionally synthetic. Resolve it to a
     // public test address locally so this offline fixture never depends on DNS.
     lookupFn: async (hostname) => {
@@ -645,7 +644,7 @@ function defaultSessionFactory(): BrowserV2Session {
       return [{ address: '8.8.8.8' }];
     },
     egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
-  });
+  }, launcher);
 }
 
 async function runSingleTask(

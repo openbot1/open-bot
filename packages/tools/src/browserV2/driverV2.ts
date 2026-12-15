@@ -27,6 +27,7 @@
  * diff đều chạy y hệt.
  */
 import { chromium } from 'playwright';
+import { assertBrowserProcessEgressBoundaryReady } from '../browserProcessEgressBoundary';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -76,10 +77,17 @@ export interface BrowserDriverV2 {
 
 export type BrowserV2Launcher = (opts: { headless: boolean }) => Promise<BrowserDriverV2>;
 
+const BROWSER_V2_TEST_LAUNCHER = Symbol('browser-v2-test-launcher');
+interface BrowserV2TestLauncherCapability {
+  [BROWSER_V2_TEST_LAUNCHER]: true;
+  launcher: BrowserV2Launcher;
+}
+
 /** Launcher Playwright thật (headless Chromium). */
 export async function launchPlaywrightBrowserV2(opts: {
   headless: boolean;
 }): Promise<BrowserDriverV2> {
+  assertBrowserProcessEgressBoundaryReady();
   let browser;
   try {
     const launchArgs =
@@ -148,8 +156,6 @@ export interface BrowserV2Options {
   allowLocalUrls?: boolean;
   /** DNS resolver cho SSRF check (test inject fake). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
-  /** Override launcher (test inject fake; mặc định Playwright thật). */
-  createBrowser?: BrowserV2Launcher;
   /** Cấu hình egress gate (allowlist domain). */
   egress?: EgressGateOptions;
   /** Cấu hình snapshot cache (diff threshold...). */
@@ -223,23 +229,24 @@ export interface BrowserV2SnapshotResult {
 
 export class BrowserV2Session {
   readonly gate: BrowserEgressGate;
+  private readonly testLauncher?: BrowserV2Launcher;
   readonly cache: SnapshotCache;
   readonly vision: VisionFallback;
   private readonly opts: Required<
-    Omit<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
+    Omit<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
   > &
-    Pick<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'workspaceDir'>;
+    Pick<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'workspaceDir'>;
   private readonly state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
   private stepCounter = 0;
   private stepLog: BrowserV2StepRecord[] = [];
   private currentUrl = '';
 
-  constructor(opts: BrowserV2Options = {}) {
+  constructor(opts: BrowserV2Options = {}, testCapability?: BrowserV2TestLauncherCapability) {
+    this.testLauncher = testCapability && testCapability[BROWSER_V2_TEST_LAUNCHER] ? testCapability.launcher : undefined;
     this.opts = {
       defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
       defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
       idleCloseMs: opts.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
-      createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
       workspaceDir: opts.workspaceDir,
@@ -295,7 +302,8 @@ export class BrowserV2Session {
       armIdleTimer(this.state, this.opts.idleCloseMs);
       return this.state.page;
     }
-    const launcher = this.opts.createBrowser ?? launchPlaywrightBrowserV2;
+    if (!this.testLauncher) assertBrowserProcessEgressBoundaryReady();
+    const launcher = this.testLauncher ?? launchPlaywrightBrowserV2;
     const driver = await launcher({ headless: true });
     this.state.driver = driver;
     try {
@@ -512,6 +520,12 @@ function countNodesOf(nodes: A11yNode[]): number {
 }
 
 /** Tạo session v2 (factory — giống `createBrowserSession` của v1). */
+/** Production session; Chromium launch remains fail-closed until native process egress exists. */
 export function createBrowserV2Session(opts: BrowserV2Options = {}): BrowserV2Session {
   return new BrowserV2Session(opts);
+}
+
+/** Test-only launcher injection; not re-exported from the public browserV2 barrel. */
+export function createBrowserV2SessionForTesting(opts: BrowserV2Options, launcher: BrowserV2Launcher): BrowserV2Session {
+  return new BrowserV2Session(opts, { [BROWSER_V2_TEST_LAUNCHER]: true, launcher });
 }
