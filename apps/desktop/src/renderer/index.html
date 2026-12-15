@@ -39,6 +39,14 @@
     <title>Open Bot</title>
   </head>
   <body>
+    <main id="boot-fallback" role="status" aria-live="polite" aria-atomic="true">
+      <section class="boot-fallback-card">
+        <span class="boot-fallback-brand">Open Bot</span>
+        <h1>Đang khởi động Open Bot</h1>
+        <p>Ứng dụng đang khởi tạo giao diện. Nếu màn hình này vẫn còn, hãy tải lại ứng dụng.</p>
+        <a class="boot-fallback-reload" href="./index.html">Tải lại ứng dụng</a>
+      </section>
+    </main>
     <div id="root"></div>
     <script type="module" src="/main.tsx"></script>
   </body>
