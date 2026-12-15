@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
+import { handleExternalWindowOpen, isTrustedMainWindowNavigation } from './externalUrl';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -12701,6 +12702,41 @@ function createWindow(): void {
     },
   });
 
+  // The only document allowed to stay in this privileged app window is
+  // the exact local renderer entrypoint (or the Vite dev entrypoint).
+  // Same-window links and server redirects to other destinations are denied;
+  // credential-free HTTP(S) and mailto URLs are handed to the OS handler instead.
+  const trustedEntryUrl = process.env.OPEN_BOT_DEV === '1'
+    ? 'http://localhost:5173/'
+    : pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
+  const handleMainFrameNavigation = (event: { preventDefault(): void }, url: string): void => {
+    if (isTrustedMainWindowNavigation(url, trustedEntryUrl)) return;
+    event.preventDefault();
+    handleExternalWindowOpen(
+      { url },
+      (externalUrl) => shell.openExternal(externalUrl),
+      () => console.error('[open-bot] Unable to open an external link in the system handler.'),
+    );
+  };
+  mainWindow.webContents.on('will-navigate', handleMainFrameNavigation);
+  mainWindow.webContents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+    // Electron emits will-redirect for subframes too; only the privileged
+    // top-level document must remain pinned to the renderer entrypoint.
+    if (isMainFrame === false) return;
+    handleMainFrameNavigation(event, url);
+  });
+
+  // Never create Electron child windows for links supplied by MCP servers,
+  // agent output, or other renderer content. Open only validated HTTP(S)/mailto
+  // destinations in the operating-system handler, outside the app preload.
+  mainWindow.webContents.setWindowOpenHandler((details) =>
+    handleExternalWindowOpen(
+      details,
+      (url) => shell.openExternal(url),
+      () => console.error('[open-bot] Unable to open an external link in the system handler.'),
+    ),
+  );
+
   // v0.7: đo thời gian renderer load xong (để so sánh hiệu quả V8
   // code-cache trước/sau; chỉ là 1 dòng log, không ảnh hưởng app).
   const windowCreatedAt = Date.now();
@@ -12709,7 +12745,7 @@ function createWindow(): void {
   });
 
   if (process.env.OPEN_BOT_DEV === '1') {
-    void mainWindow.loadURL('http://localhost:5173');
+    void mainWindow.loadURL(trustedEntryUrl);
   } else {
     void mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   }
