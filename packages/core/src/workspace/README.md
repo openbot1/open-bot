@@ -31,6 +31,8 @@ về local và đánh dấu workspace `degraded` + lý do — không bao giờ b
 "đang chạy trong container" khi thực tế chạy local. Máy này không có
 Docker nên container backend hiện ở trạng thái đó (xem container.ts).
 
+`Workspace.status().isolation` reports the current backend's detected capability even before the first command is attempted. It is not a claim that a prior command succeeded. Each returned `WorkspaceExecResult.isolation` remains the outcome for that individual run; `WorkspaceMeta.lastIsolation` is updated only when the backend returns a run result.
+
 ## Quota
 
 - Ngân sách host tính bằng cùng công thức headroom của
