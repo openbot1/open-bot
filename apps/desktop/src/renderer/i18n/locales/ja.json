@@ -810,6 +810,7 @@
   "chat.noBotSelected": "左の列でボットを選ぶか、新しいボットを作成してチャットを始めてください。",
   "chat.noSlashCommands": "まだスラッシュコマンドがありません。ボットのワークスペースの.open-bot/commandsに.mdファイルを追加してください。",
   "chat.removeAttachment": "添付を削除",
+  "chat.responseReady": "{name} から新しい応答があります。",
   "chat.runStopped": "実行を停止しました。",
   "chat.send": "送信",
   "chat.speak": "読み上げる",

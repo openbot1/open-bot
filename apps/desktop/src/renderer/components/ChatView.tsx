@@ -92,6 +92,8 @@ interface Props {
   bot: BotConfigLike | null;
   /** Active conversation id; thread changes reset the live-follow state. */
   conversationKey?: string | null;
+  /** Current conversation identity; omitted by standalone renderer harnesses. */
+  threadId?: string | null;
   messages: ChatMessageWithVision[];
   status: ChatStatus;
   toolEvents: ToolEvent[];
@@ -168,8 +170,48 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
-export default function ChatView({ bot, conversationKey, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
+export default function ChatView({ bot, conversationKey, messages, threadId, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+  const [responseAnnouncement, setResponseAnnouncement] = useState('');
+  const responseAnnouncementPendingRef = useRef(false);
+  const responseRunStartedRef = useRef(false);
+  const responseStartMessageIdRef = useRef<string | null>(null);
+  const responseConversationKey = JSON.stringify([bot?.id ?? null, threadId]);
+  const responseConversationKeyRef = useRef(responseConversationKey);
+
+  useEffect(() => {
+    if (responseConversationKeyRef.current !== responseConversationKey) {
+      responseConversationKeyRef.current = responseConversationKey;
+      responseAnnouncementPendingRef.current = false;
+      responseRunStartedRef.current = false;
+      responseStartMessageIdRef.current = null;
+      setResponseAnnouncement('');
+    }
+  }, [responseConversationKey]);
+
+  // Keep the streamed message tree out of aria-live: announce one completed
+  // response after the submitted turn settles, not every token or tool update.
+  useEffect(() => {
+    if (!responseAnnouncementPendingRef.current) return;
+    if (status !== 'idle') {
+      responseRunStartedRef.current = true;
+      return;
+    }
+    if (!responseRunStartedRef.current) return;
+    const latestMessage = messages[messages.length - 1];
+    if (
+      !latestMessage ||
+      latestMessage.role !== 'assistant' ||
+      latestMessage.text.trim().length === 0 ||
+      latestMessage.id === responseStartMessageIdRef.current
+    ) {
+      return;
+    }
+    responseAnnouncementPendingRef.current = false;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = null;
+    setResponseAnnouncement(t('chat.responseReady', { name: bot?.name ?? '' }));
+  }, [status, messages, bot?.name, t]);
   const messageCopyRequestRef = useRef(0);
 
   const copyMessage = async (id: string, text: string): Promise<void> => {
@@ -797,6 +839,10 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
     // Explicitly submitting a prompt returns the conversation to live-follow mode.
     shouldFollowChatRef.current = true;
     setShowJumpToLatest(false);
+    responseAnnouncementPendingRef.current = true;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = messages[messages.length - 1]?.id ?? null;
+    setResponseAnnouncement('');
     onSend(text, vision.length > 0 ? vision : undefined);
   };
 
@@ -1359,6 +1405,16 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
           : t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')}
       </span>
 
+      <span
+        className="chat-sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="chat-response-announcement"
+      >
+        {responseAnnouncement}
+      </span>
+
       <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
@@ -1683,6 +1739,10 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
             className="btn danger"
             data-testid="stop-run-button"
             onClick={() => {
+              responseAnnouncementPendingRef.current = false;
+              responseRunStartedRef.current = false;
+              responseStartMessageIdRef.current = null;
+              setResponseAnnouncement('');
               setStopping(true);
               onStop();
             }}
