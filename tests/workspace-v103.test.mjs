@@ -586,3 +586,21 @@ test('note: container backend thật (docker/podman) chưa kiểm chứng trên 
   assert.equal(detectContainerRuntime(runner), undefined);
   assert.ok(true, 'documented limitation, not a silent skip');
 });
+
+test('workspace status reports detected backend isolation before the first command runs', () => {
+  const root = makeTempDir();
+  const manager = managerIn(root);
+  const workspace = manager.create({ id: 'isolation-capability' });
+
+  assert.equal(workspace.meta.lastIsolation, undefined, 'no command has recorded a per-run isolation result');
+  const status = manager.status(workspace.id);
+  assert.ok(status.isolation, 'status must expose the backend capability before the first exec');
+  assert.equal(typeof status.isolation.kind, 'string');
+  assert.equal(typeof status.isolation.isolated, 'boolean');
+  assert.equal(typeof status.isolation.detail, 'string');
+  assert.equal(
+    workspace.meta.lastIsolation,
+    undefined,
+    'reading current backend capability must not fabricate a previous exec result',
+  );
+});
