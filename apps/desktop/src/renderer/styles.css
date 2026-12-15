@@ -790,3 +790,13 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     min-height: 44px;
   }
 }
+
+/* Agent Teams v3 selected team state: retain a visible, focusable toggle. */
+.agent-teams-v3-team[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--bubble-bot);
+}
+.agent-teams-v3-team:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
