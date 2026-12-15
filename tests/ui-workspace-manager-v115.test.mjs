@@ -38,6 +38,7 @@ const workspaceKeys = [
   'workspace.isolated',
   'workspace.notIsolated',
   'workspace.isolationNotRun',
+  'workspace.localExecIsolationUnavailable',
   'workspace.restoreSelect',
   'workspace.snapshotsEmpty',
   'workspace.restoreWarning',
@@ -154,4 +155,15 @@ test('workspace lifecycle badges translate backend status values', () => {
   const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
   assert.match(panel, /WORKSPACE_STATUS_LABEL_KEYS: Record<WorkspaceSummaryView\['status'\], string>/);
   assert.match(panel, /\{t\(WORKSPACE_STATUS_LABEL_KEYS\[workspace\.status\]\)\}/);
+});
+
+test('local workspaces explain when isolated command execution is unavailable', () => {
+  const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
+  assert.match(
+    panel,
+    /workspace\\.backend === 'local' && workspace\\.isolation !== null && !workspace\\.isolation\\.isolated/,
+  );
+  assert.match(panel, /data-testid="workspace-local-exec-isolation-warning"/);
+  assert.match(panel, /role="note"/);
+  assert.match(panel, /workspace\\.localExecIsolationUnavailable/);
 });
