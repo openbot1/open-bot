@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, createRef, type ReactNode } from 'react';
 import { t } from '../i18n';
 
 interface RendererErrorBoundaryProps {
@@ -36,11 +36,7 @@ export default class RendererErrorBoundary extends Component<
   RendererErrorBoundaryState
 > {
   state: RendererErrorBoundaryState = { hasError: false };
-  private fallbackRef = this.createFallbackRef();
-
-  private createFallbackRef() {
-    return { current: null as HTMLElement | null };
-  }
+  private fallbackRef = createRef<HTMLElement>();
 
   static getDerivedStateFromError(): RendererErrorBoundaryState {
     return { hasError: true };
