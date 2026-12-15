@@ -136,3 +136,35 @@ test('main process sanitizes interrupt and voice tool-call payloads before IPC',
   assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.outcome, knownSecrets)'));
   assert.ok(realtimeRoute.includes('sanitizeToolEventPayload(event.call, knownProviderKeys())'));
 });
+
+
+test('main process sanitizes external permission, ask-user and MCP elicitation prompts before IPC', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/main/main.ts', import.meta.url),
+    'utf8',
+  );
+
+  const permissionStart = source.indexOf("case 'harness.permission-needed':");
+  const askStart = source.indexOf("case 'ask-user':");
+  const elicitationStart = source.indexOf("case 'mcp.elicitation-needed':");
+  const progressStart = source.indexOf("case 'progress':", elicitationStart);
+  assert.ok(permissionStart >= 0 && askStart > permissionStart && elicitationStart > askStart && progressStart > elicitationStart);
+
+  const permissionRoute = source.slice(permissionStart, askStart);
+  assert.ok(permissionRoute.includes('sanitizeToolEventPayload(payload.detail, knownSecrets)'));
+  assert.ok(!permissionRoute.includes('detail: payload.detail'));
+
+  const askRoute = source.slice(askStart, elicitationStart);
+  assert.ok(askRoute.includes('sanitizeToolEventPayload(payload.question, knownSecrets)'));
+  assert.ok(askRoute.includes('sanitizeToolEventPayload(payload.options, knownSecrets)'));
+  assert.ok(!askRoute.includes('question: payload.question'));
+  assert.ok(!askRoute.includes('options: payload.options'));
+
+  const elicitationRoute = source.slice(elicitationStart, progressStart);
+  assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.serverName, knownSecrets)'));
+  assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.message, knownSecrets)'));
+  assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.url, knownSecrets)'));
+  assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.fields, knownSecrets)'));
+  assert.ok(!elicitationRoute.includes('url: payload.url'));
+  assert.ok(!elicitationRoute.includes('fields: payload.fields'));
+});
