@@ -7626,6 +7626,7 @@
   "settings.saveButton": "Enregistrer les réglages",
   "settings.saveError": "Impossible d'enregistrer les réglages.",
   "settings.saved": "Réglages enregistrés.",
+  "settings.searchMatches": "{count} sections de paramètres correspondent.",
   "settings.searchNoResults": "Aucun réglage ne correspond à « {query} ».",
   "settings.searchPlaceholder": "Rechercher dans les réglages…",
   "settings.sessionImportEmpty": "Aucune session à importer.",

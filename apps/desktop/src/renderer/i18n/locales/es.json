@@ -7626,6 +7626,7 @@
   "settings.saveButton": "Guardar ajustes",
   "settings.saveError": "No se pudieron guardar los ajustes.",
   "settings.saved": "Ajustes guardados.",
+  "settings.searchMatches": "Se encontraron {count} secciones de configuración.",
   "settings.searchNoResults": "Ningún ajuste coincide con «{query}».",
   "settings.searchPlaceholder": "Buscar ajustes…",
   "settings.sessionImportEmpty": "No se encontraron sesiones para importar.",

@@ -7626,6 +7626,7 @@
   "settings.saveButton": "Lưu cài đặt",
   "settings.saveError": "Không lưu được cài đặt.",
   "settings.saved": "Đã lưu cài đặt.",
+  "settings.searchMatches": "Tìm thấy {count} nhóm cài đặt phù hợp.",
   "settings.searchNoResults": "Không tìm thấy cài đặt nào cho “{query}”.",
   "settings.searchPlaceholder": "Tìm cài đặt…",
   "settings.sessionImportEmpty": "Không tìm thấy session nào để nhập.",

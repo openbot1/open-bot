@@ -7626,6 +7626,7 @@
   "settings.saveButton": "保存设置",
   "settings.saveError": "无法保存设置。",
   "settings.saved": "设置已保存。",
+  "settings.searchMatches": "找到 {count} 个匹配的设置部分。",
   "settings.searchNoResults": "没有与“{query}”匹配的设置。",
   "settings.searchPlaceholder": "搜索设置…",
   "settings.sessionImportEmpty": "没有可导入的会话。",

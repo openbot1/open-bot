@@ -7626,6 +7626,7 @@
   "settings.saveButton": "Save settings",
   "settings.saveError": "Could not save settings.",
   "settings.saved": "Settings saved.",
+  "settings.searchMatches": "Found {count} matching settings sections.",
   "settings.searchNoResults": "No settings match “{query}”.",
   "settings.searchPlaceholder": "Search settings…",
   "settings.sessionImportEmpty": "No importable sessions found.",

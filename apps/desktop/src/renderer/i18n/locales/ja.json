@@ -7626,6 +7626,7 @@
   "settings.saveButton": "設定を保存",
   "settings.saveError": "設定を保存できませんでした。",
   "settings.saved": "設定を保存しました。",
+  "settings.searchMatches": "一致する設定セクションが {count} 件見つかりました。",
   "settings.searchNoResults": "「{query}」に一致する設定がありません。",
   "settings.searchPlaceholder": "設定を検索…",
   "settings.sessionImportEmpty": "インポートできるセッションが見つかりませんでした。",
