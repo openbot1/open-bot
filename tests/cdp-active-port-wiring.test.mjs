@@ -31,6 +31,10 @@ const rendererFiles = [
   'tests/template-plugin-modal-v070.test.mjs',
   'tests/automations-seed-samples-v074-renderer.test.mjs',
   'tests/settings-loading-v069c-renderer.test.mjs',
+  'tests/connected-apps-v067b-renderer.test.mjs',
+  'tests/plugin-marketplace-ui-v094a.test.mjs',
+  'tests/mcp-marketplace-view-v068c-renderer.test.mjs',
+  'tests/tasks-badge-marketplace-preview-v077-renderer.test.mjs',
 ];
 
 test('affected Electron renderer smokes use Chromium-owned CDP ports and isolated profiles', () => {
