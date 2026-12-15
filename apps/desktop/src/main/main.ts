@@ -1327,7 +1327,7 @@ const KNOWN_SECRET_NAMESPACES = [
  */
 function knownVaultSecrets(): string[] {
   const secrets = new Set<string>();
-  for (const namespace of namespaces) {
+  for (const namespace of KNOWN_SECRET_NAMESPACES) {
     let ids: string[];
     try {
       ids = vault.listSecrets(namespace);
