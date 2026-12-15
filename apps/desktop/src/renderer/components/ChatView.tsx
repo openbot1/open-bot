@@ -1353,6 +1353,12 @@ export default function ChatView({ bot, conversationKey, messages, status, toolE
         )}
       </header>
 
+      <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {messageCopyState === null
+          ? ''
+          : t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')}
+      </span>
+
       <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
           <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
