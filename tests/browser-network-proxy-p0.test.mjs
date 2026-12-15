@@ -256,7 +256,7 @@ test('browser SSRF proxy keeps private LAN, link-local and metadata blocked even
       if (hostname === 'lan.test') return [{ address: '10.0.0.8' }];
       if (hostname === 'loopback.test') return [{ address: '127.0.0.1' }];
       if (hostname === 'metadata.test' || hostname === 'localhost') return [{ address: '169.254.169.254' }];
-      if (hostname === 'public.localhost') return [{ address: '93.184.216.34' }];
+      if (hostname === 'public.localhost' || hostname === 'public.localhost.') return [{ address: '93.184.216.34' }];
       throw new Error('Unexpected hostname: ' + hostname);
     },
     requestFn: () => {
@@ -265,7 +265,7 @@ test('browser SSRF proxy keeps private LAN, link-local and metadata blocked even
     },
   });
   t.after(() => proxy.close());
-  for (const target of ['http://lan.test/resource', 'http://loopback.test/resource', 'http://metadata.test/latest/meta-data/', 'http://localhost/latest/meta-data/', 'http://public.localhost/resource']) {
+  for (const target of ['http://lan.test/resource', 'http://loopback.test/resource', 'http://metadata.test/latest/meta-data/', 'http://localhost/latest/meta-data/', 'http://public.localhost/resource', 'http://public.localhost./resource']) {
     const response = await proxiedRequest(proxy.server, target);
     assert.equal(response.status, 403, target);
   }
