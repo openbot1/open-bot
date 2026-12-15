@@ -82,9 +82,12 @@ function sendCdp(method, params) {
   });
 }
 
-async function pressKey(key, code, virtualKeyCode) {
+async function pressKey(key, code, virtualKeyCode, text) {
   const keyParams = { key, code, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
-  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyDown' });
+  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'rawKeyDown' });
+  if (text !== undefined) {
+    await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'char', text, unmodifiedText: text });
+  }
   await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyUp' });
 }
 function attachWs(pageUrl) {
@@ -329,12 +332,12 @@ test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !
     return document.activeElement === button;
   })()`);
   assert.equal(await focusCard('Khối memory'), true, 'memory KPI receives focus');
-  await pressKey('Enter', 'Enter', 13);
+  await pressKey('Enter', 'Enter', 13, '\r');
   await waitFor(`window.__lastDashboardAction === 'memory'`, 2_000, 'Enter activates the memory KPI');
 
   await evalJs('window.__lastDashboardAction = null');
   assert.equal(await focusCard('Automation'), true, 'automations KPI receives focus');
-  await pressKey(' ', 'Space', 32);
+  await pressKey(' ', 'Space', 32, ' ');
   await waitFor(`window.__lastDashboardAction === 'automations'`, 2_000, 'Space activates the automations KPI');
 });
 
