@@ -294,13 +294,13 @@ test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !
     'dashboard cards to load',
   );
 
-  const semantics = await evalJs("(() => {\\n" +
-    "  const cards = [...document.querySelectorAll('[data-testid=dashboard-card]')];\\n" +
-    "  const find = (label) => cards.find((card) => card.textContent.includes(label));\\n" +
-    "  const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];\\n" +
-    "  const actions = actionLabels.map((label) => { const card = find(label); return { label, tagName: card?.tagName, tabIndex: card?.tabIndex }; });\\n" +
-    "  const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');\\n" +
-    "  return { count: cards.length, actions, staticCount: staticCards.length, staticAreNonFocusable: staticCards.every((card) => card.tagName === 'DIV' && card.tabIndex === -1) };\\n" +
+  const semantics = await evalJs("(() => {\n" +
+    "  const cards = [...document.querySelectorAll('[data-testid=dashboard-card]')];\n" +
+    "  const find = (label) => cards.find((card) => card.textContent.includes(label));\n" +
+    "  const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];\n" +
+    "  const actions = actionLabels.map((label) => { const card = find(label); return { label, tagName: card?.tagName, tabIndex: card?.tabIndex }; });\n" +
+    "  const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');\n" +
+    "  return { count: cards.length, actions, staticCount: staticCards.length, staticAreNonFocusable: staticCards.every((card) => card.tagName === 'DIV' && card.tabIndex === -1) };\n" +
     "})()");
   assert.equal(semantics.count, 9, 'dashboard still shows all nine KPI cards');
   assert.deepEqual(
