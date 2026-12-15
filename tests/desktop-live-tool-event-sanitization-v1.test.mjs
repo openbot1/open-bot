@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { REDACTED } from '@open-bot/core';
-import { sanitizeToolEventPayload } from '../apps/desktop/src/main/toolEventSanitization.ts';
+import { extractStructuredSecretValues, sanitizeToolEventPayload } from '../apps/desktop/src/main/toolEventSanitization.ts';
 
 test('live tool-call payloads redact nested secret fields and known provider keys without mutation', () => {
   const knownSecret = 'provider-secret-material-123456';
@@ -36,6 +36,47 @@ test('live tool-call payloads redact nested secret fields and known provider key
     Authorization: 'Bearer INLINE_BEARER_SECRET',
     accept: 'application/json',
   }, 'redaction must not mutate the original event');
+});
+
+test('live result keeps ordinary author fields while redacting authorization fields', () => {
+  const safe = sanitizeToolEventPayload({
+    authorName: 'Ada Lovelace',
+    authorUsername: 'ada_dev',
+    authorization: 'Bearer INLINE_AUTHORIZATION_SECRET',
+    authToken: 'OPAQUE_AUTH_TOKEN_SECRET',
+  });
+
+  assert.equal(safe.authorName, 'Ada Lovelace');
+  assert.equal(safe.authorUsername, 'ada_dev');
+  assert.equal(safe.authorization, REDACTED);
+  assert.equal(safe.authToken, REDACTED);
+});
+
+test('serialized OAuth TokenSets contribute their individual opaque tokens to redaction', () => {
+  const stored = JSON.stringify({
+    accessToken: 'opaque-access-token-value-123',
+    refreshToken: 'opaque-refresh-token-value-456',
+    idToken: 'opaque-id-token-value-789',
+    tokenType: 'Bearer',
+    scope: 'profile email',
+    expiresAt: '2030-01-01T00:00:00.000Z',
+  });
+  const known = extractStructuredSecretValues(stored);
+
+  assert.ok(known.includes('opaque-access-token-value-123'));
+  assert.ok(known.includes('opaque-refresh-token-value-456'));
+  assert.ok(known.includes('opaque-id-token-value-789'));
+  assert.ok(!known.includes('Bearer'));
+  assert.ok(!known.includes('profile email'));
+
+  const safe = sanitizeToolEventPayload({
+    access: 'opaque-access-token-value-123',
+    refresh: 'opaque-refresh-token-value-456',
+    ordinary: 'visible text',
+  }, known);
+  assert.equal(safe.access, REDACTED);
+  assert.equal(safe.refresh, REDACTED);
+  assert.equal(safe.ordinary, 'visible text');
 });
 
 test('live tool-call payloads cover pwd, AWS key id, signatures and sig properties', () => {
