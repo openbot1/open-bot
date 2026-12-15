@@ -118,11 +118,18 @@ function sanitizeValue(value: unknown, knownSecrets: readonly string[], depth: n
       const isNumericTokenCount = TOKEN_COUNT_KEYS.has(key)
         && typeof entry === 'number'
         && Number.isFinite(entry);
-      if (!isNumericTokenCount && SECRET_KEY_RE.test(key)) {
-        safe[key] = REDACTED;
-      } else {
-        safe[key] = sanitizeValue(entry, knownSecrets, depth + 1);
-      }
+      const sanitized = !isNumericTokenCount && SECRET_KEY_RE.test(key)
+        ? REDACTED
+        : sanitizeValue(entry, knownSecrets, depth + 1);
+      // Assign as an own data property. Plain `safe[key] = ...` treats
+      // an attacker-controlled "__proto__" key as the legacy prototype
+      // setter instead of preserving it as payload data.
+      Object.defineProperty(safe, key, {
+        value: sanitized,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
     return safe;
   }
