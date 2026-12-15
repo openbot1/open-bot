@@ -119,6 +119,24 @@ test('token-count key exemptions apply only to finite numeric values', () => {
   assert.equal(safe.ordinary, 'visible');
 });
 
+test('known redaction values cover stored and session-only credential namespaces without plaintext caching', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/main/main.ts', import.meta.url),
+    'utf8',
+  );
+  const start = source.indexOf('function knownVaultSecrets(): string[]');
+  const end = source.indexOf('/** Redact errors', start);
+  const collector = source.slice(start, end);
+
+  assert.ok(collector.includes('vault.listNamespaces()'), 'discover persisted/custom namespaces');
+  assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in known namespaces');
+  assert.ok(collector.includes('vault.getSecret(namespace, id)'), 'read values only for in-process redaction');
+  assert.ok(collector.includes('const secrets = new Set<string>()'), 'deduplicate values within one call');
+  for (const namespace of ['provider', 'session', 'oauth', 'oauth-refresh', 'api', 'service-account', 'mcp', 'plugin', 'gateway', 'acp']) {
+    assert.ok(collector.includes(`'${namespace}'`), `include the ${namespace} namespace for session-only secrets`);
+  }
+});
+
 test('main process sanitizes tool-call, tool-result, approval and approval-webhook IPC surfaces', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/main/main.ts', import.meta.url),
