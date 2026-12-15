@@ -1,6 +1,7 @@
 import React, { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import RendererErrorBoundary from './components/RendererErrorBoundary';
 import { t } from './i18n';
 import './styles.css';
 
@@ -48,64 +49,6 @@ function RemoveBootFallbackAfterCommit(): null {
     document.getElementById('boot-fallback')?.remove();
   }, []);
   return null;
-}
-
-interface RendererErrorBoundaryState {
-  hasError: boolean;
-}
-
-class RendererErrorBoundary extends React.Component<React.PropsWithChildren, RendererErrorBoundaryState> {
-  state: RendererErrorBoundaryState = { hasError: false };
-  private fallbackRef = React.createRef<HTMLElement>();
-
-  static getDerivedStateFromError(): RendererErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error): void {
-    reportRendererError(
-      error instanceof Error ? error.message : 'Unknown renderer render error',
-      error instanceof Error ? error.stack : undefined,
-    );
-  }
-  componentDidMount(): void {
-    // The first render can fail before componentDidUpdate ever runs.
-    if (this.state.hasError) {
-      this.fallbackRef.current?.focus();
-    }
-  }
-
-  componentDidUpdate(
-    _previousProps: Readonly<React.PropsWithChildren>,
-    previousState: Readonly<RendererErrorBoundaryState>,
-  ): void {
-    if (!previousState.hasError && this.state.hasError) {
-      this.fallbackRef.current?.focus();
-    }
-  }
-
-  render(): React.ReactNode {
-    if (this.state.hasError) {
-      return (
-        <main
-          ref={this.fallbackRef}
-          className="renderer-error-screen"
-          tabIndex={-1}
-        >
-          <section className="renderer-error-card">
-            <div role="alert" aria-labelledby="renderer-error-title">
-              <h1 id="renderer-error-title">{t('app.rendererErrorTitle')}</h1>
-              <p>{t('app.rendererErrorDescription')}</p>
-            </div>
-            <button className="btn" type="button" onClick={() => window.location.reload()}>
-              {t('app.rendererErrorReload')}
-            </button>
-          </section>
-        </main>
-      );
-    }
-    return this.props.children;
-  }
 }
 
 const rootEl = document.getElementById('root');
