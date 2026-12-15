@@ -107,7 +107,7 @@ export class CrashCollector {
    * Record one crash. Returns the saved report, or null when
    * reporting is disabled, the input is empty, or the save failed.
    * Never throws. Dedups identical errors within 1s (same message +
-   * stack) so one crash is not stored twice.
+   * stack) within the same report source and kind (1s window — best-effort, in-memory only).
    */
   capture(kind: CrashKind, error: unknown): CrashReport | null {
     return this.captureWithSource(kind, error, this.source);
@@ -127,7 +127,7 @@ export class CrashCollector {
       const message = messageOf(error);
       const stack = stackOf(error);
       if (message.trim() === '' && (stack ?? '').trim() === '') return null;
-      const signature = `${source}\\n${kind}\\n${message}\\n${stack ?? ''}`;
+      const signature = `${source}\n${kind}\n${message}\n${stack ?? ''}`;
       const now = Date.now();
       if (signature === this.lastSignature && now - this.lastAt < 1000) return null;
       this.lastSignature = signature;
