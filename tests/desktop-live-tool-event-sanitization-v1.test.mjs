@@ -124,7 +124,7 @@ test('known redaction values cover stored and session-only credential namespaces
     new URL('../apps/desktop/src/main/main.ts', import.meta.url),
     'utf8',
   );
-  const start = source.indexOf('function knownVaultSecrets(): string[]');
+  const start = source.indexOf('const KNOWN_SECRET_NAMESPACES = [');
   const end = source.indexOf('/** Redact errors', start);
   const collector = source.slice(start, end);
 
@@ -194,7 +194,7 @@ test('main process sanitizes external permission, ask-user and MCP elicitation p
   assert.ok(askRoute.includes('sanitizeToolEventPayload(payload.question, knownSecrets)'));
   assert.ok(askRoute.includes('sanitizeToolEventPayload(payload.options, knownSecrets)'));
   assert.ok(!askRoute.includes('question: payload.question'));
-  assert.ok(!askRoute.includes('options: payload.options'));
+  assert.ok(!/options:\s*payload\.options\s*,/.test(askRoute), 'ask-user options must not be forwarded raw');
 
   const elicitationRoute = source.slice(elicitationStart, progressStart);
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.serverName, knownSecrets)'));
