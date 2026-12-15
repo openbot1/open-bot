@@ -31,13 +31,13 @@ const PRELOAD = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'preload.js')
 const CRASH_CORE = path.join(REPO, 'packages', 'core', 'dist', 'crash', 'index.js');
 const IPC_GUARD = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'ipcSenderGuard.js');
 const RENDERER_CRASH_IPC = path.join(REPO, 'apps', 'desktop', 'dist', 'main', 'rendererCrashReportIpc.js');
-const CDP_PORT = 9900 + (process.pid % 90);
 const JS_TIMEOUT_MS = 15000;
 const hasDisplay = Boolean(process.env.DISPLAY);
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-renderer-crash-ipc-'));
 const crashDir = path.join(tmpDir, 'crash-reports');
 const enabledFlagPath = path.join(tmpDir, 'crash-reporting-enabled');
 const harnessPath = path.join(tmpDir, 'harness.html');
+const USER_DATA_DIR = path.join(tmpDir, 'user-data');
 
 let child = null;
 let ws = null;
@@ -48,6 +48,30 @@ const pageExceptions = [];
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function readDevToolsPort() {
+  let contents;
+  try {
+    contents = fs.readFileSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+
+  const [portLine, webSocketPath] = contents.split(/\r?\n/);
+  if (!portLine || !webSocketPath) return null;
+  if (!/^\d+$/.test(portLine)) {
+    throw new Error('Chromium DevToolsActivePort contains a non-numeric port.');
+  }
+  const port = Number(portLine);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Chromium DevToolsActivePort contains an invalid TCP port: ${portLine}`);
+  }
+  if (!webSocketPath.startsWith('/devtools/browser/')) {
+    throw new Error('Chromium DevToolsActivePort contains an invalid browser WebSocket path.');
+  }
+  return port;
 }
 
 function evalJs(expression) {
@@ -111,7 +135,12 @@ async function connectCdp() {
   let pageUrl = null;
   while (Date.now() < deadline) {
     try {
-      const targets = await (await fetch('http://127.0.0.1:' + CDP_PORT + '/json/list')).json();
+      const port = readDevToolsPort();
+      if (port === null) {
+        await sleep(250);
+        continue;
+      }
+      const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
       const page = targets.find((target) => target.type === 'page' && target.url.includes('harness.html') && !target.url.includes('secondary=1'));
       if (page) {
         pageUrl = page.webSocketDebuggerUrl;
@@ -149,7 +178,12 @@ async function connectSecondaryCdp() {
   let secondaryUrl = null;
   while (Date.now() < deadline) {
     try {
-      const targets = await (await fetch('http://127.0.0.1:' + CDP_PORT + '/json/list')).json();
+      const port = readDevToolsPort();
+      if (port === null) {
+        await sleep(250);
+        continue;
+      }
+      const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
       const page = targets.find((target) =>
         target.type === 'page' && target.url.includes('harness.html?secondary=1'),
       );
@@ -239,7 +273,9 @@ async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'main.js'), mainLines.join('\n'), 'utf8');
   fs.writeFileSync(enabledFlagPath, 'false', 'utf8');
 
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=' + CDP_PORT], {
+  fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+  fs.rmSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + USER_DATA_DIR], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
