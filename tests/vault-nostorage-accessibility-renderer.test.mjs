@@ -41,9 +41,9 @@ function readDevToolsPort() {
     throw error;
   }
 
-  const [portLine, webSocketPath] = contents.split(/\\r?\\n/);
+  const [portLine, webSocketPath] = contents.split(/\r?\n/);
   if (!portLine || !webSocketPath) return null;
-  if (!/^\\d+$/.test(portLine)) {
+  if (!/^\d+$/.test(portLine)) {
     throw new Error('Chromium DevToolsActivePort contains a non-numeric port.');
   }
   const port = Number(portLine);
