@@ -180,15 +180,20 @@ async function resolveEndpoint(
     throw new Error('Destination did not resolve to an address.');
   }
 
-  // Reject mixed public/private answers as a whole. Local opt-in is limited
-  // to an explicit localhost/loopback target, never arbitrary private or metadata IPs.
+  // Reject mixed public/private answers as a whole. An explicit localhost
+  // or loopback target must resolve exclusively to loopback, even when an
+  // injected or misconfigured resolver returns a public address.
   const explicitLoopbackTarget = localName || isLoopbackAddress(host);
   for (const answer of addresses) {
     if (!answer || isIP(answer.address) === 0) {
       throw new Error('Destination DNS returned an invalid IP address.');
     }
+    const loopbackAnswer = isLoopbackAddress(answer.address);
+    if (options.allowLocalUrls === true && explicitLoopbackTarget && !loopbackAnswer) {
+      throw new Error('Explicit localhost target must resolve only to loopback addresses.');
+    }
     if (isPrivateIp(answer.address, options.nat64Prefixes)) {
-      const approvedLoopback = options.allowLocalUrls === true && explicitLoopbackTarget && isLoopbackAddress(answer.address);
+      const approvedLoopback = options.allowLocalUrls === true && explicitLoopbackTarget && loopbackAnswer;
       if (!approvedLoopback) throw new Error('Destination resolves to a local or non-public address.');
     }
   }
