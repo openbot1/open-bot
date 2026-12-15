@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import './AgentTeamsV3View.css';
 
 /**
@@ -197,9 +198,9 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       [{pane.row},{pane.col}] {pane.name}
                     </strong>{' '}
                     ({pane.role === 'lead' ? 'lead' : pane.status})
-                    {pane.currentTaskTitle ? ` — ${pane.currentTaskTitle}` : ''}
+                    {pane.currentTaskTitle ? ` — ${String(redactToolEventValue(pane.currentTaskTitle))}` : ''}
                     {pane.logLines.length > 0 && (
-                      <pre className="agent-teams-v3-pane-log">{pane.logLines.slice(-5).map((l) => l.line).join('\n')}</pre>
+                      <pre className="agent-teams-v3-pane-log">{String(redactToolEventValue(pane.logLines.slice(-5).map((l) => l.line).join('\n')))}</pre>
                     )}
                   </article>
                 ))}
@@ -208,13 +209,13 @@ export default function AgentTeamsV3View({ onBack }: Props) {
 
               <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-challenges-title">
                 <h4 id="agent-teams-v3-challenges-title" className="agent-teams-v3-section-title">
-                  {t('teamsV3.challenges')} — {selected.challengeSummary}
+                  {t('teamsV3.challenges')} — {String(redactToolEventValue(selected.challengeSummary))}
                 </h4>
                 <ul className="agent-teams-v3-activity-list">
                 {selected.challenges.map((c) => (
                   <li key={c.id} className="agent-teams-v3-activity-item">
                     <strong>{c.challengerName} → {c.targetName}</strong>
-                    <span>{c.taskTitle}: {c.body}</span>
+                    <span>{String(redactToolEventValue(c.taskTitle))}: {String(redactToolEventValue(c.body))}</span>
                     <span className="agent-teams-v3-activity-status">
                       {c.status === 'resolved' ? t('teamsV3.challengeResolved') : t('teamsV3.challengeOpen')}
                     </span>
@@ -234,7 +235,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       {new Date(entry.at).toLocaleString()}
                     </time>
                     <span className="agent-teams-v3-activity-kind">{entry.kind}</span>
-                    <span><strong>{entry.fromName}:</strong> {entry.body}</span>
+                    <span><strong>{entry.fromName}:</strong> {String(redactToolEventValue(entry.body))}</span>
                   </li>
                 ))}
                 </ul>
