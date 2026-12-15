@@ -97,7 +97,8 @@ test('live tool payloads stay bounded without applying the log-only 2 KB text li
 
   assert.equal(safe.longPreview.length, 2_500);
   assert.equal(safe.wideArray.length, 50);
-  assert.equal(safe.deeplyNested.a.b.c.d, '[nested content omitted]');
+  assert.equal(safe.deeplyNested.a.b.c, '[nested content omitted]');
+  assert.equal(safe.deeplyNested.a.b.c.d, undefined, 'values beyond the four-level bound are omitted');
 });
 
 test('main process sanitizes tool-call, tool-result, approval and approval-webhook IPC surfaces', () => {
