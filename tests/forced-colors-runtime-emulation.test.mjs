@@ -18,9 +18,9 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-forced-colors-'));
 const USER_DATA_DIR = path.join(tmpDir, 'user-data');
 const hasDisplay = Boolean(process.env.DISPLAY);
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-forced-colors-'));
 const pageExceptions = [];
 const pending = new Map();
 
