@@ -144,8 +144,8 @@ test('main process sanitizes tool-call, tool-result, approval and approval-webho
   );
 
   assert.ok(source.includes("import { sanitizeToolEventPayload } from './toolEventSanitization';"));
-  assert.ok(source.includes("call: sanitizeToolEventPayload(event.payload, knownProviderKeys())"));
-  assert.ok(source.includes("result: sanitizeToolEventPayload(event.payload, knownProviderKeys())"));
+  assert.ok(source.includes("call: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
+  assert.ok(source.includes("result: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes('const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets)'));
   assert.ok(source.includes('data: { botId, callId: payload.callId, call: safeCall }'));
 });
@@ -170,7 +170,7 @@ test('main process sanitizes interrupt and voice tool-call payloads before IPC',
   const realtimeRoute = source.slice(realtimeStart, realtimeEnd);
   assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.call, knownSecrets)'));
   assert.ok(voiceRoute.includes('sanitizeToolEventPayload(event.outcome, knownSecrets)'));
-  assert.ok(realtimeRoute.includes('sanitizeToolEventPayload(event.call, knownProviderKeys())'));
+  assert.ok(realtimeRoute.includes('sanitizeToolEventPayload(event.call, knownVaultSecrets())'));
 });
 
 
