@@ -66,6 +66,27 @@ function evalJs(expression) {
   });
 }
 
+function sendCdp(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after ${JS_TIMEOUT_MS}ms`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result);
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function pressKey(key, code, virtualKeyCode) {
+  const keyParams = { key, code, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyDown' });
+  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyUp' });
+}
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -129,6 +150,7 @@ app.whenReady().then(() => {
 <meta charset="utf-8">
 <title>UI planning v0.96 harness</title>
 <link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./DashboardView.css">
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -136,12 +158,17 @@ app.whenReady().then(() => {
     path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
     path.join(tmpDir, 'styles.css'),
   );
+  fs.copyFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/components/DashboardView.css'),
+    path.join(tmpDir, 'DashboardView.css'),
+  );
   await build({
     entryPoints: [path.join(REPO, 'tests', 'fixtures', 'ui-planning-v096-harness.tsx')],
     bundle: true,
     format: 'iife',
     platform: 'browser',
     jsx: 'automatic',
+    loader: { '.css': 'empty' },
     outfile: bundlePath,
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
@@ -262,6 +289,53 @@ test('renderer: dashboard bot row opens that bot', { skip: !hasDisplay }, async 
     'clicking the Bot B row button',
   );
   assert.equal(await evalJs(`window.__lastOpened`), 'bot-b', 'dashboard opens Bot B');
+});
+
+test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting DashboardView');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="dashboard-card"]').length === 9`,
+    15_000,
+    'dashboard cards to load',
+  );
+
+  const semantics = await evalJs(`(() => {
+    const cards = [...document.querySelectorAll('[data-testid="dashboard-card"]')];
+    const find = (label) => cards.find((card) => card.textContent.includes(label));
+    const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];
+    const actions = actionLabels.map((label) => {
+      const card = find(label);
+      return { label, tagName: card?.tagName, tabIndex: card?.tabIndex };
+    });
+    const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');
+    return {
+      count: cards.length,
+      actions,
+      staticCount: staticCards.length,
+      staticAreNonFocusable: staticCards.every((card) => card.tagName === 'ARTICLE' && card.tabIndex === -1),
+    };
+  })()`);
+  assert.equal(semantics.count, 9, 'dashboard still shows all nine KPI cards');
+  assert.deepEqual(semantics.actions.map((card) => card.tagName), ['BUTTON', 'BUTTON', 'BUTTON']);
+  assert.deepEqual(semantics.actions.map((card) => card.tabIndex), [0, 0, 0]);
+  assert.equal(semantics.staticCount, 6, 'six read-only KPIs remain static');
+  assert.equal(semantics.staticAreNonFocusable, true, 'read-only metrics remain outside the tab order');
+
+  const focusCard = (label) => evalJs(`(() => {
+    const button = [...document.querySelectorAll('button[data-testid="dashboard-card"]')]
+      .find((card) => card.textContent.includes(${JSON.stringify(label)}));
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(await focusCard('Khối memory'), true, 'memory KPI receives focus');
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(`window.__lastDashboardAction === 'memory'`, 2_000, 'Enter activates the memory KPI');
+
+  await evalJs('window.__lastDashboardAction = null');
+  assert.equal(await focusCard('Automation'), true, 'automations KPI receives focus');
+  await pressKey(' ', 'Space', 32);
+  await waitFor(`window.__lastDashboardAction === 'automations'`, 2_000, 'Space activates the automations KPI');
 });
 
 test('renderer: seeded stuck plan shows the stuck banner on mount', { skip: !hasDisplay }, async () => {
