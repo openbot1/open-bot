@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import './AgentTeamsV3View.css';
 
 /**
  * Agent Teams v3 - dashboard (v1.11, Team T3).
@@ -35,8 +36,10 @@ export default function AgentTeamsV3View({ onBack }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++requestGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -44,167 +47,219 @@ export default function AgentTeamsV3View({ onBack }: Props) {
         'agent-teams-v3:dashboard',
         'agentTeamsV3Dashboard',
       );
+      if (requestId !== requestGeneration.current) return;
       const next = list ?? [];
       setDashboards(next);
-      if (next.length > 0 && !next.some((d) => d.teamId === selectedId)) {
-        setSelectedId(next[0].teamId);
-      } else if (next.length === 0) {
-        setSelectedId(null);
-      }
+      setSelectedId((currentId) => {
+        if (next.length > 0 && !next.some((d) => d.teamId === currentId)) {
+          return next[0].teamId;
+        }
+        return next.length === 0 ? null : currentId;
+      });
     } catch {
+      if (requestId !== requestGeneration.current) return;
       setError(t('teamsV3.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === requestGeneration.current) setLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestGeneration.current += 1;
+    };
   }, [load]);
 
   const selected = dashboards.find((d) => d.teamId === selectedId) ?? null;
 
   return (
-    <div>
-      <button type="button" onClick={onBack}>
-        {t('teamsV3.back')}
-      </button>
-      <h2>{t('teamsV3.title')}</h2>
-      <button type="button" onClick={() => void load()} disabled={loading}>
-        {t('teamsV3.refresh')}
-      </button>
+    <main className="main agent-teams-v3-view" data-testid="agent-teams-v3-view" aria-busy={loading}>
+      <header className="agent-teams-v3-header">
+        <button type="button" className="btn secondary agent-teams-v3-back" onClick={onBack}>
+          {t('teamsV3.back')}
+        </button>
+        <div className="agent-teams-v3-heading">
+          <h2>{t('teamsV3.title')}</h2>
+        </div>
+        <button
+          type="button"
+          className="btn secondary agent-teams-v3-refresh"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          {t('teamsV3.refresh')}
+        </button>
+      </header>
       {loading ? (
-        <p>{t('teamsV3.loading')}</p>
+        <p className="agent-teams-v3-state" role="status">{t('teamsV3.loading')}</p>
       ) : error ? (
-        <p>{error}</p>
+        <p className="agent-teams-v3-state agent-teams-v3-error" role="alert">{error}</p>
       ) : dashboards.length === 0 ? (
-        <div>
-          <p>{t('teamsV3.empty')}</p>
+        <section className="agent-teams-v3-empty agent-teams-v3-panel">
+          <h3>{t('teamsV3.empty')}</h3>
           <p>{t('teamsV3.emptyHint')}</p>
-          <p>
+          <p className="agent-teams-v3-empty-note">
             {t('teamsV3.costWarning')} {t('teamsV3.oneTeamPerSession')} {t('teamsV3.noSubTeams')}
           </p>
-        </div>
+        </section>
       ) : (
-        <div>
-          <div>
+        <div className="agent-teams-v3-content">
+          <div className="agent-teams-v3-selector" role="group" aria-label={t('teamsV3.title')} data-testid="agent-teams-v3-selector">
             {dashboards.map((d) => (
               <button
                 key={d.teamId}
                 type="button"
+                className="btn secondary agent-teams-v3-team"
+                aria-pressed={d.teamId === selectedId}
+                data-testid={`agent-teams-v3-team-${d.teamId}`}
                 onClick={() => setSelectedId(d.teamId)}
-                disabled={d.teamId === selectedId}
               >
                 {d.teamName} ({d.status})
               </button>
             ))}
           </div>
           {selected && (
-            <div>
-              <h3>
-                {selected.teamName} — {selected.goal}
-              </h3>
-              <p>
-                {t('teamsV3.leadMode')}:{' '}
-                {selected.leadMode === 'delegate' ? t('teamsV3.delegateMode') : t('teamsV3.implementMode')}.{' '}
-                {t('teamsV3.switchModeHint')}
-              </p>
-              <p>
-                {t('teamsV3.costLinear')}: {t('teamsV3.costTotal')}{' '}
-                {selected.cost.estimatedTokens.toLocaleString('en-US')} token ({t('teamsV3.costEstimate')}), x
-                {selected.cost.multiplier} — {t('teamsV3.costWarning')}
-              </p>
-              {selected.cost.warnings.map((w) => (
-                <p key={w}>{w}</p>
-              ))}
-              {selected.sizeWarnings.map((w) => (
-                <p key={w}>{w}</p>
-              ))}
+            <div className="agent-teams-v3-detail">
+              <section className="agent-teams-v3-panel agent-teams-v3-summary" aria-labelledby="agent-teams-v3-summary-title">
+                <div className="agent-teams-v3-summary-heading">
+                  <h3 id="agent-teams-v3-summary-title">
+                    {selected.teamName} — {selected.goal}
+                  </h3>
+                </div>
+                <div className="agent-teams-v3-summary-grid">
+                  <p className="agent-teams-v3-lead-mode">
+                    {t('teamsV3.leadMode')}:{' '}
+                    {selected.leadMode === 'delegate' ? t('teamsV3.delegateMode') : t('teamsV3.implementMode')}.{' '}
+                    {t('teamsV3.switchModeHint')}
+                  </p>
+                  <div className="agent-teams-v3-cost-card">
+                    <p className="agent-teams-v3-cost">
+                      {t('teamsV3.costLinear')}: {t('teamsV3.costTotal')}{' '}
+                      {selected.cost.estimatedTokens.toLocaleString('en-US')} token ({t('teamsV3.costEstimate')}), x
+                      {selected.cost.multiplier} — {t('teamsV3.costWarning')}
+                    </p>
+                    <div className="agent-teams-v3-warning-list">
+                      {selected.cost.warnings.map((w) => (
+                        <p key={w} className="agent-teams-v3-warning">{w}</p>
+                      ))}
+                      {selected.sizeWarnings.map((w) => (
+                        <p key={w} className="agent-teams-v3-warning">{w}</p>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
 
-              <h4>
-                {t('teamsV3.teammateStatus')} ({selected.leadBoard.length})
-              </h4>
-              <ul>
+              <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-teammates-title">
+                <h4 id="agent-teams-v3-teammates-title" className="agent-teams-v3-section-title">
+                  {t('teamsV3.teammateStatus')} ({selected.leadBoard.length})
+                </h4>
+                <ul className="agent-teams-v3-teammate-list">
                 {selected.leadBoard.map((b) => (
-                  <li key={b.id}>
-                    {b.name} ({b.role === 'lead' ? 'lead' : b.status})
+                  <li key={b.id} className="agent-teams-v3-teammate">
+                    <strong>{b.name}</strong> ({b.role === 'lead' ? 'lead' : b.status})
                     {b.currentTaskTitle ? ` — ${b.currentTaskTitle}` : ''}
                     {b.currentWave !== undefined ? ` — ${t('teamsV3.wave')} ${b.currentWave + 1}` : ''}
                     {b.unreadMessages > 0 ? ` — ${b.unreadMessages} ${t('teamsV2.unread')}` : ''}
                     {b.openChallenges > 0 ? ` — ${b.openChallenges} ${t('teamsV3.challenge')}` : ''}
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </section>
 
-              <h4>
-                {t('teamsV3.waves')} — {t('teamsV3.currentWave')} {selected.currentWaveIndex + 1}/
-                {selected.waves.length}
-              </h4>
-              <ul>
+              <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-waves-title">
+                <h4 id="agent-teams-v3-waves-title" className="agent-teams-v3-section-title">
+                  {t('teamsV3.waves')} — {t('teamsV3.currentWave')} {selected.currentWaveIndex + 1}/
+                  {selected.waves.length}
+                </h4>
+                <ul className="agent-teams-v3-wave-list">
                 {selected.waves.map((w) => (
-                  <li key={w.index}>
-                    {t('teamsV3.wave')} {w.index + 1}: {w.status} — {w.closedCount}/{w.taskIds.length}{' '}
-                    {t('teamsV3.lifecycle')} closed
-                    {w.claimable ? ` — ${t('teamsV3.waveReady')}` : ` — ${t('teamsV3.waveBlocked')}`}
+                  <li key={w.index} className="agent-teams-v3-wave">
+                    <strong>{t('teamsV3.wave')} {w.index + 1}</strong>
+                    <span>{w.status} — {w.closedCount}/{w.taskIds.length} {t('teamsV3.lifecycle')} closed</span>
+                    <span className={w.claimable ? 'agent-teams-v3-wave-ready' : 'agent-teams-v3-wave-blocked'}>
+                      {w.claimable ? t('teamsV3.waveReady') : t('teamsV3.waveBlocked')}
+                    </span>
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </section>
 
-              <h4>
-                {t('teamsV3.panes')} ({selected.paneGrid.rows}x{selected.paneGrid.cols})
-              </h4>
-              <div>
+              <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-panes-title">
+                <h4 id="agent-teams-v3-panes-title" className="agent-teams-v3-section-title">
+                  {t('teamsV3.panes')} ({selected.paneGrid.rows}x{selected.paneGrid.cols})
+                </h4>
+                <div className="agent-teams-v3-pane-grid">
                 {selected.panes.map((pane) => (
-                  <div key={pane.teammateId}>
+                  <article className="agent-teams-v3-pane" key={pane.teammateId}>
                     <strong>
                       [{pane.row},{pane.col}] {pane.name}
                     </strong>{' '}
                     ({pane.role === 'lead' ? 'lead' : pane.status})
                     {pane.currentTaskTitle ? ` — ${pane.currentTaskTitle}` : ''}
                     {pane.logLines.length > 0 && (
-                      <pre>{pane.logLines.slice(-5).map((l) => l.line).join('\n')}</pre>
+                      <pre className="agent-teams-v3-pane-log">{pane.logLines.slice(-5).map((l) => l.line).join('\n')}</pre>
                     )}
-                  </div>
+                  </article>
                 ))}
-              </div>
+                </div>
+              </section>
 
-              <h4>
-                {t('teamsV3.challenges')} — {selected.challengeSummary}
-              </h4>
-              <ul>
+              <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-challenges-title">
+                <h4 id="agent-teams-v3-challenges-title" className="agent-teams-v3-section-title">
+                  {t('teamsV3.challenges')} — {selected.challengeSummary}
+                </h4>
+                <ul className="agent-teams-v3-activity-list">
                 {selected.challenges.map((c) => (
-                  <li key={c.id}>
-                    {c.challengerName} → {c.targetName} ({c.taskTitle}): {c.body} —{' '}
-                    {c.status === 'resolved' ? t('teamsV3.challengeResolved') : t('teamsV3.challengeOpen')}
+                  <li key={c.id} className="agent-teams-v3-activity-item">
+                    <strong>{c.challengerName} → {c.targetName}</strong>
+                    <span>{c.taskTitle}: {c.body}</span>
+                    <span className="agent-teams-v3-activity-status">
+                      {c.status === 'resolved' ? t('teamsV3.challengeResolved') : t('teamsV3.challengeOpen')}
+                    </span>
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </section>
 
-              <h4>{t('teamsV2.activityLog')}</h4>
-              <ul>
+              <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-activity-title">
+                <h4 id="agent-teams-v3-activity-title" className="agent-teams-v3-section-title">
+                  {t('teamsV2.activityLog')}
+                </h4>
+                <ul className="agent-teams-v3-activity-list">
                 {selected.conversation.slice(-10).map((entry, i) => (
-                  <li key={`${entry.at}-${i}`}>
-                    {new Date(entry.at).toLocaleString()} [{entry.kind}] {entry.fromName}: {entry.body}
+                  <li key={`${entry.at}-${i}`} className="agent-teams-v3-activity-item">
+                    <time>
+                      {new Date(entry.at).toLocaleString()}
+                    </time>
+                    <span className="agent-teams-v3-activity-kind">{entry.kind}</span>
+                    <span><strong>{entry.fromName}:</strong> {entry.body}</span>
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </section>
 
-              <h4>{t('teamsV3.agentView')}</h4>
-              <ul>
+              <section className="agent-teams-v3-panel" aria-labelledby="agent-teams-v3-background-title">
+                <h4 id="agent-teams-v3-background-title" className="agent-teams-v3-section-title">
+                  {t('teamsV3.agentView')}
+                </h4>
+                <ul className="agent-teams-v3-activity-list">
                 {selected.backgroundSessions.map((s) => (
-                  <li key={s.sessionId}>
-                    {s.sessionId} → {s.teamName} ({s.status}) — {t('teamsV3.wave')}{' '}
-                    {s.currentWave + 1}/{s.totalWaves}, {s.tasksDone}/{s.tasksTotal} task
+                  <li key={s.sessionId} className="agent-teams-v3-activity-item">
+                    <strong>{s.sessionId} → {s.teamName}</strong>
+                    <span>({s.status}) — {t('teamsV3.wave')} {s.currentWave + 1}/{s.totalWaves}, {s.tasksDone}/{s.tasksTotal} task</span>
                   </li>
                 ))}
-              </ul>
-              <p>
+                </ul>
+              </section>
+              <p className="agent-teams-v3-footer-note">
                 {t('teamsV3.oneTeamPerSession')} {t('teamsV3.noSubTeams')}
               </p>
             </div>
           )}
         </div>
       )}
-    </div>
+    </main>
   );
 }
