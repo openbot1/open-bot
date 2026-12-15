@@ -280,9 +280,46 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'data-theme must be gone again in System mode',
   );
 
-  // --- Palette: Ctrl+K → filter to a screen → Enter opens it. ---
+  // --- Palette: Ctrl+K enters a modal focus boundary before filtering. ---
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open on Ctrl+K');
+  await waitFor(`document.activeElement?.dataset.testid === 'command-palette-input'`, 10_000, 'initial focus to enter the palette input');
+  assert.equal(await evalJsStrict(`document.querySelector('[data-testid="command-palette"]')?.getAttribute('aria-modal') === 'true'`), true, 'palette declares modal semantics');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    // With the combobox/listbox semantics, result options are intentionally
+    // removed from the Tab sequence. The search input may be the only
+    // sequentially focusable control; Tab must still remain inside the dialog.
+    if (items.length === 0) return false;
+    const last = items[items.length - 1];
+    last.focus();
+    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from the final visible control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    const input = dialog?.querySelector('[data-testid="command-palette-input"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (!input || items.length === 0) return false;
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from the first control wraps to the final visible control');
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
   await waitFor(
     `(() => { const items = [...document.querySelectorAll('.palette-item-label')].map((el) => el.textContent); return items.some((t) => t.includes('Tự động')); })()`,
@@ -312,11 +349,23 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'palette to close and chat to show',
   );
 
-  // --- Palette: Esc closes it. ---
+  // --- Palette: Esc closes it and restores focus to the prior chat control. ---
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.focus(); return document.activeElement === input; })()`), true, 'focusing the previous chat control');
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K a third time');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open a third time');
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'pressing Esc in the palette');
   await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close on Esc');
+  assert.equal(await evalJsStrict(`document.activeElement?.matches('.chat-input textarea')`), true, 'closing the palette restores focus to the previous chat control');
+
+  // If the previous control becomes unavailable while the palette is open,
+  // cleanup moves focus to the persistent app-body target instead of the disabled opener.
+  assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening the palette for fallback focus coverage');
+  await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open for fallback focus coverage');
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = true; return input.disabled; })()`), true, 'making the previous chat control unavailable');
+  assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'closing the palette after its opener becomes disabled');
+  await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close after fallback focus coverage');
+  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`), true, 'unavailable opener falls back to the persistent app-body target');
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = false; return true; })()`), true, 'restoring the chat control for later smoke steps');
 
   // --- Palette slash insert: a second bot with a real command seeded in
   // its explicit workspace; pick /hello in the palette, the composer
@@ -454,6 +503,119 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     await evalJsStrict(`(() => { const av = document.querySelector('.chat-header .bot-avatar'); return av ? getComputedStyle(av).backgroundColor : null; })()`),
     'rgb(124, 58, 237)',
     'chat header avatar must match the picked colour',
+  );
+
+  // --- Model picker modal: focus stays contained and returns safely. ---
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'opening the model picker from the chat header');
+  await waitFor(`!!document.querySelector('[data-testid="model-picker-dialog"]')`, 10_000, 'model picker dialog to open');
+  await waitFor(`document.activeElement?.dataset.testid === 'model-picker-dialog'`, 10_000, 'initial focus to enter model picker dialog');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
+    return dialog?.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id;
+  })()`), true, 'model picker exposes a named modal dialog');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from the last control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from the first control wraps to the last');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing the model picker with Escape');
+  await waitFor(`!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'chat-change-model'`, 10_000, 'focus to return to the chat model trigger');
+
+  // A connected but disabled opener must not retain focus after close.
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'reopening model picker for fallback coverage');
+  await waitFor(`!!document.querySelector('[data-testid="model-picker-dialog"]')`, 10_000, 'model picker to reopen');
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button) return false;
+    button.disabled = true;
+    return button.disabled;
+  })()`), true, 'disabling the connected opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing after opener becomes disabled');
+  await waitFor(`!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`, 10_000, 'focus to fall back to the persistent app-body target');
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button) return false;
+    button.disabled = false;
+    return true;
+  })()`), true, 'restoring the chat model trigger');
+
+  // The Command Palette is a second real entry point. Its action row is
+  // removed when the picker opens, so close must use the persistent
+  // app-body fallback rather than attempting to focus a detached opener.
+  assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening Command Palette for model-picker entry coverage');
+  await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'Command Palette for model-picker entry');
+  assert.equal(
+    await typeIntoInput('[data-testid="command-palette-input"]', 'model'),
+    true,
+    'filtering the palette to the Switch model action',
+  );
+  await waitFor(
+    `[...document.querySelectorAll('.palette-item')].some((item) => /switch model|đổi model/i.test(item.querySelector('.palette-item-label')?.textContent ?? ''))`,
+    10_000,
+    'Switch model action to appear in Command Palette',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const action = [...document.querySelectorAll('.palette-item')].find((item) =>
+      /switch model|đổi model/i.test(item.querySelector('.palette-item-label')?.textContent ?? ''),
+    );
+    if (!action) return false;
+    action.focus();
+    action.click();
+    return true;
+  })()`), true, 'opening the model picker from the Command Palette action');
+  await waitFor(
+    `!!document.querySelector('[data-testid="model-picker-dialog"]') && !document.querySelector('[data-testid="command-palette"]')`,
+    10_000,
+    'model picker replaces the Command Palette',
+  );
+  await waitFor(
+    `document.activeElement?.dataset.testid === 'model-picker-dialog'`,
+    10_000,
+    'focus enters model picker from Command Palette',
+  );
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing model picker opened from Command Palette');
+  await waitFor(
+    `!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`,
+    10_000,
+    'detached Command Palette opener falls back to the persistent app-body target',
   );
 
   // --- Delete-bot modal: Esc cancels (bot stays), confirm deletes. ---
