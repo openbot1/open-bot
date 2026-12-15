@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { t } from './i18n';
@@ -40,6 +40,15 @@ function installRendererCrashHook(): void {
   });
 }
 installRendererCrashHook();
+
+// Keep the static HTML fallback visible until React has committed its first
+// tree. createRoot().render() is asynchronous; eager removal would flash blank.
+function RemoveBootFallbackAfterCommit(): null {
+  useLayoutEffect(() => {
+    document.getElementById('boot-fallback')?.remove();
+  }, []);
+  return null;
+}
 
 interface RendererErrorBoundaryState {
   hasError: boolean;
@@ -103,6 +112,7 @@ const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error(t('app.rootMissing'));
 createRoot(rootEl).render(
   <React.StrictMode>
+    <RemoveBootFallbackAfterCommit />
     <RendererErrorBoundary>
       <App />
     </RendererErrorBoundary>
