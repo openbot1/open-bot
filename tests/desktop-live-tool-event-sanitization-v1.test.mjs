@@ -184,7 +184,7 @@ test('main process sanitizes tool-call, tool-result, approval and approval-webho
     'utf8',
   );
 
-  assert.ok(source.includes("import { sanitizeToolEventPayload } from './toolEventSanitization';"));
+  assert.ok(source.includes("import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';"));
   assert.ok(source.includes("call: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes("result: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes('const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets)'));
