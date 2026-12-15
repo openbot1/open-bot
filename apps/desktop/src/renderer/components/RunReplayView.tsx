@@ -412,12 +412,16 @@ export default function RunReplayView({ onBack }: Props) {
   };
 
   return (
-    <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('runlog.back')}</button>
-      <h2>{t('runlog.title')}</h2>
-      <p>{t('runlog.intro')}</p>
+    <div className="panel run-replay-view">
+      <header className="run-history-heading">
+        <div>
+          <h2 className="run-history-title">{t('runlog.title')}</h2>
+          <p className="run-history-intro">{t('runlog.intro')}</p>
+        </div>
+        <button className="btn secondary run-history-back" onClick={onBack}>{t('runlog.back')}</button>
+      </header>
 
-      <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+      <div className="row run-history-toolbar">
         <button className="btn secondary" onClick={refreshAll} disabled={runsLoading}>
           {t('runlog.refresh')}
         </button>
@@ -435,49 +439,36 @@ export default function RunReplayView({ onBack }: Props) {
       {error && <p className="error">{error}</p>}
       {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
 
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+      <div className="run-history-layout">
         {/* Run list */}
-        <div style={{ minWidth: 260, maxWidth: 320, flex: '0 0 300px' }}>
-          <h3 style={{ marginTop: 0 }}>{t('runlog.runs')}</h3>
+        <aside className="run-history-sidebar">
+          <h3 className="run-history-section-title">{t('runlog.runs')}</h3>
           {runsLoading && <p>{t('runlog.loading')}</p>}
           {!runsLoading && runs.length === 0 && !error && <p className="empty">{t('runlog.noRuns')}</p>}
-          <ul className="task-list" style={{ margin: 0, maxHeight: 560, overflowY: 'auto' }}>
+          <ul className="run-history-run-list">
             {runs.map((run) => (
               <li
                 key={run.runId}
-                style={{
-                  borderColor: run.runId === selectedRunId ? '#0369a1' : undefined,
-                  background: run.runId === selectedRunId ? 'var(--bg)' : undefined,
-                }}
+                className={`run-history-run-item${run.runId === selectedRunId ? ' is-selected' : ''}`}
               >
                 <button
                   type="button"
                   aria-pressed={run.runId === selectedRunId}
                   onClick={() => setSelectedRunId(run.runId)}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    padding: 0,
-                    border: 0,
-                    background: 'transparent',
-                    color: 'inherit',
-                    font: 'inherit',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                  }}
+                  className="run-history-run-button"
                 >
-                  <span className="row" style={{ justifyContent: 'space-between' }}>
-                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
+                  <span className="row run-history-run-heading">
+                    <strong className="run-history-run-title">
                       {run.title ?? run.runId.slice(0, 12)}
                     </strong>
                     <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
                       {statusLabel(t, run.status)}
                     </span>
                   </span>
-                  <span style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+                  <span className="run-history-run-meta">
                     {run.botId} · {formatTime(run.startedAt)}
                   </span>
-                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                  <span className="run-history-run-meta">
                     {t('runlog.runStats', {
                       events: String(run.eventCount),
                       tools: String(run.toolCalls),
@@ -486,7 +477,7 @@ export default function RunReplayView({ onBack }: Props) {
                     })}
                   </span>
                   {run.parentRunId && (
-                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    <span className="run-history-run-meta">
                       {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
                     </span>
                   )}
@@ -497,10 +488,10 @@ export default function RunReplayView({ onBack }: Props) {
         </div>
 
         {/* Event timeline of the selected run */}
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <section className="run-history-detail">
           {selectedRun && (
             <>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <div className="row run-history-detail-toolbar">
                 <button
                   className="btn secondary"
                   onClick={() => void doPauseResume('pause')}
@@ -533,7 +524,7 @@ export default function RunReplayView({ onBack }: Props) {
               <p style={{ margin: '0 0 8px', color: 'var(--text-dim)', fontSize: 13 }}>
                 {t('runlog.filterTypes')}
               </p>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              <div className="row run-history-filterbar">
                 {ALL_TYPES.map((type) => {
                   const active = activeTypes.has(type);
                   return (
@@ -557,15 +548,7 @@ export default function RunReplayView({ onBack }: Props) {
               </div>
 
               {showReplay && replay && (
-                <div
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: 12,
-                    marginBottom: 12,
-                    fontSize: 13,
-                  }}
-                >
+                <div className="run-history-replay-card">
                   <h3 style={{ marginTop: 0 }}>{t('runlog.replayTitle')}</h3>
                   <p style={{ margin: '4px 0' }}>
                     {t('runlog.replayPrompt', { prompt: replay.prompt || '—' })}
@@ -600,16 +583,14 @@ export default function RunReplayView({ onBack }: Props) {
                       {t('runlog.count', { count: String(events.length), total: String(total) })}
                     </span>
                   </div>
-                  <div
-                    style={{ maxHeight: 480, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}
-                  >
-                    <ul className="task-list" style={{ margin: 0 }}>
+                  <div className="run-history-event-scroll">
+                    <ul className="run-history-event-list">
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
                         return (
-                          <li key={key}>
-                            <div className="row" style={{ justifyContent: 'space-between' }}>
+                          <li key={key} className="run-history-event-item">
+                            <div className="row run-history-event-heading">
                               <span>
                                 <span
                                   className="badge"
@@ -617,19 +598,19 @@ export default function RunReplayView({ onBack }: Props) {
                                 >
                                   {event.type}
                                 </span>
-                                <strong>#{event.seq}</strong> {summarizeEvent(t, event)}
+                                <strong>#{event.seq}</strong> <span className="run-history-event-summary">{summarizeEvent(t, event)}</span>
                               </span>
-                              <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                              <span className="run-history-event-time">
                                 {formatTime(event.at)}
                               </span>
                             </div>
-                            <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                            <div className="row run-history-event-actions">
                               <button
                                 type="button"
                                 className="btn secondary"
                                 aria-expanded={isOpen}
                                 aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
-                                style={{ padding: '2px 8px', fontSize: 12 }}
+                                className="btn secondary run-history-small-action"
                                 onClick={() => toggleExpanded(key)}
                               >
                                 {isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')}
@@ -637,7 +618,7 @@ export default function RunReplayView({ onBack }: Props) {
                               <button
                                 type="button"
                                 className="btn secondary"
-                                style={{ padding: '2px 8px', fontSize: 12 }}
+                                className="btn secondary run-history-small-action"
                                 onClick={() => void doFork(event.seq)}
                                 title={t('runlog.forkFromHereTitle')}
                               >
@@ -645,18 +626,7 @@ export default function RunReplayView({ onBack }: Props) {
                               </button>
                             </div>
                             {isOpen && (
-                              <pre
-                                style={{
-                                  margin: '8px 0 0',
-                                  padding: 8,
-                                  background: 'var(--bg)',
-                                  borderRadius: 6,
-                                  fontSize: 12,
-                                  overflowX: 'auto',
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word',
-                                }}
-                              >
+                              <pre className="run-history-event-payload">
                                 {JSON.stringify(event.payload, null, 2)}
                               </pre>
                             )}
@@ -683,7 +653,7 @@ export default function RunReplayView({ onBack }: Props) {
           {!selectedRun && !runsLoading && runs.length > 0 && (
             <p className="empty">{t('runlog.selectRun')}</p>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
