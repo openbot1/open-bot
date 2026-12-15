@@ -182,7 +182,7 @@ export default function WorkspacePanel({
           {loading ? t('workspace.loading') : t('workspace.operationInProgress')}
         </p>
       ) : null}
-      {!loading && workspaces.length === 0 ? <p className="workspace-empty">{t('workspace.empty')}</p> : null}
+      {!loading && !busy && workspaces.length === 0 ? <p className="workspace-empty">{t('workspace.empty')}</p> : null}
 
       <section className="workspace-grid" aria-label={t('workspace.title')} aria-busy={loading || busy}>
         {workspaces.map((workspace) => {
