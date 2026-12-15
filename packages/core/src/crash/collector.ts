@@ -110,24 +110,36 @@ export class CrashCollector {
    * stack) so one crash is not stored twice.
    */
   capture(kind: CrashKind, error: unknown): CrashReport | null {
+    return this.captureWithSource(kind, error, this.source);
+  }
+
+  /**
+   * Build and persist a report with an explicit source. The source is kept
+   * private so renderer identity can only be selected by captureRendererError.
+   */
+  private captureWithSource(
+    kind: CrashKind,
+    error: unknown,
+    source: CrashSource,
+  ): CrashReport | null {
     try {
       if (!this.isEnabled()) return null;
       const message = messageOf(error);
       const stack = stackOf(error);
       if (message.trim() === '' && (stack ?? '').trim() === '') return null;
-      const signature = `${kind}\n${message}\n${stack ?? ''}`;
+      const signature = `${source}\\n${kind}\\n${message}\\n${stack ?? ''}`;
       const now = Date.now();
       if (signature === this.lastSignature && now - this.lastAt < 1000) return null;
       this.lastSignature = signature;
       this.lastAt = now;
       const report = buildCrashReport(
         {
-          source: this.source,
+          source,
           kind,
           message,
           ...(stack !== undefined ? { stack } : {}),
           ...(this.appVersion ? { appVersion: this.appVersion } : {}),
-          ...(this.source === 'main' ? { nodeVersion: process.version } : {}),
+          ...(source === 'main' ? { nodeVersion: process.version } : {}),
         },
         this.redactOpts,
       );
@@ -146,14 +158,19 @@ export class CrashCollector {
   /**
    * Record a renderer-side error (called from the main process via
    * the `crash-report:renderer` IPC channel, or directly in tests).
-   * Same opt-in gate + redaction as `capture`.
+   * Same opt-in gate + redaction as `capture`, but always records source=renderer
+   * and omits the main-process Node version, even though IPC is handled in main.
    */
   captureRendererError(input: RendererErrorInput): CrashReport | null {
     if (!input || typeof input.message !== 'string') return null;
-    return this.capture('renderer-error', {
-      message: input.message,
-      stack: input.stack,
-    });
+    return this.captureWithSource(
+      'renderer-error',
+      {
+        message: input.message,
+        stack: input.stack,
+      },
+      'renderer',
+    );
   }
 }
 
