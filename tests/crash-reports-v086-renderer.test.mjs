@@ -289,7 +289,7 @@ test('renderer: fatal React render error shows recovery UI, reports safely, and 
     true,
     'mounting a component that throws during render',
   );
-  await waitFor(bodyHas('Không thể hiển thị giao diện này'), 10_000, 'error boundary fallback to appear');
+  await waitFor(bodyHas('Open Bot gặp sự cố khi hiển thị màn hình'), 10_000, 'error boundary fallback to appear');
   assert.equal(
     await evalJs('document.querySelector("[role=alert]")?.getAttribute("aria-labelledby")'),
     'renderer-error-title',
