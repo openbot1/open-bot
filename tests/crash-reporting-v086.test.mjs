@@ -354,6 +354,17 @@ test('collector: renderer error input is recorded as renderer-error', () => {
   assert.equal(report.kind, 'renderer-error');
   assert.equal(report.source, 'renderer', 'main-process IPC must not relabel a renderer-originated crash');
   assert.equal(report.nodeVersion, undefined, 'renderer reports must not expose the main-process Node version');
+
+  // Identical payload + kind must not let a main report suppress a renderer report.
+  const sharedInput = { message: 'same renderer failure', stack: 'same stack' };
+  const mainTagged = collector.capture('renderer-error', sharedInput);
+  const rendererTagged = collector.captureRendererError(sharedInput);
+  assert.ok(mainTagged);
+  assert.ok(rendererTagged);
+  assert.equal(mainTagged.source, 'main');
+  assert.equal(rendererTagged.source, 'renderer');
+  assert.notEqual(mainTagged.id, rendererTagged.id, 'source must participate in the deduplication identity');
+
   assert.ok(!JSON.stringify(report).includes(FAKE_HOME));
   fs.rmSync(dir, { recursive: true, force: true });
 });
