@@ -203,6 +203,6 @@ test('main process sanitizes external permission, ask-user and MCP elicitation p
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.message, knownSecrets)'));
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.url, knownSecrets)'));
   assert.ok(elicitationRoute.includes('sanitizeToolEventPayload(payload.fields, knownSecrets)'));
-  assert.ok(!elicitationRoute.includes('url: payload.url'));
-  assert.ok(!elicitationRoute.includes('fields: payload.fields'));
+  assert.ok(!/url:\\s*payload\\.url\\s*,/.test(elicitationRoute), 'elicitation URL must not be forwarded raw');
+  assert.ok(!/fields:\\s*payload\\.fields\\s*,/.test(elicitationRoute), 'elicitation fields must not be forwarded raw');
 });
