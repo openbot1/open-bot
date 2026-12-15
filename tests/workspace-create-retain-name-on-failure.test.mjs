@@ -15,7 +15,7 @@ test('workspace create preserves the submitted name on failure', () => {
   assert.match(panel, /onCreate: \(backend: 'local' \| 'container', name: string\) => Promise<boolean>/);
   assert.match(panel, /const created = await onCreate\(backend, submittedName\)/);
   assert.match(panel, /const editGeneration = nameEditGenerationRef.current/);
-  assert.match(panel, /if \(created && nameEditGenerationRef.current === editGeneration\) \{\s*setName\(''\)/;
+  assert.match(panel, /if \(created && nameEditGenerationRef.current === editGeneration\) \{\s*setName\(''\)/);
   assert.match(panel, /nameEditGenerationRef.current \+= 1/);
   assert.doesNotMatch(panel, /onClick=\{\(\) => \{ onCreate\('(local|container)', name\); setName\(''\); \}\}/);
   const handlerStart = app.indexOf('const handleWorkspaceCreate = async');
