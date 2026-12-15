@@ -168,6 +168,7 @@ import type {
   UserProfilePatch,
   UserProfileView,
   WebhookView,
+  WorkspaceFileEntryView,
   WorkspaceSnapshotView,
   WorkspaceSummaryView,
 } from './types';
@@ -181,6 +182,7 @@ export interface OpenBotApi {
   listWorkspaces(): Promise<WorkspaceSummaryView[]>;
   createWorkspace(payload: { name?: string; botId?: string; backend?: 'local' | 'container'; profile?: 'standard' | 'strict' | 'permissive' }): Promise<WorkspaceSummaryView>;
   listWorkspaceSnapshots(workspaceId: string): Promise<WorkspaceSnapshotView[]>;
+  listWorkspaceFiles(workspaceId: string): Promise<WorkspaceFileEntryView[]>;
   createWorkspaceSnapshot(payload: { workspaceId: string; name?: string }): Promise<WorkspaceSnapshotView>;
   restoreWorkspaceSnapshot(payload: { workspaceId: string; snapshotId: string }): Promise<{ workspace: WorkspaceSummaryView; snapshot: WorkspaceSnapshotView }>;
   createBot(config: Partial<BotConfigLike>): Promise<BotConfigLike>;

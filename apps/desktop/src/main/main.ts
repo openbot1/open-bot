@@ -4530,10 +4530,12 @@ function registerMainWindowIpcHandler(
   channel: string,
   handler: (...args: any[]) => any,
 ): void {
-  ipcMain.handle(channel, (event, ...args) => {
+  ipcMain.handle(channel, async (event, ...args) => {
     assertTrustedMainWindowIpcSender(event, mainWindow, expectedMainRendererUrl(), channel);
     try {
-      return handler(event, ...args);
+      // Await the handler so both synchronous throws and asynchronous
+      // rejections pass through the workspace path-redaction boundary.
+      return await handler(event, ...args);
     } catch (error) {
       if (channel.startsWith('workspaces:')) throw toWorkspaceIpcError(channel, error);
       throw error;
@@ -4594,6 +4596,12 @@ function registerIpc(): void {
       }).status();
     },
   );
+
+  registerMainWindowIpcHandler('workspaces:files:list', (_event: unknown, payload?: { workspaceId?: unknown }) => {
+    const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
+    // listFiles returns at most 200 workspace-relative metadata entries; file contents and host paths never cross IPC.
+    return getWorkspaceManager().get(workspaceId).listFiles();
+  });
 
   registerMainWindowIpcHandler('workspaces:snapshots:list', (_event: unknown, payload?: { workspaceId?: unknown }) => {
     const workspaceId = requireId(payload?.workspaceId, 'workspaceId');
