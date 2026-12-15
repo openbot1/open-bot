@@ -380,3 +380,71 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     outline-color: Highlight;
   }
 }
+
+
+/* Accessible static renderer boot state shown before the first React commit. */
+.boot-fallback {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 32px;
+  background: var(--bg);
+  color: var(--text);
+}
+.boot-fallback-card {
+  width: min(100%, 520px);
+  padding: 28px;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .12);
+}
+.boot-fallback-brand {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.boot-fallback-card h1 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.boot-fallback-card p {
+  margin: 0 0 20px;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+.boot-fallback-reload {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.boot-fallback-reload:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .boot-fallback-card {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .boot-fallback-reload {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .boot-fallback-reload:focus-visible {
+    outline-color: Highlight;
+  }
+}
