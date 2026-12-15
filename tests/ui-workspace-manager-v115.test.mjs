@@ -161,9 +161,9 @@ test('local workspaces explain when isolated command execution is unavailable', 
   const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
   assert.match(
     panel,
-    /workspace\\.backend === 'local' && workspace\\.isolation !== null && !workspace\\.isolation\\.isolated/,
+    /workspace\.backend === 'local' && workspace\.isolation !== null && !workspace\.isolation\\.isolated/,
   );
   assert.match(panel, /data-testid="workspace-local-exec-isolation-warning"/);
   assert.match(panel, /role="note"/);
-  assert.match(panel, /workspace\\.localExecIsolationUnavailable/);
+  assert.match(panel, /workspace\.localExecIsolationUnavailable/);
 });
