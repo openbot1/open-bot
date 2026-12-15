@@ -264,6 +264,37 @@ test('renderer: dashboard bot row opens that bot', { skip: !hasDisplay }, async 
   assert.equal(await evalJs(`window.__lastOpened`), 'bot-b', 'dashboard opens Bot B');
 });
 
+test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting DashboardView');
+  await waitFor(
+    "document.querySelectorAll('[data-testid=\"dashboard-card\"]').length === 9",
+    15_000,
+    'dashboard cards to load',
+  );
+
+  const semantics = await evalJs("(() => {\n" +
+    "  const cards = [...document.querySelectorAll('[data-testid=\\\"dashboard-card\\\"]')];\n" +
+    "  const find = (label) => cards.find((card) => card.textContent.includes(label));\n" +
+    "  const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];\n" +
+    "  const actions = actionLabels.map((label) => { const card = find(label); return { label, tagName: card?.tagName, tabIndex: card?.tabIndex }; });\n" +
+    "  const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');\n" +
+    "  return { count: cards.length, actions, staticCount: staticCards.length, staticAreNonFocusable: staticCards.every((card) => card.tagName === 'DIV' && card.tabIndex === -1) };\n" +
+    "})()");
+  assert.equal(semantics.count, 9, 'dashboard still shows all nine KPI cards');
+  assert.deepEqual(
+    semantics.actions.map((card) => card.tagName),
+    ['BUTTON', 'BUTTON', 'BUTTON'],
+    'memory, connected apps and automations cards must use native buttons',
+  );
+  assert.deepEqual(
+    semantics.actions.map((card) => card.tabIndex),
+    [0, 0, 0],
+    'all dashboard actions must be in the natural keyboard tab order',
+  );
+  assert.equal(semantics.staticCount, 6, 'six read-only KPIs remain static');
+  assert.equal(semantics.staticAreNonFocusable, true, 'read-only metrics must not become fake keyboard controls');
+});
+
 test('renderer: seeded stuck plan shows the stuck banner on mount', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountSeededPlan()`), true, 'mounting PlanView with a stuck plan');
   await waitFor(bodyHas('Seeded plan'), 10_000, 'seeded plan to mount');
