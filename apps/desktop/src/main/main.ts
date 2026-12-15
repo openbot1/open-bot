@@ -1302,21 +1302,60 @@ function defaultModelFor(providerId: string): string {
 }
 
 /**
- * Tất cả API key provider đang lưu — dùng để redact lỗi trả về renderer.
- * Chỉ gọi khi cần redact (mỗi lần gọi đọc Vault); không cache key ở ngoài.
+ * Secret namespaces whose values may legitimately appear in live tool/approval
+ * payloads. listNamespaces() covers persisted/custom namespaces; this explicit
+ * set also discovers session-only values in standard namespaces.
  */
-function knownProviderKeys(): string[] {
-  const keys: string[] = [];
-  for (const id of vault.listSecrets('provider')) {
-    const value = vault.getSecret('provider', id);
-    if (value) keys.push(value);
+const KNOWN_SECRET_NAMESPACES = [
+  'provider',
+  'session',
+  'oauth',
+  'oauth-refresh',
+  'api',
+  'service-account',
+  'mcp',
+  'plugin',
+  'gateway',
+  'acp',
+] as const;
+
+/**
+ * Collect known Vault values only in main-process memory for a single
+ * redaction operation. Do not cache plaintext credentials across events.
+ * A read failure must not break renderer event delivery; structural key and
+ * token-pattern redaction still applies to the payload.
+ */
+function knownVaultSecrets(): string[] {
+  const namespaces = new Set<string>(KNOWN_SECRET_NAMESPACES);
+  try {
+    for (const namespace of vault.listNamespaces()) namespaces.add(namespace);
+  } catch {
+    // Use the standard namespaces below when the Vault index is unavailable.
   }
-  return keys;
+
+  const secrets = new Set<string>();
+  for (const namespace of namespaces) {
+    let ids: string[];
+    try {
+      ids = vault.listSecrets(namespace);
+    } catch {
+      continue;
+    }
+    for (const id of ids) {
+      try {
+        const value = vault.getSecret(namespace, id);
+        if (value) secrets.add(value);
+      } catch {
+        // An unreadable entry cannot be compared; never leak its error here.
+      }
+    }
+  }
+  return [...secrets];
 }
 
-/** Redact lỗi trước khi trả về renderer / log: Bearer… + key provider đã biết. */
+/** Redact errors before returning them to the renderer or log. */
 function redactErrorText(text: string): string {
-  return redactBearer(redactSecrets(text, knownProviderKeys()));
+  return redactBearer(redactSecrets(text, knownVaultSecrets()));
 }
 
 // ---------------------------------------------------------------------------
@@ -2921,7 +2960,7 @@ function forwardVoiceSessionEvent(event: VoiceSessionEvent): void {
       });
       break;
     case 'toolcall': {
-      const knownSecrets = knownProviderKeys();
+      const knownSecrets = knownVaultSecrets();
       send('voice:toolcall', {
         botId: event.botId,
         call: sanitizeToolEventPayload(event.call, knownSecrets),
@@ -3055,7 +3094,7 @@ function forwardRealtimeSessionEvent(botId: string, event: RealtimeSessionEvent)
     case 'toolcall':
       send('voice:toolcall', {
         botId,
-        call: sanitizeToolEventPayload(event.call, knownProviderKeys()),
+        call: sanitizeToolEventPayload(event.call, knownVaultSecrets()),
         outcome: undefined,
       });
       break;
@@ -3309,10 +3348,10 @@ function routeCoordinatorEvent(event: AgentEvent): void {
     case 'toolcall':
       // Live renderer IPC is separate from sanitized harness/run logs.
       // Redact credential-shaped values before leaving the main process.
-      sendToRenderer('chat:toolcall', { botId, call: sanitizeToolEventPayload(event.payload, knownProviderKeys()) });
+      sendToRenderer('chat:toolcall', { botId, call: sanitizeToolEventPayload(event.payload, knownVaultSecrets()) });
       break;
     case 'toolresult':
-      sendToRenderer('chat:toolresult', { botId, result: sanitizeToolEventPayload(event.payload, knownProviderKeys()) });
+      sendToRenderer('chat:toolresult', { botId, result: sanitizeToolEventPayload(event.payload, knownVaultSecrets()) });
       break;
     case 'approval-needed': {
       const payload = event.payload as {
@@ -3322,7 +3361,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         argsSummary?: string;
         risk?: unknown;
       };
-      const knownSecrets = knownProviderKeys();
+      const knownSecrets = knownVaultSecrets();
       const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets);
       const safeReason = payload.reason === undefined
         ? undefined
@@ -3369,7 +3408,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         detail?: string;
         allowable: boolean;
       };
-      const knownSecrets = knownProviderKeys();
+      const knownSecrets = knownVaultSecrets();
       const safeDetail = payload.detail === undefined
         ? undefined
         : sanitizeToolEventPayload(payload.detail, knownSecrets);
@@ -3389,7 +3428,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question: string;
         options?: string[];
       };
-      const knownSecrets = knownProviderKeys();
+      const knownSecrets = knownVaultSecrets();
       sendToRenderer('chat:ask-user', {
         botId,
         requestId: payload.requestId,
@@ -3412,7 +3451,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question?: string;
         toolCall?: unknown;
       };
-      const knownSecrets = knownProviderKeys();
+      const knownSecrets = knownVaultSecrets();
       const safeReason = sanitizeToolEventPayload(payload.reason, knownSecrets);
       const safeQuestion = payload.question === undefined
         ? undefined
@@ -3451,7 +3490,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
           default?: string | number | boolean | string[];
         }>;
       };
-      const knownSecrets = knownProviderKeys();
+      const knownSecrets = knownVaultSecrets();
       sendToRenderer('chat:elicitation-needed', {
         botId,
         elicitationId: payload.elicitationId,
