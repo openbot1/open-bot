@@ -530,3 +530,44 @@ test('renderer: bot and thread icon actions expose localized accessible names', 
   assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
   assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
 });
+
+ 
+test('renderer: Escape closes the navigation dropdown and restores focus to its trigger', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'sidebar to mount');
+
+  const triggerSelector = '[data-testid="sidebar-nav-menu"]';
+  assert.equal(await evalJs(`(() => {
+    const trigger = document.querySelector(${JSON.stringify(triggerSelector)});
+    if (!trigger) return false;
+    trigger.focus();
+    trigger.click();
+    return document.activeElement === trigger;
+  })()`), true, 'opening the navigation dropdown keeps the trigger available');
+
+  await waitFor(
+    `document.querySelector('${triggerSelector}')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`,
+    5_000,
+    'navigation dropdown to open',
+  );
+
+  assert.equal(await evalJs(`(() => {
+    const firstItem = document.querySelector('[data-testid="sidebar-nav-dropdown"] button');
+    if (!firstItem) return false;
+    firstItem.focus();
+    return document.activeElement === firstItem;
+  })()`), true, 'a navigation destination can receive keyboard focus');
+
+  await pressKey('Escape', 'Escape', 27);
+  await waitFor(
+    `document.querySelector('${triggerSelector}')?.getAttribute('aria-expanded') === 'false' && !document.querySelector('[data-testid="sidebar-nav-dropdown"]')`,
+    5_000,
+    'Escape to close and unmount the navigation dropdown',
+  );
+
+  assert.equal(
+    await evalJs(`document.activeElement === document.querySelector('${triggerSelector}')`),
+    true,
+    'Escape returns focus to the persistent navigation trigger',
+  );
+});
