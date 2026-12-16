@@ -150,6 +150,13 @@ export default function App() {
   const modelPickerDialogRef = useRef<HTMLDivElement | null>(null);
   const modelPickerOpenerRef = useRef<HTMLElement | null>(null);
   const modelPickerTitleId = useId();
+  // Focus synchronously when the modal node is attached. The effect below
+  // owns the Tab boundary and restore path; the callback ref prevents the
+  // opening click from leaving focus behind the newly mounted modal.
+  const focusModelPickerDialogRef = useCallback((dialog: HTMLDivElement | null) => {
+    modelPickerDialogRef.current = dialog;
+    if (dialog && modelPickerOpen) dialog.focus();
+  }, [modelPickerOpen]);
   const [rail, setRail] = useState<ProviderRailView | null>(null);
   // v0.28: A2A task persist status — warning banner when saving fails
   // after all retries. `dismissed` only hides the banner for this
@@ -1935,7 +1942,7 @@ export default function App() {
       {modelPickerOpen && selectedBot && (
         <div className="modal-backdrop" onClick={() => setModelPickerOpen(false)}>
           <div
-            ref={modelPickerDialogRef}
+            ref={focusModelPickerDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"
