@@ -1461,7 +1461,12 @@ export default function App() {
             onOpenDownload={(url) => void openUpdateDownload(url)}
           />
         )}
-        <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+        <div
+          role="main"
+          tabIndex={-1}
+          data-testid="app-main-focus-target"
+          style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}
+        >
           {view === 'dashboard' ? (
             <DashboardView
               bots={bots}
