@@ -23,3 +23,15 @@ test('Run Replay invalidates pending responses when its selection effect is repl
     /return \(\) => \{\s*if \(gen === loadGenRef\.current\) loadGenRef\.current \+= 1;\s*\};/,
   );
 });
+
+test('Run Replay refresh reloads events, verification and replay for the selected run', () => {
+  const refreshStart = source.indexOf('const refreshAll = useCallback(() => {');
+  const refreshEnd = source.indexOf('\\n  }, [loadRuns, loadPage, selectedRunId]);', refreshStart);
+  const refresh = source.slice(refreshStart, refreshEnd);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, 'refresh callback must exist');
+  assert.match(refresh, /loadPage\\(selectedRunId, 0, false\\)/);
+  assert.match(refresh, /'runlog:verify', 'verifyRunLog'/);
+  assert.match(refresh, /'runlog:replay', 'replayRunLog'/);
+  assert.match(refresh, /gen === loadGenRef\\.current && v !== null/);
+  assert.match(refresh, /gen === loadGenRef\\.current && r !== null/);
+});
