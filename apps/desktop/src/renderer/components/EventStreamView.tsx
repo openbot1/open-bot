@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   EventStreamBucketView,
   EventStreamSummaryView,
@@ -62,6 +62,7 @@ export default function EventStreamView({ onBack }: Props) {
   const [buckets, setBuckets] = useState<EventStreamBucketView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestGenerationRef = useRef(0);
 
   const loadRuns = useCallback(async () => {
     try {
@@ -77,6 +78,7 @@ export default function EventStreamView({ onBack }: Props) {
   }, [loadRuns]);
 
   const loadStream = useCallback(async () => {
+    const generation = ++requestGenerationRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -90,6 +92,7 @@ export default function EventStreamView({ onBack }: Props) {
         ...(text.trim() ? { text: text.trim() } : {}),
         limit: 500,
       });
+      if (generation !== requestGenerationRef.current) return;
       if (!result) {
         setError(t('eventStream.loadError'));
         return;
@@ -98,14 +101,18 @@ export default function EventStreamView({ onBack }: Props) {
       setSummary(result.summary);
       setBuckets(result.buckets);
     } catch (err) {
+      if (generation !== requestGenerationRef.current) return;
       setError(String(redactToolEventValue((err as Error).message || t('eventStream.loadError'))));
     } finally {
-      setLoading(false);
+      if (generation === requestGenerationRef.current) setLoading(false);
     }
   }, [selectedRunIds, typeFilter, text, t]);
 
   useEffect(() => {
     void loadStream();
+    return () => {
+      requestGenerationRef.current += 1;
+    };
   }, [loadStream]);
 
   function toggleRun(runId: string) {
