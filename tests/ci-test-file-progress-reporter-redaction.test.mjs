@@ -7,15 +7,6 @@ async function* events(items) {
   yield* items;
 }
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-
-import testRunProgressReporter from '../scripts/ci/test-file-progress-reporter.mjs';
-
-async function* events(items) {
-  yield* items;
-}
-
 test('CI reporter labels execution events as tests and preserves file versus entry-file identity', async () => {
   const output = [];
   const source = events([
