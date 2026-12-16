@@ -116,13 +116,16 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
 
   // 4. Key-like assignments, including JSON/header spellings and values
   // quoted with spaces. Preserve the key and quote shape, never the value.
-  out = out.replace(
-    /\b([A-Za-z_][A-Za-z0-9._-]*[_-])?(api[_-]?key|apikey|api[_-]?token|access[_-]?(?:key|token)|auth(?:orization)?|auth[_-]?token|refresh[_-]?token|session[_-]?token|token|secret|client[_-]?(?:id[_-]?)?secret|password|passwd|pwd|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|aws[_-]?access[_-]?key[_-]?id|aws[_-]?session[_-]?token|cookie|set-cookie|credential|credentials|passphrase|signature|sig|gh[_-]?token|github[_-]?token)\b(\s*["']?\s*[:=]\s*["']?\s*)(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s,;}\]]+))/gi,
-    (_match, prefix: string | undefined, key: string, separator: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) => {
-      const value = doubleQuoted !== undefined ? `"${REDACTED}"` : singleQuoted !== undefined ? `'${REDACTED}'` : REDACTED;
-      return `${prefix ?? ''}${key}${separator}${value}`;
-    },
-  );
+  out = out.split(/(\\r?\\n|\\\\n)/).map((part) => {
+    if (part === '\\n' || part === '\\r\\n' || part === '\\\\n') return part;
+    return part.replace(
+      /\\b([A-Za-z_][A-Za-z0-9._-]*[_-])?(api[_-]?key|apikey|api[_-]?token|access[_-]?(?:key|token)|auth(?:orization)?|auth[_-]?token|refresh[_-]?token|session[_-]?token|token|secret|client[_-]?(?:id[_-]?)?secret|password|passwd|pwd|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|aws[_-]?access[_-]?key[_-]?id|aws[_-]?session[_-]?token|cookie|set-cookie|credential|credentials|passphrase|signature|sig|gh[_-]?token|github[_-]?token)\\b(\\s*["']?\\s*[:=]\\s*)(?:"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)'|([^\\s,;}\\]]+))/gi,
+      (_match, prefix: string | undefined, key: string, separator: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) => {
+        const value = doubleQuoted !== undefined ? `"${REDACTED}"` : singleQuoted !== undefined ? `'${REDACTED}'` : REDACTED;
+        return `${prefix ?? ''}${key}${separator}${value}`;
+      },
+    );
+  }).join('');
 
   // PEM private-key blocks are secrets even without a key=value label.
   out = out.replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gi, REDACTED);

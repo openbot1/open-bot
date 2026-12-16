@@ -23,4 +23,8 @@ test('renderer crash IPC Electron harness uses Chromium-assigned CDP port and is
   assert.match(planningSource, /--remote-debugging-port=0/);
   assert.match(planningSource, /--user-data-dir=\$\{CDP_USER_DATA_DIR\}/);
   assert.doesNotMatch(planningSource, /CDP_PORT|process\.pid\s*%\s*150/);
+  assert.ok(
+    planningSource.indexOf("const tmpDir =") < planningSource.indexOf("const CDP_USER_DATA_DIR ="),
+    "planning harness creates tmpDir before deriving its isolated profile path",
+  );
 });
