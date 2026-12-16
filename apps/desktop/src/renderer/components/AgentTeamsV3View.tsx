@@ -222,7 +222,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 {selected.waves.map((w) => (
                   <li key={w.index} className="agent-teams-v3-wave">
                     <strong>{t('teamsV3.wave')} {w.index + 1}</strong>
-                    <span>{waveStateLabels[w.status]} — {w.closedCount}/{w.taskIds.length} {t('teamsV3.lifecycle')} {t('teamsV3.closed')}</span>
+                    <span>{waveStateLabels[w.status]} — {t('teamsV3.lifecycle')}: {w.closedCount}/{w.taskIds.length} {t('teamsV3.closed')}</span>
                     <span className={w.claimable ? 'agent-teams-v3-wave-ready' : 'agent-teams-v3-wave-blocked'}>
                       {w.claimable ? t('teamsV3.waveReady') : t('teamsV3.waveBlocked')}
                     </span>
