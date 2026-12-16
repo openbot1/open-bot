@@ -220,7 +220,20 @@ export default function RunReplayView({ onBack }: Props) {
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
   const [showReplay, setShowReplay] = useState(false);
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
+  const exportTriggerRef = useRef<HTMLButtonElement>(null);
+  const exportWarningWasOpen = useRef(false);
   const loadGenRef = useRef(0);
+
+  useEffect(() => {
+    if (exportWarningOpen) {
+      exportWarningWasOpen.current = true;
+      return;
+    }
+    if (exportWarningWasOpen.current) {
+      exportWarningWasOpen.current = false;
+      exportTriggerRef.current?.focus();
+    }
+  }, [exportWarningOpen]);
 
   const loadRuns = useCallback(async () => {
     setRunsLoading(true);
@@ -456,7 +469,25 @@ export default function RunReplayView({ onBack }: Props) {
             aria-describedby="runlog-export-warning-description"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') setExportWarningOpen(false);
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setExportWarningOpen(false);
+                return;
+              }
+              if (event.key !== 'Tab') return;
+              const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+              );
+              const firstFocusable = focusable.item(0);
+              const lastFocusable = focusable.item(focusable.length - 1);
+              const activeElement = event.currentTarget.ownerDocument.activeElement;
+              if (event.shiftKey && activeElement === firstFocusable) {
+                event.preventDefault();
+                lastFocusable?.focus();
+              } else if (!event.shiftKey && activeElement === lastFocusable) {
+                event.preventDefault();
+                firstFocusable?.focus();
+              }
             }}
           >
             <h2 id="runlog-export-warning-title">{t('runlog.exportWarningTitle')}</h2>
@@ -553,6 +584,7 @@ export default function RunReplayView({ onBack }: Props) {
                   className="btn secondary"
                   aria-haspopup="dialog"
                   aria-controls="runlog-export-warning"
+                  ref={exportTriggerRef}
                   onClick={() => setExportWarningOpen(true)}
                 >
                   {t('runlog.export')}
