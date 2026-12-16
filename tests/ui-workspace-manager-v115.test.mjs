@@ -145,9 +145,12 @@ test('workspace IPC errors keep absolute host paths in the main process only', (
   assert.ok(main.includes('const pathSeparator = String.fromCharCode(92)'));
   assert.ok(main.includes("channel.startsWith('workspaces:')"));
   assert.ok(main.includes('Workspace operation failed. Check application logs for details.'));
-  assert.match(main, /ipcMain\.handle\(channel, async \(event, \.\.\.args\) =>/);
-  assert.match(main, /return await handler\(event, \.\.\.args\)/,
+  assert.match(main, /ipcMain\.handle\(channel, \(event, \.\.\.args\) =>/);
+  assert.match(main, /const result = handler\(event, \.\.\.args\)/);
+  assert.match(main, /Promise\.resolve\(result\)\.catch\(\(error\) => \{\s*throw toWorkspaceIpcError\(channel, error\);\s*\}\)/,
     'promise rejections must pass through the workspace IPC sanitizer');
+  assert.match(main, /catch \(error\) \{\s*if \(channel\.startsWith\('workspaces:'\)\) throw toWorkspaceIpcError\(channel, error\)/,
+    'synchronous errors must pass through the workspace IPC sanitizer');
 });
 
 
