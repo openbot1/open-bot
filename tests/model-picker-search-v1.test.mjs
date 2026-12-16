@@ -22,7 +22,10 @@ test('Model Picker search exposes accessible multi-token search and a clear acti
   assert.match(source, /split\(\/\\s\+\/\)/, 'search query is tokenized on whitespace');
   assert.match(source, /searchTokens\.every\(\(token\) => searchable\.includes\(token\)\)/);
   assert.match(source, /type="search"/);
-  assert.match(source, /htmlFor="model-picker-search-input"/);
+  assert.match(source, /import \{[^}]*\buseId\b[^}]*\} from 'react'/);
+  assert.match(source, /const searchInputId = useId\(\)/);
+  assert.match(source, /htmlFor=\{searchInputId\}/);
+  assert.match(source, /id=\{searchInputId\}/);
   assert.match(source, /aria-label=\{t\('modelPicker\.searchLabel'\)\}/);
   assert.match(source, /data-testid="model-picker-search-clear"/);
   assert.match(source, /aria-label=\{t\('modelPicker\.clearSearch'\)\}/);

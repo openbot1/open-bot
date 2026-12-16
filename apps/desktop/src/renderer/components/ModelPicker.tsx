@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ProviderRailEntryView, ProviderRailView } from '../types';
 import { useT } from '../i18n/useT';
 import { normalizeSearchText } from './settings/settingsTabs';
@@ -55,6 +55,8 @@ function groupTitleKey(group: RailGroupKey): string {
 
 export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEngine, disabledProviders }: Props) {
   const t = useT();
+  // A global picker and the BotForm picker can coexist; keep each search label/input pair unique.
+  const searchInputId = useId();
   const [rail, setRail] = useState<ProviderRailView | null>(null);
   const [error, setError] = useState('');
   const [customModel, setCustomModel] = useState('');
@@ -302,10 +304,10 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
         </div>
       )}
       <div className="model-picker-search">
-        <label htmlFor="model-picker-search-input">{t('modelPicker.searchLabel')}</label>
+        <label htmlFor={searchInputId}>{t('modelPicker.searchLabel')}</label>
         <div className="model-picker-search-controls">
           <input
-            id="model-picker-search-input"
+            id={searchInputId}
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
