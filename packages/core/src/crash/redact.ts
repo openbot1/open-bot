@@ -99,10 +99,20 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
   // Basic/Digest/Negotiate/NTLM schemes put the credential after a
   // whitespace separator rather than a key=value delimiter. Match both
   // Authorization and Proxy-Authorization (plus prefixed variants).
-  out = out.replace(
-    /([A-Za-z0-9_-]*Authorization)\s*:\s*(?:Basic|Digest|Negotiate|NTLM)\s+\S+/gi,
-    (_match, header: string) => header + ': ' + REDACTED,
-  );
+  // Parse each physical log line instead of relying on a broad token regex.
+  // This covers both Authorization and Proxy-Authorization even when the
+  // header is adjacent to other diagnostic text, while preserving only the
+  // header name and never retaining the Basic/Digest credential bytes.
+  out = out.split(/(\r?\n)/).map((part) => {
+    if (part === '\n' || part === '\r\n') return part;
+    const separator = part.indexOf(':');
+    if (separator < 0) return part;
+    const header = part.slice(0, separator).trim();
+    if (!/^[A-Za-z0-9_-]*Authorization$/i.test(header)) return part;
+    const value = part.slice(separator + 1);
+    if (!/^\s*(?:Basic|Digest|Negotiate|NTLM)\s+\S+/i.test(value)) return part;
+    return header + ': ' + REDACTED;
+  }).join('');
 
   // 4. Key-like assignments, including JSON/header spellings and values
   // quoted with spaces. Preserve the key and quote shape, never the value.

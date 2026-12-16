@@ -64,6 +64,12 @@ test('redact: secrets are hidden (bearer, sk-/xai- keys, api_key=, password=)', 
   assert.ok(out.includes('api_key='), 'the key NAME stays (only the value is hidden)');
 });
 
+test('redact: Proxy-Authorization Basic credentials are removed as a standalone header line', () => {
+  const out = redactCrashText('Proxy-Authorization: Basic PROXY_BASIC_SECRET_123456', REDACT);
+  assert.equal(out.includes('PROXY_BASIC_SECRET_123456'), false);
+  assert.equal(out, 'Proxy-Authorization: <redacted>');
+});
+
 test('redact: authorization, session/client secrets, cookies, quoted values, URL userinfo and JWTs are hidden', () => {
   const text = [
     'Authorization: Basic dXNlcjpwYXNzd29yZA==',
