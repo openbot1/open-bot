@@ -31,6 +31,17 @@ test('save errors are announced and dismiss controls cannot close the dialog mid
   assert.match(form, /aria-busy=\{saving\}/);
 });
 
+test('modal sets initial focus, traps Tab and supports safe Escape dismissal', () => {
+  assert.match(form, /id="bot-name" autoFocus/);
+  assert.match(form, /onKeyDown=\{handleDialogKeyDown\}/);
+  assert.match(form, /if \(event\.key === 'Escape'\)/);
+  assert.match(form, /if \(!saving\) onCancel\(\)/);
+  assert.match(form, /if \(event\.key !== 'Tab'\) return;/);
+  assert.match(form, /getClientRects\(\)\.length > 0/);
+  assert.match(form, /event\.shiftKey && active === first/);
+  assert.match(form, /!event\.shiftKey && active === last/);
+});
+
 test('bot colour radio group supports roving focus and arrow/Home/End navigation', () => {
   assert.match(form, /tabIndex=\{color === c \? 0 : -1\}/);
   assert.match(form, /onKeyDown=\{\(event\) => handleColorKeyDown\(event, index\)\}/);
