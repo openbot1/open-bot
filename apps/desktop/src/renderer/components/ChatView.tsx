@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ChatMessageView, ToolCallView } from '../types';
+import { getLocale } from '../i18n';
 import { useT } from '../i18n/useT';
+import { getChatWelcomeCopy } from './chatWelcomeCopy';
 import { composerDraftsStore } from '../store/persistedStore';
 import workletUrl from '../pcm-capture.worklet.js?url';
 import CallView from './CallView';
@@ -173,6 +175,7 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
 
 export default function ChatView({ bot, conversationKey, messages, threadId, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+  const welcomeCopy = getChatWelcomeCopy(getLocale(), bot?.name ?? '');
   const [responseAnnouncement, setResponseAnnouncement] = useState('');
   const responseAnnouncementPendingRef = useRef(false);
   const responseRunStartedRef = useRef(false);
@@ -1420,27 +1423,27 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
         {messages.length === 0 && (
           <section className="chat-empty-state" data-testid="chat-empty-state" aria-labelledby="chat-empty-title">
             <span className="chat-empty-mark" aria-hidden="true">✳</span>
-            <span className="chat-empty-kicker">{t('chat.emptyKicker')}</span>
-            <h1 id="chat-empty-title">{t('chat.emptyTitle', { name: bot.name })}</h1>
-            <p className="chat-empty-description">{t('chat.emptyDescription')}</p>
+            <span className="chat-empty-kicker">{welcomeCopy.kicker}</span>
+            <h1 id="chat-empty-title">{welcomeCopy.title}</h1>
+            <p className="chat-empty-description">{welcomeCopy.description}</p>
             <p className="chat-empty-greeting">{t('chat.emptyGreeting', { name: bot.name })}</p>
-            <div className="chat-empty-suggestions" role="group" aria-label={t('chat.quickStartLabel')}>
+            <div className="chat-empty-suggestions" role="group" aria-label={welcomeCopy.quickStartLabel}>
               <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-plan"
-                onClick={() => { onInputChange(t('chat.quickStart.plan.prompt')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                onClick={() => { onInputChange(welcomeCopy.plan.prompt); textareaRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true })); }}>
                 <span className="chat-empty-suggestion-icon" aria-hidden="true">↗</span>
-                <span className="chat-empty-suggestion-copy"><strong>{t('chat.quickStart.plan.title')}</strong><span>{t('chat.quickStart.plan.description')}</span></span>
+                <span className="chat-empty-suggestion-copy"><strong>{welcomeCopy.plan.title}</strong><span>{welcomeCopy.plan.description}</span></span>
                 <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
               </button>
               <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-explore"
-                onClick={() => { onInputChange(t('chat.quickStart.explore.prompt')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                onClick={() => { onInputChange(welcomeCopy.explore.prompt); textareaRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true })); }}>
                 <span className="chat-empty-suggestion-icon" aria-hidden="true">⌂</span>
-                <span className="chat-empty-suggestion-copy"><strong>{t('chat.quickStart.explore.title')}</strong><span>{t('chat.quickStart.explore.description')}</span></span>
+                <span className="chat-empty-suggestion-copy"><strong>{welcomeCopy.explore.title}</strong><span>{welcomeCopy.explore.description}</span></span>
                 <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
               </button>
               <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-code"
-                onClick={() => { onInputChange(t('chat.quickStart.code.prompt')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                onClick={() => { onInputChange(welcomeCopy.code.prompt); textareaRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true })); }}>
                 <span className="chat-empty-suggestion-icon" aria-hidden="true">&lt;/&gt;</span>
-                <span className="chat-empty-suggestion-copy"><strong>{t('chat.quickStart.code.title')}</strong><span>{t('chat.quickStart.code.description')}</span></span>
+                <span className="chat-empty-suggestion-copy"><strong>{welcomeCopy.code.title}</strong><span>{welcomeCopy.code.description}</span></span>
                 <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
               </button>
             </div>

@@ -280,7 +280,11 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'activating the project-plan quick start',
   );
   await waitFor(`(document.querySelector('.chat-input textarea')?.value ?? '').trim().length > 20`, 5_000, 'quick-start prompt to populate the composer');
-  assert.equal(await evalJsStrict(`document.activeElement === document.querySelector('.chat-input textarea')`), true, 'quick-start returns keyboard focus to the composer');
+  await waitFor(
+    `document.activeElement === document.querySelector('.chat-input textarea')`,
+    5_000,
+    'quick-start returns keyboard focus to the composer',
+  );
   await evalJsStrict(`(() => { const ta = document.querySelector('.chat-input textarea'); if (!ta) return false; const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; setter.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await waitFor(`document.querySelector('.chat-input textarea')?.value === ''`, 5_000, 'clearing the quick-start draft before the remaining smoke steps');
 
