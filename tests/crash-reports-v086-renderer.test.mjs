@@ -329,3 +329,14 @@ test('renderer: fatal React render error shows recovery UI, reports safely, and 
   }
   assert.ok(frameNavigations.length > navigationsBeforeReload, 'reload action must navigate the Electron renderer');
 });
+
+test('Crash Reports disables duplicate opens and ignores stale detail responses', () => {
+  const component = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/CrashReportsSection.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(component, /const reportViewRequestRef = useRef\(0\)/);
+  assert.match(component, /if \(requestId !== reportViewRequestRef\.current\) return;/);
+  assert.match(component, /if \(requestId === reportViewRequestRef\.current\) setViewLoading\(false\)/);
+  assert.match(component, /disabled=\{viewLoading\}/);
+});

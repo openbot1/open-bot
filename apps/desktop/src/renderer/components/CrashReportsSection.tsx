@@ -50,6 +50,7 @@ export default function CrashReportsSection() {
   const detailTitleRef = useRef<HTMLHeadingElement | null>(null);
   const reportOpenerRef = useRef<HTMLElement | null>(null);
   const wasViewingRef = useRef(false);
+  const reportViewRequestRef = useRef(0);
   const restoreListFocusAfterDeleteRef = useRef(false);
 
   useEffect(() => {
@@ -111,26 +112,32 @@ export default function CrashReportsSection() {
   };
 
   const openReport = async (id: string, opener: HTMLElement) => {
+    const requestId = ++reportViewRequestRef.current;
     reportOpenerRef.current = opener;
     setViewLoading(true);
     setNotice('');
     try {
-      setViewing(await window.openBot.getCrashReport(id));
+      const report = await window.openBot.getCrashReport(id);
+      if (requestId !== reportViewRequestRef.current) return;
+      setViewing(report);
       setError('');
     } catch (e) {
+      if (requestId !== reportViewRequestRef.current) return;
       setError(e instanceof Error ? e.message : t('settings.crashReportsReadError'));
       setViewing(null);
       if (canRestoreFocus(opener)) opener.focus();
       else sectionTitleRef.current?.focus();
       reportOpenerRef.current = null;
     } finally {
-      setViewLoading(false);
+      if (requestId === reportViewRequestRef.current) setViewLoading(false);
     }
   };
 
   const deleteReport = async (id: string) => {
     try {
       await window.openBot.deleteCrashReport(id);
+      reportViewRequestRef.current += 1;
+      setViewLoading(false);
       restoreListFocusAfterDeleteRef.current = true;
       if (viewing?.id === id) {
         reportOpenerRef.current = null;
@@ -146,6 +153,8 @@ export default function CrashReportsSection() {
   const deleteAll = async () => {
     try {
       const result = await window.openBot.deleteAllCrashReports();
+      reportViewRequestRef.current += 1;
+      setViewLoading(false);
       restoreListFocusAfterDeleteRef.current = true;
       reportOpenerRef.current = null;
       setViewing(null);
@@ -213,6 +222,7 @@ export default function CrashReportsSection() {
             className="btn secondary"
             data-testid={`crash-report-open-${r.id}`}
             onClick={(event) => void openReport(r.id, event.currentTarget)}
+            disabled={viewLoading}
             aria-expanded={viewing?.id === r.id}
             aria-controls={viewing?.id === r.id ? "crash-report-detail" : undefined}
           >
@@ -262,7 +272,11 @@ export default function CrashReportsSection() {
               {viewing.stack}
             </pre>
           )}
-          <button type="button" className="btn secondary" data-testid="crash-report-detail-close" onClick={() => setViewing(null)}>
+          <button type="button" className="btn secondary" data-testid="crash-report-detail-close" onClick={() => {
+            reportViewRequestRef.current += 1;
+            setViewLoading(false);
+            setViewing(null);
+          }}>
             {t('settings.crashReportsClose')}
           </button>
         </section>
