@@ -149,6 +149,47 @@ test('browser SSRF proxy validates every subsequent redirect and does not follow
   assert.equal(lookups, 2, 'each hop must independently pass through proxy DNS validation');
 });
 
+test('browser SSRF proxy blocks a changed DNS answer before the formerly public hostname reaches loopback', async (t) => {
+  let dnsLookups = 0;
+  let publicHits = 0;
+  let privateHits = 0;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/private-after-rebind') {
+      privateHits += 1;
+      res.end('must not be reached after DNS rebinding');
+      return;
+    }
+    publicHits += 1;
+    res.end('public response');
+  });
+  const port = await listen(server);
+  t.after(() => closeServer(server));
+
+  const outboundHosts = [];
+  const proxy = await startBrowserEgressProxy({
+    lookupFn: async (hostname) => {
+      assert.equal(hostname, 'rebind.test');
+      dnsLookups += 1;
+      return [{ address: dnsLookups === 1 ? '93.184.216.34' : '127.0.0.1' }];
+    },
+    requestFn: (options) => {
+      outboundHosts.push(options.hostname);
+      return http.request({ ...options, hostname: '127.0.0.1' });
+    },
+  });
+  t.after(() => proxy.close());
+
+  const first = await proxiedRequest(proxy.server, 'http://rebind.test:' + port + '/public');
+  assert.equal(first.status, 200, 'the initial public DNS answer may reach the controlled public fixture');
+
+  const rebound = await proxiedRequest(proxy.server, 'http://rebind.test:' + port + '/private-after-rebind');
+  assert.equal(rebound.status, 403, 'a later private DNS answer must be rejected before upstream creation');
+  assert.equal(dnsLookups, 2, 'the same hostname must be resolved again for the later request');
+  assert.deepEqual(outboundHosts, ['93.184.216.34'], 'only the validated public IP may reach the upstream connector');
+  assert.equal(publicHits, 1);
+  assert.equal(privateHits, 0, 'the loopback endpoint must receive zero requests after the answer changes');
+});
+
 test('browser SSRF proxy rejects mixed public/private DNS answers and DNS failures before connecting', async (t) => {
   let outboundCalls = 0;
   const proxy = await startBrowserEgressProxy({
@@ -215,6 +256,7 @@ test('browser SSRF proxy keeps private LAN, link-local and metadata blocked even
       if (hostname === 'lan.test') return [{ address: '10.0.0.8' }];
       if (hostname === 'loopback.test') return [{ address: '127.0.0.1' }];
       if (hostname === 'metadata.test' || hostname === 'localhost') return [{ address: '169.254.169.254' }];
+      if (hostname === 'public.localhost' || hostname === 'public.localhost.') return [{ address: '93.184.216.34' }];
       throw new Error('Unexpected hostname: ' + hostname);
     },
     requestFn: () => {
@@ -223,7 +265,7 @@ test('browser SSRF proxy keeps private LAN, link-local and metadata blocked even
     },
   });
   t.after(() => proxy.close());
-  for (const target of ['http://lan.test/resource', 'http://loopback.test/resource', 'http://metadata.test/latest/meta-data/', 'http://localhost/latest/meta-data/']) {
+  for (const target of ['http://lan.test/resource', 'http://loopback.test/resource', 'http://metadata.test/latest/meta-data/', 'http://localhost/latest/meta-data/', 'http://public.localhost/resource', 'http://public.localhost./resource']) {
     const response = await proxiedRequest(proxy.server, target);
     assert.equal(response.status, 403, target);
   }
@@ -373,4 +415,54 @@ test('browser proxy bounds DNS lookup and never opens a late upstream after time
   releaseLookup();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(upstreamCalls, 0, 'late DNS completion must not start an outbound request');
+});
+
+
+test('browser proxy expires an HTTP upstream whose TCP connection never completes', async (t) => {
+  const proxy = await startBrowserEgressProxy({
+    httpUpstreamTimeoutMs: 25,
+    lookupFn: async () => [{ address: '93.184.216.34' }],
+    requestFn: (options) => http.request({
+      ...options,
+      createConnection: () => new net.Socket(),
+    }),
+  });
+  t.after(() => proxy.close());
+
+  const response = await proxiedRequest(proxy.server, 'http://held-connect.test/resource');
+  assert.equal(response.status, 504);
+  assert.equal(response.body, 'Browser HTTP upstream timed out.');
+});
+
+test('browser proxy expires an HTTP upstream that accepts a request but never sends response headers', async (t) => {
+  const stalledServer = http.createServer(() => {
+    // Deliberately keep the accepted request open without writing headers.
+  });
+  const stalledPort = await listen(stalledServer);
+  t.after(() => closeServer(stalledServer));
+
+  const proxy = await startBrowserEgressProxy({
+    httpUpstreamTimeoutMs: 25,
+    lookupFn: async () => [{ address: '93.184.216.34' }],
+    requestFn: (options) => http.request({
+      ...options,
+      hostname: '127.0.0.1',
+      port: stalledPort,
+    }),
+  });
+  t.after(() => proxy.close());
+
+  const response = await proxiedRequest(proxy.server, 'http://held-response.test/resource');
+  assert.equal(response.status, 504);
+  assert.equal(response.body, 'Browser HTTP upstream timed out.');
+});
+
+test('browser proxy validates the HTTP upstream idle timeout range before binding', async () => {
+  for (const httpUpstreamTimeoutMs of [0, -1, 120_001, 1.5, Number.NaN]) {
+    await assert.rejects(
+      startBrowserEgressProxy({ httpUpstreamTimeoutMs }),
+      /Invalid browser HTTP upstream timeout/,
+      `reject invalid HTTP upstream timeout ${String(httpUpstreamTimeoutMs)}`,
+    );
+  }
 });

@@ -33,7 +33,11 @@ export type BrowserProxyConnectFn = (options: {
 
 export type BrowserProxyRequestFn = (options: RequestOptions) => ClientRequest;
 
+export const DEFAULT_BROWSER_HTTP_UPSTREAM_TIMEOUT_MS = 30_000;
+
 export interface BrowserEgressProxyOptions {
+  /** Idle deadline for ordinary HTTP upstream connect/response/body progress (default 30000; range 1..120000). */
+  httpUpstreamTimeoutMs?: number;
   /** Explicit localhost/loopback only; RFC1918, link-local and metadata remain blocked. */
   allowLocalUrls?: boolean;
   /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
@@ -112,7 +116,9 @@ function normalizeHost(hostname: string): string {
 }
 
 function isLocalHostname(hostname: string): boolean {
-  return hostname === 'localhost' || hostname.endsWith('.localhost');
+  // A trailing root dot is equivalent to the undotted DNS name.
+  const host = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+  return host === 'localhost' || host.endsWith('.localhost');
 }
 
 function isLoopbackAddress(address: string): boolean {
@@ -176,15 +182,20 @@ async function resolveEndpoint(
     throw new Error('Destination did not resolve to an address.');
   }
 
-  // Reject mixed public/private answers as a whole. Local opt-in is limited
-  // to an explicit localhost/loopback target, never arbitrary private or metadata IPs.
+  // Reject mixed public/private answers as a whole. An explicit localhost
+  // or loopback target must resolve exclusively to loopback, even when an
+  // injected or misconfigured resolver returns a public address.
   const explicitLoopbackTarget = localName || isLoopbackAddress(host);
   for (const answer of addresses) {
     if (!answer || isIP(answer.address) === 0) {
       throw new Error('Destination DNS returned an invalid IP address.');
     }
+    const loopbackAnswer = isLoopbackAddress(answer.address);
+    if (options.allowLocalUrls === true && explicitLoopbackTarget && !loopbackAnswer) {
+      throw new Error('Explicit localhost target must resolve only to loopback addresses.');
+    }
     if (isPrivateIp(answer.address, options.nat64Prefixes)) {
-      const approvedLoopback = options.allowLocalUrls === true && explicitLoopbackTarget && isLoopbackAddress(answer.address);
+      const approvedLoopback = options.allowLocalUrls === true && explicitLoopbackTarget && loopbackAnswer;
       if (!approvedLoopback) throw new Error('Destination resolves to a local or non-public address.');
     }
   }
@@ -299,6 +310,10 @@ function defaultConnect(options: { host: string; port: number; family: number; p
 export async function startBrowserEgressProxy(
   options: BrowserEgressProxyOptions = {},
 ): Promise<BrowserEgressProxy> {
+  const httpUpstreamTimeoutMs = options.httpUpstreamTimeoutMs ?? DEFAULT_BROWSER_HTTP_UPSTREAM_TIMEOUT_MS;
+  if (!Number.isInteger(httpUpstreamTimeoutMs) || httpUpstreamTimeoutMs < 1 || httpUpstreamTimeoutMs > 120_000) {
+    throw new Error('Invalid browser HTTP upstream timeout (expected 1..120000 ms).');
+  }
   const policyOptions: BrowserEgressProxyOptions = {
     ...options,
     nat64Prefixes: getEffectiveNat64Prefixes(options.nat64Prefixes),
@@ -335,21 +350,88 @@ export async function startBrowserEgressProxy(
 
       upstream.on('socket', trackSocket);
       const destroyUpstream = () => upstream.destroy();
-      req.once('aborted', destroyUpstream);
+      let upstreamTimer: ReturnType<typeof setTimeout> | undefined;
+      let socketConnected = false;
+      let upstreamResponseStarted = false;
+      const clearUpstreamTimer = () => {
+        if (upstreamTimer) clearTimeout(upstreamTimer);
+        upstreamTimer = undefined;
+      };
+      const armUpstreamTimer = () => {
+        clearUpstreamTimer();
+        upstreamTimer = setTimeout(() => {
+          const timeoutError = new Error(
+            `Browser HTTP upstream made no progress for ${httpUpstreamTimeoutMs} ms.`,
+          );
+          timeoutError.name = 'TimeoutError';
+          upstream.destroy(timeoutError);
+        }, httpUpstreamTimeoutMs);
+        upstreamTimer.unref?.();
+      };
+
+      // Start before socket assignment to bound a stalled TCP connect. Once
+      // connected, reset on request upload, response headers and body chunks
+      // so long active transfers are not cut off by an absolute wall clock.
+      armUpstreamTimer();
+      upstream.once('socket', (socket) => {
+        if (socket.connecting) {
+          socket.once('connect', () => {
+            socketConnected = true;
+            armUpstreamTimer();
+          });
+        } else {
+          socketConnected = true;
+          armUpstreamTimer();
+        }
+      });
+      req.on('data', () => {
+        if (socketConnected) armUpstreamTimer();
+      });
+      req.once('aborted', () => {
+        clearUpstreamTimer();
+        destroyUpstream();
+      });
       res.once('close', () => {
+        clearUpstreamTimer();
         if (!res.writableEnded) upstream.destroy();
       });
 
       upstream.once('response', (upstreamRes) => {
+        upstreamResponseStarted = true;
+        armUpstreamTimer();
         res.writeHead(
           upstreamRes.statusCode ?? 502,
           upstreamRes.statusMessage,
           outboundResponseHeaders(upstreamRes.headers),
         );
-        upstreamRes.once('aborted', () => res.destroy());
+        upstreamRes.once('aborted', () => {
+          clearUpstreamTimer();
+          res.destroy();
+        });
+        upstreamRes.on('data', armUpstreamTimer);
+        upstreamRes.once('end', clearUpstreamTimer);
+        upstreamRes.once('close', clearUpstreamTimer);
         upstreamRes.pipe(res);
       });
-      upstream.once('error', () => badGatewayResponse(res));
+      upstream.once('error', (error) => {
+        clearUpstreamTimer();
+        if ((error as NodeJS.ErrnoException).name === 'TimeoutError') {
+          if (res.headersSent) res.destroy();
+          else {
+            res.statusCode = 504;
+            res.setHeader('content-type', 'text/plain; charset=utf-8');
+            res.setHeader('connection', 'close');
+            res.end('Browser HTTP upstream timed out.');
+          }
+          return;
+        }
+        badGatewayResponse(res);
+      });
+      upstream.once('close', () => {
+        // ClientRequest can close before the response body finishes. Keep the
+        // idle deadline armed until IncomingMessage reaches end/close.
+        if (!upstreamResponseStarted) clearUpstreamTimer();
+      });
       req.pipe(upstream);
     }).catch(() => deniedResponse(res));
   });
