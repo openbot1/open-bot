@@ -116,6 +116,10 @@ export default function CommandPalette({
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  // The Model Picker is another modal. When this palette action opens it,
+  // focus ownership transfers to the new dialog instead of returning to the
+  // element that opened the palette.
+  const focusTransferRef = useRef(false);
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement
@@ -163,6 +167,7 @@ export default function CommandPalette({
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      if (focusTransferRef.current) return;
       const canRestoreFocus = (element: HTMLElement): boolean =>
         element.isConnected &&
         element !== document.body &&
@@ -295,7 +300,10 @@ export default function CommandPalette({
         label: t('palette.switchModel'),
         description: t('palette.switchModelDesc'),
         searchText: `${t('palette.switchModel')} ${t('palette.switchModelDesc')}`,
-        run: onOpenModelPicker,
+        run: () => {
+          focusTransferRef.current = true;
+          onOpenModelPicker();
+        },
       },
       {
         key: 'action:open-settings',
