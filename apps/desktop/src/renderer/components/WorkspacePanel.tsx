@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { normalizeSearchText } from './settings/settingsTabs';
 import type { WorkspaceFileEntryView, WorkspaceSnapshotView, WorkspaceSummaryView } from '../types';
 
 function isWorkspaceFileEntryVisible(
@@ -57,6 +58,8 @@ export default function WorkspacePanel({
   onListFiles,
 }: WorkspacePanelProps) {
   const t = useT();
+  const searchInputId = useId();
+  const [searchQuery, setSearchQuery] = useState('');
   const [name, setName] = useState('');
   const nameEditGenerationRef = useRef(0);
   const [selectedSnapshots, setSelectedSnapshots] = useState<Record<string, string>>({});
@@ -129,6 +132,25 @@ export default function WorkspacePanel({
     setRestoreTarget(null);
   };
 
+  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
+  const filteredWorkspaces = searchTokens.length === 0
+    ? workspaces
+    : workspaces.filter((workspace) => {
+      const searchable = normalizeSearchText([
+        workspace.name,
+        workspace.id,
+        workspace.backend === 'container' ? t('workspace.backendContainer') : t('workspace.backendLocal'),
+        workspace.status,
+        t(WORKSPACE_STATUS_LABEL_KEYS[workspace.status]),
+        workspace.profile,
+        workspace.botId ?? '',
+        workspace.degradedReason ?? '',
+        workspace.isolation?.kind ?? '',
+        workspace.isolation?.detail ?? '',
+      ].join(' '));
+      return searchTokens.every((token) => searchable.includes(token));
+    });
+
   const createWorkspace = async (backend: 'local' | 'container'): Promise<void> => {
     const submittedName = name;
     const editGeneration = nameEditGenerationRef.current;
@@ -180,6 +202,37 @@ export default function WorkspacePanel({
         </div>
       </section>
 
+      {workspaces.length > 0 ? (
+        <section className="workspace-search-panel" aria-label={t('workspace.searchLabel')}>
+          <label htmlFor={searchInputId}>{t('workspace.searchLabel')}</label>
+          <div className="workspace-search-controls">
+            <input
+              id={searchInputId}
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={t('workspace.searchPlaceholder')}
+              aria-controls="workspace-grid"
+              data-testid="workspace-search"
+            />
+            {searchQuery.length > 0 ? (
+              <button
+                className="btn secondary workspace-search-clear"
+                type="button"
+                aria-label={t('workspace.searchClear')}
+                data-testid="workspace-search-clear"
+                onClick={() => setSearchQuery('')}
+              >
+                {t('workspace.searchClear')}
+              </button>
+            ) : null}
+          </div>
+          <p className="workspace-search-results" role="status" aria-live="polite" aria-atomic="true">
+            {t('workspace.searchResults', { count: filteredWorkspaces.length, total: workspaces.length })}
+          </p>
+        </section>
+      ) : null}
+
       {error ? <p className="workspace-error" role="alert">{error}</p> : null}
       <div className="workspace-sr-only" role="status" aria-live="polite" aria-atomic="true">
         {loading ? t('workspace.loading') : busy ? t('workspace.operationInProgress') : ''}
@@ -190,9 +243,12 @@ export default function WorkspacePanel({
         </p>
       ) : null}
       {!loading && !busy && workspaces.length === 0 ? <p className="workspace-empty">{t('workspace.empty')}</p> : null}
+      {!loading && !busy && workspaces.length > 0 && filteredWorkspaces.length === 0 ? (
+        <p className="workspace-empty" data-testid="workspace-search-empty">{t('workspace.searchEmpty')}</p>
+      ) : null}
 
-      <section className="workspace-grid" aria-label={t('workspace.title')} aria-busy={loading || busy}>
-        {workspaces.map((workspace) => {
+      <section className="workspace-grid" id="workspace-grid" aria-label={t('workspace.title')} aria-busy={loading || busy}>
+        {filteredWorkspaces.map((workspace) => {
           const snapshots = snapshotsByWorkspace[workspace.id] ?? [];
           const selectedId = selectedSnapshots[workspace.id] ?? '';
           const restoringThis = restoreTarget?.workspaceId === workspace.id;

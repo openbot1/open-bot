@@ -821,5 +821,59 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'bot to be gone after confirm',
   );
 
+  // --- Workspace inventory search: verify the real renderer, not only source contracts. ---
+  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening navigation for Workspace Manager search');
+  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'navigation menu before Workspace Manager search');
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('[data-nav-key="workspaces"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'opening Workspace Manager for search acceptance',
+  );
+  await waitFor(`!!document.querySelector('.workspace-page-header h1')`, 15_000, 'Workspace Manager page to render for search');
+  await waitFor(`document.querySelector('.workspace-grid')?.getAttribute('aria-busy') === 'false'`, 15_000, 'workspace list to finish loading before search acceptance');
+
+  const createLocalWorkspace = async (name, label) => {
+    assert.equal(await typeIntoInput('.workspace-name-field input', name), true, `entering ${label} workspace name`);
+    assert.equal(
+      await evalJsStrict(`(() => { const button = document.querySelector('.workspace-create-actions button:first-child'); if (!button || button.disabled) return false; button.click(); return true; })()`),
+      true,
+      `creating ${label} local workspace through the renderer`,
+    );
+    await waitFor(
+      `[...document.querySelectorAll('.workspace-card-title h2')].some((heading) => heading.textContent.trim() === ${JSON.stringify(name)})`,
+      20_000,
+      `${label} workspace card to render`,
+    );
+    await waitFor('document.querySelector(".workspace-grid")?.getAttribute("aria-busy") === "false"', 15_000, 'workspace operation to finish');
+  };
+
+  await createLocalWorkspace('Réunion Acceptance Archive', 'accented');
+  await createLocalWorkspace('Research Archive', 'second');
+  assert.equal(await evalJsStrict(`document.querySelectorAll('.workspace-card').length`), 2, 'two workspaces are available before filtering');
+
+  assert.equal(await typeIntoInput('[data-testid="workspace-search"]', 'reunion'), true, 'searching accented workspace name without the accent');
+  await waitFor(
+    `document.querySelectorAll('.workspace-card').length === 1 && document.querySelector('.workspace-card-title h2')?.textContent.trim() === 'Réunion Acceptance Archive'`,
+    10_000,
+    'accent-insensitive search to find the matching workspace',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelector('.workspace-search-results')?.textContent.includes('1') ?? false`),
+    true,
+    'live result count announces one matching workspace',
+  );
+  await captureUiScreenshot('workspace-manager-search-results');
+
+  assert.equal(await typeIntoInput('[data-testid="workspace-search"]', 'acceptance research'), true, 'searching with two tokens that belong to different workspaces');
+  await waitFor(`document.querySelectorAll('.workspace-card').length === 0 && !!document.querySelector('[data-testid="workspace-search-empty"]')`, 10_000, 'AND search to show the empty state when tokens do not match the same workspace');
+  await captureUiScreenshot('workspace-manager-search-empty');
+
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('[data-testid="workspace-search-clear"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'clearing the Workspace Manager search',
+  );
+  await waitFor(`document.querySelectorAll('.workspace-card').length === 2 && !document.querySelector('[data-testid="workspace-search-empty"]')`, 10_000, 'Clear to restore the complete workspace inventory');
+
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
 });
