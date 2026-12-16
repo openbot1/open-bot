@@ -18,7 +18,7 @@ test('browser process egress ADR covers desktop OS enforcement paths', () => {
 test('browser process egress ADR requires a dedicated process identity and exact proxy exception', () => {
   assert.match(adr, /dedicated browser-runner identity/i);
   assert.match(adr, /exact loopback proxy address\/port/i);
-  assert.match(adr, /non-proxy loopback blocked/i);
+  assert.match(adr, /every other loopback port must be denied/i);
   assert.match(adr, /unknown child identity.*launch failure/i);
   assert.match(adr, /Do not alter host-wide firewall defaults/i);
 });
