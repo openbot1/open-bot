@@ -16,6 +16,9 @@ test('Command Palette is a modal dialog with a bounded focus surface', () => {
   assert.match(palette, /!event\.shiftKey && \(active === last \|\| active === dialog \|\| !dialog\.contains\(active\)\)/);
   assert.match(palette, /window\.removeEventListener\('keydown', onKey, true\)/);
   assert.match(palette, /canRestoreFocus\(previouslyFocused\)/);
+  assert.match(palette, /const focusTransferRef = useRef\\(false\\)/);
+  assert.match(palette, /focusTransferRef\\.current = true;\\s*onOpenModelPicker\\(\\)/);
+  assert.match(palette, /if \\(focusTransferRef\\.current\\) return;/);
   assert.match(palette, /command-palette-focus-fallback/);
   assert.match(app, /className="app-body" tabIndex=\{-1\} data-testid="command-palette-focus-fallback"/);
 });
