@@ -20,16 +20,17 @@ ws.restoreSnapshot(snap.id);
 
 ## Backend
 
-- `local` (mặc định): `BotBoxManager` — thư mục riêng + env
-  allow-list + bwrap/unshare khi có, chạy thường + cảnh báo rõ khi không có.
+- `local` (mặc định): `BotBoxManager` — env allow-list, timeout/cap ghi;
+  `Workspace.exec` yêu cầu filesystem isolation thật: Linux `bwrap` hoặc
+  macOS `sandbox-exec`. Linux `unshare` chỉ tạo user/PID namespace, không
+  cô lập filesystem; chạy thường/host fallback cũng không được chấp nhận cho
+  workspace commands. Nếu không có isolation hoặc backend lỗi, exec bị từ
+  chối trước khi chạy lệnh thay vì âm thầm chạy trên host.
 - `container`: mỗi workspace là một container docker/podman chạy nền
   (`sleep infinity`), file bind-mount vào `/workspace`, exec qua
   `docker exec` / `podman exec`, quota CPU/RAM bằng `--cpus` / `--memory`.
 
-Không có docker/podman thì create với `backend: 'container'` fallback
-về local và đánh dấu workspace `degraded` + lý do — không bao giờ báo
-"đang chạy trong container" khi thực tế chạy local. Máy này không có
-Docker nên container backend hiện ở trạng thái đó (xem container.ts).
+Không có docker/podman thì `create({ backend: 'container' })` chọn local ngay từ đầu và đánh dấu `status: degraded`; file APIs và backend local vẫn trỏ cùng một Local files directory. Tuy nhiên, `Workspace.exec()` chỉ chạy nếu local filesystem isolation thực sự có sẵn; nếu không, lệnh bị từ chối trước khi spawn (không host fallback). Với workspace đã lưu dưới backend `container`, nếu mở lại trên máy không có runtime và Local backend dùng một files directory khác, `get()` từ chối an toàn thay vì tách file-tool và exec sang hai cây dữ liệu. Cần khôi phục container runtime hoặc thực hiện migration dữ liệu tường minh trước khi mở workspace đó.
 
 ## Quota
 
@@ -42,12 +43,38 @@ Docker nên container backend hiện ở trạng thái đó (xem container.ts).
 - Số liệu "đang dùng" đo thật từ đĩa (`dirSizeBytes`); số đã cấp ghi
   riêng.
 
+## Workspace execution trust boundary
+
+Workspace commands are treated as untrusted filesystem writers. The local
+backend therefore passes `requireIsolation: true`: only a filesystem boundary
+(`bwrap` mount namespace or the macOS Seatbelt profile) can execute them.
+The Linux `unshare` fallback is not a filesystem boundary and is reported as
+`isolated: false`; plain-host fallback is refused for `Workspace.exec`.
+Container workspaces use their container mount boundary.
+
+Workspace file reads/writes and snapshot create/restore are refused while a managed workspace command is active. Callers receive a retryable busy error instead of racing an untrusted writer.
+
+Workspace.status().isolation reports the current backend's detected isolation capability even before the first command is attempted. This does not claim that a prior command succeeded: each WorkspaceExecResult.isolation remains the outcome for that run, and WorkspaceMeta.lastIsolation is updated only after a run result.
+
+Snapshot path checks defend against workspace-launched commands within these
+supported isolation boundaries. They do not claim protection from another
+host process running with the same OS account/administrator authority and
+concurrently rewriting the manager's directories; that requires OS-level
+descriptor-relative filesystem primitives beyond Node's path-based APIs.
+
 ## Snapshot / restore
 
 Copy toàn bộ cây file + manifest sha256 từng file. Restore kiểm tra
 hash trước và sau khi copy; lỗi giữa chừng thì rollback về nội dung
 cũ — workspace không rơi vào trạng thái nửa-vời. Giữ tối đa 10
 snapshot/workspace (prune tự động).
+Manifest path được kiểm tra lại trước restore: chặn traversal, symlink và
+collision theo quy tắc filesystem của nền tảng. Trên Windows, restore từ chối
+tên thiết bị DOS, ký tự cấm/ADS, control character và tên kết thúc bằng dấu
+chấm hoặc ASCII space; trên macOS, so sánh tên sau Unicode NFD + case-fold.
+Manager root cũng được kiểm tra bằng `lstat`: manager mới từ chối khởi tạo
+nếu root là symlink/không phải thư mục thường; stale handles từ chối verify,
+list, create và restore snapshot nếu root bị chuyển hướng.
 
 ## Hardening (kế thừa sandbox, không phá API cũ)
 

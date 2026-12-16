@@ -246,6 +246,7 @@ export interface WorkspaceStatusView {
   degradedReason?: string;
   /** Sandbox profile áp cho exec. */
   profile: string;
+  /** Current backend isolation capability; each exec result still reports its own actual outcome. */
   isolation: IsolationInfo | null;
   quota: ResolvedWorkspaceQuota;
   usage: WorkspaceUsage;

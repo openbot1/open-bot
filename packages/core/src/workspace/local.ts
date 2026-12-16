@@ -112,6 +112,10 @@ export class LocalWorkspaceBackend implements WorkspaceBackend {
         : { maxOutputChars: meta.quota.maxOutputChars }),
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
       ...(opts.envValues !== undefined ? { envValues: opts.envValues } : {}),
+      // Workspace file/snapshot integrity depends on commands being unable
+      // to rewrite manager-owned parent paths. Never run a local workspace
+      // command through unshare-only or plain-host fallback.
+      requireIsolation: true,
     });
     const filesDir = this.filesDir(meta.id);
     return {
