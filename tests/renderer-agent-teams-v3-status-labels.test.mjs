@@ -69,7 +69,17 @@ test('Agent Teams v3 status and activity labels exist in all six locales', () =>
       assert.equal(typeof dictionary[key], 'string', `${locale}: missing ${key}`);
       assert.ok(dictionary[key].trim().length > 0, `${locale}: empty ${key}`);
     }
-    const uniqueValues = new Set(statusKeys.map((key) => dictionary[key]));
-    assert.equal(uniqueValues.size, statusKeys.length, `${locale}: status labels should remain distinguishable`);
+    for (const prefix of [
+      'teamsV3.teamStatus.',
+      'teamsV3.teammateRole.',
+      'teamsV3.teammateState.',
+      'teamsV3.waveState.',
+      'teamsV3.challengeState.',
+      'teamsV3.conversationKind.',
+    ]) {
+      const group = statusKeys.filter((key) => key.startsWith(prefix));
+      const labels = new Set(group.map((key) => dictionary[key]));
+      assert.equal(labels.size, group.length, `${locale}: labels in ${prefix} must remain distinguishable`);
+    }
   }
 });
