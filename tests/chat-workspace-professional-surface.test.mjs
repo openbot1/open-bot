@@ -32,7 +32,12 @@ test('Composer has a visible focus-within state and a bounded, resizable input s
 });
 
 test('Chat workspace remains responsive and respects reduced-motion and forced-colors preferences', () => {
-  assert.match(workspaceStyles, /@media \(max-width: 720px\)\s*\{[^}]*\.chat-input > \.composer-box\s*\{[^}]*flex-basis: 100%/s);
+  const mobileStyles = workspaceStyles.slice(
+    workspaceStyles.indexOf('@media (max-width: 720px)'),
+    workspaceStyles.indexOf('@media (max-width: 420px)'),
+  );
+  assert.ok(mobileStyles.includes('@media (max-width: 720px)'), 'mobile breakpoint is present');
+  assert.match(mobileStyles, /\.chat-input > \.composer-box\s*\{[^}]*flex-basis: 100%/s);
   assert.match(workspaceStyles, /@media \(max-width: 420px\)/);
   assert.match(workspaceStyles, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*scroll-behavior: auto/s);
   assert.match(workspaceStyles, /@media \(forced-colors: active\)\s*\{[^}]*outline: 2px solid Highlight/s);
