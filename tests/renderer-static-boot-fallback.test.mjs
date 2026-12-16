@@ -9,7 +9,11 @@ const read = (relativePath) => readFileSync(path.join(root, relativePath), 'utf8
 
 test('renderer HTML exposes a locale-neutral accessible boot fallback before JavaScript starts', () => {
   const html = read('apps/desktop/src/renderer/index.html');
-  assert.match(html, /<html lang="und">/, 'the boot document must not guess the user's locale before settings load');
+  assert.match(html, /<html lang="und">/, 'the boot document must not guess the user locale before settings load');
+  const i18n = read('apps/desktop/src/renderer/i18n/index.ts');
+  assert.match(i18n, /let currentLocale: string = DEFAULT_LOCALE;/);
+  assert.match(i18n, /if \\(typeof document !== 'undefined'\\) document\\.documentElement\\.lang = currentLocale;/,
+    'the renderer must restore the default document language even without a saved locale');, 'the boot document must not guess the user's locale before settings load');
   assert.match(html, /<main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true" aria-label="Open Bot">/);
   assert.match(html, /class="boot-fallback"/, 'the static node must receive the layout class defined by styles.css');
   assert.match(html, /class="boot-fallback-spinner" aria-hidden="true"/);
