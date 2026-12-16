@@ -5658,6 +5658,7 @@
   "memoryV7.tiersTitle": "メモリ層",
   "memoryV7.title": "メモリ v7",
   "modelPicker.changeModel": "モデルを変更",
+  "modelPicker.clearSearch": "クリア",
   "modelPicker.currentSourceDisabled": "実行中のモデルのソースはこのボットで無効になっています。ソースを再度有効にするか、モデルを切り替えるまでボットは実行できません。",
   "modelPicker.customModel": "その他のモデル…",
   "modelPicker.customModelPlaceholder": "モデル名を入力…",

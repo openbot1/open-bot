@@ -274,14 +274,15 @@ test('renderer: Model Picker searches providers and model IDs without flattening
   await waitFor(`document.querySelectorAll('.rail-row').length === 1 && document.querySelector('.rail-row strong')?.textContent === 'Ollama'`, 10_000, 'provider search to narrow the rail');
   assert.equal(await evalJs(`document.querySelectorAll('.rail-group').length`), 1, 'only the matching provider group remains visible');
 
-  assert.equal(await typeSearch('gpt-5'), true, 'searching by model ID');
-  await waitFor(`document.querySelectorAll('.rail-row').length === 1 && document.querySelector('.rail-row strong')?.textContent === 'OpenAI'`, 10_000, 'model ID search to find its provider');
+  assert.equal(await typeSearch('openai gpt-5'), true, 'searching by provider and model as separate words');
+  await waitFor(`document.querySelectorAll('.rail-row').length === 1 && document.querySelector('.rail-row strong')?.textContent === 'OpenAI'`, 10_000, 'multi-word provider and model search to find its provider');
 
   assert.equal(await typeSearch('no-such-model'), true, 'searching for a missing model');
   await waitFor(`!!document.querySelector('[data-testid="model-picker-search-empty"]')`, 10_000, 'empty search result to be announced');
   assert.equal(await evalJs(`document.querySelectorAll('.rail-row').length`), 0, 'no unrelated provider rows remain');
 
-  assert.equal(await typeSearch(''), true, 'clearing search');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="model-picker-search-clear"]')?.getAttribute('aria-label')`), 'Xóa', 'clear action has a localized accessible name');
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="model-picker-search-clear"]'); if (!button) return false; button.click(); return true; })()`), true, 'activating the clear button');
   await waitFor(`document.querySelectorAll('.rail-row').length === 4`, 10_000, 'all providers to return after clearing search');
 });
 

@@ -263,19 +263,19 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
 
   // Search across provider identity, account/source, availability reason and
   // model IDs so a large rail can be narrowed without changing its grouping.
-  const normalizedQuery = normalizeSearchText(searchQuery.trim());
+  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\\s+/).filter(Boolean);
   const matchesSearch = (entry: ProviderRailEntryView): boolean => {
-    if (!normalizedQuery) return true;
-    const searchable = [
+    if (searchTokens.length === 0) return true;
+    const searchable = normalizeSearchText([
       entry.label,
       entry.providerId,
       entry.accountLabel ?? '',
-      entry.models.join(' '),
-      entry.defaultModel,
       sourceText(entry),
       reasonText(entry),
-    ].join(' ');
-    return normalizeSearchText(searchable).includes(normalizedQuery);
+      entry.defaultModel,
+      ...entry.models,
+    ].join(' '));
+    return searchTokens.every((token) => searchable.includes(token));
   };
   const filteredGroups = {
     subscription: rail.groups.subscription.filter(matchesSearch),
@@ -302,14 +302,29 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
         </div>
       )}
       <div className="model-picker-search">
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          aria-label={t('modelPicker.searchLabel')}
-          placeholder={t('modelPicker.searchPlaceholder')}
-          data-testid="model-picker-search"
-        />
+        <label htmlFor="model-picker-search-input">{t('modelPicker.searchLabel')}</label>
+        <div className="model-picker-search-controls">
+          <input
+            id="model-picker-search-input"
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            aria-label={t('modelPicker.searchLabel')}
+            placeholder={t('modelPicker.searchPlaceholder')}
+            data-testid="model-picker-search"
+          />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              className="btn secondary model-picker-search-clear"
+              data-testid="model-picker-search-clear"
+              aria-label={t('modelPicker.clearSearch')}
+              onClick={() => setSearchQuery('')}
+            >
+              {t('modelPicker.clearSearch')}
+            </button>
+          )}
+        </div>
         <p className="hint" aria-live="polite" data-testid="model-picker-search-results">
           {t('modelPicker.searchResults', { count: filteredCount })}
         </p>

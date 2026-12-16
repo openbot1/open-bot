@@ -5658,6 +5658,7 @@
   "memoryV7.tiersTitle": "Memory tiers",
   "memoryV7.title": "Memory v7",
   "modelPicker.changeModel": "Change model",
+  "modelPicker.clearSearch": "Clear",
   "modelPicker.currentSourceDisabled": "The running model's source is disabled for this bot. The bot cannot run until you re-enable the source or switch models.",
   "modelPicker.customModel": "Other model…",
   "modelPicker.customModelPlaceholder": "Type a model name…",

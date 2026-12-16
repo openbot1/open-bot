@@ -13,19 +13,24 @@ const keys = [
   'modelPicker.searchPlaceholder',
   'modelPicker.searchEmpty',
   'modelPicker.searchResults',
+  'modelPicker.clearSearch',
 ];
 
-test('Model Picker search is accessible, searches provider metadata and model IDs, and retains grouped sections', () => {
+test('Model Picker search exposes accessible multi-token search and a clear action', () => {
   assert.match(source, /import \{ normalizeSearchText \} from '\.\/settings\/settingsTabs'/);
+  assert.match(source, /const searchTokens = normalizeSearchText\(searchQuery\)/);
+  assert.match(source, /searchTokens\.every\(\(token\) => searchable\.includes\(token\)\)/);
   assert.match(source, /type="search"/);
+  assert.match(source, /htmlFor="model-picker-search-input"/);
   assert.match(source, /aria-label=\{t\('modelPicker\.searchLabel'\)\}/);
+  assert.match(source, /data-testid="model-picker-search-clear"/);
+  assert.match(source, /aria-label=\{t\('modelPicker\.clearSearch'\)\}/);
   assert.match(source, /aria-live="polite"/);
   assert.match(source, /role="status" data-testid="model-picker-search-empty"/);
-  assert.match(source, /entry\.models\.join\(' '\)/);
-  assert.match(source, /entry\.accountLabel \?\? ''/);
-  assert.match(source, /normalizeSearchText\(searchable\)\.includes\(normalizedQuery\)/);
+  assert.match(source, /entry\.models\.join|\.\.\.entry\.models/);
   assert.match(source, /const entries = filteredGroups\[group\]/);
-  assert.ok(styles.includes('.model-picker-search {'), 'search controls have a dedicated layout');
+  assert.ok(styles.includes('.model-picker-search-controls {'));
+  assert.ok(styles.includes('.model-picker-search-clear {'));
 });
 
 test('Model Picker search labels are translated and locale objects remain aligned', () => {

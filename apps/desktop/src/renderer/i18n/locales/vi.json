@@ -5658,6 +5658,7 @@
   "memoryV7.tiersTitle": "Các tầng memory",
   "memoryV7.title": "Memory v7",
   "modelPicker.changeModel": "Đổi model",
+  "modelPicker.clearSearch": "Xóa",
   "modelPicker.currentSourceDisabled": "Nguồn của model đang chạy đã bị tắt cho bot này. Bot sẽ không chạy được cho tới khi bạn bật lại nguồn hoặc đổi model.",
   "modelPicker.customModel": "Model khác…",
   "modelPicker.customModelPlaceholder": "Nhập tên model…",

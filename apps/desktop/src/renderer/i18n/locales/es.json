@@ -5658,6 +5658,7 @@
   "memoryV7.tiersTitle": "Niveles de memoria",
   "memoryV7.title": "Memoria v7",
   "modelPicker.changeModel": "Cambiar modelo",
+  "modelPicker.clearSearch": "Borrar",
   "modelPicker.currentSourceDisabled": "La fuente del modelo en ejecución está desactivada para este bot. El bot no podrá ejecutarse hasta que reactives la fuente o cambies de modelo.",
   "modelPicker.customModel": "Otro modelo…",
   "modelPicker.customModelPlaceholder": "Escribe un nombre de modelo…",

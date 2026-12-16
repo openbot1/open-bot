@@ -1884,7 +1884,29 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   width: 3px;
 }
 
-/* Model Picker provider/model search: compact, full-width and consistent with the rail. */
-.model-picker-search { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
-.model-picker-search input { min-width: 0; }
+/* Search the provider rail without disturbing selection or engine controls. */
+.model-picker-search {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+.model-picker-search > label {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.model-picker-search-controls {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.model-picker-search-controls input {
+  flex: 1;
+  min-width: 0;
+}
+.model-picker-search-clear {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .model-picker-search .hint { margin: 0; font-size: 12px; }

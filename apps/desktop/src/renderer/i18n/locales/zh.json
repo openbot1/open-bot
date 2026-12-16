@@ -5658,6 +5658,7 @@
   "memoryV7.tiersTitle": "记忆层级",
   "memoryV7.title": "记忆 v7",
   "modelPicker.changeModel": "更换模型",
+  "modelPicker.clearSearch": "清除",
   "modelPicker.currentSourceDisabled": "当前模型的来源已为此机器人关闭。在重新启用该来源或切换模型之前，机器人无法运行。",
   "modelPicker.customModel": "其他模型…",
   "modelPicker.customModelPlaceholder": "输入模型名称…",
