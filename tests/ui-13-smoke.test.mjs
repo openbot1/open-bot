@@ -103,7 +103,7 @@ async function captureUiScreenshot(name) {
       workflowRef: process.env.GITHUB_REF ?? null,
       platform: process.platform,
       screenshots: uiScreenshots,
-    }, null, 2)}\\n`,
+    }, null, 2)}`,
   );
 }
 
