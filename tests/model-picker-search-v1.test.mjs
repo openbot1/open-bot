@@ -19,7 +19,7 @@ const keys = [
 test('Model Picker search exposes accessible multi-token search and a clear action', () => {
   assert.match(source, /import \{ normalizeSearchText \} from '\.\/settings\/settingsTabs'/);
   assert.match(source, /const searchTokens = normalizeSearchText\(searchQuery\)/);
-  assert.ok(source.includes('split(/\\\\s+/)'), 'search query is tokenized on whitespace');
+  assert.match(source, /split\(\/\\s\+\/\)/, 'search query is tokenized on whitespace');
   assert.match(source, /searchTokens\.every\(\(token\) => searchable\.includes\(token\)\)/);
   assert.match(source, /type="search"/);
   assert.match(source, /htmlFor="model-picker-search-input"/);
