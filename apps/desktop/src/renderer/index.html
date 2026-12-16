@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="und">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -40,12 +40,11 @@
     <title>Open Bot</title>
   </head>
   <body>
-    <main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true">
+    <main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true" aria-label="Open Bot">
       <section class="boot-fallback-card">
         <span class="boot-fallback-brand">Open Bot</span>
-        <h1>Đang khởi động Open Bot</h1>
-        <p>Ứng dụng đang khởi tạo giao diện. Nếu màn hình này vẫn còn, hãy tải lại ứng dụng.</p>
-        <a class="boot-fallback-reload" href="./index.html">Tải lại ứng dụng</a>
+        <span class="boot-fallback-spinner" aria-hidden="true"></span>
+        <a class="boot-fallback-reload" href="./index.html" aria-label="⟳" title="⟳">⟳</a>
       </section>
     </main>
     <div id="root"></div>

@@ -402,13 +402,26 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   box-shadow: 0 16px 48px rgba(0, 0, 0, .12);
 }
 .boot-fallback-brand {
-  display: inline-block;
-  margin-bottom: 12px;
+  display: block;
+  margin-bottom: 20px;
   color: var(--accent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .08em;
   text-transform: uppercase;
+}
+.boot-fallback-spinner {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 20px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: boot-fallback-spin 900ms linear infinite;
+}
+@keyframes boot-fallback-spin {
+  to { transform: rotate(360deg); }
 }
 .boot-fallback-card h1 {
   margin: 0 0 10px;
@@ -445,8 +458,18 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     background: ButtonFace;
     color: ButtonText;
   }
+  .boot-fallback-spinner {
+    border-color: GrayText;
+    border-top-color: Highlight;
+  }
   .boot-fallback-reload:focus-visible {
     outline-color: Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-fallback-spinner {
+    animation: none;
+    border-color: var(--accent);
   }
 }
 

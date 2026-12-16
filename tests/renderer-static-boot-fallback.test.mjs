@@ -7,12 +7,16 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => readFileSync(path.join(root, relativePath), 'utf8');
 
-test('renderer HTML exposes an accessible boot fallback before JavaScript starts', () => {
+test('renderer HTML exposes a locale-neutral accessible boot fallback before JavaScript starts', () => {
   const html = read('apps/desktop/src/renderer/index.html');
-  assert.match(html, /<main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true">/);
+  assert.match(html, /<html lang="und">/, 'the boot document must not guess the user's locale before settings load');
+  assert.match(html, /<main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true" aria-label="Open Bot">/);
   assert.match(html, /class="boot-fallback"/, 'the static node must receive the layout class defined by styles.css');
-  assert.match(html, /Đang khởi động Open Bot/);
-  assert.match(html, /href="\.\/index\.html"/);
+  assert.match(html, /class="boot-fallback-spinner" aria-hidden="true"/);
+  assert.match(html, /href="\.\/index\.html" aria-label="⟳" title="⟳">⟳<\/a>/);
+  for (const localizedCopy of ['Đang khởi động Open Bot', 'Starting Open Bot', 'Iniciando Open Bot', 'Démarrage de Open Bot', 'Open Bot を起動中', '正在启动 Open Bot']) {
+    assert.ok(!html.includes(localizedCopy), 'the pre-React fallback must not assume a locale');
+  }
   assert.ok(html.indexOf('id="boot-fallback"') < html.indexOf('id="root"'));
   assert.ok(html.indexOf('id="root"') < html.indexOf('<script type="module"'));
 });
