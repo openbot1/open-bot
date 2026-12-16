@@ -51,6 +51,13 @@ test('bot colour radio group supports roving focus and arrow/Home/End navigation
   assert.match(form, /event\.key === 'ArrowLeft' \|\| event\.key === 'ArrowUp'/);
 });
 
+test('ModelPicker controls remain non-submit actions inside the BotForm native form', () => {
+  const picker = read('apps/desktop/src/renderer/components/ModelPicker.tsx');
+  assert.match(picker, /<button type="button" className="btn secondary" data-testid="model-picker-retry"/);
+  assert.equal((picker.match(/<button type="button" className="btn secondary" onClick=\{onOpenEngines\}>/g) ?? []).length, 2);
+  assert.doesNotMatch(picker, /<button className="btn secondary" (?:data-testid="model-picker-retry"|onClick=\{onOpenEngines\})/);
+});
+
 test('BotForm uses theme tokens, responsive field grids and a persistent action footer', () => {
   assert.match(styles, /\.bot-form-modal\s*\{[\s\S]*?max-height: min\(92vh, 940px\)/);
   assert.match(styles, /\.bot-form-scroll\s*\{[\s\S]*?overflow-y: auto/);
