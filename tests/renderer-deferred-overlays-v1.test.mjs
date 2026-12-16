@@ -13,6 +13,7 @@ import test from 'node:test';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
+const taskPanel = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/TaskPanel.tsx'), 'utf8');
 
 const deferred = [
   'TaskPanel',
@@ -58,8 +59,8 @@ test('interactive surfaces have an explicit conditional mount and accessible sus
   const suspenseFallbacks = [...app.matchAll(/<Suspense fallback=\{<div className="route-loading" role="status" aria-live="polite">\{t\('a2a\.loading'\)\}<\/div>\}>/g)];
   assert.ok(suspenseFallbacks.length >= 4, 'every deferred overlay outside the main route boundary needs an accessible loading status');
   assert.match(app, /<Suspense[\s\S]{0,22000}<ElicitationModal/, 'ElicitationModal must remain inside the main route Suspense boundary');
-  assert.match(app, /<Suspense[\s\S]{0,16000}<CheckpointPanel[\s\S]{0,3000}<\/Suspense>/, 'CheckpointPanel must be covered by the main route boundary');
-  assert.match(app, /<Suspense[\s\S]{0,22000}<TaskPanel/, 'TaskPanel must be covered by the main route boundary');
+  assert.match(app, /<Suspense[\s\S]{0,16000}<CheckpointPanel[\s\S]{0,3000}<\/Suspense>/, 'CheckpointPanel must be covered by the main route Suspense boundary');
+  assert.match(app, /<Suspense[\s\S]{0,22000}<TaskPanel/, 'TaskPanel must be covered by the main route Suspense boundary');
 });
 
 test('lazy ModelPicker retries initial focus after Suspense mount and reads its live dialog ref', () => {
@@ -73,4 +74,31 @@ test('lazy ModelPicker retries initial focus after Suspense mount and reads its 
   assert.match(focusLifecycle, /modelPickerDialogRef\.current/, 'keyboard containment must read the current dialog ref');
   assert.match(focusLifecycle, /modelPickerOpenRef\.current/, 'focus restoration must distinguish close from async bot refresh');
   assert.match(focusLifecycle, /queueMicrotask/, 'focus restoration must run after the closed dialog unmounts');
+});
+
+test('Task Panel announces refresh progress and marks its results busy', () => {
+  assert.match(
+    taskPanel,
+    /<span\s+className="hint"\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="task-panel-loading"\s*>\s*\{loading \? t\('task\.loading'\) : ''\}\s*<\/span>/,
+    'a persistent polite live region announces the loading transition',
+  );
+  assert.match(taskPanel, /<ul className="task-list" aria-busy=\{loading\}>/);
+  assert.match(
+    taskPanel,
+    /<button className="btn secondary" onClick=\{onRefresh\} disabled=\{loading\}>\s*\{t\('task\.refresh'\)\}/,
+    'refresh remains disabled while loading and has a stable action label',
+  );
+});
+
+test('Task Panel withholds the empty state until loading settles and announces the result', () => {
+  const emptyState = taskPanel.match(
+    /\{!loading && tasks\.length === 0 && \([\s\S]*?data-testid="task-panel-empty"[\s\S]*?<\/p>\s*\)\}/,
+  )?.[0];
+
+  assert.ok(emptyState, 'empty-state copy is only mounted after loading settles');
+  assert.match(emptyState, /role="status"/);
+  assert.match(emptyState, /aria-live="polite"/);
+  assert.match(emptyState, /aria-atomic="true"/);
+  assert.match(emptyState, /t\('task\.emptyLine1'\)/);
+  assert.match(emptyState, /t\('task\.emptyLine2'\)/);
 });
