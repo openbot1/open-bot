@@ -172,8 +172,10 @@ test('tools: catalog list/get/refresh/stale', async () => {
   assert.equal(refreshed.rejected.length, 1);
   const after = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(after.count, 19);
-  // Allow the just-added entry's updatedAt to cross the zero-age boundary.
-  await new Promise((resolve) => setTimeout(resolve, 1));
+  // updatedAt and staleCatalogEntriesV30 use millisecond timestamps. Ensure
+  // the refreshed entry is strictly older than the zero-age threshold instead
+  // of racing Date.now() within the same millisecond.
+  await new Promise((resolve) => setTimeout(resolve, 5));
   const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
   assert.equal(stale.staleCount, 19);
   assert.equal(stale.autoRefresh.should, false);

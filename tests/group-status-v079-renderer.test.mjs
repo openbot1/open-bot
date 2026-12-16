@@ -208,6 +208,19 @@ test('renderer: running bot shows typing line + running chip, idle bot shows idl
     true,
     'Bot B member chip stays idle',
   );
+  const runningDot = await evalJs(`(() => {
+    const dot = document.querySelector('[data-testid="group-member-running"][data-bot-id="bot-a"]');
+    return dot ? { role: dot.getAttribute('role'), label: dot.getAttribute('aria-label'), title: dot.getAttribute('title') } : null;
+  })()`);
+  assert.equal(runningDot?.role, 'img', 'running status dot has an announced semantic role');
+  assert.equal(runningDot?.label, `Bot A: ${runningDot?.title}`, 'running status name includes the bot and localized state');
+  const idleDot = await evalJs(`(() => {
+    const dot = document.querySelector('[data-testid="group-member-idle"][data-bot-id="bot-b"]');
+    return dot ? { role: dot.getAttribute('role'), label: dot.getAttribute('aria-label'), title: dot.getAttribute('title') } : null;
+  })()`);
+  assert.equal(idleDot?.role, 'img', 'idle status dot has an announced semantic role');
+  assert.equal(idleDot?.label, `Bot B: ${idleDot?.title}`, 'idle status name includes the bot and localized state');
+
 });
 
 test('renderer: no running bot shows no typing line', { skip: !hasDisplay }, async () => {
