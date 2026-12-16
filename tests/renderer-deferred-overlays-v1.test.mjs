@@ -10,10 +10,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import ts from 'typescript';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
 const taskPanel = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/TaskPanel.tsx'), 'utf8');
+const checkpointPanel = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/CheckpointPanel.tsx'), 'utf8');
+const redactionHelper = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/toolEventRedaction.ts'), 'utf8');
+const compiledRedactionHelper = ts.transpileModule(redactionHelper, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const redactionHelperUrl = `data:text/javascript;base64,${Buffer.from(compiledRedactionHelper).toString('base64')}`;
+const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(redactionHelperUrl);
 
 const deferred = [
   'TaskPanel',
@@ -101,4 +109,77 @@ test('Task Panel withholds the empty state until loading settles and announces t
   assert.match(emptyState, /aria-atomic="true"/);
   assert.match(emptyState, /t\('task\.emptyLine1'\)/);
   assert.match(emptyState, /t\('task\.emptyLine2'\)/);
+});
+
+
+test('Checkpoint Panel displays only the current bot and latest checkpoint-list result', () => {
+  assert.match(checkpointPanel, /const botIdRef = useRef\(botId\)/);
+  assert.match(checkpointPanel, /botIdRef\.current = botId/);
+  assert.match(checkpointPanel, /const visibleRuns = runsForBotId === botId \? runs : \[\]/);
+
+  const start = checkpointPanel.indexOf('  const load = useCallback');
+  const end = checkpointPanel.indexOf('\n  useEffect(() => {', start);
+  const load = checkpointPanel.slice(start, end);
+
+  assert.match(load, /const requestedBotId = botId/);
+  assert.match(load, /const requestId = \+\+loadRequestRef\.current/);
+  assert.match(load, /window\.openBot\.listBotCheckpoints\(requestedBotId\)/);
+  assert.match(load, /botIdRef\.current === requestedBotId/);
+  assert.match(load, /loadRequestRef\.current === requestId/);
+  assert.match(load, /if \(!isCurrent\(\)\) return;/);
+  assert.match(load, /if \(isCurrent\(\)\) setLoading\(false\)/);
+});
+
+test('Checkpoint Panel invalidates pending reads and replay work on unmount', () => {
+  assert.match(checkpointPanel, /const mountedRef = useRef\(false\)/);
+  assert.match(
+    checkpointPanel,
+    /return \(\) => \{\s*mountedRef\.current = false;\s*loadRequestRef\.current \+= 1;\s*replayRequestRef\.current \+= 1;/,
+  );
+  assert.match(checkpointPanel, /mountedRef\.current = true/);
+});
+
+test('a late replay cannot append a previous bot result into the current chat', () => {
+  const start = checkpointPanel.indexOf('  const replay = async');
+  const end = checkpointPanel.indexOf('\n  return (', start);
+  const replay = checkpointPanel.slice(start, end);
+
+  assert.match(replay, /const requestedBotId = botId/);
+  assert.match(replay, /const requestId = \+\+replayRequestRef\.current/);
+  assert.match(replay, /window\.openBot\.replayRun\(requestedBotId, runId, stepIndex\)/);
+  assert.match(replay, /replayRequestRef\.current === requestId/);
+  assert.match(replay, /if \(!isCurrent\(\)\) return;\s*onReplayedRef\.current\(res\.text\)/);
+  assert.match(replay, /if \(isCurrent\(\)\) setReplaying\(''\)/);
+});
+
+test('changing bots invalidates a pending replay and clears the prior busy/error state', () => {
+  assert.match(
+    checkpointPanel,
+    /useEffect\(\(\) => \{\s*replayRequestRef\.current \+= 1;\s*setReplaying\(''\);\s*setError\(''\);\s*void load\(\);\s*\}, \[load\]\)/,
+  );
+});
+
+test('Checkpoint Panel redacts errors and exposes them as accessible alerts', () => {
+  assert.ok(checkpointPanel.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(checkpointPanel.includes("setError(String(redactToolEventValue(e instanceof Error ? e.message : t('checkpoint.loadError'))));"));
+  assert.ok(checkpointPanel.includes("setError(String(redactToolEventValue(e instanceof Error ? e.message : t('checkpoint.replayError'))));"));
+  assert.doesNotMatch(checkpointPanel, /setError\(e instanceof Error \? e\.message/);
+  assert.match(checkpointPanel, /className="error" role="alert" aria-atomic="true"/);
+});
+
+test('Checkpoint Panel display redaction hides common credential shapes but preserves ordinary errors', () => {
+  const secrets = [
+    'Checkpoint load failed: Bearer INLINE_CHECKPOINT_TOKEN',
+    'Replay failed api_key=INLINE_CHECKPOINT_KEY',
+    'https://user:INLINE_CHECKPOINT_PASSWORD@checkpoint.example/replay',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\nINLINE_CHECKPOINT_PRIVATE_KEY\n-----END PRIVATE KEY-----',
+  ];
+
+  for (const secret of secrets) {
+    assert.equal(redactToolEventValue(secret), REDACTED_TOOL_EVENT_VALUE, secret);
+  }
+
+  const ordinary = 'The checkpoint could not be loaded. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
