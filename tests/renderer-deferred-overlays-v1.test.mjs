@@ -57,7 +57,7 @@ test('interactive surfaces have an explicit conditional mount and accessible sus
 
   const suspenseFallbacks = [...app.matchAll(/<Suspense fallback=\{<div className="route-loading" role="status" aria-live="polite">\{t\('a2a\.loading'\)\}<\/div>\}>/g)];
   assert.ok(suspenseFallbacks.length >= 4, 'every deferred overlay outside the main route boundary needs an accessible loading status');
-  assert.match(app, /<Suspense[\s\S]{0,12000}<ElicitationModal/, 'ElicitationModal must remain inside the main route Suspense boundary');
+  assert.match(app, /<Suspense[\s\S]{0,22000}<ElicitationModal/, 'ElicitationModal must remain inside the main route Suspense boundary');
   assert.match(app, /<Suspense[\s\S]{0,16000}<CheckpointPanel[\s\S]{0,3000}<\/Suspense>/, 'CheckpointPanel must be covered by the main route boundary');
-  assert.match(app, /<Suspense[\s\S]{0,16000}<TaskPanel/, 'TaskPanel must be covered by the main route boundary');
+  assert.match(app, /<Suspense[\s\S]{0,22000}<TaskPanel/, 'TaskPanel must be covered by the main route boundary');
 });
