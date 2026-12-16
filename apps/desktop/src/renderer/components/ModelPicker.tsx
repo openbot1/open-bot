@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ProviderRailEntryView, ProviderRailView } from '../types';
 import { useT } from '../i18n/useT';
+import { normalizeSearchText } from './settings/settingsTabs';
 
 /**
  * ModelPicker (M4) — pick a model on the 3-group provider rail:
@@ -58,6 +59,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
   const [error, setError] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [customFor, setCustomFor] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [toggling, setToggling] = useState('');
   const [redetecting, setRedetecting] = useState(false);
   // v1.05 (Team T3): model list self-refresh — status of the most
@@ -258,6 +260,24 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
   const suggestion = currentDisabled
     ? rail.entries.find((e) => e.selectable && e.providerId !== value.providerId)
     : undefined;
+  // This filters presentation only. Model selection, availability state and
+  // engine actions continue to use the original provider rail entries.
+  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
+  const filteredGroups = GROUP_ORDER.map((group) => ({
+    group,
+    entries: rail.groups[group].filter((entry) => {
+      const searchText = normalizeSearchText([
+        entry.label,
+        entry.providerId,
+        entry.accountLabel ?? '',
+        sourceText(entry),
+        reasonText(entry),
+        ...entry.models,
+      ].join(' '));
+      return searchTokens.every((token) => searchText.includes(token));
+    }),
+  })).filter(({ entries }) => entries.length > 0);
+  const hasSearchQuery = searchTokens.length > 0;
 
   return (
     <div>
@@ -276,11 +296,38 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
           )}
         </div>
       )}
+      <div className="model-picker-search">
+        <label htmlFor="model-picker-search-input">{t('modelPicker.searchLabel')}</label>
+        <div className="model-picker-search-controls">
+          <input
+            id="model-picker-search-input"
+            type="search"
+            data-testid="model-picker-search"
+            aria-label={t('modelPicker.searchLabel')}
+            placeholder={t('modelPicker.searchPlaceholder')}
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              className="btn secondary model-picker-search-clear"
+              data-testid="model-picker-search-clear"
+              aria-label={t('modelPicker.clearSearch')}
+              onClick={() => setSearchQuery('')}
+            >
+              {t('modelPicker.clearSearch')}
+            </button>
+          )}
+        </div>
+      </div>
       {allEmpty && <p className="hint">{t('modelPicker.empty')}</p>}
-      {GROUP_ORDER.map((group) => {
-        const entries = rail.groups[group];
-        if (entries.length === 0) return null;
-        return (
+      {hasSearchQuery && filteredGroups.length === 0 && (
+        <p className="hint" role="status" data-testid="model-picker-search-empty">
+          {t('modelPicker.noSearchResults')}
+        </p>
+      )}
+      {filteredGroups.map(({ group, entries }) => (
           <div key={group} className="rail-group">
             <h4 style={{ margin: '14px 0 6px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-dim)', letterSpacing: '.04em' }}>
               {t(groupTitleKey(group))}
@@ -360,8 +407,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
               );
             })}
           </div>
-        );
-      })}
+      ))}
       {error && <p className="error">{error}</p>}
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
         <span className="hint" data-testid="model-picker-updated-at">
