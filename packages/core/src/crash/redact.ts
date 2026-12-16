@@ -96,29 +96,35 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
   // 3. Bearer tokens (header shape + bare shape).
   out = redactBearer(out);
 
-  // 4. Key-like assignments: api_key=…, "apiKey": "…", token: …, password=…
-  // The value is any run of non-space / non-quote / non-comma chars.
+  // 4. Key-like assignments, including JSON/header spellings and values
+  // quoted with spaces. Preserve the key and quote shape, never the value.
   out = out.replace(
-    /\b(api[_-]?key|apikey|access[_-]?token|auth[_-]?token|secret|password|passwd)\b(\s*["']?\s*[:=]\s*["']?)([^\s"',}\]]+)/gi,
-    (_m, key: string, sep: string) => `${key}${sep}${REDACTED}`,
+    /\b(api[_-]?key|apikey|api[_-]?token|access[_-]?(?:key|token)|auth(?:orization)?|auth[_-]?token|refresh[_-]?token|session[_-]?token|token|secret|client[_-]?(?:id[_-]?)?secret|password|passwd|pwd|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|aws[_-]?access[_-]?key[_-]?id|aws[_-]?session[_-]?token|cookie|set-cookie|credential|credentials|passphrase|signature|sig|gh[_-]?token|github[_-]?token)\b(\s*[:=]\s*)(?:"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)'|([^\\s,;}\\]]+))/gi,
+    (_match, key: string, separator: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) => {
+      const value = doubleQuoted !== undefined ? `"${REDACTED}"` : singleQuoted !== undefined ? `'${REDACTED}'` : REDACTED;
+      return `${key}${separator}${value}`;
+    },
   );
 
-  // 5. Bare provider key shapes: sk-…, xai-…, sk-ant-… (20+ chars).
+  // 5. URL userinfo can contain credentials even when no token-shaped
+  // value is present. Keep the scheme/host visible, never user:password.
+  out = out.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/@\\s]+@/gi, `$1${REDACTED}@`);
+
+  // 6. Compact credential formats that do not use key=value syntax.
+  out = out.replace(/\b(?:eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,})\\b/gi, REDACTED);
+
+  // 7. Bare provider key shapes: sk-…, xai-…, sk-ant-… (16+ chars).
   out = out.replace(/\b(?:sk|sk-ant|xai)-[A-Za-z0-9_-]{16,}\b/g, REDACTED);
 
-  // 6. Long standalone hex/base64 runs that look like a token (32+
-  // chars, mixed case/digits) — only when they appear as a whole
-  // token, so hashes in stack traces of *code* (short ids) survive.
-  // This is deliberately narrow: a 64-hex git sha in a message is
-  // not PII, but a 40-char bearer-style token is.
+  // 8. Long standalone hex/base64 runs that look like a token (32+
+  // chars, mixed case/digits) — only when they appear as a whole token.
+  // Keep lowercase 40/64-char SHA digests used in diagnostic identifiers.
   out = out.replace(/\b[A-Za-z0-9+/=_-]{40,}\b/g, (m) => {
-    // Keep it when it looks like a file hash the user pasted
-    // deliberately (all hex, exactly 40/64 chars = sha1/sha256).
     if (/^[0-9a-f]{40}$/.test(m) || /^[0-9a-f]{64}$/.test(m)) return m;
     return REDACTED;
   });
 
-  // 7. Caller-supplied known secrets (exact match).
+  // 9. Caller-supplied known secrets (exact match).
   if (opts.extraSecrets && opts.extraSecrets.length > 0) {
     out = redactSecrets(out, opts.extraSecrets);
   }

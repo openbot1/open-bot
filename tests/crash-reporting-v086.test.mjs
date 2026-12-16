@@ -64,6 +64,41 @@ test('redact: secrets are hidden (bearer, sk-/xai- keys, api_key=, password=)', 
   assert.ok(out.includes('api_key='), 'the key NAME stays (only the value is hidden)');
 });
 
+test('redact: authorization, session/client secrets, cookies, quoted values, URL userinfo and JWTs are hidden', () => {
+  const text = [
+    'Authorization: Basic dXNlcjpwYXNzd29yZA==',
+    '"refresh_token": "refresh token with embedded spaces"',
+    "sessionToken='session value with spaces'",
+    'client_secret: very-long-client-secret-value',
+    'cookie: "sid=COOKIE_SESSION_SECRET; other=COOKIE_ATTRIBUTE_SECRET"',
+    'private_key: "-----BEGIN PRIVATE KEY----- PRIVATE_KEY_MATERIAL -----END PRIVATE KEY-----"',
+    'callback https://service-user:URL_PASSWORD_SECRET@example.test/hook',
+    'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturepayloadlong',
+    'github ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890',
+  ].join('\\n');
+  const out = redactCrashText(text, REDACT);
+  for (const secret of [
+    'dXNlcjpwYXNzd29yZA==',
+    'refresh token with embedded spaces',
+    'session value with spaces',
+    'very-long-client-secret-value',
+    'COOKIE_SESSION_SECRET',
+    'COOKIE_ATTRIBUTE_SECRET',
+    'PRIVATE_KEY_MATERIAL',
+    'service-user',
+    'URL_PASSWORD_SECRET',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturepayloadlong',
+    'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890',
+  ]) {
+    assert.ok(!out.includes(secret), `sensitive value must be redacted: ${secret}`);
+  }
+  assert.ok(out.includes('Authorization: <redacted>'));
+  assert.ok(out.includes('refresh_token: "<redacted>"') || out.includes('"refresh_token": "<redacted>"'));
+  assert.ok(out.includes('https://<redacted>@example.test/hook'));
+  assert.ok(out.includes('plain') === false);
+  assert.equal(redactCrashText('ordinary status message stays visible', REDACT), 'ordinary status message stays visible');
+});
+
 test('redact: known extra secrets are blanked; ordinary text survives', () => {
   const out = redactCrashText('hello world, token MYSECRETTOKEN99 here', {
     ...REDACT,
