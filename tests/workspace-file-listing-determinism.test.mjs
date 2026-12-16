@@ -394,18 +394,48 @@ test('snapshot, restore and destroy share active-exec protection across manager 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workspace-active-exec-'));
   try {
     const managerRoot = path.join(root, 'workspaces');
-    const manager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
-    const workspace = manager.create({ id: 'active-exec-guard-test', backend: 'local' });
+    let signalExecStarted;
+    let releaseExec;
+    const execStarted = new Promise((resolve) => {
+      signalExecStarted = resolve;
+    });
+    // This test exercises the shared active-exec lifecycle counter, not the
+    // OS sandbox itself. Hold the injected container exec open deterministically
+    // so the guard assertions never depend on runner namespace availability.
+    const containerRunner = {
+      commandAvailable: (command) => command === 'docker',
+      run: async (_command, args) => {
+        if (args[0] === 'exec') {
+          signalExecStarted();
+          return new Promise((resolve) => {
+            releaseExec = () => resolve({
+              exitCode: 0,
+              stdout: '',
+              stderr: '',
+              timedOut: false,
+            });
+          });
+        }
+        return { exitCode: 0, stdout: '', stderr: '', timedOut: false };
+      },
+    };
+    const managerOptions = {
+      rootDir: managerRoot,
+      hostBudget: HOST_BUDGET,
+      containerRunner,
+    };
+    const manager = new WorkspaceManager(managerOptions);
+    const workspace = manager.create({ id: 'active-exec-guard-test', backend: 'container' });
     const snapshot = workspace.createSnapshot('before-live-command');
 
     const sameManagerHandle = manager.get(workspace.id);
-    const freshManager = new WorkspaceManager({ rootDir: managerRoot, hostBudget: HOST_BUDGET });
+    const freshManager = new WorkspaceManager(managerOptions);
     const separateManagerHandle = freshManager.get(workspace.id);
     const command = workspace.exec('node', ['-e', 'setTimeout(() => {}, 750)']);
+    await execStarted;
 
     try {
-      // The process-shared active count is incremented synchronously before exec awaits its backend.
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      // The process-shared active count is incremented synchronously before the backend awaits exec.
       for (const handle of [workspace, sameManagerHandle, separateManagerHandle]) {
         assert.throws(
           () => handle.createSnapshot('while-command-runs'),
@@ -423,6 +453,8 @@ test('snapshot, restore and destroy share active-exec protection across manager 
       assert.throws(() => manager.destroy(workspace.id), /workspace commands are running/);
       assert.throws(() => freshManager.destroy(workspace.id), /workspace commands are running/);
     } finally {
+      assert.equal(typeof releaseExec, 'function', 'fake runner reached the pending exec');
+      releaseExec();
       const result = await command;
       assert.equal(result.exitCode, 0, result.stderr);
     }
