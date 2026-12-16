@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { normalizeSearchText } from './settings/settingsTabs';
 import type { WorkspaceFileEntryView, WorkspaceSnapshotView, WorkspaceSummaryView } from '../types';
 
 function isWorkspaceFileEntryVisible(
@@ -42,14 +43,6 @@ const WORKSPACE_STATUS_LABEL_KEYS: Record<WorkspaceSummaryView['status'], string
   stopped: 'workspace.statusStopped',
   destroyed: 'workspace.statusDestroyed',
 };
-
-function normalizeWorkspaceSearchText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
-}
 
 export default function WorkspacePanel({
   workspaces,
@@ -139,11 +132,11 @@ export default function WorkspacePanel({
     setRestoreTarget(null);
   };
 
-  const searchTokens = normalizeWorkspaceSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
+  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
   const filteredWorkspaces = searchTokens.length === 0
     ? workspaces
     : workspaces.filter((workspace) => {
-      const searchable = normalizeWorkspaceSearchText([
+      const searchable = normalizeSearchText([
         workspace.name,
         workspace.id,
         workspace.backend === 'container' ? t('workspace.backendContainer') : t('workspace.backendLocal'),

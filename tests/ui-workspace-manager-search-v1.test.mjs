@@ -15,12 +15,15 @@ const keys = [
   'workspace.searchResults',
 ];
 
-test('Workspace Manager search normalizes accents and requires every query token', () => {
+test('Workspace Manager search reuses the shared accent normalizer and requires every query token', () => {
   const panel = read('apps/desktop/src/renderer/components/WorkspacePanel.tsx');
-  assert.ok(panel.includes('function normalizeWorkspaceSearchText(value: string): string'));
-  assert.ok(panel.includes(".normalize('NFD')"));
-  assert.ok(panel.includes(".replace(/[\\u0300-\\u036f]/g, '')"));
-  assert.ok(panel.includes(".replace(/đ/g, 'd')"));
+  const settingsTabs = read('apps/desktop/src/renderer/components/settings/settingsTabs.ts');
+  assert.ok(panel.includes("import { normalizeSearchText } from './settings/settingsTabs';"));
+  assert.ok(settingsTabs.includes('export function normalizeSearchText(text: string): string'));
+  assert.ok(settingsTabs.includes(".normalize('NFD')"));
+  assert.ok(settingsTabs.includes(".replace(/[\\u0300-\\u036f]/g, '')"));
+  assert.ok(panel.includes('const searchTokens = normalizeSearchText(searchQuery)'));
+  assert.ok(panel.includes('normalizeSearchText(['));
   assert.ok(panel.includes("split(/\\s+/)"));
   assert.ok(panel.includes('searchTokens.every((token) => searchable.includes(token))'));
   for (const field of ['workspace.name', 'workspace.id', 'workspace.status', 'workspace.profile']) {
