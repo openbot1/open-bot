@@ -179,7 +179,7 @@ test('IPC the monitor needs exists in main + preload + global.d.ts', () => {
 test('monitor panel wired into App view + Sidebar nav (appended at the end)', () => {
   const app = read(['apps', 'desktop', 'src', 'renderer', 'App.tsx']);
   const sidebar = read(['apps', 'desktop', 'src', 'renderer', 'components', 'Sidebar.tsx']);
-  assert.ok(app.includes("import McpTasksMonitorPanel from './components/McpTasksMonitorPanel'"));
+  assert.match(app, /const McpTasksMonitorPanel = lazy\(\(\) => import\('\.\/components\/McpTasksMonitorPanel'\)\);/, 'App must lazy-load McpTasksMonitorPanel');
   assert.ok(app.includes("'mcp-tasks-monitor'"));
   assert.ok(app.includes('<McpTasksMonitorPanel onBack={() => setView(\'chat\')} />'));
   assert.ok(app.includes('onOpenMcpTasksMonitor={() => setView(\'mcp-tasks-monitor\')}'));
