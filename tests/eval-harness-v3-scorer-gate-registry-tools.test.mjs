@@ -15,13 +15,13 @@
  * regression), `createDefaultTools` binding without duplicates, and
  * `evalHarness.v3.*` keys present in all 6 locales.
  *
- * Runs the sample suite with real `node` in temp containers (fast, no
- * network, no Docker, no model). Run after building tools (which
+ * Runs the sample suite with real `node` in temporary workdirs using the
+ * local test backend (no Docker registry, network, or model dependency). Run after building tools (which
  * builds core first):
  *   npm run build --workspace=@open-bot/tools
  *   node --test tests/eval-harness-v3-scorer-gate-registry-tools.test.mjs
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -51,7 +51,34 @@ import {
   saveEvalHarnessV3Registry,
   saveEvalHarnessV3Report,
   scriptedEvalHarnessV3Executor,
+  resetEvalHarnessV3ProbeCache,
 } from '../packages/core/dist/evalHarnessV3/index.js';
+
+
+/**
+ * These are deterministic runner/unit tests, not Docker integration tests.
+ * Hide Docker and bwrap from the backend probe for this test process only.
+ * Child commands still inherit the original PATH, so host Node and sh work.
+ */
+const originalEvalPath = process.env.PATH;
+let evalBackendProbeDir;
+if (process.platform !== 'win32') {
+  evalBackendProbeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-eval-local-backend-'));
+  const whichShim = path.join(evalBackendProbeDir, 'which');
+  fs.writeFileSync(
+    whichShim,
+    '#!/bin/sh\ncase "$1" in docker|bwrap) exit 1 ;; esac\ncommand -v "$1"\n',
+    { mode: 0o755 },
+  );
+  process.env.PATH = [evalBackendProbeDir, originalEvalPath ?? ''].filter(Boolean).join(path.delimiter);
+  resetEvalHarnessV3ProbeCache();
+}
+after(() => {
+  if (originalEvalPath === undefined) delete process.env.PATH;
+  else process.env.PATH = originalEvalPath;
+  if (evalBackendProbeDir) fs.rmSync(evalBackendProbeDir, { recursive: true, force: true });
+  resetEvalHarnessV3ProbeCache();
+});
 
 const CTX = { workspaceDir: '/tmp', signal: undefined };
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
