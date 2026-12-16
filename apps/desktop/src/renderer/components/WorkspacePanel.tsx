@@ -247,7 +247,7 @@ export default function WorkspacePanel({
         <p className="workspace-empty" data-testid="workspace-search-empty">{t('workspace.searchEmpty')}</p>
       ) : null}
 
-      <section id="workspace-grid" className="workspace-grid" aria-label={t('workspace.title')} aria-busy={loading || busy}>
+      <section className="workspace-grid" id="workspace-grid" aria-label={t('workspace.title')} aria-busy={loading || busy}>
         {filteredWorkspaces.map((workspace) => {
           const snapshots = snapshotsByWorkspace[workspace.id] ?? [];
           const selectedId = selectedSnapshots[workspace.id] ?? '';

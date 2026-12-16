@@ -41,6 +41,7 @@ test('Workspace Manager search exposes labelled, clearable controls and live res
   assert.ok(panel.includes('<label htmlFor={searchInputId}>{t(\'workspace.searchLabel\')}</label>'));
   assert.ok(panel.includes('type="search"'));
   assert.ok(panel.includes('aria-controls="workspace-grid"'));
+  assert.ok(panel.includes('<section className="workspace-grid" id="workspace-grid"'));
   assert.ok(panel.includes('data-testid="workspace-search"'));
   assert.ok(panel.includes('data-testid="workspace-search-clear"'));
   assert.ok(panel.includes('aria-live="polite" aria-atomic="true"'));
