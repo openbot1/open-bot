@@ -183,3 +183,23 @@ test('Checkpoint Panel display redaction hides common credential shapes but pres
   const ordinary = 'The checkpoint could not be loaded. Please try again.';
   assert.equal(redactToolEventValue(ordinary), ordinary);
 });
+
+
+test('Approval Tray pending decision count is announced as a named polite status', () => {
+  const source = readFileSync(
+    path.join(root, 'apps/desktop/src/renderer/components/ApprovalTray.tsx'),
+    'utf8',
+  );
+  const countBadge = source.match(
+    /<span(?=[^>]*data-testid="approval-tray-count")[^>]*>[\s\S]*?<\/span>/,
+  )?.[0];
+
+  assert.ok(countBadge, 'approval tray count badge is present');
+  assert.match(countBadge, /role="status"/);
+  assert.match(countBadge, /aria-live="polite"/);
+  assert.match(countBadge, /aria-atomic="true"/);
+  assert.ok(
+    countBadge.includes("aria-label={`" + "${t('approval.trayTitle')}: ${total}" + "`}"),
+    'the live status includes localized tray context and the current total',
+  );
+});
