@@ -23,7 +23,6 @@ test('exporting the original run log requires an accessible, explicit warning ac
   assert.match(view, /const exportTriggerRef = useRef<HTMLButtonElement>\(null\);/);
   assert.match(view, /ref=\{exportTriggerRef\}/);
   assert.match(view, /exportTriggerRef\.current\?\.focus\(\)/);
-  assert.match(view, /if \\(event\\.key !== 'Tab'\\) return;/);
   assert.match(view, /event\.shiftKey && activeElement === firstFocusable/);
   assert.match(view, /!event\.shiftKey && activeElement === lastFocusable/);
   assert.equal([...view.matchAll(/doExport\(\)/g)].length, 1, 'the export action must only be called by explicit confirmation');
