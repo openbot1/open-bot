@@ -61,3 +61,16 @@ test('interactive surfaces have an explicit conditional mount and accessible sus
   assert.match(app, /<Suspense[\s\S]{0,16000}<CheckpointPanel[\s\S]{0,3000}<\/Suspense>/, 'CheckpointPanel must be covered by the main route boundary');
   assert.match(app, /<Suspense[\s\S]{0,22000}<TaskPanel/, 'TaskPanel must be covered by the main route boundary');
 });
+
+test('lazy ModelPicker retries initial focus after Suspense mount and reads its live dialog ref', () => {
+  const start = app.indexOf('Keep keyboard focus inside the Model Picker');
+  const end = app.indexOf('Load bots on first render.', start);
+  assert.ok(start >= 0 && end > start, 'Model Picker focus lifecycle must remain explicit in App');
+  const focusLifecycle = app.slice(start, end);
+
+  assert.match(focusLifecycle, /requestAnimationFrame/, 'initial focus must retry after the lazy dialog can mount');
+  assert.match(focusLifecycle, /cancelAnimationFrame/, 'a pending focus retry must be cancelled during cleanup');
+  assert.match(focusLifecycle, /modelPickerDialogRef\.current/, 'keyboard containment must read the current dialog ref');
+  assert.match(focusLifecycle, /modelPickerOpenRef\.current/, 'focus restoration must distinguish close from async bot refresh');
+  assert.match(focusLifecycle, /queueMicrotask/, 'focus restoration must run after the closed dialog unmounts');
+});
