@@ -1418,7 +1418,33 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
 
       <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
-          <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
+          <section className="chat-empty-state" data-testid="chat-empty-state" aria-labelledby="chat-empty-title">
+            <span className="chat-empty-mark" aria-hidden="true">✳</span>
+            <span className="chat-empty-kicker">{t('chat.emptyKicker')}</span>
+            <h1 id="chat-empty-title">{t('chat.emptyTitle', { name: bot.name })}</h1>
+            <p className="chat-empty-description">{t('chat.emptyDescription')}</p>
+            <p className="chat-empty-greeting">{t('chat.emptyGreeting', { name: bot.name })}</p>
+            <div className="chat-empty-suggestions" role="group" aria-label={t('chat.quickStartLabel')}>
+              <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-plan"
+                onClick={() => { onInputChange(t('chat.quickStart.plan.prompt')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span className="chat-empty-suggestion-icon" aria-hidden="true">↗</span>
+                <span className="chat-empty-suggestion-copy"><strong>{t('chat.quickStart.plan.title')}</strong><span>{t('chat.quickStart.plan.description')}</span></span>
+                <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-explore"
+                onClick={() => { onInputChange(t('chat.quickStart.explore.prompt')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span className="chat-empty-suggestion-icon" aria-hidden="true">⌂</span>
+                <span className="chat-empty-suggestion-copy"><strong>{t('chat.quickStart.explore.title')}</strong><span>{t('chat.quickStart.explore.description')}</span></span>
+                <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-code"
+                onClick={() => { onInputChange(t('chat.quickStart.code.prompt')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span className="chat-empty-suggestion-icon" aria-hidden="true">&lt;/&gt;</span>
+                <span className="chat-empty-suggestion-copy"><strong>{t('chat.quickStart.code.title')}</strong><span>{t('chat.quickStart.code.description')}</span></span>
+                <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </section>
         )}
         {messages.map((m, index) => {
           const timestamp = formatChatMessageTimestamp(m.createdAt);

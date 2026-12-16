@@ -263,7 +263,26 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
+  await waitFor(
+    `!!document.querySelector('[data-testid="chat-empty-state"]')`,
+    10_000,
+    'chat welcome surface to appear',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('[data-testid^="chat-quickstart-"]').length`),
+    3,
+    'three quick-start actions are available in the empty conversation',
+  );
   await captureUiScreenshot('chat-workspace-light');
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('[data-testid="chat-quickstart-plan"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'activating the project-plan quick start',
+  );
+  await waitFor(`(document.querySelector('.chat-input textarea')?.value ?? '').trim().length > 20`, 5_000, 'quick-start prompt to populate the composer');
+  assert.equal(await evalJsStrict(`document.activeElement === document.querySelector('.chat-input textarea')`), true, 'quick-start returns keyboard focus to the composer');
+  await evalJsStrict(`(() => { const ta = document.querySelector('.chat-input textarea'); if (!ta) return false; const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; setter.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await waitFor(`document.querySelector('.chat-input textarea')?.value === ''`, 5_000, 'clearing the quick-start draft before the remaining smoke steps');
 
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
