@@ -263,7 +263,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
 
   // Search across provider identity, account/source, availability reason and
   // model IDs so a large rail can be narrowed without changing its grouping.
-  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\\s+/).filter(Boolean);
+  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
   const matchesSearch = (entry: ProviderRailEntryView): boolean => {
     if (searchTokens.length === 0) return true;
     const searchable = normalizeSearchText([
