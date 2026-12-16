@@ -128,7 +128,7 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.equal(output.length, 1);
   const completed = JSON.parse(output[0].replace(/^\[test-complete\] /, ''));
   assert.equal(completed.passed, false);
-  assert.equal(completed.failure.name, 'AssertionError', 'report the wrapped test's actual failure, not only ERR_TEST_FAILURE');
+  assert.equal(completed.failure.name, 'AssertionError', "report the wrapped test's actual failure, not only ERR_TEST_FAILURE");
   assert.equal(completed.failure.code, 'ERR_ASSERTION');
   assert.equal(completed.failure.failureType, 'testCodeFailure');
   assert.ok(completed.failure.message.includes('Bearer [REDACTED]'));
