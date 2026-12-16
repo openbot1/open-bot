@@ -263,8 +263,8 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
     ? rail.entries.find((e) => e.selectable && e.providerId !== value.providerId)
     : undefined;
 
-  // Search across provider identity, account/source, availability reason and
-  // model IDs so a large rail can be narrowed without changing its grouping.
+  // Search across provider identity, account/source, availability reason,
+  // local engine kind/version and model IDs without changing rail grouping.
   const searchTokens = normalizeSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
   const matchesSearch = (entry: ProviderRailEntryView): boolean => {
     if (searchTokens.length === 0) return true;
@@ -272,6 +272,10 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
       entry.label,
       entry.providerId,
       entry.accountLabel ?? '',
+      entry.accountMethod ?? '',
+      entry.detectedKind ?? '',
+      entry.version ?? '',
+      entry.minVersion ?? '',
       sourceText(entry),
       reasonText(entry),
       entry.defaultModel,
