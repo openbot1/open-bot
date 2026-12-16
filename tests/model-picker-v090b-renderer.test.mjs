@@ -256,6 +256,36 @@ test('renderer: picker warns when the running source is disabled for the bot; su
   assert.equal(await evalJs(bodyHas('Ollama')), true, 'enabled source still shown');
 });
 
+test('renderer: Model Picker searches providers and model IDs without flattening the provider rail', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountModelPicker('all-enabled')`), true, 'mounting ModelPicker');
+  await waitFor(`document.querySelectorAll('.rail-row').length === 4`, 10_000, 'all four providers to render');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="model-picker-search"]')?.getAttribute('aria-label')`), 'Tìm provider và model', 'search input has a localized accessible name');
+
+  const typeSearch = async (value) => evalJs(`(() => {
+    const input = document.querySelector('[data-testid="model-picker-search"]');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+
+  assert.equal(await typeSearch('ollama'), true, 'searching for a provider');
+  await waitFor(`document.querySelectorAll('.rail-row').length === 1 && document.querySelector('.rail-row strong')?.textContent === 'Ollama'`, 10_000, 'provider search to narrow the rail');
+  assert.equal(await evalJs(`document.querySelectorAll('.rail-group').length`), 1, 'only the matching provider group remains visible');
+
+  assert.equal(await typeSearch('openai gpt-5'), true, 'searching by provider and model as separate words');
+  await waitFor(`document.querySelectorAll('.rail-row').length === 1 && document.querySelector('.rail-row strong')?.textContent === 'OpenAI'`, 10_000, 'multi-word provider and model search to find its provider');
+
+  assert.equal(await typeSearch('no-such-model'), true, 'searching for a missing model');
+  await waitFor(`!!document.querySelector('[data-testid="model-picker-search-empty"]')`, 10_000, 'empty search result to be announced');
+  assert.equal(await evalJs(`document.querySelectorAll('.rail-row').length`), 0, 'no unrelated provider rows remain');
+
+  assert.equal(await evalJs(`document.querySelector('[data-testid="model-picker-search-clear"]')?.getAttribute('aria-label')`), 'Xóa', 'clear action has a localized accessible name');
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="model-picker-search-clear"]'); if (!button) return false; button.click(); return true; })()`), true, 'activating the clear button');
+  await waitFor(`document.querySelectorAll('.rail-row').length === 4`, 10_000, 'all providers to return after clearing search');
+});
+
 test('renderer: picker Re-detect button rescans and reloads the rail', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountModelPicker('all-enabled')`), true, 'mounting ModelPicker');
   await waitFor(bodyHas('Ollama'), 10_000, 'rail to load');

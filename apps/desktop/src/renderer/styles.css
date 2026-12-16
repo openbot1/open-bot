@@ -1883,3 +1883,57 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   transform: translateY(-50%);
   width: 3px;
 }
+
+/* Search the provider rail without disturbing selection or engine controls. */
+.model-picker-search {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+.model-picker-search > label {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.model-picker-search-controls {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.model-picker-search-controls input {
+  flex: 1;
+  min-width: 0;
+}
+.model-picker-search-clear {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.model-picker-search .hint { margin: 0; font-size: 12px; }
+
+
+/* Keep Model Picker controls in reach while the provider list scrolls. */
+.model-picker-search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0 8px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.model-picker-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 12px 0 4px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+}
+.model-picker-footer > .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

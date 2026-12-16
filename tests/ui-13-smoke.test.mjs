@@ -836,5 +836,57 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'bot to be gone after confirm',
   );
 
+
+  // --- Workspace Manager: exercise the integrated desktop route and a populated local workspace. ---
+  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening navigation for Workspace Manager');
+  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'navigation menu before Workspace Manager');
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('[data-nav-key="workspaces"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'opening the Workspace Manager destination',
+  );
+  await waitFor(`!!document.querySelector('.workspace-page-header h1')`, 15_000, 'Workspace Manager page to render');
+  await waitFor(`document.querySelector('.workspace-grid')?.getAttribute('aria-busy') === 'false'`, 15_000, 'workspace list to finish loading');
+  assert.equal(await evalJsStrict(`document.querySelectorAll('.workspace-create-actions button').length`), 2, 'local and container workspace choices are visible');
+  assert.equal(await typeIntoInput('.workspace-name-field input', 'UI Acceptance Workspace'), true, 'entering a workspace name');
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('.workspace-create-actions button:first-child'); if (!button || button.disabled) return false; button.click(); return true; })()`),
+    true,
+    'creating a local workspace through the renderer',
+  );
+  await waitFor(
+    `[...document.querySelectorAll('.workspace-card-title h2')].some((heading) => heading.textContent.trim() === 'UI Acceptance Workspace')`,
+    20_000,
+    'the new workspace card to render',
+  );
+  const workspaceSummary = await evalJsStrict(`(() => ({
+    title: document.querySelector('.workspace-page-header h1')?.textContent.trim() ?? '',
+    cardCount: document.querySelectorAll('.workspace-card').length,
+    createInputCount: document.querySelectorAll('.workspace-name-field input').length,
+    snapshotControls: document.querySelectorAll('.workspace-card-actions select').length,
+    fileBrowserToggleCount: document.querySelectorAll('.workspace-files-toggle').length,
+  }))()`);
+  assert.ok(workspaceSummary.title.length > 0, 'Workspace Manager has a localized title');
+  assert.equal(workspaceSummary.cardCount, 1, 'the newly created workspace is represented by one card');
+  assert.equal(workspaceSummary.createInputCount, 1, 'workspace creation remains available');
+  assert.equal(workspaceSummary.snapshotControls, 1, 'snapshot restore selection is rendered');
+  assert.equal(workspaceSummary.fileBrowserToggleCount, 1, 'the workspace file browser is reachable');
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('.workspace-files-toggle'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'opening the real workspace file browser',
+  );
+  await waitFor(
+    `(() => { const panel = document.querySelector('.workspace-files-panel'); return !!panel && !panel.hidden && panel.getAttribute('aria-busy') === 'false'; })()`,
+    15_000,
+    'workspace file browser to finish loading',
+  );
+  assert.equal(
+    await evalJsStrict(`!document.querySelector('.workspace-files-panel [role="alert"]')`),
+    true,
+    'workspace file browser has no load error',
+  );
+  await captureUiScreenshot('workspace-manager-local-workspace');
+
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
 });

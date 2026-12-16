@@ -38,8 +38,43 @@ if [[ ${#disabled_source_paths[@]} -gt 0 ]]; then
   echo "Temporarily disabled dedicated Microsoft apt source(s); restoring them on exit."
 fi
 
-sudo apt-get update
-sudo apt-get install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer
+# Bound each apt invocation and retry once. Acquire retries handle transient mirrors;
+# the outer timeout also bounds DNS stalls, lock waits and hangs outside apt's fetch layer.
+readonly APT_COMMAND_TIMEOUT_SECONDS=600
+readonly APT_MAX_ATTEMPTS=2
+readonly APT_RETRY_DELAY_SECONDS=10
+APT_OPTIONS=(
+  -o Acquire::Retries=3
+  -o Acquire::http::Timeout=30
+  -o Acquire::https::Timeout=30
+  -o DPkg::Lock::Timeout=120
+)
+
+run_apt() {
+  local attempt=1
+  local status=0
+  while (( attempt <= APT_MAX_ATTEMPTS )); do
+    echo "Running apt-get $* (attempt $attempt/$APT_MAX_ATTEMPTS, timeout ${APT_COMMAND_TIMEOUT_SECONDS}s)."
+    if timeout --signal=TERM --kill-after=30s "${APT_COMMAND_TIMEOUT_SECONDS}s" \
+      sudo apt-get "${APT_OPTIONS[@]}" "$@"; then
+      return 0
+    else
+      status=$?
+    fi
+
+    if (( attempt >= APT_MAX_ATTEMPTS )); then
+      echo "apt-get $* failed after $attempt bounded attempt(s) (exit $status)." >&2
+      return "$status"
+    fi
+
+    echo "apt-get $* failed (exit $status); retrying after ${APT_RETRY_DELAY_SECONDS}s." >&2
+    sleep "$((APT_RETRY_DELAY_SECONDS * attempt))"
+    attempt=$((attempt + 1))
+  done
+}
+
+run_apt update
+run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer
 
 command -v xdotool
 command -v import

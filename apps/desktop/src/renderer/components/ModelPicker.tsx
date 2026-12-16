@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ProviderRailEntryView, ProviderRailView } from '../types';
 import { useT } from '../i18n/useT';
+import { normalizeSearchText } from './settings/settingsTabs';
 
 /**
  * ModelPicker (M4) — pick a model on the 3-group provider rail:
@@ -54,10 +55,13 @@ function groupTitleKey(group: RailGroupKey): string {
 
 export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEngine, disabledProviders }: Props) {
   const t = useT();
+  // A global picker and the BotForm picker can coexist; keep each search label/input pair unique.
+  const searchInputId = useId();
   const [rail, setRail] = useState<ProviderRailView | null>(null);
   const [error, setError] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [customFor, setCustomFor] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [toggling, setToggling] = useState('');
   const [redetecting, setRedetecting] = useState(false);
   // v1.05 (Team T3): model list self-refresh — status of the most
@@ -259,6 +263,29 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
     ? rail.entries.find((e) => e.selectable && e.providerId !== value.providerId)
     : undefined;
 
+  // Search across provider identity, account/source, availability reason and
+  // model IDs so a large rail can be narrowed without changing its grouping.
+  const searchTokens = normalizeSearchText(searchQuery).trim().split(/\s+/).filter(Boolean);
+  const matchesSearch = (entry: ProviderRailEntryView): boolean => {
+    if (searchTokens.length === 0) return true;
+    const searchable = normalizeSearchText([
+      entry.label,
+      entry.providerId,
+      entry.accountLabel ?? '',
+      sourceText(entry),
+      reasonText(entry),
+      entry.defaultModel,
+      ...entry.models,
+    ].join(' '));
+    return searchTokens.every((token) => searchable.includes(token));
+  };
+  const filteredGroups = {
+    subscription: rail.groups.subscription.filter(matchesSearch),
+    api: rail.groups.api.filter(matchesSearch),
+    custom: rail.groups.custom.filter(matchesSearch),
+  };
+  const filteredCount = GROUP_ORDER.reduce((count, group) => count + filteredGroups[group].length, 0);
+
   return (
     <div>
       {currentDisabled && (
@@ -276,9 +303,42 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
           )}
         </div>
       )}
+      <div className="model-picker-search">
+        <label htmlFor={searchInputId}>{t('modelPicker.searchLabel')}</label>
+        <div className="model-picker-search-controls">
+          <input
+            id={searchInputId}
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            aria-label={t('modelPicker.searchLabel')}
+            placeholder={t('modelPicker.searchPlaceholder')}
+            data-testid="model-picker-search"
+          />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              className="btn secondary model-picker-search-clear"
+              data-testid="model-picker-search-clear"
+              aria-label={t('modelPicker.clearSearch')}
+              onClick={() => setSearchQuery('')}
+            >
+              {t('modelPicker.clearSearch')}
+            </button>
+          )}
+        </div>
+        <p className="hint" aria-live="polite" data-testid="model-picker-search-results">
+          {t('modelPicker.searchResults', { count: filteredCount })}
+        </p>
+      </div>
       {allEmpty && <p className="hint">{t('modelPicker.empty')}</p>}
+      {!allEmpty && filteredCount === 0 && (
+        <p className="hint" role="status" data-testid="model-picker-search-empty">
+          {t('modelPicker.searchEmpty')}
+        </p>
+      )}
       {GROUP_ORDER.map((group) => {
-        const entries = rail.groups[group];
+        const entries = filteredGroups[group];
         if (entries.length === 0) return null;
         return (
           <div key={group} className="rail-group">
@@ -363,7 +423,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
         );
       })}
       {error && <p className="error">{error}</p>}
-      <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
+      <div className="row model-picker-footer">
         <span className="hint" data-testid="model-picker-updated-at">
           {refreshInfo?.updatedAt
             ? t('modelPicker.updatedAt', { time: new Date(refreshInfo.updatedAt).toLocaleTimeString() })
