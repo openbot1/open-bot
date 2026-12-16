@@ -36,7 +36,7 @@ test('Model Picker search exposes accessible multi-token search and a clear acti
   assert.ok(styles.includes('.model-picker-search-controls {'));
   assert.ok(styles.includes('.model-picker-search-clear {'));
   assert.match(source, /className="row model-picker-footer"/);
-  assert.match(styles, /\.model-picker-search\s*\{[^}]*position:\s*sticky/s);
+  assert.ok(styles.includes('.model-picker-search {\n  position: sticky;'));
   assert.match(styles, /\.model-picker-footer\s*\{[^}]*position:\s*sticky/s);
   assert.match(styles, /\.model-picker-footer > \.row\s*\{[^}]*flex-wrap:\s*wrap/s);
 });
