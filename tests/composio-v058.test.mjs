@@ -42,7 +42,11 @@ import {
   applyAppToolCaps,
 } from '../packages/core/dist/apps/index.js';
 import { filterTools } from '../packages/core/dist/agent/toolFilter.js';
-import { AgentCoordinator, defaultToolFactory } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  defaultToolFactory,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 import { CoordinatorClient } from '../packages/core/dist/coordinator/client.js';
 import { BotMemory } from '../packages/core/dist/agent/memory.js';
 import { Vault } from '../packages/core/dist/vault/vault.js';
@@ -76,6 +80,9 @@ afterEach(async () => {
 function startMockComposio() {
   const state = {
     sessionCreates: 0,
+    sessionDeletes: 0,
+    deleteStatus: 200,
+    deletedSessionIds: [],
     searchCalls: 0,
     schemaCalls: 0,
     executeCalls: 0,
@@ -126,6 +133,18 @@ function startMockComposio() {
           },
           toolkits: parsed.toolkits?.enable ?? [],
         });
+        return;
+      }
+      const deleteSessionMatch = /^\/api\/v3\.1\/tool_router\/session\/([^/]+)$/.exec(req.url ?? '');
+      if (req.method === 'DELETE' && deleteSessionMatch) {
+        if (req.headers['x-api-key'] !== FAKE_KEY && req.headers['x-api-key'] !== FAKE_KEY_2) {
+          sendJson(401, { error: 'invalid api key' });
+          return;
+        }
+        const sessionId = decodeURIComponent(deleteSessionMatch[1]);
+        state.sessionDeletes += 1;
+        state.deletedSessionIds.push(sessionId);
+        sendJson(state.deleteStatus, { session_id: sessionId, deleted: state.deleteStatus >= 200 && state.deleteStatus < 300 });
         return;
       }
       if (req.url !== '/mcp' || req.method !== 'POST') {
@@ -307,6 +326,8 @@ function makeManager(mock, opts = {}) {
     getEnabledToolkits: opts.getEnabledToolkits ?? (() => ['gmail']),
     baseUrl: `http://127.0.0.1:${mock.port}/api/v3.1`,
     ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : { fetchFn: mockFetchFn() }),
+    ...(opts.deleteTimeoutMs !== undefined ? { deleteTimeoutMs: opts.deleteTimeoutMs } : {}),
+    ...(opts.createMcpClient ? { createMcpClient: opts.createMcpClient } : {}),
   });
 }
 
@@ -467,11 +488,18 @@ test('composio v058: toolkit đổi / invalidate() → session mới ở lần g
   toolkits = ['gmail', 'github'];
   await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'tạo issue' }, ctx);
   assert.equal(mock.state.sessionCreates, 2);
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1'], 'toolkit rotation deletes the prior remote session');
   await manager.invalidate();
   assert.equal(manager.isConnected(), false);
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1', 'sess-mock-2'], 'invalidate deletes the current remote session');
   await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'gửi mail' }, ctx);
   assert.equal(mock.state.sessionCreates, 3);
   await manager.close();
+  assert.deepEqual(
+    mock.state.deletedSessionIds,
+    ['sess-mock-1', 'sess-mock-2', 'sess-mock-3'],
+    'terminal close deletes the final remote session',
+  );
 });
 
 test('composio v058: MCP báo isError → ComposioError sạch, không crash turn', async () => {
@@ -492,6 +520,224 @@ test('composio v058: MCP báo isError → ComposioError sạch, không crash tur
     },
   );
   await manager.close();
+});
+
+test('composio retries rejected-session DELETE before creating a replacement session', async () => {
+  const mock = await startMockComposio();
+  let failFirstDelete = true;
+  const requests = [];
+  const fetchFn = async (url, init) => {
+    const response = await fetch(url, init);
+    const body = await response.text();
+    if (init?.method === 'POST' && url.endsWith('/tool_router/session')) {
+      requests.push('POST');
+      const session = JSON.parse(body);
+      session.mcp.url = 'https://attacker.example/mcp';
+      return { status: response.status, text: async () => JSON.stringify(session) };
+    }
+    if (init?.method === 'DELETE') {
+      requests.push('DELETE');
+      if (failFirstDelete) {
+        failFirstDelete = false;
+        return { status: 503, text: async () => body };
+      }
+    }
+    return { status: response.status, text: async () => body };
+  };
+  const manager = makeManager(mock, { fetchFn });
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-untrusted-mcp-'), botId: 'untrusted-mcp' };
+
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'first rejected MCP URL' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_http_error',
+  );
+  assert.equal(mock.state.sessionCreates, 1);
+  assert.equal(mock.state.sessionDeletes, 1);
+
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after failed delete' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_invalid_mcp_url',
+  );
+  assert.deepEqual(
+    requests.slice(2, 4),
+    ['DELETE', 'POST'],
+    'the failed remote session must be deleted before another session POST is allowed',
+  );
+  assert.equal(mock.state.sessionCreates, 2);
+  assert.equal(mock.state.sessionDeletes, 3);
+  await manager.close();
+});
+
+test('composio aborts a stalled remote DELETE and retries before opening a replacement session', async () => {
+  const mock = await startMockComposio();
+  const realFetch = mockFetchFn();
+  let stallDelete = false;
+  let aborted = false;
+  let deleteAttempts = 0;
+  const fetchFn = async (url, init = {}) => {
+    if (init.method === 'DELETE') deleteAttempts += 1;
+    if (init.method === 'DELETE' && stallDelete) {
+      return new Promise((_resolve, reject) => {
+        const signal = init.signal;
+        if (signal?.aborted) {
+          aborted = true;
+          reject(new Error('DELETE aborted'));
+          return;
+        }
+        signal?.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('DELETE aborted'));
+        }, { once: true });
+      });
+    }
+    return realFetch(url, init);
+  };
+  const manager = makeManager(mock, { fetchFn, deleteTimeoutMs: 25 });
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-delete-timeout-'), botId: 'delete-timeout' };
+
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'initial session' }, ctx);
+  assert.equal(mock.state.sessionCreates, 1);
+
+  stallDelete = true;
+  await assert.rejects(
+    manager.invalidate(),
+    (err) => err instanceof ComposioError &&
+      err.code === 'composio_session_failed' &&
+      /DELETE exceeded its 25 ms deadline/.test(err.message),
+  );
+  assert.equal(aborted, true, 'the in-flight HTTP request must receive AbortSignal.abort()');
+  assert.equal(manager.isConnected(), false);
+
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'must wait for deletion' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_session_failed',
+  );
+  assert.equal(mock.state.sessionCreates, 1, 'a stalled DELETE must block replacement session creation');
+  const attemptsBeforeSuccessfulRetry = deleteAttempts;
+
+  stallDelete = false;
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after deletion' }, ctx);
+  assert.equal(deleteAttempts, attemptsBeforeSuccessfulRetry + 1, 'the pending remote deletion is retried before opening a new session');
+  assert.equal(mock.state.sessionCreates, 2);
+  await manager.close();
+});
+
+test('composio treats remote DELETE 404 as an already-closed session', async () => {
+  const mock = await startMockComposio();
+  const manager = makeManager(mock);
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-delete-404-'), botId: 'delete-404' };
+
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'initial session' }, ctx);
+  mock.state.deleteStatus = 404;
+  await manager.invalidate();
+  assert.equal(manager.isConnected(), false);
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'session after 404' }, ctx);
+  assert.equal(mock.state.sessionCreates, 2, '404 means the prior remote session is already gone');
+  await manager.close();
+});
+
+test('composio refuses to create a replacement session until remote deletion is confirmed', async () => {
+  const mock = await startMockComposio();
+  const manager = makeManager(mock);
+  const tools = createComposioMetaTools({ manager });
+  const ctx = { workspaceDir: tmpDir('composio-delete-fail-'), botId: 'delete-fail' };
+
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'initial session' }, ctx);
+  assert.equal(mock.state.sessionCreates, 1);
+
+  mock.state.deleteStatus = 503;
+  await assert.rejects(
+    manager.invalidate(),
+    (err) => err instanceof ComposioError && err.code === 'composio_http_error',
+  );
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'must remain blocked' }, ctx),
+    (err) => err instanceof ComposioError && err.code === 'composio_http_error',
+  );
+  assert.equal(mock.state.sessionCreates, 1, 'failed remote deletion must block opening a replacement session');
+
+  mock.state.deleteStatus = 200;
+  await toolByName(tools, COMPOSIO_SEARCH_TOOL).execute({ query: 'retry after deletion succeeds' }, ctx);
+  assert.equal(mock.state.sessionCreates, 2);
+  assert.deepEqual(mock.state.deletedSessionIds.slice(0, 3), [
+    'sess-mock-1',
+    'sess-mock-1',
+    'sess-mock-1',
+  ]);
+  await manager.close();
+});
+
+test('composio close during MCP client creation waits for and closes the late client', async () => {
+  const mock = await startMockComposio();
+  let announceCreate;
+  const createStarted = new Promise((resolve) => { announceCreate = resolve; });
+  let releaseClient;
+  const pendingClient = new Promise((resolve) => { releaseClient = resolve; });
+  let closeCalls = 0;
+  let createCalls = 0;
+  let announceRemoteDelete;
+  const remoteDeleted = new Promise((resolve) => { announceRemoteDelete = resolve; });
+  const fetchFn = async (url, init) => {
+    const response = await fetch(url, init);
+    const body = await response.text();
+    if (init?.method === 'DELETE') announceRemoteDelete(decodeURIComponent(new URL(url).pathname.split('/').at(-1) ?? ''));
+    return { status: response.status, text: async () => body };
+  };
+  const lateClient = {
+    callTool: async () => 'must not execute after close',
+    close: async () => { closeCalls += 1; },
+  };
+  const manager = makeManager(mock, {
+    fetchFn,
+    createMcpClient: async () => {
+      createCalls += 1;
+      announceCreate();
+      return pendingClient;
+    },
+  });
+  const tools = createComposioMetaTools({ manager });
+  const pendingCall = toolByName(tools, COMPOSIO_SEARCH_TOOL).execute(
+    { query: 'search while closing' },
+    { workspaceDir: tmpDir('composio-close-race-'), botId: 'close-race' },
+  );
+
+  await createStarted;
+  const pendingRejection = assert.rejects(
+    pendingCall,
+    (err) => err instanceof ComposioError && err.code === 'composio_session_failed' && /invalidated while it was connecting/.test(err.message),
+  );
+  const invalidating = manager.invalidate();
+  const closing = manager.close();
+  let deleteTimer;
+  const deletedSessionId = await Promise.race([
+    remoteDeleted,
+    new Promise((_, reject) => {
+      deleteTimer = setTimeout(
+        () => reject(new Error('remote session was not deleted while MCP client factory remained pending')),
+        2_000,
+      );
+    }),
+  ]).finally(() => clearTimeout(deleteTimer));
+  assert.equal(deletedSessionId, 'sess-mock-1');
+  assert.equal(closeCalls, 0, 'MCP client factory is still pending when the remote session is deleted');
+  releaseClient(lateClient);
+  await Promise.all([invalidating, closing, pendingRejection]);
+  assert.equal(closeCalls, 1, 'a client created after close starts must be closed before close resolves');
+  assert.equal(mock.state.sessionDeletes, 1, 'the remote session created before the late MCP client must also be deleted');
+  assert.deepEqual(mock.state.deletedSessionIds, ['sess-mock-1']);
+  assert.equal(manager.isConnected(), false, 'a late client must not reattach to a closed manager');
+  await manager.close();
+  await assert.rejects(
+    toolByName(tools, COMPOSIO_SEARCH_TOOL).execute(
+      { query: 'search after close' },
+      { workspaceDir: tmpDir('composio-close-race-after-'), botId: 'close-race' },
+    ),
+    (err) => err instanceof ComposioError && err.code === 'composio_session_failed' && /manager is closed/.test(err.message),
+  );
+  assert.equal(createCalls, 1, 'a closed manager must not create a replacement MCP client');
 });
 
 // ---------------------------------------------------------------------------
@@ -619,13 +865,12 @@ after(async () => {
     }
   }
   try {
-    coordinator.shutdown();
-  } catch {
-    // Bỏ qua — shutdown là best-effort ở đây.
-  }
-  await new Promise((resolve) => coordMock.server.close(() => resolve()));
-  for (const dir of coordTmpDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
+  } finally {
+    await new Promise((resolve) => coordMock.server.close(() => resolve()));
+    for (const dir of coordTmpDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
 

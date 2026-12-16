@@ -38,7 +38,10 @@ import {
   createComposioVaultFileKeyReader,
   setComposioApiKey,
 } from '../packages/core/dist/composio/index.js';
-import { AgentCoordinator } from '../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
+} from '../packages/core/dist/coordinator/coordinator.js';
 import { CoordinatorClient } from '../packages/core/dist/coordinator/client.js';
 import { Vault } from '../packages/core/dist/vault/vault.js';
 
@@ -304,14 +307,13 @@ after(async () => {
     }
   }
   try {
-    coordinator.shutdown();
-  } catch {
-    // Best-effort.
+    await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
+  } finally {
+    for (const dir of botDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    await new Promise((resolve) => mock.server.close(() => resolve()));
   }
-  for (const dir of botDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  await new Promise((resolve) => mock.server.close(() => resolve()));
 });
 
 afterEach(async () => {
@@ -466,11 +468,7 @@ test('composio v059 seed: bật source khi chưa có key → emit event composio
       1,
     );
   } finally {
-    try {
-      coord2.shutdown();
-    } catch {
-      // Bỏ qua.
-    }
+    await waitForCoordinatorShutdownCleanup(() => coord2.shutdownAndWait(), 10_000);
   }
 });
 
@@ -523,11 +521,7 @@ test('composio v059 seed: không seed → vẫn fallback file reader như cũ (L
     } catch {
       // Bỏ qua.
     }
-    try {
-      coord3.shutdown();
-    } catch {
-      // Bỏ qua.
-    }
+    await waitForCoordinatorShutdownCleanup(() => coord3.shutdownAndWait(), 10_000);
   }
 });
 

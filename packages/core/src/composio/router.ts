@@ -55,7 +55,7 @@ import { redactComposioKey } from './keyStore';
 
 export type ComposioFetchFn = (
   url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string },
+  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<{ status: number; text: () => Promise<string> }>;
 
 export interface ComposioToolRouterOptions {
@@ -65,11 +65,13 @@ export interface ComposioToolRouterOptions {
   baseUrl?: string;
   /** Fetch tiêm được (mặc định global fetch). */
   fetchFn?: ComposioFetchFn;
+  /** Deadline for remote session revocation; defaults to 10 seconds. */
+  deleteTimeoutMs?: number;
 }
 
 function defaultFetch(
   url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string },
+  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal },
 ): Promise<{ status: number; text: () => Promise<string> }> {
   return fetch(url, init).then(async (res) => ({
     status: res.status,
@@ -104,12 +106,19 @@ export class ComposioToolRouter {
   private readonly apiKey: string | null;
   private readonly baseUrl: string;
   private readonly fetchFn: ComposioFetchFn;
+  private readonly deleteTimeoutMs: number;
+  /** Remote sessions whose DELETE failed; retry before any replacement session. */
+  private readonly pendingDeletionIds = new Set<string>();
 
   constructor(opts: ComposioToolRouterOptions = {}) {
     const key = typeof opts.apiKey === 'string' ? opts.apiKey.trim() : '';
     this.apiKey = key ? key : null;
     this.baseUrl = (opts.baseUrl ?? COMPOSIO_API_BASE_URL).replace(/\/+$/, '');
     this.fetchFn = opts.fetchFn ?? defaultFetch;
+    this.deleteTimeoutMs = opts.deleteTimeoutMs ?? 10_000;
+    if (!Number.isInteger(this.deleteTimeoutMs) || this.deleteTimeoutMs < 1 || this.deleteTimeoutMs > 120_000) {
+      throw new Error(`Composio session DELETE deadline must be between 1 and 120000 ms, got ${String(this.deleteTimeoutMs)}.`);
+    }
   }
 
   /** Đã có key chưa (chỉ boolean — không lộ key). */
@@ -178,6 +187,7 @@ export class ComposioToolRouter {
    * SDK cũ). `mcp.url` KHÔNG đáng tin → lỗi, không dùng.
    */
   async createSession(opts: CreateComposioSessionOptions): Promise<ComposioSession> {
+    await this.retryPendingDeletions();
     if (!opts.userId || typeof opts.userId !== 'string') {
       throw new ComposioError('composio_session_failed', 'Tạo Composio session cần userId không rỗng.');
     }
@@ -207,12 +217,14 @@ export class ComposioToolRouter {
       (typeof json['mcp_url'] === 'string' ? (json['mcp_url'] as string) : '') ||
       (typeof json['url'] === 'string' ? (json['url'] as string) : '');
     if (!sessionId || !mcpUrl) {
+      if (sessionId) await this.deleteSession(sessionId);
       throw new ComposioError(
         'composio_invalid_response',
         'Composio trả session thiếu session_id hoặc mcp.url.',
       );
     }
     if (!isTrustedComposioMcpUrl(mcpUrl)) {
+      await this.deleteSession(sessionId);
       throw new ComposioError(
         'composio_invalid_mcp_url',
         'Composio trả MCP URL không nằm trên *.composio.dev — từ chối để tránh SSRF.',
@@ -224,6 +236,73 @@ export class ComposioToolRouter {
       if (typeof v === 'string') mcpHeaders[k] = v;
     }
     return { sessionId, userId: opts.userId, mcpUrl, mcpHeaders, toolkits };
+  }
+
+  /**
+   * Delete a Tool Router session. Composio returns 404 for an already-deleted
+   * session, which is treated as successful idempotent cleanup.
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new ComposioError('composio_session_failed', 'Xóa Composio session cần sessionId không rỗng.');
+    }
+    const apiKey = this.requireApiKey();
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let response: { status: number; body: string };
+    try {
+      // Bound headers + body, then abort the request so a stalled DELETE
+      // cannot leave a socket open during coordinator shutdown.
+      response = await Promise.race([
+        (async () => {
+          const result = await this.fetchFn(
+            `${this.baseUrl}/tool_router/session/${encodeURIComponent(sessionId)}`,
+            {
+              method: 'DELETE',
+              headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+              signal: controller.signal,
+            },
+          );
+          return { status: result.status, body: result.status === 404 ? '' : await result.text().catch(() => '') };
+        })(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Composio session DELETE exceeded its ${this.deleteTimeoutMs} ms deadline.`));
+            controller.abort();
+          }, this.deleteTimeoutMs);
+        }),
+      ]);
+    } catch (err) {
+      controller.abort();
+      this.pendingDeletionIds.add(sessionId);
+      throw new ComposioError(
+        'composio_session_failed',
+        this.sanitize(`Không xóa được Composio session: ${err instanceof Error ? err.message : String(err)}`),
+      );
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+    if (response.status === 404) {
+      this.pendingDeletionIds.delete(sessionId);
+      return;
+    }
+    const body = response.body;
+    if (response.status < 200 || response.status >= 300) {
+      this.pendingDeletionIds.add(sessionId);
+      const hint = body ? this.sanitize(body.slice(0, 300)) : '';
+      throw new ComposioError(
+        'composio_http_error',
+        `Composio trả HTTP ${response.status} khi xóa session${hint ? `: ${hint}` : ''}.`,
+      );
+    }
+    this.pendingDeletionIds.delete(sessionId);
+  }
+
+  /** Drain rejected/previously failed remote deletions before a new session. */
+  async retryPendingDeletions(): Promise<void> {
+    for (const sessionId of [...this.pendingDeletionIds]) {
+      await this.deleteSession(sessionId);
+    }
   }
 
   /**

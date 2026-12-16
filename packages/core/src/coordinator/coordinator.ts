@@ -9503,7 +9503,7 @@ export class AgentCoordinator {
     this.planApprovedRuns.clear();
     // v0.58: đóng Composio session + MCP client (best-effort, async —
     // tiến trình con thoát khi stdin đóng dù dispose còn chạy dở).
-    cleanupTasks.push(this.composioManager.close().catch(() => undefined));
+    cleanupTasks.push(this.composioManager.close());
     // Stop the exec daemon (best-effort, async — the child exits on its
     // own when stdin closes even if this dispose is still in flight).
     if (this.daemonClient) {
@@ -9550,7 +9550,15 @@ export class AgentCoordinator {
       }
     }
     this.bots.clear();
-    this.shutdownCleanup = Promise.all(cleanupTasks).then(() => undefined);
+    this.shutdownCleanup = Promise.allSettled(cleanupTasks).then((results) => {
+      const failures: unknown[] = [];
+      for (const result of results) {
+        if (result.status === 'rejected') failures.push(result.reason);
+      }
+      if (failures.length > 0) {
+        throw new AggregateError(failures, 'Coordinator shutdown cleanup failed.');
+      }
+    });
     return { ok: true };
   }
 
@@ -9572,6 +9580,33 @@ export class AgentCoordinator {
  * responses/notifications to stdout. Nothing else may write to stdout —
  * diagnostics go to stderr, and request params are never logged.
  */
+/**
+ * Wait for async coordinator shutdown work, but never keep the child process
+ * alive indefinitely when an external service or child resource is stuck.
+ */
+export async function waitForCoordinatorShutdownCleanup(
+  cleanup: () => Promise<unknown>,
+  timeoutMs = 10_000,
+): Promise<void> {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    throw new Error(`Coordinator shutdown deadline must be between 1 and 120000 ms, got ${String(timeoutMs)}.`);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve().then(cleanup).then(() => undefined),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Coordinator shutdown cleanup exceeded its deadline after ${timeoutMs} ms.`)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function runCoordinatorStdio(): Promise<void> {
   const emit: (notification: CoordinatorNotification) => void = (notification) => {
     process.stdout.write(`${JSON.stringify(notification)}\n`);
@@ -9702,8 +9737,20 @@ export async function runCoordinatorStdio(): Promise<void> {
       .then((result) => {
         process.stdout.write(`${JSON.stringify({ id, result })}\n`);
         if (method === 'shutdown') {
-          // Let the response flush, then exit.
-          setImmediate(() => process.exit(0));
+          // The RPC response is synchronous by contract, but remote Composio
+          // session deletion and child/resource disposal are asynchronous.
+          // Drain them before exiting; timeout/failure is visible and never
+          // reported as a clean shutdown.
+          setImmediate(() => {
+            void waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait())
+              .then(() => process.exit(0))
+              .catch(() => {
+                process.stderr.write(
+                  '[coordinator] Shutdown cleanup failed or exceeded its 10000 ms deadline; resource revocation is unconfirmed.\n',
+                );
+                process.exit(1);
+              });
+          });
         }
       })
       .catch((err: unknown) => {

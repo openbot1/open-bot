@@ -49,7 +49,10 @@ import {
 } from '../../packages/core/dist/composio/index.js';
 import { ComposioToolRouter } from '../../packages/core/dist/composio/router.js';
 import { connectMcp } from '../../packages/core/dist/mcp/client.js';
-import { AgentCoordinator } from '../../packages/core/dist/coordinator/coordinator.js';
+import {
+  AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
+} from '../../packages/core/dist/coordinator/coordinator.js';
 import { Vault } from '../../packages/core/dist/vault/vault.js';
 
 const SURROGATE = process.env.COMPOSIO_KEY_SURROGATE ?? '';
@@ -784,9 +787,8 @@ try {
     // Bỏ qua.
   }
   try {
-    coordinator.shutdown();
-  } catch {
-    // Bỏ qua.
+    await waitForCoordinatorShutdownCleanup(() => coordinator.shutdownAndWait(), 10_000);
+  } finally {
+    for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
   }
-  for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
 }

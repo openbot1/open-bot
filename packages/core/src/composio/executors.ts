@@ -105,6 +105,8 @@ export interface ComposioSessionManagerOptions {
   baseUrl?: string;
   /** Fetch tiêm được (mặc định global fetch qua router). */
   fetchFn?: ComposioFetchFn;
+  /** Bound remote DELETE requests; defaults to the router's 10s deadline. */
+  deleteTimeoutMs?: number;
   /** Tạo MCP client — mặc định `connectMcp` thật; test có thể tiêm mock. */
   createMcpClient?: (config: {
     name: string;
@@ -138,6 +140,7 @@ export class ComposioSessionManager {
   private readonly getEnabledToolkitsFn: () => string[];
   private readonly baseUrl?: string;
   private readonly fetchFn?: ComposioFetchFn;
+  private readonly deleteTimeoutMs?: number;
   private readonly createMcpClientFn: (
     config: { name: string; url: string; headers: Record<string, string> },
   ) => Promise<ComposioMcpClientLike>;
@@ -145,6 +148,9 @@ export class ComposioSessionManager {
   private router: ComposioToolRouter | null = null;
   private routerKey: string | null = null;
   private session: ComposioSession | null = null;
+  /** Remote session created while the MCP client factory is still pending. */
+  private pendingSession: ComposioSession | null = null;
+  private pendingSessionRouter: ComposioToolRouter | null = null;
   private sessionToolkitsKey = '';
   /**
    * v0.89c (Team E): session đã được kiểm tra connection Active
@@ -155,6 +161,13 @@ export class ComposioSessionManager {
   private client: ComposioMcpClientLike | null = null;
   /** Promise nối session đang chạy — hai call đồng thời dùng chung một session. */
   private connecting: Promise<ComposioMcpClientLike> | null = null;
+  /** Incremented on invalidation so late connects cannot reattach stale MCP clients. */
+  private connectionGeneration = 0;
+  /** Shared completion barrier so concurrent invalidate/close calls drain the same connect. */
+  private invalidationPromise: Promise<void> | null = null;
+  /** Terminal shutdown: closed managers must never establish a new MCP client. */
+  private closed = false;
+  private closePromise: Promise<void> | null = null;
   private createdSessions = 0;
 
   constructor(opts: ComposioSessionManagerOptions) {
@@ -163,6 +176,7 @@ export class ComposioSessionManager {
     this.getEnabledToolkitsFn = opts.getEnabledToolkits;
     this.baseUrl = opts.baseUrl;
     this.fetchFn = opts.fetchFn;
+    this.deleteTimeoutMs = opts.deleteTimeoutMs;
     this.createMcpClientFn = opts.createMcpClient ?? defaultCreateMcpClient;
   }
 
@@ -198,26 +212,105 @@ export class ComposioSessionManager {
     return this.session !== null && this.client !== null;
   }
 
-  /** Huỷ session + client cache (đổi toolkit/tắt source/shutdown gọi). Lần gọi sau tạo mới. */
+  /** Huỷ session + client cache; drain any in-flight connect before returning. */
   async invalidate(): Promise<void> {
+    if (this.invalidationPromise) {
+      await this.invalidationPromise;
+      return;
+    }
+
+    this.connectionGeneration += 1;
+    const pending = this.connecting;
     this.connecting = null;
     const client = this.client;
+    const session = this.session ?? this.pendingSession;
+    const router = this.session ? this.router : (this.pendingSessionRouter ?? this.router);
     this.client = null;
     this.session = null;
+    // Retain/promote the remote-session reference until DELETE is confirmed.
+    // ensureCallTool() will retry deletion before it can open a replacement.
+    if (session && router) {
+      this.pendingSession = session;
+      this.pendingSessionRouter = router;
+    }
     this.sessionToolkitsKey = '';
     this.connectionsCheckedKey = '';
-    if (client) {
-      try {
-        await client.close();
-      } catch {
-        // Đóng client cũ lỗi cũng không làm hỏng lần gọi sau.
+
+    const cleanup = (async () => {
+      if (client) {
+        await Promise.resolve().then(() => client.close()).catch(() => undefined);
       }
+
+      // Remote deletion is fail-closed: do not allow a replacement session
+      // if Composio could not confirm revocation of the old session.
+      let deleteError: unknown;
+      let routerDrainError: unknown;
+      if (session && router) {
+        try {
+          await router.deleteSession(session.sessionId);
+          if (this.pendingSession === session) {
+            this.pendingSession = null;
+            this.pendingSessionRouter = null;
+          }
+        } catch (err) {
+          deleteError = err;
+        }
+      }
+
+      // A connect that has not returned a client yet may finish after the
+      // cached client/session were cleared. Always drain it, even if the
+      // first remote DELETE failed; its catch path can retry the DELETE.
+      if (pending) {
+        const pendingClient = await pending.catch(() => null);
+        if (pendingClient && pendingClient !== client) {
+          await Promise.resolve().then(() => pendingClient.close()).catch(() => undefined);
+        }
+      }
+
+      // Drain sessions rejected inside router.createSession() and retry
+      // the current pending session DELETE exactly once. Never open a
+      // replacement after an unconfirmed remote deletion.
+      if (router) {
+        try {
+          await router.retryPendingDeletions();
+          if (session && this.pendingSession === session) {
+            this.pendingSession = null;
+            this.pendingSessionRouter = null;
+          }
+        } catch (err) {
+          routerDrainError = err;
+        }
+      }
+      if (deleteError !== undefined && session && this.pendingSession !== session) deleteError = undefined;
+      if (routerDrainError !== undefined) throw routerDrainError;
+      if (deleteError !== undefined) throw deleteError;
+    })();
+    this.invalidationPromise = cleanup;
+    try {
+      await cleanup;
+    } finally {
+      if (this.invalidationPromise === cleanup) this.invalidationPromise = null;
     }
   }
 
-  /** Đóng hẳn (shutdown coordinator) — tương đương invalidate(). */
+  /** Đóng hẳn (shutdown coordinator); idempotent and terminal. */
   async close(): Promise<void> {
-    await this.invalidate();
+    if (!this.closePromise) {
+      this.closed = true;
+      this.closePromise = (async () => {
+        try {
+          await this.invalidate();
+        } finally {
+          // The router caches the credential-bearing key for error redaction.
+          // Drop both references even if best-effort remote deletion fails.
+          this.router = null;
+          this.routerKey = null;
+          this.pendingSession = null;
+          this.pendingSessionRouter = null;
+        }
+      })();
+    }
+    await this.closePromise;
   }
 
   /** Tìm tool theo mô tả task qua COMPOSIO_SEARCH_TOOLS. */
@@ -389,22 +482,62 @@ export class ComposioSessionManager {
   private async ensureCallTool(): Promise<
     (toolName: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>
   > {
-    const toolkitsKey = this.enabledToolkitsKey();
-    if (this.client && this.session && this.sessionToolkitsKey === toolkitsKey) {
-      return this.callToolFn(this.client);
+    while (true) {
+      if (this.closed) {
+        throw new ComposioError(
+          'composio_session_failed',
+          'Composio session manager is closed.',
+        );
+      }
+      if (this.invalidationPromise) {
+        await this.invalidationPromise;
+        continue;
+      }
+      const toolkitsKey = this.enabledToolkitsKey();
+      if (this.client && this.session && this.sessionToolkitsKey === toolkitsKey) {
+        return this.callToolFn(this.client);
+      }
+      if (this.connecting) {
+        return this.awaitConnection(this.connecting, this.connectionGeneration);
+      }
+      if (this.pendingSession && this.pendingSessionRouter) {
+        const staleSession = this.pendingSession;
+        const staleRouter = this.pendingSessionRouter;
+        await staleRouter.deleteSession(staleSession.sessionId);
+        if (this.pendingSession === staleSession) {
+          this.pendingSession = null;
+          this.pendingSessionRouter = null;
+        }
+        continue;
+      }
+      if (this.session && this.sessionToolkitsKey !== toolkitsKey) {
+        await this.invalidate();
+        continue;
+      }
+
+      const generation = this.connectionGeneration;
+      const connecting = this.connectSession(toolkitsKey, generation);
+      this.connecting = connecting;
+      try {
+        return await this.awaitConnection(connecting, generation);
+      } finally {
+        if (this.connecting === connecting) this.connecting = null;
+      }
     }
-    if (this.connecting) {
-      const client = await this.connecting;
-      return this.callToolFn(client);
+  }
+
+  private async awaitConnection(
+    connecting: Promise<ComposioMcpClientLike>,
+    generation: number,
+  ): Promise<(toolName: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>> {
+    const client = await connecting;
+    if (generation !== this.connectionGeneration || this.client !== client) {
+      throw new ComposioError(
+        'composio_session_failed',
+        'Composio session was invalidated while it was connecting — try again.',
+      );
     }
-    const connecting = this.connectSession(toolkitsKey);
-    this.connecting = connecting;
-    try {
-      const client = await connecting;
-      return this.callToolFn(client);
-    } finally {
-      if (this.connecting === connecting) this.connecting = null;
-    }
+    return this.callToolFn(client);
   }
 
   /** Toolkit đang bật (đã sắp xếp, lọc rỗng) — nguồn cho session + kiểm tra connection. */
@@ -443,8 +576,11 @@ export class ComposioSessionManager {
     };
   }
 
-  /** Tạo session REST + nối MCP client (chạy một lần nhờ `connecting`). */
-  private async connectSession(toolkitsKey: string): Promise<ComposioMcpClientLike> {
+  /** Tạo session REST + nối MCP client; stale generations close late clients. */
+  private async connectSession(
+    toolkitsKey: string,
+    generation: number,
+  ): Promise<ComposioMcpClientLike> {
     let apiKey: string | null;
     try {
       apiKey = this.getApiKeyFn();
@@ -461,32 +597,59 @@ export class ComposioSessionManager {
       );
     }
     const key = apiKey.trim();
+    let createdSession: NonNullable<typeof this.session> | null = null;
+    let router: ComposioToolRouter | null = null;
     try {
-      if (!this.router || this.routerKey !== key) {
-        this.router = new ComposioToolRouter({
+      router = this.router;
+      if (!router || this.routerKey !== key) {
+        router = new ComposioToolRouter({
           apiKey: key,
           ...(this.baseUrl ? { baseUrl: this.baseUrl } : {}),
           ...(this.fetchFn ? { fetchFn: this.fetchFn } : {}),
+          ...(this.deleteTimeoutMs !== undefined ? { deleteTimeoutMs: this.deleteTimeoutMs } : {}),
         });
+        this.router = router;
         this.routerKey = key;
       }
-      // Key đổi hoặc toolkit đổi → session cũ không còn đúng nữa.
-      if (this.session && this.sessionToolkitsKey !== toolkitsKey) {
-        await this.invalidate();
-      }
-      if (this.client && this.session) {
-        return this.client;
-      }
       const toolkits = toolkitsKey ? toolkitsKey.split(',') : [];
-      const session = await this.router.createSession({ userId: this.userId, toolkits });
+      const session = await router.createSession({ userId: this.userId, toolkits });
+      createdSession = session;
+      // Publish the remote session ID before awaiting the MCP factory so
+      // invalidate()/close() can delete it even if that factory is slow.
+      this.pendingSession = session;
+      this.pendingSessionRouter = router;
       this.createdSessions += 1;
-      const config = this.router.buildMcpConfig(session);
+      if (generation !== this.connectionGeneration) {
+        throw new ComposioError(
+          'composio_session_failed',
+          'Composio session was invalidated while it was connecting — try again.',
+        );
+      }
+      const config = router.buildMcpConfig(session);
       const client = await this.createMcpClientFn(config);
+      if (generation !== this.connectionGeneration) {
+        await client.close().catch(() => undefined);
+        throw new ComposioError(
+          'composio_session_failed',
+          'Composio session was invalidated while it was connecting — try again.',
+        );
+      }
       this.session = session;
+      this.pendingSession = null;
+      this.pendingSessionRouter = null;
       this.sessionToolkitsKey = toolkitsKey;
       this.client = client;
       return client;
     } catch (err) {
+      // A REST session may already exist even when MCP connect fails or the
+      // generation was invalidated before the client could be attached.
+      if (createdSession && router && this.session !== createdSession && this.pendingSession === createdSession) {
+        // Clear the pending pointer only after the remote DELETE succeeds;
+        // invalidate() may retry if this cleanup attempt also fails.
+        await router.deleteSession(createdSession.sessionId);
+        this.pendingSession = null;
+        this.pendingSessionRouter = null;
+      }
       // Lỗi tạo session/nối MCP: không giữ client nửa vời.
       if (err instanceof ComposioError) throw err;
       throw new ComposioError(

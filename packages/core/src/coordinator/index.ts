@@ -5,6 +5,7 @@
 
 export {
   AgentCoordinator,
+  waitForCoordinatorShutdownCleanup,
   MAX_CONCURRENT_RUNS,
   contextLimitForModel,
   createMockProvider,

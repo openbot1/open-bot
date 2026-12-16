@@ -210,6 +210,7 @@ interface PendingRequest {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 const DISPOSE_TIMEOUT_MS = 5_000;
+const DISPOSE_EXIT_TIMEOUT_MS = 15_000;
 
 export class CoordinatorClient {
   private readonly child: ChildProcessWithoutNullStreams;
@@ -1360,8 +1361,9 @@ export class CoordinatorClient {
   private disposePromise: Promise<void> | undefined;
 
   /**
-   * Shut the coordinator down and wait for it to exit; after 5s the
-   * child is killed. Safe to call more than once.
+   * Shut the coordinator down and wait for it to exit. Allow the child up to
+   * 15 seconds to finish its bounded asynchronous cleanup drain before kill.
+   * Safe to call more than once.
    */
   dispose(): Promise<void> {
     if (!this.disposePromise) this.disposePromise = this.doDispose();
@@ -1379,7 +1381,7 @@ export class CoordinatorClient {
       // Give a cooperative shutdown a moment, then force-kill.
       const exited = await Promise.race([
         this.exitPromise,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), DISPOSE_TIMEOUT_MS)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), DISPOSE_EXIT_TIMEOUT_MS)),
       ]);
       if (exited === null) {
         try {

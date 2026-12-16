@@ -1213,7 +1213,7 @@ export { estimateTokens } from './agent/tokens';
 // trùng identifier); hai hàm cùng dùng `estimateTokens` dùng chung.
 export type { AssertFitsSmallModelInput } from './agent/smallModel';
 
-export { AgentCoordinator, CoordinatorClient, contextLimitForModel, createMockProvider, defaultToolFactory } from './coordinator/index';
+export { AgentCoordinator, CoordinatorClient, contextLimitForModel, createMockProvider, defaultToolFactory, waitForCoordinatorShutdownCleanup } from './coordinator/index';
 export type {
   AddAutoApproveRuleParams,
   AddAutoApproveRuleResult,
