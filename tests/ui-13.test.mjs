@@ -226,6 +226,16 @@ test('nav menu: Sidebar collapses the 10 bottom buttons into one menu', () => {
   assert.ok(automationsSrc.includes('setCronFields({ ...CRON_DEFAULT_FIELDS'), 'creating an automation must reset the cron builder to the default');
 });
 
+test('nav menu: current destination is visibly selected and announced', () => {
+  assert.ok(sidebarSrc.includes('activeView: string;'), 'Sidebar receives the active renderer destination');
+  assert.ok(appSrc.includes('activeView={view}'), 'App passes its current view to Sidebar');
+  assert.ok(sidebarSrc.includes("activeView === 'planner' ? 'plans' : activeView"), 'planner maps to its Plans nav key');
+  assert.ok(sidebarSrc.includes("aria-current={item.key === activeNavKey ? 'page' : undefined}"), 'current destination is exposed semantically');
+  assert.ok(sidebarSrc.includes("item.key === activeNavKey ? ' active' : ''"), 'current destination receives the active visual class');
+  assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]'), 'current destination has a visual treatment');
+  assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]::before'), 'current destination has a persistent accent marker');
+});
+
 // --- delete-bot modal --------------------------------------------------------
 
 test('delete bot: window.confirm is gone; the in-app modal confirms', () => {

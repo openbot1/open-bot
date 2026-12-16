@@ -1559,6 +1559,7 @@ export default function App() {
       <a className="skip-link" href="#main-content">{t('app.skipToMain')}</a>
       <Sidebar
         bots={bots}
+        activeView={view}
         selectedBotId={selectedBotId}
         onSelect={(id) => {
           setSelectedBotId(id);
