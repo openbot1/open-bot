@@ -1,6 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CrashReportSummaryView, CrashReportView } from '../types';
 import { useT } from '../i18n/useT';
+import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
+
+function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(
+    element &&
+    element.isConnected &&
+    element !== document.body &&
+    element !== document.documentElement &&
+    !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === 'visible' &&
+    !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+  );
+}
 
 /**
  * CrashReportsSection (v0.86, P2-7) — opt-in crash reporting UI,
@@ -31,8 +45,25 @@ export default function CrashReportsSection() {
   const [viewing, setViewing] = useState<CrashReportView | null>(null);
   const [viewLoading, setViewLoading] = useState(false);
   const [notice, setNotice] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState('');
-  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const sectionTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const detailTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const reportOpenerRef = useRef<HTMLElement | null>(null);
+  const wasViewingRef = useRef(false);
+
+  useEffect(() => {
+    if (viewing) {
+      wasViewingRef.current = true;
+      detailTitleRef.current?.focus();
+      return;
+    }
+    if (!wasViewingRef.current) return;
+    wasViewingRef.current = false;
+    const opener = reportOpenerRef.current;
+    if (canRestoreFocus(opener)) opener.focus();
+    else sectionTitleRef.current?.focus();
+    reportOpenerRef.current = null;
+  }, [viewing]);
 
   const load = async () => {
     setLoading(true);
@@ -67,7 +98,8 @@ export default function CrashReportsSection() {
     }
   };
 
-  const openReport = async (id: string) => {
+  const openReport = async (id: string, opener: HTMLElement) => {
+    reportOpenerRef.current = opener;
     setViewLoading(true);
     setNotice('');
     try {
@@ -76,6 +108,9 @@ export default function CrashReportsSection() {
     } catch (e) {
       setError(e instanceof Error ? e.message : t('settings.crashReportsReadError'));
       setViewing(null);
+      if (canRestoreFocus(opener)) opener.focus();
+      else sectionTitleRef.current?.focus();
+      reportOpenerRef.current = null;
     } finally {
       setViewLoading(false);
     }
@@ -84,8 +119,10 @@ export default function CrashReportsSection() {
   const deleteReport = async (id: string) => {
     try {
       await window.openBot.deleteCrashReport(id);
-      setConfirmDeleteId('');
-      if (viewing?.id === id) setViewing(null);
+      if (viewing?.id === id) {
+        reportOpenerRef.current = null;
+        setViewing(null);
+      }
       setNotice(t('settings.crashReportsDeleted'));
       await load();
     } catch (e) {
@@ -96,7 +133,7 @@ export default function CrashReportsSection() {
   const deleteAll = async () => {
     try {
       const result = await window.openBot.deleteAllCrashReports();
-      setConfirmDeleteAll(false);
+      reportOpenerRef.current = null;
       setViewing(null);
       setNotice(t('settings.crashReportsDeletedAll', { count: String(result.deleted) }));
       await load();
@@ -121,13 +158,13 @@ export default function CrashReportsSection() {
 
   return (
     <>
-      <h3>{t('settings.crashReportsTitle')}</h3>
+      <h3 ref={sectionTitleRef} tabIndex={-1} data-testid="crash-reports-title">{t('settings.crashReportsTitle')}</h3>
       <p className="hint">{t('settings.crashReportsIntro')}</p>
       <p className="hint">{t('settings.crashReportsPrivacy')}</p>
       <p className="hint">{t('settings.crashReportsNoSend')}</p>
-      {loading && <p data-testid="crash-reports-loading">{t('settings.crashReportsLoading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p>{notice}</p>}
+      {loading && <p role="status" aria-live="polite" data-testid="crash-reports-loading">{t('settings.crashReportsLoading')}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
       {!loading && (
         <div className="field">
           <label>
@@ -148,7 +185,7 @@ export default function CrashReportsSection() {
         <p data-testid="crash-reports-empty">{t('settings.crashReportsEmpty')}</p>
       )}
 
-      {!viewing && reports.map((r) => (
+      {reports.map((r) => (
         <div key={r.id} className="card" data-testid={`crash-report-item-${r.id}`}>
           <p>
             <strong>{formatDate(r.createdAt)}</strong>
@@ -161,39 +198,32 @@ export default function CrashReportsSection() {
           <button
             className="btn secondary"
             data-testid={`crash-report-open-${r.id}`}
-            onClick={() => void openReport(r.id)}
+            onClick={(event) => void openReport(r.id, event.currentTarget)}
+            aria-expanded={viewing?.id === r.id}
+            aria-controls={viewing?.id === r.id ? "crash-report-detail" : undefined}
           >
             {t('settings.crashReportsOpen')}
           </button>
-          {confirmDeleteId === r.id ? (
-            <>
-              <button
-                className="btn"
-                data-testid={`crash-report-delete-confirm-${r.id}`}
-                onClick={() => void deleteReport(r.id)}
-              >
-                {t('settings.crashReportsDeleteConfirm')}
-              </button>
-              <button className="btn secondary" onClick={() => setConfirmDeleteId('')}>
-                {t('settings.crashReportsDeleteCancel')}
-              </button>
-            </>
-          ) : (
-            <button
-              className="btn secondary"
-              data-testid={`crash-report-delete-${r.id}`}
-              onClick={() => setConfirmDeleteId(r.id)}
-            >
-              {t('settings.crashReportsDelete')}
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn secondary"
+            data-testid={`crash-report-delete-${r.id}`}
+            onClick={() => setPendingConfirm({
+              title: t('settings.crashReportsDelete'),
+              message: t('settings.crashReportsDeleteConfirm'),
+              confirmLabel: t('settings.crashReportsDeleteConfirm'),
+              onConfirm: () => void deleteReport(r.id),
+            })}
+          >
+            {t('settings.crashReportsDelete')}
+          </button>
         </div>
       ))}
 
-      {viewLoading && <p>{t('settings.crashReportsLoading')}</p>}
+      {viewLoading && <p role="status" aria-live="polite">{t('settings.crashReportsLoading')}</p>}
       {viewing && (
-        <section className="card" data-testid="crash-report-detail">
-          <h4>{formatDate(viewing.createdAt)}</h4>
+        <section className="card" id="crash-report-detail" data-testid="crash-report-detail" aria-labelledby="crash-report-detail-title">
+          <h4 ref={detailTitleRef} tabIndex={-1} id="crash-report-detail-title" data-testid="crash-report-detail-title">{formatDate(viewing.createdAt)}</h4>
           <p>
             {viewing.source === 'main' ? t('settings.crashReportsSourceMain') : t('settings.crashReportsSourceRenderer')}
             {' · '}
@@ -218,35 +248,43 @@ export default function CrashReportsSection() {
               {viewing.stack}
             </pre>
           )}
-          <button className="btn secondary" onClick={() => setViewing(null)}>
+          <button type="button" className="btn secondary" data-testid="crash-report-detail-close" onClick={() => setViewing(null)}>
             {t('settings.crashReportsClose')}
           </button>
         </section>
       )}
 
-      {!loading && reports.length > 0 && !viewing && (
-        confirmDeleteAll ? (
-          <>
-            <button
-              className="btn"
-              data-testid="crash-reports-delete-all-confirm"
-              onClick={() => void deleteAll()}
-            >
-              {t('settings.crashReportsDeleteAllConfirm')}
-            </button>
-            <button className="btn secondary" onClick={() => setConfirmDeleteAll(false)}>
-              {t('settings.crashReportsDeleteCancel')}
-            </button>
-          </>
-        ) : (
-          <button
-            className="btn secondary"
-            data-testid="crash-reports-delete-all"
-            onClick={() => setConfirmDeleteAll(true)}
-          >
-            {t('settings.crashReportsDeleteAll')}
-          </button>
-        )
+      {!loading && reports.length > 0 && (
+        <button
+          type="button"
+          className="btn secondary"
+          data-testid="crash-reports-delete-all"
+          onClick={() => setPendingConfirm({
+            title: t('settings.crashReportsDeleteAll'),
+            message: t('settings.crashReportsDeleteAllConfirm'),
+            confirmLabel: t('settings.crashReportsDeleteAllConfirm'),
+            onConfirm: () => void deleteAll(),
+          })}
+        >
+          {t('settings.crashReportsDeleteAll')}
+        </button>
+      )}
+      {pendingConfirm && (
+        <ConfirmModal
+          title={pendingConfirm.title}
+          message={pendingConfirm.message}
+          confirmLabel={pendingConfirm.confirmLabel}
+          danger={pendingConfirm.danger}
+          onConfirm={() => {
+            const confirm = pendingConfirm;
+            setPendingConfirm(null);
+            confirm.onConfirm();
+          }}
+          onCancel={() => {
+            pendingConfirm.onCancel?.();
+            setPendingConfirm(null);
+          }}
+        />
       )}
     </>
   );
