@@ -167,6 +167,8 @@ test('UI-9: ApprovalTray renders all three card kinds, names the bot, offers jum
   assert.ok(traySrc.includes('<PermissionCard'), 'Tray must render PermissionCard');
   assert.ok(traySrc.includes('<InterruptCard'), 'Tray must render InterruptCard');
   assert.ok(traySrc.includes('data-testid="approval-tray"'), 'Tray must be identifiable');
+  assert.ok(traySrc.includes('aria-live="polite"'), 'Pending approval count changes must be announced politely');
+  assert.ok(traySrc.includes('aria-atomic="true"'), 'The pending count must be announced as one value');
   assert.ok(traySrc.includes("t('approval.trayOpenBot'"), 'Tray cards must offer a jump to their bot');
   assert.ok(traySrc.includes('onJumpToBot'), 'Tray must call back to switch to the card bot');
   assert.ok(traySrc.includes('data-testid="approval-tray-close"'), 'Tray must be closable');
