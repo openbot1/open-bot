@@ -53,7 +53,6 @@ import BudgetMeter from './components/BudgetMeter';
 import A2aPersistAlert from './components/A2aPersistAlert';
 import AppErrorBanner from './components/AppErrorBanner';
 import UpdateBanner from './components/UpdateBanner';
-import CheckpointPanel from './components/CheckpointPanel';
 
 
 
@@ -2076,24 +2075,24 @@ export default function App() {
             auto-opens on the 0 -> N transition. */}
         {approvalTrayOpen && pendingTotal > 0 && (
           <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
-          <ApprovalTray
-            approvals={approvals}
-            harnessPermissions={harnessPermissions}
-            interrupts={interrupts}
-            botName={(botId) => bots.find((b) => b.id === botId)?.name}
-            onRespondApproval={respondApproval}
-            onRespondPermission={respondHarnessPermission}
-            onRespondInterrupt={respondInterrupt}
-            onJumpToBot={jumpToBot}
-            onClose={() => setApprovalTrayOpen(false)}
-          />
+            <ApprovalTray
+              approvals={approvals}
+              harnessPermissions={harnessPermissions}
+              interrupts={interrupts}
+              botName={(botId) => bots.find((b) => b.id === botId)?.name}
+              onRespondApproval={respondApproval}
+              onRespondPermission={respondHarnessPermission}
+              onRespondInterrupt={respondInterrupt}
+              onJumpToBot={jumpToBot}
+              onClose={() => setApprovalTrayOpen(false)}
+            />
           </Suspense>
         )}
       </div>
 
       {paletteOpen && (
         <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
-        <CommandPalette
+          <CommandPalette
           bots={bots}
           selectedBotId={selectedBotId}
           onSelectBot={(id) => {
@@ -2124,7 +2123,7 @@ export default function App() {
             void runAutomationNow(automationId);
           }}
           onClose={() => setPaletteOpen(false)}
-        />
+          />
         </Suspense>
       )}
       {deleteBotTarget && (
@@ -2172,7 +2171,7 @@ export default function App() {
           >
             <h2 id={modelPickerTitleId}>{t('modelPicker.title')}</h2>
             <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
-            <ModelPicker
+              <ModelPicker
               value={{ providerId: selectedBot.providerId, model: selectedBot.model }}
               onSelect={(sel) => void switchBotModel(sel.providerId, sel.model)}
               onToggleEngine={async (kind, enabled) => {
@@ -2181,7 +2180,7 @@ export default function App() {
               }}
               onOpenEngines={() => { setModelPickerOpen(false); setView('settings'); }}
               disabledProviders={selectedBot.disabledProviders}
-            />
+              />
             </Suspense>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
               <button type="button" className="btn secondary" data-testid="model-picker-cancel" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
