@@ -1883,3 +1883,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   transform: translateY(-50%);
   width: 3px;
 }
+
+/* Model Picker provider/model search: compact, full-width and consistent with the rail. */
+.model-picker-search { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+.model-picker-search input { min-width: 0; }
+.model-picker-search .hint { margin: 0; font-size: 12px; }

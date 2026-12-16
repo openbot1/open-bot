@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ProviderRailEntryView, ProviderRailView } from '../types';
 import { useT } from '../i18n/useT';
+import { normalizeSearchText } from './settings/settingsTabs';
 
 /**
  * ModelPicker (M4) — pick a model on the 3-group provider rail:
@@ -58,6 +59,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
   const [error, setError] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [customFor, setCustomFor] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [toggling, setToggling] = useState('');
   const [redetecting, setRedetecting] = useState(false);
   // v1.05 (Team T3): model list self-refresh — status of the most
@@ -259,6 +261,29 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
     ? rail.entries.find((e) => e.selectable && e.providerId !== value.providerId)
     : undefined;
 
+  // Search across provider identity, account/source, availability reason and
+  // model IDs so a large rail can be narrowed without changing its grouping.
+  const normalizedQuery = normalizeSearchText(searchQuery.trim());
+  const matchesSearch = (entry: ProviderRailEntryView): boolean => {
+    if (!normalizedQuery) return true;
+    const searchable = [
+      entry.label,
+      entry.providerId,
+      entry.accountLabel ?? '',
+      entry.models.join(' '),
+      entry.defaultModel,
+      sourceText(entry),
+      reasonText(entry),
+    ].join(' ');
+    return normalizeSearchText(searchable).includes(normalizedQuery);
+  };
+  const filteredGroups = {
+    subscription: rail.groups.subscription.filter(matchesSearch),
+    api: rail.groups.api.filter(matchesSearch),
+    custom: rail.groups.custom.filter(matchesSearch),
+  };
+  const filteredCount = GROUP_ORDER.reduce((count, group) => count + filteredGroups[group].length, 0);
+
   return (
     <div>
       {currentDisabled && (
@@ -276,9 +301,27 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
           )}
         </div>
       )}
+      <div className="model-picker-search">
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          aria-label={t('modelPicker.searchLabel')}
+          placeholder={t('modelPicker.searchPlaceholder')}
+          data-testid="model-picker-search"
+        />
+        <p className="hint" aria-live="polite" data-testid="model-picker-search-results">
+          {t('modelPicker.searchResults', { count: filteredCount })}
+        </p>
+      </div>
       {allEmpty && <p className="hint">{t('modelPicker.empty')}</p>}
+      {!allEmpty && filteredCount === 0 && (
+        <p className="hint" role="status" data-testid="model-picker-search-empty">
+          {t('modelPicker.searchEmpty')}
+        </p>
+      )}
       {GROUP_ORDER.map((group) => {
-        const entries = rail.groups[group];
+        const entries = filteredGroups[group];
         if (entries.length === 0) return null;
         return (
           <div key={group} className="rail-group">
