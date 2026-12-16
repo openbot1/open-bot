@@ -844,6 +844,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       20_000,
       \`\${label} workspace card to render\`,
     );
+    await waitFor('document.querySelector(".workspace-grid")?.getAttribute("aria-busy") === "false"', 15_000, 'workspace operation to finish');
   };
 
   await createLocalWorkspace('UI Acceptance Workspace', 'first');
@@ -858,7 +859,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'accent-insensitive search to find the matching workspace',
   );
   assert.equal(
-    await evalJsStrict(\`document.querySelector('[data-testid="workspace-search-results"]')?.textContent.includes('1') ?? false\`),
+    await evalJsStrict(\`document.querySelector('.workspace-search-results')?.textContent.includes('1') ?? false\`),
     true,
     'live result count announces one matching workspace',
   );
