@@ -847,14 +847,13 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     await waitFor('document.querySelector(".workspace-grid")?.getAttribute("aria-busy") === "false"', 15_000, 'workspace operation to finish');
   };
 
-  await createLocalWorkspace('UI Acceptance Workspace', 'first');
+  await createLocalWorkspace('Réunion Acceptance Archive', 'accented');
   await createLocalWorkspace('Research Archive', 'second');
-  await createLocalWorkspace('Réunion Archive', 'accented');
-  assert.equal(await evalJsStrict(`document.querySelectorAll('.workspace-card').length`), 3, 'three workspaces are available before filtering');
+  assert.equal(await evalJsStrict(`document.querySelectorAll('.workspace-card').length`), 2, 'two workspaces are available before filtering');
 
   assert.equal(await typeIntoInput('[data-testid="workspace-search"]', 'reunion'), true, 'searching accented workspace name without the accent');
   await waitFor(
-    `document.querySelectorAll('.workspace-card').length === 1 && document.querySelector('.workspace-card-title h2')?.textContent.trim() === 'Réunion Archive'`,
+    `document.querySelectorAll('.workspace-card').length === 1 && document.querySelector('.workspace-card-title h2')?.textContent.trim() === 'Réunion Acceptance Archive'`,
     10_000,
     'accent-insensitive search to find the matching workspace',
   );
@@ -870,11 +869,11 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await captureUiScreenshot('workspace-manager-search-empty');
 
   assert.equal(
-    await evalJsStrict(`() => { const button = document.querySelector('[data-testid="workspace-search-clear"]'); if (!button) return false; button.click(); return true; }`),
+    await evalJsStrict(`(() => { const button = document.querySelector('[data-testid="workspace-search-clear"]'); if (!button) return false; button.click(); return true; })()`),
     true,
     'clearing the Workspace Manager search',
   );
-  await waitFor(`document.querySelectorAll('.workspace-card').length === 3 && !document.querySelector('[data-testid="workspace-search-empty"]')`, 10_000, 'Clear to restore the complete workspace inventory');
+  await waitFor(`document.querySelectorAll('.workspace-card').length === 2 && !document.querySelector('[data-testid="workspace-search-empty"]')`, 10_000, 'Clear to restore the complete workspace inventory');
 
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
 });
