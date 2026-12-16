@@ -12,13 +12,13 @@ test('renderer HTML exposes a locale-neutral accessible boot fallback before Jav
   assert.match(html, /<html lang="und">/, 'the boot document must not guess the user locale before settings load');
   assert.match(html, /<main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true" aria-label="Open Bot">/);
   assert.match(html, /class="boot-fallback-spinner" aria-hidden="true"/);
-  assert.match(html, /href="\\.\\/index\\.html" aria-label="⟳" title="⟳">⟳<\\/a>/);
+  assert.match(html, /href="\.\/index\.html" aria-label="⟳" title="⟳">⟳<\/a>/);
   for (const localizedCopy of ['Đang khởi động Open Bot', 'Starting Open Bot', 'Iniciando Open Bot', 'Démarrage de Open Bot', 'Open Bot を起動中', '正在启动 Open Bot']) {
     assert.ok(!html.includes(localizedCopy), 'the pre-React fallback must not assume a locale');
   }
   const i18n = read('apps/desktop/src/renderer/i18n/index.ts');
   assert.match(i18n, /let currentLocale: string = DEFAULT_LOCALE;/);
-  assert.match(i18n, /if \\(typeof document !== 'undefined'\\) document\\.documentElement\\.lang = currentLocale;/);
+  assert.match(i18n, /if \(typeof document !== 'undefined'\) document\.documentElement\.lang = currentLocale;/);
   assert.ok(html.indexOf('id="boot-fallback"') < html.indexOf('id="root"'));
   assert.ok(html.indexOf('id="root"') < html.indexOf('<script type="module"'));
 });
