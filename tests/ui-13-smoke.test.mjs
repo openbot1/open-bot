@@ -64,6 +64,49 @@ const pageExceptions = [];
 const cdp = createCdpHarness((text) => ws.send(text));
 const { evalJsStrict, waitFor } = cdp;
 
+// Real Electron renderer screenshots are emitted by the existing UI smoke.
+// CI uploads these as a short-lived acceptance artifact; the manifest records
+// the actual viewport/theme and workflow identity without capturing user data.
+const UI_ARTIFACT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance');
+const uiScreenshots = [];
+
+async function captureUiScreenshot(name) {
+  const result = await cdp.cdpCall(
+    'Page.captureScreenshot',
+    { format: 'png', fromSurface: true, captureBeyondViewport: true },
+    15_000,
+  );
+  assert.ok(typeof result?.data === 'string' && result.data.length > 0, `CDP returned no PNG for ${name}`);
+  fs.mkdirSync(UI_ARTIFACT_DIR, { recursive: true });
+  const filename = `${name}.png`;
+  const png = Buffer.from(result.data, 'base64');
+  fs.writeFileSync(path.join(UI_ARTIFACT_DIR, filename), png);
+  const renderer = await evalJsStrict(`({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    devicePixelRatio: window.devicePixelRatio,
+    theme: document.documentElement.getAttribute('data-theme') || 'system',
+    userAgent: navigator.userAgent
+  })`);
+  uiScreenshots.push({
+    filename,
+    bytes: png.length,
+    capturedAt: new Date().toISOString(),
+    renderer,
+  });
+  fs.writeFileSync(
+    path.join(UI_ARTIFACT_DIR, 'manifest.json'),
+    `${JSON.stringify({
+      workflowRunId: process.env.GITHUB_RUN_ID ?? null,
+      workflowAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      workflowCommit: process.env.GITHUB_SHA ?? null,
+      workflowRef: process.env.GITHUB_REF ?? null,
+      platform: process.platform,
+      screenshots: uiScreenshots,
+    }, null, 2)}\\n`,
+  );
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -202,6 +245,8 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
+  await captureUiScreenshot('chat-workspace-light');
+
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
   // v0.95 (merge): thêm 'internet-data' (Đội D1) + 'memory' (Đội D4) → 14 → 16.
@@ -254,6 +299,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'dark',
     'data-theme must still be dark after reload (persisted choice)',
   );
+  await captureUiScreenshot('chat-workspace-dark');
   assert.equal(
     await evalJsStrict(`localStorage.getItem('open-bot:theme')`),
     'dark',
@@ -326,6 +372,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     10_000,
     'palette to filter to Automations',
   );
+  await captureUiScreenshot('command-palette-automations');
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Enter'), true, 'pressing Enter in the palette');
   await waitFor(
     `!document.querySelector('[data-testid="command-palette"]') && document.body.textContent.includes('Tự động hoá')`,
