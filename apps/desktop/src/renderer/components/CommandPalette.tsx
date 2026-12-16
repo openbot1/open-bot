@@ -501,7 +501,31 @@ export default function CommandPalette({
           })}
           </div>
         </div>
-        <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
+        <div
+          className="palette-footer"
+          role="group"
+          aria-label={t('palette.hintTitle')}
+          data-testid="command-palette-keyboard-hints"
+        >
+          <span className="palette-shortcut">
+            <span className="palette-shortcut-keys"><kbd>↑</kbd><kbd>↓</kbd></span>
+            <span>{t('palette.hintNavigate')}</span>
+          </span>
+          <span className="palette-shortcut">
+            <span className="palette-shortcut-keys"><kbd>Enter</kbd></span>
+            <span>{t('palette.hintOpen')}</span>
+          </span>
+          <span className="palette-shortcut">
+            <span className="palette-shortcut-keys"><kbd>Esc</kbd></span>
+            <span>{t('palette.hintClose')}</span>
+          </span>
+          <span className="palette-shortcut">
+            <span className="palette-shortcut-keys">
+              <kbd>Ctrl</kbd><span aria-hidden="true">/</span><kbd>⌘</kbd><span className="palette-shortcut-plus" aria-hidden="true">+</span><kbd>K</kbd>
+            </span>
+            <span>{t('palette.hintToggle')}</span>
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -1824,3 +1824,41 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .chat-empty-suggestion:hover .chat-empty-suggestion-arrow { color: var(--accent); transform: translate(1px, -1px); }
 @media (max-width: 760px) { .chat-empty-state { padding: 28px 0; } .chat-empty-suggestions { grid-template-columns: 1fr; max-width: 520px; } .chat-empty-suggestion { min-height: 76px; } }
 @media (prefers-reduced-motion: reduce) { .chat-empty-suggestion, .chat-empty-suggestion-arrow { transition: none; } .chat-empty-suggestion:hover { transform: none; } }
+
+/* Keyboard-first command palette footer: compact keycaps, clear grouping and responsive wrap. */
+.palette-footer {
+  align-items: center;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 10px;
+  padding: 10px 2px 0;
+  font-size: 11px;
+}
+.palette-shortcut,
+.palette-shortcut-keys {
+  align-items: center;
+  display: inline-flex;
+}
+.palette-shortcut { gap: 6px; white-space: nowrap; }
+.palette-shortcut-keys { gap: 3px; }
+.palette-shortcut kbd {
+  align-items: center;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  box-shadow: 0 1px 0 var(--border);
+  color: var(--text);
+  display: inline-flex;
+  font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  justify-content: center;
+  min-height: 21px;
+  min-width: 21px;
+  padding: 3px 5px;
+}
+.palette-shortcut-plus { margin: 0 1px; }
+@media (max-width: 640px) {
+  .palette-footer { gap: 7px 10px; }
+}
