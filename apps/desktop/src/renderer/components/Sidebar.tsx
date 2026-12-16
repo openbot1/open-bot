@@ -473,7 +473,7 @@ export default function Sidebar({ bots, activeView, selectedBotId, onSelect, onC
                 className={`btn secondary${item.key === activeNavKey ? ' active' : ''}`}
                 data-nav-key={item.key}
                 aria-current={item.key === activeNavKey ? 'page' : undefined}
-                onClick={() => {}
+                onClick={() => {
                   setNavOpen(false);
                   item.onOpen();
                 }}
