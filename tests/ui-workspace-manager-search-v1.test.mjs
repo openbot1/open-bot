@@ -50,6 +50,7 @@ test('Workspace Manager search exposes labelled, clearable controls and live res
   assert.ok(css.includes('.workspace-search-panel'));
   assert.ok(css.includes('flex-wrap: wrap'));
   assert.ok(css.includes('font-variant-numeric: tabular-nums'));
+  assert.match(css, /\\.workspace-grid\\s*\\{[^}]*grid-template-columns:\\s*repeat\\(auto-fit,/s, 'unused grid tracks must collapse so a small inventory uses available width');
 });
 
 test('Workspace search keys are translated, non-empty and sorted in all supported locales', () => {
