@@ -9,6 +9,7 @@ test('Model Picker exposes a named modal and captures focus from both entry poin
   assert.match(app, /const modelPickerDialogRef = useRef<HTMLDivElement \| null>\(null\)/);
   assert.match(app, /const modelPickerOpenerRef = useRef<HTMLElement \| null>\(null\)/);
   assert.match(app, /const modelPickerTitleId = useId\(\)/);
+  assert.match(app, /const focusModelPickerDialogRef = useCallback\([\s\S]*?if \(dialog && modelPickerOpen\) dialog\.focus\(\)/);
   assert.match(app, /modelPickerOpenerRef\.current = document\.activeElement instanceof HTMLElement/);
   assert.match(app, /onSwitchModel=\{openModelPicker\}/);
   assert.match(app, /onOpenModelPicker=\{\(\) => \{\s*openModelPicker\(\)/);
