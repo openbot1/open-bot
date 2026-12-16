@@ -59,7 +59,12 @@ export default function ApprovalTray({
       <div className="approval-tray-head">
         <h2>
           {t('approval.trayTitle')}{' '}
-          <span className="badge approval" data-testid="approval-tray-count">
+          <span
+            className="badge approval"
+            data-testid="approval-tray-count"
+            aria-live="polite"
+            aria-atomic="true"
+          >
             {total}
           </span>
         </h2>
