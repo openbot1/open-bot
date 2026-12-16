@@ -219,6 +219,7 @@ export default function RunReplayView({ onBack }: Props) {
   const [verification, setVerification] = useState<RunLogVerificationView | null>(null);
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
   const [showReplay, setShowReplay] = useState(false);
+  const [exportWarningOpen, setExportWarningOpen] = useState(false);
   const loadGenRef = useRef(0);
 
   const loadRuns = useCallback(async () => {
@@ -444,6 +445,40 @@ export default function RunReplayView({ onBack }: Props) {
       {error && <p className="error">{error}</p>}
       {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
 
+      {exportWarningOpen && (
+        <div className="modal-backdrop" onClick={() => setExportWarningOpen(false)}>
+          <section
+            className="modal run-history-export-warning"
+            id="runlog-export-warning"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="runlog-export-warning-title"
+            aria-describedby="runlog-export-warning-description"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setExportWarningOpen(false);
+            }}
+          >
+            <h2 id="runlog-export-warning-title">{t('runlog.exportWarningTitle')}</h2>
+            <p id="runlog-export-warning-description">{t('runlog.exportWarningBody')}</p>
+            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+              <button className="btn secondary" autoFocus onClick={() => setExportWarningOpen(false)}>
+                {t('runlog.exportWarningCancel')}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  setExportWarningOpen(false);
+                  void doExport();
+                }}
+              >
+                {t('runlog.exportWarningConfirm')}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       <div className="run-history-layout">
         {/* Run list */}
         <aside className="run-history-sidebar">
@@ -514,7 +549,12 @@ export default function RunReplayView({ onBack }: Props) {
                 <button className="btn secondary" onClick={() => void doFork()}>
                   {t('runlog.fork')}
                 </button>
-                <button className="btn secondary" onClick={() => void doExport()}>
+                <button
+                  className="btn secondary"
+                  aria-haspopup="dialog"
+                  aria-controls="runlog-export-warning"
+                  onClick={() => setExportWarningOpen(true)}
+                >
                   {t('runlog.export')}
                 </button>
                 <button
