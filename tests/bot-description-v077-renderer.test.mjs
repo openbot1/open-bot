@@ -27,16 +27,17 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-bot-desc-v077-'));
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-bot-desc-v077-profile-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -87,17 +88,20 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
   while (Date.now() < deadline) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+    const port = await readDevToolsPort(userDataDir);
+    if (port !== null) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+        if (!response.ok) throw new Error(`CDP returned HTTP ${response.status}`);
+        const list = await response.json();
+        const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      } catch {
+        // The browser endpoint can be published before the page target exists.
+      }
     }
     await sleep(500);
   }
@@ -144,7 +148,7 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -192,6 +196,7 @@ test.before(async () => {
 test.after(async () => {
   await quitApp();
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.rmSync(userDataDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 

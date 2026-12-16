@@ -667,6 +667,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   })()`), true, 'opening the model picker from the chat header');
   await waitFor(`!!document.querySelector('[data-testid="model-picker-dialog"]')`, 10_000, 'model picker dialog to open');
   await waitFor(`document.activeElement?.dataset.testid === 'model-picker-dialog'`, 10_000, 'initial focus to enter model picker dialog');
+  await waitFor(`!!document.querySelector('[data-testid="model-picker-redetect"]')`, 10_000, 'lazy ModelPicker content to finish loading before focus-trap checks');
   assert.equal(await evalJsStrict(`(() => {
     const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
     return dialog?.getAttribute('aria-modal') === 'true' &&

@@ -2,18 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef,
 import Sidebar from './components/Sidebar';
 import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';
 import type { VisionAttachment } from './components/composer';
-import TaskPanel from './components/TaskPanel';
 import TasksToggleButton from './components/TasksToggleButton';
-import ApprovalTray from './components/ApprovalTray';
 import { countPendingByBot } from './components/botList';
 import { diffTurnUsage } from './components/turnUsage';
 
 
 import AskUserCard from './components/AskUserCard';
-import ElicitationModal, {
-  type ElicitationRequestView,
-  type ElicitationResultView,
-} from './components/ElicitationModal';
+import type { ElicitationRequestView, ElicitationResultView } from './components/ElicitationModal';
 
 
 
@@ -54,15 +49,11 @@ import type { PendingPlan } from './components/PlanReviewView';
 
 
 
-import BotForm from './components/BotForm';
 import BudgetMeter from './components/BudgetMeter';
-import ModelPicker from './components/ModelPicker';
 import A2aPersistAlert from './components/A2aPersistAlert';
 import AppErrorBanner from './components/AppErrorBanner';
 import UpdateBanner from './components/UpdateBanner';
-import CheckpointPanel from './components/CheckpointPanel';
 
-import CommandPalette from './components/CommandPalette';
 
 
 
@@ -129,6 +120,13 @@ const DashboardView = lazy(() => import('./components/DashboardView'));
 const WorkspacePanel = lazy(() => import('./components/WorkspacePanel'));
 const PlanView = lazy(() => import('./components/PlanView'));
 const OnboardingView = lazy(() => import('./components/OnboardingView'));
+const TaskPanel = lazy(() => import('./components/TaskPanel'));
+const CheckpointPanel = lazy(() => import('./components/CheckpointPanel'));
+const ApprovalTray = lazy(() => import('./components/ApprovalTray'));
+const ElicitationModal = lazy(() => import('./components/ElicitationModal'));
+const BotForm = lazy(() => import('./components/BotForm'));
+const ModelPicker = lazy(() => import('./components/ModelPicker'));
+const CommandPalette = lazy(() => import('./components/CommandPalette'));
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -2076,22 +2074,25 @@ export default function App() {
             the toggle button under the chat re-opens it, and it
             auto-opens on the 0 -> N transition. */}
         {approvalTrayOpen && pendingTotal > 0 && (
-          <ApprovalTray
-            approvals={approvals}
-            harnessPermissions={harnessPermissions}
-            interrupts={interrupts}
-            botName={(botId) => bots.find((b) => b.id === botId)?.name}
-            onRespondApproval={respondApproval}
-            onRespondPermission={respondHarnessPermission}
-            onRespondInterrupt={respondInterrupt}
-            onJumpToBot={jumpToBot}
-            onClose={() => setApprovalTrayOpen(false)}
-          />
+          <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
+            <ApprovalTray
+              approvals={approvals}
+              harnessPermissions={harnessPermissions}
+              interrupts={interrupts}
+              botName={(botId) => bots.find((b) => b.id === botId)?.name}
+              onRespondApproval={respondApproval}
+              onRespondPermission={respondHarnessPermission}
+              onRespondInterrupt={respondInterrupt}
+              onJumpToBot={jumpToBot}
+              onClose={() => setApprovalTrayOpen(false)}
+            />
+          </Suspense>
         )}
       </div>
 
       {paletteOpen && (
-        <CommandPalette
+        <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
+          <CommandPalette
           bots={bots}
           selectedBotId={selectedBotId}
           onSelectBot={(id) => {
@@ -2122,7 +2123,8 @@ export default function App() {
             void runAutomationNow(automationId);
           }}
           onClose={() => setPaletteOpen(false)}
-        />
+          />
+        </Suspense>
       )}
       {deleteBotTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteBotTarget(null)}>
@@ -2150,7 +2152,11 @@ export default function App() {
           </div>
         </div>
       )}
-      {formOpen && <BotForm initial={formBot} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setView('settings'); }} />}
+      {formOpen && (
+        <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
+          <BotForm initial={formBot} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setView('settings'); }} />
+        </Suspense>
+      )}
       {modelPickerOpen && selectedBot && (
         <div className="modal-backdrop" onClick={() => setModelPickerOpen(false)}>
           <div
@@ -2164,7 +2170,8 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id={modelPickerTitleId}>{t('modelPicker.title')}</h2>
-            <ModelPicker
+            <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">{t('a2a.loading')}</div>}>
+              <ModelPicker
               value={{ providerId: selectedBot.providerId, model: selectedBot.model }}
               onSelect={(sel) => void switchBotModel(sel.providerId, sel.model)}
               onToggleEngine={async (kind, enabled) => {
@@ -2173,7 +2180,8 @@ export default function App() {
               }}
               onOpenEngines={() => { setModelPickerOpen(false); setView('settings'); }}
               disabledProviders={selectedBot.disabledProviders}
-            />
+              />
+            </Suspense>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
               <button type="button" className="btn secondary" data-testid="model-picker-cancel" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
             </div>
