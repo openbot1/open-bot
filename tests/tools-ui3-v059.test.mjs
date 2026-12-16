@@ -284,3 +284,30 @@ test('filterToolList: tìm kiếm nhiều từ + lọc nhóm + chỉ tool bật'
     coord.shutdown();
   }
 });
+
+test('ToolsView accessibility: search, per-tool toggles, and async states have useful names', () => {
+  const toolsView = fs.readFileSync(
+    new URL('../apps/desktop/src/renderer/components/ToolsView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    toolsView.includes(`aria-label={t('tools.searchPlaceholder')}`),
+    'the search input must expose its purpose without relying on placeholder text',
+  );
+  assert.ok(
+    toolsView.includes('aria-label={tool.name}'),
+    'each tool toggle must identify the tool whose enabled state it changes',
+  );
+  assert.ok(
+    toolsView.includes('aria-label={skill.name}'),
+    'each skill toggle must identify the skill whose enabled state it changes',
+  );
+  assert.ok(
+    toolsView.includes('role="status" aria-live="polite"'),
+    'loading feedback must be announced politely',
+  );
+  assert.ok(
+    (toolsView.match(/role="alert"/g) ?? []).length >= 2,
+    'tool and skill errors must be announced as alerts',
+  );
+});

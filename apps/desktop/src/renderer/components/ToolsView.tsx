@@ -215,7 +215,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         {botName ? t('tools.title', { bot: botName }) : 'Tools'}
       </h2>
       {!botId && <p className="empty">{t('tools.noBot')}</p>}
-      {botId && loading && <p>{t('tools.loading')}</p>}
+      {botId && loading && <p role="status" aria-live="polite">{t('tools.loading')}</p>}
       {botId && !loading && data && (
         <>
           <p style={{ color: 'var(--text-dim)' }}>
@@ -233,6 +233,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('tools.searchPlaceholder')}
+              aria-label={t('tools.searchPlaceholder')}
               style={{ flex: 1, minWidth: 200 }}
             />
             <select
@@ -291,6 +292,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                     <input
                       data-testid={`tool-toggle-${tool.name}`}
                       type="checkbox"
+                      aria-label={tool.name}
                       checked={tool.enabled}
                       disabled={busyTool === tool.name}
                       onChange={() => void toggle(tool)}
@@ -331,7 +333,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       )}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert">{error}</p>
           {/* v0.71 (audit): the tools load had a loading line and an
               error but no retry — switching bots was the only reload. */}
           <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && void load(botId)}>
@@ -373,6 +375,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                   <input
                     data-testid={`skill-toggle-${skill.name}`}
                     type="checkbox"
+                    aria-label={skill.name}
                     checked={skill.enabled}
                     disabled={busySkill === skill.name || !skill.globallyEnabled}
                     onChange={() => void toggleSkill(skill)}
@@ -389,7 +392,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       )}
       {skillsError && (
         <>
-          <p className="error">{skillsError}</p>
+          <p className="error" role="alert">{skillsError}</p>
           {/* v0.71 (audit): same retry as the tools load above — one
               load() reloads both lists. */}
           <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && void load(botId)}>
