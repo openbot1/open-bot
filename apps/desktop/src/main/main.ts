@@ -4531,12 +4531,19 @@ function registerMainWindowIpcHandler(
   channel: string,
   handler: (...args: any[]) => any,
 ): void {
-  ipcMain.handle(channel, async (event, ...args) => {
+  ipcMain.handle(channel, (event, ...args) => {
     assertTrustedMainWindowIpcSender(event, mainWindow, expectedMainRendererUrl(), channel);
     try {
-      // Await the handler so both synchronous throws and asynchronous
-      // rejections pass through the workspace path-redaction boundary.
-      return await handler(event, ...args);
+      const result = handler(event, ...args);
+      // Preserve Electron's synchronous handler shape for existing IPC
+      // wiring checks, while sanitizing both synchronous throws and async
+      // workspace rejections before they reach the renderer.
+      if (channel.startsWith('workspaces:') && result && typeof result.then === 'function') {
+        return Promise.resolve(result).catch((error) => {
+          throw toWorkspaceIpcError(channel, error);
+        });
+      }
+      return result;
     } catch (error) {
       if (channel.startsWith('workspaces:')) throw toWorkspaceIpcError(channel, error);
       throw error;
