@@ -99,6 +99,8 @@ test('redact: authorization, session/client secrets, cookies, quoted values, URL
     assert.ok(!out.includes(secret), `sensitive value must be redacted: ${secret}`);
   }
   assert.ok(out.includes('Authorization: <redacted>'));
+  assert.ok(out.includes('OPENAI_API_KEY=<redacted>'), 'the full prefixed environment key name remains visible');
+  assert.ok(out.includes('WEBHOOK_REFRESH_TOKEN="<redacted>"'), 'the full prefixed quoted key name remains visible');
   assert.ok(out.includes('refresh_token: "<redacted>"') || out.includes('"refresh_token": "<redacted>"'));
   assert.ok(out.includes('https://<redacted>@example.test/hook'));
   assert.ok(out.includes('plain') === false);
