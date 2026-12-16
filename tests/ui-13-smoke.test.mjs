@@ -835,7 +835,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   const createLocalWorkspace = async (name, label) => {
     assert.equal(await typeIntoInput('.workspace-name-field input', name), true, `entering ${label} workspace name`);
     assert.equal(
-      await evalJsStrict(`() => { const button = document.querySelector('.workspace-create-actions button:first-child'); if (!button || button.disabled) return false; button.click(); return true; }`),
+      await evalJsStrict(`(() => { const button = document.querySelector('.workspace-create-actions button:first-child'); if (!button || button.disabled) return false; button.click(); return true; })()`),
       true,
       `creating ${label} local workspace through the renderer`,
     );
