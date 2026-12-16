@@ -137,10 +137,10 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
 
   // 5. URL userinfo can contain credentials even when no token-shaped
   // value is present. Keep the scheme/host visible, never user:password.
-  out = out.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/@\\s]+@/gi, `$1${REDACTED}@`);
+  out = out.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, (_match, prefix: string) => prefix + REDACTED + '@');
 
   // 6. Compact credential formats that do not use key=value syntax.
-  out = out.replace(/\b(?:eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,})\\b/gi, REDACTED);
+  out = out.replace(/\b(?:eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})\b/gi, REDACTED);
 
   // 7. Bare provider key shapes: sk-…, xai-…, sk-ant-… (16+ chars).
   out = out.replace(/\b(?:sk|sk-ant|xai)-[A-Za-z0-9_-]{16,}\b/g, REDACTED);
