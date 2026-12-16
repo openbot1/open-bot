@@ -35,6 +35,10 @@ test('Model Picker search exposes accessible multi-token search and a clear acti
   assert.match(source, /const entries = filteredGroups\[group\]/);
   assert.ok(styles.includes('.model-picker-search-controls {'));
   assert.ok(styles.includes('.model-picker-search-clear {'));
+  assert.match(source, /className="row model-picker-footer"/);
+  assert.match(styles, /\.model-picker-search\s*\{[^}]*position:\s*sticky/s);
+  assert.match(styles, /\.model-picker-footer\s*\{[^}]*position:\s*sticky/s);
+  assert.match(styles, /\.model-picker-footer > \.row\s*\{[^}]*flex-wrap:\s*wrap/s);
 });
 
 test('Model Picker search labels are translated and locale objects remain aligned', () => {

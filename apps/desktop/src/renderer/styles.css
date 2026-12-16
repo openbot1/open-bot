@@ -1910,3 +1910,30 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   white-space: nowrap;
 }
 .model-picker-search .hint { margin: 0; font-size: 12px; }
+
+
+/* Keep Model Picker controls in reach while the provider list scrolls. */
+.model-picker-search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0 8px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.model-picker-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 12px 0 4px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+}
+.model-picker-footer > .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

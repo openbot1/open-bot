@@ -423,7 +423,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
         );
       })}
       {error && <p className="error">{error}</p>}
-      <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
+      <div className="row model-picker-footer">
         <span className="hint" data-testid="model-picker-updated-at">
           {refreshInfo?.updatedAt
             ? t('modelPicker.updatedAt', { time: new Date(refreshInfo.updatedAt).toLocaleTimeString() })
