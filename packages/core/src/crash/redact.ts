@@ -100,11 +100,11 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
   // whitespace separator rather than a key=value delimiter. Match both
   // Authorization and Proxy-Authorization (plus prefixed variants).
   // Parse each physical log line instead of relying on a broad token regex.
-  // This covers both Authorization and Proxy-Authorization even when the
-  // header is adjacent to other diagnostic text, while preserving only the
+  // This covers both Authorization and Proxy-Authorization in ordinary and
+  // escaped log lines, while preserving only the
   // header name and never retaining the Basic/Digest credential bytes.
-  out = out.split(/(\r?\n)/).map((part) => {
-    if (part === '\n' || part === '\r\n') return part;
+  out = out.split(/(\r?\n|\\n)/).map((part) => {
+    if (part === '\n' || part === '\r\n' || part === '\\n') return part;
     const separator = part.indexOf(':');
     if (separator < 0) return part;
     const header = part.slice(0, separator).trim();

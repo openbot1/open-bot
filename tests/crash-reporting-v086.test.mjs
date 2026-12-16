@@ -70,6 +70,16 @@ test('redact: Proxy-Authorization Basic credentials are removed as a standalone 
   assert.equal(out, 'Proxy-Authorization: <redacted>');
 });
 
+test('redact: escaped log separators keep each PEM block and credential on its own line', () => {
+  const out = redactCrashText([
+    'private_key: "-----BEGIN PRIVATE KEY----- PRIVATE_KEY_MATERIAL -----END PRIVATE KEY-----"',
+    '-----BEGIN RSA PRIVATE KEY-----\\nSTANDALONE_PRIVATE_KEY_MATERIAL\\n-----END RSA PRIVATE KEY-----',
+  ].join('\\n'), REDACT);
+  assert.equal(out.includes('PRIVATE_KEY_MATERIAL'), false);
+  assert.equal(out.includes('STANDALONE_PRIVATE_KEY_MATERIAL'), false);
+  assert.ok(out.includes('private_key: "<redacted>"'));
+});
+ 
 test('redact: authorization, session/client secrets, cookies, quoted values, URL userinfo and JWTs are hidden', () => {
   const text = [
     'Authorization: Basic dXNlcjpwYXNzd29yZA==',
