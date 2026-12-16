@@ -76,6 +76,8 @@ test('redact: authorization, session/client secrets, cookies, quoted values, URL
     'callback https://service-user:URL_PASSWORD_SECRET@example.test/hook',
     'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturepayloadlong',
     'github ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890',
+    'OPENAI_API_KEY=OPENAI_ENV_SECRET_VALUE_123',
+    'WEBHOOK_REFRESH_TOKEN="WEBHOOK_REFRESH_ENV_SECRET_WITH_SPACES"',
   ].join('\\n');
   const out = redactCrashText(text, REDACT);
   for (const secret of [
@@ -91,6 +93,8 @@ test('redact: authorization, session/client secrets, cookies, quoted values, URL
     'URL_PASSWORD_SECRET',
     'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturepayloadlong',
     'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890',
+    'OPENAI_ENV_SECRET_VALUE_123',
+    'WEBHOOK_REFRESH_ENV_SECRET_WITH_SPACES',
   ]) {
     assert.ok(!out.includes(secret), `sensitive value must be redacted: ${secret}`);
   }
