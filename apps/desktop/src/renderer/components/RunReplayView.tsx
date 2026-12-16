@@ -334,7 +334,18 @@ export default function RunReplayView({ onBack }: Props) {
     void loadRuns();
     if (selectedRunId) {
       loadGenRef.current += 1;
+      const gen = loadGenRef.current;
       void loadPage(selectedRunId, 0, false);
+      void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
+        .then((v) => {
+          if (gen === loadGenRef.current && v !== null) setVerification(v);
+        })
+        .catch(() => undefined);
+      void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
+        .then((r) => {
+          if (gen === loadGenRef.current && r !== null) setReplay(r);
+        })
+        .catch(() => undefined);
     }
   }, [loadRuns, loadPage, selectedRunId]);
 
