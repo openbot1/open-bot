@@ -9,6 +9,7 @@
  */
 function redactDiagnosticText(value) {
   return String(value)
+    .replace(/\b(Authorization\s*:\s*)(?:Bearer|Basic)\s+[^\s,;&]+/gi, '$1[REDACTED]')
     .replace(/\b(Bearer|Basic)\s+([^\s,;&]+)/gi, '$1 [REDACTED]')
     // AWS environment variables contain underscores, so their suffixes do not
     // meet the word-boundary checks used by the generic token assignment rule.

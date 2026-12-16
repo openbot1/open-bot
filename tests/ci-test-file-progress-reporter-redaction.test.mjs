@@ -131,7 +131,8 @@ test('CI test-file reporter emits bounded redacted failure details without stack
   assert.equal(completed.failure.name, 'AssertionError', "report the wrapped test's actual failure, not only ERR_TEST_FAILURE");
   assert.equal(completed.failure.code, 'ERR_ASSERTION');
   assert.equal(completed.failure.failureType, 'testCodeFailure');
-  assert.ok(completed.failure.message.includes('Bearer [REDACTED]'));
+  assert.ok(completed.failure.message.includes('Authorization: [REDACTED]'));
+  assert.doesNotMatch(completed.failure.message, /_BEARER_SECRET/);
   assert.ok(completed.failure.message.includes('api_key=[REDACTED]'));
   assert.ok(completed.failure.message.includes('password=[REDACTED]'));
   assert.ok(completed.failure.message.includes('token=[REDACTED]'));
