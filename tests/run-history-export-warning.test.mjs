@@ -26,6 +26,8 @@ test('exporting the original run log requires an accessible, explicit warning ac
 test('the raw-export disclosure is translated in every shipped desktop locale', () => {
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
     const messages = JSON.parse(read(`apps/desktop/src/renderer/i18n/locales/${locale}.json`));
+    const keys = Object.keys(messages);
+    assert.deepEqual(keys, [...keys].sort(), `${locale} locale keys must stay sorted`);
     for (const key of [
       'runlog.exportWarningTitle',
       'runlog.exportWarningBody',
