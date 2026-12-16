@@ -308,19 +308,23 @@ export default function RunReplayView({ onBack }: Props) {
   useEffect(() => {
     if (!selectedRunId) return;
     loadGenRef.current += 1;
+    const gen = loadGenRef.current;
     setPageOffset(0);
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
     void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
       .then((v) => {
-        if (v !== null) setVerification(v);
+        if (gen === loadGenRef.current && v !== null) setVerification(v);
       })
       .catch(() => undefined);
     void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
       .then((r) => {
-        if (r !== null) setReplay(r);
+        if (gen === loadGenRef.current && r !== null) setReplay(r);
       })
       .catch(() => undefined);
+    return () => {
+      if (gen === loadGenRef.current) loadGenRef.current += 1;
+    };
   }, [selectedRunId, loadPage]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
