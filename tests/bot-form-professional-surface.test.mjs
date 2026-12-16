@@ -55,6 +55,11 @@ test('ModelPicker controls remain non-submit actions inside the BotForm native f
   const picker = read('apps/desktop/src/renderer/components/ModelPicker.tsx');
   assert.match(picker, /<button type="button" className="btn secondary" data-testid="model-picker-retry"/);
   assert.equal((picker.match(/<button type="button" className="btn secondary" onClick=\{onOpenEngines\}>/g) ?? []).length, 2);
+  assert.equal(
+    (picker.match(/<button\b/g) ?? []).length,
+    (picker.match(/type="button"/g) ?? []).length,
+    'every ModelPicker button must remain a non-submit action inside BotForm’s native form',
+  );
   assert.doesNotMatch(picker, /<button className="btn secondary" (?:data-testid="model-picker-retry"|onClick=\{onOpenEngines\})/);
 });
 
