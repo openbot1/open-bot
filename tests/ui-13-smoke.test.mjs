@@ -676,6 +676,12 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     10_000,
     'focus enters model picker from Command Palette',
   );
+  await waitFor(
+    `!!document.querySelector('[data-testid="model-picker-refresh"]')`,
+    10_000,
+    'Model Picker provider rail finishes loading',
+  );
+  await captureUiScreenshot('model-picker-command-palette-handoff');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'closing model picker opened from Command Palette');
   await waitFor(
     `!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`,
