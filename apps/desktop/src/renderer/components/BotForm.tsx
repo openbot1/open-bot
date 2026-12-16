@@ -101,6 +101,35 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
     setDescription(tpl.description ?? '');
   };
 
+  /** Keep keyboard focus within the modal and let Escape dismiss only when idle. */
+  const handleDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!saving) onCancel();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.getClientRects().length > 0);
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = event.currentTarget.ownerDocument.activeElement;
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   /** Keep the colour radio group usable without tabbing through every swatch. */
   const handleColorKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex: number | null = null;
@@ -158,6 +187,7 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
     <div className="modal-backdrop" onClick={() => { if (!saving) onCancel(); }}>
       <div
         className="modal bot-form-modal"
+        onKeyDown={handleDialogKeyDown}
         role="dialog"
         aria-modal="true"
         aria-labelledby="bot-form-title"
@@ -196,7 +226,7 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
 
                 <div className="field">
                   <label htmlFor="bot-name">{t('botForm.nameLabel')}</label>
-                  <input id="bot-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('botForm.namePlaceholder')} />
+                  <input id="bot-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t('botForm.namePlaceholder')} />
                 </div>
 
                 <div className="field">
