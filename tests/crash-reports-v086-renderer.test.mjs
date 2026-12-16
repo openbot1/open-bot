@@ -266,6 +266,7 @@ test('renderer: delete one and delete-all use the shared accessible confirmation
   await waitFor(`document.activeElement?.dataset.testid === 'confirm-modal-cancel'`, 10_000, 'focus defaults to Cancel');
   assert.equal(await evalJs(clickTestId('confirm-modal-confirm')), true, 'confirming the delete');
   await waitFor(bodyHas('Đã xoá report.'), 10_000, 'deleted notice to appear');
+  await waitFor(`document.activeElement?.dataset.testid === 'crash-report-open-r1'`, 10_000, 'focus moves to a remaining report after deletion');
   assert.equal(await evalJs(bodyHas('TypeError: x is not a function')), false, 'deleted report leaves the list');
   assert.equal(await evalJs(bodyHas('Error: boom at <home>/app.js')), true, 'the other report stays listed');
   assert.equal(await evalJs(clickTestId('crash-reports-delete-all')), true, 'clicking delete-all');
@@ -274,6 +275,7 @@ test('renderer: delete one and delete-all use the shared accessible confirmation
   assert.equal(await evalJs(clickTestId('confirm-modal-confirm')), true, 'confirming delete-all');
   await waitFor(bodyHas('Đã xoá 1 báo cáo.'), 10_000, 'delete-all notice to appear');
   await waitFor(`!!document.querySelector('[data-testid="crash-reports-empty"]')`, 10_000, 'empty message to appear');
+  await waitFor(`document.activeElement?.dataset.testid === 'crash-reports-title'`, 10_000, 'focus returns to the section heading when no reports remain');
 });
 
 test('renderer: empty list shows the empty message and does not crash', { skip: !hasDisplay }, async () => {

@@ -50,6 +50,7 @@ export default function CrashReportsSection() {
   const detailTitleRef = useRef<HTMLHeadingElement | null>(null);
   const reportOpenerRef = useRef<HTMLElement | null>(null);
   const wasViewingRef = useRef(false);
+  const restoreListFocusAfterDeleteRef = useRef(false);
 
   useEffect(() => {
     if (viewing) {
@@ -64,6 +65,17 @@ export default function CrashReportsSection() {
     else sectionTitleRef.current?.focus();
     reportOpenerRef.current = null;
   }, [viewing]);
+
+  // Delete removes the previously focused row/button. After the refreshed
+  // list commits, move focus to the first remaining Open button or the section
+  // heading when the list is empty.
+  useEffect(() => {
+    if (!restoreListFocusAfterDeleteRef.current) return;
+    restoreListFocusAfterDeleteRef.current = false;
+    const firstOpenButton = document.querySelector<HTMLElement>('[data-testid^="crash-report-open-"]');
+    if (canRestoreFocus(firstOpenButton)) firstOpenButton.focus();
+    else sectionTitleRef.current?.focus();
+  }, [reports]);
 
   const load = async () => {
     setLoading(true);
@@ -119,6 +131,7 @@ export default function CrashReportsSection() {
   const deleteReport = async (id: string) => {
     try {
       await window.openBot.deleteCrashReport(id);
+      restoreListFocusAfterDeleteRef.current = true;
       if (viewing?.id === id) {
         reportOpenerRef.current = null;
         setViewing(null);
@@ -133,6 +146,7 @@ export default function CrashReportsSection() {
   const deleteAll = async () => {
     try {
       const result = await window.openBot.deleteAllCrashReports();
+      restoreListFocusAfterDeleteRef.current = true;
       reportOpenerRef.current = null;
       setViewing(null);
       setNotice(t('settings.crashReportsDeletedAll', { count: String(result.deleted) }));
