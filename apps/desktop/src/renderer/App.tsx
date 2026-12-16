@@ -202,6 +202,8 @@ export default function App() {
   // header source line. The rail is reloaded when the selected bot
   // changes and when main pushes a new engines snapshot.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const modelPickerOpenRef = useRef(modelPickerOpen);
+  modelPickerOpenRef.current = modelPickerOpen;
   const modelPickerDialogRef = useRef<HTMLDivElement | null>(null);
   const modelPickerOpenerRef = useRef<HTMLElement | null>(null);
   const modelPickerTitleId = useId();
@@ -531,10 +533,17 @@ export default function App() {
   // to the invoking control only when that control is still usable.
   useLayoutEffect(() => {
     if (!modelPickerOpen) return undefined;
-    const dialog = modelPickerDialogRef.current;
-    dialog?.focus();
+    // The selected bot is loaded asynchronously and the dialog is conditional.
+    // Read the live ref, then retry after the current commit so a late-mounted
+    // dialog cannot miss its initial focus assignment.
+    const focusDialog = (): void => {
+      modelPickerDialogRef.current?.focus();
+    };
+    focusDialog();
+    const focusFrame = window.requestAnimationFrame(focusDialog);
 
     const getFocusable = (): HTMLElement[] => {
+      const dialog = modelPickerDialogRef.current;
       if (!dialog) return [];
       return Array.from(
         dialog.querySelectorAll<HTMLElement>(
@@ -551,6 +560,7 @@ export default function App() {
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const dialog = modelPickerDialogRef.current;
       const focusable = getFocusable();
       if (!dialog || focusable.length === 0) {
         event.preventDefault();
@@ -572,24 +582,35 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       window.removeEventListener('keydown', onKeyDown, true);
-      const opener = modelPickerOpenerRef.current;
-      const canRestoreFocus = (element: HTMLElement): boolean =>
-        element.isConnected &&
-        element !== document.body &&
-        element !== document.documentElement &&
-        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
-        element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility === 'visible' &&
-        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+      // Dependencies can change while the dialog remains open (e.g. bot list
+      // refresh). Only restore focus when the open state actually became false.
+      if (modelPickerOpenRef.current) return;
+      // Let React finish removing the dialog before restoring focus. Otherwise
+      // detaching the focused modal node can overwrite a synchronous focus move.
+      queueMicrotask(() => {
+        const opener = modelPickerOpenerRef.current;
+        const canRestoreFocus = (element: HTMLElement): boolean =>
+          element.isConnected &&
+          element !== document.body &&
+          element !== document.documentElement &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
 
-      if (opener && canRestoreFocus(opener)) {
-        opener.focus();
-        if (document.activeElement === opener) return;
-      }
-      document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
+        if (opener && canRestoreFocus(opener)) {
+          opener.focus();
+          if (document.activeElement === opener) return;
+        }
+        document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
+      });
     };
-  }, [modelPickerOpen]);
+  // The dialog is rendered only when both the open state and a selected bot
+  // are available. Re-run after either the selected id changes or the bots
+  // list loads/updates, otherwise the first setup can see a null dialog ref.
+  }, [modelPickerOpen, selectedBotId, bots]);
   // Load bots on first render.
   useEffect(() => {
     // v0.60 (UI-10): the onboarding guard needs to know the list really
