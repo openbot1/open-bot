@@ -100,7 +100,7 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
   // whitespace separator rather than a key=value delimiter. Match both
   // Authorization and Proxy-Authorization (plus prefixed variants).
   out = out.replace(
-    /\b([A-Za-z0-9_-]*Authorization)\s*:\s*(?:Basic|Digest|Negotiate|NTLM)\s+\S+/gi,
+    /([A-Za-z0-9_-]*Authorization)\s*:\s*(?:Basic|Digest|Negotiate|NTLM)\s+\S+/gi,
     (_match, header: string) => header + ': ' + REDACTED,
   );
 
