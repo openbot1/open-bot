@@ -67,6 +67,7 @@ test('redact: secrets are hidden (bearer, sk-/xai- keys, api_key=, password=)', 
 test('redact: authorization, session/client secrets, cookies, quoted values, URL userinfo and JWTs are hidden', () => {
   const text = [
     'Authorization: Basic dXNlcjpwYXNzd29yZA==',
+    'Proxy-Authorization: Basic PROXY_BASIC_SECRET_123456',
     '"refresh_token": "refresh token with embedded spaces"',
     "sessionToken='session value with spaces'",
     'client_secret: very-long-client-secret-value',
@@ -82,6 +83,7 @@ test('redact: authorization, session/client secrets, cookies, quoted values, URL
   const out = redactCrashText(text, REDACT);
   for (const secret of [
     'dXNlcjpwYXNzd29yZA==',
+    'PROXY_BASIC_SECRET_123456',
     'refresh token with embedded spaces',
     'session value with spaces',
     'very-long-client-secret-value',

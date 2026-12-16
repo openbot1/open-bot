@@ -96,6 +96,13 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
   // 3. Bearer tokens (header shape + bare shape).
   out = redactBearer(out);
 
+  // Basic/Digest/Negotiate/NTLM schemes put the credential after a
+  // whitespace separator rather than a key=value delimiter.
+  out = out.replace(
+    /\b((?:[A-Za-z_][A-Za-z0-9._-]*[_-])?authorization\s*[:=]\s*)(?:Basic|Digest|Negotiate|NTLM)\s+\S+/gi,
+    `$1${REDACTED}`,
+  );
+
   // 4. Key-like assignments, including JSON/header spellings and values
   // quoted with spaces. Preserve the key and quote shape, never the value.
   out = out.replace(
