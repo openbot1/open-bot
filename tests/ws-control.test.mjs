@@ -563,12 +563,25 @@ function tmpWorkspace() {
 }
 afterEach(async () => {
   // Await provider / daemon / harness / MCP / plugin cleanup before removing
-  // workspaces. shutdown() remains synchronous for production RPC callers.
+  // workspaces. Attempt every cleanup even if one coordinator or filesystem
+  // operation fails; report all cleanup errors after the workspace pass.
+  const cleanupErrors = [];
   for (const coordinator of coordinators.splice(0)) {
-    await coordinator.shutdownAndWait();
+    try {
+      await coordinator.shutdownAndWait();
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
   }
   for (const dir of tmpDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+  }
+  if (cleanupErrors.length > 0) {
+    throw new AggregateError(cleanupErrors, 'WS control test cleanup failed.');
   }
 });
 
