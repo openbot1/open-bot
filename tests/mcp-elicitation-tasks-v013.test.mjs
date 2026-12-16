@@ -9,6 +9,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   ElicitationError,
@@ -600,4 +601,47 @@ test('prompts: lỗi transport được bọc thành PromptsError', async () => 
   await assert.rejects(listPrompts(failing), (e) => e instanceof PromptsError && /boom/.test(e.message));
   await assert.rejects(getPrompt(failing, 'x'), (e) => e instanceof PromptsError);
   await assert.rejects(listResourceTemplates(failing), (e) => e instanceof PromptsError);
+});
+
+ 
+// Renderer source-contract coverage for the user-visible elicitation form.
+// Kept in this existing MCP Elicitation test file to avoid a new shard.
+const ELICITATION_RENDERER = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/ElicitationModal.tsx', import.meta.url),
+  'utf8',
+);
+
+test('renderer elicitation alert exposes its localized title and originating request context', () => {
+  assert.match(ELICITATION_RENDERER, /const headingId = useId\(\)/);
+  assert.match(ELICITATION_RENDERER, /const requestContextId = useId\(\)/);
+  assert.match(ELICITATION_RENDERER, /const messageId = useId\(\)/);
+  assert.match(ELICITATION_RENDERER, /role="alert" aria-labelledby=\{headingId\}/);
+  assert.match(ELICITATION_RENDERER, /aria-describedby=\{.*requestContextId.*messageId/s);
+  assert.match(ELICITATION_RENDERER, /<h3 id=\{headingId\}>\{t\('elicitation\.title'\)\}<\/h3>/);
+  assert.match(ELICITATION_RENDERER, /<p id=\{requestContextId\} className="hint"/);
+  assert.match(ELICITATION_RENDERER, /<p id=\{messageId\}[^>]*>\{request\.message\}<\/p>/);
+});
+
+test('renderer elicitation scalar fields associate every visible label and required state', () => {
+  assert.match(ELICITATION_RENDERER, /import \{ useId, useState \} from 'react'/);
+  assert.match(ELICITATION_RENDERER, /const fieldIdPrefix = useId\(\)/);
+  assert.match(ELICITATION_RENDERER, /const fieldId = `\$\{fieldIdPrefix\}-field-\$\{fieldIndex\}`/);
+  assert.match(ELICITATION_RENDERER, /<label htmlFor=\{fieldId\} id=\{fieldLabelId\}/);
+  assert.match(ELICITATION_RENDERER, /<input\s+id=\{fieldId\}\s+type="checkbox"[\s\S]*?aria-required=\{field\.required\}/);
+  assert.match(ELICITATION_RENDERER, /<select\s+id=\{fieldId\}[\s\S]*?aria-required=\{field\.required\}/);
+  assert.match(ELICITATION_RENDERER, /<input\s+id=\{fieldId\}\s+type="number"[\s\S]*?aria-required=\{field\.required\}/);
+  assert.match(ELICITATION_RENDERER, /<input\s+id=\{fieldId\}\s+type="text"[\s\S]*?aria-required=\{field\.required\}/);
+});
+
+test('renderer elicitation multi-select exposes a named group and labelled options', () => {
+  assert.match(ELICITATION_RENDERER, /role="group" aria-labelledby=\{fieldLabelId\} aria-describedby=\{descriptionId\}/);
+  assert.match(ELICITATION_RENDERER, /<span id=\{fieldLabelId\}/);
+  assert.match(ELICITATION_RENDERER, /id=\{\x60\$\{fieldId\}-option-\$\{optionIndex\}\x60\}/);
+  assert.match(ELICITATION_RENDERER, /<label key=\{opt\}[^>]*>\s*<input[\s\S]*?type="checkbox"/);
+});
+
+test('renderer elicitation field descriptions and validation failures are announced', () => {
+  assert.match(ELICITATION_RENDERER, /aria-describedby=\{descriptionId\}/);
+  assert.match(ELICITATION_RENDERER, /<p id=\{descriptionId\} className="hint"/);
+  assert.match(ELICITATION_RENDERER, /<p role="alert"[^>]*>\{error\}<\/p>/);
 });
