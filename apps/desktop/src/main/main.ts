@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';
+import { extractStructuredSecretValues, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';
 import { handleRendererCrashReport } from './rendererCrashReportIpc';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -219,6 +219,7 @@ import {
   PROVIDERS,
   TEAM_BUNDLE_MAX_BYTES,
   publishAgent,
+  REDACTED,
   redactBearer,
   redactSecrets,
   removeMember,
@@ -1350,6 +1351,8 @@ function knownVaultSecrets(): string[] {
     try {
       ids = vault.listSecrets(namespace);
     } catch {
+      // An incomplete namespace scan cannot prove opaque values are absent.
+      secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
       continue;
     }
     for (const id of ids) {
@@ -1362,7 +1365,8 @@ function knownVaultSecrets(): string[] {
           }
         }
       } catch {
-        // An unreadable entry cannot be compared; never leak its error here.
+        // An unreadable entry cannot be compared; fail closed for this event.
+        secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
       }
     }
   }
@@ -1371,7 +1375,9 @@ function knownVaultSecrets(): string[] {
 
 /** Redact errors before returning them to the renderer or log. */
 function redactErrorText(text: string): string {
-  return redactBearer(redactSecrets(text, knownVaultSecrets()));
+  const knownSecrets = knownVaultSecrets();
+  if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;
+  return redactBearer(redactSecrets(text, knownSecrets));
 }
 
 // ---------------------------------------------------------------------------
