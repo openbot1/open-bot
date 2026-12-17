@@ -1832,3 +1832,13 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   transform: translateY(-50%);
   width: 3px;
 }
+
+@media (forced-colors: active) {
+  .sidebar-nav-dropdown .btn[aria-current="page"] {
+    border-color: Highlight;
+    color: Highlight;
+  }
+  .sidebar-nav-dropdown .btn[aria-current="page"]::before {
+    background: Highlight;
+  }
+}

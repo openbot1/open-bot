@@ -235,6 +235,7 @@ test('nav menu: current destination is visibly selected and announced', () => {
   assert.ok(sidebarSrc.includes("item.key === activeNavKey ? ' active' : ''"), 'current destination receives the active visual class');
   assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]'), 'current destination has a visual treatment');
   assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]::before'), 'current destination has a persistent accent marker');
+  assert.ok(cssSrc.includes('@media (forced-colors: active)') && cssSrc.includes('border-color: Highlight'), 'current destination remains distinguishable in Windows forced-colors mode');
 });
 
 // --- delete-bot modal --------------------------------------------------------
