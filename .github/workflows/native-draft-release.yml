@@ -54,7 +54,7 @@ jobs:
           fi
 
       - name: Checkout the immutable commit that triggered this tag dispatch
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -108,14 +108,14 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
@@ -192,14 +192,14 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
@@ -274,14 +274,14 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
