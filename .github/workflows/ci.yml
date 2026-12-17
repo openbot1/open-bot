@@ -8,8 +8,8 @@ name: CI
 permissions:
   contents: read
 
-# Supersede older code-validation runs only for the same workflow, event and ref.
-# PR metadata edits do not change source and must not cancel an active full-suite run.
+# Supersede older runs only for the same workflow, event and ref.
+# A new commit or PR update must not leave stale full-suite work queued.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,8 +21,7 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["**"]
-    # Only source/readiness events run the expensive matrix; metadata edits must not
-    # cancel exact-head CI for the same branch.
+    # Run the full matrix only when code/readiness changes; ignore metadata-only edits.
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
@@ -55,7 +54,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
       - name: Verify synchronized versions before build
         run: npm run version:check
 
@@ -116,12 +114,43 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
       - name: Verify synchronized versions before build
         run: npm run version:check
 
       - name: Build
         run: npm run build
+
+      - name: Verify SheetJS parser has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-xlsx-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Verify Vite dev server has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-vite-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Verify minimatch has no v26 audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-minimatch-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Verify cross-spawn package has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-cross-spawn-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
