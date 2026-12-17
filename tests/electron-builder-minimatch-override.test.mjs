@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { summarizeNpmAuditReport } from '../.github/scripts/check-minimatch-audit.mjs';
 
@@ -20,7 +22,14 @@ test('minimatch v26 security override is scoped only to the vulnerable 10.x edge
 });
 
 test('app-builder FileMatcher API remains compatible with patched minimatch', async () => {
-  const { Minimatch } = await import('minimatch');
+  // Resolve minimatch from app-builder-lib's own dependency context. The
+  // security override is intentionally scoped below app-builder-lib, so
+  // a root-level import would test a dependency that the package does not use.
+  const localRequire = createRequire(import.meta.url);
+  const appBuilderEntry = localRequire.resolve('app-builder-lib');
+  const appBuilderRequire = createRequire(appBuilderEntry);
+  const minimatchEntry = appBuilderRequire.resolve('minimatch');
+  const { Minimatch } = await import(pathToFileURL(minimatchEntry).href);
   const braces = new Minimatch('**/*.{js,ts}', { dot: true });
   assert.equal(braces.match('src/index.ts'), true);
   assert.equal(braces.match('src/index.js'), true);
