@@ -368,6 +368,12 @@ export default function CommandPalette({
         aria-label={t('palette.title')}
         data-testid="command-palette"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Tab') {
+            e.preventDefault();
+            inputRef.current?.focus();
+          }
+        }}
       >
         <input
           ref={inputRef}
@@ -382,12 +388,6 @@ export default function CommandPalette({
             if (e.key === 'Escape') {
               e.preventDefault();
               closePalette();
-              return;
-            }
-            if (e.key === 'Tab') {
-              // The search input is the palette's single Tab stop; keep focus
-              // inside the modal while options are reached through arrows.
-              e.preventDefault();
               return;
             }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
