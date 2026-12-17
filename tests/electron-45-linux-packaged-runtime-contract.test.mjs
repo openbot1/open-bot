@@ -18,6 +18,14 @@ test('unpacked desktop package smoke covers Linux, Windows and macOS launch loca
   assert.match(workflow, /runner: macos-latest[\s\S]*?platform: darwin/);
 });
 
+test('packaged runtime smoke verifies the combined Electron 45 dependency lock before packaging', () => {
+  const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
+  assert.ok(workflow.includes('Verify combined Electron 45 patched dependency lock'));
+  assert.ok(workflow.includes("lock.packages['node_modules/vite'].version, '6.4.6'"));
+  assert.ok(workflow.includes("lock.packages['node_modules/xlsx'].version, '0.20.3'"));
+  assert.ok(workflow.includes("lock.packages['node_modules/cross-spawn'].version, '7.1.2'"));
+});
+
 test('unsigned cross-platform smoke uses explicit signing opt-outs and never publishes', () => {
   const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
   assert.match(workflow, /permissions:\s*\n\s*contents: read/);
