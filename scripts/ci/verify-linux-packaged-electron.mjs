@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { readDevToolsPort } from './read-devtools-active-port.mjs';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -78,22 +79,6 @@ let nextId = 1;
 const pending = new Map();
 let stderr = '';
 
-function readDevToolsPort() {
-  let raw;
-  try {
-    raw = readFileSync(path.join(userDataDir, 'DevToolsActivePort'), 'utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  }
-  const [portLine, websocketPath] = raw.split(/\r?\n/);
-  if (!/^\d+$/.test(portLine ?? '') || !websocketPath?.startsWith('/devtools/browser/')) {
-    throw new Error('Packaged Electron wrote an invalid DevToolsActivePort file.');
-  }
-  const port = Number(portLine);
-  assert.ok(Number.isSafeInteger(port) && port > 0 && port <= 65535, 'DevTools port must be valid');
-  return port;
-}
 
 function attachDebugger(url) {
   return new Promise((resolve, reject) => {
