@@ -3,7 +3,15 @@ name: Cross-platform packaged Electron runtime smoke
 on:
   push:
     branches:
-      - security/electron45-tar8-nodegyp13-final-lock-on-604-20261217
+      - security/electron45-aggregate-restacked-on-611-final-20261217
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/ci/verify-linux-packaged-electron.mjs"
+      - ".github/workflows/linux-packaged-runtime-smoke.yml"
 permissions:
   contents: read
 
