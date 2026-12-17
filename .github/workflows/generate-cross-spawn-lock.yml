@@ -6,7 +6,7 @@ on:
       - security/cross-spawn-7-1-2-lockfile-on-electron-45-20261217
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   generate-lock:
@@ -16,7 +16,7 @@ jobs:
       - name: Checkout exact Electron 45.8.1 candidate
         uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Setup pinned Node.js
         uses: actions/setup-node@v4
@@ -51,11 +51,17 @@ jobs:
               `${parent} dependency range must remain unchanged`,
             );
           }
+          const paths = new Set([...Object.keys(baseline.packages ?? {}), ...Object.keys(lock.packages ?? {})]);
+          const changed = [...paths].filter(path =>
+            JSON.stringify(baseline.packages?.[path] ?? null) !== JSON.stringify(lock.packages?.[path] ?? null),
+          );
+          assert.deepEqual(changed, ['node_modules/cross-spawn'], 'only the cross-spawn package entry may change');
           console.log(JSON.stringify({
             path: entries[0][0],
             version: entries[0][1].version,
             resolved: entries[0][1].resolved,
             integrity: entries[0][1].integrity,
+            changedPackageEntries: changed,
             parentRanges: ['node_modules/builder-util', 'node_modules/@malept/cross-spawn-promise']
               .map(parent => ({ parent, range: lock.packages[parent].dependencies['cross-spawn'] })),
           }, null, 2));
@@ -83,6 +89,23 @@ jobs:
             npm --version
           } > generated/metadata.txt
           cat generated/metadata.txt
+
+      - name: Commit npm-generated lockfile to this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- . ':(exclude)package-lock.json'
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json already contains the generated cross-spawn entry"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "security(deps): update cross-spawn to 7.1.2"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Upload npm-generated evidence
         uses: actions/upload-artifact@v4
