@@ -39,8 +39,8 @@ test('both version checks follow dependency installation', () => {
   const blocks = CI.split('run: npm run version:check');
   assert.equal(blocks.length, 3);
   for (const before of blocks.slice(0, 2)) {
-    const install = before.lastIndexOf('run: npm ci');
-    assert.ok(install >= 0, 'each version check must follow npm ci');
+    const install = before.lastIndexOf('node .github/scripts/npm-ci-with-transient-retry.mjs');
+    assert.ok(install >= 0, 'each version check must follow the bounded dependency-install wrapper');
   }
 });
 
