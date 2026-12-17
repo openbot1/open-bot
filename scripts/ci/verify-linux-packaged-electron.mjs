@@ -106,6 +106,7 @@ function stopPackagedApp(proc) {
 
 try {
   child = spawn(appPath, [
+    '--no-sandbox',
     '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`,
     '--disable-gpu',
