@@ -36,15 +36,29 @@ jobs:
           npm update cross-spawn --workspace=@open-bot/desktop --package-lock-only --ignore-scripts
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
           import { readFileSync } from 'node:fs';
           const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const baseline = JSON.parse(execFileSync('git', ['show', 'HEAD:package-lock.json'], { encoding: 'utf8' }));
           const entries = Object.entries(lock.packages ?? {})
             .filter(([path]) => path === 'node_modules/cross-spawn' || path.endsWith('/node_modules/cross-spawn'));
           assert.equal(entries.length, 1, 'expected a single deduplicated cross-spawn lock entry');
           assert.equal(entries[0][1].version, '7.1.2', 'cross-spawn must be upgraded to maintainer release 7.1.2');
-          assert.equal(lock.packages?.['node_modules/builder-util']?.dependencies?.['cross-spawn'], '^7.0.6');
-          assert.equal(lock.packages?.['node_modules/@malept/cross-spawn-promise']?.dependencies?.['cross-spawn'], '^7.0.6');
-          console.log(JSON.stringify({ path: entries[0][0], version: entries[0][1].version, resolved: entries[0][1].resolved, integrity: entries[0][1].integrity }, null, 2));
+          for (const parent of ['node_modules/builder-util', 'node_modules/@malept/cross-spawn-promise']) {
+            assert.equal(
+              lock.packages?.[parent]?.dependencies?.['cross-spawn'],
+              baseline.packages?.[parent]?.dependencies?.['cross-spawn'],
+              `${parent} dependency range must remain unchanged`,
+            );
+          }
+          console.log(JSON.stringify({
+            path: entries[0][0],
+            version: entries[0][1].version,
+            resolved: entries[0][1].resolved,
+            integrity: entries[0][1].integrity,
+            parentRanges: ['node_modules/builder-util', 'node_modules/@malept/cross-spawn-promise']
+              .map(parent => ({ parent, range: lock.packages[parent].dependencies['cross-spawn'] })),
+          }, null, 2));
           NODE
 
       - name: Capture exact lockfile and audit evidence
