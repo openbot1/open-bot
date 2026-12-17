@@ -466,6 +466,7 @@ export default function CommandPalette({
           }}
           placeholder={t('palette.placeholder')}
           aria-label={t('palette.placeholder')}
+          aria-describedby="command-palette-hint"
         />
         <div className="palette-list" onMouseMove={() => { pointerMovedRef.current = true; }}>
           {items.length === 0 && <div className="palette-empty" role="status">{t('palette.empty')}</div>}
@@ -501,7 +502,7 @@ export default function CommandPalette({
           })}
           </div>
         </div>
-        <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
+        <p id="command-palette-hint" className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
       </div>
     </div>
   );
