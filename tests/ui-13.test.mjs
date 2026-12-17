@@ -58,6 +58,7 @@ import {
   isBotColor,
 } from '../apps/desktop/src/renderer/components/botColors.ts';
 import { SETTINGS_SECTIONS, SECTION_TAB, filterSections } from '../apps/desktop/src/renderer/components/settings/settingsTabs.ts';
+import { REDACTED_TOOL_EVENT_VALUE, redactToolEventValue } from '../apps/desktop/src/renderer/components/toolEventRedaction.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(here, '..');
@@ -245,6 +246,10 @@ test('error banner: fixed bottom-right line is gone; AppErrorBanner renders at t
   assert.ok(appSrc.includes('<AppErrorBanner message={loadError}'), 'App must render the banner for loadError');
   assert.ok(appSrc.includes('onDismiss={() => setLoadError'), 'dismissing the banner clears the error');
   assert.ok(bannerSrc.includes('role="alert"'), 'banner must be an alert');
+  assert.ok(bannerSrc.includes("import { redactToolEventValue } from './toolEventRedaction';"), 'banner must use the shared display sanitizer');
+  assert.ok(bannerSrc.includes('const displayMessage = String(redactToolEventValue(message));'), 'banner sanitizes its display copy');
+  assert.ok(bannerSrc.includes('<strong>{displayMessage}</strong>'), 'only the sanitized message is rendered');
+  assert.ok(!bannerSrc.includes('<strong>{message}</strong>'), 'raw error text must not reach the banner');
   assert.ok(bannerSrc.includes('data-testid="app-error-banner"'), 'banner must be testable');
   assert.ok(bannerSrc.includes("t('a2a.persistDismiss')"), 'banner reuses the "Got it" dismiss label');
   assert.ok(cssSrc.includes('.app-alert'), 'banner needs the shared .app-alert style');
@@ -397,4 +402,21 @@ test('UI-10 fix: no silent default bot; bots:create/delete broadcast the change'
   const broadcasts = (mainSrc.match(/sendToRenderer\('bots:changed'/g) ?? []).length;
   assert.ok(broadcasts >= 3, `bots:changed must be sent on create, delete and agent-created (found ${broadcasts})`);
   assert.ok(mainSrc.includes("sendToRenderer('bots:changed', { botId: bot.id })"), 'bots:create must broadcast the new bot id');
+});
+
+
+test('error banner: credential-bearing errors are hidden while ordinary diagnostics remain readable', () => {
+  const messages = [
+    'OAuth failed: Bearer INLINE_APP_TOKEN',
+    'Provider returned api_key=INLINE_APP_KEY',
+    'https://user:INLINE_APP_PASSWORD@api.example.com/callback',
+    'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_APP_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+  }
+
+  const ordinary = 'The application could not load your bots. Please try again.';
+  assert.equal(redactToolEventValue(ordinary), ordinary);
 });
