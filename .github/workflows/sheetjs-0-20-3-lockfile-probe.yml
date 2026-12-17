@@ -3,7 +3,7 @@ name: Generate patched SheetJS 0.20.3 lockfile
 # Resolve the official SheetJS CDN tarball with npm and preserve exact
 # resolved URL and integrity in the lockfile. No lifecycle scripts run.
 permissions:
-  contents: read
+  contents: write
 
 on:
   pull_request:
@@ -19,7 +19,9 @@ jobs:
       - name: Checkout without persisted credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
+          fetch-depth: 0
       - name: Set up pinned Node toolchain
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -65,6 +67,40 @@ jobs:
           console.log('XLSX_AUDIT_ENTRY=' + JSON.stringify(report.vulnerabilities.xlsx ?? null));
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\nPost-update audit counts: `'+JSON.stringify(report.metadata.vulnerabilities)+'`\n\nXLSX audit entry: `'+JSON.stringify(report.vulnerabilities.xlsx ?? null)+'`\n');
           NODE
+      - name: Commit only npm-generated SheetJS files to this exact PR branch
+        shell: bash
+        env:
+          EXPECTED_ANCESTOR: "056b7e53fc1cb86d5a2153af6f784c23e298276b"
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "openbot1/open-bot"
+          test "$GITHUB_EVENT_NAME" = "pull_request"
+          test "$GITHUB_HEAD_REF" = "security/sheetjs-xlsx-0-20-3-lockfile-probe-20261217"
+          test "$GITHUB_BASE_REF" = "main"
+          git merge-base --is-ancestor "$EXPECTED_ANCESTOR" HEAD
+          test "$(git rev-parse HEAD:.github/workflows/sheetjs-0-20-3-lockfile-probe.yml)" = "$(git rev-parse HEAD^:.github/workflows/sheetjs-0-20-3-lockfile-probe.yml)"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const manifest=JSON.parse(fs.readFileSync('packages/tools/package.json','utf8'));
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const entry=lock.packages['node_modules/xlsx'];
+          const expected='https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz';
+          if(manifest.dependencies.xlsx !== expected || entry?.version !== '0.20.3' || entry.resolved !== expected || !entry.integrity?.startsWith('sha512-')) throw new Error('Generated SheetJS manifest/lock identity mismatch');
+          const audit=JSON.parse(fs.readFileSync('npm-audit.json','utf8'));
+          if(!audit.metadata || !audit.vulnerabilities) throw new Error('Missing npm audit output');
+          if(audit.vulnerabilities.xlsx) throw new Error('npm audit still reports xlsx; stop before committing');
+          NODE
+          rm -f npm-audit.json npm-audit.stderr
+          actual="$(git status --porcelain | sed -E 's/^...//' | sort)"
+          expected="$(printf '%s\n' 'packages/tools/package.json' 'package-lock.json' | sort)"
+          test "$actual" = "$expected"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- packages/tools/package.json package-lock.json
+          git rm -- .github/workflows/sheetjs-0-20-3-lockfile-probe.yml
+          git commit -m "fix(deps): patch SheetJS XLSX parser advisories"
+          git push origin "HEAD:$GITHUB_HEAD_REF"
+
       - name: Upload npm-generated manifest, lock and audit evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -75,3 +111,37 @@ jobs:
             npm-audit.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Commit only npm-generated SheetJS files to this exact PR branch
+        shell: bash
+        env:
+          EXPECTED_ANCESTOR: "056b7e53fc1cb86d5a2153af6f784c23e298276b"
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "openbot1/open-bot"
+          test "$GITHUB_EVENT_NAME" = "pull_request"
+          test "$GITHUB_HEAD_REF" = "security/sheetjs-xlsx-0-20-3-lockfile-probe-20261217"
+          test "$GITHUB_BASE_REF" = "main"
+          git merge-base --is-ancestor "$EXPECTED_ANCESTOR" HEAD
+          test "$(git rev-parse HEAD:.github/workflows/sheetjs-0-20-3-lockfile-probe.yml)" = "$(git rev-parse HEAD^:.github/workflows/sheetjs-0-20-3-lockfile-probe.yml)"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const manifest=JSON.parse(fs.readFileSync('packages/tools/package.json','utf8'));
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const entry=lock.packages['node_modules/xlsx'];
+          const expected='https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz';
+          if(manifest.dependencies.xlsx !== expected || entry?.version !== '0.20.3' || entry.resolved !== expected || !entry.integrity?.startsWith('sha512-')) throw new Error('Generated SheetJS manifest/lock identity mismatch');
+          const audit=JSON.parse(fs.readFileSync('npm-audit.json','utf8'));
+          if(!audit.metadata || !audit.vulnerabilities) throw new Error('Missing npm audit output');
+          if(audit.vulnerabilities.xlsx) throw new Error('npm audit still reports xlsx; stop before committing');
+          NODE
+          rm -f npm-audit.json npm-audit.stderr
+          actual="$(git status --porcelain | sed -E 's/^...//' | sort)"
+          expected="$(printf '%s\n' 'packages/tools/package.json' 'package-lock.json' | sort)"
+          test "$actual" = "$expected"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- packages/tools/package.json package-lock.json
+          git rm -- .github/workflows/sheetjs-0-20-3-lockfile-probe.yml
+          git commit -m "fix(deps): patch SheetJS XLSX parser advisories"
+          git push origin "HEAD:$GITHUB_HEAD_REF"
