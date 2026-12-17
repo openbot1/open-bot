@@ -20,21 +20,24 @@ test('native release workflow is manual-only and requires the exact protected ta
   assert.ok(!WORKFLOW.includes('refs/heads/main'));
   assert.ok(!WORKFLOW.includes('ref: refs/tags/${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes('cancel-in-progress: false'));
-  const topLevel = WORKFLOW.slice(0, WORKFLOW.indexOf('jobs:'));
-  assert.match(topLevel, /^permissions:\\n  contents: read$/m);
-  assert.doesNotMatch(topLevel, /contents: write/);
+  const lines = WORKFLOW.split(/\r?\n/);
+  const jobsIndex = lines.indexOf('jobs:');
+  const topLevel = lines.slice(0, jobsIndex);
+  const topPermissionIndex = topLevel.indexOf('permissions:');
+  assert.notEqual(topPermissionIndex, -1, 'workflow defaults must be explicit');
+  assert.equal(topLevel[topPermissionIndex + 1], '  contents: read');
+  assert.ok(!topLevel.includes('  contents: write'), 'workflow default must not grant write');
 
-  const validationJob = WORKFLOW.slice(
-    WORKFLOW.indexOf('  validate-release-ref:'),
-    WORKFLOW.indexOf('  release-mac:'),
-  );
-  assert.doesNotMatch(validationJob, /contents: write/);
+  const validationStart = lines.indexOf('  validate-release-ref:');
+  const macStart = lines.indexOf('  release-mac:');
+  assert.ok(validationStart >= 0 && macStart > validationStart);
+  assert.ok(!lines.slice(validationStart, macStart).includes('      contents: write'));
 
   for (const jobName of ['release-mac', 'release-win', 'release-linux']) {
-    const start = WORKFLOW.indexOf(`  ${jobName}:\\n`);
-    const next = WORKFLOW.indexOf('\\n  release-', start + 1);
-    const block = WORKFLOW.slice(start, next < 0 ? WORKFLOW.length : next);
-    assert.match(block, /^    permissions:\\n      contents: write$/m, `${jobName} must own the upload permission`);
+    const jobStart = lines.indexOf(`  ${jobName}:`);
+    assert.notEqual(jobStart, -1, `${jobName} must exist`);
+    assert.equal(lines[jobStart + 1], '    permissions:', `${jobName} must own a job permission block`);
+    assert.equal(lines[jobStart + 2], '      contents: write', `${jobName} must own the upload permission`);
   }
 });
 
