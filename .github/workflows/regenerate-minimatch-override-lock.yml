@@ -72,6 +72,11 @@ jobs:
           set -euo pipefail
           audit_status=0
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node --input-type=module - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          console.log('npm audit minimatch entry:', JSON.stringify(report.vulnerabilities?.minimatch ?? null));
+          NODE
           node .github/scripts/check-minimatch-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
           node .github/scripts/check-xlsx-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
           node .github/scripts/check-vite-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
