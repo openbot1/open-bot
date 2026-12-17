@@ -38,6 +38,7 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-auto-seed-v074-'));
+const userDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -145,7 +146,10 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  // Chromium 136+ ignores --remote-debugging-port with the default profile.
+  // Give each harness an isolated, non-default user-data directory.
+  fs.mkdirSync(userDataDir, { recursive: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${userDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
