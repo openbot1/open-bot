@@ -81,10 +81,12 @@ test('CI and native release workflows use the version-pinned npm Electron instal
     'Electron approval must remain version-pinned',
   );
 
-  const ciInstallSteps = [...ciWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\\s+run: npx install-electron --no/g)];
-  const releaseInstallSteps = [...releaseWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\\s+run: npx install-electron --no/g)];
+  const ciInstallSteps = [...ciWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\s+run: node node_modules\/electron\/install\.js/g)];
+  const releaseInstallSteps = [...releaseWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\s+run: node node_modules\/electron\/install\.js/g)];
   assert.equal(ciInstallSteps.length, 2, 'Linux shards and platform jobs must materialize the Electron runtime after npm ci');
   assert.equal(releaseInstallSteps.length, 3, 'macOS, Windows and Linux release targets must materialize the Electron runtime after npm ci');
-  assert.equal((ciWorkflow.match(/run: npm ci\\n\\s+- name: Install Electron runtime binary for direct renderer harnesses/g) ?? []).length, 2);
-  assert.equal((releaseWorkflow.match(/run: npm ci\\n\\s+- name: Install Electron runtime binary for direct renderer harnesses/g) ?? []).length, 3);
+  assert.equal((ciWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary for direct renderer harnesses/g) ?? []).length, 2);
+  assert.equal((releaseWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary for direct renderer harnesses/g) ?? []).length, 3);
+  assert.doesNotMatch(ciWorkflow, /npx install-electron/, 'CI must use the pinned local installer script');
+  assert.doesNotMatch(releaseWorkflow, /npx install-electron/, 'native release must use the pinned local installer script');
 
