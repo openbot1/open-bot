@@ -331,7 +331,7 @@ test('renderer: fatal React render error shows recovery UI, reports safely, and 
 });
 
 test('Crash Reports disables duplicate opens and ignores stale detail responses', () => {
-  const component = readFileSync(
+  const component = fs.readFileSync(
     new URL('../apps/desktop/src/renderer/components/CrashReportsSection.tsx', import.meta.url),
     'utf8',
   );
