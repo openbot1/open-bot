@@ -114,10 +114,20 @@ export default function CommandPalette({
   const [automations, setAutomations] = useState<Array<{ id: string; name: string }>>([]);
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     inputRef.current?.focus();
   }, []);
+
+  const closePalette = () => {
+    const returnFocus = returnFocusRef.current;
+    if (returnFocus?.isConnected) returnFocus.focus();
+    onClose();
+  };
 
   useEffect(() => {
     if (!selectedBotId) {
@@ -350,10 +360,11 @@ export default function CommandPalette({
   ];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={closePalette}>
       <div
         className="modal"
         role="dialog"
+        aria-modal="true"
         aria-label={t('palette.title')}
         data-testid="command-palette"
         onClick={(e) => e.stopPropagation()}
@@ -370,7 +381,13 @@ export default function CommandPalette({
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
-              onClose();
+              closePalette();
+              return;
+            }
+            if (e.key === 'Tab') {
+              // The search input is the palette's single Tab stop; keep focus
+              // inside the modal while options are reached through arrows.
+              e.preventDefault();
               return;
             }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -388,8 +405,21 @@ export default function CommandPalette({
           }}
           placeholder={t('palette.placeholder')}
           aria-label={t('palette.placeholder')}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded={items.length > 0}
+          aria-controls="command-palette-listbox"
+          aria-activedescendant={items.length > 0 ? `command-palette-option-${active}` : undefined}
+          aria-describedby="command-palette-hint"
         />
-        <div className="palette-list" onMouseMove={() => { pointerMovedRef.current = true; }}>
+        <div
+          className="palette-list"
+          id="command-palette-listbox"
+          role="listbox"
+          aria-label={t('palette.title')}
+          onMouseMove={() => { pointerMovedRef.current = true; }}
+        >
           {items.length === 0 && <div className="palette-empty">{t('palette.empty')}</div>}
           {groups.map((group) => {
             const rows = items
@@ -397,13 +427,15 @@ export default function CommandPalette({
               .filter(({ item }) => item.group === group.id);
             if (rows.length === 0) return null;
             return (
-              <div key={group.id}>
-                <div className="palette-group">{group.title}</div>
+              <div key={group.id} role="group" aria-label={group.title}>
+                <div className="palette-group" aria-hidden="true">{group.title}</div>
                 {rows.map(({ item, index }) => (
                   <button
                     key={item.key}
+                    id={`command-palette-option-${index}`}
                     type="button"
                     role="option"
+                    tabIndex={-1}
                     aria-selected={index === active}
                     className={`palette-item${index === active ? ' active' : ''}`}
                     onMouseEnter={() => { if (pointerMovedRef.current) setActiveIndex(index); }}
@@ -419,7 +451,7 @@ export default function CommandPalette({
             );
           })}
         </div>
-        <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
+        <p id="command-palette-hint" className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
       </div>
     </div>
   );
