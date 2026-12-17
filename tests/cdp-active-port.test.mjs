@@ -67,9 +67,6 @@ test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
     'mcp-marketplace-view-v068c-renderer.test.mjs',
     'model-picker-v090b-renderer.test.mjs',
     'automations-composio-v083-renderer.test.mjs',
-    'media-keys-v095d2-renderer.test.mjs',
-    'crash-reports-v086-renderer.test.mjs',
-    'tasks-badge-marketplace-preview-v077-renderer.test.mjs',
   ]) {
     const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
     assert.match(source, /--remote-debugging-port=0/, pathName + ' must request an OS-assigned port');
@@ -86,6 +83,9 @@ test('specialized Electron harnesses keep their own OS-assigned CDP profile', ()
     ['ui-13-smoke.test.mjs', /readDevToolsPort\(cdpUserDataDir\)/, /--user-data-dir=\$\{cdpUserDataDir\}/],
     ['ui-13-verify-smoke.test.mjs', /readDevToolsPort\(this\.cdpUserDataDir\)/, /--user-data-dir=\$\{this\.cdpUserDataDir\}/],
     ['ui-planning-v096-renderer.test.mjs', /readDevToolsPort\(CDP_USER_DATA_DIR\)/, /--user-data-dir=\$\{CDP_USER_DATA_DIR\}/],
+    ['media-keys-v095d2-renderer.test.mjs', /readDevToolsPort\(cdpUserDataDir\)/, /--user-data-dir=\$\{cdpUserDataDir\}/],
+    ['crash-reports-v086-renderer.test.mjs', /readDevToolsPort\(cdpUserDataDir\)/, /--user-data-dir=\$\{cdpUserDataDir\}/],
+    ['tasks-badge-marketplace-preview-v077-renderer.test.mjs', /readDevToolsPort\(cdpUserDataDir\)/, /--user-data-dir=\$\{cdpUserDataDir\}/],
   ];
   for (const [pathName, portReader, profileArg] of cases) {
     const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
