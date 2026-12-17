@@ -14,6 +14,7 @@ const ROOT = process.cwd();
 const BUILDER = fs.readFileSync(path.join(ROOT, 'apps/desktop/electron-builder.yml'), 'utf8');
 const PREFLIGHT = fs.readFileSync(path.join(ROOT, 'scripts/release-preflight.mjs'), 'utf8');
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
+const RELEASE_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
 
 function yamlSection(source, name, nextName) {
   const start = source.indexOf(`\n${name}:\n`);
@@ -65,4 +66,23 @@ test('Linux AppImage remains explicitly unsigned rather than being misrepresente
 test('preflight reports gate outcomes without printing credential values', () => {
   assert.match(PREFLIGHT, /No signing or notarization was performed by this preflight/);
   assert.doesNotMatch(PREFLIGHT, /console\.(?:log|error)\(process\.env\./);
+});
+
+test('native draft-release grants write access only to the three release target jobs', () => {
+  const topLevel = RELEASE_WORKFLOW.slice(0, RELEASE_WORKFLOW.indexOf('jobs:'));
+  assert.match(topLevel, /^permissions:\\s*\\n\\s+contents: read$/m);
+  assert.doesNotMatch(topLevel, /contents: write/);
+
+  const validation = RELEASE_WORKFLOW.slice(
+    RELEASE_WORKFLOW.indexOf('  validate-release-ref:'),
+    RELEASE_WORKFLOW.indexOf('  release-mac:'),
+  );
+  assert.doesNotMatch(validation, /permissions:\\s*\\n\\s+contents: write/);
+
+  for (const job of ['release-mac', 'release-win', 'release-linux']) {
+    const start = RELEASE_WORKFLOW.indexOf(`  ${job}:\\n`);
+    const next = RELEASE_WORKFLOW.indexOf('\\n  release-', start + 1);
+    const block = RELEASE_WORKFLOW.slice(start, next < 0 ? RELEASE_WORKFLOW.length : next);
+    assert.match(block, /^    permissions:\\s*\\n      contents: write$/m, `${job} must own the release upload permission`);
+  }
 });
