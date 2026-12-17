@@ -52,3 +52,17 @@ test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
     assert.match(source, /--user-data-dir=\$\{electronUserDataDir\}/, pathName + ' must isolate Chromium profile metadata');
   }
 });
+
+test('MCP marketplace smoke harnesses seed registry in the isolated Electron userData profile', () => {
+  for (const pathName of [
+    'mcp-marketplace-view-v067a-smoke.test.mjs',
+    'mcp-marketplace-view-v068a-http-smoke.test.mjs',
+  ]) {
+    const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
+    assert.match(
+      source,
+      /path\.join\(electronUserDataDir, ['"]marketplace['"]\)/,
+      pathName + ' must seed its registry under the isolated Electron userData path',
+    );
+  }
+});
