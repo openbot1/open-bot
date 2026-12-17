@@ -259,13 +259,13 @@ export default function RiskSettingsSection() {
       {loading && <p className="hint">{t('settings.risk.loading')}</p>}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" aria-atomic="true" data-testid="risk-settings-error">{error}</p>
           <button className="btn secondary" data-testid="risk-retry" onClick={() => void load()}>
             {t('settings.risk.retry')}
           </button>
         </>
       )}
-      {notice && <p className="hint">{notice}</p>}
+      {notice && <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="risk-settings-notice">{notice}</p>}
 
       {/* Custom rules: user-defined, evaluated after the built-in table. */}
       <h4>{t('settings.risk.rulesTitle')}</h4>
