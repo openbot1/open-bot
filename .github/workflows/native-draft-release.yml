@@ -18,7 +18,7 @@ on:
           - linux
 
 permissions:
-  contents: write
+  contents: read
 
 # Serialize all target uploads for a tag so electron-builder does not race
 # multiple draft-release mutations.
@@ -54,7 +54,7 @@ jobs:
           fi
 
       - name: Checkout the immutable commit that triggered this tag dispatch
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -100,6 +100,8 @@ jobs:
           NODE
 
   release-mac:
+    permissions:
+      contents: write
     name: Build, test, sign and upload macOS draft artifacts
     if: inputs.target == 'mac'
     needs: validate-release-ref
@@ -108,14 +110,14 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@v4
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"
           cache: npm
@@ -128,8 +130,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-      - name: Install Electron runtime binary for direct renderer harnesses
-        run: npx install-electron --no
 
       - name: Verify synchronized versions
         run: npm run version:check
@@ -184,6 +184,8 @@ jobs:
           NODE
 
   release-win:
+    permissions:
+      contents: write
     name: Build, test, Authenticode-sign and upload Windows draft artifacts
     if: inputs.target == 'win'
     needs: validate-release-ref
@@ -192,14 +194,14 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@v4
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"
           cache: npm
@@ -212,8 +214,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-      - name: Install Electron runtime binary for direct renderer harnesses
-        run: npx install-electron --no
 
       - name: Verify synchronized versions
         run: npm run version:check
@@ -266,6 +266,8 @@ jobs:
           NODE
 
   release-linux:
+    permissions:
+      contents: write
     name: Build and upload unsigned Linux draft artifacts
     if: inputs.target == 'linux'
     needs: validate-release-ref
@@ -274,14 +276,14 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@v4
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"
           cache: npm
@@ -294,8 +296,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-      - name: Install Electron runtime binary for direct renderer harnesses
-        run: npx install-electron --no
 
       - name: Verify synchronized versions
         run: npm run version:check
