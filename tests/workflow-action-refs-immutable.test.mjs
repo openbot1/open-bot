@@ -31,7 +31,7 @@ test('every repository GitHub Actions workflow pins external actions to audited 
     const workflow = path.relative(root, workflowPath).split(path.sep).join('/');
     const source = readFileSync(workflowPath, 'utf8');
     const uses = [...source.matchAll(/^\s*uses:\s*([^\s#]+)/gm)].map((match) => match[1]);
-    assert.ok(uses.length > 0, \`\${workflow} contains external actions to audit\`);
+    assert.ok(uses.length > 0, workflow + ' contains external actions to audit');
 
     for (const actionRef of uses) {
       // Local composite actions and reusable workflows are versioned with
@@ -39,16 +39,16 @@ test('every repository GitHub Actions workflow pins external actions to audited 
       if (actionRef.startsWith('./') || actionRef.startsWith('../')) continue;
 
       const separator = actionRef.lastIndexOf('@');
-      assert.ok(separator > 0, \`\${workflow}: action ref must include a SHA: \${actionRef}\`);
+      assert.ok(separator > 0, workflow + ': action ref must include a SHA: ' + actionRef);
       const action = actionRef.slice(0, separator);
       const sha = actionRef.slice(separator + 1);
-      assert.match(sha, /^[a-f0-9]{40}$/i, \`\${workflow}: \${action} must use a full immutable commit SHA\`);
-      assert.equal(expected.get(action), sha, \`\${workflow}: unexpected or unaudited pin for \${action}\`);
+      assert.match(sha, /^[a-f0-9]{40}$/i, workflow + ': ' + action + ' must use a full immutable commit SHA');
+      assert.equal(expected.get(action), sha, workflow + ': unexpected or unaudited pin for ' + action);
       found.set(action, (found.get(action) ?? 0) + 1);
     }
   }
 
   for (const action of expected.keys()) {
-    assert.ok((found.get(action) ?? 0) > 0, \`expected action \${action} to remain in the audited workflow set\`);
+    assert.ok((found.get(action) ?? 0) > 0, 'expected action ' + action + ' to remain in the audited workflow set');
   }
 });
