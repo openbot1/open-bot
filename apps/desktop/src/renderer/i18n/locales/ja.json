@@ -833,6 +833,7 @@
   "chat.thinking": "💭 考え中…",
   "chat.toolDone": "— 完了",
   "chat.toolResult": "結果：",
+  "chat.toolArguments": "引数",
   "chat.toolRunning": "— 実行中…",
   "chat.toolStopped": "— 停止",
   "chat.toolWorking": "🔧 ツールを実行中…",
