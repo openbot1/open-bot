@@ -5,24 +5,40 @@ import path from 'node:path';
 
 const ROOT = process.cwd();
 const WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
+const CI = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
 
-test('native release workflow is manual-only and restricted to the default branch', () => {
+test('native release workflow is manual-only and requires the exact protected tag ref', () => {
   assert.match(WORKFLOW, /^on:\n  workflow_dispatch:/m);
   assert.doesNotMatch(WORKFLOW, /^  (?:push|pull_request|release):/m);
-  assert.ok(WORKFLOW.includes('GITHUB_REF') && WORKFLOW.includes('refs/heads/main'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF_TYPE') && WORKFLOW.includes('"tag"'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF') && WORKFLOW.includes('refs/tags/$RELEASE_TAG'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF_PROTECTED') && WORKFLOW.includes('"true"'));
+  assert.ok(WORKFLOW.includes('Checkout the immutable commit that triggered this tag dispatch'));
+  assert.ok(WORKFLOW.includes('ref: ${{ github.sha }}'));
+  assert.ok(!WORKFLOW.includes('refs/heads/main'));
+  assert.ok(!WORKFLOW.includes('ref: refs/tags/${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes('cancel-in-progress: false'));
   assert.match(WORKFLOW, /permissions:\n  contents: write/);
 });
 
-test('release input is bound to the root product version and an immutable full source SHA', () => {
-  assert.ok(WORKFLOW.includes('refs/tags/${{ inputs.release_tag }}'));
+test('release input is bound to the root product version and immutable full source SHA', () => {
+  assert.ok(WORKFLOW.includes('RELEASE_TAG: ${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes("['describe', '--tags', '--exact-match', 'HEAD']"));
   assert.ok(WORKFLOW.includes("join('\\\\.')"));
   assert.ok(WORKFLOW.includes("execFileSync('git', ['describe', '--tags', '--exact-match', 'HEAD']"));
   assert.ok(WORKFLOW.includes('package.json'));
   assert.ok(WORKFLOW.includes('source_sha='));
   assert.ok(WORKFLOW.includes('needs.validate-release-ref.outputs.source_sha'));
+});
+
+test('CI and all native targets use the exact supported Node/npm toolchain', () => {
+  assert.equal(CI.split('node-version: "24.24.0"').length - 1, 2);
+  assert.equal(CI.split('test "$(npm --version)" = "11.21.3"').length - 1, 2);
+  assert.equal(WORKFLOW.split('node-version: "24.24.0"').length - 1, 3);
+  assert.equal(WORKFLOW.split('test "$(npm --version)" = "11.21.3"').length - 1, 3);
+  assert.equal(PACKAGE.packageManager, 'npm@11.21.3');
 });
 
 test('each native target runs build, typecheck, full tests and platform tests before packaging', () => {
@@ -44,15 +60,18 @@ test('native release jobs use a protected environment and only their own signing
 });
 
 test('post-upload checks require draft state, uploaded assets, positive size and SHA-256 metadata', () => {
-  assert.equal(WORKFLOW.split("run: |\n          node --input-type=module <<'NODE'").length - 1, 3);
+  assert.equal(WORKFLOW.split("run: |\\n          node --input-type=module <<'NODE'").length - 1, 3);
   assert.equal(WORKFLOW.split('release.draft !== true').length - 1, 3);
   assert.equal(WORKFLOW.split("asset.state !== 'uploaded'").length - 1, 3);
   assert.equal(WORKFLOW.split('/^sha256:[a-f0-9]{64}$/i').length - 1, 3);
 });
 
-test('release guide documents protected environment setup and manual target-by-target execution', () => {
+test('release guide documents protected-tag dispatch, the pinned toolchain and manual draft targets', () => {
   assert.ok(GUIDE.includes('Native draft release workflow'));
   assert.ok(GUIDE.includes('Environment named `release`'));
   assert.ok(GUIDE.includes('one platform per run'));
+  assert.ok(GUIDE.includes('GITHUB_REF_PROTECTED=true'));
+  assert.ok(GUIDE.includes('packageManager: npm@11.21.3'));
+  assert.ok(GUIDE.includes('gh workflow run native-draft-release.yml --ref "$TAG"'));
   assert.ok(GUIDE.includes('never publishes the Release automatically'));
 });
