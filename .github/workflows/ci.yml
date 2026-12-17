@@ -124,7 +124,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Verify cross-spawn has no npm audit advisory
+      - name: Verify cross-spawn package has no npm audit advisory
         if: runner.os == 'Linux'
         shell: bash
         run: |
