@@ -1810,3 +1810,25 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   .sidebar-quick-find { border-color: ButtonText; }
   .sidebar-quick-find:focus-visible { outline-color: Highlight; }
 }
+
+
+/* Keep the current destination findable when the compact sidebar menu opens. */
+.sidebar-nav-dropdown .btn[aria-current="page"] {
+  background: var(--bubble-bot);
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+  padding-left: 16px;
+  position: relative;
+}
+.sidebar-nav-dropdown .btn[aria-current="page"]::before {
+  background: var(--accent);
+  border-radius: 999px;
+  content: '';
+  height: 16px;
+  left: 6px;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+}

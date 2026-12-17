@@ -1386,6 +1386,7 @@ export default function App() {
     <div className="app">
       <Sidebar
         bots={bots}
+        activeView={view}
         selectedBotId={selectedBotId}
         onSelect={(id) => {
           setSelectedBotId(id);

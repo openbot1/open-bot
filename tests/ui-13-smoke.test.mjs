@@ -400,6 +400,21 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'menu must close after picking a destination',
   );
 
+  assert.equal(await clickButtonByText('⋯ Menu'), true, 'reopening nav to verify the active destination');
+  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to reopen for active-state check');
+  assert.equal(
+    await evalJsStrict(`document.querySelector('[data-nav-key="settings"]')?.getAttribute('aria-current')`),
+    'page',
+    'the current Settings destination must expose aria-current=page',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelector('[data-nav-key="settings"]')?.classList.contains('active')`),
+    true,
+    'the current Settings destination must receive the active visual treatment',
+  );
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing nav after active-state verification');
+  await waitFor(`!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 5_000, 'nav dropdown to close on Escape');
+
   // --- Theme: Dark applies + survives reload; Light applies. ---
   assert.equal(await setSelect('[data-testid="theme-select"]', 'dark'), true, 'choosing Dark');
   assert.equal(
