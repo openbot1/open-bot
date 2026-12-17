@@ -70,3 +70,11 @@ test('packaged-runtime smoke pins all external workflow actions to immutable com
     assert.equal(/^[a-f0-9]{40}$/i.test(actionRef.slice(separator + 1)), true, `mutable action ref: ${actionRef}`);
   }
 });
+
+test('packaged-runtime smoke triggers on this child branch and the Electron parent PR base', () => {
+  const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
+  const pullRequestBlock = workflow.split('  pull_request:')[1]?.split('\npermissions:')[0] ?? '';
+  const pushBlock = workflow.split('  pull_request:')[0] ?? '';
+  assert.ok(pushBlock.includes('- test/electron-45-packaged-runtime-smoke-on-current-567-20261217'), 'push smoke must target the current child branch');
+  assert.ok(pullRequestBlock.includes('- electron/upgrade-desktop-45-8-0-20261217'), 'PR smoke must target the current Electron parent branch');
+});

@@ -3,10 +3,10 @@ name: Cross-platform packaged Electron runtime smoke
 on:
   push:
     branches:
-      - test/electron-linux-packaged-runtime-smoke-on-591-20261217
+      - test/electron-45-packaged-runtime-smoke-on-current-567-20261217
   pull_request:
     branches:
-      - ci/release-protected-tag-toolchain-on-551-20261217
+      - electron/upgrade-desktop-45-8-0-20261217
     types: [opened, synchronize]
 
 permissions:
