@@ -1,23 +1,22 @@
 name: Generate Electron Builder tar 8 lockfile on production stack
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  push:
     branches:
-      - "security/electron-builder-minimatch-11-scoped-override-on-603-20261217"
+      - "security/electron45-tar8-nodegyp13-restacked-on-604-20261217"
 
 permissions:
   contents: write
 
 jobs:
   generate-lock:
-    if: github.repository == 'openbot1/open-bot' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'security/electron45-tar8-nodegyp13-restacked-on-604-20261217'
+    if: github.repository == 'openbot1/open-bot' && github.ref == 'refs/heads/security/electron45-tar8-nodegyp13-restacked-on-604-20261217'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the exact feature branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: ${{ github.ref }}
           persist-credentials: true
 
       - name: Setup pinned Node.js and npm
@@ -77,4 +76,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json
           git commit -m "chore: regenerate lock for scoped tar8 and node-gyp13 overrides"
-          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+          git push origin "HEAD:${GITHUB_REF#refs/heads/}"
