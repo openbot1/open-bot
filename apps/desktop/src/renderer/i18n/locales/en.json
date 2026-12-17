@@ -833,6 +833,7 @@
   "chat.thinking": "💭 Thinking…",
   "chat.toolDone": "— done",
   "chat.toolResult": "Result:",
+  "chat.toolArguments": "Arguments",
   "chat.toolRunning": "— running…",
   "chat.toolStopped": "— stopped",
   "chat.toolWorking": "🔧 Running a tool…",
