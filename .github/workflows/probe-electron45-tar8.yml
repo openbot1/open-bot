@@ -49,7 +49,7 @@ jobs:
           };
           writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
           NODE
-          npm install --package-lock-only --ignore-scripts --no-audit
+          npm update tar node-gyp --package-lock-only --ignore-scripts --no-audit
 
       - name: Verify lock resolution and semver parent ranges
         run: |
@@ -60,6 +60,7 @@ jobs:
           const versions = Object.entries(lock.packages ?? {});
           const tar = versions.filter(([path]) => path === 'node_modules/tar' || path.endsWith('/node_modules/tar'));
           const nodeGyp = versions.filter(([path]) => path === 'node_modules/node-gyp' || path.endsWith('/node_modules/node-gyp'));
+          console.log(JSON.stringify({ tar: tar.map(([path, entry]) => ({ path, version: entry.version })), nodeGyp: nodeGyp.map(([path, entry]) => ({ path, version: entry.version })) }, null, 2));
           assert.ok(tar.length > 0, 'tar entries must exist');
           assert.ok(tar.every(([, entry]) => /^8\./.test(entry.version)), 'every resolved tar entry must be 8.x');
           assert.ok(nodeGyp.some(([, entry]) => entry.version === '13.2.0'), 'node-gyp 13.2.0 must be resolved');
