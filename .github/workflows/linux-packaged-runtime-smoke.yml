@@ -50,6 +50,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify combined Electron 45 patched dependency lock
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          assert.equal(lock.packages['apps/desktop'].devDependencies.electron, '45.8.1');
+          assert.equal(lock.packages['node_modules/vite'].version, '6.4.6');
+          assert.equal(lock.packages['node_modules/xlsx'].version, '0.20.3');
+          assert.equal(lock.packages['node_modules/xlsx'].resolved, 'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz');
+          assert.equal(lock.packages['node_modules/cross-spawn'].version, '7.1.2');
+          console.log('Verified Electron 45.8.1, Vite 6.4.6, SheetJS 0.20.3 and cross-spawn 7.1.2.');
+          NODE
+
       - name: Install pinned Electron runtime binary
         run: npx install-electron --no
 
