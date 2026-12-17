@@ -37,25 +37,8 @@ jobs:
           test "$(npm --version)" = "11.21.3"
           test "$GITHUB_REF" = "refs/heads/security/electron-45-combined-dependency-stack-20261217"
 
-      - name: Install the committed parent lock
-        run: npm ci --ignore-scripts
-
-      - name: Generate SheetJS CDN lock entry with npm
-        run: >-
-          npm install
-          https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
-          --workspace=@open-bot/tools
-          --save
-          --package-lock-only
-          --ignore-scripts
-
-      - name: Generate patched Vite lock entry with npm
-        run: >-
-          npm install vite@6.4.6
-          --workspace=@open-bot/desktop
-          --save-dev
-          --package-lock-only
-          --ignore-scripts
+      - name: Generate combined lock from committed manifests with pinned npm
+        run: npm install --package-lock-only --ignore-scripts
 
       - name: Verify final manifest, lock URL, versions and integrity
         shell: bash
