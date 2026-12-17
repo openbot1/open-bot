@@ -26,7 +26,7 @@ jobs:
         run: |
           test "$(node --version)" = "v24.24.0"
           test "$(npm --version)" = "11.21.3"
-          npm install --package-lock-only --ignore-scripts
+          npm install --package-lock-only --ignore-scripts --force
 
       - name: Verify scoped semver resolution and unchanged parent range
         run: |
@@ -35,7 +35,7 @@ jobs:
           import { readFileSync } from 'node:fs';
           const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
           const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-          assert.deepEqual(pkg.overrides['app-builder-lib@26.18.0'], { tar: '^8.1.9', semver: '7.8.6' });
+          assert.deepEqual(pkg.overrides['app-builder-lib@26.18.0'], { '.': '26.18.0', tar: '^8.1.9', semver: '7.8.6' });
           assert.equal(lock.packages['node_modules/app-builder-lib'].dependencies.semver, '~7.7.3');
           assert.equal(lock.packages['node_modules/app-builder-lib/node_modules/semver'].version, '7.8.6');
           assert.equal(lock.packages['node_modules/app-builder-lib/node_modules/semver'].resolved, 'https://registry.npmjs.org/semver/-/semver-7.8.6.tgz');
