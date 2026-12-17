@@ -79,9 +79,10 @@ test('packaged-runtime smoke pins all external workflow actions to immutable com
   }
 });
 
-test('packaged-runtime smoke is push-triggered only on this child branch', () => {
+test('packaged-runtime smoke is push-triggered only on explicit Electron 45 candidate branches', () => {
   const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
   const triggerBlock = workflow.slice(0, workflow.indexOf('jobs:'));
   assert.ok(triggerBlock.includes('      - security/electron-45-combined-dependency-stack-20261217'));
+  assert.ok(triggerBlock.includes('      - security/electron-builder-minimatch-11-scoped-override-on-603-20261217'));
   assert.ok(!triggerBlock.includes('pull_request:'), 'full PR CI already runs on pull_request; packaged smoke must not duplicate its 3-OS matrix');
 });
