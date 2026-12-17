@@ -42,4 +42,6 @@ test('search mode removes inactive tab controls and points the search field at r
   assert.ok(tabBar.includes('const searchActive = query.trim().length > 0'));
   assert.ok(tabBar.includes('{!searchActive && ('));
   assert.ok(tabBar.includes("aria-controls={searchActive ? 'settings-search-results'"));
+  assert.ok(settingsView.includes('id="settings-search-results"'));
+  assert.ok(settingsView.includes('role="region"'));
 });
