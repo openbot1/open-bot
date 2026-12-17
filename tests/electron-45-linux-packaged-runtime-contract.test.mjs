@@ -62,8 +62,8 @@ test('packaged-runtime smoke pins all external workflow actions to immutable com
     .map((line) => line.trim())
     .filter((line) => line.startsWith('uses: '))
     .map((line) => line.slice(6).split(' #')[0]);
-  assert.ok(uses.includes('actions/checkout@11d5960a326750d5838078e36cf38b85af677262'));
-  assert.ok(uses.includes('actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'));
+  assert.ok(uses.includes('actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803'));
+  assert.ok(uses.includes('actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38'));
   for (const actionRef of uses) {
     const separator = actionRef.lastIndexOf('@');
     assert.ok(separator > 0, `action ref must include a SHA: ${actionRef}`);
