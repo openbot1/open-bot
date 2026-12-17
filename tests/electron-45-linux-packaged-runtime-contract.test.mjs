@@ -73,7 +73,7 @@ test('packaged-runtime smoke pins all external workflow actions to immutable com
 
 test('packaged-runtime smoke is push-triggered only on this child branch', () => {
   const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
-  const triggerBlock = workflow.split('\\njobs:')[0] ?? '';
+  const triggerBlock = workflow.slice(0, workflow.indexOf('jobs:'));
   assert.ok(triggerBlock.includes('      - test/electron-45-packaged-runtime-smoke-on-current-567-20261217'));
-  assert.doesNotMatch(triggerBlock, /^\\s*pull_request:/m, 'full PR CI already runs on pull_request; packaged smoke must not duplicate its 3-OS matrix');
+  assert.ok(!triggerBlock.includes('pull_request:'), 'full PR CI already runs on pull_request; packaged smoke must not duplicate its 3-OS matrix');
 });
