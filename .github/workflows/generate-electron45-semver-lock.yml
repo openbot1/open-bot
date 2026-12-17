@@ -1,0 +1,50 @@
+name: Generate Electron Builder semver lock probe
+
+on:
+  push:
+    branches:
+      - security/electron45-semver-7-8-6-lockgen-20261217
+
+permissions:
+  contents: read
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pinned Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+
+      - name: Generate npm lockfile from manifest
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm install --package-lock-only --ignore-scripts
+
+      - name: Verify scoped semver resolution and unchanged parent range
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          assert.deepEqual(pkg.overrides['app-builder-lib'], { tar: '^8.1.9', semver: '^7.8.6' });
+          assert.equal(lock.packages['node_modules/app-builder-lib'].dependencies.semver, '~7.7.3');
+          assert.equal(lock.packages['node_modules/app-builder-lib/node_modules/semver'].version, '7.8.6');
+          assert.equal(lock.packages['node_modules/app-builder-lib/node_modules/semver'].resolved, 'https://registry.npmjs.org/semver/-/semver-7.8.6.tgz');
+          NODE
+
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: electron-45-semver-7-8-6-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
