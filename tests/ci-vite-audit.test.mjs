@@ -22,7 +22,7 @@ test('focused audit guard reports other dependency advisories without claiming t
       },
     },
     vulnerabilities: {
-      'other-package': { severity: 'high' },
+      'other-package': { severity: 'critical' },
     },
   };
 
@@ -43,7 +43,7 @@ test('focused audit guard fails when npm audit reports vite', () => {
   const report = {
     metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 1, critical: 0, total: 1 } },
     vulnerabilities: {
-      vite: { severity: 'high', range: '<0.20.3', via: ['test advisory'] },
+      vite: { severity: 'high', range: '>=4.0.0 <6.4.6', via: ['test advisory'] },
     },
   };
 
