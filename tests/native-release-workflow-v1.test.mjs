@@ -20,7 +20,22 @@ test('native release workflow is manual-only and requires the exact protected ta
   assert.ok(!WORKFLOW.includes('refs/heads/main'));
   assert.ok(!WORKFLOW.includes('ref: refs/tags/${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes('cancel-in-progress: false'));
-  assert.match(WORKFLOW, /permissions:\n  contents: write/);
+  const topLevel = WORKFLOW.slice(0, WORKFLOW.indexOf('jobs:'));
+  assert.match(topLevel, /^permissions:\\n  contents: read$/m);
+  assert.doesNotMatch(topLevel, /contents: write/);
+
+  const validationJob = WORKFLOW.slice(
+    WORKFLOW.indexOf('  validate-release-ref:'),
+    WORKFLOW.indexOf('  release-mac:'),
+  );
+  assert.doesNotMatch(validationJob, /contents: write/);
+
+  for (const jobName of ['release-mac', 'release-win', 'release-linux']) {
+    const start = WORKFLOW.indexOf(`  ${jobName}:\\n`);
+    const next = WORKFLOW.indexOf('\\n  release-', start + 1);
+    const block = WORKFLOW.slice(start, next < 0 ? WORKFLOW.length : next);
+    assert.match(block, /^    permissions:\\n      contents: write$/m, `${jobName} must own the upload permission`);
+  }
 });
 
 test('release input is bound to the root product version and immutable full source SHA', () => {
