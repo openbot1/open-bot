@@ -821,6 +821,7 @@
   "chat.responseReady": "来自 {name} 的新回复。",
   "chat.runStopped": "运行已停止。",
   "chat.send": "发送",
+  "chat.sendShortcutHint": "Enter 发送 · Shift+Enter 换行",
   "chat.speak": "朗读",
   "chat.speakTitle": "朗读这条回答",
   "chat.speaking": "正在朗读…",

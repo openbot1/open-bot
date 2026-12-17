@@ -821,6 +821,7 @@
   "chat.responseReady": "Nouvelle réponse de {name}.",
   "chat.runStopped": "Exécution arrêtée.",
   "chat.send": "Envoyer",
+  "chat.sendShortcutHint": "Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne",
   "chat.speak": "Écouter",
   "chat.speakTitle": "Lire cette réponse à voix haute",
   "chat.speaking": "Lecture…",

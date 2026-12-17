@@ -821,6 +821,7 @@
   "chat.responseReady": "Có phản hồi mới từ {name}.",
   "chat.runStopped": "Đã dừng lượt chạy.",
   "chat.send": "Gửi",
+  "chat.sendShortcutHint": "Enter để gửi · Shift+Enter để xuống dòng",
   "chat.speak": "Nghe",
   "chat.speakTitle": "Đọc câu trả lời này thành giọng nói",
   "chat.speaking": "Đang đọc…",

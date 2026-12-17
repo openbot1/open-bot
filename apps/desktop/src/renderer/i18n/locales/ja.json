@@ -821,6 +821,7 @@
   "chat.responseReady": "{name} から新しい応答があります。",
   "chat.runStopped": "実行を停止しました。",
   "chat.send": "送信",
+  "chat.sendShortcutHint": "Enter で送信 · Shift+Enter で改行",
   "chat.speak": "読み上げる",
   "chat.speakTitle": "この回答を読み上げる",
   "chat.speaking": "読み上げ中…",
