@@ -1769,7 +1769,13 @@ export interface GetHistoryParams {
 }
 
 export interface GetHistoryResult {
-  messages: Array<{ role: string; content: string; attachments?: VisionAttachment[] }>;
+  messages: Array<{
+    role: string;
+    content: string;
+    /** Epoch milliseconds from the persisted message row; display loads only. */
+    createdAt?: number;
+    attachments?: VisionAttachment[];
+  }>;
 }
 
 /** v0.59 (UI-5): threads — one bot has many conversations. */
