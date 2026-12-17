@@ -124,7 +124,7 @@ export default function EventStreamView({ onBack }: Props) {
   const maxBucket = buckets.reduce((m, b) => Math.max(m, b.count), 0);
 
   return (
-    <div className="panel event-stream-view">
+    <div className="panel event-stream-view" aria-busy={loading}>
       <header className="event-stream-heading">
         <div className="event-stream-heading-copy">
           <h2 className="event-stream-title">{t('eventStream.title')}</h2>
@@ -179,12 +179,12 @@ export default function EventStreamView({ onBack }: Props) {
         </div>
       )}
 
-      {loading && <p className="event-stream-message">{t('marketplace.loading')}</p>}
+      {loading && <p className="event-stream-message" role="status" aria-live="polite" aria-atomic="true">{t('marketplace.loading')}</p>}
       {error && <p className="event-stream-message is-error" role="alert">{error}</p>}
 
       {!loading && !error && summary && (
         <section className="event-stream-summary">
-          <div className="event-stream-summary-stats">
+          <div className="event-stream-summary-stats" role="status" aria-live="polite" aria-atomic="true">
             {t('eventStream.total', { count: summary.total })} ·{' '}
             {t('eventStream.runsCount', { count: summary.runs })} ·{' '}
             {t('eventStream.errors', { count: summary.errors })} ·{' '}

@@ -21,3 +21,10 @@ test('Event Stream invalidates pending requests when filters change or the view 
   assert.ok(effectStart >= 0 && effectEnd > effectStart, 'loadStream effect must exist');
   assert.match(effect, /return \(\) => \{\s*requestGenerationRef\.current \+= 1;\s*\};/);
 });
+
+test('Event Stream announces loading and settled summary updates to assistive technology', () => {
+  assert.match(source, /className="panel event-stream-view" aria-busy=\{loading\}/);
+  assert.match(source, /className="event-stream-message" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(source, /className="event-stream-summary-stats" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(source, /className="event-stream-message is-error" role="alert"/);
+});
