@@ -27,5 +27,8 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "minimatch@^10.2.5": "^11.0.1"
+  }
 }
