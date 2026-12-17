@@ -70,6 +70,10 @@ test('Electron 45 compatibility workflow preserves the complete audit report as 
   assert.ok(workflow.includes("name: electron-45-aggregate-npm-audit"));
   assert.ok(workflow.includes("path: ${{ runner.temp }}/npm-audit.json"));
   assert.ok(workflow.includes("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"));
+  assert.ok(workflow.includes("actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"));
+  assert.ok(workflow.includes("actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38"));
+  assert.ok(!workflow.includes("actions/checkout@v4"));
+  assert.ok(!workflow.includes("actions/setup-node@v4"));
   assert.ok(workflow.includes("fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY"));
   assert.ok(workflow.includes("const rows = Object.entries(report.vulnerabilities ?? {})"));
 });
