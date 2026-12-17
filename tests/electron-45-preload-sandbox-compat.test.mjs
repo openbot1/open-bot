@@ -48,7 +48,10 @@ test('desktop manifest and lockfile pin the same supported Electron release and 
   assert.equal(electronLock.version, electronVersion);
   assert.match(
     electronLock.resolved,
-    new RegExp('/electron-' + electronVersion.replaceAll('.', '\\.') + '\\.tgz
+    new RegExp('/electron-' + electronVersion.replaceAll('.', '\\.') + '\\.tgz$'),
+    'lockfile tarball URL must match the exact desktop Electron pin',
+  );
+  assert.match(electronLock.integrity, /^sha512-/, 'Electron lock integrity must be npm-generated SHA-512');
   for (const name of [
     'node_modules/@electron/rebuild',
     'node_modules/@napi-rs/canvas',
