@@ -1598,7 +1598,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   justify-content: flex-end;
 }
 .chat-body > .msg.user .msg-action {
-  color: color-mix(in srgb, var(--bubble-user-text) 82%, transparent);
+  color: var(--bubble-user-text);
 }
 .chat-body > .msg.user .msg-action:hover,
 .chat-body > .msg.user .msg-action:focus-visible {

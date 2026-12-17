@@ -55,3 +55,8 @@ test('User prompts and assistant replies expose copy actions while speech stays 
   assert.match(styles, /\.chat-body > \.msg\.user \.msg-actions\s*\{[^}]*justify-content: flex-end/s);
   assert.match(styles, /\.chat-body > \.msg\.user \.msg-action:hover,[\s\S]*?color: var\(--bubble-user-text\)/);
 });
+
+test('User-turn copy actions retain the full theme contrast token', () => {
+  assert.match(workspaceStyles, /\.chat-body > \.msg\.user \.msg-action\s*\{[^}]*color:\s*var\(--bubble-user-text\)/s);
+  assert.doesNotMatch(workspaceStyles, /\.chat-body > \.msg\.user \.msg-action\s*\{[^}]*color-mix\([^}]*transparent/s);
+});
