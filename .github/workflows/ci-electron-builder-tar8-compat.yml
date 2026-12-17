@@ -1,0 +1,65 @@
+name: Electron Builder tar 8 / node-gyp 13 compatibility
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "tests/electron-builder-tar8-overrides.test.mjs"
+      - ".github/workflows/ci-electron-builder-tar8-compat.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  electron-builder-tar8:
+    name: Electron Builder tar 8 + node-gyp 13 packaging
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pinned Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Install exact committed lockfile
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm ci
+
+      - name: Verify safe transitive versions and unchanged upstream ranges
+        run: node --test tests/electron-builder-tar8-overrides.test.mjs
+
+      - name: Build and typecheck all workspaces
+        run: |
+          npm run build
+          npm run typecheck
+
+      - name: Package Linux desktop directory with Electron Builder
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir
+
+      - name: Confirm tar and node-gyp advisories are absent
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_status=$?
+          set -e
+          case "$audit_status" in 0|1) ;; *) exit "$audit_status" ;; esac
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          assert.equal(report.vulnerabilities?.tar ?? null, null, 'tar must not have an npm-audit advisory');
+          assert.equal(report.vulnerabilities?.['node-gyp'] ?? null, null, 'node-gyp must not have an npm-audit advisory');
+          console.log('Whole-tree audit counts (unrelated findings may remain):');
+          console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {}, null, 2));
+          NODE
