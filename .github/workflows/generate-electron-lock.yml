@@ -1,0 +1,73 @@
+name: Generate Electron 45 lockfile
+
+on:
+  push:
+    branches:
+      - electron45/generate-lock-20261217
+    paths:
+      - apps/desktop/package.json
+      - .github/workflows/generate-electron-lock.yml
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    if: github.repository == 'openbot1/open-bot' && github.ref == 'refs/heads/electron45/generate-lock-20261217'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout isolated migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+
+      - name: Set up exact Node runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+
+      - name: Install exact npm toolchain
+        run: npm install --global npm@11.21.3
+
+      - name: Regenerate lockfile and verify Electron pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const desktop = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          assert.equal(desktop.devDependencies.electron, '45.8.0');
+          assert.equal(lock.packages['apps/desktop'].devDependencies.electron, '45.8.0');
+          assert.equal(lock.packages['node_modules/electron'].version, '45.8.0');
+          for (const name of [
+            'node_modules/@electron/rebuild',
+            'node_modules/canvas',
+            'node_modules/tree-sitter-javascript',
+            'node_modules/tree-sitter-python',
+            'node_modules/tree-sitter-typescript',
+          ]) {
+            assert.ok(lock.packages[name], `native / ABI package missing from lockfile: ${name}`);
+          }
+          console.log('Verified Electron 45.8.0 lock entries and native addon inventory.');
+          NODE
+
+      - name: Commit regenerated lockfile to this isolated branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Regenerated lockfile is unchanged; no commit needed."
+            exit 0
+          fi
+          git commit -m "chore(lockfile): regenerate Electron 45.8.0 resolution"
+          git push origin "HEAD:refs/heads/electron45/generate-lock-20261217"
