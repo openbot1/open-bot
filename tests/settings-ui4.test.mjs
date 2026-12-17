@@ -29,6 +29,7 @@ import {
   SETTINGS_SECTIONS,
   SETTINGS_TABS,
   filterSections,
+  getSettingsTabForKey,
 } from '../apps/desktop/src/renderer/components/settings/settingsTabs.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -271,4 +272,55 @@ test('tab bar + search input are wired in SettingsView', () => {
   assert.ok(tabBar.includes('data-tab={tab.id}'), 'tab buttons must carry data-tab for tests/smoke');
   assert.ok(tabBar.includes('data-testid="settings-search"'), 'search input must carry a test id');
   assert.ok(tabBar.includes("t('settings.searchPlaceholder')"), 'search input must use the i18n placeholder');
+  assert.ok(tabBar.includes("aria-controls={query.trim().length > 0 ? 'settings-search-results' : undefined}"), 'search input controls the results region only while searching');
+  assert.ok(tabBar.includes("aria-describedby={query.trim().length > 0 ? 'settings-search-status' : undefined}"), 'search input is described by the live result count only while searching');
+  assert.ok(SETTINGS_VIEW.includes('id="settings-search-results"'), 'search results expose the controlled region ID');
+  assert.ok(SETTINGS_VIEW.includes('id="settings-search-status"'), 'search result count exposes the described status ID');
+});
+
+test('Settings tabs expose roving keyboard focus and linked tab panels', () => {
+  const tabBar = src('SettingsTabBar.tsx');
+  assert.ok(tabBar.includes('role="tablist"'), 'tablist role is present');
+  assert.ok(tabBar.includes('hidden={query.trim().length > 0}'), 'tablist is hidden while cross-tab search replaces its tab panels');
+  const styles = readFileSync(join(renderer, 'styles.css'), 'utf-8');
+  assert.ok(styles.includes('.settings-tab:focus-visible'), 'keyboard-focused Settings tab has a visible focus style');
+  assert.ok(styles.includes('outline: 2px solid var(--accent)'), 'focus indicator uses the theme accent token');
+  assert.ok(tabBar.includes('aria-orientation="horizontal"'), 'horizontal orientation is explicit');
+  assert.ok(tabBar.includes('aria-controls={`settings-panel-${tab.id}`}'), 'each tab controls a named panel');
+  assert.ok(tabBar.includes('tabIndex={activeTab === tab.id ? 0 : -1}'), 'only the selected tab is in the tab sequence');
+  assert.ok(tabBar.includes('getSettingsTabForKey(current.id, event.key)'), 'keyboard navigation delegates to the shared pure helper');
+  assert.ok(tabBar.includes('tabRefs.current[nextIndex]?.focus()'), 'keyboard navigation moves DOM focus');
+  assert.ok(tabBar.includes('onSelect(nextTabId)'), 'keyboard navigation activates the destination tab');
+  const ids = SETTINGS_TABS.map((tab) => tab.id);
+  assert.equal(getSettingsTabForKey(ids[0], 'ArrowRight'), ids[1], 'ArrowRight moves to the next tab');
+  assert.equal(getSettingsTabForKey(ids[0], 'ArrowLeft'), ids.at(-1), 'ArrowLeft wraps to the last tab');
+  assert.equal(getSettingsTabForKey(ids.at(-1), 'ArrowRight'), ids[0], 'ArrowRight wraps to the first tab');
+  assert.equal(getSettingsTabForKey(ids[2], 'Home'), ids[0], 'Home moves to the first tab');
+  assert.equal(getSettingsTabForKey(ids[2], 'End'), ids.at(-1), 'End moves to the last tab');
+
+  assert.ok(SETTINGS_VIEW.includes('role="tabpanel"'), 'SettingsView renders tab panels');
+  assert.ok(SETTINGS_VIEW.includes('aria-labelledby={`settings-tab-${tab.id}`}'), 'panels are named by their tabs');
+  assert.ok(SETTINGS_VIEW.includes('hidden={matched !== null || activeTab !== tab.id}'), 'inactive panels and panels replaced by search are hidden');
+  assert.ok(SETTINGS_VIEW.includes('data-testid="settings-search-results"'), 'search results have a separate accessible region');
+});
+
+
+test('Settings keyboard tablist prevents native arrow scrolling and handles empty tab lists safely', () => {
+  const tabBar = src('SettingsTabBar.tsx');
+  assert.ok(tabBar.includes('event.preventDefault()'), 'handled arrow/Home/End keys must not scroll the page');
+  assert.ok(tabBar.includes('if (tabs.length === 0) return;'), 'keyboard handler must tolerate an empty tab list');
+  assert.ok(tabBar.includes('if (!current) return;'), 'keyboard handler must tolerate an invalid current index');
+  assert.ok(tabBar.includes('if (nextIndex < 0) return;'), 'keyboard handler must tolerate a missing destination');
+  assert.ok(tabBar.includes('tabRefs.current[nextIndex]?.focus()'), 'the selected destination receives DOM focus');
+  assert.equal(getSettingsTabForKey('unknown-tab', 'ArrowRight'), null, 'unknown tabs have no keyboard destination');
+});
+
+
+test('Settings search announces a concise result count instead of making all result controls live', () => {
+  assert.ok(SETTINGS_VIEW.includes('data-testid="settings-search-results"'), 'search results remain a named region');
+  assert.ok(SETTINGS_VIEW.includes('data-testid="settings-search-status"'), 'a separate concise status is rendered');
+  assert.ok(SETTINGS_VIEW.includes('role="status"'), 'search feedback uses status semantics');
+  assert.ok(SETTINGS_VIEW.includes('aria-live="polite"'), 'search feedback is announced politely');
+  assert.ok(SETTINGS_VIEW.includes("t('settings.searchMatches', { count: String(matched.length) })"), 'matching section count is announced');
+  assert.ok(SETTINGS_VIEW.includes("t('settings.searchNoResults', { query: query.trim() })"), 'empty results remain explicitly announced');
 });

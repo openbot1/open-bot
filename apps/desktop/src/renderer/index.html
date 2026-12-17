@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="und">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -36,9 +36,17 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
+    <link rel="stylesheet" href="./forced-colors.css" />
     <title>Open Bot</title>
   </head>
   <body>
+    <main id="boot-fallback" class="boot-fallback" role="status" aria-live="polite" aria-atomic="true" aria-label="Open Bot">
+      <section class="boot-fallback-card">
+        <span class="boot-fallback-brand">Open Bot</span>
+        <span class="boot-fallback-spinner" aria-hidden="true"></span>
+        <a class="boot-fallback-reload" href="./index.html" aria-label="Reload" title="Reload">⟳</a>
+      </section>
+    </main>
     <div id="root"></div>
     <script type="module" src="/main.tsx"></script>
   </body>

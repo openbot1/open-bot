@@ -28,7 +28,7 @@
  * it loads itself for the selected bot (missing IPC = no rows, like
  * ChatView).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -103,6 +103,7 @@ export default function CommandPalette({
   const t = useT();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const listboxId = useId();
   // v0.98 (T6): hover only selects a row when the mouse REALLY moves.
   // Root cause: the cursor sits still over the list; while filtering
   // (query changes) the row under it changes, so mouseenter fires and
@@ -114,9 +115,74 @@ export default function CommandPalette({
   const [automations, setAutomations] = useState<Array<{ id: string; name: string }>>([]);
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  // The Model Picker is another modal. When this palette action opens it,
+  // focus ownership transfers to the new dialog instead of returning to the
+  // element that opened the palette.
+  const focusTransferRef = useRef(false);
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const dialog = dialogRef.current;
     inputRef.current?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        inputRef.current?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (focusTransferRef.current) return;
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (previouslyFocused && canRestoreFocus(previouslyFocused)) {
+        previouslyFocused.focus();
+        if (document.activeElement === previouslyFocused) return;
+      }
+      document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
+    };
   }, []);
 
   useEffect(() => {
@@ -234,7 +300,10 @@ export default function CommandPalette({
         label: t('palette.switchModel'),
         description: t('palette.switchModelDesc'),
         searchText: `${t('palette.switchModel')} ${t('palette.switchModelDesc')}`,
-        run: onOpenModelPicker,
+        run: () => {
+          focusTransferRef.current = true;
+          onOpenModelPicker();
+        },
       },
       {
         key: 'action:open-settings',
@@ -320,6 +389,7 @@ export default function CommandPalette({
 
   // The list shrinks as the user types — keep the active row in range.
   const active = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1);
+  const activeOptionId = items.length > 0 ? `${listboxId}-option-${active}` : undefined;
 
   // v0.97 (merge-verify): hover must follow the MOUSE, not the layout.
   // When the list shrinks after typing, rows slide under a stationary
@@ -352,8 +422,10 @@ export default function CommandPalette({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
+        aria-modal="true"
         aria-label={t('palette.title')}
         data-testid="command-palette"
         onClick={(e) => e.stopPropagation()}
@@ -361,6 +433,12 @@ export default function CommandPalette({
         <input
           ref={inputRef}
           type="search"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded="true"
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
           value={query}
           data-testid="command-palette-input"
           onChange={(e) => {
@@ -390,19 +468,22 @@ export default function CommandPalette({
           aria-label={t('palette.placeholder')}
         />
         <div className="palette-list" onMouseMove={() => { pointerMovedRef.current = true; }}>
-          {items.length === 0 && <div className="palette-empty">{t('palette.empty')}</div>}
+          {items.length === 0 && <div className="palette-empty" role="status">{t('palette.empty')}</div>}
+          <div id={listboxId} role="listbox" aria-label={t('palette.title')}>
           {groups.map((group) => {
             const rows = items
               .map((item, index) => ({ item, index }))
               .filter(({ item }) => item.group === group.id);
             if (rows.length === 0) return null;
             return (
-              <div key={group.id}>
-                <div className="palette-group">{group.title}</div>
+              <div key={group.id} role="group" aria-labelledby={`${listboxId}-group-${group.id}`}>
+                <div id={`${listboxId}-group-${group.id}`} className="palette-group">{group.title}</div>
                 {rows.map(({ item, index }) => (
                   <button
                     key={item.key}
+                    id={`${listboxId}-option-${index}`}
                     type="button"
+                    tabIndex={-1}
                     role="option"
                     aria-selected={index === active}
                     className={`palette-item${index === active ? ' active' : ''}`}
@@ -418,6 +499,7 @@ export default function CommandPalette({
               </div>
             );
           })}
+          </div>
         </div>
         <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
       </div>

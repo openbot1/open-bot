@@ -37,17 +37,17 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 import { createCdpHarness } from './cdp-wait.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9600 + (process.pid % 400);
-
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-ui13-smoke-xdg-'));
+const cdpUserDataDir = path.join(xdgDir, 'electron-profile');
 // Smoke workspaces must sit under an allowed root (~/workspace).
 const WORKSPACE_ROOT = path.join(os.homedir(), 'workspace');
 const slashWs = path.join(WORKSPACE_ROOT, `open-bot-ui13-slash-${process.pid}`);
@@ -63,6 +63,49 @@ const pageExceptions = [];
 // reloadApp reconnect keeps working.
 const cdp = createCdpHarness((text) => ws.send(text));
 const { evalJsStrict, waitFor } = cdp;
+
+// Real Electron renderer screenshots are emitted by the existing UI smoke.
+// CI uploads these as a short-lived acceptance artifact; the manifest records
+// the actual viewport/theme and workflow identity without capturing user data.
+const UI_ARTIFACT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance');
+const uiScreenshots = [];
+
+async function captureUiScreenshot(name) {
+  const result = await cdp.cdpCall(
+    'Page.captureScreenshot',
+    { format: 'png', fromSurface: true, captureBeyondViewport: true },
+    15_000,
+  );
+  assert.ok(typeof result?.data === 'string' && result.data.length > 0, `CDP returned no PNG for ${name}`);
+  fs.mkdirSync(UI_ARTIFACT_DIR, { recursive: true });
+  const filename = `${name}.png`;
+  const png = Buffer.from(result.data, 'base64');
+  fs.writeFileSync(path.join(UI_ARTIFACT_DIR, filename), png);
+  const renderer = await evalJsStrict(`({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    devicePixelRatio: window.devicePixelRatio,
+    theme: document.documentElement.getAttribute('data-theme') || 'system',
+    userAgent: navigator.userAgent
+  })`);
+  uiScreenshots.push({
+    filename,
+    bytes: png.length,
+    capturedAt: new Date().toISOString(),
+    renderer,
+  });
+  fs.writeFileSync(
+    path.join(UI_ARTIFACT_DIR, 'manifest.json'),
+    `${JSON.stringify({
+      workflowRunId: process.env.GITHUB_RUN_ID ?? null,
+      workflowAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      workflowCommit: process.env.GITHUB_SHA ?? null,
+      workflowRef: process.env.GITHUB_REF ?? null,
+      platform: process.platform,
+      screenshots: uiScreenshots,
+    }, null, 2)}`,
+  );
+}
 
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
@@ -85,17 +128,33 @@ async function connectCdp() {
   // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let cdpPort = null;
+  let lastFetchError = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (!response.ok) {
+          lastFetchError = `HTTP ${response.status}`;
+        } else {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
+    } catch (error) {
+      lastFetchError = `${error.name}: ${error.message}`;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; ` +
+      `port=${cdpPort ?? 'not-published'}; lastFetchError=${lastFetchError ?? 'none'}`,
+  );
   await attachWs(pageUrl);
   cdp.send('Runtime.enable');
   // v0.94b: mount poll via the shared waitFor — short 5s attempts
@@ -109,7 +168,9 @@ async function connectCdp() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${cdpUserDataDir}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -202,6 +263,31 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
+  await waitFor(
+    `!!document.querySelector('[data-testid="chat-empty-state"]')`,
+    10_000,
+    'chat welcome surface to appear',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('[data-testid^="chat-quickstart-"]').length`),
+    3,
+    'three quick-start actions are available in the empty conversation',
+  );
+  await captureUiScreenshot('chat-workspace-light');
+  assert.equal(
+    await evalJsStrict(`(() => { const button = document.querySelector('[data-testid="chat-quickstart-plan"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'activating the project-plan quick start',
+  );
+  await waitFor(`(document.querySelector('.chat-input textarea')?.value ?? '').trim().length > 20`, 5_000, 'quick-start prompt to populate the composer');
+  await waitFor(
+    `document.activeElement === document.querySelector('.chat-input textarea')`,
+    5_000,
+    'quick-start returns keyboard focus to the composer',
+  );
+  await evalJsStrict(`(() => { const ta = document.querySelector('.chat-input textarea'); if (!ta) return false; const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; setter.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await waitFor(`document.querySelector('.chat-input textarea')?.value === ''`, 5_000, 'clearing the quick-start draft before the remaining smoke steps');
+
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
   // v0.95 (merge): thêm 'internet-data' (Đội D1) + 'memory' (Đội D4) → 14 → 16.
@@ -254,6 +340,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'dark',
     'data-theme must still be dark after reload (persisted choice)',
   );
+  await captureUiScreenshot('chat-workspace-dark');
   assert.equal(
     await evalJsStrict(`localStorage.getItem('open-bot:theme')`),
     'dark',
@@ -280,15 +367,53 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'data-theme must be gone again in System mode',
   );
 
-  // --- Palette: Ctrl+K → filter to a screen → Enter opens it. ---
+  // --- Palette: Ctrl+K enters a modal focus boundary before filtering. ---
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open on Ctrl+K');
+  await waitFor(`document.activeElement?.dataset.testid === 'command-palette-input'`, 10_000, 'initial focus to enter the palette input');
+  assert.equal(await evalJsStrict(`document.querySelector('[data-testid="command-palette"]')?.getAttribute('aria-modal') === 'true'`), true, 'palette declares modal semantics');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    // With the combobox/listbox semantics, result options are intentionally
+    // removed from the Tab sequence. The search input may be the only
+    // sequentially focusable control; Tab must still remain inside the dialog.
+    if (items.length === 0) return false;
+    const last = items[items.length - 1];
+    last.focus();
+    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from the final visible control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    const input = dialog?.querySelector('[data-testid="command-palette-input"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (!input || items.length === 0) return false;
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from the first control wraps to the final visible control');
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
   await waitFor(
     `(() => { const items = [...document.querySelectorAll('.palette-item-label')].map((el) => el.textContent); return items.some((t) => t.includes('Tự động')); })()`,
     10_000,
     'palette to filter to Automations',
   );
+  await captureUiScreenshot('command-palette-automations');
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Enter'), true, 'pressing Enter in the palette');
   await waitFor(
     `!document.querySelector('[data-testid="command-palette"]') && document.body.textContent.includes('Tự động hoá')`,
@@ -312,11 +437,23 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'palette to close and chat to show',
   );
 
-  // --- Palette: Esc closes it. ---
+  // --- Palette: Esc closes it and restores focus to the prior chat control. ---
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.focus(); return document.activeElement === input; })()`), true, 'focusing the previous chat control');
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K a third time');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open a third time');
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'pressing Esc in the palette');
   await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close on Esc');
+  assert.equal(await evalJsStrict(`document.activeElement?.matches('.chat-input textarea')`), true, 'closing the palette restores focus to the previous chat control');
+
+  // If the previous control becomes unavailable while the palette is open,
+  // cleanup moves focus to the persistent app-body target instead of the disabled opener.
+  assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening the palette for fallback focus coverage');
+  await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open for fallback focus coverage');
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = true; return input.disabled; })()`), true, 'making the previous chat control unavailable');
+  assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'closing the palette after its opener becomes disabled');
+  await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close after fallback focus coverage');
+  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`), true, 'unavailable opener falls back to the persistent app-body target');
+  assert.equal(await evalJsStrict(`(() => { const input = document.querySelector('.chat-input textarea'); if (!input) return false; input.disabled = false; return true; })()`), true, 'restoring the chat control for later smoke steps');
 
   // --- Palette slash insert: a second bot with a real command seeded in
   // its explicit workspace; pick /hello in the palette, the composer
@@ -454,6 +591,129 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     await evalJsStrict(`(() => { const av = document.querySelector('.chat-header .bot-avatar'); return av ? getComputedStyle(av).backgroundColor : null; })()`),
     'rgb(124, 58, 237)',
     'chat header avatar must match the picked colour',
+  );
+
+  // --- Model picker modal: focus stays contained and returns safely. ---
+  // The preceding smoke steps interact with several windows/overlays. Xvfb can
+  // leave Electron unfocused even while CDP still evaluates JavaScript; bring
+  // the real page to the foreground before asserting DOM focus behavior.
+  assert.equal(await cdp.ensureFocus(), true, 'bringing the Electron window to the foreground before model picker focus checks');
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'opening the model picker from the chat header');
+  await waitFor(`!!document.querySelector('[data-testid="model-picker-dialog"]')`, 10_000, 'model picker dialog to open');
+  await waitFor(`(() => { const dialog = document.querySelector('[data-testid="model-picker-dialog"]'); return !!dialog && dialog.contains(document.activeElement); })()`, 10_000, 'initial focus to enter model picker dialog');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
+    return dialog?.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id;
+  })()`), true, 'model picker exposes a named modal dialog');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from the last control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from the first control wraps to the last');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing the model picker with Escape');
+  await waitFor(`!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'chat-change-model'`, 10_000, 'focus to return to the chat model trigger');
+
+  // A connected but disabled opener must not retain focus after close.
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'reopening model picker for fallback coverage');
+  await waitFor(`!!document.querySelector('[data-testid="model-picker-dialog"]')`, 10_000, 'model picker to reopen');
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button) return false;
+    button.disabled = true;
+    return button.disabled;
+  })()`), true, 'disabling the connected opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing after opener becomes disabled');
+  await waitFor(`!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`, 10_000, 'focus to fall back to the persistent app-body target');
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="chat-change-model"]');
+    if (!button) return false;
+    button.disabled = false;
+    return true;
+  })()`), true, 'restoring the chat model trigger');
+
+  // The Command Palette is a second real entry point. Its action row is
+  // removed when the picker opens, so close must use the persistent
+  // app-body fallback rather than attempting to focus a detached opener.
+  assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening Command Palette for model-picker entry coverage');
+  await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'Command Palette for model-picker entry');
+  assert.equal(
+    await typeIntoInput('[data-testid="command-palette-input"]', 'model'),
+    true,
+    'filtering the palette to the Switch model action',
+  );
+  await waitFor(
+    `[...document.querySelectorAll('.palette-item')].some((item) => /switch model|đổi model/i.test(item.querySelector('.palette-item-label')?.textContent ?? ''))`,
+    10_000,
+    'Switch model action to appear in Command Palette',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const action = [...document.querySelectorAll('.palette-item')].find((item) =>
+      /switch model|đổi model/i.test(item.querySelector('.palette-item-label')?.textContent ?? ''),
+    );
+    if (!action) return false;
+    action.focus();
+    action.click();
+    return true;
+  })()`), true, 'opening the model picker from the Command Palette action');
+  await waitFor(
+    `!!document.querySelector('[data-testid="model-picker-dialog"]') && !document.querySelector('[data-testid="command-palette"]')`,
+    10_000,
+    'model picker replaces the Command Palette',
+  );
+  await waitFor(
+    `document.activeElement?.dataset.testid === 'model-picker-dialog'`,
+    10_000,
+    'focus enters model picker from Command Palette',
+  );
+  await waitFor(
+    `!!document.querySelector('[data-testid="model-picker-refresh"]')`,
+    10_000,
+    'Model Picker provider rail finishes loading',
+  );
+  await captureUiScreenshot('model-picker-command-palette-handoff');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing model picker opened from Command Palette');
+  await waitFor(
+    `!document.querySelector('[data-testid="model-picker-dialog"]') && document.activeElement?.dataset.testid === 'command-palette-focus-fallback'`,
+    10_000,
+    'detached Command Palette opener falls back to the persistent app-body target',
   );
 
   // --- Delete-bot modal: Esc cancels (bot stays), confirm deletes. ---
