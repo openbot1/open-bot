@@ -46,3 +46,11 @@ test('Bot description renderer smoke uses an OS-assigned CDP port with child dia
   assert.ok(source.includes("childExit=${JSON.stringify(childExit)}"));
   assert.doesNotMatch(source, /CDP_PORT|process\.pid\s*%\s*200/);
 });
+
+test('packaged smoke reports Electron signal exits instead of waiting for the full page deadline', () => {
+  const script = read('scripts/ci/verify-linux-packaged-electron.mjs');
+  assert.match(script, /if \(child\.exitCode !== null \|\| child\.signalCode !== null\) \{/);
+  assert.ok(script.includes('const exitReason = child.exitCode !== null'));
+  assert.ok(script.includes('`signal ${child.signalCode}`'));
+  assert.ok(script.includes('Packaged Electron exited early with ${exitReason}'));
+});

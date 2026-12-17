@@ -182,7 +182,12 @@ try {
   const deadline = Date.now() + deadlineMs;
   let targets = null;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`Packaged Electron exited early with code ${child.exitCode}.\n${stderr}`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const exitReason = child.exitCode !== null
+        ? `code ${child.exitCode}`
+        : `signal ${child.signalCode}`;
+      throw new Error(`Packaged Electron exited early with ${exitReason}.\n${stderr}`);
+    }
     const port = readDevToolsPort();
     if (port !== null) {
       try {
