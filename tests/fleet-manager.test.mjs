@@ -12,14 +12,53 @@ import { FleetManager } from '../packages/core/dist/fleet/manager.js';
 
 const GB = 1024 ** 3;
 
-function makeManager() {
+// fleet-service.test.mjs runs in a parallel Node test process and probes
+// random ports in 18000–18899. Keep real FleetManager worker tests in the
+// remainder of the documented range so the two test files cannot bind the
+// same fixed first port while their files execute concurrently.
+const FLEET_MANAGER_TEST_PORT_MIN = 18900;
+const FLEET_MANAGER_TEST_PORT_MAX = 18999;
+let nextFleetManagerTestPort = FLEET_MANAGER_TEST_PORT_MIN + (process.pid % 100);
+
+function takeFleetManagerTestPort() {
+  const port = nextFleetManagerTestPort;
+  nextFleetManagerTestPort = port >= FLEET_MANAGER_TEST_PORT_MAX
+    ? FLEET_MANAGER_TEST_PORT_MIN
+    : port + 1;
+  return port;
+}
+
+function makeManager({ isolateWorkerPorts = true } = {}) {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-mgr-'));
   const manager = new FleetManager({
     rootDir,
     probeFn: async () => fakeMachineProfile(),
   });
+
+  if (isolateWorkerPorts) {
+    // The production allocator is exercised separately below. Worker-backed
+    // tests use a process-specific slice to avoid parallel test-file port races.
+    const createWorkspace = manager.createWorkspace.bind(manager);
+    manager.createWorkspace = (input, actor) => createWorkspace({
+      ...input,
+      port: input.port ?? takeFleetManagerTestPort(),
+    }, actor);
+  }
+
   return { rootDir, manager };
 }
+
+test('manager: default allocator uses a free port in the documented range', async () => {
+  const { rootDir, manager } = makeManager({ isolateWorkerPorts: false });
+  try {
+    const created = await manager.createWorkspace({ name: 'allocator', osUser: 'allocator' }, 'root');
+    assert.ok(created.port >= 18000 && created.port <= 18999);
+    assert.equal(manager.listWorkspaces().length, 1);
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
 
 test('manager: tạo → start → status → stop → xoá, audit + decision ghi đủ', async () => {
   const { rootDir, manager } = makeManager();
