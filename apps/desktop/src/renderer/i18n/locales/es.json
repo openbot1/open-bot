@@ -799,6 +799,7 @@
   "chat.attachmentTruncated": "(Truncado: solo se incluyeron los primeros {taken}; el archivo original tenía {total}.)",
   "chat.autoApprove": "aprobación automática de herramientas",
   "chat.closeImagePreview": "Cerrar la vista previa de la imagen",
+  "chat.composerLabel": "Campo para escribir mensajes",
   "chat.copiedCode": "Copiado",
   "chat.copiedMessage": "Copiado",
   "chat.copyCode": "Copiar código",

@@ -799,6 +799,7 @@
   "chat.attachmentTruncated": "(Đã cắt bớt: chỉ lấy {taken} đầu — file gốc {total}.)",
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
+  "chat.composerLabel": "Ô nhập tin nhắn",
   "chat.copiedCode": "Đã sao chép",
   "chat.copiedMessage": "Đã sao chép",
   "chat.copyCode": "Sao chép mã",

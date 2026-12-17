@@ -40,3 +40,30 @@ test('composer action buttons retain a visible keyboard focus indicator', () => 
     /\.chat-input > \.btn:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\);[\s\S]*?outline-offset:\s*2px;/,
   );
 });
+
+const chatView = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
+  'utf8',
+);
+
+test('chat composer textarea has an explicit accessible name', () => {
+  const textarea = chatView.match(/<textarea\b[\s\S]*?\/>/)?.[0];
+  assert.ok(textarea, 'chat composer textarea remains present');
+  assert.match(
+    textarea,
+    /aria-label=\{t\('chat\.composerLabel'\)\}/,
+    'the composer must expose a localized accessible name independent of its placeholder',
+  );
+  assert.match(textarea, /placeholder=\{t\('chat\.inputPlaceholder'\)\}/);
+});
+
+test('chat composer accessible name is available in every supported locale', () => {
+  for (const locale of ['en', 'vi', 'es', 'fr', 'ja', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      new URL('../apps/desktop/src/renderer/i18n/locales/' + locale + '.json', import.meta.url),
+      'utf8',
+    ));
+    assert.equal(typeof messages['chat.composerLabel'], 'string', locale + ' label exists');
+    assert.ok(messages['chat.composerLabel'].trim().length > 0, locale + ' label is not blank');
+  }
+});
