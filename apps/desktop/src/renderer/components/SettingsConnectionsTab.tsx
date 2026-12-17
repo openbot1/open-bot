@@ -41,7 +41,7 @@ export default function SettingsConnectionsTab({ s, onlySections }: Props) {
           )}
           {authError && (
             <>
-              <p className="error">{authError}</p>
+              <p className="error" role="alert" aria-atomic="true">{authError}</p>
               <button className="btn secondary" data-testid="connectors-retry" onClick={() => void reloadAuth()}>
                 {t('settings.retry')}
               </button>
@@ -91,7 +91,7 @@ export default function SettingsConnectionsTab({ s, onlySections }: Props) {
               </div>
             );
           })}
-          {connectorMessage && <p>{connectorMessage}</p>}
+          {connectorMessage && <p role="status" aria-live="polite" aria-atomic="true">{connectorMessage}</p>}
         </section>
       )}
 
