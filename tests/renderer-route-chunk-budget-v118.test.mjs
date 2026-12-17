@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appSource = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
-const manifestPath = path.join(root, 'dist/renderer/manifest.json');
+const manifestPath = path.join(root, 'apps/desktop/dist/renderer/manifest.json');
 const INITIAL_JS_GZIP_BUDGET_BYTES = 875_000;
 
 // Kept in sync with route-only screens in App.tsx. ChatView, Sidebar and
@@ -90,7 +90,7 @@ test('production initial JavaScript stays within the gzip budget (entry plus sta
     const chunk = manifest[key];
     assert.ok(chunk, 'manifest is missing statically imported chunk ' + key);
     if (chunk.file.endsWith('.js')) {
-      const bytes = readFileSync(path.join(root, 'dist/renderer', chunk.file));
+      const bytes = readFileSync(path.join(root, 'apps/desktop/dist/renderer', chunk.file));
       gzipBytes += gzipSync(bytes).byteLength;
     }
     for (const importedKey of chunk.imports ?? []) visit(importedKey);
