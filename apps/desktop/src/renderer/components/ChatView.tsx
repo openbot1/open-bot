@@ -1688,6 +1688,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
                 void addFiles(files);
               }
             }}
+            aria-label={t('chat.composerLabel')}
             placeholder={t('chat.inputPlaceholder')}
             disabled={status !== 'idle'}
           />
