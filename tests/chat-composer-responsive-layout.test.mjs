@@ -41,7 +41,6 @@ test('composer action buttons retain a visible keyboard focus indicator', () => 
   );
 });
 
-
 const chatView = readFileSync(
   new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
   'utf8',
@@ -50,7 +49,7 @@ const localeCodes = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
 const localeMessages = Object.fromEntries(localeCodes.map((code) => [
   code,
   JSON.parse(readFileSync(
-    new URL(\`../apps/desktop/src/renderer/i18n/locales/\${code}.json\`, import.meta.url),
+    new URL('../apps/desktop/src/renderer/i18n/locales/' + code + '.json', import.meta.url),
     'utf8',
   )),
 ]));
@@ -58,21 +57,15 @@ const localeMessages = Object.fromEntries(localeCodes.map((code) => [
 test('composer explains the supported Enter and Shift+Enter behavior in every locale', () => {
   assert.match(
     chatView,
-    /data-testid="chat-send-shortcut-hint"[\\s\\S]*?\\{t\\('chat\\.sendShortcutHint'\\)\\}/,
+    /data-testid="chat-send-shortcut-hint"[\s\S]*?\{t\('chat\.sendShortcutHint'\)\}/,
   );
-  assert.match(
-    chatView,
-    /if \\(e\\.key === 'Enter' && !e\\.shiftKey\\)\\s*\\{\\s*e\\.preventDefault\\(\\);\\s*send\\(\\);/,
-  );
+  assert.match(chatView, /if \(e\.key === 'Enter' && !e\.shiftKey\)\s*\{\s*e\.preventDefault\(\);\s*send\(\);/);
   for (const [locale, messages] of Object.entries(localeMessages)) {
-    assert.equal(typeof messages['chat.sendShortcutHint'], 'string', \`\${locale} shortcut hint is present\`);
-    assert.ok(messages['chat.sendShortcutHint'].trim().length > 0, \`\${locale} shortcut hint is not empty\`);
+    assert.equal(typeof messages['chat.sendShortcutHint'], 'string', locale + ' shortcut hint is present');
+    assert.ok(messages['chat.sendShortcutHint'].trim().length > 0, locale + ' shortcut hint is not empty');
   }
 });
 
 test('composer shortcut hint stays muted and wraps within the responsive composer', () => {
-  assert.match(
-    responsiveCss,
-    /\\.chat-composer-shortcut-hint\\s*\\{[^}]*color:\\s*var\\(--text-dim\\)[\\s\\S]*?overflow-wrap:\\s*anywhere;/,
-  );
+  assert.match(css, /\.chat-composer-shortcut-hint\s*\{[^}]*color:\s*var\(--text-dim\)[\s\S]*?overflow-wrap:\s*anywhere;/);
 });
