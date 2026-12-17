@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { REDACTED } from '@open-bot/core';
-import { extractStructuredSecretValues, sanitizeToolEventPayload } from '../apps/desktop/src/main/toolEventSanitization.ts';
+import { collectKnownVaultSecrets, extractStructuredSecretValues, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from '../apps/desktop/src/main/toolEventSanitization.ts';
 
 test('live tool-call payloads redact nested secret fields and known provider keys without mutation', () => {
   const knownSecret = 'provider-secret-material-123456';
@@ -165,14 +165,24 @@ test('known redaction values cover stored and session-only credential namespaces
     new URL('../apps/desktop/src/main/main.ts', import.meta.url),
     'utf8',
   );
+  const sanitizerSource = readFileSync(
+    new URL('../apps/desktop/src/main/toolEventSanitization.ts', import.meta.url),
+    'utf8',
+  );
   const start = source.indexOf('const KNOWN_SECRET_NAMESPACES = [');
   const end = source.indexOf('/** Redact errors', start);
   const collector = source.slice(start, end);
 
-  assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in known namespaces');
-  assert.ok(collector.includes('vault.getSecret(namespace, id)'), 'read values only for in-process redaction');
-  assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
-  assert.ok(!collector.includes('vault.listNamespaces()'), 'do not scan arbitrary/custom Vault namespaces on every event');
+  const helperStart = sanitizerSource.indexOf('export function collectKnownVaultSecrets(');
+  const helperEnd = sanitizerSource.indexOf('function containsCredential', helperStart);
+  const collectorHelper = sanitizerSource.slice(helperStart, helperEnd);
+  assert.ok(collector.includes('collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES)'), 'main process delegates to the injectable Vault collector');
+  assert.ok(collectorHelper.includes('vault.listSecrets(namespace)'), 'collector includes session-only keys in known namespaces');
+  assert.ok(collectorHelper.includes('vault.getSecret(namespace, id)'), 'collector reads values only for in-process redaction');
+  assert.ok(!collectorHelper.includes('vault.listNamespaces()'), 'collector does not enumerate arbitrary/custom Vault namespaces');
+  assert.ok(source.includes('if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;'), 'error text fails closed when Vault discovery is incomplete');
+  assert.ok(collectorHelper.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
+  assert.ok(!collectorHelper.includes('vault.listNamespaces()'), 'do not scan arbitrary/custom Vault namespaces on every event');
   for (const namespace of ['acp', 'a2a', 'api', 'automation-webhook-keys', 'composio', 'connector', 'composio-oauth-refresh', 'composio-trigger-keys', 'gateway', 'github', 'media', 'media-keys', 'mcp', 'mcp-oauth', 'mcp-oauth-client', 'oauth', 'oauth-client', 'oauth-refresh', 'plugin', 'provider', 'service-account', 'session', 'slack-inbound-keys', 'webhook', 'x']) {
     assert.ok(collector.includes(`'${namespace}'`), `include the ${namespace} namespace for session-only secrets`);
   }
@@ -184,7 +194,7 @@ test('main process sanitizes tool-call, tool-result, approval and approval-webho
     'utf8',
   );
 
-  assert.ok(source.includes("import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';"));
+  assert.ok(source.includes("import { collectKnownVaultSecrets, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';"));
   assert.ok(source.includes("call: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes("result: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes('const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets)'));
@@ -296,4 +306,138 @@ test('structured screenshot JSON remains valid and preserves a bounded JPEG thum
 test('structured result JSON above its bound is replaced rather than emitted as truncated invalid JSON', () => {
   const oversized = JSON.stringify({ output: 'x'.repeat(1_000_100) });
   assert.equal(sanitizeToolEventPayload(oversized), REDACTED);
+});
+
+
+test('incomplete Vault secret discovery redacts all string leaves while preserving bounded payload structure', () => {
+  const original = {
+    callId: 'opaque-call-id',
+    name: 'http_request',
+    ok: false,
+    args: {
+      url: 'https://api.example.test/v1',
+      method: 'POST',
+      nested: [{ prompt: 'potentially credential-bearing content', count: 2 }],
+      inputTokens: 123,
+    },
+    values: ['first opaque string', 7, true],
+  };
+
+  const safe = sanitizeToolEventPayload(original, [
+    'already-known-secret',
+    VAULT_SECRET_DISCOVERY_INCOMPLETE,
+  ]);
+
+  assert.deepEqual(safe, {
+    callId: REDACTED,
+    name: REDACTED,
+    ok: false,
+    args: {
+      url: REDACTED,
+      method: REDACTED,
+      nested: [{ prompt: REDACTED, count: 2 }],
+      inputTokens: 123,
+    },
+    values: [REDACTED, 7, true],
+  });
+  assert.deepEqual(original, {
+    callId: 'opaque-call-id',
+    name: 'http_request',
+    ok: false,
+    args: {
+      url: 'https://api.example.test/v1',
+      method: 'POST',
+      nested: [{ prompt: 'potentially credential-bearing content', count: 2 }],
+      inputTokens: 123,
+    },
+    values: ['first opaque string', 7, true],
+  }, 'fail-closed display sanitization must not mutate the original event');
+});
+
+test('incomplete Vault discovery still bounds arrays, depth and prototype-sensitive keys', () => {
+  const wide = Array.from({ length: 60 }, (_, index) => ({ label: `value-${index}` }));
+  const payload = JSON.parse(
+    '{"__proto__":{"secret":"hidden"},"nested":{"a":{"b":{"c":{"d":"too deep"}}}},"wide":' +
+      JSON.stringify(wide) + '}',
+  );
+  const safe = sanitizeToolEventPayload(payload, [VAULT_SECRET_DISCOVERY_INCOMPLETE]);
+
+  assert.equal(Object.getPrototypeOf(safe), Object.prototype);
+  assert.equal(Object.hasOwn(safe, '__proto__'), true);
+  assert.equal(safe['__proto__'].secret, REDACTED);
+  assert.equal(safe.nested.a.b.c, '[nested content omitted]');
+  assert.equal(safe.wide.length, 50);
+  assert.equal(safe.wide[0].label, REDACTED);
+  assert.equal(({}).polluted, undefined);
+});
+
+
+test('Vault namespace-list failures mark discovery incomplete and fail closed', () => {
+  const fakeVault = {
+    listSecrets(namespace) {
+      if (namespace === 'unreadable-namespace') throw new Error('vault index unavailable');
+      return ['access'];
+    },
+    getSecret(namespace, key) {
+      return namespace === 'healthy' && key === 'access' ? 'opaque-known-secret' : null;
+    },
+  };
+
+  const knownSecrets = collectKnownVaultSecrets(fakeVault, ['unreadable-namespace', 'healthy']);
+  assert.ok(knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE));
+  assert.ok(knownSecrets.includes('opaque-known-secret'));
+
+  const safe = sanitizeToolEventPayload({
+    name: 'tool_call',
+    args: { query: 'may contain an opaque credential', count: 3 },
+  }, knownSecrets);
+  assert.deepEqual(safe, {
+    name: REDACTED,
+    args: { query: REDACTED, count: 3 },
+  });
+});
+
+test('Vault entry-read failures mark discovery incomplete and fail closed', () => {
+  const fakeVault = {
+    listSecrets(namespace) {
+      return namespace === 'partial' ? ['readable', 'unreadable'] : [];
+    },
+    getSecret(namespace, key) {
+      if (key === 'unreadable') throw new Error('Vault entry cannot be decrypted');
+      return key === 'readable' ? 'opaque-known-secret' : null;
+    },
+  };
+
+  const knownSecrets = collectKnownVaultSecrets(fakeVault, ['partial']);
+  assert.ok(knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE));
+  assert.ok(knownSecrets.includes('opaque-known-secret'));
+
+  const safe = sanitizeToolEventPayload({
+    message: 'A credential could be embedded in this error string.',
+    nested: ['first opaque value', 'second opaque value'],
+    accepted: true,
+  }, knownSecrets);
+  assert.deepEqual(safe, {
+    message: REDACTED,
+    nested: [REDACTED, REDACTED],
+    accepted: true,
+  });
+});
+
+test('Vault discovery remains selective when every known namespace and entry is readable', () => {
+  const fakeVault = {
+    listSecrets(namespace) {
+      return namespace === 'oauth' ? ['token-set'] : [];
+    },
+    getSecret(namespace, key) {
+      return namespace === 'oauth' && key === 'token-set'
+        ? JSON.stringify({ access_token: 'structured-access-token', refresh_token: 'structured-refresh-token' })
+        : null;
+    },
+  };
+
+  const knownSecrets = collectKnownVaultSecrets(fakeVault, ['oauth', 'provider']);
+  assert.ok(!knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE));
+  assert.ok(knownSecrets.includes('structured-access-token'));
+  assert.ok(knownSecrets.includes('structured-refresh-token'));
 });

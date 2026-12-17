@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';
+import { collectKnownVaultSecrets, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';
 import { handleRendererCrashReport } from './rendererCrashReportIpc';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -219,6 +219,7 @@ import {
   PROVIDERS,
   TEAM_BUNDLE_MAX_BYTES,
   publishAgent,
+  REDACTED,
   redactBearer,
   redactSecrets,
   removeMember,
@@ -1344,34 +1345,14 @@ const KNOWN_SECRET_NAMESPACES = [
  * also includes session-only entries in each known namespace.
  */
 function knownVaultSecrets(): string[] {
-  const secrets = new Set<string>();
-  for (const namespace of KNOWN_SECRET_NAMESPACES) {
-    let ids: string[];
-    try {
-      ids = vault.listSecrets(namespace);
-    } catch {
-      continue;
-    }
-    for (const id of ids) {
-      try {
-        const value = vault.getSecret(namespace, id);
-        if (value) {
-          secrets.add(value);
-          for (const structuredSecret of extractStructuredSecretValues(value)) {
-            secrets.add(structuredSecret);
-          }
-        }
-      } catch {
-        // An unreadable entry cannot be compared; never leak its error here.
-      }
-    }
-  }
-  return [...secrets];
+  return collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES);
 }
 
 /** Redact errors before returning them to the renderer or log. */
 function redactErrorText(text: string): string {
-  return redactBearer(redactSecrets(text, knownVaultSecrets()));
+  const knownSecrets = knownVaultSecrets();
+  if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;
+  return redactBearer(redactSecrets(text, knownSecrets));
 }
 
 // ---------------------------------------------------------------------------

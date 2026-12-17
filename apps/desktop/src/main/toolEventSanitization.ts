@@ -20,6 +20,14 @@ const MAX_TOOL_EVENT_THUMBNAIL_BYTES = 200_000;
 // Keep the durable sanitizer's structural bounds without using its 2 KB text cap.
 const MAX_TOOL_EVENT_ARRAY_ITEMS = 50;
 const MAX_TOOL_EVENT_DEPTH = 4;
+
+/**
+ * Internal marker appended when any explicitly known Vault namespace or
+ * entry could not be read. Never serialize this marker; it switches live
+ * display sanitization to fail-closed mode for the whole payload.
+ */
+export const VAULT_SECRET_DISCOVERY_INCOMPLETE = '__OPEN_BOT_VAULT_SECRET_DISCOVERY_INCOMPLETE_9F4B7A__';
+
 const SECRET_KEY_RE =
   /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|authorization|authentication|auth(?!or)|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
 const TOKEN_COUNT_KEYS = new Set([
@@ -87,6 +95,49 @@ export function extractStructuredSecretValues(serialized: string): string[] {
 
   visit(parsed, 0);
   return [...values];
+}
+
+/**
+ * Read only explicitly known credential namespaces. Any incomplete scan
+ * makes the returned set carry a fail-closed marker, so the caller can
+ * redact every string leaf instead of trusting a partial credential set.
+ *
+ * The narrow reader interface lets tests inject list/read failures without
+ * importing Electron's main process or depending on a real Vault backend.
+ */
+export interface KnownVaultSecretReader {
+  listSecrets(namespace: string): string[];
+  getSecret(namespace: string, key: string): string | null;
+}
+
+export function collectKnownVaultSecrets(
+  vault: KnownVaultSecretReader,
+  namespaces: readonly string[],
+): string[] {
+  const secrets = new Set<string>();
+  for (const namespace of namespaces) {
+    let ids: string[];
+    try {
+      ids = vault.listSecrets(namespace);
+    } catch {
+      secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
+      continue;
+    }
+    for (const id of ids) {
+      try {
+        const value = vault.getSecret(namespace, id);
+        if (value) {
+          secrets.add(value);
+          for (const structuredSecret of extractStructuredSecretValues(value)) {
+            secrets.add(structuredSecret);
+          }
+        }
+      } catch {
+        secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
+      }
+    }
+  }
+  return [...secrets];
 }
 
 function containsCredential(value: string): boolean {
@@ -191,11 +242,41 @@ function sanitizeValue(
   return String(value);
 }
 
+function sanitizeFailClosedValue(value: unknown, depth: number): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'string') return REDACTED;
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (depth >= MAX_TOOL_EVENT_DEPTH) return '[nested content omitted]';
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, MAX_TOOL_EVENT_ARRAY_ITEMS)
+      .map((entry) => sanitizeFailClosedValue(entry, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const safe: Record<string, unknown> = {};
+    for (const [entryKey, entry] of Object.entries(value as Record<string, unknown>)) {
+      Object.defineProperty(safe, entryKey, {
+        value: sanitizeFailClosedValue(entry, depth + 1),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+    return safe;
+  }
+  return REDACTED;
+}
+
 /**
  * Return a bounded, non-mutating copy of a tool event payload safe for the
  * local renderer. Secret-shaped property names, common platform tokens and
- * known provider keys are redacted before the IPC boundary.
+ * known provider keys are redacted before the IPC boundary. If Vault secret
+ * discovery was incomplete, redact every string leaf rather than allowing an
+ * opaque credential to pass through because it did not match a known pattern.
  */
 export function sanitizeToolEventPayload<T>(payload: T, knownSecrets: readonly string[] = []): T {
+  if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) {
+    return sanitizeFailClosedValue(payload, 0) as T;
+  }
   return sanitizeValue(payload, knownSecrets, 0) as T;
 }
