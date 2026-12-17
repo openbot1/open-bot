@@ -1712,6 +1712,9 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
               {attachNotice}
             </div>
           )}
+          <span className="chat-composer-shortcut-hint" data-testid="chat-send-shortcut-hint">
+            {t('chat.sendShortcutHint')}
+          </span>
         </div>
         <input
           ref={fileInputRef}
