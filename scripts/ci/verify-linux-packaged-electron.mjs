@@ -173,7 +173,7 @@ try {
         : `signal ${child.signalCode}`;
       throw new Error(`Packaged Electron exited early with ${exitReason}.\n${stderr}`);
     }
-    const port = readDevToolsPort();
+    const port = readDevToolsPort(userDataDir);
     if (port !== null) {
       try {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`);
