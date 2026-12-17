@@ -1573,30 +1573,54 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
           </article>
           );
         })}
-        {toolEvents.map((ev) => (
-          <details key={ev.id} className="tool-card" open={!ev.done}>
-            <summary>
-              🔧 {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
-            </summary>
-            <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
-            {(() => {
-              const thumb = screenshotThumbnail(ev);
-              return thumb ? (
-                <img
-                  src={`data:image/jpeg;base64,${thumb}`}
-                  alt="Screenshot"
-                  style={{ maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 6 }}
-                />
-              ) : null;
-            })()}
-            {ev.done && ev.result !== undefined && (
-              <pre className="result">{t('chat.toolResult')} {(() => {
-                  const safeResult = redactToolEventValue(ev.result);
-                  return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
-                })()}</pre>
-            )}
-          </details>
-        ))}
+        {toolEvents.map((ev) => {
+          const toolStatus = !ev.done ? 'running' : ev.stopped ? 'stopped' : 'done';
+          const toolStatusLabel = toolStatus === 'running'
+            ? t('chat.toolRunning')
+            : toolStatus === 'stopped'
+              ? t('chat.toolStopped')
+              : t('chat.toolDone');
+          return (
+            <details
+              key={ev.id}
+              className="tool-card"
+              data-tool-status={toolStatus}
+              open={!ev.done}
+            >
+              <summary className="tool-card-summary">
+                <span className="tool-card-summary-icon" aria-hidden="true">🔧</span>
+                <span className="tool-card-summary-name">{toolLabel(ev.call)}</span>
+                <span className={'tool-card-status tool-card-status-' + toolStatus}>
+                  {toolStatusLabel}
+                </span>
+              </summary>
+              <section className="tool-card-section" aria-label={t('chat.toolArguments')}>
+                <h4 className="tool-card-section-heading">{t('chat.toolArguments')}</h4>
+                <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
+              </section>
+              {(() => {
+                const thumb = screenshotThumbnail(ev);
+                return thumb ? (
+                  <div className="tool-card-preview">
+                    <img
+                      src={"data:image/jpeg;base64," + thumb}
+                      alt="Screenshot"
+                    />
+                  </div>
+                ) : null;
+              })()}
+              {ev.done && ev.result !== undefined && (
+                <section className="tool-card-section tool-card-result" aria-label={t('chat.toolResult')}>
+                  <h4 className="tool-card-section-heading">{t('chat.toolResult')}</h4>
+                  <pre className="result">{(() => {
+                    const safeResult = redactToolEventValue(ev.result);
+                    return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
+                  })()}</pre>
+                </section>
+              )}
+            </details>
+          );
+        })}
         {showJumpToLatest && (
           <button
             type="button"
