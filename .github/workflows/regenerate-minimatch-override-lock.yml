@@ -53,7 +53,7 @@ jobs:
             ['scoped override', JSON.stringify(root.overrides) === JSON.stringify({ 'minimatch@^10.2.5': '^11.0.1' }), root.overrides],
             ['patched root minimatch', /^11\./.test(entries['node_modules/minimatch']?.version ?? ''), entries['node_modules/minimatch']?.version],
             ['asar minimatch remains v3', entries['node_modules/@electron/asar/node_modules/minimatch']?.version === '3.1.5', entries['node_modules/@electron/asar/node_modules/minimatch']?.version],
-            ['universal minimatch remains v9', entries['node_modules/@electron/universal/node_modules/minimatch']?.version === '9.0.9', entries['node_modules/@electron/universal/node_modules/minimatch']?.version],
+            ['universal minimatch uses patched root edge', entries['node_modules/@electron/universal/node_modules/minimatch'] === undefined, entries['node_modules/@electron/universal/node_modules/minimatch']?.version ?? entries['node_modules/minimatch']?.version],
             ['filelist minimatch remains v5', entries['node_modules/filelist/node_modules/minimatch']?.version === '5.1.9', entries['node_modules/filelist/node_modules/minimatch']?.version],
             ['glob minimatch remains v3', entries['node_modules/glob/node_modules/minimatch']?.version === '3.1.5', entries['node_modules/glob/node_modules/minimatch']?.version],
             ['brace-expansion patched major', entries['node_modules/brace-expansion']?.version === '5.0.12', entries['node_modules/brace-expansion']?.version],
