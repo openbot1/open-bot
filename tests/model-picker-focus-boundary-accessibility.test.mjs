@@ -23,6 +23,10 @@ test('Model Picker traps Tab and restores focus only to a usable opener', () => 
   assert.match(app, /getComputedStyle\(element\)\.visibility === 'visible'/);
   assert.match(app, /canRestoreFocus\(opener\)/);
   assert.match(app, /document\.activeElement === opener/);
+  assert.match(app, /if \(opener\?\.dataset\.testid === 'chat-change-model'\)/);
+  assert.match(app, /const currentModelTrigger = document\.querySelector<HTMLElement>\('\[data-testid="chat-change-model"\]'\)/);
+  assert.match(app, /canRestoreFocus\(currentModelTrigger\)/);
+  assert.match(app, /document\.activeElement === currentModelTrigger/);
   assert.match(app, /command-palette-focus-fallback/);
   assert.match(app, /data-testid="model-picker-cancel"/);
   assert.match(chat, /data-testid="chat-change-model"/);

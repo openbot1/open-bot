@@ -549,6 +549,13 @@ export default function App() {
           opener.focus();
           if (document.activeElement === opener) return;
         }
+        if (opener?.dataset.testid === 'chat-change-model') {
+          const currentModelTrigger = document.querySelector<HTMLElement>('[data-testid="chat-change-model"]');
+          if (currentModelTrigger && canRestoreFocus(currentModelTrigger)) {
+            currentModelTrigger.focus();
+            if (document.activeElement === currentModelTrigger) return;
+          }
+        }
         document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
       });
     };
