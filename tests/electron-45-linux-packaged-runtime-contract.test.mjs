@@ -71,10 +71,9 @@ test('packaged-runtime smoke pins all external workflow actions to immutable com
   }
 });
 
-test('packaged-runtime smoke triggers on this child branch and the Electron parent PR base', () => {
+test('packaged-runtime smoke is push-triggered only on this child branch', () => {
   const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
-  const pullRequestBlock = workflow.split('  pull_request:')[1]?.split('\npermissions:')[0] ?? '';
-  const pushBlock = workflow.split('  pull_request:')[0] ?? '';
-  assert.ok(pushBlock.includes('- test/electron-45-packaged-runtime-smoke-on-current-567-20261217'), 'push smoke must target the current child branch');
-  assert.ok(pullRequestBlock.includes('- electron/upgrade-desktop-45-8-0-20261217'), 'PR smoke must target the current Electron parent branch');
+  const triggerBlock = workflow.split('\\njobs:')[0] ?? '';
+  assert.ok(triggerBlock.includes('      - test/electron-45-packaged-runtime-smoke-on-current-567-20261217'));
+  assert.doesNotMatch(triggerBlock, /^\\s*pull_request:/m, 'full PR CI already runs on pull_request; packaged smoke must not duplicate its 3-OS matrix');
 });

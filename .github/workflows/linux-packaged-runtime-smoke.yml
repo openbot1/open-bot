@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - test/electron-45-packaged-runtime-smoke-on-current-567-20261217
-  pull_request:
-    branches:
-      - electron/upgrade-desktop-45-8-0-20261217
-    types: [opened, synchronize]
-
 permissions:
   contents: read
 
