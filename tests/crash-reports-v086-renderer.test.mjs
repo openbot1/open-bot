@@ -238,34 +238,44 @@ test('renderer: toggle OFF by default, toggle ON shows the enabled notice', { sk
   await waitFor(bodyHas('Đã tắt báo cáo lỗi'), 10_000, 'disabled notice to appear');
 });
 
-test('renderer: list shows both reports, open shows redacted message + stack', { skip: !hasDisplay }, async () => {
+test('renderer: list shows both reports, open shows redacted message + stack and restores focus', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountCrashReports('loaded')`), true, 'mounting CrashReportsSection loaded');
   await waitFor(bodyHas('Error: boom at <home>/app.js'), 10_000, 'first report to list');
   assert.equal(await evalJs(bodyHas('TypeError: x is not a function')), true, 'second report listed too');
   assert.equal(await evalJs(clickTestId('crash-report-open-r1')), true, 'clicking open on r1');
   await waitFor(`!!document.querySelector('[data-testid="crash-report-detail"]')`, 10_000, 'detail to open');
+  await waitFor(`document.activeElement?.dataset.testid === 'crash-report-detail-title'`, 10_000, 'focus moves into the report detail heading');
+  assert.equal(await evalJs(`!!document.querySelector('[data-testid="crash-report-item-r1"]')`), true, 'list remains mounted behind the detail panel');
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="crash-report-stack"]')?.textContent.includes('<home>/app.js')`),
     true,
     'stack shows the redacted home path, not a real one',
   );
   assert.equal(await evalJs(bodyHas('chưa (chỉ lưu local)')), true, 'sent: no (local only) is shown');
+  assert.equal(await evalJs(clickTestId('crash-report-detail-close')), true, 'closing report detail');
+  await waitFor(`!document.querySelector('[data-testid="crash-report-detail"]')`, 10_000, 'detail to close');
+  assert.equal(await evalJs(`document.activeElement?.dataset.testid === 'crash-report-open-r1'`), true, 'focus returns to the exact report opener');
 });
 
-test('renderer: delete one (two-step) then delete-all leaves the empty state', { skip: !hasDisplay }, async () => {
+test('renderer: delete one and delete-all use the shared accessible confirmation', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountCrashReports('loaded')`), true, 'mounting CrashReportsSection loaded');
   await waitFor(bodyHas('Error: boom at <home>/app.js'), 10_000, 'list to load');
   assert.equal(await evalJs(clickTestId('crash-report-delete-r2')), true, 'clicking delete on r2');
-  await waitFor(`!!document.querySelector('[data-testid="crash-report-delete-confirm-r2"]')`, 10_000, 'delete confirm to appear');
-  assert.equal(await evalJs(clickTestId('crash-report-delete-confirm-r2')), true, 'confirming the delete');
+  await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'shared delete alertdialog to appear');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="confirm-modal"]')?.getAttribute('role')`), 'alertdialog', 'delete uses the shared alertdialog');
+  await waitFor(`document.activeElement?.dataset.testid === 'confirm-modal-cancel'`, 10_000, 'focus defaults to Cancel');
+  assert.equal(await evalJs(clickTestId('confirm-modal-confirm')), true, 'confirming the delete');
   await waitFor(bodyHas('Đã xoá report.'), 10_000, 'deleted notice to appear');
+  await waitFor(`document.activeElement?.dataset.testid === 'crash-report-open-r1'`, 10_000, 'focus moves to a remaining report after deletion');
   assert.equal(await evalJs(bodyHas('TypeError: x is not a function')), false, 'deleted report leaves the list');
   assert.equal(await evalJs(bodyHas('Error: boom at <home>/app.js')), true, 'the other report stays listed');
   assert.equal(await evalJs(clickTestId('crash-reports-delete-all')), true, 'clicking delete-all');
-  await waitFor(`!!document.querySelector('[data-testid="crash-reports-delete-all-confirm"]')`, 10_000, 'delete-all confirm to appear');
-  assert.equal(await evalJs(clickTestId('crash-reports-delete-all-confirm')), true, 'confirming delete-all');
+  await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000, 'shared delete-all alertdialog to appear');
+  await waitFor(`document.activeElement?.dataset.testid === 'confirm-modal-cancel'`, 10_000, 'delete-all focus defaults to Cancel');
+  assert.equal(await evalJs(clickTestId('confirm-modal-confirm')), true, 'confirming delete-all');
   await waitFor(bodyHas('Đã xoá 1 báo cáo.'), 10_000, 'delete-all notice to appear');
   await waitFor(`!!document.querySelector('[data-testid="crash-reports-empty"]')`, 10_000, 'empty message to appear');
+  await waitFor(`document.activeElement?.dataset.testid === 'crash-reports-title'`, 10_000, 'focus returns to the section heading when no reports remain');
 });
 
 test('renderer: empty list shows the empty message and does not crash', { skip: !hasDisplay }, async () => {
@@ -318,4 +328,15 @@ test('renderer: fatal React render error shows recovery UI, reports safely, and 
     await sleep(100);
   }
   assert.ok(frameNavigations.length > navigationsBeforeReload, 'reload action must navigate the Electron renderer');
+});
+
+test('Crash Reports disables duplicate opens and ignores stale detail responses', () => {
+  const component = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/CrashReportsSection.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(component, /const reportViewRequestRef = useRef\(0\)/);
+  assert.match(component, /if \(requestId !== reportViewRequestRef\.current\) return;/);
+  assert.match(component, /if \(requestId === reportViewRequestRef\.current\) setViewLoading\(false\)/);
+  assert.match(component, /disabled=\{viewLoading\}/);
 });
