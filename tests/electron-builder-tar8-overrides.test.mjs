@@ -24,7 +24,7 @@ test('tar 8 and node-gyp 13 overrides are scoped only to Electron build tooling'
   const tarEntries = entriesFor('tar');
   assert.ok(tarEntries.length > 0, 'tar entries must exist');
   assert.ok(
-    tarEntries.every(([, entry]) => /^8\\./.test(entry.version)),
+    tarEntries.every(([, entry]) => /^8\./.test(entry.version)),
     'every resolved tar entry must be in the tar 8 release line',
   );
   assert.ok(
