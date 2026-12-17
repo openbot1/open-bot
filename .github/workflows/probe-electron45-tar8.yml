@@ -6,7 +6,7 @@ on:
       - probe/electron45-tar8-nodegyp13-20261217
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compatibility:
@@ -16,7 +16,7 @@ jobs:
       - name: Checkout exact Electron 45.8.1 + cross-spawn candidate
         uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Setup pinned Node.js
         uses: actions/setup-node@v4
@@ -85,6 +85,20 @@ jobs:
 
       - name: Package Linux desktop directory with Electron Builder
         run: npm run dist:linux --workspace=@open-bot/desktop -- --dir
+
+      - name: Commit the npm-resolved overrides and lockfile to this probe branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No manifest or lockfile changes to commit on this rerun."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "security(deps): override app-builder tar and rebuild node-gyp safely"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Verify targeted npm audit entries
         run: |
