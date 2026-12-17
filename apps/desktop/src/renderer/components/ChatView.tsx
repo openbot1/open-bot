@@ -27,6 +27,7 @@ import {
   stopBrowserSpeech,
   type BrowserTtsVoice,
 } from '../voice/ttsBrowser';
+import { redactToolEventValue } from './toolEventRedaction';
 import Markdown from './Markdown';
 import ComposerAutocomplete from './ComposerAutocomplete';
 import {
@@ -1383,27 +1384,52 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </div>
         ))}
-        {toolEvents.map((ev) => (
-          <details key={ev.id} className="tool-card" open={!ev.done}>
-            <summary>
-              🔧 {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
-            </summary>
-            <pre>{JSON.stringify(ev.call.args ?? ev.call.arguments ?? ev.call, null, 2)}</pre>
-            {(() => {
-              const thumb = screenshotThumbnail(ev);
-              return thumb ? (
-                <img
-                  src={`data:image/jpeg;base64,${thumb}`}
-                  alt="Screenshot"
-                  style={{ maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 6 }}
-                />
-              ) : null;
-            })()}
-            {ev.done && ev.result !== undefined && (
-              <pre className="result">{t('chat.toolResult')} {typeof ev.result === 'string' ? ev.result : JSON.stringify(ev.result, null, 2)}</pre>
-            )}
-          </details>
-        ))}
+        {toolEvents.map((ev) => {
+          const toolStatus = !ev.done ? 'running' : ev.stopped ? 'stopped' : 'done';
+          const toolStatusLabel = toolStatus === 'running'
+            ? t('chat.toolRunning')
+            : toolStatus === 'stopped'
+              ? t('chat.toolStopped')
+              : t('chat.toolDone');
+          const thumb = screenshotThumbnail(ev);
+          return (
+            <details
+              key={ev.id}
+              className="tool-card"
+              data-tool-status={toolStatus}
+              open={!ev.done}
+            >
+              <summary className="tool-card-summary">
+                <span className="tool-card-summary-icon" aria-hidden="true">🔧</span>
+                <span className="tool-card-summary-name">{toolLabel(ev.call)}</span>
+                <span className={'tool-card-status tool-card-status-' + toolStatus}>
+                  {toolStatusLabel}
+                </span>
+              </summary>
+              <section className="tool-card-section" aria-label={t('chat.toolArguments')}>
+                <h4 className="tool-card-section-heading">{t('chat.toolArguments')}</h4>
+                <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
+              </section>
+              {thumb && (
+                <div className="tool-card-preview">
+                  <img
+                    src={`data:image/jpeg;base64,${thumb}`}
+                    alt="Screenshot"
+                  />
+                </div>
+              )}
+              {ev.done && ev.result !== undefined && (
+                <section className="tool-card-section tool-card-result" aria-label={t('chat.toolResult')}>
+                  <h4 className="tool-card-section-heading">{t('chat.toolResult')}</h4>
+                  <pre className="result">{(() => {
+                    const safeResult = redactToolEventValue(ev.result);
+                    return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
+                  })()}</pre>
+                </section>
+              )}
+            </details>
+          );
+        })}
         {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
         {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
