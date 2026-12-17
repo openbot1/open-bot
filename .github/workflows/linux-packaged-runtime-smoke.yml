@@ -1,0 +1,51 @@
+name: Linux packaged Electron runtime smoke
+
+on:
+  push:
+    branches:
+      - test/electron-linux-packaged-runtime-smoke-on-567-20261217
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packaged-runtime-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packaged-runtime:
+    name: build and launch unpacked Linux desktop package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install pinned Electron runtime binary
+        run: npx install-electron --no
+
+      - name: Install Linux packaging and display dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Build unpacked Linux desktop package (no signing or upload)
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir
+
+      - name: Launch packaged app and verify renderer / preload bridge
+        run: xvfb-run -a node scripts/ci/verify-linux-packaged-electron.mjs
