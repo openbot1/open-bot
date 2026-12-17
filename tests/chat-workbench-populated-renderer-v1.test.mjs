@@ -115,6 +115,7 @@ app.whenReady().then(() => {
 `, 'utf8');
   fs.writeFileSync(path.join(TMP_DIR, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Bot populated chat acceptance</title>
 <link rel="stylesheet" href="./styles.css">
 <div id="root"></div>
@@ -273,6 +274,25 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'dark')`);
   assert.equal(await evalJsStrict(`document.documentElement.getAttribute('data-theme')`), 'dark');
   await captureScreenshot('populated-chat-dark');
+
+  await cdpCall('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  }, 5_000);
+  const mobileGeometry = await evalJsStrict(`(() => ({
+    viewportWidth: window.innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+    composerWidth: Math.round(document.querySelector('.chat-input').getBoundingClientRect().width),
+    toolCardWidth: Math.round(document.querySelector('.tool-card').getBoundingClientRect().width)
+  }))()`);
+  assert.equal(mobileGeometry.viewportWidth, 390, 'the harness should exercise the 390px mobile CSS viewport');
+  assert.equal(mobileGeometry.documentWidth > mobileGeometry.clientWidth, false, 'the populated chat must not overflow horizontally on mobile');
+  assert.ok(mobileGeometry.composerWidth > 0 && mobileGeometry.toolCardWidth > 0);
+  await captureScreenshot('populated-chat-mobile-dark');
+  await cdpCall('Emulation.clearDeviceMetricsOverride', {}, 5_000);
 
   const geometry = await evalJsStrict(`(() => {
     const region = document.querySelector('[data-testid="chat-history-region"]');
