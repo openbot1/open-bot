@@ -111,6 +111,23 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Report all dependency advisories, but make the SheetJS parser fix durable:
+      # fail this guard only if npm audit starts reporting xlsx again. Other dependency
+      # advisories remain visible in the summary and must be remediated separately.
+      - name: Verify SheetJS parser has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_status=$?
+          set -e
+          case "$audit_status" in
+            0|1) ;;
+            *) echo "npm audit failed before producing a usable report (exit $audit_status)"; exit "$audit_status" ;;
+          esac
+          node .github/scripts/check-xlsx-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
       - name: Platform tests
         run: node --test tests/platform.test.mjs
 
