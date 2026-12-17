@@ -12,9 +12,10 @@ const chat = fs.readFileSync(
 
 test('voice feedback is announced through polite atomic status regions', () => {
   for (const id of ['tts-notice', 'dictation-listening', 'dictation-transcribing']) {
-    const element = chat.match(new RegExp(
-      `<[^>]*role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"[^>]*data-testid="${id}"[^>]*>`,
-    ));
-    assert.ok(element, `${id} must be exposed as an atomic polite status`);
+    const element = chat.match(new RegExp(`<[^>]*data-testid="${id}"[^>]*>`));
+    assert.ok(element, `${id} must render a stable feedback element`);
+    assert.match(element[0], /\\brole="status"/, `${id} must expose status semantics`);
+    assert.match(element[0], /\\baria-live="polite"/, `${id} must announce without interrupting`);
+    assert.match(element[0], /\\baria-atomic="true"/, `${id} must announce the complete status message`);
   }
 });
