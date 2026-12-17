@@ -12,7 +12,7 @@ test('unpacked desktop package smoke covers Linux, Windows and macOS launch loca
   assert.match(script, /platform === 'darwin'/);
   assert.match(script, /open-bot\.exe/);
   assert.ok(script.includes("path.join(contentsDir, 'MacOS', 'open-bot')"));
-  assert.match(script, /Contents', 'Resources'/);
+  assert.ok(script.includes("path.join(contentsDir, 'Resources')"));
   assert.match(workflow, /runner: ubuntu-latest[\s\S]*?platform: linux/);
   assert.match(workflow, /runner: windows-latest[\s\S]*?platform: win32/);
   assert.match(workflow, /runner: macos-latest[\s\S]*?platform: darwin/);
