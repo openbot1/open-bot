@@ -247,6 +247,18 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   const initialText = await evalJsStrict('document.querySelector("[data-testid=chat-history-region]").textContent');
   assert.ok(initialText.includes('Review summary'), 'assistant response renders as a real message');
   assert.ok(initialText.includes('Review the authentication middleware'), 'user prompt is present');
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('.msg.assistant h2').length`),
+    1,
+    'assistant Markdown heading is rendered by the production Markdown component',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('.msg.assistant pre code').length`),
+    1,
+    'assistant Markdown code block is rendered',
+  );
+  const usage = await evalJsStrict(`document.querySelector('[data-testid="turn-usage"]')?.textContent.trim() ?? ''`);
+  assert.ok(usage.length > 0, 'the per-turn token/cost footer is rendered');
   assert.ok(initialText.includes('<redacted>'), 'tool credentials are replaced in the transcript');
   assert.ok(!initialText.includes('INLINE_TOOL_REDACTION_SECRET'), 'inline bearer secret never reaches the visible transcript');
   assert.ok(!initialText.includes('sk-inline-tool-result-secret'), 'tool result API key never reaches the visible transcript');
