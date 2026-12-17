@@ -27,7 +27,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -45,23 +44,6 @@ const JS_TIMEOUT_MS = 15000;
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function allocateCdpPort() {
-  const server = createServer();
-  server.unref();
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        server.close();
-        reject(new Error('could not allocate an IPv4 CDP port'));
-        return;
-      }
-      const { port } = address;
-      server.close((error) => error ? reject(error) : resolve(port));
-    });
-  });
-}
 
 function captureElectronOutput(chunk) {
   electronOutput += chunk.toString();
@@ -132,11 +114,24 @@ async function connectCdp() {
   let pageUrl = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      if (cdpPort === null) {
+        const activePortFile = path.join(tmpDir, 'user-data', 'DevToolsActivePort');
+        const [portText] = fs.readFileSync(activePortFile, 'utf8').split(/\r?\n/);
+        const candidate = Number(portText);
+        if (Number.isInteger(candidate) && candidate > 0 && candidate <= 65_535) {
+          cdpPort = candidate;
+        }
+      }
+      if (cdpPort !== null) {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // Chromium has not written DevToolsActivePort or opened its CDP endpoint yet.
     }
     const failure = electronFailureDetails();
     if (failure) {
@@ -146,7 +141,7 @@ async function connectCdp() {
   }
   assert.ok(
     pageUrl,
-    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s on 127.0.0.1:${cdpPort}.\nElectron output:\n${electronOutput || '(no output captured)'}`,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s on 127.0.0.1:${cdpPort ?? 'pending ephemeral port'}.\nElectron output:\n${electronOutput || '(no output captured)'}`,
   );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
@@ -190,8 +185,15 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  cdpPort = await allocateCdpPort();
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${cdpPort}`], {
+  const userDataDir = path.join(tmpDir, 'user-data');
+  fs.mkdirSync(userDataDir, { recursive: true });
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-address=127.0.0.1',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+  ], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
