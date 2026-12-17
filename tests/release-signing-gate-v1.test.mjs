@@ -14,6 +14,7 @@ const ROOT = process.cwd();
 const BUILDER = fs.readFileSync(path.join(ROOT, 'apps/desktop/electron-builder.yml'), 'utf8');
 const PREFLIGHT = fs.readFileSync(path.join(ROOT, 'scripts/release-preflight.mjs'), 'utf8');
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
+const APPIMAGE_SIGNING_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/sign-linux-appimage.yml'), 'utf8');
 
 function yamlSection(source, name, nextName) {
   const start = source.indexOf(`\n${name}:\n`);
@@ -65,4 +66,13 @@ test('Linux AppImage remains explicitly unsigned rather than being misrepresente
 test('preflight reports gate outcomes without printing credential values', () => {
   assert.match(PREFLIGHT, /No signing or notarization was performed by this preflight/);
   assert.doesNotMatch(PREFLIGHT, /console\.(?:log|error)\(process\.env\./);
+});
+
+test('Linux AppImage signing is skipped unless main has branch protection or a ruleset', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.match(job, /^    if: github\.ref == 'refs\/heads\/main' && github\.ref_protected$/m);
+  assert.ok(job.indexOf('    if:') < job.indexOf('    permissions:'), 'the protection guard must skip the job before write/OIDC permissions are granted');
+  assert.match(job, /^      contents: write\n      id-token: write$/m);
 });
