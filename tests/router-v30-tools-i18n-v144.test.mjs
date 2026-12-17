@@ -125,7 +125,11 @@ test('tools: createDefaultTools bind khong trung lap', () => {
   assert.equal(bound2.map((t) => t.definition.name).length, new Set(bound2.map((t) => t.definition.name)).size);
 });
 
-test('tools: catalog list/get/refresh/stale', async () => {
+test('tools: catalog list/get/refresh/stale', async (t) => {
+  const originalDateNow = Date.now;
+  let testNow = originalDateNow();
+  Date.now = () => testNow;
+  t.after(() => { Date.now = originalDateNow; });
   const tools = createRouterV30Tools();
   const all = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(all.count, 18);
@@ -172,8 +176,8 @@ test('tools: catalog list/get/refresh/stale', async () => {
   assert.equal(refreshed.rejected.length, 1);
   const after = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(after.count, 19);
-  // The just-added entry gets Date.now() during refresh; let it age past the 0ms threshold.
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  // Advance the controlled clock: a just-refreshed entry has age zero until time moves.
+  testNow += 1;
   const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
   assert.equal(stale.staleCount, 19);
   assert.equal(stale.autoRefresh.should, false);
