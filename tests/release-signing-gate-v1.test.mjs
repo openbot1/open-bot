@@ -70,19 +70,19 @@ test('preflight reports gate outcomes without printing credential values', () =>
 
 test('native draft-release grants write access only to the three release target jobs', () => {
   const topLevel = RELEASE_WORKFLOW.slice(0, RELEASE_WORKFLOW.indexOf('jobs:'));
-  assert.match(topLevel, /^permissions:\\s*\\n\\s+contents: read$/m);
+  assert.match(topLevel, /^permissions:\s*\n\s+contents: read$/m);
   assert.doesNotMatch(topLevel, /contents: write/);
 
   const validation = RELEASE_WORKFLOW.slice(
     RELEASE_WORKFLOW.indexOf('  validate-release-ref:'),
     RELEASE_WORKFLOW.indexOf('  release-mac:'),
   );
-  assert.doesNotMatch(validation, /permissions:\\s*\\n\\s+contents: write/);
+  assert.doesNotMatch(validation, /permissions:\s*\n\s+contents: write/);
 
   for (const job of ['release-mac', 'release-win', 'release-linux']) {
-    const start = RELEASE_WORKFLOW.indexOf(`  ${job}:\\n`);
-    const next = RELEASE_WORKFLOW.indexOf('\\n  release-', start + 1);
+    const start = RELEASE_WORKFLOW.indexOf(`  ${job}:\n`);
+    const next = RELEASE_WORKFLOW.indexOf('\n  release-', start + 1);
     const block = RELEASE_WORKFLOW.slice(start, next < 0 ? RELEASE_WORKFLOW.length : next);
-    assert.match(block, /^    permissions:\\s*\\n      contents: write$/m, `${job} must own the release upload permission`);
+    assert.match(block, /^    permissions:\s*\n      contents: write$/m, `${job} must own the release upload permission`);
   }
 });
