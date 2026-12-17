@@ -28,21 +28,24 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-auto-seed-v074-'));
+const userDataDir = path.join(tmpDir, 'profile');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
 let ws = null;
 let nextId = 1;
+let childStderr = '';
+let childExit = null;
 const pending = new Map();
 const pageExceptions = [];
 
@@ -88,21 +91,36 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Use Chromium's OS-assigned port instead of a PID-derived fixed port.
+  // Parallel renderer smoke tests can otherwise collide in the shared port range.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let lastError = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      const port = await readDevToolsPort(userDataDir);
+      if (port === null) {
+        lastError = 'DevToolsActivePort not published';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+        if (!response.ok) {
+          lastError = `DevTools HTTP ${response.status}`;
+        } else {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     }
+    if (childExit) break;
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; last=${lastError ?? 'none'}; childExit=${JSON.stringify(childExit)}; stderr=${childStderr.slice(-4000)}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -115,6 +133,7 @@ async function connectCdp() {
 }
 
 async function launchHarness() {
+  fs.mkdirSync(userDataDir, { recursive: true });
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v074-harness', private: true, version: '0.0.0', main: 'main.js',
   }), 'utf8');
@@ -145,12 +164,16 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk.toString('utf8')).slice(-12_000);
+  });
+  child.once('error', (error) => { childExit = { error: String(error) }; });
+  child.once('exit', (code, signal) => { childExit = { code, signal }; });
   await connectCdp();
 }
 
