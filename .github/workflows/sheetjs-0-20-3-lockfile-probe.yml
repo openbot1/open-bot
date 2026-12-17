@@ -1,0 +1,77 @@
+name: Generate patched SheetJS 0.20.3 lockfile
+
+# Resolve the official SheetJS CDN tarball with npm and preserve exact
+# resolved URL and integrity in the lockfile. No lifecycle scripts run.
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: ["main"]
+    types: [opened, synchronize, reopened]
+
+jobs:
+  generate-lockfile:
+    name: npm-generated SheetJS 0.20.3 manifest, lock and audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up pinned Node toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+      - name: Verify toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Resolve the official patched SheetJS tarball with npm
+        run: npm install https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --workspace=@open-bot/tools --save --package-lock-only --ignore-scripts
+      - name: Assert package, exact CDN URL and generated integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const manifest = JSON.parse(fs.readFileSync('packages/tools/package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const entry = lock.packages['node_modules/xlsx'];
+          const expected = 'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz';
+          if (manifest.dependencies.xlsx !== expected) throw new Error('Unexpected xlsx manifest reference: ' + manifest.dependencies.xlsx);
+          if (entry?.version !== '0.20.3') throw new Error('Expected xlsx 0.20.3, got ' + entry?.version);
+          if (entry?.resolved !== expected) throw new Error('Unexpected lockfile resolved URL: ' + entry?.resolved);
+          if (!/^sha512-[A-Za-z0-9+/]+=*$/.test(entry.integrity ?? '')) throw new Error('Missing generated SHA-512 integrity');
+          console.log(JSON.stringify({manifest:manifest.dependencies.xlsx,version:entry.version,resolved:entry.resolved,integrity:entry.integrity,dependencies:entry.dependencies},null,2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'SheetJS version: `'+entry.version+'`\n\nResolved URL: `'+entry.resolved+'`\n\nGenerated integrity: `'+entry.integrity+'`\n');
+          NODE
+      - name: Run npm audit and preserve complete report
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit.json 2> npm-audit.stderr
+          status=$?
+          set -e
+          echo "npm audit exit code: $status"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('npm-audit.json','utf8'));
+          if (!report.metadata || !report.vulnerabilities) throw new Error('Incomplete npm audit JSON');
+          console.log('AUDIT_COUNTS=' + JSON.stringify(report.metadata.vulnerabilities));
+          console.log('XLSX_AUDIT_ENTRY=' + JSON.stringify(report.vulnerabilities.xlsx ?? null));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\nPost-update audit counts: `'+JSON.stringify(report.metadata.vulnerabilities)+'`\n\nXLSX audit entry: `'+JSON.stringify(report.vulnerabilities.xlsx ?? null)+'`\n');
+          NODE
+      - name: Upload npm-generated manifest, lock and audit evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sheetjs-0.20.3-lockfile
+          path: |
+            packages/tools/package.json
+            package-lock.json
+            npm-audit.json
+          if-no-files-found: error
+          retention-days: 7
