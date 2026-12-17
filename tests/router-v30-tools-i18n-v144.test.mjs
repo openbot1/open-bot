@@ -172,6 +172,8 @@ test('tools: catalog list/get/refresh/stale', async () => {
   assert.equal(refreshed.rejected.length, 1);
   const after = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(after.count, 19);
+  // The just-added entry gets Date.now() during refresh; let it age past the 0ms threshold.
+  await new Promise((resolve) => setTimeout(resolve, 10));
   const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
   assert.equal(stale.staleCount, 19);
   assert.equal(stale.autoRefresh.should, false);
