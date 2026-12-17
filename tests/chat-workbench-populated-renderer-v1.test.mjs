@@ -86,6 +86,7 @@ async function connectCdp() {
   );
   await attachWs(pageUrl);
   cdp.send('Runtime.enable');
+  await cdpCall('Page.enable', {}, 5_000);
   await waitFor(
     `typeof window.__mountPopulatedChat === 'function'`,
     30_000,
