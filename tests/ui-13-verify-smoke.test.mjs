@@ -123,7 +123,7 @@ class AppHandle {
     let lastFetchError = null;
     while (Date.now() < deadline) {
       try {
-        if (this.cdpPort === undefined) {
+        if (this.cdpPort === undefined || this.cdpPort === null) {
           this.cdpPort = await readDevToolsPort(this.cdpUserDataDir);
         }
         if (this.cdpPort === null) {
