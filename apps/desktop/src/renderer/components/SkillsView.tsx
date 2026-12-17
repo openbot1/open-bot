@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 interface SkillRow {
@@ -27,20 +27,35 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState('');
   const [installSuccess, setInstallSuccess] = useState('');
+  const mountedRef = useRef(false);
+  const listGeneration = useRef(0);
+  const viewGeneration = useRef(0);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++listGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === listGeneration.current;
     setLoading(true);
     try {
-      setSkills(await window.openBot.listSkills());
+      const result = await window.openBot.listSkills();
+      if (!isCurrent()) return;
+      setSkills(result);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('skills.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      listGeneration.current += 1;
+      viewGeneration.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggle = async (name: string, enabled: boolean) => {
@@ -69,23 +84,30 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   // v0.66b: open/close the panel showing one skill's full SKILL.md.
   // The content loads on demand (not preloaded for every listed skill).
   const viewSkill = async (name: string) => {
+    if (!mountedRef.current) return;
     if (viewing === name) {
+      viewGeneration.current += 1;
       setViewing('');
       setViewContent('');
+      setViewLoading(false);
       return;
     }
+    const requestId = ++viewGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === viewGeneration.current;
     setViewing(name);
     setViewContent('');
     setViewLoading(true);
     try {
       const res = await window.openBot.readSkill(name);
+      if (!isCurrent()) return;
       setViewContent(res.content);
       setError('');
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('skills.readError'));
       setViewing('');
     } finally {
-      setViewLoading(false);
+      if (isCurrent()) setViewLoading(false);
     }
   };
 
