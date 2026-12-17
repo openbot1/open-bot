@@ -23,6 +23,7 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    if (tabs.length === 0) return;
     const current = tabs[index];
     if (!current) return;
     const nextTabId = getSettingsTabForKey(current.id, event.key);
