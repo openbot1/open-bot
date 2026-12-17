@@ -87,6 +87,22 @@ export const SETTINGS_TABS: SettingsTab[] = [
   },
 ];
 
+/**
+ * Resolve the next active tab for the keyboard contract in the WAI-ARIA
+ * tabs pattern. Arrow keys wrap at either end; Home and End jump to the
+ * first and last tabs.
+ */
+export function getSettingsTabForKey(current: SettingsTabId, key: string): SettingsTabId | null {
+  const currentIndex = SETTINGS_TABS.findIndex((tab) => tab.id === current);
+  if (currentIndex < 0 || SETTINGS_TABS.length === 0) return null;
+
+  if (key === 'Home') return SETTINGS_TABS[0]?.id ?? null;
+  if (key === 'End') return SETTINGS_TABS[SETTINGS_TABS.length - 1]?.id ?? null;
+  if (key === 'ArrowRight') return SETTINGS_TABS[(currentIndex + 1) % SETTINGS_TABS.length]?.id ?? null;
+  if (key === 'ArrowLeft') return SETTINGS_TABS[(currentIndex - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length]?.id ?? null;
+  return null;
+}
+
 /** Which tab a section lives in (every section in exactly one tab). */
 export const SECTION_TAB: Record<SettingsSectionId, SettingsTabId> = (() => {
   const out = {} as Record<SettingsSectionId, SettingsTabId>;
