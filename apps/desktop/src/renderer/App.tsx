@@ -64,6 +64,7 @@ import CheckpointPanel from './components/CheckpointPanel';
 import OnboardingView from './components/OnboardingView';
 import CommandPalette from './components/CommandPalette';
 import DashboardView from './components/DashboardView';
+import WorkspacePanel from './components/WorkspacePanel';
 import PlanView from './components/PlanView';
 import {
   conversationIdForCopy,
@@ -80,7 +81,7 @@ import {
   readOnboardingDone,
   shouldShowOnboarding,
 } from './components/onboarding';
-import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserRequest, BotConfigLike, BudgetAlertView, BudgetSnapshotView, ChatMessageView, DeepLinkRouteView, HarnessPermissionRequestView, InterruptDecisionView, InterruptRequestView, Notice, ProviderRailEntryView, ProviderRailView, SpendStatusData, TaskView, ThreadSearchHitView, ThreadView, UpdateStatusView } from './types';
+import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserRequest, BotConfigLike, BudgetAlertView, BudgetSnapshotView, ChatMessageView, DeepLinkRouteView, HarnessPermissionRequestView, InterruptDecisionView, InterruptRequestView, Notice, ProviderRailEntryView, ProviderRailView, SpendStatusData, TaskView, ThreadSearchHitView, ThreadView, UpdateStatusView, WorkspaceSummaryView, WorkspaceSnapshotView } from './types';
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
@@ -88,6 +89,51 @@ import { useT } from './i18n/useT';
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
+
+// Keep every top-level renderer destination discoverable in the native window title.
+const DESKTOP_VIEW_TITLE_KEYS: Record<string, string> = {
+  "dashboard": "sidebar.dashboard",
+  "planner": "sidebar.plans",
+  "settings": "sidebar.settings",
+  "marketplace": "sidebar.marketplace",
+  "bot-marketplace": "sidebar.botMarketplace",
+  "plugin-marketplace": "sidebar.pluginMarketplace",
+  "mcp": "sidebar.mcpMarketplace",
+  "mcp-apps": "sidebar.mcpApps",
+  "mcp-tasks": "sidebar.mcpTasks",
+  "team": "sidebar.team",
+  "agent-teams": "sidebar.agentTeams",
+  "agent-teams-v2": "sidebar.agentTeamsV2",
+  "agent-teams-v3": "sidebar.agentTeamsV3",
+  "computers": "sidebar.computers",
+  "fleet": "sidebar.fleet",
+  "fleet-console": "sidebar.fleetConsole",
+  "skills": "sidebar.skills",
+  "memory": "sidebar.memory",
+  "automations": "sidebar.automations",
+  "agui": "sidebar.activityFeed",
+  "harness2": "sidebar.harness2",
+  "traces": "trace.title",
+  "eventlog": "sidebar.eventLog",
+  "voice-sessions": "sidebar.voiceSessions",
+  "runlog": "sidebar.runLog",
+  "event-stream": "sidebar.eventStream",
+  "eval-harness": "sidebar.evalHarness",
+  "eval-v111": "sidebar.evalV111",
+  "eval-fleet": "sidebar.evalFleet",
+  "plans": "sidebar.plans",
+  "a2a": "sidebar.a2aAgents",
+  "group": "sidebar.groupChat",
+  "channels": "sidebar.channels",
+  "tools": "sidebar.tools",
+  "connected-apps": "sidebar.connectedApps",
+  "canvas": "sidebar.canvas",
+  "internet-data": "sidebar.internetData",
+  "mcp-tasks-monitor": "sidebar.mcpTasksMonitor",
+  "doctor-team": "sidebar.doctorTeam",
+  "acp-control": "sidebar.acpControl",
+  "workspaces": "workspace.title"
+};
 
 /** v0.60 (UI-10): localStorage may be unavailable — never crash on it. */
 function safeLocalStorage(): Storage | null {
@@ -127,7 +173,7 @@ export default function App() {
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
-  const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
+  const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control' | 'workspaces'>('chat');
   // v0.98 (Team T4 — planning v2): run plan attached to the NEXT chat
   // run (one-shot — `send` consumes it). The plan's owner bot must
   // match the bot being sent to, otherwise the run ignores it.
@@ -143,6 +189,15 @@ export default function App() {
   // no clear warning). Set by deleteBot, cleared by cancel/confirm/Esc.
   const [deleteBotTarget, setDeleteBotTarget] = useState<BotConfigLike | null>(null);
   const [loadError, setLoadError] = useState('');
+  // v1.15 (UI): persisted desktop workspaces and integrity-checked snapshots.
+  const [workspaceRows, setWorkspaceRows] = useState<WorkspaceSummaryView[]>([]);
+  const [workspaceSnapshots, setWorkspaceSnapshots] = useState<Record<string, WorkspaceSnapshotView[]>>({});
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState('');
+  // Ignore stale workspace reads after a newer refresh or leaving the view.
+  const workspaceLoadRequestRef = useRef(0);
+
   // M4: model picker (switch mid-chat) + provider rail for the chat
   // header source line. The rail is reloaded when the selected bot
   // changes and when main pushes a new engines snapshot.
@@ -1281,8 +1336,104 @@ export default function App() {
     }
   };
 
+
+  const loadWorkspaces = useCallback(async () => {
+    const requestId = ++workspaceLoadRequestRef.current;
+    setWorkspaceLoading(true);
+    setWorkspaceError('');
+    try {
+      const rows = await window.openBot.listWorkspaces();
+      if (requestId !== workspaceLoadRequestRef.current) return;
+      setWorkspaceRows(rows);
+      let snapshotLoadFailed = false;
+      const snapshotEntries = await Promise.all(rows.map(async (workspace) => {
+        try {
+          return [workspace.id, await window.openBot.listWorkspaceSnapshots(workspace.id)] as const;
+        } catch {
+          snapshotLoadFailed = true;
+          return [workspace.id, []] as const;
+        }
+      }));
+      if (requestId !== workspaceLoadRequestRef.current) return;
+      setWorkspaceSnapshots(Object.fromEntries(snapshotEntries));
+      if (snapshotLoadFailed) setWorkspaceError(t('workspace.snapshotLoadFailed'));
+    } catch (error) {
+      if (requestId !== workspaceLoadRequestRef.current) return;
+      setWorkspaceError(error instanceof Error ? error.message : t('workspace.loadFailed'));
+    } finally {
+      if (requestId === workspaceLoadRequestRef.current) setWorkspaceLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (view !== 'workspaces') {
+      workspaceLoadRequestRef.current += 1;
+      return;
+    }
+    void loadWorkspaces();
+    return () => {
+      workspaceLoadRequestRef.current += 1;
+    };
+  }, [view, loadWorkspaces]);
+
+  const handleWorkspaceCreate = async (backend: 'local' | 'container', name: string): Promise<boolean> => {
+    setWorkspaceBusy(true);
+    setWorkspaceError('');
+    try {
+      await window.openBot.createWorkspace({
+        backend,
+        ...(name.trim() ? { name: name.trim() } : {}),
+        ...(selectedBotId ? { botId: selectedBotId } : {}),
+      });
+      await loadWorkspaces();
+      return true;
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : t('workspace.createFailed'));
+      return false;
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  };
+
+  const handleWorkspaceSnapshot = async (workspaceId: string) => {
+    setWorkspaceBusy(true);
+    setWorkspaceError('');
+    try {
+      await window.openBot.createWorkspaceSnapshot({ workspaceId });
+      await loadWorkspaces();
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : t('workspace.snapshotFailed'));
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  };
+
+  const handleWorkspaceRestore = async (workspaceId: string, snapshotId: string) => {
+    setWorkspaceBusy(true);
+    setWorkspaceError('');
+    try {
+      await window.openBot.restoreWorkspaceSnapshot({ workspaceId, snapshotId });
+      await loadWorkspaces();
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : t('workspace.restoreFailed'));
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  };
+
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
 
+  const titleLabel = view === 'chat'
+    ? selectedBot?.name?.trim() ?? ''
+    : DESKTOP_VIEW_TITLE_KEYS[view]
+      ? t(DESKTOP_VIEW_TITLE_KEYS[view])
+      : '';
+  const documentTitle = titleLabel ? `${titleLabel} — Open Bot` : 'Open Bot';
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = documentTitle;
+    }
+  }, [documentTitle]);
   // v0.60 (UI-10): first-run screen — chat view, bot list loaded, no bot
   // yet, onboarding never finished or dismissed.
   const showOnboarding =
@@ -1290,6 +1441,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">{t('app.skipToMain')}</a>
       <Sidebar
         bots={bots}
         selectedBotId={selectedBotId}
@@ -1313,6 +1465,7 @@ export default function App() {
         onTogglePin={(botId) => setBotMeta((prev) => togglePin(prev, botId))}
         onToggleHide={(botId) => setBotMeta((prev) => setBotHidden(prev, botId, !(prev[botId]?.hidden ?? false)))}
         onCopyConversationId={(botId) => void copyConversationId(botId)}
+        onOpenWorkspaces={() => setView('workspaces')}
         onOpenDashboard={() => setView('dashboard')}
         onOpenPlanner={() => setView('planner')}
         onOpenSettings={() => setView('settings')}
@@ -1388,8 +1541,22 @@ export default function App() {
             onOpenDownload={(url) => void openUpdateDownload(url)}
           />
         )}
-        <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
-          {view === 'dashboard' ? (
+        <main id="main-content" tabIndex={-1} style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+          {view === 'workspaces' ? (
+            <WorkspacePanel
+              workspaces={workspaceRows}
+              snapshotsByWorkspace={workspaceSnapshots}
+              loading={workspaceLoading}
+              busy={workspaceBusy}
+              error={workspaceError}
+              onBack={() => setView('chat')}
+              onRefresh={() => void loadWorkspaces()}
+              onCreate={(backend, name) => handleWorkspaceCreate(backend, name)}
+              onSnapshot={(workspaceId) => void handleWorkspaceSnapshot(workspaceId)}
+              onRestore={(workspaceId, snapshotId) => void handleWorkspaceRestore(workspaceId, snapshotId)}
+              onListFiles={(workspaceId) => window.openBot.listWorkspaceFiles(workspaceId)}
+            />
+          ) : view === 'dashboard' ? (
             <DashboardView
               bots={bots}
               onBack={() => setView('chat')}
@@ -1775,7 +1942,7 @@ export default function App() {
             )}
           </>
         )}
-        </div>
+        </main>
         </div>
         {/* v0.60 (UI-9): approval tray — right dock, all bots, every
             view (not just chat). Mounted only while cards are pending;

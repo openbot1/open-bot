@@ -14,6 +14,7 @@
  */
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -396,6 +397,71 @@ test('snapshot: create/list/restore/verify/delete/prune + rollback khi snapshot 
   assert.throws(() => ws.restoreSnapshot('no-such-snap'), /unknown snapshot/);
 });
 
+
+test('snapshot: reject tampered manifest hashes and path traversal before restore writes', () => {
+  const root = makeTempDir();
+  const manager = managerIn(root);
+  const ws = manager.create({ id: 'manifest-guard' });
+  ws.writeFile('safe.txt', 'current workspace content');
+  const snap = ws.createSnapshot('guarded');
+  const snapshotDir = path.join(ws.meta.dir, 'snapshots', snap.id);
+  const manifestPath = path.join(snapshotDir, 'manifest.json');
+  const snapshotMetaPath = path.join(snapshotDir, 'snapshot.json');
+  const originalManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const originalMeta = JSON.parse(fs.readFileSync(snapshotMetaPath, 'utf8'));
+
+  // A modified manifest must fail its stored digest even when file bytes are untouched.
+  const changedManifest = originalManifest.map((entry) => ({ ...entry, relPath: 'renamed.txt' }));
+  fs.writeFileSync(manifestPath, JSON.stringify(changedManifest, null, 2));
+  const digestMismatch = new WorkspaceSnapshotStore().verify(ws.meta, snap.id);
+  assert.equal(digestMismatch.ok, false);
+  assert.ok(digestMismatch.problems.some((problem) => problem.includes('manifest hash mismatch')));
+  assert.throws(() => ws.restoreSnapshot(snap.id), /corrupt/);
+
+  // A forged metadata digest still cannot authorize a traversal destination.
+  const snapshotFilesDir = path.join(snapshotDir, 'files');
+  const outsideTarget = path.join(path.dirname(root), 'restore-target-sentinel.txt');
+  const sourceBytes = Buffer.from('controlled snapshot source');
+  fs.writeFileSync(outsideTarget, 'do not overwrite');
+  const traversal = path.relative(ws.meta.filesDir, outsideTarget).split(path.sep).join('/');
+  const source = path.resolve(snapshotFilesDir, traversal);
+  assert.notEqual(source, outsideTarget);
+  fs.mkdirSync(path.dirname(source), { recursive: true });
+  fs.writeFileSync(source, sourceBytes);
+  const maliciousManifest = [{
+    relPath: traversal,
+    sizeBytes: sourceBytes.length,
+    sha256: crypto.createHash('sha256').update(sourceBytes).digest('hex'),
+  }];
+  const forgedMeta = {
+    ...originalMeta,
+    fileCount: 1,
+    totalBytes: sourceBytes.length,
+    manifestSha256: crypto.createHash('sha256').update(JSON.stringify(maliciousManifest)).digest('hex'),
+  };
+  fs.writeFileSync(manifestPath, JSON.stringify(maliciousManifest, null, 2));
+  fs.writeFileSync(snapshotMetaPath, JSON.stringify(forgedMeta, null, 2));
+
+  const traversalResult = new WorkspaceSnapshotStore().verify(ws.meta, snap.id);
+  assert.equal(traversalResult.ok, false);
+  assert.ok(traversalResult.problems.some((problem) => problem.includes('unsafe segment') || problem.includes('escapes its root')));
+  assert.throws(() => ws.restoreSnapshot(snap.id), /corrupt/);
+  assert.equal(fs.readFileSync(outsideTarget, 'utf8'), 'do not overwrite');
+  assert.equal(ws.readFile('safe.txt'), 'current workspace content');
+});
+
+test('snapshot: reject unsafe snapshot ids before joining filesystem paths', () => {
+  const root = makeTempDir();
+  const manager = managerIn(root);
+  const ws = manager.create({ id: 'snapshot-id-guard' });
+  const store = new WorkspaceSnapshotStore();
+  for (const id of ['..', '.', '../outside', 'sub/snapshot', 'sub\\snapshot', '/tmp/snapshot']) {
+    assert.throws(() => store.get(ws.meta, id), /invalid workspace snapshot id/);
+    assert.throws(() => store.verify(ws.meta, id), /invalid workspace snapshot id/);
+    assert.throws(() => store.delete(ws.meta, id), /invalid workspace snapshot id/);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Container backend (runner giả — máy này không có Docker thật)
 // ---------------------------------------------------------------------------
@@ -585,4 +651,22 @@ test('note: container backend thật (docker/podman) chưa kiểm chứng trên 
   const runner = { commandAvailable: () => false, run: async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false }) };
   assert.equal(detectContainerRuntime(runner), undefined);
   assert.ok(true, 'documented limitation, not a silent skip');
+});
+
+test('workspace status reports detected backend isolation before the first command runs', () => {
+  const root = makeTempDir();
+  const manager = managerIn(root);
+  const workspace = manager.create({ id: 'isolation-capability' });
+
+  assert.equal(workspace.meta.lastIsolation, undefined, 'no command has recorded a per-run isolation result');
+  const status = manager.status(workspace.id);
+  assert.ok(status.isolation, 'status must expose the backend capability before the first exec');
+  assert.equal(typeof status.isolation.kind, 'string');
+  assert.equal(typeof status.isolation.isolated, 'boolean');
+  assert.equal(typeof status.isolation.detail, 'string');
+  assert.equal(
+    workspace.meta.lastIsolation,
+    undefined,
+    'reading current backend capability must not fabricate a previous exec result',
+  );
 });
