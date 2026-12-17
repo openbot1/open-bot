@@ -25,7 +25,7 @@ export function summarizeNpmAuditReport(report) {
   const semver = vulnerabilities.semver ?? null;
   const advisories = Array.isArray(semver?.via) ? semver.via : [];
   const scopedAdvisory = advisories.find((entry) =>
-    typeof entry === 'object' &&
+    entry !== null && typeof entry === 'object' &&
     (entry.url?.includes(GHSA) || entry.source?.toString() === GHSA)
   );
   if (scopedAdvisory) {
@@ -63,9 +63,9 @@ function run() {
     `(info ${summary.counts.info}, low ${summary.counts.low}, moderate ${summary.counts.moderate}, high ${summary.counts.high}, critical ${summary.counts.critical}).`,
     'This focused guard does not mark unrelated dependency advisories as resolved.',
   ].join(' ');
-  process.stdout.write(`${line}\\n`);
+  process.stdout.write(`${line}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\\n`);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
   }
 }
 
@@ -73,7 +73,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     run();
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\\n`);
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   }
 }
