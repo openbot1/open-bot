@@ -10,7 +10,7 @@
  * Props follow the MemoryView pattern (bots + botId + onSelectBot).
  * Mounted inside MemoryView under the "Memory blocks" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { BotConfigLike, MemoryBlockView, MemoryConsolidateView } from '../types';
 
@@ -38,14 +38,26 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   const [shareTargetId, setShareTargetId] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const loadGeneration = useRef(0);
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      requestId === loadGeneration.current &&
+      activeBotIdRef.current === id;
+
     if (!id) {
       setBlocks([]);
       setConsolidateStatus(null);
       setLoading(false);
       return;
     }
+
     setLoading(true);
     setError('');
     try {
@@ -53,16 +65,28 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         window.openBot.listMemoryBlocks({ botId: id, includeDetached: true }),
         window.openBot.consolidateMemory({ botId: id, action: 'status' }),
       ]);
+      if (!isCurrent()) return;
       setBlocks(list);
       setConsolidateStatus(status);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('memoryBlock.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    setBlocks([]);
+    setConsolidateStatus(null);
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
