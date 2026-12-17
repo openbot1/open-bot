@@ -13,7 +13,7 @@
  *          HTML-to-plain-text formatter below (headings, paragraphs,
  *          tables as `cell | cell` rows, lists). The formatter only
  *          reshapes mammoth's HTML output; it does not parse DOCX.
- *   XLSX — `xlsx` 0.18.5 / SheetJS Community Edition (Apache-2.0):
+ *   XLSX — `xlsx` 0.20.3 / SheetJS Community Edition (Apache-2.0):
  *          one section per sheet (`--- Sheet: <name> (N row(s)) ---`),
  *          rows as tab-separated values.
  *
