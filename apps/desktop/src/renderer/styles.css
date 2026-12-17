@@ -1842,3 +1842,32 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     background: Highlight;
   }
 }
+
+/* Keep the selected destination identifiable even while the nav menu is closed. */
+.sidebar-nav-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.sidebar-nav-menu-label {
+  flex: 0 0 auto;
+}
+.sidebar-nav-current {
+  flex: 0 1 56%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar.collapsed .sidebar-nav-menu-trigger {
+  justify-content: center;
+}
+@media (forced-colors: active) {
+  .sidebar-nav-current { color: ButtonText; }
+}
