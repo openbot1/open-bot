@@ -14,7 +14,7 @@
  * self-contained so it does not import core; the logic is mirrored
  * compactly here, see `matchesQuery`).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BotSkillInfoView,
   BotToolInfoView,
@@ -59,28 +59,61 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const [skillsData, setSkillsData] = useState<ListBotSkillsResultView | null>(null);
   const [skillsError, setSkillsError] = useState('');
   const [busySkill, setBusySkill] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef(botId);
+  activeBotIdRef.current = botId;
+  const loadGeneration = useRef(0);
+  const actionGeneration = useRef(0);
+  const actionInFlight = useRef(false);
 
   const load = async (id: string) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      requestId === loadGeneration.current &&
+      activeBotIdRef.current === id;
+
     setLoading(true);
     setError('');
     setSkillsError('');
     try {
-      setData(await window.openBot.listBotTools(id));
+      const nextData = await window.openBot.listBotTools(id);
+      if (!isCurrent()) return;
+      setData(nextData);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('tools.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
+
     try {
-      setSkillsData(await window.openBot.listBotSkills(id));
+      const nextSkills = await window.openBot.listBotSkills(id);
+      if (!isCurrent()) return;
+      setSkillsData(nextSkills);
     } catch (e) {
+      if (!isCurrent()) return;
       setSkillsData(null);
       setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    setBusyTool(null);
+    setBusySkill(null);
+    return () => {
+      mountedRef.current = false;
+      loadGeneration.current += 1;
+      actionGeneration.current += 1;
+      actionInFlight.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!botId) {
+      loadGeneration.current += 1;
       setData(null);
       setSkillsData(null);
       setSkillsError('');
@@ -90,6 +123,8 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     setGroup('all');
     setQuery('');
     setEnabledOnly(false);
+    setData(null);
+    setSkillsData(null);
     void load(botId);
     // Reload whenever the selected bot changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,11 +155,14 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   }, [data, group, enabledOnly, query]);
 
   const toggle = async (tool: BotToolInfoView) => {
-    if (!botId || busyTool) return;
+    if (!botId || !mountedRef.current || actionInFlight.current) return;
+    const actionBotId = botId;
+    const requestId = ++actionGeneration.current;
+    actionInFlight.current = true;
     setBusyTool(tool.name);
     setError('');
     const nextEnabled = !tool.enabled;
-    // Optimistic UI update; on error, roll back from the previous data.
+    // Optimistic UI update; on error, roll back only while this bot is selected.
     setData((prev) =>
       prev
         ? {
@@ -138,24 +176,36 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         : prev,
     );
     try {
-      await window.openBot.setBotToolEnabled(botId, tool.name, nextEnabled);
+      await window.openBot.setBotToolEnabled(actionBotId, tool.name, nextEnabled);
     } catch (e) {
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              tools: prev.tools.map((x) =>
-                x.name === tool.name ? { ...x, enabled: tool.enabled } : x,
-              ),
-              enabledTools: prev.enabledTools + (tool.enabled ? 1 : -1),
-              enabledTokens:
-                prev.enabledTokens + (tool.enabled ? tool.tokenEstimate : -tool.tokenEstimate),
-            }
-          : prev,
-      );
-      setError(e instanceof Error ? e.message : t('tools.toggleError'));
+      if (
+        mountedRef.current &&
+        requestId === actionGeneration.current &&
+        activeBotIdRef.current === actionBotId
+      ) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                tools: prev.tools.map((x) =>
+                  x.name === tool.name ? { ...x, enabled: tool.enabled } : x,
+                ),
+                enabledTools: prev.enabledTools + (tool.enabled ? 1 : -1),
+                enabledTokens:
+                  prev.enabledTokens + (tool.enabled ? tool.tokenEstimate : -tool.tokenEstimate),
+              }
+            : prev,
+        );
+        setError(e instanceof Error ? e.message : t('tools.toggleError'));
+      }
     } finally {
-      setBusyTool(null);
+      if (requestId === actionGeneration.current) {
+        actionInFlight.current = false;
+        if (mountedRef.current) {
+          setBusyTool(null);
+          setBusySkill(null);
+        }
+      }
     }
   };
 
@@ -171,7 +221,10 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   // A globally disabled skill has its checkbox locked (see the row
   // below); this handler never runs for it.
   const toggleSkill = async (skill: BotSkillInfoView) => {
-    if (!botId || busySkill) return;
+    if (!botId || !mountedRef.current || actionInFlight.current) return;
+    const actionBotId = botId;
+    const requestId = ++actionGeneration.current;
+    actionInFlight.current = true;
     setBusySkill(skill.name);
     setSkillsError('');
     const nextEnabled = !skill.enabled;
@@ -187,22 +240,34 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         : prev,
     );
     try {
-      await window.openBot.setBotSkillEnabled(botId, skill.name, nextEnabled);
+      await window.openBot.setBotSkillEnabled(actionBotId, skill.name, nextEnabled);
     } catch (e) {
-      setSkillsData((prev) =>
-        prev
-          ? {
-              ...prev,
-              skills: prev.skills.map((x) =>
-                x.name === skill.name ? { ...x, enabled: skill.enabled } : x,
-              ),
-              enabledSkills: prev.enabledSkills + (skill.enabled ? 1 : -1),
-            }
-          : prev,
-      );
-      setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
+      if (
+        mountedRef.current &&
+        requestId === actionGeneration.current &&
+        activeBotIdRef.current === actionBotId
+      ) {
+        setSkillsData((prev) =>
+          prev
+            ? {
+                ...prev,
+                skills: prev.skills.map((x) =>
+                  x.name === skill.name ? { ...x, enabled: skill.enabled } : x,
+                ),
+                enabledSkills: prev.enabledSkills + (skill.enabled ? 1 : -1),
+              }
+            : prev,
+        );
+        setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
+      }
     } finally {
-      setBusySkill(null);
+      if (requestId === actionGeneration.current) {
+        actionInFlight.current = false;
+        if (mountedRef.current) {
+          setBusyTool(null);
+          setBusySkill(null);
+        }
+      }
     }
   };
 
@@ -292,7 +357,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                       data-testid={`tool-toggle-${tool.name}`}
                       type="checkbox"
                       checked={tool.enabled}
-                      disabled={busyTool === tool.name}
+                      disabled={busyTool !== null || busySkill !== null}
                       onChange={() => void toggle(tool)}
                     />
                     {tool.enabled ? t('tools.enabled') : t('tools.disabled')}
@@ -374,7 +439,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                     data-testid={`skill-toggle-${skill.name}`}
                     type="checkbox"
                     checked={skill.enabled}
-                    disabled={busySkill === skill.name || !skill.globallyEnabled}
+                    disabled={busyTool !== null || busySkill !== null || !skill.globallyEnabled}
                     onChange={() => void toggleSkill(skill)}
                   />
                   {skill.enabled ? t('tools.enabled') : t('tools.disabled')}
