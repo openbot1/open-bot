@@ -29,6 +29,7 @@ import {
   SETTINGS_SECTIONS,
   SETTINGS_TABS,
   filterSections,
+  getSettingsTabForKey,
 } from '../apps/desktop/src/renderer/components/settings/settingsTabs.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -287,11 +288,15 @@ test('Settings tabs expose roving keyboard focus and linked tab panels', () => {
   assert.ok(tabBar.includes('aria-orientation="horizontal"'), 'horizontal orientation is explicit');
   assert.ok(tabBar.includes('aria-controls={`settings-panel-${tab.id}`}'), 'each tab controls a named panel');
   assert.ok(tabBar.includes('tabIndex={activeTab === tab.id ? 0 : -1}'), 'only the selected tab is in the tab sequence');
-  for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
-    assert.ok(tabBar.includes(`case '${key}'`), `${key} must move tab focus`);
-  }
+  assert.ok(tabBar.includes('getSettingsTabForKey(current.id, event.key)'), 'keyboard navigation delegates to the shared pure helper');
   assert.ok(tabBar.includes('tabRefs.current[nextIndex]?.focus()'), 'keyboard navigation moves DOM focus');
-  assert.ok(tabBar.includes('onSelect(tabs[nextIndex].id)'), 'keyboard navigation activates the destination tab');
+  assert.ok(tabBar.includes('onSelect(nextTabId)'), 'keyboard navigation activates the destination tab');
+  const ids = SETTINGS_TABS.map((tab) => tab.id);
+  assert.equal(getSettingsTabForKey(ids[0], 'ArrowRight'), ids[1], 'ArrowRight moves to the next tab');
+  assert.equal(getSettingsTabForKey(ids[0], 'ArrowLeft'), ids.at(-1), 'ArrowLeft wraps to the last tab');
+  assert.equal(getSettingsTabForKey(ids.at(-1), 'ArrowRight'), ids[0], 'ArrowRight wraps to the first tab');
+  assert.equal(getSettingsTabForKey(ids[2], 'Home'), ids[0], 'Home moves to the first tab');
+  assert.equal(getSettingsTabForKey(ids[2], 'End'), ids.at(-1), 'End moves to the last tab');
 
   assert.ok(SETTINGS_VIEW.includes('role="tabpanel"'), 'SettingsView renders tab panels');
   assert.ok(SETTINGS_VIEW.includes('aria-labelledby={`settings-tab-${tab.id}`}'), 'panels are named by their tabs');
@@ -304,9 +309,10 @@ test('Settings keyboard tablist prevents native arrow scrolling and handles empt
   const tabBar = src('SettingsTabBar.tsx');
   assert.ok(tabBar.includes('event.preventDefault()'), 'handled arrow/Home/End keys must not scroll the page');
   assert.ok(tabBar.includes('if (tabs.length === 0) return;'), 'keyboard handler must tolerate an empty tab list');
-  assert.ok(tabBar.includes('nextIndex = (index + 1) % tabs.length;'), 'ArrowRight wraps to the first tab');
-  assert.ok(tabBar.includes('nextIndex = (index - 1 + tabs.length) % tabs.length;'), 'ArrowLeft wraps to the last tab');
+  assert.ok(tabBar.includes('if (!current) return;'), 'keyboard handler must tolerate an invalid current index');
+  assert.ok(tabBar.includes('if (nextIndex < 0) return;'), 'keyboard handler must tolerate a missing destination');
   assert.ok(tabBar.includes('tabRefs.current[nextIndex]?.focus()'), 'the selected destination receives DOM focus');
+  assert.equal(getSettingsTabForKey('unknown-tab', 'ArrowRight'), null, 'unknown tabs have no keyboard destination');
 });
 
 
