@@ -41,9 +41,40 @@ test('sandboxed preload avoids Node globals and built-ins removed in Electron 45
 test('desktop manifest and lockfile pin the same supported Electron release and native rebuild packages', () => {
   const desktopPackage = JSON.parse(readFileSync(path.join(REPO_ROOT, 'apps/desktop/package.json'), 'utf8'));
   const lock = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8'));
-  assert.equal(desktopPackage.devDependencies.electron, '45.8.0');
-  assert.equal(lock.packages['apps/desktop'].devDependencies.electron, '45.8.0');
-  assert.equal(lock.packages['node_modules/electron'].version, '45.8.0');
+  const electronVersion = desktopPackage.devDependencies.electron;
+  assert.match(electronVersion, /^45\.\d+\.\d+$/, 'desktop must pin the supported Electron 45 release train');
+  assert.equal(lock.packages['apps/desktop'].devDependencies.electron, electronVersion);
+  const electronLock = lock.packages['node_modules/electron'];
+  assert.equal(electronLock.version, electronVersion);
+  assert.match(
+    electronLock.resolved,
+    new RegExp('/electron-' + electronVersion.replaceAll('.', '\\.') + '\\.tgz
+  for (const name of [
+    'node_modules/@electron/rebuild',
+    'node_modules/@napi-rs/canvas',
+    'node_modules/tree-sitter-javascript',
+    'node_modules/tree-sitter-python',
+    'node_modules/tree-sitter-typescript',
+    'node_modules/node-addon-api',
+    'node_modules/node-gyp-build',
+  ]) {
+    assert.ok(lock.packages[name], `lockfile must retain referenced native / ABI package ${name}`);
+  }
+});
+
+
+test('CI and native release workflows install the Electron binary required by direct CDP harnesses', () => {
+  const ciSteps = [...ciWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\s+run: npx install-electron --no/g)];
+  const releaseSteps = [...releaseWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\s+run: npx install-electron --no/g)];
+  assert.equal(ciSteps.length, 2, 'Linux shards and platform jobs must install the pinned Electron runtime');
+  assert.equal(releaseSteps.length, 3, 'macOS, Windows and Linux release jobs run the full suite and must install Electron');
+  assert.equal((ciWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary/g) ?? []).length, 2);
+  assert.equal((releaseWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary/g) ?? []).length, 3);
+});
+),
+    'lockfile tarball URL must match the exact desktop Electron pin',
+  );
+  assert.match(electronLock.integrity, /^sha512-/, 'Electron lock integrity must be npm-generated SHA-512');
   for (const name of [
     'node_modules/@electron/rebuild',
     'node_modules/@napi-rs/canvas',
