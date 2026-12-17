@@ -830,6 +830,7 @@
   "chat.stopSpeakTitle": "Stop reading aloud",
   "chat.stopping": "Stopping…",
   "chat.thinking": "💭 Thinking…",
+  "chat.toolArguments": "Arguments",
   "chat.toolDone": "— done",
   "chat.toolResult": "Result:",
   "chat.toolRunning": "— running…",

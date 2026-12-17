@@ -830,6 +830,7 @@
   "chat.stopSpeakTitle": "読み上げを停止する",
   "chat.stopping": "停止中…",
   "chat.thinking": "💭 考え中…",
+  "chat.toolArguments": "引数",
   "chat.toolDone": "— 完了",
   "chat.toolResult": "結果：",
   "chat.toolRunning": "— 実行中…",
