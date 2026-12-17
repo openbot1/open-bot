@@ -10,7 +10,12 @@ const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 
 test('minimatch v26 security override is scoped only to the vulnerable 10.x edge', () => {
-  assert.deepEqual(rootPackage.overrides, { 'minimatch@^10.2.5': '^11.0.1', 'minimatch@^9.0.3': '^11.0.1' });
+  assert.deepEqual(rootPackage.overrides, {
+    'minimatch@^10.2.5': '^11.0.1',
+    'minimatch@^9.0.3': '^11.0.1',
+    'app-builder-lib': { tar: '^8.1.9' },
+    '@electron/rebuild': { 'node-gyp': '^13.2.0' },
+  });
   const minimatchEntries = Object.entries(lock.packages ?? {}).filter(([path]) => path === 'node_modules/minimatch' || path.endsWith('/node_modules/minimatch'));
   assert.ok(minimatchEntries.length > 0);
   assert.ok(minimatchEntries.every(([, entry]) => { const major = Number(entry.version?.split('.')[0]); return major < 7 || major >= 11; }), 'no minimatch 7.x–10.x copy may remain vulnerable');
