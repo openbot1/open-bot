@@ -179,12 +179,14 @@ export default function EventStreamView({ onBack }: Props) {
         </div>
       )}
 
-      {loading && <p className="event-stream-message">{t('marketplace.loading')}</p>}
+      {loading && <p className="event-stream-message" role="status" aria-live="polite" aria-atomic="true">{t('marketplace.loading')}</p>}
       {error && <p className="event-stream-message is-error" role="alert">{error}</p>}
+
+      <div className="event-stream-data" aria-busy={loading}>
 
       {!loading && !error && summary && (
         <section className="event-stream-summary">
-          <div className="event-stream-summary-stats">
+          <div className="event-stream-summary-stats" role="status" aria-live="polite" aria-atomic="true">
             {t('eventStream.total', { count: summary.total })} ·{' '}
             {t('eventStream.runsCount', { count: summary.runs })} ·{' '}
             {t('eventStream.errors', { count: summary.errors })} ·{' '}
@@ -244,6 +246,7 @@ export default function EventStreamView({ onBack }: Props) {
               </p>
             </article>
           ))}
+      </div>
     </div>
   );
 }
