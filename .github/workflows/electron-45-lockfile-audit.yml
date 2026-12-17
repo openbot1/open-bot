@@ -1,0 +1,101 @@
+name: Electron 45 lockfile dependency audit
+
+# Diagnostic only: capture npm's complete advisory output for the exact
+# Electron 45.8.1 lockfile. This workflow never edits dependencies.
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: ["electron/upgrade-desktop-45-8-0-20261217"]
+    types: [opened, synchronize, reopened]
+
+jobs:
+  npm-audit:
+    name: npm audit (exact Electron 45.8.1 lockfile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Node toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+
+      - name: Verify exact toolchain, lockfile blob and Electron pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          test "$(git hash-object package-lock.json)" = "ab2f2b4ba5eb005060821d403b54be1a2ddb62c6"
+          node -e "const p=require('./apps/desktop/package.json'); if(p.devDependencies.electron !== '45.8.1') process.exit(1); console.log('Electron exact pin:', p.devDependencies.electron)"
+          echo "Lockfile blob: ab2f2b4ba5eb005060821d403b54be1a2ddb62c6"
+          echo "Candidate parent: 574e5b8f5947175d0de95ff48ab6d2fd46a118d4"
+
+      - name: Run full-workspace npm audit and preserve raw JSON
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit.json 2> npm-audit.stderr
+          audit_status=$?
+          set -e
+          echo "exit_code=$audit_status" >> "$GITHUB_OUTPUT"
+          echo "npm audit command exit code: $audit_status"
+          test -s npm-audit.json
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          if (!report.metadata || !report.vulnerabilities) {
+            console.error('npm audit did not return a complete report:', report.error ?? report);
+            process.exit(1);
+          }
+          const counts = report.metadata.vulnerabilities ?? {};
+          const entries = Object.entries(report.vulnerabilities);
+          console.log('AUDIT_COUNTS=' + JSON.stringify(counts));
+          console.log('AUDIT_PACKAGE_COUNT=' + entries.length);
+          for (const [name, item] of entries) {
+            const advisories = (item.via ?? []).map((via) => {
+              if (typeof via === 'string') return { dependency: via };
+              return { name: via.name, title: via.title, url: via.url, severity: via.severity, range: via.range, source: via.source, cwe: via.cwe, cvss: via.cvss };
+            });
+            console.log(JSON.stringify({ package: name, severity: item.severity, isDirect: item.isDirect, range: item.range, nodes: item.nodes, effects: item.effects, fixAvailable: item.fixAvailable, advisories }));
+          }
+          const summary = [
+            '# Electron 45.8.1 full-workspace npm audit',
+            '',
+            '- Candidate lockfile blob: `ab2f2b4ba5eb005060821d403b54be1a2ddb62c6`',
+            '- Electron pin: `45.8.1`',
+            '- Toolchain: Node `24.24.0`, npm `11.21.3`',
+            '- npm audit exit code: `' + (process.env.AUDIT_EXIT_CODE ?? 'unknown') + '`',
+            '- Counts: `' + JSON.stringify(counts) + '`',
+            '',
+            '| Package | Severity | Direct | Vulnerable range | Fix available | Dependency nodes |',
+            '|---|---|---:|---|---|---|',
+            ...entries.map(([name, item]) => '| ' + name + ' | ' + item.severity + ' | ' + (item.isDirect ? 'yes' : 'no') + ' | ' + (item.range ?? '') + ' | ' + JSON.stringify(item.fixAvailable) + ' | ' + (item.nodes ?? []).join(', ') + ' |'),
+            '',
+            'Full advisory records are preserved in the `electron-45-npm-audit` Actions artifact.',
+            'This workflow is diagnostic only and does not change package manifests or the lockfile.'
+          ];
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\n') + '\n');
+          NODE
+          echo "::group::npm audit stderr"
+          cat npm-audit.stderr
+          echo "::endgroup::"
+
+      - name: Upload complete npm audit JSON
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: electron-45-npm-audit
+          path: npm-audit.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Record non-zero npm audit exit without hiding the report
+        if: steps.audit.outputs.exit_code != '0'
+        run: echo "npm audit found advisories; see the full JSON artifact and step summary."
