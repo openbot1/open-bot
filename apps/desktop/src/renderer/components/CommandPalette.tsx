@@ -28,7 +28,7 @@
  * it loads itself for the selected bot (missing IPC = no rows, like
  * ChatView).
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -121,7 +121,7 @@ export default function CommandPalette({
   // element that opened the palette.
   const focusTransferRef = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;

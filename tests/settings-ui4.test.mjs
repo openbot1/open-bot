@@ -237,7 +237,7 @@ test('Connected apps: standalone view, reachable from the sidebar, out of Settin
   assert.ok(sidebar.includes('onOpenConnectedApps'), 'Sidebar must accept onOpenConnectedApps');
   assert.ok(sidebar.includes("t('sidebar.connectedApps')"), 'Sidebar must label the Connected apps button');
   const app = readFileSync(join(renderer, 'App.tsx'), 'utf-8');
-  assert.ok(app.includes("import ConnectedAppsView from './components/ConnectedAppsView'"), 'App must import ConnectedAppsView');
+  assert.ok(app.includes("const ConnectedAppsView = lazy(() => import('./components/ConnectedAppsView'))"), 'App must lazy-load ConnectedAppsView as a secondary route');
   assert.ok(app.includes("'connected-apps'"), 'App must have a connected-apps view');
   assert.ok(app.includes('<ConnectedAppsView onBack={() => setView(\'chat\')}'), 'App must render ConnectedAppsView');
   assert.ok(

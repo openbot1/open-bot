@@ -227,7 +227,7 @@ test('UI-10: onboarding i18n keys exist, non-empty, same set in vi and en', () =
 
 test('UI-10: App renders onboarding behind the first-run guard', () => {
   const app = read(path.join(repo, 'apps/desktop/src/renderer/App.tsx'));
-  assert.match(app, /import OnboardingView from '\.\/components\/OnboardingView'/);
+  assert.match(app, /const OnboardingView = lazy\(\(\) => import\('\.\/components\/OnboardingView'\)\)/);
   assert.match(app, /shouldShowOnboarding\(bots\.length, onboardingDone\)/);
   assert.match(app, /view === 'chat' && botsLoaded && shouldShowOnboarding/);
   assert.match(app, /<OnboardingView/);
