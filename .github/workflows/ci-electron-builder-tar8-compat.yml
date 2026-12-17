@@ -60,6 +60,36 @@ jobs:
           const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
           assert.equal(report.vulnerabilities?.tar ?? null, null, 'tar must not have an npm-audit advisory');
           assert.equal(report.vulnerabilities?.['node-gyp'] ?? null, null, 'node-gyp must not have an npm-audit advisory');
+          const counts = report.metadata?.vulnerabilities ?? {};
           console.log('Whole-tree audit counts (unrelated findings may remain):');
-          console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {}, null, 2));
+          console.log(JSON.stringify(counts, null, 2));
+          const rows = Object.entries(report.vulnerabilities ?? {});
+          const viaText = (item) => (item.via ?? []).map((entry) => (
+            typeof entry === 'string' ? entry : (entry.url ? '[' + entry.name + '](' + entry.url + ')' : entry.name)
+          )).join('; ');
+          const summary = [
+            '# Electron 45 aggregate-lock npm audit',
+            '',
+            '- Toolchain: Node `24.24.0`, npm `11.21.3`',
+            '- Whole-tree counts: `' + JSON.stringify(counts) + '`',
+            '- Targeted tar/node-gyp advisory assertions: passed',
+            '',
+            '| Package | Severity | Direct | Vulnerable range | Fix available | Nodes | Advisories |',
+            '|---|---|---:|---|---|---|---|',
+            ...rows.map(([name, item]) => '| ' + name + ' | ' + item.severity + ' | ' +
+              (item.isDirect ? 'yes' : 'no') + ' | ' + (item.range ?? '') + ' | ' +
+              JSON.stringify(item.fixAvailable) + ' | ' + (item.nodes ?? []).join(', ') + ' | ' +
+              viaText(item) + ' |'),
+            '',
+            'This is a diagnostic report; remaining entries are not claimed as fixed by the tar/node-gyp patch.'
+          ];
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\\n') + '\\n');
           NODE
+
+      - name: Upload complete aggregate-lock npm audit JSON
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: electron-45-aggregate-npm-audit
+          path: ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 30
