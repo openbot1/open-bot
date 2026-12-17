@@ -25,6 +25,8 @@
  * request cho user và gọi `decide`.
  */
 
+import { sanitizeHarnessPayload } from '../harness/ndjson';
+
 export const MCP_APPS_V15_CONSENT_VERSION = '15.0.0';
 /** Consent mặc định hết hạn sau 5 phút. */
 export const UI_V15_CONSENT_DEFAULT_TTL_MS = 5 * 60 * 1000;
@@ -205,8 +207,11 @@ const SECRET_ARG_KEY_RE = /(password|passwd|secret|token|api[_-]?key|auth|creden
  * mà không bị rò rỉ secret vào log/panel.
  */
 export function summarizeArgsForConsentV15(args: Record<string, unknown>): string {
+  // Sanitize nested objects and free-form credential patterns before the
+  // consent-specific display limits are applied.
+  const safeArgs = sanitizeHarnessPayload('result', { args })['args'] as Record<string, unknown>;
   const redacted: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(args)) {
+  for (const [key, value] of Object.entries(safeArgs)) {
     if (SECRET_ARG_KEY_RE.test(key)) {
       redacted[key] = '*** (đã che)';
       continue;

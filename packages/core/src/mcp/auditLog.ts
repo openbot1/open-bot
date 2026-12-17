@@ -9,10 +9,11 @@
  * and tamper-evident: entries form a SHA-256 hash chain, so editing or
  * deleting a middle entry breaks `verifyChain()`.
  *
- * Security: arguments and results are redacted BEFORE they are stored —
- * secret-looking keys (api key, token, password, authorization, ...) are
- * replaced with `[REDACTED]` and long values are truncated. The raw
- * secret never reaches the log, the file store, or the UI.
+ * Security: newly recorded v2 arguments, results, metadata and error
+ * messages are redacted BEFORE they are stored. FileMcpAuditLog preserves
+ * legacy v1 rows unchanged to keep their hash chain verifiable; mixed/legacy
+ * exports may still contain historical secrets and must not be assumed safe
+ * to share.
  *
  * Pure Node stdlib, no dependency. Used by both `mcp/client.ts`
  * (direction 'client') and `mcp/server.ts` (direction 'server').
@@ -22,8 +23,10 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-/** Schema version of one audit entry — bump when the shape changes. */
-export const MCP_AUDIT_LOG_VERSION = 1;
+import { sanitizeHarnessPayload } from '../harness/ndjson';
+
+/** Schema version of one audit entry — bump when its shape or field semantics change. */
+export const MCP_AUDIT_LOG_VERSION = 2;
 
 /** Marker written in place of a redacted value. */
 export const MCP_AUDIT_REDACTED = '[REDACTED]';
@@ -67,7 +70,7 @@ export interface McpAuditEntry {
   promptName?: string;
   /** Who made the call: bot id / caller label supplied by the caller. */
   caller?: string;
-  /** MCP session id when one exists (Streamable HTTP). */
+  /** Session identifier; v2 records store a SHA-256 fingerprint, while legacy v1 rows retain the original raw value. */
   sessionId?: string;
   /** JSON-RPC request id when one exists. */
   requestId?: string | number;
@@ -81,7 +84,7 @@ export interface McpAuditEntry {
   outcome: McpAuditOutcome;
   /** JSON-RPC / transport error code when `outcome` is `error`. */
   errorCode?: number;
-  /** Error message (already stripped of secret values by the caller). */
+  /** Error message sanitized at the record boundary before storage. */
   errorMessage?: string;
   /** Wall-clock duration of the call, milliseconds. */
   durationMs: number;
@@ -100,6 +103,7 @@ export interface McpAuditRecordInput {
   resourceUri?: string;
   promptName?: string;
   caller?: string;
+  /** Raw MCP session ID; record() stores only its SHA-256 fingerprint. */
   sessionId?: string;
   requestId?: string | number;
   /** Raw arguments — redacted inside `record()`, never stored raw. */
@@ -182,6 +186,7 @@ const SECRET_KEY_FRAGMENTS = [
   'credential',
   'passphrase',
   'license_key',
+  'signature',
 ];
 
 /** Value patterns that look like a bearer token or an `sk-...` key. */
@@ -189,7 +194,7 @@ const SECRET_VALUE_PATTERNS = [/^Bearer\s+\S+$/i, /^sk-[A-Za-z0-9_-]{8,}$/, /^xo
 
 function isSecretKey(key: string): boolean {
   const lower = key.toLowerCase();
-  return SECRET_KEY_FRAGMENTS.some((fragment) => lower.includes(fragment));
+  return lower === 'sig' || SECRET_KEY_FRAGMENTS.some((fragment) => lower.includes(fragment));
 }
 
 function looksLikeSecretValue(value: string): boolean {
@@ -199,6 +204,16 @@ function looksLikeSecretValue(value: string): boolean {
 function truncateString(value: string): string {
   if (value.length <= MCP_AUDIT_MAX_STRING_CHARS) return value;
   return `${value.slice(0, MCP_AUDIT_MAX_STRING_CHARS)}…[truncated ${value.length - MCP_AUDIT_MAX_STRING_CHARS} chars]`;
+}
+
+function fingerprintAuditSessionId(value: string): string {
+  return `sha256:${crypto.createHash('sha256').update(value, 'utf8').digest('hex')}`;
+}
+
+function sanitizeAuditText(value: string): string {
+  const sanitized = sanitizeHarnessPayload('result', { text: value })['text'];
+  if (typeof sanitized !== 'string') return MCP_AUDIT_REDACTED;
+  return sanitized.replace(/<redacted>/gi, MCP_AUDIT_REDACTED);
 }
 
 /**
@@ -211,8 +226,9 @@ function truncateString(value: string): string {
 export function redactMcpSecrets(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') {
-    if (looksLikeSecretValue(value)) return MCP_AUDIT_REDACTED;
-    return truncateString(value);
+    const sanitized = sanitizeAuditText(value);
+    if (looksLikeSecretValue(value) && sanitized === value) return MCP_AUDIT_REDACTED;
+    return truncateString(sanitized);
   }
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (depth >= MCP_AUDIT_MAX_DEPTH) return '[DEPTH-LIMIT]';
@@ -258,8 +274,7 @@ export function serializeMcpAuditArgs(value: unknown): { json: string; truncated
 export function summarizeMcpResult(result: unknown): string {
   if (result === undefined) return '(no result)';
   if (typeof result === 'string') {
-    const clean = looksLikeSecretValue(result) ? MCP_AUDIT_REDACTED : result;
-    return truncateString(clean);
+    return truncateString(sanitizeAuditText(result));
   }
   if (typeof result === 'object' && result !== null) {
     const record = result as Record<string, unknown>;
@@ -272,10 +287,10 @@ export function summarizeMcpResult(result: unknown): string {
         : '';
     const prefix = isError ? 'isError=true' : 'ok';
     const parts = [prefix, count !== undefined ? `${count} content item(s)` : undefined];
-    if (firstText) parts.push(truncateString(firstText));
+    if (firstText) parts.push(truncateString(sanitizeAuditText(firstText)));
     return parts.filter(Boolean).join(' — ');
   }
-  return truncateString(String(result));
+  return truncateString(sanitizeAuditText(String(result)));
 }
 
 /** Canonical string of an entry (without `hash`) for the hash chain. */
@@ -378,20 +393,28 @@ export class McpAuditLog {
       seq,
       at,
       direction: input.direction,
-      server: input.server,
-      method: input.method,
-      ...(input.tool !== undefined ? { tool: input.tool } : {}),
-      ...(input.resourceUri !== undefined ? { resourceUri: input.resourceUri } : {}),
-      ...(input.promptName !== undefined ? { promptName: input.promptName } : {}),
-      ...(input.caller !== undefined ? { caller: input.caller } : {}),
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-      ...(input.requestId !== undefined ? { requestId: input.requestId } : {}),
+      server: sanitizeAuditText(input.server),
+      method: sanitizeAuditText(input.method),
+      ...(input.tool !== undefined ? { tool: sanitizeAuditText(input.tool) } : {}),
+      ...(input.resourceUri !== undefined ? { resourceUri: truncateString(sanitizeAuditText(input.resourceUri)) } : {}),
+      ...(input.promptName !== undefined ? { promptName: sanitizeAuditText(input.promptName) } : {}),
+      ...(input.caller !== undefined ? { caller: sanitizeAuditText(input.caller) } : {}),
+      ...(input.sessionId !== undefined ? { sessionId: fingerprintAuditSessionId(input.sessionId) } : {}),
+      ...(input.requestId !== undefined ? { requestId: typeof input.requestId === 'string' ? sanitizeAuditText(input.requestId) : input.requestId } : {}),
       ...(args !== undefined ? { args } : {}),
       ...(argsTruncated !== undefined ? { argsTruncated } : {}),
-      ...(input.resultSummary !== undefined ? { resultSummary: input.resultSummary } : {}),
+      ...(input.resultSummary !== undefined
+        ? { resultSummary: truncateString(sanitizeAuditText(input.resultSummary)) }
+        : {}),
       outcome: input.outcome,
       ...(input.errorCode !== undefined ? { errorCode: input.errorCode } : {}),
-      ...(input.errorMessage !== undefined ? { errorMessage: truncateString(input.errorMessage) } : {}),
+      ...(input.errorMessage !== undefined
+        ? {
+            errorMessage: truncateString(
+              String(sanitizeHarnessPayload('result', { errorMessage: input.errorMessage })['errorMessage'] ?? ''),
+            ),
+          }
+        : {}),
       durationMs: Math.max(0, Math.round(input.durationMs)),
       prevHash: this.lastHash,
     };

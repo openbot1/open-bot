@@ -7,12 +7,15 @@ Imagine, no cloud VM / accounts / payments.
 
 The MCP spec defines no standard call log, so open-bot defines its own.
 
-**Entry** (`McpAuditEntry`, schema version 1): `seq`, `at` (ISO),
+**Entry** (`McpAuditEntry`, schema version 2): `seq`, `at` (ISO),
 `direction` (`client` | `server`), `server`, `method`, `tool` /
-`resourceUri` / `promptName` (when applicable), `caller`, `sessionId`,
+`resourceUri` / `promptName` (when applicable), `caller`, `sessionId`
+(new entries store a stable `sha256:` fingerprint, not the raw session identifier),
 `requestId`, `args` (**redacted**), `resultSummary`, `outcome`
 (`ok` | `tool-error` | `error` | `cancelled`), `errorCode`,
 `errorMessage`, `durationMs`, plus `prevHash` / `hash` (SHA-256 chain).
+
+Schema version 2 changes the meaning of `sessionId` to a stable SHA-256 fingerprint for newly recorded entries. Version-1 history is retained with its original raw value and chain hash; the loader does not reinterpret old rows.
 
 **Redaction** (`redactMcpSecrets`): keys matching `api_key`, `token`,
 `secret`, `password`, `authorization`, `bearer`, `private_key`,
@@ -21,11 +24,16 @@ The MCP spec defines no standard call log, so open-bot defines its own.
 replaced too; long strings / payloads are truncated (500 chars per
 string, 4 000 chars per serialized args object). Redaction happens
 **before** storage — a raw secret never reaches the log, the file, or
-the UI. `McpAuditLog.exportJsonLines()` is safe to share.
+the UI. `McpAuditLog.exportJsonLines()` preserves sanitized newly recorded v2 entries; mixed or legacy JSONL files may still contain historical credentials (see the sharing warning below).
 
 **Storage**: `McpAuditLog` is an in-memory ring buffer (default 2 000
 entries); `FileMcpAuditLog` appends every entry to a JSONL file and
 rebuilds the chain on load (corrupt lines counted and skipped).
+
+Existing JSONL entries are loaded unchanged so their original hash chain remains verifiable. Consequently, records created before the current redaction policy may still contain raw session IDs or credentials in previously stored fields. This change applies to newly recorded entries and does not rewrite or silently discard historical records; any historical-log sanitization/rotation requires a separately reviewed policy that preserves audit evidence.
+
+**Sharing warning:** `exportJsonLines()` preserves legacy rows unchanged for chain verification. A file containing any pre-v2 entries is **not safe to share by default**, even though newly recorded v2 entries are sanitized. Treat mixed/legacy exports as sensitive until every v1 row has been independently reviewed or sanitized by a separate, evidence-preserving export workflow. The phrase “safe to share” applies only to newly recorded v2 entries, not arbitrary historical JSONL files.
+
 `verifyChain()` detects edits to any kept entry.
 
 **Query** (`query` / `summarize`): filter by server, method, tool,
