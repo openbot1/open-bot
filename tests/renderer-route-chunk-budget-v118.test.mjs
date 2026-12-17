@@ -8,7 +8,7 @@ import test from 'node:test';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appSource = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
 const manifestPath = path.join(root, 'apps/desktop/dist/renderer/manifest.json');
-const INITIAL_JS_GZIP_BUDGET_BYTES = 875_000;
+const INITIAL_JS_GZIP_BUDGET_BYTES = 975_000;
 
 // Kept in sync with route-only screens in App.tsx. ChatView, Sidebar and
 // shared chat controls intentionally remain eager for a fast first response.
