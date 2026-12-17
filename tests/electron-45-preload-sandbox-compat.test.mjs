@@ -59,10 +59,10 @@ test('desktop manifest and lockfile pin the same supported Electron release and 
 
 
 test('CI and native release workflows install the Electron binary required by direct CDP harnesses', () => {
-  const ciSteps = [...ciWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\\s+run: npx install-electron --no/g)];
-  const releaseSteps = [...releaseWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\\s+run: npx install-electron --no/g)];
+  const ciSteps = [...ciWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\s+run: npx install-electron --no/g)];
+  const releaseSteps = [...releaseWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\s+run: npx install-electron --no/g)];
   assert.equal(ciSteps.length, 2, 'Linux shards and platform jobs must install the pinned Electron runtime');
   assert.equal(releaseSteps.length, 3, 'macOS, Windows and Linux release jobs run the full suite and must install Electron');
-  assert.equal((ciWorkflow.match(/run: npm ci\\n\\s+- name: Install Electron runtime binary/g) ?? []).length, 2);
-  assert.equal((releaseWorkflow.match(/run: npm ci\\n\\s+- name: Install Electron runtime binary/g) ?? []).length, 3);
+  assert.equal((ciWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary/g) ?? []).length, 2);
+  assert.equal((releaseWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary/g) ?? []).length, 3);
 });
