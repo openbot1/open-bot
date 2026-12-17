@@ -35,6 +35,7 @@ test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
     'automations-runs-changed-smoke-v066.test.mjs',
     'confirm-modal-automations-smoke.test.mjs',
     'connected-apps-v067b-smoke.test.mjs',
+    'connected-apps-v067b-renderer.test.mjs',
     'github-pat-revalidate-e2e-v071.test.mjs',
     'mcp-marketplace-view-v067a-smoke.test.mjs',
     'mcp-marketplace-view-v068a-http-smoke.test.mjs',
