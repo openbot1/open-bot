@@ -16,7 +16,9 @@ test('sidebar navigation uses a named landmark and an explicit disclosure relati
   const button = sidebar.slice(buttonStart, buttonStart + 450);
   assert.ok(button.includes('aria-expanded={navOpen}'));
   assert.ok(button.includes('aria-controls="sidebar-nav-dropdown"'));
-  assert.ok(button.includes("aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}"));
+  assert.ok(button.includes('aria-label={activeNavItem'));
+  assert.ok(button.includes("t('sidebar.navMenuClose')") && button.includes("t('sidebar.navMenu')"));
+  assert.ok(button.includes('activeNavItem.label'), 'accessible name includes the current destination when one exists');
   assert.ok(sidebar.includes('<div className="sidebar-nav-dropdown" id="sidebar-nav-dropdown"'));
   assert.ok(!sidebar.includes('aria-haspopup="menu"'), 'disclosure does not claim an ARIA menu widget');
   assert.ok(!sidebar.includes('role="menu"') && !sidebar.includes('role="menuitem"'));
