@@ -666,17 +666,17 @@ export default function RunReplayView({ onBack }: Props) {
                 </div>
               )}
 
-              {loading && <p>{t('runlog.loading')}</p>}
-              {!loading && events.length === 0 && !error && <p className="empty">{t('runlog.empty')}</p>}
+              {loading && <p role="status" aria-live="polite" aria-atomic="true">{t('runlog.loading')}</p>}
+              {!loading && events.length === 0 && !error && <p className="empty" role="status" aria-live="polite" aria-atomic="true">{t('runlog.empty')}</p>}
               {events.length > 0 && (
                 <>
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ color: 'var(--text-dim)', fontSize: 13 }}>
+                    <span role="status" aria-live="polite" aria-atomic="true" style={{ color: 'var(--text-dim)', fontSize: 13 }}>
                       {t('runlog.count', { count: String(events.length), total: String(total) })}
                     </span>
                   </div>
-                  <div className="run-history-event-scroll">
-                    <ul className="run-history-event-list">
+                  <div className="run-history-event-scroll" aria-busy={loadingMore}>
+                    <ul className="run-history-event-list" id="run-history-event-list">
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
@@ -725,14 +725,18 @@ export default function RunReplayView({ onBack }: Props) {
                       })}
                     </ul>
                   </div>
+                  {loadingMore && (
+                    <p role="status" aria-live="polite" aria-atomic="true">{t('runlog.loading')}</p>
+                  )}
                   {pageOffset < total && (
                     <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
                       <button
                         className="btn secondary"
+                        aria-controls="run-history-event-list"
                         onClick={() => void loadPage(selectedRun.runId, pageOffset, true)}
                         disabled={loadingMore}
                       >
-                        {t('runlog.loadMore')}
+                        {loadingMore ? t('runlog.loading') : t('runlog.loadMore')}
                       </button>
                     </div>
                   )}
