@@ -44,7 +44,6 @@ const JS_TIMEOUT_MS = 15000;
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-
 function captureElectronOutput(chunk) {
   electronOutput += chunk.toString();
   if (electronOutput.length > 12_000) electronOutput = electronOutput.slice(-12_000);
@@ -185,6 +184,7 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
+  // Chromium writes its OS-assigned CDP port to DevToolsActivePort when port=0.
   const userDataDir = path.join(tmpDir, 'user-data');
   fs.mkdirSync(userDataDir, { recursive: true });
   child = spawn(ELECTRON, [
