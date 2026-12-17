@@ -13,7 +13,7 @@ export function summarizeNpmAuditReport(report) {
   const minimatch = vulnerabilities.minimatch ?? null;
   const advisories = Array.isArray(minimatch?.via) ? minimatch.via : [];
   const scopedAdvisory = advisories.find((entry) => typeof entry === 'object' && (entry.url?.includes(GHSA) || entry.source?.toString() === GHSA));
-  if (scopedAdvisory) throw new Error(`npm audit reports ${GHSA} for minimatch: ${JSON.stringify(scopedAdvisory)}`);
+  if (scopedAdvisory) throw new Error(`npm audit reports ${GHSA} for minimatch: ${JSON.stringify({ advisory: scopedAdvisory, nodes: minimatch.nodes ?? [] })}`);
   return {
     counts: { info: counts.info ?? 0, low: counts.low ?? 0, moderate: counts.moderate ?? 0, high: counts.high ?? 0, critical: counts.critical ?? 0, total: counts.total },
     minimatchAdvisory: null,
