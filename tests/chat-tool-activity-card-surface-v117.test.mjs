@@ -13,7 +13,7 @@ const locales = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
 test('tool activity cards expose distinct running, completed and stopped states', () => {
   assert.ok(chat.includes('data-tool-status={toolStatus}'));
   assert.ok(chat.includes("const toolStatus = !ev.done ? 'running' : ev.stopped ? 'stopped' : 'done'"));
-  assert.ok(chat.includes("'tool-card-status-' + toolStatus"));
+  assert.ok(chat.includes("'tool-card-status tool-card-status-' + toolStatus"));
   assert.ok(chat.includes('toolStatusLabel'));
   assert.ok(css.includes('.tool-card-status-running'));
   assert.ok(css.includes('.tool-card-status-done'));
