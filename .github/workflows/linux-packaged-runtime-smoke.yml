@@ -48,7 +48,7 @@ jobs:
         run: npm run build
 
       - name: Build unpacked Linux desktop package (no signing or upload)
-        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir --publish never
 
       - name: Launch packaged app and verify renderer / preload bridge
         run: xvfb-run -a node scripts/ci/verify-linux-packaged-electron.mjs
