@@ -74,6 +74,8 @@ test('Electron 45 compatibility workflow preserves the complete audit report as 
   assert.ok(workflow.includes("actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38"));
   assert.ok(!workflow.includes("actions/checkout@v4"));
   assert.ok(!workflow.includes("actions/setup-node@v4"));
-  assert.ok(workflow.includes("fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY"));
+  assert.ok(workflow.includes("import { appendFileSync, readFileSync } from 'node:fs'"));
+  assert.ok(workflow.includes("appendFileSync(process.env.GITHUB_STEP_SUMMARY"));
+  assert.ok(!workflow.includes("fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY"));
   assert.ok(workflow.includes("const rows = Object.entries(report.vulnerabilities ?? {})"));
 });
