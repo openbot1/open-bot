@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mainSource = readFileSync(path.join(REPO_ROOT, 'apps/desktop/src/main/main.ts'), 'utf8');
 const preloadSource = readFileSync(path.join(REPO_ROOT, 'apps/desktop/src/main/preload.ts'), 'utf8');
+const ciWorkflow = readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
+const releaseWorkflow = readFileSync(path.join(REPO_ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
 
 test('every desktop BrowserWindow keeps the sandboxed, isolated renderer boundary', () => {
   const windows = [...mainSource.matchAll(/new BrowserWindow\s*\(\s*\{([\s\S]*?)^\s{2}\}\);/gm)];
@@ -53,4 +55,14 @@ test('desktop manifest and lockfile pin the same supported Electron release and 
   ]) {
     assert.ok(lock.packages[name], `lockfile must retain referenced native / ABI package ${name}`);
   }
+});
+
+
+test('CI and native release workflows install the Electron binary required by direct CDP harnesses', () => {
+  const ciSteps = [...ciWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\\s+run: npx install-electron --no/g)];
+  const releaseSteps = [...releaseWorkflow.matchAll(/- name: Install Electron runtime binary for direct renderer harnesses\\s+run: npx install-electron --no/g)];
+  assert.equal(ciSteps.length, 2, 'Linux shards and platform jobs must install the pinned Electron runtime');
+  assert.equal(releaseSteps.length, 3, 'macOS, Windows and Linux release jobs run the full suite and must install Electron');
+  assert.equal((ciWorkflow.match(/run: npm ci\\n\\s+- name: Install Electron runtime binary/g) ?? []).length, 2);
+  assert.equal((releaseWorkflow.match(/run: npm ci\\n\\s+- name: Install Electron runtime binary/g) ?? []).length, 3);
 });
