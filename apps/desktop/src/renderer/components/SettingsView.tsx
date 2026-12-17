@@ -2127,7 +2127,18 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
           })
         )
       ) : (
-        renderTab(activeTab)
+        SETTINGS_TABS.map((tab) => (
+          <div
+            key={tab.id}
+            id={`settings-tabpanel-${tab.id}`}
+            role="tabpanel"
+            aria-labelledby={`settings-tab-${tab.id}`}
+            tabIndex={0}
+            hidden={activeTab !== tab.id}
+          >
+            {activeTab === tab.id ? renderTab(activeTab) : null}
+          </div>
+        ))
       )}
       {pendingConfirm && (
         <ConfirmModal
