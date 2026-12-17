@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { REDACTED } from '@open-bot/core';
-import { extractStructuredSecretValues, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from '../apps/desktop/src/main/toolEventSanitization.ts';
+import { collectKnownVaultSecrets, extractStructuredSecretValues, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from '../apps/desktop/src/main/toolEventSanitization.ts';
 
 test('live tool-call payloads redact nested secret fields and known provider keys without mutation', () => {
   const knownSecret = 'provider-secret-material-123456';
@@ -171,10 +171,9 @@ test('known redaction values cover stored and session-only credential namespaces
 
   assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in known namespaces');
   assert.ok(collector.includes('vault.getSecret(namespace, id)'), 'read values only for in-process redaction');
-  assert.equal(
-    collector.split('secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE)').length - 1,
-    2,
-    'both namespace-list and individual-entry read failures must mark discovery incomplete',
+  assert.ok(
+    collector.includes('collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES)'),
+    'main-process event routes use the injectable Vault collector',
   );
   assert.ok(source.includes('if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;'), 'error text fails closed when Vault discovery is incomplete');
   assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
@@ -365,4 +364,75 @@ test('incomplete Vault discovery still bounds arrays, depth and prototype-sensit
   assert.equal(safe.wide.length, 50);
   assert.equal(safe.wide[0].label, REDACTED);
   assert.equal(({}).polluted, undefined);
+});
+
+
+test('Vault namespace-list failures mark discovery incomplete and fail closed', () => {
+  const fakeVault = {
+    listSecrets(namespace) {
+      if (namespace === 'unreadable-namespace') throw new Error('vault index unavailable');
+      return ['access'];
+    },
+    getSecret(namespace, key) {
+      return namespace === 'healthy' && key === 'access' ? 'opaque-known-secret' : null;
+    },
+  };
+
+  const knownSecrets = collectKnownVaultSecrets(fakeVault, ['unreadable-namespace', 'healthy']);
+  assert.ok(knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE));
+  assert.ok(knownSecrets.includes('opaque-known-secret'));
+
+  const safe = sanitizeToolEventPayload({
+    name: 'tool_call',
+    args: { query: 'may contain an opaque credential', count: 3 },
+  }, knownSecrets);
+  assert.deepEqual(safe, {
+    name: REDACTED,
+    args: { query: REDACTED, count: 3 },
+  });
+});
+
+test('Vault entry-read failures mark discovery incomplete and fail closed', () => {
+  const fakeVault = {
+    listSecrets(namespace) {
+      return namespace === 'partial' ? ['readable', 'unreadable'] : [];
+    },
+    getSecret(namespace, key) {
+      if (key === 'unreadable') throw new Error('Vault entry cannot be decrypted');
+      return key === 'readable' ? 'opaque-known-secret' : null;
+    },
+  };
+
+  const knownSecrets = collectKnownVaultSecrets(fakeVault, ['partial']);
+  assert.ok(knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE));
+  assert.ok(knownSecrets.includes('opaque-known-secret'));
+
+  const safe = sanitizeToolEventPayload({
+    message: 'A credential could be embedded in this error string.',
+    nested: ['first opaque value', 'second opaque value'],
+    accepted: true,
+  }, knownSecrets);
+  assert.deepEqual(safe, {
+    message: REDACTED,
+    nested: [REDACTED, REDACTED],
+    accepted: true,
+  });
+});
+
+test('Vault discovery remains selective when every known namespace and entry is readable', () => {
+  const fakeVault = {
+    listSecrets(namespace) {
+      return namespace === 'oauth' ? ['token-set'] : [];
+    },
+    getSecret(namespace, key) {
+      return namespace === 'oauth' && key === 'token-set'
+        ? JSON.stringify({ access_token: 'structured-access-token', refresh_token: 'structured-refresh-token' })
+        : null;
+    },
+  };
+
+  const knownSecrets = collectKnownVaultSecrets(fakeVault, ['oauth', 'provider']);
+  assert.ok(!knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE));
+  assert.ok(knownSecrets.includes('structured-access-token'));
+  assert.ok(knownSecrets.includes('structured-refresh-token'));
 });
