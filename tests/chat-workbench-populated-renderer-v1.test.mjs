@@ -325,6 +325,25 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   assert.equal(codeRegion.overflowX, 'auto', 'code region keeps its horizontal scroll behavior');
   assert.equal(codeRegion.hasHorizontalOverflow, true, 'long code remains horizontally scrollable on mobile');
   await captureScreenshot('populated-chat-mobile-dark');
+  await cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'ArrowRight',
+    code: 'ArrowRight',
+    windowsVirtualKeyCode: 39,
+    nativeVirtualKeyCode: 39,
+  }, 5_000);
+  await cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'ArrowRight',
+    code: 'ArrowRight',
+    windowsVirtualKeyCode: 39,
+    nativeVirtualKeyCode: 39,
+  }, 5_000);
+  await waitFor(
+    `document.querySelector('[data-testid="code-block-scroll-region"]')?.scrollLeft > 0`,
+    2_000,
+    'ArrowRight scrolls the focused fenced-code region',
+  );
   await cdpCall('Emulation.clearDeviceMetricsOverride', {}, 5_000);
 
   const geometry = await evalJsStrict(`(() => {
