@@ -47,6 +47,7 @@ jobs:
           set -e
           echo "exit_code=$audit_status" >> "$GITHUB_OUTPUT"
           echo "npm audit command exit code: $audit_status"
+          export AUDIT_EXIT_CODE="$audit_status"
           test -s npm-audit.json
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
