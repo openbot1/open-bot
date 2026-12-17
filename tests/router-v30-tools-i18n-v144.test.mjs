@@ -152,6 +152,8 @@ test('tools: catalog list/get/refresh/stale', async (t) => {
   assert.equal(one.estimatedCostUsd, 2.5);
   const missing = await run(tools, 'router_v30_catalog_get', { provider: 'openai', modelId: 'khong-co' });
   assert.ok(missing.startsWith('Error:'));
+  // Existing catalog entries predate the refresh; the added entry receives the current fake time.
+  testNow += 100;
   const refreshed = await runJson(tools, 'router_v30_catalog_refresh', {
     entries: [
       {
@@ -176,9 +178,16 @@ test('tools: catalog list/get/refresh/stale', async (t) => {
   assert.equal(refreshed.rejected.length, 1);
   const after = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(after.count, 19);
-  // Advance the controlled clock: a just-refreshed entry has age zero until time moves.
+  // At age zero, only the 18 pre-existing entries are stale at a strict zero-ms threshold.
+  const staleAtZero = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
+  assert.equal(staleAtZero.staleCount, 18);
+  // At exactly one millisecond, the freshly added entry is still not stale (> is strict).
   testNow += 1;
-  const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
+  const staleAtOne = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 1 });
+  assert.equal(staleAtOne.staleCount, 18);
+  // Move beyond the strict boundary; now all 19 entries are stale.
+  testNow += 1;
+  const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 1 });
   assert.equal(stale.staleCount, 19);
   assert.equal(stale.autoRefresh.should, false);
   assert.equal(stale.autoRefresh.reason, 'auto-refresh disabled');
