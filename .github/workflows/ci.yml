@@ -34,12 +34,12 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
@@ -68,7 +68,7 @@ jobs:
         run: bash .github/scripts/install-linux-test-deps.sh
 
       - name: Set up Python for Linux office fixtures
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
@@ -97,12 +97,12 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
@@ -139,14 +139,6 @@ jobs:
           audit_status=0
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
           node .github/scripts/check-vite-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
-
-      - name: Verify minimatch has no v26 audit advisory
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          audit_status=0
-          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
-          node .github/scripts/check-minimatch-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
 
       - name: Verify minimatch has no v26 audit advisory
         if: runner.os == 'Linux'
