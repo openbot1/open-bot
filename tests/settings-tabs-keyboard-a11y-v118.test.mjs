@@ -41,7 +41,7 @@ test('settings tab keys wrap and support Home and End', () => {
   assert.equal(getSettingsTabForKey(ids[2], 'Enter'), null);
 });
 
-test('settings search controls a labelled result region and retains a live result count', () => {
+test('settings search controls a labelled result region and removes the tab strip while active', () => {
   assert.ok(tabBar.includes('hidden={query.trim().length > 0}'));
   assert.ok(tabBar.includes("aria-controls={query.trim().length > 0 ? 'settings-search-results' : undefined}"));
   assert.ok(tabBar.includes("aria-describedby={query.trim().length > 0 ? 'settings-search-status' : undefined}"));
