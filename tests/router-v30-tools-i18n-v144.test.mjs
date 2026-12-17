@@ -126,56 +126,65 @@ test('tools: createDefaultTools bind khong trung lap', () => {
 });
 
 test('tools: catalog list/get/refresh/stale', async () => {
-  const tools = createRouterV30Tools();
-  const all = await runJson(tools, 'router_v30_catalog_list', {});
-  assert.equal(all.count, 18);
-  assert.equal(all.summary.total, 18);
-  assert.equal(all.summary.catalogVersion, 30);
-  const gemini = await runJson(tools, 'router_v30_catalog_list', { provider: 'gemini' });
-  assert.equal(gemini.count, 4);
-  const free = await runJson(tools, 'router_v30_catalog_list', { tag: 'free' });
-  assert.equal(free.count, 4);
-  const rt = await runJson(tools, 'router_v30_catalog_list', { realtimeVoice: true });
-  assert.equal(rt.count, 1);
-  assert.equal(rt.entries[0].modelId, 'gpt-realtime-2.1');
-  const one = await runJson(tools, 'router_v30_catalog_get', {
-    provider: 'openai',
-    modelId: 'gpt-5.2-mini',
-    inputTokens: 1000000,
-    outputTokens: 1000000,
-  });
-  assert.equal(one.entry.modelId, 'gpt-5.2-mini');
-  assert.equal(one.estimatedCostUsd, 2.5);
-  const missing = await run(tools, 'router_v30_catalog_get', { provider: 'openai', modelId: 'khong-co' });
-  assert.ok(missing.startsWith('Error:'));
-  const refreshed = await runJson(tools, 'router_v30_catalog_refresh', {
-    entries: [
-      {
-        provider: 'openai',
-        modelId: 'gpt-5.3',
-        family: 'openai',
-        kind: 'text',
-        contextTokens: 400000,
-        maxOutputTokens: 128000,
-        inputPricePerMillionUsd: 6,
-        outputPricePerMillionUsd: 18,
-        qualityScore: 0.98,
-        estimatedLatencyMs: 2500,
-        capabilities: { toolCalling: true, vision: true, streaming: true, longContext: true, realtimeVoice: false, reasoning: true, jsonMode: true },
-        tags: ['flagship'],
-      },
-      { provider: 'bad', modelId: 'broken', contextTokens: -5 },
-    ],
-  });
-  assert.equal(refreshed.toVersion, 31);
-  assert.deepEqual(refreshed.added, ['openai::gpt-5.3']);
-  assert.equal(refreshed.rejected.length, 1);
-  const after = await runJson(tools, 'router_v30_catalog_list', {});
-  assert.equal(after.count, 19);
-  const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
-  assert.equal(stale.staleCount, 19);
-  assert.equal(stale.autoRefresh.should, false);
-  assert.equal(stale.autoRefresh.reason, 'auto-refresh disabled');
+  const originalDateNow = Date.now;
+  let fakeNow = originalDateNow();
+  Date.now = () => fakeNow;
+  try {
+    const tools = createRouterV30Tools();
+    const all = await runJson(tools, 'router_v30_catalog_list', {});
+    assert.equal(all.count, 18);
+    assert.equal(all.summary.total, 18);
+    assert.equal(all.summary.catalogVersion, 30);
+    const gemini = await runJson(tools, 'router_v30_catalog_list', { provider: 'gemini' });
+    assert.equal(gemini.count, 4);
+    const free = await runJson(tools, 'router_v30_catalog_list', { tag: 'free' });
+    assert.equal(free.count, 4);
+    const rt = await runJson(tools, 'router_v30_catalog_list', { realtimeVoice: true });
+    assert.equal(rt.count, 1);
+    assert.equal(rt.entries[0].modelId, 'gpt-realtime-2.1');
+    const one = await runJson(tools, 'router_v30_catalog_get', {
+      provider: 'openai',
+      modelId: 'gpt-5.2-mini',
+      inputTokens: 1000000,
+      outputTokens: 1000000,
+    });
+    assert.equal(one.entry.modelId, 'gpt-5.2-mini');
+    assert.equal(one.estimatedCostUsd, 2.5);
+    const missing = await run(tools, 'router_v30_catalog_get', { provider: 'openai', modelId: 'khong-co' });
+    assert.ok(missing.startsWith('Error:'));
+    fakeNow += 100; // Existing entries age while the refreshed entry receives a new timestamp.
+    const refreshed = await runJson(tools, 'router_v30_catalog_refresh', {
+      entries: [
+        {
+          provider: 'openai',
+          modelId: 'gpt-5.3',
+          family: 'openai',
+          kind: 'text',
+          contextTokens: 400000,
+          maxOutputTokens: 128000,
+          inputPricePerMillionUsd: 6,
+          outputPricePerMillionUsd: 18,
+          qualityScore: 0.98,
+          estimatedLatencyMs: 2500,
+          capabilities: { toolCalling: true, vision: true, streaming: true, longContext: true, realtimeVoice: false, reasoning: true, jsonMode: true },
+          tags: ['flagship'],
+        },
+        { provider: 'bad', modelId: 'broken', contextTokens: -5 },
+      ],
+    });
+    assert.equal(refreshed.toVersion, 31);
+    assert.deepEqual(refreshed.added, ['openai::gpt-5.3']);
+    assert.equal(refreshed.rejected.length, 1);
+    const after = await runJson(tools, 'router_v30_catalog_list', {});
+    assert.equal(after.count, 19);
+    fakeNow += 1; // Make the original entries stale but keep the newly refreshed one inside the 1ms boundary.
+    const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 1 });
+    assert.equal(stale.staleCount, 18);
+    assert.equal(stale.autoRefresh.should, false);
+    assert.equal(stale.autoRefresh.reason, 'auto-refresh disabled');
+  } finally {
+    Date.now = originalDateNow;
+  }
 });
 
 test('tools: route + latency record/stats', async () => {
