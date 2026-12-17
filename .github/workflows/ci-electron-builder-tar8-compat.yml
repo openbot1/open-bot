@@ -74,7 +74,7 @@ jobs:
             '',
             '- Toolchain: Node `24.24.0`, npm `11.21.3`',
             '- Whole-tree counts: `' + JSON.stringify(counts) + '`',
-            '- Targeted tar/node-gyp advisory assertions: passed',
+            '- Targeted tar/node-gyp/semver advisory assertions: passed',
             '',
             '| Package | Severity | Direct | Vulnerable range | Fix available | Nodes | Advisories |',
             '|---|---|---:|---|---|---|---|',
