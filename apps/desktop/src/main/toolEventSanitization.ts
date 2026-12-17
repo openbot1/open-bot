@@ -97,6 +97,49 @@ export function extractStructuredSecretValues(serialized: string): string[] {
   return [...values];
 }
 
+/**
+ * Read only explicitly known credential namespaces. Any incomplete scan
+ * makes the returned set carry a fail-closed marker, so the caller can
+ * redact every string leaf instead of trusting a partial credential set.
+ *
+ * The narrow reader interface lets tests inject list/read failures without
+ * importing Electron's main process or depending on a real Vault backend.
+ */
+export interface KnownVaultSecretReader {
+  listSecrets(namespace: string): string[];
+  getSecret(namespace: string, key: string): string | null;
+}
+
+export function collectKnownVaultSecrets(
+  vault: KnownVaultSecretReader,
+  namespaces: readonly string[],
+): string[] {
+  const secrets = new Set<string>();
+  for (const namespace of namespaces) {
+    let ids: string[];
+    try {
+      ids = vault.listSecrets(namespace);
+    } catch {
+      secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
+      continue;
+    }
+    for (const id of ids) {
+      try {
+        const value = vault.getSecret(namespace, id);
+        if (value) {
+          secrets.add(value);
+          for (const structuredSecret of extractStructuredSecretValues(value)) {
+            secrets.add(structuredSecret);
+          }
+        }
+      } catch {
+        secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
+      }
+    }
+  }
+  return [...secrets];
+}
+
 function containsCredential(value: string): boolean {
   return SECRET_VALUE_RE.test(value)
     || SECRET_ASSIGNMENT_RE.test(value)
