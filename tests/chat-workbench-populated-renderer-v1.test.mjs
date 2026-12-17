@@ -3,8 +3,10 @@
  *
  * This mounts the production ChatView component with deterministic fixture
  * messages and tool events, verifies display-only secret redaction and tool
- * states, and captures light/dark UI artifacts. It does not contact a model,
- * provider, filesystem, microphone or user account.
+ * states, and captures light/dark UI artifacts. It makes no live model,
+ * provider, network, microphone or user-account calls. It reads only checked-out
+ * renderer source/style assets and uses isolated temp/UI-artifact paths; it does
+ * not inspect arbitrary user/workspace files.
  *
  * Run on Linux: xvfb-run -a node --test tests/chat-workbench-populated-renderer-v1.test.mjs
  * Run on Windows/macOS: node --test tests/chat-workbench-populated-renderer-v1.test.mjs
