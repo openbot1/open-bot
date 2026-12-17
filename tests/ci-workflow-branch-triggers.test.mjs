@@ -14,6 +14,8 @@ test('full CI push matrix is limited to main while every PR branch keeps pull_re
   assert.match(pushBlock, /branches:\s*\["main"\]/);
   assert.doesNotMatch(pushBlock, /branches:\s*\["\*\*"\]/);
   assert.match(pullRequestBlock, /branches:\s*\["\*\*"\]/);
+  assert.ok(pullRequestBlock.includes('types: [opened, synchronize, reopened, ready_for_review]'));
+  assert.doesNotMatch(pullRequestBlock, /edited|labeled|unlabeled|closed/);
   assert.match(workflow, /shard:\s*\[1,\s*2,\s*3,\s*4,\s*5,\s*6,\s*7,\s*8\]/);
   assert.match(workflow, /os:\s*\[ubuntu-latest,\s*windows-latest,\s*macos-latest\]/);
 });
