@@ -89,4 +89,4 @@ test('CI and native release workflows use the version-pinned npm Electron instal
   assert.equal((releaseWorkflow.match(/run: npm ci\n\s+- name: Install Electron runtime binary for direct renderer harnesses/g) ?? []).length, 3);
   assert.doesNotMatch(ciWorkflow, /npx install-electron/, 'CI must use the pinned local installer script');
   assert.doesNotMatch(releaseWorkflow, /npx install-electron/, 'native release must use the pinned local installer script');
-
+});
