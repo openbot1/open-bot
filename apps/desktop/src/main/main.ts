@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
-import { extractStructuredSecretValues, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';
+import { collectKnownVaultSecrets, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';
 import { handleRendererCrashReport } from './rendererCrashReportIpc';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -1345,32 +1345,7 @@ const KNOWN_SECRET_NAMESPACES = [
  * also includes session-only entries in each known namespace.
  */
 function knownVaultSecrets(): string[] {
-  const secrets = new Set<string>();
-  for (const namespace of KNOWN_SECRET_NAMESPACES) {
-    let ids: string[];
-    try {
-      ids = vault.listSecrets(namespace);
-    } catch {
-      // An incomplete namespace scan cannot prove opaque values are absent.
-      secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
-      continue;
-    }
-    for (const id of ids) {
-      try {
-        const value = vault.getSecret(namespace, id);
-        if (value) {
-          secrets.add(value);
-          for (const structuredSecret of extractStructuredSecretValues(value)) {
-            secrets.add(structuredSecret);
-          }
-        }
-      } catch {
-        // An unreadable entry cannot be compared; fail closed for this event.
-        secrets.add(VAULT_SECRET_DISCOVERY_INCOMPLETE);
-      }
-    }
-  }
-  return [...secrets];
+  return collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES);
 }
 
 /** Redact errors before returning them to the renderer or log. */
