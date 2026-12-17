@@ -29,3 +29,27 @@ test('CDP helper rejects malformed or out-of-range active-port records', async (
   fs.writeFileSync(path.join(userDataDir, 'DevToolsActivePort'), '43123\n/not-a-browser-endpoint\n', 'utf8');
   await assert.rejects(readDevToolsPort(userDataDir), /invalid browser WebSocket path/);
 });
+
+
+test('Electron CDP smokes use isolated profiles and OS-assigned ports', () => {
+  for (const name of [
+    'automations-runs-changed-smoke-v066.test.mjs',
+    'confirm-modal-automations-smoke.test.mjs',
+    'connected-apps-v067b-smoke.test.mjs',
+    'github-pat-revalidate-e2e-v071.test.mjs',
+  ]) {
+    const source = fs.readFileSync(new URL('./' + name, import.meta.url), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, name + ' must request an OS-assigned port');
+    assert.match(source, /readDevToolsPort\(electronUserDataDir\)/, name + ' must discover its port from the isolated profile');
+    assert.match(source, /--user-data-dir=\$\{electronUserDataDir\}/, name + ' must isolate Chromium profile metadata');
+    assert.doesNotMatch(source, /\bCDP_PORT\s*=/, name + ' must not derive a fixed port from process.pid');
+  }
+});
+
+test('dual-app UI verification smoke assigns a separate CDP port to each profile', () => {
+  const source = fs.readFileSync(new URL('./ui-13-verify-smoke.test.mjs', import.meta.url), 'utf8');
+  assert.match(source, /--remote-debugging-port=0/);
+  assert.match(source, /readDevToolsPort\(this\.cdpUserDataDir\)/);
+  assert.match(source, /--user-data-dir=\$\{this\.cdpUserDataDir\}/);
+  assert.doesNotMatch(source, /this\.cdpPort = 9500/);
+});
