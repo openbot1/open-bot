@@ -54,3 +54,18 @@ test('packaged smoke reports Electron signal exits instead of waiting for the fu
   assert.ok(script.includes('`signal ${child.signalCode}`'));
   assert.ok(script.includes('Packaged Electron exited early with ${exitReason}'));
 });
+
+test('packaged-runtime smoke pins all external workflow actions to immutable commit SHAs', () => {
+  const uses = workflow
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('uses: '))
+    .map((line) => line.slice(6).split(' #')[0]);
+  assert.ok(uses.includes('actions/checkout@11d5960a326750d5838078e36cf38b85af677262'));
+  assert.ok(uses.includes('actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'));
+  for (const actionRef of uses) {
+    const separator = actionRef.lastIndexOf('@');
+    assert.ok(separator > 0, `action ref must include a SHA: ${actionRef}`);
+    assert.equal(/^[a-f0-9]{40}$/i.test(actionRef.slice(separator + 1)), true, `mutable action ref: ${actionRef}`);
+  }
+});
