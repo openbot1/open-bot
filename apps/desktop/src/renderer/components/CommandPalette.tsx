@@ -121,7 +121,7 @@ export default function CommandPalette({
   // element that opened the palette.
   const focusTransferRef = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
