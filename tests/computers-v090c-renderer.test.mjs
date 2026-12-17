@@ -37,10 +37,26 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+let electronOutput = '';
+let electronSpawnError = null;
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function captureElectronOutput(chunk) {
+  electronOutput += chunk.toString();
+  if (electronOutput.length > 12_000) electronOutput = electronOutput.slice(-12_000);
+}
+
+function electronFailureDetails() {
+  if (electronSpawnError) return `spawn error: ${electronSpawnError}`;
+  if (!child) return 'Electron process was not created';
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return `Electron exited before CDP became ready (exit=${child.exitCode}, signal=${child.signalCode})`;
+  }
+  return '';
+}
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-computers-v090c-'));
 const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
@@ -111,9 +127,13 @@ async function connectCdp() {
     } catch {
       // Electron is starting or Chromium has not published a complete active-port record.
     }
+    const failure = electronFailureDetails();
+    if (failure) {
+      throw new Error(`${failure}\nElectron output:\n${electronOutput || '(no output captured)'}`);
+    }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
+  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s on 127.0.0.1:${activePort ?? 'pending ephemeral port'} (DevToolsActivePort published: ${activePort !== null}).\nElectron output:\n${electronOutput || '(no output captured)'}`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -163,7 +183,9 @@ app.whenReady().then(() => {
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stdout.on('data', captureElectronOutput);
+  child.stderr.on('data', captureElectronOutput);
+  child.on('error', (error) => { electronSpawnError = error.message; });
   await connectCdp();
 }
 
