@@ -187,6 +187,7 @@ export default function Sidebar({ bots, activeView, selectedBotId, onSelect, onC
   ];
   // The planner view uses the user-facing "Plans" destination key.
   const activeNavKey = activeView === 'planner' ? 'plans' : activeView;
+  const activeNavItem = navItems.find((item) => item.key === activeNavKey) ?? null;
   const searching = query.trim() !== '';
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
 
@@ -466,16 +467,25 @@ export default function Sidebar({ bots, activeView, selectedBotId, onSelect, onC
       <div style={{ flex: 1 }} />
       <nav className="sidebar-nav" aria-label={t('sidebar.navigation')}>
         <button
-          className="btn secondary"
+          className="btn secondary sidebar-nav-menu-trigger"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
           aria-expanded={navOpen}
           aria-controls="sidebar-nav-dropdown"
-          aria-label={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
+          aria-label={activeNavItem
+            ? `${navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}; ${activeNavItem.label}`
+            : navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
           onClick={() => setNavOpen((v) => !v)}
-          title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
+          title={activeNavItem
+            ? `${navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')} — ${activeNavItem.label}`
+            : navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
-          {collapsed ? '⋯' : t('sidebar.navMenu')}
+          <span className="sidebar-nav-menu-label">{collapsed ? '⋯' : t('sidebar.navMenu')}</span>
+          {!collapsed && activeNavItem && (
+            <span className="sidebar-nav-current" aria-hidden="true">
+              {activeNavItem.label}
+            </span>
+          )}
         </button>
         {navOpen && (
           <>
