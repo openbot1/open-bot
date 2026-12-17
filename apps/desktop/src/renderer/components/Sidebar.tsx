@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -127,11 +127,17 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   // a wall of buttons. Esc closes the menu (and the thread-delete
   // modal below); picking a destination closes it too.
   const [navOpen, setNavOpen] = useState(false);
+  const navMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!navOpen && !deleteTarget) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setNavOpen(false);
+        if (navOpen) {
+          setNavOpen(false);
+          // The dropdown unmounts on close; keep keyboard focus on its
+          // persistent trigger instead of leaving focus on a detached row.
+          navMenuButtonRef.current?.focus();
+        }
         setDeleteTarget(null);
       }
     };
@@ -442,6 +448,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
       <div style={{ flex: 1 }} />
       <nav className="sidebar-nav" aria-label={t('sidebar.navigation')}>
         <button
+          ref={navMenuButtonRef}
           className="btn secondary"
           style={{ width: '100%' }}
           data-testid="sidebar-nav-menu"
