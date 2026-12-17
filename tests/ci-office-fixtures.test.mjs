@@ -13,7 +13,7 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
   const fullSuite = workflow.indexOf('name: Test (Linux, under xvfb, eight file shards)');
   assert.ok(installStep >= 0 && setupPython > installStep && generateStep > setupPython && fullSuite > generateStep,
     'Linux dependency installation, Python setup and fixture generation must run in order before the full suite');
-  assert.match(workflow, /uses: actions\\/setup-python@[a-f0-9]{40} # v6/);
+  assert.ok(workflow.includes('uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6'));
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
   assert.match(install, /apt-get install[^\n]*libreoffice-writer/);
