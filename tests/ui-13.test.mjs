@@ -221,9 +221,26 @@ test('nav menu: Sidebar collapses the 10 bottom buttons into one menu', () => {
   assert.ok(sidebarSrc.includes("t('sidebar.navMenu')"), 'menu button uses the i18n label');
   assert.ok(sidebarSrc.includes("if (e.key === 'Escape')"), 'Esc must close the menu');
   assert.ok(sidebarSrc.includes('sidebar-nav-overlay'), 'a click-outside overlay must close the menu');
-  assert.ok(sidebarSrc.includes("title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}"), 'menu button title must follow open/closed state');
+  assert.ok(sidebarSrc.includes('title={activeNavItem') && sidebarSrc.includes("t('sidebar.navMenuClose')") && sidebarSrc.includes("t('sidebar.navMenu')"), 'menu button title follows open/closed state and includes the current destination when known');
   assert.ok(cssSrc.includes('.sidebar-nav-overlay'), 'overlay needs its CSS');
   assert.ok(automationsSrc.includes('setCronFields({ ...CRON_DEFAULT_FIELDS'), 'creating an automation must reset the cron builder to the default');
+});
+
+
+test('nav menu: current destination is visibly selected and announced', () => {
+  assert.ok(sidebarSrc.includes('activeView: string;'), 'Sidebar receives the active renderer destination');
+  assert.ok(appSrc.includes('activeView={view}'), 'App passes its current view to Sidebar');
+  assert.ok(sidebarSrc.includes("activeView === 'planner' ? 'plans' : activeView"), 'planner maps to its Plans nav key');
+  assert.ok(sidebarSrc.includes('const activeNavItem = navItems.find((item) => item.key === activeNavKey) ?? null;'), 'Sidebar resolves the current navigation item once');
+  assert.ok(sidebarSrc.includes('sidebar-nav-menu-trigger'), 'menu trigger has a dedicated layout hook');
+  assert.ok(sidebarSrc.includes('activeNavItem.label'), 'closed menu trigger exposes the current destination in its label and title');
+  assert.ok(sidebarSrc.includes('className="sidebar-nav-current"'), 'expanded sidebar keeps the current destination visible when the menu is closed');
+  assert.ok(cssSrc.includes('.sidebar-nav-current'), 'current destination label has bounded, truncating styles');
+  assert.ok(sidebarSrc.includes("aria-current={item.key === activeNavKey ? 'page' : undefined}"), 'current destination is exposed semantically');
+  assert.ok(sidebarSrc.includes("item.key === activeNavKey ? ' active' : ''"), 'current destination receives the active visual class');
+  assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]'), 'current destination has a visual treatment');
+  assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]::before'), 'current destination has a persistent accent marker');
+  assert.ok(cssSrc.includes('@media (forced-colors: active)') && cssSrc.includes('border-color: Highlight'), 'current destination remains distinguishable in Windows forced-colors mode');
 });
 
 // --- delete-bot modal --------------------------------------------------------
