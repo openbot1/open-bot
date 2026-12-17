@@ -42,3 +42,16 @@ test('Chat workspace remains responsive and respects reduced-motion and forced-c
   assert.match(workspaceStyles, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*scroll-behavior: auto/s);
   assert.match(workspaceStyles, /@media \(forced-colors: active\)\s*\{[^}]*outline: 2px solid Highlight/s);
 });
+
+test('User prompts and assistant replies expose copy actions while speech stays assistant-only', () => {
+  assert.match(chat, /\{\(m\.role === 'assistant' \|\| m\.role === 'user'\) && m\.text && \(/);
+  const copyIndex = chat.indexOf('data-testid={`copy-message-${m.id}`}');
+  const timestampIndex = chat.indexOf('{timestamp && (', copyIndex);
+  assert.ok(copyIndex >= 0 && timestampIndex > copyIndex, 'message actions are present before the timestamp');
+  const actions = chat.slice(copyIndex, timestampIndex);
+  assert.match(actions, /onClick=\{\(\) => void copyMessage\(m\.id, m\.text\)\}/);
+  assert.match(actions, /\{m\.role === 'assistant' && \(/);
+  assert.match(actions, /className="msg-action msg-speak"/);
+  assert.match(styles, /\.chat-body > \.msg\.user \.msg-actions\s*\{[^}]*justify-content: flex-end/s);
+  assert.match(styles, /\.chat-body > \.msg\.user \.msg-action:hover,[\s\S]*?color: var\(--bubble-user-text\)/);
+});

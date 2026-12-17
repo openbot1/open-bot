@@ -1594,6 +1594,18 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   padding: 11px 15px;
   border-radius: 16px 16px 4px 16px;
 }
+.chat-body > .msg.user .msg-actions {
+  justify-content: flex-end;
+}
+.chat-body > .msg.user .msg-action {
+  color: color-mix(in srgb, var(--bubble-user-text) 82%, transparent);
+}
+.chat-body > .msg.user .msg-action:hover,
+.chat-body > .msg.user .msg-action:focus-visible {
+  border-color: color-mix(in srgb, var(--bubble-user-text) 32%, transparent);
+  background: color-mix(in srgb, var(--bubble-user-text) 12%, transparent);
+  color: var(--bubble-user-text);
+}
 .chat-body > .tool-card {
   width: min(100%, 960px);
   max-width: 960px;
