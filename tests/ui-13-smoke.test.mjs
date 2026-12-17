@@ -412,22 +412,28 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     true,
     'the current Settings destination must receive the active visual treatment',
   );
+  const settingsNavLabel = await evalJsStrict(
+    `document.querySelector('[data-nav-key="settings"]')?.textContent.trim() ?? ''`,
+  );
+  assert.equal(typeof settingsNavLabel, 'string');
+  assert.ok(settingsNavLabel.length > 0, 'the current Settings label must be available in the active locale');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'closing nav after active-state verification');
   await waitFor(`!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 5_000, 'nav dropdown to close on Escape');
+  const escapedSettingsLabel = JSON.stringify(settingsNavLabel);
   await waitFor(
-    `document.querySelector('[data-testid="sidebar-nav-menu"]')?.title.includes('Settings')`,
+    `document.querySelector('[data-testid="sidebar-nav-menu"]')?.title.includes(${escapedSettingsLabel})`,
     5_000,
-    'closed navigation trigger tooltip identifies the current destination',
+    'closed navigation trigger tooltip identifies the localized current destination',
   );
   assert.equal(
-    await evalJsStrict(`document.querySelector('[data-testid="sidebar-nav-menu"]')?.getAttribute('aria-label')?.includes('Settings')`),
+    await evalJsStrict(`document.querySelector('[data-testid="sidebar-nav-menu"]')?.getAttribute('aria-label')?.includes(${escapedSettingsLabel})`),
     true,
-    'closed navigation trigger accessible name identifies the current destination',
+    'closed navigation trigger accessible name identifies the localized current destination',
   );
   assert.equal(
-    await evalJsStrict(`document.querySelector('[data-testid="sidebar-nav-menu"] .sidebar-nav-current')?.textContent.includes('Settings')`),
+    await evalJsStrict(`document.querySelector('[data-testid="sidebar-nav-menu"] .sidebar-nav-current')?.textContent.includes(${escapedSettingsLabel})`),
     true,
-    'expanded sidebar keeps the current destination visible while the menu is closed',
+    'expanded sidebar keeps the localized current destination visible while the menu is closed',
   );
 
   // --- Theme: Dark applies + survives reload; Light applies. ---
