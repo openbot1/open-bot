@@ -208,6 +208,21 @@ async function clickButtonByText(text) {
   })()`);
 }
 
+async function openLazyDestination(key, selector, label) {
+  const opened = await evalJsStrict(`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu || menu.disabled) return false;
+    menu.click();
+    const item = document.querySelector('[data-nav-key="${key}"]');
+    if (!item || item.disabled) return false;
+    item.click();
+    return true;
+  })()`);
+  assert.equal(opened, true, `${label}: selecting its sidebar destination`);
+  await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 20_000, `${label}: lazy-loaded route content mounts`);
+  await waitFor(`!document.querySelector('[data-testid="route-loading-fallback"]')`, 10_000, `${label}: Suspense fallback clears`);
+}
+
 async function openAndCloseQuickFindFromSidebar(label) {
   assert.equal(
     await evalJsStrict(`(() => {
@@ -435,6 +450,14 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     true,
     'expanded sidebar keeps the localized current destination visible while the menu is closed',
   );
+
+  // Route-level smoke: secondary views must load from their own chunks while
+  // the chat shell remains eager.
+  await openLazyDestination('tools', '[data-testid="tools-view"]', 'Tools');
+  await openLazyDestination('memory', '[data-testid="memory-tab-memories"]', 'Memory');
+  await openLazyDestination('dashboard', '[data-testid="dashboard-view"]', 'Dashboard');
+  await openLazyDestination('team', '[data-testid="team-export"]', 'Team');
+  await openLazyDestination('settings', '[data-testid="theme-select"]', 'Settings');
 
   // --- Theme: Dark applies + survives reload; Light applies. ---
   assert.equal(await setSelect('[data-testid="theme-select"]', 'dark'), true, 'choosing Dark');
