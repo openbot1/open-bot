@@ -60,7 +60,7 @@ test('native release jobs use a protected environment and only their own signing
 });
 
 test('post-upload checks require draft state, uploaded assets, positive size and SHA-256 metadata', () => {
-  assert.equal(WORKFLOW.split("run: |\\n          node --input-type=module <<'NODE'").length - 1, 3);
+  assert.equal(WORKFLOW.split("run: |\n          node --input-type=module <<'NODE'").length - 1, 3);
   assert.equal(WORKFLOW.split('release.draft !== true').length - 1, 3);
   assert.equal(WORKFLOW.split("asset.state !== 'uploaded'").length - 1, 3);
   assert.equal(WORKFLOW.split('/^sha256:[a-f0-9]{64}$/i').length - 1, 3);
