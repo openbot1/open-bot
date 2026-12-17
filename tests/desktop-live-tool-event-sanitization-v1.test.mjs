@@ -365,7 +365,7 @@ test('incomplete Vault discovery still bounds arrays, depth and prototype-sensit
   assert.equal(Object.getPrototypeOf(safe), Object.prototype);
   assert.equal(Object.hasOwn(safe, '__proto__'), true);
   assert.equal(safe['__proto__'].secret, REDACTED);
-  assert.equal(safe.nested.a.b.c.d, '[nested content omitted]');
+  assert.equal(safe.nested.a.b, '[nested content omitted]');
   assert.equal(safe.wide.length, 50);
   assert.equal(safe.wide[0].label, REDACTED);
   assert.equal(({}).polluted, undefined);
