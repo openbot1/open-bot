@@ -1,0 +1,75 @@
+name: One-shot npm audit for Electron 45.8.1 lock
+
+on:
+  push:
+    branches:
+      - security/audit-electron-45-8-1-lock-20261217
+    paths:
+      - security/npm-audit.trigger
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-shot-npm-audit-electron-45-8-1
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact lock snapshot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Setup pinned Node and npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+
+      - name: Verify toolchain and exact Electron pin
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const manifest = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          assert.equal(manifest.devDependencies.electron, '45.8.1');
+          assert.equal(lock.packages['node_modules/electron'].version, '45.8.1');
+          console.log('Auditing exact Electron 45.8.1 lock snapshot.');
+          NODE
+
+      - name: Run complete npm audit and print advisory detail
+        shell: bash
+        run: |
+          npm audit --json --ignore-scripts > /tmp/npm-audit.json || audit_status=$?
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('/tmp/npm-audit.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('NPM_AUDIT_COUNTS ' + JSON.stringify(counts));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            const via = (item.via ?? []).map(v => typeof v === 'string' ? { name: v } : ({
+              name: v.name,
+              title: v.title,
+              url: v.url,
+              severity: v.severity,
+              range: v.range,
+              cwe: v.cwe,
+              cvss: v.cvss?.score,
+            }));
+            console.log('NPM_AUDIT_ITEM ' + JSON.stringify({
+              name,
+              severity: item.severity,
+              isDirect: item.isDirect,
+              range: item.range,
+              nodes: item.nodes,
+              effects: item.effects,
+              fixAvailable: item.fixAvailable,
+              via,
+            }));
+          }
+          NODE
+          exit 0
