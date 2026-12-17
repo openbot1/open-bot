@@ -14,9 +14,21 @@
  *    fails, the subagent is sent back to fix its work.
  * 3. Recent hook runs — the execution log (newest first).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { HookCommandView, HookTestRunView, TestGateView } from '../types';
 import type { SettingsShared } from './settings/settingsShared';
+
+/**
+ * One renderer-wide lease prevents a still-running shell hook from being
+ * duplicated when Settings unmounts and mounts again before its IPC settles.
+ * The lease is released only by the request that acquired it.
+ */
+let activeHookCommandTestToken: object | null = null;
+const hookCommandTestListeners = new Set<() => void>();
+
+function publishHookCommandTestState(): void {
+  for (const listener of hookCommandTestListeners) listener();
+}
 
 /** All lifecycle events a command hook can attach to (see core hooks). */
 const ALL_EVENTS = [
@@ -148,14 +160,60 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
   const [gateSaving, setGateSaving] = useState(false);
   const [testRun, setTestRun] = useState<{ name: string; result: HookTestRunView } | null>(null);
   const [testingName, setTestingName] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const testRunInFlight = useRef(false);
+  const testRunGeneration = useRef(0);
+  const [globalTestInFlight, setGlobalTestInFlight] = useState(
+    activeHookCommandTestToken !== null,
+  );
+
+  useEffect(() => {
+    const syncGlobalTestState = () => {
+      setGlobalTestInFlight(activeHookCommandTestToken !== null);
+    };
+    hookCommandTestListeners.add(syncGlobalTestState);
+    mountedRef.current = true;
+    syncGlobalTestState();
+    return () => {
+      mountedRef.current = false;
+      testRunGeneration.current += 1;
+      testRunInFlight.current = false;
+      // Keep the module-level lease until the original IPC promise settles.
+      hookCommandTestListeners.delete(syncGlobalTestState);
+    };
+  }, []);
 
   const doTestRun = async (view: HookCommandView) => {
+    // A ref closes the pre-render gap where rapid clicks can start two
+    // shell-hook tests (including tests for different hook names).
+    if (
+      !mountedRef.current ||
+      testRunInFlight.current ||
+      activeHookCommandTestToken !== null
+    ) return;
+    const requestId = ++testRunGeneration.current;
+    const requestToken = {};
+    activeHookCommandTestToken = requestToken;
+    publishHookCommandTestState();
+    testRunInFlight.current = true;
+    setTestRun(null);
     setTestingName(view.name);
     try {
       const result = await testHookCommand(view, view.events[0]);
-      if (result) setTestRun({ name: view.name, result });
+      if (mountedRef.current && requestId === testRunGeneration.current && result) {
+        setTestRun({ name: view.name, result });
+      }
     } finally {
-      setTestingName(null);
+      // A late request from a previous mount must not publish into this mount.
+      if (requestId === testRunGeneration.current) {
+        testRunInFlight.current = false;
+        if (mountedRef.current) setTestingName(null);
+      }
+      // Unmount never releases the shared lock; only its owning request does.
+      if (activeHookCommandTestToken === requestToken) {
+        activeHookCommandTestToken = null;
+        publishHookCommandTestState();
+      }
     }
   };
 
@@ -299,7 +357,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
           </button>{' '}
           <button
             className="btn secondary"
-            disabled={testingName === c.name}
+            disabled={testingName !== null || globalTestInFlight}
             onClick={() => void doTestRun(c)}
           >
             {testingName === c.name
@@ -346,12 +404,14 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
             {testRun.result.timedOut ? ` · ${t('settings.hooksLogTimeout')}` : ''}
           </p>
           {testRun.result.ok && testRun.result.decision ? (
-            <p>
+            <p role="status" aria-live="polite" aria-atomic="true">
               {t('settings.hooksCommandTestDecision', { action: testRun.result.decision.action })}
               {testRun.result.decision.reason ? ` — ${testRun.result.decision.reason}` : ''}
             </p>
           ) : (
-            <p className="error">{testRun.result.error ?? t('settings.hooksCommandSaveError')}</p>
+            <p className="error" role="alert" aria-atomic="true">
+              {testRun.result.error ?? t('settings.hooksCommandSaveError')}
+            </p>
           )}
           {testRun.result.stdout.trim() && <pre>{testRun.result.stdout.trim()}</pre>}
           {testRun.result.stderr.trim() && <pre>{testRun.result.stderr.trim()}</pre>}
