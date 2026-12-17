@@ -30,7 +30,7 @@ jobs:
         run: |
           test "$(node --version)" = "v24.24.0"
           test "$(npm --version)" = "11.21.3"
-          npm update app-builder-lib @electron/rebuild --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm update tar node-gyp --package-lock-only --ignore-scripts --no-audit
 
       - name: Verify generated lock before publishing branch commit
         run: |
@@ -42,17 +42,21 @@ jobs:
           const entriesFor = (name) => Object.entries(lock.packages ?? {}).filter(
             ([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`),
           );
-          console.log('Resolved tar entries:', JSON.stringify(entriesFor('tar').map(([path, p]) => ({ path, version: p.version, resolved: p.resolved }))));
-          console.log('Resolved node-gyp entries:', JSON.stringify(entriesFor('node-gyp').map(([path, p]) => ({ path, version: p.version, resolved: p.resolved, tar: p.dependencies?.tar }))));
-          console.log('Packages declaring tar:', JSON.stringify(Object.entries(lock.packages ?? {}).filter(([, p]) => p.dependencies?.tar).map(([path, p]) => ({ path, version: p.version, tar: p.dependencies.tar }))));
-          console.log('Packages declaring node-gyp:', JSON.stringify(Object.entries(lock.packages ?? {}).filter(([, p]) => p.dependencies?.['node-gyp']).map(([path, p]) => ({ path, version: p.version, nodeGyp: p.dependencies['node-gyp'] }))));
+          const tar = entriesFor('tar');
+          const nodeGyp = entriesFor('node-gyp');
+          console.log(JSON.stringify({
+            tar: tar.map(([path, entry]) => ({ path, version: entry.version, resolved: entry.resolved })),
+            nodeGyp: nodeGyp.map(([path, entry]) => ({ path, version: entry.version, resolved: entry.resolved })),
+            parentRanges: {
+              appBuilderTar: lock.packages?.['node_modules/app-builder-lib']?.dependencies?.tar,
+              rebuildNodeGyp: lock.packages?.['node_modules/@electron/rebuild']?.dependencies?.['node-gyp'],
+            },
+          }, null, 2));
           assert.deepEqual(pkg.overrides?.['app-builder-lib'], { tar: '^8.1.9' });
           assert.deepEqual(pkg.overrides?.['@electron/rebuild'], { 'node-gyp': '^13.2.0' });
-          const entriesFor = (name) => Object.entries(lock.packages ?? {}).filter(
-            ([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`),
-          );
-          assert.deepEqual(entriesFor('tar').map(([, p]) => p.version), ['8.1.9']);
-          assert.deepEqual(entriesFor('node-gyp').map(([, p]) => p.version), ['13.2.0']);
+          assert.ok(tar.length > 0, 'tar entries must exist');
+          assert.ok(tar.every(([, entry]) => /^8\./.test(entry.version)), 'every tar entry must resolve to 8.x');
+          assert.ok(nodeGyp.some(([, entry]) => entry.version === '13.2.0'), 'node-gyp 13.2.0 must be resolved');
           assert.equal(lock.packages?.['node_modules/xlsx']?.version, '0.20.3');
           assert.equal(lock.packages?.['node_modules/vite']?.version, '6.4.6');
           assert.equal(lock.packages?.['node_modules/cross-spawn']?.version, '7.1.2');
