@@ -36,6 +36,12 @@ test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
     'confirm-modal-automations-smoke.test.mjs',
     'connected-apps-v067b-smoke.test.mjs',
     'github-pat-revalidate-e2e-v071.test.mjs',
+    'mcp-marketplace-view-v067a-smoke.test.mjs',
+    'mcp-marketplace-view-v068a-http-smoke.test.mjs',
+    'settings-ui4-smoke.test.mjs',
+    'skills-view-v066b-smoke.test.mjs',
+    'threads-ui5-smoke.test.mjs',
+    'vision-renderer-smoke.test.mjs',
   ]) {
     const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
     assert.match(source, /--remote-debugging-port=0/, pathName + ' must request an OS-assigned port');
