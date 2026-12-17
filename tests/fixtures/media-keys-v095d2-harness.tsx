@@ -12,6 +12,8 @@
  *              save stores a typed fake key (suffix shown, input
  *              cleared), clear removes the openai key.
  *   load-fails getMediaKeyStatus rejects -> the load error, no crash.
+ *   save-fails / clear-fails simulate credential-bearing IPC exceptions;
+ *              the renderer must show only the redacted display copy.
  *
  * The mock data holds fake keys only. The section reads the real
  * vi.json through useT (default locale is vi), so assertions check
@@ -47,6 +49,9 @@ function installMock(scenario: string): void {
         ? Promise.reject(new Error('status boom'))
         : Promise.resolve(JSON.parse(JSON.stringify(STATUS))),
     setMediaKey: (providerId: string, apiKey: string) => {
+      if (scenario === 'save-fails') {
+        return Promise.reject(new Error('Media provider failed api_key=INLINE_MEDIA_SAVE_KEY'));
+      }
       if (typeof apiKey !== 'string' || !apiKey.trim()) {
         return Promise.reject(new Error('Media API key must not be empty.'));
       }
@@ -58,6 +63,9 @@ function installMock(scenario: string): void {
       return Promise.resolve(JSON.parse(JSON.stringify(STATUS)));
     },
     clearMediaKey: (providerId: string) => {
+      if (scenario === 'clear-fails') {
+        return Promise.reject(new Error('Media provider failed Authorization: Bearer INLINE_MEDIA_CLEAR_TOKEN'));
+      }
       STATUS[providerId] = { configured: false, suffix: null };
       return Promise.resolve(JSON.parse(JSON.stringify(STATUS)));
     },

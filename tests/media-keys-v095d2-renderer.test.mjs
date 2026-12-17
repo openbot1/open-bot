@@ -30,6 +30,7 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MEDIA_KEYS_SOURCE = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/MediaKeysSection.tsx'), 'utf8');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const JS_TIMEOUT_MS = 15000;
 
@@ -267,6 +268,16 @@ test('renderer: save a typed key shows its suffix and clears the input', { skip:
     '',
     'the input is cleared after a successful save',
   );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-announcement"]').getAttribute('role')`),
+    'status',
+    'successful save uses a polite status region',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('Gemini') && document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('7777')`),
+    true,
+    'save announcement identifies the provider and suffix without exposing the full key',
+  );
   assert.equal(await evalJs(bodyHas('AIzaFake-test-7777')), false, 'the full typed key never appears');
 });
 
@@ -285,6 +296,11 @@ test('renderer: clear removes the configured key and flips it back to missing', 
     false,
     'the clear button disappears once the key is gone',
   );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('OpenAI') && document.querySelector('[data-testid="media-keys-announcement"]').textContent.includes('Chưa có khóa')`),
+    true,
+    'clear announces the provider and its missing state',
+  );
 });
 
 test('renderer: load failure shows the load error and does not crash', { skip: !hasDisplay }, async () => {
@@ -296,4 +312,59 @@ test('renderer: load failure shows the load error and does not crash', { skip: !
     0,
     'no provider inputs on load failure',
   );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').getAttribute('role')`),
+    'alert',
+    'load errors are exposed through an accessible alert',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').getAttribute('aria-atomic')`),
+    'true',
+    'the complete error message is announced atomically',
+  );
+});
+
+
+test('renderer: save IPC error hides an embedded API key before display', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMediaKeys('save-fails')`), true, 'mounting MediaKeysSection save-fails');
+  await waitFor(`!!document.querySelector('[data-testid="media-key-input-gemini"]')`, 10_000, 'Gemini input to load');
+  assert.equal(await evalJs(typeInto('media-key-input-gemini', 'INLINE_TYPED_FAKE_KEY_1111')), true, 'typing a fake key');
+  assert.equal(await evalJs(clickTestId('media-key-save-gemini')), true, 'submitting the save');
+  await waitFor(bodyHas('<redacted>'), 10_000, 'redacted save error to appear');
+  assert.equal(await evalJs(bodyHas('INLINE_MEDIA_SAVE_KEY')), false, 'the IPC error credential must never reach the page');
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').getAttribute('role')`),
+    'alert',
+    'save failures remain accessible alerts',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').textContent.trim()`),
+    '<redacted>',
+    'the complete credential-bearing error is replaced in the display copy',
+  );
+});
+
+test('renderer: clear IPC bearer error hides the token before display', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMediaKeys('clear-fails')`), true, 'mounting MediaKeysSection clear-fails');
+  await waitFor(`!!document.querySelector('[data-testid="media-key-clear-openai"]')`, 10_000, 'OpenAI clear button to load');
+  assert.equal(await evalJs(clickTestId('media-key-clear-openai')), true, 'submitting the clear');
+  await waitFor(bodyHas('<redacted>'), 10_000, 'redacted clear error to appear');
+  assert.equal(await evalJs(bodyHas('INLINE_MEDIA_CLEAR_TOKEN')), false, 'the bearer token must never reach the page');
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="media-keys-error"]').textContent.trim()`),
+    '<redacted>',
+    'the display copy hides the credential while preserving alert semantics',
+  );
+});
+
+
+test('Media Keys loading and mutation errors use accessible states and redacted IPC error text', () => {
+  assert.match(MEDIA_KEYS_SOURCE, /<section[^>]*aria-busy=\{loading \|\| busy !== null\}/);
+  assert.match(MEDIA_KEYS_SOURCE, /<p(?=[^>]*data-testid="media-keys-loading")(?=[^>]*role="status")(?=[^>]*aria-live="polite")(?=[^>]*aria-atomic="true")[^>]*>/);
+  assert.match(MEDIA_KEYS_SOURCE, /<p(?=[^>]*data-testid="media-keys-announcement")(?=[^>]*role="status")(?=[^>]*aria-live="polite")(?=[^>]*aria-atomic="true")[^>]*>/);
+  assert.match(MEDIA_KEYS_SOURCE, /<p(?=[^>]*data-testid="media-keys-error")(?=[^>]*role="alert")(?=[^>]*aria-atomic="true")[^>]*>/);
+  assert.ok(MEDIA_KEYS_SOURCE.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  const safeSetter = "setError(String(redactToolEventValue(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'))));";
+  assert.equal(MEDIA_KEYS_SOURCE.split(safeSetter).length - 1, 2, 'save and clear failures both redact before rendering');
+  assert.ok(!MEDIA_KEYS_SOURCE.includes("setError(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'))"));
 });
