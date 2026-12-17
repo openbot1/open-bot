@@ -62,6 +62,77 @@ function evalJs(expression) {
   });
 }
 
+function sendCdp(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method} failed: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function insertText(text) {
+  await sendCdp('Input.insertText', { text });
+}
+
+async function ensureXFocus({ attempts = 5, settleMs = 300 } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      await sendCdp('Page.bringToFront');
+    } catch {
+      // A missing or inactive page is caught by the hasFocus check below.
+    }
+    await sleep(settleMs);
+    if (await evalJs('document.hasFocus()')) return true;
+  }
+  return false;
+}
+
+function dispatchKeyEvent(type, key, code, keyCode, text) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP keyboard event timed out: ${type} ${code}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) {
+        reject(new Error(`CDP keyboard event failed: ${message.error.message ?? JSON.stringify(message.error)}`));
+        return;
+      }
+      resolve();
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Input.dispatchKeyEvent',
+      params: {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+        ...(text === undefined ? {} : { text, unmodifiedText: text }),
+      },
+    }));
+  });
+}
+
+async function pressKey(key, code, keyCode) {
+  // Match Chromium/Puppeteer's CDP convention: printable keys carry their
+  // layout-produced text; non-printing keys use rawKeyDown.
+  const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : undefined;
+  await dispatchKeyEvent(text ? 'keyDown' : 'rawKeyDown', key, code, keyCode, text);
+  await dispatchKeyEvent('keyUp', key, code, keyCode);
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -185,6 +256,7 @@ const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(t
 // Visibility of a bot name: the `.name` span is display:none in the
 // collapsed rail (CSS), visible when expanded.
 const nameVisible = (botName) => `(() => { const els = [...document.querySelectorAll('.bot-item .name')].filter((e) => e.textContent.includes(${JSON.stringify(botName)})); if (els.length === 0) return 'missing'; return getComputedStyle(els[0]).display !== 'none' ? 'visible' : 'hidden'; })()`;
+const collapseToggleState = `(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return null; return { expanded: button.getAttribute('aria-expanded'), label: button.getAttribute('aria-label'), title: button.getAttribute('title') }; })()`;
 
 test.before(async () => {
   if (!hasDisplay) return;
@@ -195,6 +267,81 @@ test.after(async () => {
   await quitApp();
   fs.rmSync(tmpDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
+});
+
+test('renderer: collapse toggle exposes its current state and responds to clicks', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSidebar(false)`), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Bot A'), 10_000, 'sidebar to mount');
+
+  const expanded = await evalJs(collapseToggleState);
+  assert.ok(expanded?.label?.trim(), 'expanded toggle has an accessible name');
+  assert.equal(expanded.label, expanded.title, 'expanded accessible name matches its tooltip');
+  assert.equal(expanded.expanded, 'true', 'expanded sidebar exposes aria-expanded=true');
+
+  assert.equal(
+    await evalJs(`(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'clicking the sidebar collapse control',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'collapse toggle state to update after click',
+  );
+
+  const collapsed = await evalJs(collapseToggleState);
+  assert.ok(collapsed?.label?.trim(), 'collapsed toggle has an accessible name');
+  assert.equal(collapsed.label, collapsed.title, 'collapsed accessible name matches its tooltip');
+  assert.notEqual(collapsed.label, expanded.label, 'accessible name changes with the available action');
+  assert.equal(collapsed.expanded, 'false', 'collapsed sidebar exposes aria-expanded=false');
+
+  assert.equal(
+    await evalJs(`(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'clicking the sidebar expand control',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
+    10_000,
+    'expand toggle state to update after click',
+  );
+});
+
+test('renderer: collapse toggle is operable with Space and Enter', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSidebar(false)`), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Bot A'), 10_000, 'sidebar to mount');
+
+  const focused = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(focused, true, 'collapse toggle can receive keyboard focus');
+
+  // Send native browser key events through CDP rather than synthesizing a
+  // DOM KeyboardEvent, whose default button activation is not trusted.
+  await pressKey(' ', 'Space', 32);
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'Space to collapse the sidebar',
+  );
+
+  const refocused = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(refocused, true, 'collapse toggle remains keyboard focusable after rerender');
+
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
+    10_000,
+    'Enter to expand the sidebar',
+  );
 });
 
 test('renderer: expanded sidebar shows bot names; collapsed rail hides them', { skip: !hasDisplay }, async () => {
@@ -229,4 +376,157 @@ test('renderer: avatar button still selects the bot while collapsed', { skip: !h
     'clicking the collapsed avatar button',
   );
   assert.equal(await evalJs(`window.__selectedBot`), 'bot-b', 'avatar click selects Bot B');
+});
+
+
+test('renderer: bot and thread selection state updates aria-pressed in expanded and collapsed sidebars', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread B'), 10_000, 'both thread rows to mount');
+
+  const botState = (id) => `document.querySelector('[data-bot-id="${id}"] > button.bot-item')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(botState('bot-a')), 'true', 'initially selected Bot A is pressed');
+  assert.equal(await evalJs(botState('bot-b')), 'false', 'unselected Bot B is not pressed');
+  await evalJs(`document.querySelector('[data-bot-id="bot-b"] > button.bot-item').click()`);
+  await waitFor(`document.querySelector('[data-bot-id="bot-b"] > button.bot-item')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'Bot B selected state to update');
+  assert.equal(await evalJs(botState('bot-a')), 'false', 'previous bot selection clears');
+  assert.equal(await evalJs(botState('bot-b')), 'true', 'new bot selection is exposed');
+
+  const threadState = (title) => `document.querySelector('[data-testid="thread-row"] button.bot-item[title="${title}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(threadState('Thread A')), 'true', 'initially selected Thread A is pressed');
+  assert.equal(await evalJs(threadState('Thread B')), 'false', 'unselected Thread B is not pressed');
+  await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'Thread B selected state to update');
+  assert.equal(await evalJs(threadState('Thread A')), 'false', 'previous thread selection clears');
+  assert.equal(await evalJs(threadState('Thread B')), 'true', 'new thread selection is exposed');
+
+  assert.equal(await evalJs('window.__mountSidebar(true)'), true, 'mounting Sidebar collapsed');
+  await waitFor(bodyHas('Bot A'), 10_000, 'collapsed bot rail to mount');
+  const avatarState = (id) => `document.querySelector('button.bot-avatar[data-bot-id="${id}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(avatarState('bot-a')), 'true', 'collapsed selected avatar exposes pressed state');
+  assert.equal(await evalJs(avatarState('bot-b')), 'false', 'collapsed unselected avatar is not pressed');
+  await evalJs(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]').click()`);
+  await waitFor(`document.querySelector('button.bot-avatar[data-bot-id="bot-b"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, 'collapsed Bot B selection state to update');
+  assert.equal(await evalJs(avatarState('bot-a')), 'false', 'collapsed previous bot selection clears');
+});
+
+
+test('renderer: thread search result exposes selected state and selects the matching thread', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread list to mount');
+
+  const search = 'document.querySelector(\'[data-testid="thread-search"]\')';
+  await evalJs(`${search}.focus()`);
+  await insertText('Thread');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"] button[aria-pressed]').length === 2`,
+    5_000,
+    'both matching thread search results to render',
+  );
+
+  const resultState = (title) => `document.querySelector('[data-testid="thread-row"] button.bot-item[title="${title}"]')?.getAttribute('aria-pressed')`;
+  assert.equal(await evalJs(resultState('Thread A')), 'true', 'current thread search result is pressed');
+  assert.equal(await evalJs(resultState('Thread B')), 'false', 'other thread search result is not pressed');
+
+  const threadBResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')`;
+  assert.equal(await ensureXFocus(), true, 'Electron harness owns X focus before thread-search Enter');
+  await evalJs(`${threadBResult}.focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === ${threadBResult}`),
+    true,
+    'Thread B search result owns DOM focus before Enter',
+  );
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(
+    `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed') === 'true'`,
+    5_000,
+    'Enter activates the focused search result, closes search, and exposes the new selection in the thread list',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed')`),
+    'false',
+    'previous thread selection clears after choosing a search result with Enter',
+  );
+
+  await evalJs(`${search}.focus()`);
+  await insertText('Thread');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"] button[aria-pressed]').length === 2`,
+    5_000,
+    'thread search results to render again for Space-key activation',
+  );
+  const threadAResult = `document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')`;
+  assert.equal(await ensureXFocus(), true, 'Electron harness regains X focus before thread-search Space');
+  await evalJs(`${threadAResult}.focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === ${threadAResult}`),
+    true,
+    'Thread A search result owns DOM focus before Space',
+  );
+  await pressKey(' ', 'Space', 32);
+  await waitFor(
+    `${search}.value === '' && document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread A"]')?.getAttribute('aria-pressed') === 'true'`,
+    5_000,
+    'Space activates the focused search result and updates the selected thread',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="thread-row"] button.bot-item[title="Thread B"]')?.getAttribute('aria-pressed')`),
+    'false',
+    'previous thread selection clears after choosing a search result with Space',
+  );
+});
+
+
+test('renderer: collapsed create action exposes a localized name and supports keyboard activation', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(true)'), true, 'mounting Sidebar collapsed');
+  const selector = 'button.btn[aria-label="Tạo bot mới"]';
+  await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 10_000, 'localized create action to appear');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).getAttribute('title')`), 'Tạo bot mới', 'collapsed button exposes a matching tooltip');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`), '+', 'collapsed visual remains icon-only');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(selector)}).tagName`), 'BUTTON', 'action remains a native keyboard-operable button');
+
+  assert.equal(await ensureXFocus(), true, 'Electron harness owns X focus before keyboard activation');
+  await evalJs(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+  assert.equal(
+    await evalJs(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`),
+    true,
+    'create action owns DOM focus before Enter',
+  );
+  const before = await evalJs('window.__createBotCount');
+  await pressKey('Enter', 'Enter', 13);
+  await waitFor(`window.__createBotCount === ${before + 1}`, 5_000, 'Enter activates the create action');
+  await pressKey(' ', 'Space', 32);
+  await waitFor(`window.__createBotCount === ${before + 2}`, 5_000, 'Space activates the create action');
+});
+
+
+test('renderer: bot and thread icon actions expose localized accessible names', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mounting Sidebar expanded');
+  await waitFor(bodyHas('Thread A'), 10_000, 'thread row to mount');
+
+  const iconButtons = await evalJs(`(() => [...document.querySelectorAll('[data-testid="sidebar"] button.icon-btn')].map((button) => ({
+    title: button.getAttribute('title'),
+    label: button.getAttribute('aria-label'),
+  })))()`);
+  assert.ok(iconButtons.length >= 10, 'bot and thread management actions are present');
+  assert.equal(
+    iconButtons.every((button) => button.title && button.label === button.title),
+    true,
+    'every icon-only management action must expose the same localized accessible name as its tooltip',
+  );
+
+  const navMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.ok(navMenu, 'navigation menu button exists');
+  assert.equal(navMenu.label, navMenu.title, 'navigation menu name matches its current localized tooltip');
+
+  await evalJs('window.__mountSidebar(true)');
+  await waitFor(`document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed')`, 10_000, 'collapsed navigation state to commit');
+  const collapsedNavMenu = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    return button ? { text: button.textContent.trim(), title: button.getAttribute('title'), label: button.getAttribute('aria-label') } : null;
+  })()`);
+  assert.equal(collapsedNavMenu.text, '⋯', 'collapsed navigation menu remains icon-only');
+  assert.equal(collapsedNavMenu.label, collapsedNavMenu.title, 'collapsed menu exposes its localized accessible name');
 });

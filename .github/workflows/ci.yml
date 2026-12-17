@@ -83,6 +83,17 @@ jobs:
           --test-reporter-destination=stdout
           --test-reporter-destination=stderr
 
+      # UI-13 launches the built Electron app under xvfb and writes screenshots
+      # only from its isolated smoke profile. Other shards have no files here.
+      - name: Upload Electron UI acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-ui-acceptance-linux-shard-${{ matrix.shard }}
+          path: artifacts/ui-acceptance/
+          if-no-files-found: ignore
+          retention-days: 14
+
   platform:
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

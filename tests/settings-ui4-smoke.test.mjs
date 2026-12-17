@@ -191,6 +191,17 @@ async function clickTab(tabId) {
   await sleep(500);
 }
 
+async function pressTabKey(tabId, key) {
+  const ok = await evalJs(`(() => {
+    const tab = document.querySelector('[data-tab="${tabId}"]');
+    if (!tab) return false;
+    tab.focus();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }));
+    return true;
+  })()`);
+  assert.equal(ok, true, `tab [data-tab="${tabId}"] not found for ${key}`);
+}
+
 /** Type into the Settings search box (React controlled input). */
 async function setSearch(value) {
   const got = await evalJs(`(() => {
@@ -255,6 +266,39 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   assert.ok(sections.includes('update'), `General tab must show update, got ${sections}`);
   assert.ok(!sections.includes('api'), `General tab must NOT show the API section, got ${sections}`);
 
+  // Tabs expose complete relationships and a single roving tab stop.
+  const semantics = await evalJs(`(() => {
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    return {
+      listLabel: document.querySelector('[role="tablist"]')?.getAttribute('aria-label'),
+      selected: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.dataset.tab),
+      tabStops: tabs.filter((tab) => tab.tabIndex === 0).map((tab) => tab.dataset.tab),
+      linkedPanels: tabs.every((tab) => {
+        const panel = document.getElementById(tab.getAttribute('aria-controls'));
+        return tab.id && panel?.getAttribute('role') === 'tabpanel'
+          && panel.getAttribute('aria-labelledby') === tab.id;
+      }),
+    };
+  })()`);
+  assert.equal(semantics.listLabel, 'Cài đặt & API key', 'tablist has a localized name');
+  assert.deepEqual(semantics.selected, ['general'], 'General is selected initially');
+  assert.deepEqual(semantics.tabStops, ['general'], 'only the active tab is tabbable');
+  assert.equal(semantics.linkedPanels, true, 'every tab references a correctly labelled panel');
+
+  // Arrow navigation wraps in both directions; Home and End jump to extremes.
+  await pressTabKey('general', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'bot-model' && document.querySelector('[data-tab="bot-model"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight activates and focuses Bot & Model');
+  await pressTabKey('bot-model', 'ArrowLeft');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowLeft activates and focuses General');
+  await pressTabKey('general', 'End');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'advanced' && document.querySelector('[data-tab="advanced"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'End activates and focuses Advanced');
+  await pressTabKey('advanced', 'Home');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'Home activates and focuses General');
+  await pressTabKey('general', 'ArrowLeft');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'advanced' && document.querySelector('[data-tab="advanced"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowLeft wraps to Advanced');
+  await pressTabKey('advanced', 'ArrowRight');
+  await waitFor(`document.activeElement?.getAttribute('data-tab') === 'general' && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`, 5_000, 'ArrowRight wraps to General');
+
   // Advanced tab: Local API visible, General sections hidden.
   await clickTab('advanced');
   sections = await visibleSections();
@@ -282,14 +326,53 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
 
   // Search: "webhook" finds only the API section (across tabs).
   await setSearch('webhook');
+  const webhookSearchRelationships = await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="settings-search"]');
+    const results = document.querySelector('[data-testid="settings-search-results"]');
+    const status = document.querySelector('[data-testid="settings-search-status"]');
+    return {
+      controls: input?.getAttribute('aria-controls') ?? null,
+      describedBy: input?.getAttribute('aria-describedby') ?? null,
+      controlsResolved: input?.getAttribute('aria-controls') === results?.id && results?.id === 'settings-search-results',
+      describedByResolved: input?.getAttribute('aria-describedby') === status?.id && status?.id === 'settings-search-status',
+      statusInsideResults: Boolean(results && status && results.contains(status)),
+    };
+  })()`);
+  assert.deepEqual(webhookSearchRelationships, {
+    controls: 'settings-search-results',
+    describedBy: 'settings-search-status',
+    controlsResolved: true,
+    describedByResolved: true,
+    statusInsideResults: true,
+  }, 'search input exposes valid controls and description relationships while results are shown');
+  assert.equal(await evalJs(`document.querySelector('[role="tablist"]')?.hidden ?? false`), true, 'tablist is hidden while search results replace tab panels');
   sections = await visibleSections();
   assert.deepEqual(sections, ['api'], `search "webhook" must show only api, got ${sections}`);
+  const webhookSearchStatus = await evalJs(`(() => {
+    const status = document.querySelector('[data-testid="settings-search-status"]');
+    return status ? { role: status.getAttribute('role'), live: status.getAttribute('aria-live'), text: status.textContent ?? '' } : null;
+  })()`);
+  assert.equal(webhookSearchStatus?.role, 'status', 'search count has status semantics');
+  assert.equal(webhookSearchStatus?.live, 'polite', 'search count is announced politely');
+  assert.ok(webhookSearchStatus?.text.includes('1'), 'one matching Settings section is announced');
+
   // Search: "vault" finds Vault (+ 1Password, a password vault).
   await setSearch('vault');
+  const vaultSearchStatus = await evalJs(`document.querySelector('[data-testid="settings-search-status"]')?.textContent ?? ''`);
+  assert.ok(vaultSearchStatus.includes('2'), 'two matching Settings sections are announced');
   sections = await visibleSections();
   assert.deepEqual(sections, ['vault', 'onePassword'], `search "vault" must show vault + onePassword, got ${sections}`);
   // Clearing the query restores the active tab (Bot & Model).
   await setSearch('');
+  const clearedSearchRelationships = await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="settings-search"]');
+    return {
+      controls: input?.getAttribute('aria-controls') ?? null,
+      describedBy: input?.getAttribute('aria-describedby') ?? null,
+    };
+  })()`);
+  assert.deepEqual(clearedSearchRelationships, { controls: null, describedBy: null }, 'clearing search removes references to the unrendered results region');
+  assert.equal(await evalJs(`document.querySelector('[role="tablist"]')?.hidden ?? true`), false, 'clearing search restores the tablist');
   sections = await visibleSections();
   assert.ok(sections.includes('provider-openai'), `clearing search must restore the active tab, got ${sections}`);
 
