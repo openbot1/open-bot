@@ -8,7 +8,7 @@
  */
 import { useRef, type KeyboardEvent } from 'react';
 import { useT } from '../i18n/useT';
-import type { SettingsTab, SettingsTabId } from './settings/settingsTabs';
+import { getSettingsTabForKey, type SettingsTab, type SettingsTabId } from './settings/settingsTabs';
 
 interface Props {
   tabs: SettingsTab[];
@@ -23,28 +23,15 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
-    if (tabs.length === 0) return;
+    const current = tabs[index];
+    if (!current) return;
+    const nextTabId = getSettingsTabForKey(current.id, event.key);
+    if (!nextTabId) return;
 
-    let nextIndex: number;
-    switch (event.key) {
-      case 'ArrowRight':
-        nextIndex = (index + 1) % tabs.length;
-        break;
-      case 'ArrowLeft':
-        nextIndex = (index - 1 + tabs.length) % tabs.length;
-        break;
-      case 'Home':
-        nextIndex = 0;
-        break;
-      case 'End':
-        nextIndex = tabs.length - 1;
-        break;
-      default:
-        return;
-    }
-
+    const nextIndex = tabs.findIndex((tab) => tab.id === nextTabId);
+    if (nextIndex < 0) return;
     event.preventDefault();
-    onSelect(tabs[nextIndex].id);
+    onSelect(nextTabId);
     tabRefs.current[nextIndex]?.focus();
   };
 
