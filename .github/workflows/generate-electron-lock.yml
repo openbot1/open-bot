@@ -48,14 +48,21 @@ jobs:
           assert.equal(lock.packages['node_modules/electron'].version, '45.8.0');
           for (const name of [
             'node_modules/@electron/rebuild',
-            'node_modules/canvas',
+            'node_modules/@napi-rs/canvas',
             'node_modules/tree-sitter-javascript',
             'node_modules/tree-sitter-python',
             'node_modules/tree-sitter-typescript',
+            'node_modules/node-addon-api',
+            'node_modules/node-gyp-build',
           ]) {
-            assert.ok(lock.packages[name], `native / ABI package missing from lockfile: ${name}`);
+            assert.ok(lock.packages[name], `referenced native / ABI package missing from lockfile: ${name}`);
           }
-          console.log('Verified Electron 45.8.0 lock entries and native addon inventory.');
+          assert.equal(
+            lock.packages['node_modules/canvas'],
+            undefined,
+            'unreferenced legacy canvas@2 entry must not survive npm lock regeneration',
+          );
+          console.log('Verified Electron 45.8.0 lock entries and referenced native addon inventory.');
           NODE
 
       - name: Commit regenerated lockfile to this isolated branch only
