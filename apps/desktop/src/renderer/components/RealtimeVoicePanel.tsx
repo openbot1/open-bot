@@ -444,6 +444,18 @@ export default function RealtimeVoicePanel({
             }}
             onTouchStart={() => onTalkHold(true)}
             onTouchEnd={() => onTalkHold(false)}
+            onTouchCancel={() => onTalkHold(false)}
+            onKeyDown={(event) => {
+              if (event.key !== ' ' && event.key !== 'Enter') return;
+              event.preventDefault();
+              if (!event.repeat) onTalkHold(true);
+            }}
+            onKeyUp={(event) => {
+              if (event.key !== ' ' && event.key !== 'Enter') return;
+              event.preventDefault();
+              onTalkHold(false);
+            }}
+            onBlur={() => onTalkHold(false)}
           >
             {talkHeld ? t('voice.realtime.talking') : t('voice.realtime.holdToTalk')}
           </button>
