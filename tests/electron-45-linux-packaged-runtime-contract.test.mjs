@@ -4,19 +4,32 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('Linux packaged desktop has a deterministic launcher name matching the product', () => {
-  const builder = read('apps/desktop/electron-builder.yml');
+test('unpacked desktop package smoke covers Linux, Windows and macOS launch locations', () => {
   const script = read('scripts/ci/verify-linux-packaged-electron.mjs');
-  assert.match(builder, /^productName: open-bot$/m);
-  assert.match(builder, /^linux:\s*\n\s*executableName: open-bot$/m);
-  assert.match(script, /const appPath = path\.join\(appDir, 'open-bot'\)/);
-  assert.match(script, /resources', 'app\.asar'/);
+  const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
+  assert.match(script, /platform === 'linux'/);
+  assert.match(script, /platform === 'win32'/);
+  assert.match(script, /platform === 'darwin'/);
+  assert.match(script, /open-bot\.exe/);
+  assert.match(script, /Contents', 'MacOS', 'open-bot'/);
+  assert.match(script, /Contents', 'Resources'/);
+  assert.match(workflow, /runner: ubuntu-latest[\s\S]*?platform: linux/);
+  assert.match(workflow, /runner: windows-latest[\s\S]*?platform: win32/);
+  assert.match(workflow, /runner: macos-latest[\s\S]*?platform: darwin/);
 });
 
-test('Linux package smoke cannot publish or upload release assets', () => {
+test('unsigned cross-platform smoke uses explicit signing opt-outs and never publishes', () => {
   const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
   assert.match(workflow, /permissions:\s*\n\s*contents: read/);
-  assert.match(workflow, /npm run dist:linux --workspace=@open-bot\/desktop -- --dir --publish never/);
-  assert.match(workflow, /xvfb-run -a node scripts\/ci\/verify-linux-packaged-electron\.mjs/);
+  assert.match(workflow, /--publish never/);
+  assert.match(workflow, /--config\.win\.forceCodeSigning=false/);
+  assert.match(workflow, /--config\.mac\.forceCodeSigning=false/);
+  assert.match(workflow, /--config\.mac\.notarize=false/);
+  assert.match(workflow, /CSC_IDENTITY_AUTO_DISCOVERY: "false"/);
   assert.doesNotMatch(workflow, /upload-artifact|contents: write|GH_TOKEN|GITHUB_RELEASE_TOKEN/);
+  assert.match(scriptSource(), /preloadBridge: Boolean\(window\.openBot/);
 });
+
+function scriptSource() {
+  return read('scripts/ci/verify-linux-packaged-electron.mjs');
+}

@@ -1,19 +1,75 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const appDir = path.join(repo, 'apps/desktop/release/linux-unpacked');
-const appPath = path.join(appDir, 'open-bot');
-const asarPath = path.join(appDir, 'resources', 'app.asar');
+const releaseDir = path.join(repo, 'apps/desktop/release');
+const platform = process.platform;
 const userDataDir = mkdtempSync(path.join(tmpdir(), 'open-bot-packaged-electron-'));
 const deadlineMs = 45_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-assert.ok(statSync(appPath).isFile(), 'electron-builder must produce the packaged Linux executable');
+function findMacAppBundle(directory, depth = 0) {
+  if (depth > 3) return null;
+  let entries;
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory() && entry.name.endsWith('.app')) {
+      return path.join(directory, entry.name);
+    }
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const found = findMacAppBundle(path.join(directory, entry.name), depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function locatePackagedApp() {
+  if (platform === 'linux') {
+    const appDir = path.join(releaseDir, 'linux-unpacked');
+    return {
+      appDir,
+      appPath: path.join(appDir, 'open-bot'),
+      resourcesDir: path.join(appDir, 'resources'),
+      workingDirectory: appDir,
+    };
+  }
+  if (platform === 'win32') {
+    const appDir = path.join(releaseDir, 'win-unpacked');
+    return {
+      appDir,
+      appPath: path.join(appDir, 'open-bot.exe'),
+      resourcesDir: path.join(appDir, 'resources'),
+      workingDirectory: appDir,
+    };
+  }
+  if (platform === 'darwin') {
+    const appBundle = findMacAppBundle(releaseDir);
+    assert.ok(appBundle, 'electron-builder must produce an unpacked .app bundle');
+    const contentsDir = path.join(appBundle, 'Contents');
+    const appDir = path.dirname(appBundle);
+    return {
+      appDir,
+      appPath: path.join(contentsDir, 'MacOS', 'open-bot'),
+      resourcesDir: path.join(contentsDir, 'Resources'),
+      workingDirectory: path.join(contentsDir, 'MacOS'),
+    };
+  }
+  throw new Error(`Unsupported packaged smoke platform: ${platform}`);
+}
+
+const packaged = locatePackagedApp();
+const asarPath = path.join(packaged.resourcesDir, 'app.asar');
+assert.ok(statSync(packaged.appPath).isFile(), `electron-builder must produce the packaged ${platform} executable`);
 assert.ok(statSync(asarPath).isFile(), 'the packaged app must contain resources/app.asar');
 
 let child;
@@ -98,21 +154,26 @@ function waitForExit(proc, timeoutMs) {
   });
 }
 
-function stopPackagedApp(proc) {
+function signalPackagedApp(proc, signal) {
   if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
-  try { process.kill(-proc.pid, 'SIGTERM'); }
-  catch { proc.kill('SIGTERM'); }
+  if (platform === 'win32') {
+    proc.kill(signal);
+    return;
+  }
+  try { process.kill(-proc.pid, signal); }
+  catch { proc.kill(signal); }
 }
 
 try {
-  child = spawn(appPath, [
-    '--no-sandbox',
+  const args = [
+    ...(platform === 'linux' ? ['--no-sandbox'] : []),
     '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`,
     '--disable-gpu',
-  ], {
-    cwd: appDir,
-    detached: true,
+  ];
+  child = spawn(packaged.appPath, args, {
+    cwd: packaged.workingDirectory,
+    detached: platform !== 'win32',
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   child.stderr.setEncoding('utf8');
@@ -137,7 +198,7 @@ try {
     }
     await sleep(250);
   }
-  assert.ok(targets, `Packaged renderer page did not become available within ${deadlineMs}ms.\n${stderr}`);
+  assert.ok(targets, `Packaged renderer page did not become available within ${deadlineMs}ms on ${platform}.\n${stderr}`);
 
   await attachDebugger(targets.webSocketDebuggerUrl);
   const readyDeadline = Date.now() + 15_000;
@@ -157,7 +218,7 @@ try {
   assert.equal(state?.title, 'Open Bot', 'packaged renderer must load the product HTML');
   assert.equal(state?.rootMounted, true, 'React must mount into the packaged renderer');
   assert.equal(state?.preloadBridge, true, 'the context-isolated preload bridge must be exposed');
-  console.log('Packaged Linux Electron smoke passed: app.asar, main process, renderer and preload bridge are live.');
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, main process, renderer and preload bridge are live.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -167,9 +228,9 @@ try {
     item.reject(new Error('Packaged app smoke is shutting down'));
   }
   pending.clear();
-  stopPackagedApp(child);
+  signalPackagedApp(child, 'SIGTERM');
   if (child && !(await waitForExit(child, 5_000))) {
-    try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+    signalPackagedApp(child, 'SIGKILL');
     await waitForExit(child, 5_000);
   }
   rmSync(userDataDir, { recursive: true, force: true });
