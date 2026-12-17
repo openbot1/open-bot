@@ -208,6 +208,46 @@ async function clickButtonByText(text) {
   })()`);
 }
 
+async function openAndCloseQuickFindFromSidebar(label) {
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const button = document.querySelector('[data-testid="sidebar-quick-find"]');
+      if (!button || button.disabled || button.getClientRects().length === 0) return false;
+      button.focus();
+      if (document.activeElement !== button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    `${label}: Quick Find trigger is visible, focusable and clickable`,
+  );
+  await waitFor(
+    `!!document.querySelector('[data-testid="command-palette"]')`,
+    10_000,
+    `${label}: Quick Find opens the real Command Palette`,
+  );
+  await waitFor(
+    `document.activeElement?.dataset.testid === 'command-palette-input'`,
+    10_000,
+    `${label}: focus enters the palette search input`,
+  );
+  assert.equal(
+    await dispatchKey('[data-testid="command-palette-input"]', 'Escape'),
+    true,
+    `${label}: Escape closes the Command Palette`,
+  );
+  await waitFor(
+    `!document.querySelector('[data-testid="command-palette"]')`,
+    10_000,
+    `${label}: palette closes`,
+  );
+  await waitFor(
+    `document.activeElement?.dataset.testid === 'sidebar-quick-find'`,
+    10_000,
+    `${label}: focus returns to the Quick Find trigger`,
+  );
+}
+
 /** Set a React-controlled <select> value (native setter + change event). */
 async function setSelect(selector, value) {
   return evalJsStrict(`(() => {
@@ -287,6 +327,40 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
   await evalJsStrict(`(() => { const ta = document.querySelector('.chat-input textarea'); if (!ta) return false; const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; setter.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await waitFor(`document.querySelector('.chat-input textarea')?.value === ''`, 5_000, 'clearing the quick-start draft before the remaining smoke steps');
+
+  // Quick Find must work both in the full sidebar and in its collapsed icon rail.
+  await openAndCloseQuickFindFromSidebar('expanded sidebar');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    'collapsing the sidebar before the icon-rail Quick Find check',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'sidebar collapses to its icon rail',
+  );
+  await openAndCloseQuickFindFromSidebar('collapsed sidebar');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    'expanding the sidebar after the icon-rail Quick Find check',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
+    10_000,
+    'sidebar returns to its expanded state',
+  );
 
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
