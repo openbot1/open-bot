@@ -165,16 +165,21 @@ test('known redaction values cover stored and session-only credential namespaces
     new URL('../apps/desktop/src/main/main.ts', import.meta.url),
     'utf8',
   );
+  const sanitizerSource = readFileSync(
+    new URL('../apps/desktop/src/main/toolEventSanitization.ts', import.meta.url),
+    'utf8',
+  );
   const start = source.indexOf('const KNOWN_SECRET_NAMESPACES = [');
   const end = source.indexOf('/** Redact errors', start);
   const collector = source.slice(start, end);
 
-  assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in known namespaces');
-  assert.ok(collector.includes('vault.getSecret(namespace, id)'), 'read values only for in-process redaction');
-  assert.ok(
-    collector.includes('collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES)'),
-    'main-process event routes use the injectable Vault collector',
-  );
+  const helperStart = sanitizerSource.indexOf('export function collectKnownVaultSecrets(');
+  const helperEnd = sanitizerSource.indexOf('function containsCredential', helperStart);
+  const collectorHelper = sanitizerSource.slice(helperStart, helperEnd);
+  assert.ok(collector.includes('collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES)'), 'main process delegates to the injectable Vault collector');
+  assert.ok(collectorHelper.includes('vault.listSecrets(namespace)'), 'collector includes session-only keys in known namespaces');
+  assert.ok(collectorHelper.includes('vault.getSecret(namespace, id)'), 'collector reads values only for in-process redaction');
+  assert.ok(!collectorHelper.includes('vault.listNamespaces()'), 'collector does not enumerate arbitrary/custom Vault namespaces');
   assert.ok(source.includes('if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;'), 'error text fails closed when Vault discovery is incomplete');
   assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
   assert.ok(!collector.includes('vault.listNamespaces()'), 'do not scan arbitrary/custom Vault namespaces on every event');
@@ -189,7 +194,7 @@ test('main process sanitizes tool-call, tool-result, approval and approval-webho
     'utf8',
   );
 
-  assert.ok(source.includes("import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';"));
+  assert.ok(source.includes("import { collectKnownVaultSecrets, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';"));
   assert.ok(source.includes("call: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes("result: sanitizeToolEventPayload(event.payload, knownVaultSecrets())"));
   assert.ok(source.includes('const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets)'));
