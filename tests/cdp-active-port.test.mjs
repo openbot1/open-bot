@@ -44,12 +44,65 @@ test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
     'vision-renderer-smoke.test.mjs',
     'group-view-v073-renderer.test.mjs',
     'sidebar-collapse-v079-renderer.test.mjs',
+    'tts-v081-renderer.test.mjs',
+    'memory-ui-v095d4.test.mjs',
+    'plan-diff-v079-renderer.test.mjs',
+    'tts-voice-v082-renderer.test.mjs',
+    'tts-stop-v083-renderer.test.mjs',
+    'computers-v090c-renderer.test.mjs',
+    'group-status-v079-renderer.test.mjs',
+    'team-portable-v080-renderer.test.mjs',
+    'template-plugin-modal-v070.test.mjs',
+    'notifications-v087c-renderer.test.mjs',
+    'bot-description-v077-renderer.test.mjs',
+    'canvas-view-v086c-renderer.test.mjs',
+    'vault-confirm-l5-click.test.mjs',
+    'ui-markdown-stop-smoke-v059.test.mjs',
+    'connected-apps-v067b-renderer.test.mjs',
+    'plugin-marketplace-ui-v094a.test.mjs',
+    'settings-loading-v069c-renderer.test.mjs',
+    'group-view-attachments-v094-renderer.test.mjs',
+    'settings-loading-v068c-renderer.test.mjs',
+    'automations-seed-samples-v074-renderer.test.mjs',
+    'mcp-marketplace-view-v068c-renderer.test.mjs',
+    'model-picker-v090b-renderer.test.mjs',
+    'automations-composio-v083-renderer.test.mjs',
   ]) {
     const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
     assert.match(source, /--remote-debugging-port=0/, pathName + ' must request an OS-assigned port');
     assert.match(source, /readDevToolsPort\(electronUserDataDir\)/, pathName + ' must discover the assigned port from its isolated profile');
     assert.doesNotMatch(source, /\bCDP_PORT\s*=/, pathName + ' must not reserve a PID-derived fixed port');
     assert.match(source, /--user-data-dir=\$\{electronUserDataDir\}/, pathName + ' must isolate Chromium profile metadata');
+  }
+});
+
+
+
+test('specialized Electron harnesses keep their own OS-assigned CDP profile', () => {
+  const cases = [
+    ['ui-13-smoke.test.mjs', /readDevToolsPort\(cdpUserDataDir\)/, /--user-data-dir=\$\{cdpUserDataDir\}/],
+    ['ui-13-verify-smoke.test.mjs', /readDevToolsPort\(this\.cdpUserDataDir\)/, /--user-data-dir=\$\{this\.cdpUserDataDir\}/],
+    ['ui-planning-v096-renderer.test.mjs', /readDevToolsPort\(CDP_USER_DATA_DIR\)/, /--user-data-dir=\$\{CDP_USER_DATA_DIR\}/],
+  ];
+  for (const [pathName, portReader, profileArg] of cases) {
+    const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, pathName + ' must request an OS-assigned port');
+    assert.match(source, portReader, pathName + ' must read its own DevToolsActivePort');
+    assert.match(source, profileArg, pathName + ' must pass the isolated user-data profile');
+    assert.doesNotMatch(source, /\bCDP_PORT\s*=.*process\.pid/, pathName + ' must not derive a fixed port from the PID');
+  }
+});
+
+test('standalone EventLog Electron smoke scripts use OS-assigned ports in isolated profiles', () => {
+  for (const pathName of [
+    '../scripts/smoke-eventlog-v092b.mjs',
+    '../scripts/smoke-eventlog-v093b.mjs',
+  ]) {
+    const source = fs.readFileSync(new URL(pathName, import.meta.url), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, pathName + ' must request an OS-assigned port');
+    assert.match(source, /readDevToolsPort\(USER_DATA\)/, pathName + ' must discover the OS-assigned port from its temporary profile');
+    assert.match(source, /--user-data-dir=\$\{USER_DATA\}/, pathName + ' must keep the smoke data isolated');
+    assert.doesNotMatch(source, /\bDEBUG_PORT\s*=.*process\.pid/, pathName + ' must not derive the port from the PID');
   }
 });
 
