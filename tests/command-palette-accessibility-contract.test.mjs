@@ -14,7 +14,13 @@ test('Command Palette exposes a modal dialog and a labelled combobox/listbox rel
   assert.match(source, /aria-haspopup="listbox"/);
   assert.match(source, /aria-controls="command-palette-listbox"/);
   assert.match(source, /aria-activedescendant=\{items\.length > 0 \? `command-palette-option-\$\{active\}` : undefined\}/);
+  assert.match(source, /role="status" aria-live="polite"/);
   assert.match(source, /id="command-palette-listbox"\s+role="listbox"/);
+  assert.match(source, /hidden=\{items\.length === 0\}/);
+  assert.ok(
+    source.indexOf('role="status" aria-live="polite"') < source.indexOf('id="command-palette-listbox"'),
+    'the no-results status is outside the listbox rather than an invalid listbox child',
+  );
   assert.match(source, /role="group" aria-label=\{group\.title\}/);
   assert.match(source, /role="option"\s+tabIndex=\{-1\}\s+aria-selected=\{index === active\}/);
 });
