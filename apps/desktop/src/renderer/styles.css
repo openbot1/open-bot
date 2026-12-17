@@ -333,3 +333,121 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .eval-v111-item.selected { border-color: var(--accent); }
 .eval-v111-detail { margin: 0 20px 12px; padding: 8px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
 .eval-v111-detail p { margin: 4px 0; }
+
+
+/* v1.17 — structured, inspectable tool activity cards. */
+.chat-body > .tool-card {
+  width: min(100%, 960px);
+  max-width: 960px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-panel);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .045);
+}
+.chat-body > .tool-card[open] {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+.chat-body > .tool-card > .tool-card-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px 14px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.chat-body > .tool-card > .tool-card-summary::-webkit-details-marker { display: none; }
+.tool-card-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.tool-card-summary-icon {
+  display: grid;
+  flex: 0 0 28px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-chat);
+  font-size: 13px;
+}
+.tool-card-summary-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-card-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  max-width: 45%;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.tool-card-status::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ''; }
+.tool-card-status-running {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-panel));
+  color: var(--accent);
+}
+.tool-card-status-done {
+  border-color: color-mix(in srgb, var(--ok) 28%, var(--border));
+  background: color-mix(in srgb, var(--ok) 9%, var(--bg-panel));
+  color: var(--ok);
+}
+.tool-card-status-stopped { border-color: var(--border); background: var(--bg-chat); color: var(--text-dim); }
+.tool-card-section { min-width: 0; padding: 11px 14px 13px; border-top: 1px solid var(--border); }
+.tool-card-section-heading {
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .09em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.chat-body > .tool-card .tool-card-section pre {
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.chat-body > .tool-card .tool-card-result pre.result { color: var(--ok); }
+.tool-card-preview { padding: 12px 14px; border-top: 1px solid var(--border); }
+.tool-card-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  object-fit: contain;
+}
+@media (max-width: 600px) {
+  .chat-body > .tool-card > .tool-card-summary { align-items: flex-start; flex-wrap: wrap; }
+  .tool-card-summary-name { flex: 1 1 calc(100% - 42px); align-self: center; white-space: normal; overflow-wrap: anywhere; }
+  .tool-card-status { max-width: 100%; margin-left: 38px; }
+}
+@media (forced-colors: active) {
+  .chat-body > .tool-card { border: 1px solid CanvasText; }
+  .tool-card-status { border-color: ButtonText; }
+  .tool-card-status-running { color: Highlight; }
+  .tool-card-status-done { color: CanvasText; }
+}
