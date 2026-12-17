@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -154,23 +154,33 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const [composioSecret, setComposioSecret] = useState('');
   const [composioSecretExists, setComposioSecretExists] = useState<Record<string, boolean>>({});
   const [composioTokenExists, setComposioTokenExists] = useState<Record<string, boolean>>({});
+  const mountedRef = useRef(false);
+  const automationLoadGeneration = useRef(0);
+  const runLoadGeneration = useRef(0);
+  const composioDefsGeneration = useRef(0);
   const [newComposioToken, setNewComposioToken] = useState<{ automationId: string; keyId: string; secret: string } | null>(null);
   const [composioBusy, setComposioBusy] = useState(false);
   const loadComposioDefs = async () => {
-    if (composioDefsLoaded) return;
+    if (composioDefsLoaded || !mountedRef.current) return;
+    const requestId = ++composioDefsGeneration.current;
     try {
       const defs = await window.openBot.listComposioTriggerDefs();
+      if (!mountedRef.current || requestId !== composioDefsGeneration.current) return;
       if (Array.isArray(defs)) setComposioDefs(defs as typeof composioDefs);
       setComposioDefsLoaded(true);
     } catch {
+      if (!mountedRef.current || requestId !== composioDefsGeneration.current) return;
       setComposioDefsError(true);
       setComposioDefsLoaded(true);
     }
   };
 
   const loadRuns = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++runLoadGeneration.current;
     try {
       const all = asRunList(await window.openBot.listAutomationRuns());
+      if (!mountedRef.current || requestId !== runLoadGeneration.current) return;
       all.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
       // The store keeps the newest 100 runs (MAX_RUN_HISTORY); the
       // history tab shows all of them, the per-automation lists the
@@ -185,16 +195,20 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         grouped[key].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
         grouped[key] = grouped[key].slice(0, 10);
       }
-      setRuns(grouped);
+      if (mountedRef.current && requestId === runLoadGeneration.current) setRuns(grouped);
     } catch {
       // Run history is best-effort; the automation list still renders.
     }
   };
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++automationLoadGeneration.current;
+    const isCurrent = () => mountedRef.current && requestId === automationLoadGeneration.current;
     setLoading(true);
     try {
       const list = asAutomationList(await window.openBot.listAutomations());
+      if (!isCurrent()) return;
       setAutomations(list);
       setError('');
       await loadRuns();
@@ -203,12 +217,14 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       const compTokenExists: Record<string, boolean> = {};
       const slackExists: Record<string, boolean> = {};
       for (const a of list) {
+        if (!isCurrent()) return;
         if (a.trigger.kind === 'webhook') {
           try {
             exists[a.id] = await window.openBot.hasAutomationWebhookKey(a.id);
           } catch {
             exists[a.id] = false;
           }
+          if (!isCurrent()) return;
         }
         if (a.trigger.kind === 'composio') {
           try {
@@ -216,11 +232,13 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           } catch {
             compSecretExists[a.id] = false;
           }
+          if (!isCurrent()) return;
           try {
             compTokenExists[a.id] = await window.openBot.hasComposioTriggerToken(a.id);
           } catch {
             compTokenExists[a.id] = false;
           }
+          if (!isCurrent()) return;
           // v0.87a (P2-2): Slack-message automations can also receive
           // events straight from Slack — load the signing-secret state.
           if (SLACK_MESSAGE_SLUGS.includes(a.trigger.triggerSlug ?? '')) {
@@ -229,21 +247,31 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             } catch {
               slackExists[a.id] = false;
             }
+            if (!isCurrent()) return;
           }
         }
       }
+      if (!isCurrent()) return;
       setKeyExists(exists);
       setComposioSecretExists(compSecretExists);
       setComposioTokenExists(compTokenExists);
       setSlackSecretExists(slackExists);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : t('automations.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      automationLoadGeneration.current += 1;
+      runLoadGeneration.current += 1;
+      composioDefsGeneration.current += 1;
+    };
   }, []);
 
   // v0.83b: load the curated Composio trigger defs the first time the
