@@ -9,9 +9,11 @@ const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta
 
 test('minimatch v26 security override is scoped only to the vulnerable 10.x edge', () => {
   assert.deepEqual(rootPackage.overrides, { 'minimatch@^10.2.5': '^11.0.1', 'minimatch@^9.0.3': '^11.0.1' });
-  assert.match(lock.packages?.['node_modules/minimatch']?.version ?? '', /^11\./);
+  const minimatchEntries = Object.entries(lock.packages ?? {}).filter(([path]) => path === 'node_modules/minimatch' || path.endsWith('/node_modules/minimatch'));
+  assert.ok(minimatchEntries.length > 0);
+  assert.ok(minimatchEntries.every(([, entry]) => { const major = Number(entry.version?.split('.')[0]); return major < 7 || major >= 11; }), 'no minimatch 7.x–10.x copy may remain vulnerable');
   assert.equal(lock.packages?.['node_modules/@electron/asar/node_modules/minimatch']?.version, '3.1.5');
-  assert.equal(lock.packages?.['node_modules/@electron/universal/node_modules/minimatch'], undefined, 'the vulnerable universal edge must resolve to patched root minimatch');
+  assert.match(lock.packages?.['node_modules/@electron/universal/node_modules/minimatch']?.version ?? '', /^11\./, 'the universal edge must resolve to patched minimatch 11');
   assert.equal(lock.packages?.['node_modules/filelist/node_modules/minimatch']?.version, '5.1.9');
   assert.equal(lock.packages?.['node_modules/glob/node_modules/minimatch']?.version, '3.1.5');
   assert.equal(lock.packages?.['node_modules/brace-expansion']?.version, '5.0.12');
