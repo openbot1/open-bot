@@ -11,9 +11,9 @@ const workflows = [
   '.github/workflows/sign-linux-appimage.yml',
 ];
 const expected = new Map([
-  ['actions/checkout', '11d5960a326750d5838078e36cf38b85af677262'],
-  ['actions/setup-node', '49933ea5288caeca8642d1e84afbd3f7d6820020'],
-  ['actions/setup-python', 'a26af69be951a213d495a4c3e4e4022e16d87065'],
+  ['actions/checkout', 'd23441a48e516b6c34aea4fa41551a30e30af803'],
+  ['actions/setup-node', '249970729cb0ef3589644e2896645e5dc5ba9c38'],
+  ['actions/setup-python', 'ece7cb06caefa5fff74198d8649806c4678c61a1'],
   ['sigstore/cosign-installer', 'ba7bc0a3fef59531c69a25acd34668d6d3fe6f22'],
 ]);
 
