@@ -79,11 +79,15 @@ test('packaged-runtime smoke pins all external workflow actions to immutable com
   }
 });
 
-test('packaged-runtime smoke is push-triggered only on the consolidated Electron 45 dependency branch', () => {
+test('packaged-runtime smoke covers the consolidated Electron 45 branch and targeted desktop PR changes', () => {
   const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
   const triggerBlock = workflow.slice(0, workflow.indexOf('jobs:'));
   assert.ok(triggerBlock.includes('      - security/electron45-aggregate-restacked-on-611-final-20261217'));
   assert.ok(!triggerBlock.includes('security/electron-45-combined-dependency-stack-20261217'));
   assert.ok(!triggerBlock.includes('security/electron-builder-minimatch-11-scoped-override-on-603-20261217'));
-  assert.ok(!triggerBlock.includes('pull_request:'), 'full PR CI already runs on pull_request; packaged smoke must not duplicate its 3-OS matrix');
+  assert.ok(triggerBlock.includes('pull_request:'), 'packaged app launch must be validated for desktop dependency and runtime changes');
+  for (const path of ['apps/desktop/**', 'package.json', 'package-lock.json',
+    'scripts/ci/verify-linux-packaged-electron.mjs', '.github/workflows/linux-packaged-runtime-smoke.yml']) {
+    assert.ok(triggerBlock.includes(path), 'packaged smoke must be limited to relevant paths: ' + path);
+  }
 });
