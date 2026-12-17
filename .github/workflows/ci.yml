@@ -140,6 +140,14 @@ jobs:
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
           node .github/scripts/check-vite-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
 
+      - name: Verify minimatch has no v26 audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-minimatch-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
       - name: Verify cross-spawn package has no npm audit advisory
         if: runner.os == 'Linux'
         shell: bash
