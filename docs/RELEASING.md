@@ -186,9 +186,9 @@ Keep the Release in draft if the helper fails, any platform asset is missing, or
 
 ## Native draft release workflow (manual, one platform per run)
 
-After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only, must be dispatched from `main`, checks that the requested tag points to the exact checked-out commit and matches the root `package.json` version, then builds/tests on the native runner before calling the existing `release:mac`, `release:win` or `release:linux` command.
+After the exact source tag has passed the release gate, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only and must be dispatched with the exact existing release tag as the workflow ref. The validation job requires `GITHUB_REF_TYPE=tag`, exact equality between `GITHUB_REF` and the `release_tag` input, and `GITHUB_REF_PROTECTED=true` before checking out the immutable `github.sha` delivered by that tag dispatch. The workflow then verifies that the tag matches the root `package.json` version and passes the immutable source SHA to native build jobs. This requires the release-tag ruleset from #134 to be configured and verified first; a configured protection signal alone is not proof that rules are actively enforced.
 
-Before enabling it, create a GitHub Environment named `release` and configure required reviewers / deployment protection. Store these values as **environment secrets**, never repository files:
+Before enabling it, create a GitHub Environment named `release` and configure required reviewers / deployment protection. The CI and native-release workflows pin Node.js `24.24.0` and npm `11.21.3`; the root `package.json` declares `packageManager: npm@11.21.3`. Store these values as **environment secrets**, never repository files:
 
 - All targets: `GH_TOKEN` with permission to create/update draft releases in `openbot1/open-bot`.
 - macOS: `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
@@ -196,7 +196,7 @@ Before enabling it, create a GitHub Environment named `release` and configure re
 
 Run the workflow sequentially for `mac`, `win`, and `linux` using the same exact `release_tag`. A per-tag concurrency lock prevents overlapping upload jobs. Each job reruns version-check, build, typecheck, the full suite and platform tests on the tag's immutable commit SHA. It then confirms that the GitHub Release remains a draft and the target's installer assets are uploaded with positive sizes and SHA-256 metadata.
 
-The workflow never publishes the Release automatically, does not replace the native artifact verification steps above, and does not make Linux AppImage signed. After all targets finish, complete the macOS Gatekeeper/notarization/stapler checks, Windows Authenticode publisher-identity check, Linux unsigned acknowledgement, and the local-vs-downloaded byte reconciliation step. Keep the Release in draft until the approval record is complete.
+The workflow never publishes the Release automatically. Dispatch each platform against the same protected tag (for example, `gh workflow run native-draft-release.yml --ref "$TAG" -f release_tag="$TAG" -f target=mac`); do not dispatch from a branch or pull request. It does not replace the native artifact verification steps above and does not make Linux AppImage signed. After all targets finish, complete the macOS Gatekeeper/notarization/stapler checks, Windows Authenticode publisher-identity check, Linux unsigned acknowledgement, and the local-vs-downloaded byte reconciliation step. Keep the Release in draft until the approval record is complete.
 
 
 ## Release order
