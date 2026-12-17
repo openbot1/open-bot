@@ -8,10 +8,10 @@ const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 
 test('minimatch v26 security override is scoped only to the vulnerable 10.x edge', () => {
-  assert.deepEqual(rootPackage.overrides, { 'minimatch@^10.2.5': '^11.0.1' });
+  assert.deepEqual(rootPackage.overrides, { 'minimatch@^10.2.5': '^11.0.1', 'minimatch@^9.0.3': '^11.0.1' });
   assert.match(lock.packages?.['node_modules/minimatch']?.version ?? '', /^11\./);
   assert.equal(lock.packages?.['node_modules/@electron/asar/node_modules/minimatch']?.version, '3.1.5');
-  assert.equal(lock.packages?.['node_modules/@electron/universal/node_modules/minimatch']?.version, '9.0.9');
+  assert.equal(lock.packages?.['node_modules/@electron/universal/node_modules/minimatch'], undefined, 'the vulnerable universal edge must resolve to patched root minimatch');
   assert.equal(lock.packages?.['node_modules/filelist/node_modules/minimatch']?.version, '5.1.9');
   assert.equal(lock.packages?.['node_modules/glob/node_modules/minimatch']?.version, '3.1.5');
   assert.equal(lock.packages?.['node_modules/brace-expansion']?.version, '5.0.12');
