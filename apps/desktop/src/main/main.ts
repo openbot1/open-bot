@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
+import { extractStructuredSecretValues, sanitizeToolEventPayload } from './toolEventSanitization';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -1301,21 +1302,70 @@ function defaultModelFor(providerId: string): string {
 }
 
 /**
- * Tất cả API key provider đang lưu — dùng để redact lỗi trả về renderer.
- * Chỉ gọi khi cần redact (mỗi lần gọi đọc Vault); không cache key ở ngoài.
+ * Credential namespaces whose values may appear in live tool/approval/error
+ * payloads. Keep this explicit list in sync with Vault-backed auth, OAuth,
+ * webhook and signing-key stores; it also discovers session-only values.
  */
-function knownProviderKeys(): string[] {
-  const keys: string[] = [];
-  for (const id of vault.listSecrets('provider')) {
-    const value = vault.getSecret('provider', id);
-    if (value) keys.push(value);
+const KNOWN_SECRET_NAMESPACES = [
+  'acp',
+  'a2a',
+  'api',
+  'automation-webhook-keys',
+  'connector',
+  'composio-oauth-refresh',
+  'composio-trigger-keys',
+  'gateway',
+  'github',
+  'media',
+  'mcp',
+  'mcp-oauth',
+  'mcp-oauth-client',
+  'oauth',
+  'oauth-refresh',
+  'plugin',
+  'provider',
+  'service-account',
+  'session',
+  'slack-inbound-keys',
+  'webhook',
+  'x',
+] as const;
+
+/**
+ * Collect known values only from the repository's credential namespaces.
+ * Do not enumerate arbitrary Vault namespaces (the store can contain up to
+ * 1,000 entries) or cache plaintext credentials across events. listSecrets()
+ * also includes session-only entries in each known namespace.
+ */
+function knownVaultSecrets(): string[] {
+  const secrets = new Set<string>();
+  for (const namespace of KNOWN_SECRET_NAMESPACES) {
+    let ids: string[];
+    try {
+      ids = vault.listSecrets(namespace);
+    } catch {
+      continue;
+    }
+    for (const id of ids) {
+      try {
+        const value = vault.getSecret(namespace, id);
+        if (value) {
+          secrets.add(value);
+          for (const structuredSecret of extractStructuredSecretValues(value)) {
+            secrets.add(structuredSecret);
+          }
+        }
+      } catch {
+        // An unreadable entry cannot be compared; never leak its error here.
+      }
+    }
   }
-  return keys;
+  return [...secrets];
 }
 
-/** Redact lỗi trước khi trả về renderer / log: Bearer… + key provider đã biết. */
+/** Redact errors before returning them to the renderer or log. */
 function redactErrorText(text: string): string {
-  return redactBearer(redactSecrets(text, knownProviderKeys()));
+  return redactBearer(redactSecrets(text, knownVaultSecrets()));
 }
 
 // ---------------------------------------------------------------------------
@@ -2919,19 +2969,23 @@ function forwardVoiceSessionEvent(event: VoiceSessionEvent): void {
         surfaceIds: event.surfaceIds,
       });
       break;
-    case 'toolcall':
+    case 'toolcall': {
+      const knownSecrets = knownVaultSecrets();
       send('voice:toolcall', {
         botId: event.botId,
-        call: event.call,
-        outcome: event.outcome,
+        call: sanitizeToolEventPayload(event.call, knownSecrets),
+        outcome: event.outcome === undefined
+          ? undefined
+          : sanitizeToolEventPayload(event.outcome, knownSecrets),
         surface: event.surface,
         surfaceIds: event.surfaceIds,
       });
       break;
+    }
     case 'error':
       send('voice:error', {
         botId: event.botId,
-        message: event.message,
+        message: sanitizeToolEventPayload(event.message, knownVaultSecrets()),
         surface: event.surface,
         surfaceIds: event.surfaceIds,
       });
@@ -3048,10 +3102,14 @@ function forwardRealtimeSessionEvent(botId: string, event: RealtimeSessionEvent)
       send('voice:audio', { botId, audioBase64: event.audioBase64 });
       break;
     case 'toolcall':
-      send('voice:toolcall', { botId, call: event.call, outcome: undefined });
+      send('voice:toolcall', {
+        botId,
+        call: sanitizeToolEventPayload(event.call, knownVaultSecrets()),
+        outcome: undefined,
+      });
       break;
     case 'error':
-      send('voice:error', { botId, message: event.message });
+      send('voice:error', { botId, message: sanitizeToolEventPayload(event.message, knownVaultSecrets()) });
       break;
     case 'state':
     case 'interrupted':
@@ -3298,10 +3356,12 @@ function routeCoordinatorEvent(event: AgentEvent): void {
       sendToRenderer('chat:delta', { botId, delta: event.payload });
       break;
     case 'toolcall':
-      sendToRenderer('chat:toolcall', { botId, call: event.payload });
+      // Live renderer IPC is separate from sanitized harness/run logs.
+      // Redact credential-shaped values before leaving the main process.
+      sendToRenderer('chat:toolcall', { botId, call: sanitizeToolEventPayload(event.payload, knownVaultSecrets()) });
       break;
     case 'toolresult':
-      sendToRenderer('chat:toolresult', { botId, result: event.payload });
+      sendToRenderer('chat:toolresult', { botId, result: sanitizeToolEventPayload(event.payload, knownVaultSecrets()) });
       break;
     case 'approval-needed': {
       const payload = event.payload as {
@@ -3311,15 +3371,26 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         argsSummary?: string;
         risk?: unknown;
       };
+      const knownSecrets = knownVaultSecrets();
+      const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets);
+      const safeReason = payload.reason === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.reason, knownSecrets);
+      const safeArgsSummary = payload.argsSummary === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.argsSummary, knownSecrets);
+      const safeRisk = payload.risk === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.risk, knownSecrets);
       sendToRenderer('chat:approval-needed', {
         botId,
         callId: payload.callId,
-        call: payload.call,
-        ...(payload.reason !== undefined ? { reason: payload.reason } : {}),
-        ...(payload.argsSummary !== undefined ? { argsSummary: payload.argsSummary } : {}),
+        call: safeCall,
+        ...(safeReason !== undefined ? { reason: safeReason } : {}),
+        ...(safeArgsSummary !== undefined ? { argsSummary: safeArgsSummary } : {}),
         // v1.01 (Đội T3, risk budget): risk loop đã chấm — renderer hiện
         // badge risk trên thẻ duyệt.
-        ...(payload.risk !== undefined ? { risk: payload.risk } : {}),
+        ...(safeRisk !== undefined ? { risk: safeRisk } : {}),
       });
       // v0.87c: OS notification — bot cần duyệt (dedupe theo callId:
       // cùng 1 lần duyệt chỉ báo 1 lần trong cửa sổ 10s).
@@ -3330,7 +3401,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
       void getWebhookDispatcher().dispatch({
         kind: 'approval.needed',
         at: new Date().toISOString(),
-        data: { botId, callId: payload.callId, call: payload.call },
+        data: { botId, callId: payload.callId, call: safeCall },
       }).catch(() => undefined);
       break;
     }
@@ -3347,12 +3418,16 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         detail?: string;
         allowable: boolean;
       };
+      const knownSecrets = knownVaultSecrets();
+      const safeDetail = payload.detail === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.detail, knownSecrets);
       sendToRenderer('chat:harness-permission-needed', {
         requestId: payload.requestId,
         botId: payload.botId,
         engine: payload.engine,
         method: payload.method,
-        ...(payload.detail !== undefined ? { detail: payload.detail } : {}),
+        ...(safeDetail !== undefined ? { detail: safeDetail } : {}),
         allowable: payload.allowable,
       });
       break;
@@ -3363,11 +3438,14 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question: string;
         options?: string[];
       };
+      const knownSecrets = knownVaultSecrets();
       sendToRenderer('chat:ask-user', {
         botId,
         requestId: payload.requestId,
-        question: payload.question,
-        options: payload.options,
+        question: sanitizeToolEventPayload(payload.question, knownSecrets),
+        options: payload.options === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.options, knownSecrets),
       });
       break;
     }
@@ -3383,14 +3461,22 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question?: string;
         toolCall?: unknown;
       };
+      const knownSecrets = knownVaultSecrets();
+      const safeReason = sanitizeToolEventPayload(payload.reason, knownSecrets);
+      const safeQuestion = payload.question === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.question, knownSecrets);
+      const safeToolCall = payload.toolCall === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.toolCall, knownSecrets);
       sendToRenderer('chat:interrupt-needed', {
         botId,
         requestId: payload.requestId,
         runId: payload.runId,
         stepIndex: payload.stepIndex,
-        reason: payload.reason,
-        ...(payload.question !== undefined ? { question: payload.question } : {}),
-        ...(payload.toolCall !== undefined ? { toolCall: payload.toolCall } : {}),
+        reason: safeReason,
+        ...(safeQuestion !== undefined ? { question: safeQuestion } : {}),
+        ...(safeToolCall !== undefined ? { toolCall: safeToolCall } : {}),
       });
       break;
     }
@@ -3414,14 +3500,19 @@ function routeCoordinatorEvent(event: AgentEvent): void {
           default?: string | number | boolean | string[];
         }>;
       };
+      const knownSecrets = knownVaultSecrets();
       sendToRenderer('chat:elicitation-needed', {
         botId,
         elicitationId: payload.elicitationId,
-        serverName: payload.serverName,
-        message: payload.message,
+        serverName: sanitizeToolEventPayload(payload.serverName, knownSecrets),
+        message: sanitizeToolEventPayload(payload.message, knownSecrets),
         mode: payload.mode,
-        url: payload.url,
-        fields: payload.fields,
+        url: payload.url === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.url, knownSecrets),
+        fields: payload.fields === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.fields, knownSecrets),
       });
       break;
     }
