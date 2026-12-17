@@ -59,3 +59,17 @@ test('tar 8 and node-gyp 13 overrides are scoped only to Electron build tooling'
   assert.equal(lock.packages?.['node_modules/vite']?.version, '6.4.6');
   assert.equal(lock.packages?.['node_modules/cross-spawn']?.version, '7.1.2');
 });
+
+
+test('Electron 45 compatibility workflow preserves the complete audit report as an artifact', () => {
+  const workflow = readFileSync(
+    new URL('../.github/workflows/ci-electron-builder-tar8-compat.yml', import.meta.url),
+    'utf8',
+  );
+  assert.ok(workflow.includes("name: Upload complete aggregate-lock npm audit JSON"));
+  assert.ok(workflow.includes("name: electron-45-aggregate-npm-audit"));
+  assert.ok(workflow.includes("path: ${{ runner.temp }}/npm-audit.json"));
+  assert.ok(workflow.includes("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"));
+  assert.ok(workflow.includes("fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY"));
+  assert.ok(workflow.includes("const rows = Object.entries(report.vulnerabilities ?? {})"));
+});
