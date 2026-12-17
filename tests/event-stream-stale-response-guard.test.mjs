@@ -23,7 +23,8 @@ test('Event Stream invalidates pending requests when filters change or the view 
 });
 
 test('Event Stream announces loading and settled summary updates to assistive technology', () => {
-  assert.match(source, /className="panel event-stream-view" aria-busy=\{loading\}/);
+  assert.match(source, /className="event-stream-data" aria-busy=\{loading\}/);
+  assert.match(source, /className="panel event-stream-view"/);
   assert.match(source, /className="event-stream-message" role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(source, /className="event-stream-summary-stats" role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(source, /className="event-stream-message is-error" role="alert"/);
