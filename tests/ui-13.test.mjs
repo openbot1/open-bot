@@ -231,6 +231,11 @@ test('nav menu: current destination is visibly selected and announced', () => {
   assert.ok(sidebarSrc.includes('activeView: string;'), 'Sidebar receives the active renderer destination');
   assert.ok(appSrc.includes('activeView={view}'), 'App passes its current view to Sidebar');
   assert.ok(sidebarSrc.includes("activeView === 'planner' ? 'plans' : activeView"), 'planner maps to its Plans nav key');
+  assert.ok(sidebarSrc.includes('const activeNavItem = navItems.find((item) => item.key === activeNavKey) ?? null;'), 'Sidebar resolves the current navigation item once');
+  assert.ok(sidebarSrc.includes('className="sidebar-nav-menu-trigger"'), 'menu trigger has a dedicated layout hook');
+  assert.ok(sidebarSrc.includes('activeNavItem.label'), 'closed menu trigger exposes the current destination in its label and title');
+  assert.ok(sidebarSrc.includes('className="sidebar-nav-current"'), 'expanded sidebar keeps the current destination visible when the menu is closed');
+  assert.ok(cssSrc.includes('.sidebar-nav-current'), 'current destination label has bounded, truncating styles');
   assert.ok(sidebarSrc.includes("aria-current={item.key === activeNavKey ? 'page' : undefined}"), 'current destination is exposed semantically');
   assert.ok(sidebarSrc.includes("item.key === activeNavKey ? ' active' : ''"), 'current destination receives the active visual class');
   assert.ok(cssSrc.includes('.sidebar-nav-dropdown .btn[aria-current="page"]'), 'current destination has a visual treatment');
