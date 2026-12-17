@@ -38,7 +38,7 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/security/electron-builder-minimatch-11-scoped-override-on-603-20261217"
 
       - name: Regenerate npm lock from scoped override
-        run: npm install --package-lock-only --ignore-scripts
+        run: npm update minimatch --package-lock-only --ignore-scripts
 
       - name: Verify only the vulnerable minimatch edge moved
         shell: bash
