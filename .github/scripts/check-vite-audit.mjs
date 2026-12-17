@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 /**
- * Parse npm audit output and fail only when the vulnerable SheetJS package
+ * Parse npm audit output and fail only when the vulnerable Vite package
  * reappears. The whole-tree counts remain visible because unrelated advisories
  * must not be misrepresented as fixed by this focused dependency change.
  */
