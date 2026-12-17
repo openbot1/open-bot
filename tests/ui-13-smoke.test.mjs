@@ -209,16 +209,25 @@ async function clickButtonByText(text) {
 }
 
 async function openLazyDestination(key, selector, label) {
-  const opened = await evalJsStrict(`(() => {
+  const openedMenu = await evalJsStrict(`(() => {
     const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
     if (!menu || menu.disabled) return false;
     menu.click();
+    return true;
+  })()`);
+  assert.equal(openedMenu, true, `${label}: opening the sidebar destination menu`);
+  await waitFor(
+    `!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`,
+    5_000,
+    `${label}: sidebar destination menu renders`,
+  );
+  const selected = await evalJsStrict(`(() => {
     const item = document.querySelector('[data-nav-key="${key}"]');
     if (!item || item.disabled) return false;
     item.click();
     return true;
   })()`);
-  assert.equal(opened, true, `${label}: selecting its sidebar destination`);
+  assert.equal(selected, true, `${label}: selecting its sidebar destination`);
   await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 20_000, `${label}: lazy-loaded route content mounts`);
   await waitFor(`!document.querySelector('[data-testid="route-loading-fallback"]')`, 10_000, `${label}: Suspense fallback clears`);
 }
