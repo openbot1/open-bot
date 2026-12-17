@@ -1,0 +1,99 @@
+name: Regenerate Electron Builder v26 minimatch override lock
+
+on:
+  push:
+    branches:
+      - security/electron-builder-minimatch-11-scoped-override-on-603-20261217
+
+permissions:
+  contents: write
+
+concurrency:
+  group: minimatch-override-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact minimatch branch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Verify exact toolchain and branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          test "$GITHUB_REF" = "refs/heads/security/electron-builder-minimatch-11-scoped-override-on-603-20261217"
+
+      - name: Regenerate npm lock from scoped override
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Verify only the vulnerable minimatch edge moved
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const root = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const entries = lock.packages ?? {};
+          const checks = [
+            ['scoped override', JSON.stringify(root.overrides) === JSON.stringify({ 'minimatch@^10.2.5': '^11.0.1' }), root.overrides],
+            ['patched root minimatch', /^11\./.test(entries['node_modules/minimatch']?.version ?? ''), entries['node_modules/minimatch']?.version],
+            ['asar minimatch remains v3', entries['node_modules/@electron/asar/node_modules/minimatch']?.version === '3.1.5', entries['node_modules/@electron/asar/node_modules/minimatch']?.version],
+            ['universal minimatch remains v9', entries['node_modules/@electron/universal/node_modules/minimatch']?.version === '9.0.9', entries['node_modules/@electron/universal/node_modules/minimatch']?.version],
+            ['filelist minimatch remains v5', entries['node_modules/filelist/node_modules/minimatch']?.version === '5.1.9', entries['node_modules/filelist/node_modules/minimatch']?.version],
+            ['glob minimatch remains v3', entries['node_modules/glob/node_modules/minimatch']?.version === '3.1.5', entries['node_modules/glob/node_modules/minimatch']?.version],
+            ['brace-expansion patched major', entries['node_modules/brace-expansion']?.version === '5.0.12', entries['node_modules/brace-expansion']?.version],
+            ['Electron pin preserved', entries['apps/desktop']?.devDependencies?.electron === '45.8.1', entries['apps/desktop']?.devDependencies?.electron],
+            ['Vite pin preserved', entries['node_modules/vite']?.version === '6.4.6', entries['node_modules/vite']?.version],
+            ['SheetJS pin preserved', entries['node_modules/xlsx']?.version === '0.20.3', entries['node_modules/xlsx']?.version],
+            ['cross-spawn pin preserved', entries['node_modules/cross-spawn']?.version === '7.1.2', entries['node_modules/cross-spawn']?.version],
+          ];
+          for (const [name, ok, value] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: ${JSON.stringify(value)}`);
+          if (checks.some(([, ok]) => !ok)) process.exit(1);
+          NODE
+
+      - name: Run scoped minimatch and combined dependency audit guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-minimatch-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+          node .github/scripts/check-xlsx-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+          node .github/scripts/check-vite-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+          node .github/scripts/check-cross-spawn-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Require only package-lock changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = "package-lock.json"
+          git diff --check
+          git diff --exit-code -- package.json
+          git status --short
+
+      - name: Commit regenerated lock on this branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rm .github/workflows/regenerate-minimatch-override-lock.yml
+          git add package-lock.json
+          git diff --cached --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "security: regenerate scoped minimatch override lock"
+          git push origin "HEAD:refs/heads/security/electron-builder-minimatch-11-scoped-override-on-603-20261217"
