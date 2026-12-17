@@ -8,51 +8,13 @@ import ApprovalTray from './components/ApprovalTray';
 import { countPendingByBot } from './components/botList';
 import { diffTurnUsage } from './components/turnUsage';
 
-
 import AskUserCard from './components/AskUserCard';
 import ElicitationModal, {
   type ElicitationRequestView,
   type ElicitationResultView,
 } from './components/ElicitationModal';
 
-
-
-
-
-
-
-
-
-
-
-
-
 import type { PendingPlan } from './components/PlanReviewView';
-
-
-
-
-// v1.06 (Team T5): MCP Tasks monitor panel + Doctor/Team/Engine panel.
-
-
-
-
-
-
-
-
-// v1.10 (Team T3): Agent Teams v2 dashboard.
-
-
-// v1.02 (Team T6): fleet console v2 + bot/plugin marketplaces.
-
-
-
-// v1.03 (Team T6): event-stream viewer + eval harness.
-
-
-
-
 
 import BotForm from './components/BotForm';
 import BudgetMeter from './components/BudgetMeter';
@@ -63,7 +25,6 @@ import UpdateBanner from './components/UpdateBanner';
 import CheckpointPanel from './components/CheckpointPanel';
 
 import CommandPalette from './components/CommandPalette';
-
 
 import {
   conversationIdForCopy,
@@ -106,6 +67,7 @@ const AgentMarketplaceView = lazy(() => import('./components/AgentMarketplaceVie
 const McpMarketplaceView = lazy(() => import('./components/McpMarketplaceView'));
 const McpAppsView = lazy(() => import('./components/McpAppsView'));
 const McpTasksView = lazy(() => import('./components/McpTasksView'));
+// v1.06 (Team T5): MCP Tasks monitor panel + Doctor/Team/Engine panel.
 const McpTasksMonitorPanel = lazy(() => import('./components/McpTasksMonitorPanel'));
 const DoctorTeamPanel = lazy(() => import('./components/DoctorTeamPanel'));
 const A2aClientView = lazy(() => import('./components/A2aClientView'));
@@ -114,11 +76,14 @@ const ComputersView = lazy(() => import('./components/ComputersView'));
 const AcpControlCenterView = lazy(() => import('./components/AcpControlCenterView'));
 const FleetView = lazy(() => import('./components/FleetView'));
 const AgentTeamsView = lazy(() => import('./components/AgentTeamsView'));
+// v1.10 (Team T3): Agent Teams v2 dashboard.
 const AgentTeamsV2View = lazy(() => import('./components/AgentTeamsV2View'));
 const AgentTeamsV3View = lazy(() => import('./components/AgentTeamsV3View'));
+// v1.02 (Team T6): fleet console v2 + bot/plugin marketplaces.
 const FleetConsoleView = lazy(() => import('./components/FleetConsoleView'));
 const BotMarketplaceView = lazy(() => import('./components/BotMarketplaceView'));
 const PluginMarketplaceView = lazy(() => import('./components/PluginMarketplaceView'));
+// v1.03 (Team T6): event-stream viewer + eval harness.
 const EventStreamView = lazy(() => import('./components/EventStreamView'));
 const EvalHarnessView = lazy(() => import('./components/EvalHarnessView'));
 const EvalV111View = lazy(() => import('./components/EvalV111View'));

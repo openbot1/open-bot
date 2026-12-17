@@ -74,7 +74,7 @@ test('non-chat desktop screens are dynamic imports behind the route Suspense bou
 
 test('production initial JavaScript stays within the gzip budget (entry plus static imports only)', (t) => {
   if (!existsSync(manifestPath)) {
-    t.skip('run npm run build first to generate dist/renderer/manifest.json');
+    t.skip('run npm run build first to generate apps/desktop/dist/renderer/manifest.json');
     return;
   }
 
