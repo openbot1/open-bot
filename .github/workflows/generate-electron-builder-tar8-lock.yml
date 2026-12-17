@@ -39,6 +39,13 @@ jobs:
           import { readFileSync } from 'node:fs';
           const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
           const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const entriesFor = (name) => Object.entries(lock.packages ?? {}).filter(
+            ([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`),
+          );
+          console.log('Resolved tar entries:', JSON.stringify(entriesFor('tar').map(([path, p]) => ({ path, version: p.version, resolved: p.resolved }))));
+          console.log('Resolved node-gyp entries:', JSON.stringify(entriesFor('node-gyp').map(([path, p]) => ({ path, version: p.version, resolved: p.resolved, tar: p.dependencies?.tar }))));
+          console.log('Packages declaring tar:', JSON.stringify(Object.entries(lock.packages ?? {}).filter(([, p]) => p.dependencies?.tar).map(([path, p]) => ({ path, version: p.version, tar: p.dependencies.tar }))));
+          console.log('Packages declaring node-gyp:', JSON.stringify(Object.entries(lock.packages ?? {}).filter(([, p]) => p.dependencies?.['node-gyp']).map(([path, p]) => ({ path, version: p.version, nodeGyp: p.dependencies['node-gyp'] }))));
           assert.deepEqual(pkg.overrides?.['app-builder-lib'], { tar: '^8.1.9' });
           assert.deepEqual(pkg.overrides?.['@electron/rebuild'], { 'node-gyp': '^13.2.0' });
           const entriesFor = (name) => Object.entries(lock.packages ?? {}).filter(
