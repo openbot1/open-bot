@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - security/electron-45-combined-dependency-stack-20261217
+      - security/electron-builder-minimatch-11-scoped-override-on-603-20261217
 permissions:
   contents: read
 
