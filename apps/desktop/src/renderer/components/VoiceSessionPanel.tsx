@@ -362,7 +362,12 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       <h2>{t('voice.v7.title')}</h2>
       <p className="hint">{t('voice.v7.intro')}</p>
       <p className="hint">{t('voice.v7.mockOnly')}</p>
-      <button className="btn secondary" onClick={() => setShowV11Panel((v) => !v)}>
+      <button
+        type="button"
+        className="btn secondary"
+        aria-expanded={showV11Panel}
+        onClick={() => setShowV11Panel((v) => !v)}
+      >
         {t('voicePanelV11.title')}
       </button>
       {showV11Panel && <VoicePanelV11 />}
