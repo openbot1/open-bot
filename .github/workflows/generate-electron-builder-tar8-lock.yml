@@ -1,0 +1,68 @@
+name: Generate Electron Builder tar 8 lockfile on production stack
+
+on:
+  push:
+    branches:
+      - "security/electron45-tar8-nodegyp13-restacked-on-604-20261217"
+
+permissions:
+  contents: write
+
+jobs:
+  generate-lock:
+    if: github.repository == 'openbot1/open-bot' && github.ref == 'refs/heads/security/electron45-tar8-nodegyp13-restacked-on-604-20261217'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the exact feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: true
+
+      - name: Setup pinned Node.js and npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Generate package-lock with npm (no lifecycle scripts)
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Verify generated lock before publishing branch commit
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          assert.deepEqual(pkg.overrides?.['app-builder-lib'], { tar: '^8.1.9' });
+          assert.deepEqual(pkg.overrides?.['@electron/rebuild'], { 'node-gyp': '^13.2.0' });
+          const entriesFor = (name) => Object.entries(lock.packages ?? {}).filter(
+            ([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`),
+          );
+          assert.deepEqual(entriesFor('tar').map(([, p]) => p.version), ['8.1.9']);
+          assert.deepEqual(entriesFor('node-gyp').map(([, p]) => p.version), ['13.2.0']);
+          assert.equal(lock.packages?.['node_modules/xlsx']?.version, '0.20.3');
+          assert.equal(lock.packages?.['node_modules/vite']?.version, '6.4.6');
+          assert.equal(lock.packages?.['node_modules/cross-spawn']?.version, '7.1.2');
+          assert.equal(lock.packages?.['node_modules/app-builder-lib']?.dependencies?.tar, '^7.5.7');
+          assert.equal(lock.packages?.['node_modules/@electron/rebuild']?.dependencies?.['node-gyp'], '^12.2.0');
+          NODE
+          git diff --check
+          changed="$(git diff --name-only)"
+          test "$changed" = "package-lock.json"
+
+      - name: Commit only npm-generated lockfile to this branch
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "The checked-in lockfile already matches the scoped overrides."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore: regenerate lock for scoped tar8 and node-gyp13 overrides"
+          git push origin "HEAD:${GITHUB_REF#refs/heads/}"
