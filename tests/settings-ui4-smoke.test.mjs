@@ -32,11 +32,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9400 + (process.pid % 500);
 const JS_TIMEOUT_MS = 5000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -47,6 +47,7 @@ let ws = null;
 let msgId = 0;
 const pending = new Map();
 let xdgDir = '';
+let electronUserDataDir = '';
 
 function cdpSend(method, params = {}) {
   return new Promise((resolve, reject) => {
@@ -86,17 +87,24 @@ async function connectCdp() {
   // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let cdpPort = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      cdpPort = await readDevToolsPort(electronUserDataDir);
+      if (cdpPort !== null) {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // The Chromium profile/DevTools endpoint is not ready yet.
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}`);
   ws = new WebSocket(pageUrl);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
@@ -119,7 +127,9 @@ async function connectCdp() {
 }
 
 function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: APP_DIR,
     env: {
       ...process.env,
@@ -242,6 +252,8 @@ before(async () => {
   if (!hasDisplay) return;
   assert.ok(fs.existsSync(ELECTRON), `Electron binary not found at ${ELECTRON}`);
   xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui4-smoke-xdg-'));
+  electronUserDataDir = path.join(xdgDir, 'electron-user-data');
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
   await launchApp();
 });
 
