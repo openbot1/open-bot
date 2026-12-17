@@ -57,7 +57,7 @@ jobs:
         run: npm ci
 
       - name: Install Electron runtime binary for direct renderer harnesses
-        run: npx install-electron --no
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions before build
         run: npm run version:check
@@ -121,7 +121,7 @@ jobs:
         run: npm ci
 
       - name: Install Electron runtime binary for direct renderer harnesses
-        run: npx install-electron --no
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions before build
         run: npm run version:check
