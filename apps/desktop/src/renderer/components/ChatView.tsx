@@ -228,7 +228,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
   const [input, setInput] = useState('');
   const [messageCopyState, setMessageCopyState] = useState<{ id: string; text: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const latestMessageRef = useRef<HTMLArticleElement>(null);
+  const latestMessageRef = useRef<HTMLElement>(null);
   // Keep the reader anchored to history while new messages/tools stream in.
   // Auto-follow is enabled only while the viewport remains near the latest item.
   const shouldFollowChatRef = useRef(true);
