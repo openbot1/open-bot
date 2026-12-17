@@ -594,6 +594,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
 
   // --- Model picker modal: focus stays contained and returns safely. ---
+  // The preceding smoke steps interact with several windows/overlays. Xvfb can
+  // leave Electron unfocused even while CDP still evaluates JavaScript; bring
+  // the real page to the foreground before asserting DOM focus behavior.
+  assert.equal(await cdp.ensureFocus(), true, 'bringing the Electron window to the foreground before model picker focus checks');
   assert.equal(await evalJsStrict(`(() => {
     const button = document.querySelector('[data-testid="chat-change-model"]');
     if (!button || button.disabled) return false;
