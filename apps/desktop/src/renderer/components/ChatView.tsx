@@ -1615,7 +1615,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
             {t('chat.toolWorking')}
           </div>
         )}
-        {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
+        {ttsNotice && <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
       <div className="chat-input">
@@ -1833,11 +1833,11 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
         />
       )}
       {dictating && (
-        <div className="status" data-testid="dictation-listening">
+        <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="dictation-listening">
           {t('voice.dictationListening')}
         </div>
       )}
-      {dictationBusy && <div className="status">{t('voice.dictationTranscribing')}</div>}
+      {dictationBusy && <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="dictation-transcribing">{t('voice.dictationTranscribing')}</div>}
       {/* v0.63 (vision channel): click a thumbnail to view the image
           large. Click the backdrop or the button to close. */}
       {previewImage && (
