@@ -83,7 +83,7 @@ jobs:
             '',
             'This is a diagnostic report; remaining entries are not claimed as fixed by the tar/node-gyp patch.'
           ];
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\\n') + '\\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\n') + '\n');
           NODE
 
       - name: Upload complete aggregate-lock npm audit JSON
