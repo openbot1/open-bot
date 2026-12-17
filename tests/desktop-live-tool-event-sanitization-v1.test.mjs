@@ -181,8 +181,8 @@ test('known redaction values cover stored and session-only credential namespaces
   assert.ok(collectorHelper.includes('vault.getSecret(namespace, id)'), 'collector reads values only for in-process redaction');
   assert.ok(!collectorHelper.includes('vault.listNamespaces()'), 'collector does not enumerate arbitrary/custom Vault namespaces');
   assert.ok(source.includes('if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;'), 'error text fails closed when Vault discovery is incomplete');
-  assert.ok(collector.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
-  assert.ok(!collector.includes('vault.listNamespaces()'), 'do not scan arbitrary/custom Vault namespaces on every event');
+  assert.ok(collectorHelper.includes('vault.listSecrets(namespace)'), 'include session-only keys in the known credential namespaces');
+  assert.ok(!collectorHelper.includes('vault.listNamespaces()'), 'do not scan arbitrary/custom Vault namespaces on every event');
   for (const namespace of ['acp', 'a2a', 'api', 'automation-webhook-keys', 'composio', 'connector', 'composio-oauth-refresh', 'composio-trigger-keys', 'gateway', 'github', 'media', 'media-keys', 'mcp', 'mcp-oauth', 'mcp-oauth-client', 'oauth', 'oauth-client', 'oauth-refresh', 'plugin', 'provider', 'service-account', 'session', 'slack-inbound-keys', 'webhook', 'x']) {
     assert.ok(collector.includes(`'${namespace}'`), `include the ${namespace} namespace for session-only secrets`);
   }
