@@ -1,0 +1,99 @@
+name: Probe Electron 45 tar 8 / node-gyp 13 compatibility
+
+on:
+  push:
+    branches:
+      - probe/electron45-tar8-nodegyp13-20261217
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Checkout exact Electron 45.8.1 + cross-spawn candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Install baseline dependencies
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm ci --ignore-scripts
+
+      - name: Apply narrowly scoped compatibility overrides in the probe workspace
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'package.json';
+          const pkg = JSON.parse(readFileSync(path, 'utf8'));
+          pkg.overrides = {
+            ...(pkg.overrides ?? {}),
+            'tar@>=7.0.0 <8.0.2': '^8.1.9',
+            '@electron/rebuild': {
+              ...(pkg.overrides?.['@electron/rebuild'] ?? {}),
+              'node-gyp': '^13.2.0',
+            },
+          };
+          writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit
+
+      - name: Verify lock resolution and semver parent ranges
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const versions = Object.entries(lock.packages ?? {});
+          const tar = versions.filter(([path]) => path === 'node_modules/tar' || path.endsWith('/node_modules/tar'));
+          const nodeGyp = versions.filter(([path]) => path === 'node_modules/node-gyp' || path.endsWith('/node_modules/node-gyp'));
+          assert.ok(tar.length > 0, 'tar entries must exist');
+          assert.ok(tar.every(([, entry]) => /^8\./.test(entry.version)), 'every resolved tar entry must be 8.x');
+          assert.ok(nodeGyp.some(([, entry]) => entry.version === '13.2.0'), 'node-gyp 13.2.0 must be resolved');
+          const builder = lock.packages?.['node_modules/app-builder-lib'];
+          assert.equal(builder?.dependencies?.tar, '^7.5.7', 'upstream app-builder-lib range must remain unchanged');
+          const rebuild = lock.packages?.['node_modules/@electron/rebuild'];
+          assert.equal(rebuild?.dependencies?.['node-gyp'], '^12.2.0', 'upstream rebuild range must remain unchanged');
+          console.log(JSON.stringify({
+            tar: tar.map(([path, entry]) => ({ path, version: entry.version })),
+            nodeGyp: nodeGyp.map(([path, entry]) => ({ path, version: entry.version })),
+            parentRanges: { appBuilderTar: builder.dependencies.tar, electronRebuildNodeGyp: rebuild.dependencies['node-gyp'] },
+          }, null, 2));
+          NODE
+
+      - name: Install exact overridden lockfile
+        run: npm ci --ignore-scripts
+
+      - name: Build and typecheck all workspaces
+        run: |
+          npm run build
+          npm run typecheck
+
+      - name: Package Linux desktop directory with Electron Builder
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir
+
+      - name: Verify targeted npm audit entries
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_status=$?
+          set -e
+          case "$audit_status" in 0|1) ;; *) exit "$audit_status" ;; esac
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          assert.equal(report.vulnerabilities?.tar ?? null, null, 'tar must not have an npm-audit advisory');
+          assert.equal(report.vulnerabilities?.['node-gyp'] ?? null, null, 'node-gyp must not have an npm-audit advisory');
+          console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {}, null, 2));
+          NODE
