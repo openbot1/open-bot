@@ -56,6 +56,7 @@ test('packaged smoke reports Electron signal exits instead of waiting for the fu
 });
 
 test('packaged-runtime smoke pins all external workflow actions to immutable commit SHAs', () => {
+  const workflow = read('.github/workflows/linux-packaged-runtime-smoke.yml');
   const uses = workflow
     .split('\n')
     .map((line) => line.trim())
