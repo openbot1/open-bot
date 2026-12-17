@@ -7,8 +7,9 @@
  * loopback. The Local API mount itself stays loopback-bound; the
  * policy governs push webhooks and client/delegation calls.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 export default function A2aNetworkSettings() {
   const t = useT();
@@ -19,8 +20,11 @@ export default function A2aNetworkSettings() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loopbackNote, setLoopbackNote] = useState(false);
+  const mountedRef = useRef(false);
+  const saveInFlight = useRef(false);
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     void window.openBot
       .getA2aNetworkPolicy()
@@ -31,20 +35,22 @@ export default function A2aNetworkSettings() {
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'))));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
+      mountedRef.current = false;
     };
     // Load once when the section mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = async () => {
-    if (saving) return;
+    if (!mountedRef.current || saveInFlight.current) return;
+    saveInFlight.current = true;
     setSaving(true);
     setError('');
     setNotice('');
@@ -53,12 +59,16 @@ export default function A2aNetworkSettings() {
         allowExternal,
         warningAcknowledged: acknowledged,
       });
+      if (!mountedRef.current) return;
       setLoopbackNote(res.localApiStillLoopback);
       setNotice(t('a2a.v097.networkSaved'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'));
+      if (mountedRef.current) {
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'))));
+      }
     } finally {
-      setSaving(false);
+      saveInFlight.current = false;
+      if (mountedRef.current) setSaving(false);
     }
   };
 
@@ -72,6 +82,7 @@ export default function A2aNetworkSettings() {
         <input
           type="checkbox"
           checked={allowExternal}
+          disabled={saving}
           onChange={(e) => {
             setAllowExternal(e.target.checked);
             if (!e.target.checked) setAcknowledged(false);
@@ -86,14 +97,15 @@ export default function A2aNetworkSettings() {
             <input
               type="checkbox"
               checked={acknowledged}
+              disabled={saving}
               onChange={(e) => setAcknowledged(e.target.checked)}
             />{' '}
             {t('a2a.v097.networkAcknowledge')}
           </label>
         </>
       )}
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="notice ok">{notice}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice ok" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
       {loopbackNote && <p style={{ color: 'var(--text-dim)' }}>{t('a2a.v097.networkLoopbackNote')}</p>}
       <button className="btn" onClick={() => void save()} disabled={saving || (allowExternal && !acknowledged)}>
         {saving ? t('a2a.v097.networkSaving') : t('a2a.v097.networkSave')}
