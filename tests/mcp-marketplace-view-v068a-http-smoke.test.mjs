@@ -136,6 +136,14 @@ function seedRegistry(httpPort) {
       'utf8',
     );
   }
+  // Match the app userData path selected by the isolated Electron profile.
+  const isolatedMarketplaceDir = path.join(electronUserDataDir, 'marketplace');
+  fs.mkdirSync(isolatedMarketplaceDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(isolatedMarketplaceDir, 'mcp-servers.json'),
+    JSON.stringify(registryJson(httpPort), null, 2),
+    'utf8',
+  );
 }
 
 function evalJs(expression) {

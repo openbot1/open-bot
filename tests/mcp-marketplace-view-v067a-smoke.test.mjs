@@ -93,6 +93,11 @@ for (const appDir of ['@open-bot/desktop', 'open-bot']) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
 }
+// Electron is launched with an explicit --user-data-dir for its isolated CDP
+// profile; seed the app-level marketplace registry in that same userData tree.
+const isolatedMarketplaceDir = path.join(electronUserDataDir, 'marketplace');
+fs.mkdirSync(isolatedMarketplaceDir, { recursive: true });
+fs.writeFileSync(path.join(isolatedMarketplaceDir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {

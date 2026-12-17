@@ -92,7 +92,7 @@ test('chat workbench: streaming preserves history position and exposes jump-to-l
 
 test('chat workbench: jump-to-latest preserves keyboard focus when its button is removed', () => {
   const source = read('apps/desktop/src/renderer/components/ChatView.tsx');
-  assert.ok(source.includes('const latestMessageRef = useRef<HTMLDivElement>(null)'));
+  assert.ok(source.includes('const latestMessageRef = useRef<HTMLElement>(null)'));
   assert.ok(source.includes('ref={index === messages.length - 1 ? latestMessageRef : undefined}'));
   const historyRegion = source.match(/<div className="chat-body"[^>]*>/)?.[0] ?? '';
   assert.match(historyRegion, /ref={bodyRef}/);

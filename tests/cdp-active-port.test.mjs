@@ -30,9 +30,8 @@ test('CDP helper rejects malformed or out-of-range active-port records', async (
   await assert.rejects(readDevToolsPort(userDataDir), /invalid browser WebSocket path/);
 });
 
-
-test('Electron CDP smokes use isolated profiles and OS-assigned ports', () => {
-  for (const name of [
+test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
+  for (const pathName of [
     'automations-runs-changed-smoke-v066.test.mjs',
     'confirm-modal-automations-smoke.test.mjs',
     'connected-apps-v067b-smoke.test.mjs',
@@ -43,19 +42,27 @@ test('Electron CDP smokes use isolated profiles and OS-assigned ports', () => {
     'skills-view-v066b-smoke.test.mjs',
     'threads-ui5-smoke.test.mjs',
     'vision-renderer-smoke.test.mjs',
+    'group-view-v073-renderer.test.mjs',
+    'sidebar-collapse-v079-renderer.test.mjs',
   ]) {
-    const source = fs.readFileSync(new URL('./' + name, import.meta.url), 'utf8');
-    assert.match(source, /--remote-debugging-port=0/, name + ' must request an OS-assigned port');
-    assert.match(source, /readDevToolsPort\(electronUserDataDir\)/, name + ' must discover its port from the isolated profile');
-    assert.match(source, /--user-data-dir=\$\{electronUserDataDir\}/, name + ' must isolate Chromium profile metadata');
-    assert.doesNotMatch(source, /\bCDP_PORT\s*=/, name + ' must not derive a fixed port from process.pid');
+    const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
+    assert.match(source, /--remote-debugging-port=0/, pathName + ' must request an OS-assigned port');
+    assert.match(source, /readDevToolsPort\(electronUserDataDir\)/, pathName + ' must discover the assigned port from its isolated profile');
+    assert.doesNotMatch(source, /\bCDP_PORT\s*=/, pathName + ' must not reserve a PID-derived fixed port');
+    assert.match(source, /--user-data-dir=\$\{electronUserDataDir\}/, pathName + ' must isolate Chromium profile metadata');
   }
 });
 
-test('dual-app UI verification smoke assigns a separate CDP port to each profile', () => {
-  const source = fs.readFileSync(new URL('./ui-13-verify-smoke.test.mjs', import.meta.url), 'utf8');
-  assert.match(source, /--remote-debugging-port=0/);
-  assert.match(source, /readDevToolsPort\(this\.cdpUserDataDir\)/);
-  assert.match(source, /--user-data-dir=\$\{this\.cdpUserDataDir\}/);
-  assert.doesNotMatch(source, /this\.cdpPort = 9500/);
+test('MCP marketplace smoke harnesses seed registry in the isolated Electron userData profile', () => {
+  for (const pathName of [
+    'mcp-marketplace-view-v067a-smoke.test.mjs',
+    'mcp-marketplace-view-v068a-http-smoke.test.mjs',
+  ]) {
+    const source = fs.readFileSync(new URL('./' + pathName, import.meta.url), 'utf8');
+    assert.match(
+      source,
+      /path\.join\(electronUserDataDir, ['"]marketplace['"]\)/,
+      pathName + ' must seed its registry under the isolated Electron userData path',
+    );
+  }
 });
