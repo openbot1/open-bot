@@ -8,8 +8,8 @@ name: CI
 permissions:
   contents: read
 
-# Supersede older code-validation runs only for the same workflow, event and ref.
-# PR metadata edits do not change source and must not cancel an active full-suite run.
+# Supersede older runs only for the same workflow, event and ref.
+# A new commit or PR update must not leave stale full-suite work queued.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,8 +21,7 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["**"]
-    # Only source/readiness events run the expensive matrix; metadata edits must not
-    # cancel exact-head CI for the same branch.
+    # Run the full matrix only when code/readiness changes; ignore metadata-only edits.
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
@@ -37,12 +36,12 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
@@ -71,7 +70,7 @@ jobs:
         run: bash .github/scripts/install-linux-test-deps.sh
 
       - name: Set up Python for Linux office fixtures
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
@@ -100,12 +99,12 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Node.js 24.24.0 / npm 11.21.3
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.24.0"
           cache: npm
@@ -126,6 +125,38 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Verify SheetJS parser has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-xlsx-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Verify Vite dev server has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-vite-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Verify minimatch has no v26 audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-minimatch-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Verify cross-spawn package has no npm audit advisory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node .github/scripts/check-cross-spawn-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
