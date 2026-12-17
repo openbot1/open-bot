@@ -326,6 +326,62 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'menu must close after picking a destination',
   );
 
+  // --- Settings tabs: ARIA relationships, keyboard navigation, roving focus and search mode. ---
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const selected = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true');
+      const panel = selected ? document.getElementById(selected.getAttribute('aria-controls')) : null;
+      return tabs.length === 5 &&
+        selected?.id === 'settings-tab-general' &&
+        selected.tabIndex === 0 &&
+        panel?.getAttribute('role') === 'tabpanel' &&
+        panel.getAttribute('aria-labelledby') === selected.id;
+    })()`),
+    true,
+    'Settings must expose five linked tabs and the selected tabpanel',
+  );
+  assert.equal(await dispatchKey('[data-tab="general"]', 'ArrowRight'), true, 'dispatching ArrowRight from General');
+  await waitFor(
+    `document.querySelector('[data-tab="bot-model"]')?.getAttribute('aria-selected') === 'true' && document.activeElement?.getAttribute('data-tab') === 'bot-model'`,
+    5_000,
+    'ArrowRight to select and focus Bot & Model',
+  );
+  assert.equal(await dispatchKey('[data-tab="bot-model"]', 'End'), true, 'dispatching End from Bot & Model');
+  await waitFor(
+    `document.querySelector('[data-tab="advanced"]')?.getAttribute('aria-selected') === 'true' && document.activeElement?.getAttribute('data-tab') === 'advanced'`,
+    5_000,
+    'End to select and focus Advanced',
+  );
+  assert.equal(await dispatchKey('[data-tab="advanced"]', 'Home'), true, 'dispatching Home from Advanced');
+  await waitFor(
+    `document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true' && document.activeElement?.getAttribute('data-tab') === 'general'`,
+    5_000,
+    'Home to return to General',
+  );
+  assert.equal(await typeIntoInput('[data-testid="settings-search"]', 'vault'), true, 'searching Settings for vault');
+  await waitFor(
+    `document.querySelector('[role="tablist"]')?.hidden === true && !!document.querySelector('#settings-search-results')`,
+    5_000,
+    'search results region to replace the visible tab strip',
+  );
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const input = document.querySelector('[data-testid="settings-search"]');
+      const results = document.querySelector('#settings-search-results');
+      return input?.getAttribute('aria-controls') === results?.id &&
+        results?.getAttribute('role') === 'region';
+    })()`),
+    true,
+    'search input must control the labelled results region',
+  );
+  assert.equal(await typeIntoInput('[data-testid="settings-search"]', ''), true, 'clearing Settings search');
+  await waitFor(
+    `document.querySelector('[role="tablist"]')?.hidden === false && document.querySelector('[data-tab="general"]')?.getAttribute('aria-selected') === 'true'`,
+    5_000,
+    'Settings tabs to return after clearing search',
+  );
+
   // --- Theme: Dark applies + survives reload; Light applies. ---
   assert.equal(await setSelect('[data-testid="theme-select"]', 'dark'), true, 'choosing Dark');
   assert.equal(
@@ -594,6 +650,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
 
   // --- Model picker modal: focus stays contained and returns safely. ---
+  // The preceding smoke steps interact with several windows/overlays. Xvfb can
+  // leave Electron unfocused even while CDP still evaluates JavaScript; bring
+  // the real page to the foreground before asserting DOM focus behavior.
+  assert.equal(await cdp.ensureFocus(), true, 'bringing the Electron window to the foreground before model picker focus checks');
   assert.equal(await evalJsStrict(`(() => {
     const button = document.querySelector('[data-testid="chat-change-model"]');
     if (!button || button.disabled) return false;
@@ -602,7 +662,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     return true;
   })()`), true, 'opening the model picker from the chat header');
   await waitFor(`!!document.querySelector('[data-testid="model-picker-dialog"]')`, 10_000, 'model picker dialog to open');
-  await waitFor(`document.activeElement?.dataset.testid === 'model-picker-dialog'`, 10_000, 'initial focus to enter model picker dialog');
+  await waitFor(`(() => { const dialog = document.querySelector('[data-testid="model-picker-dialog"]'); return !!dialog && dialog.contains(document.activeElement); })()`, 10_000, 'initial focus to enter model picker dialog');
   assert.equal(await evalJsStrict(`(() => {
     const dialog = document.querySelector('[data-testid="model-picker-dialog"]');
     return dialog?.getAttribute('aria-modal') === 'true' &&

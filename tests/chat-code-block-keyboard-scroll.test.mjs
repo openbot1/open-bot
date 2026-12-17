@@ -11,16 +11,16 @@ test('fenced code scroll regions are keyboard reachable and named for assistive 
   const source = read('apps/desktop/src/renderer/components/Markdown.tsx');
   assert.match(source, /data-testid="code-block-scroll-region"/);
   assert.match(source, /role="region"/);
-  assert.match(source, /aria-label={t\('chat\.codeBlockRegion'\)}/);
+  assert.match(source, /aria-label={t\\('chat\\.codeBlockRegion'\\)}/);
   assert.match(source, /tabIndex={0}/);
   const css = read('apps/desktop/src/renderer/styles.css');
-  assert.match(css, /\.md-code pre \{[^}]*overflow-x: auto/);
+  assert.match(css, /\\.md-code pre \\{[^}]*overflow-x: auto/);
 });
 
 test('keyboard focus has a visible inset ring on the horizontally scrolling code surface', () => {
   const css = read('apps/desktop/src/renderer/styles.css');
-  assert.match(css, /\.md-code pre:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\)/);
-  assert.match(css, /\.md-code pre:focus-visible\s*\{[^}]*outline-offset:\s*-3px/);
+  assert.match(css, /\\.md-code pre:focus-visible\\s*\\{[^}]*outline:\\s*2px solid var\\(--accent\\)/);
+  assert.match(css, /\\.md-code pre:focus-visible\\s*\\{[^}]*outline-offset:\\s*-3px/);
 });
 
 test('scroll-region name is localized in every supported renderer locale', () => {

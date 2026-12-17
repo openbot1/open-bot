@@ -831,6 +831,7 @@
   "chat.stopSpeakTitle": "Arrêter la lecture à voix haute",
   "chat.stopping": "Arrêt en cours…",
   "chat.thinking": "💭 Réflexion…",
+  "chat.toolArguments": "Arguments",
   "chat.toolDone": "— terminé",
   "chat.toolResult": "Résultat :",
   "chat.toolRunning": "— en cours…",

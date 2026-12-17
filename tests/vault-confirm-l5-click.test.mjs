@@ -87,11 +87,11 @@ import { fileURLToPath } from 'node:url';
 import { Vault } from '../packages/core/dist/index.js';
 import { COMPUTER_USE_TOOLS, getDisplayGeometry } from '../packages/tools/dist/computerUse.js';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9300 + (process.pid % 500);
 // v0.85: 20s, not 8s — under full-suite load one click round costs
 // seconds (readToggle = 2 evalJs + 400ms sleep, plus geometry xdotool
 // spawns and a chromeOffsetY evalJs), so 8s allowed only ~2-3 real
@@ -133,6 +133,7 @@ let ws = null;
 let msgId = 0;
 const pending = new Map();
 let xdgDir = '';
+let electronUserDataDir = '';
 let workDir = '';
 
 function cdpSend(method, params = {}) {
@@ -178,17 +179,24 @@ async function connectCdp() {
   // miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let activePort = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      activePort = await readDevToolsPort(electronUserDataDir);
+      if (activePort !== null) {
+        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // Electron is starting or Chromium has not published a complete active-port record.
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
   ws = new WebSocket(pageUrl);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
@@ -214,7 +222,9 @@ async function connectCdp() {
 }
 
 function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: APP_DIR,
     env: {
       ...process.env,
@@ -878,6 +888,8 @@ before(async () => {
   assert.ok(screen.width >= 1280 && screen.height >= 800,
     `screen ${screen.width}x${screen.height} is too small for the 1280x800 app window`);
   xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l5-click-xdg-'));
+  electronUserDataDir = path.join(xdgDir, 'electron-user-data');
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
   workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l5-click-work-'));
   await launchApp();
 

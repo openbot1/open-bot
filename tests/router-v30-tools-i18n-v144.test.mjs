@@ -125,7 +125,11 @@ test('tools: createDefaultTools bind khong trung lap', () => {
   assert.equal(bound2.map((t) => t.definition.name).length, new Set(bound2.map((t) => t.definition.name)).size);
 });
 
-test('tools: catalog list/get/refresh/stale', async () => {
+test('tools: catalog list/get/refresh/stale', async (t) => {
+  const originalDateNow = Date.now;
+  let testNow = originalDateNow();
+  Date.now = () => testNow;
+  t.after(() => { Date.now = originalDateNow; });
   const tools = createRouterV30Tools();
   const all = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(all.count, 18);
@@ -148,6 +152,8 @@ test('tools: catalog list/get/refresh/stale', async () => {
   assert.equal(one.estimatedCostUsd, 2.5);
   const missing = await run(tools, 'router_v30_catalog_get', { provider: 'openai', modelId: 'khong-co' });
   assert.ok(missing.startsWith('Error:'));
+  // Existing catalog entries predate the refresh; the added entry receives the current fake time.
+  testNow += 100;
   const refreshed = await runJson(tools, 'router_v30_catalog_refresh', {
     entries: [
       {
@@ -172,11 +178,16 @@ test('tools: catalog list/get/refresh/stale', async () => {
   assert.equal(refreshed.rejected.length, 1);
   const after = await runJson(tools, 'router_v30_catalog_list', {});
   assert.equal(after.count, 19);
-  // updatedAt and staleCatalogEntriesV30 use millisecond timestamps. Ensure
-  // the refreshed entry is strictly older than the zero-age threshold instead
-  // of racing Date.now() within the same millisecond.
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
+  // At age zero, only the 18 pre-existing entries are stale at a strict zero-ms threshold.
+  const staleAtZero = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 0 });
+  assert.equal(staleAtZero.staleCount, 18);
+  // At exactly one millisecond, the freshly added entry is still not stale (> is strict).
+  testNow += 1;
+  const staleAtOne = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 1 });
+  assert.equal(staleAtOne.staleCount, 18);
+  // Move beyond the strict boundary; now all 19 entries are stale.
+  testNow += 1;
+  const stale = await runJson(tools, 'router_v30_catalog_stale', { maxAgeMs: 1 });
   assert.equal(stale.staleCount, 19);
   assert.equal(stale.autoRefresh.should, false);
   assert.equal(stale.autoRefresh.reason, 'auto-refresh disabled');
