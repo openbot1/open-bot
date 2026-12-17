@@ -8,7 +8,7 @@
     "tree-sitter-python": "^0.25.0",
     "tree-sitter-typescript": "^0.23.2",
     "web-tree-sitter": "^0.27.2",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "description": "Sandboxed tools for open-bot: file, shell, git and web tools that only operate inside a workspace directory.",
   "main": "dist/index.js",
