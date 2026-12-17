@@ -12,8 +12,9 @@
  * onSelectBot). Mounted inside MemoryView under the "Knowledge graph"
  * tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   GraphEntityView,
@@ -55,7 +56,10 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
 
+  const loadRequestId = useRef(0);
+
   const load = async (id: string | null) => {
+    const requestId = ++loadRequestId.current;
     if (!id) {
       setFacts([]);
       setEntities([]);
@@ -79,6 +83,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         window.openBot.shareMemoryGraph({ botId: id, action: 'list' }),
         window.openBot.getMemoryGraphSleep({ botId: id, action: 'status' }),
       ]);
+      if (requestId !== loadRequestId.current) return;
       setFacts(factList);
       setEntities(entityList);
       setStats(st);
@@ -89,14 +94,17 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         setSleepRuns(sleep.runs ?? []);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.loadError'));
+      if (requestId !== loadRequestId.current) return;
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.loadError'))));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   };
-
   useEffect(() => {
     void load(botId);
+    return () => {
+      loadRequestId.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, statusFilter]);
 
@@ -111,7 +119,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setSearchSources(result.sourcesUsed);
       if (result.notes.length > 0) setNotice(result.notes.join(' '));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.searchError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.searchError'))));
     }
   };
 
@@ -123,7 +131,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setNotice(action === 'approve' ? t('memoryGraph.quarantineApproved') : t('memoryGraph.quarantineRejected'));
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.quarantineError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.quarantineError'))));
     }
   };
 
@@ -136,7 +144,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryGraph.deleted'));
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.deleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.deleteError'))));
     }
   };
 
@@ -148,7 +156,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setHistory(h);
       setHistoryFactId(factId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.historyError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.historyError'))));
     }
   };
 
@@ -161,7 +169,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setShareTargetId('');
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.shareError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.shareError'))));
     }
   };
 
@@ -173,7 +181,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       if (res && 'config' in res) setSleepConfig(res.config);
       setNotice(enabled ? t('memoryGraph.sleepEnabled') : t('memoryGraph.sleepDisabled'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.sleepError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.sleepError'))));
     }
   };
 
@@ -194,7 +202,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       }
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryGraph.sleepError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryGraph.sleepError'))));
     }
   };
 
