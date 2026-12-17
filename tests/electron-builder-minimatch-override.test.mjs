@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { summarizeNpmAuditReport } from '../.github/scripts/check-minimatch-audit.mjs';
+
+const rootPackage = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+
+test('minimatch v26 security override is scoped only to the vulnerable 10.x edge', () => {
+  assert.deepEqual(rootPackage.overrides, { 'minimatch@^10.2.5': '^11.0.1' });
+  assert.match(lock.packages?.['node_modules/minimatch']?.version ?? '', /^11\./);
+  assert.equal(lock.packages?.['node_modules/@electron/asar/node_modules/minimatch']?.version, '3.1.5');
+  assert.equal(lock.packages?.['node_modules/@electron/universal/node_modules/minimatch']?.version, '9.0.9');
+  assert.equal(lock.packages?.['node_modules/filelist/node_modules/minimatch']?.version, '5.1.9');
+  assert.equal(lock.packages?.['node_modules/glob/node_modules/minimatch']?.version, '3.1.5');
+  assert.equal(lock.packages?.['node_modules/brace-expansion']?.version, '5.0.12');
+});
+
+test('app-builder FileMatcher API remains compatible with patched minimatch', async () => {
+  const { Minimatch } = await import('minimatch');
+  const braces = new Minimatch('**/*.{js,ts}', { dot: true });
+  assert.equal(braces.match('src/index.ts'), true);
+  assert.equal(braces.match('src/index.js'), true);
+  assert.equal(braces.match('src/index.json'), false);
+  const excluded = new Minimatch('!**/*.test.ts', { dot: true });
+  assert.equal(excluded.negate, true);
+  assert.equal(excluded.match('src/index.test.ts'), false);
+  assert.equal(excluded.match('src/index.ts'), true);
+  const partial = new Minimatch('**/resources/**', { dot: true });
+  assert.equal(partial.match('app/resources', true), true);
+  assert.ok(Array.isArray(braces.set));
+});
+
+test('focused minimatch audit guard reports unrelated advisories without masking them', () => {
+  const report = { metadata: { vulnerabilities: { info: 0, low: 0, moderate: 12, high: 1, critical: 0, total: 13 } }, vulnerabilities: { tar: { severity: 'high' } } };
+  assert.deepEqual(summarizeNpmAuditReport(report), { counts: { info: 0, low: 0, moderate: 12, high: 1, critical: 0, total: 13 }, minimatchAdvisory: null });
+});
+
+test('focused minimatch audit guard fails when the scoped GHSA returns', () => {
+  const report = { metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 1, total: 1 } }, vulnerabilities: { minimatch: { via: [{ url: 'https://github.com/advisories/GHSA-g3hv-75wg-m249', source: 1 }] } } };
+  assert.throws(() => summarizeNpmAuditReport(report), /GHSA-g3hv-75wg-m249/);
+});
+
+test('focused minimatch audit guard fails closed on incomplete reports', () => {
+  assert.throws(() => summarizeNpmAuditReport({}), /complete JSON vulnerability report/);
+});
+
+test('Linux CI runs the minimatch audit guard before platform tests', () => {
+  const start = workflow.indexOf('      - name: Verify minimatch has no v26 audit advisory');
+  const end = workflow.indexOf('\n      - name: Platform tests', start);
+  assert.ok(start >= 0 && end > start);
+  const step = workflow.slice(start, end);
+  assert.match(step, /if: runner\.os == 'Linux'/);
+  assert.match(step, /npm audit --json/);
+  assert.match(step, /check-minimatch-audit\.mjs/);
+});
