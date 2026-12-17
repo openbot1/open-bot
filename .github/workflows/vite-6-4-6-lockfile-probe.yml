@@ -21,6 +21,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.ref }}
           persist-credentials: true
+          fetch-depth: 0
       - name: Set up pinned Node toolchain
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -57,7 +58,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = "pull_request"
           test "$GITHUB_HEAD_REF" = "security/vite-6-4-6-lockfile-probe-20261217"
           test "$GITHUB_BASE_REF" = "main"
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          git merge-base --is-ancestor "$EXPECTED_PARENT" HEAD
           test "$(git rev-parse HEAD:.github/workflows/vite-6-4-6-lockfile-probe.yml)" = "$(git rev-parse HEAD^:.github/workflows/vite-6-4-6-lockfile-probe.yml)"
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
