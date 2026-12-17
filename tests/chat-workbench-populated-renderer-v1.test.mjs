@@ -248,7 +248,7 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   assert.ok(initialText.includes('Review summary'), 'assistant response renders as a real message');
   assert.ok(initialText.includes('Review the authentication middleware'), 'user prompt is present');
   assert.equal(
-    await evalJsStrict(`document.querySelectorAll('.msg.assistant h2').length`),
+    await evalJsStrict(`document.querySelectorAll('.msg.assistant .md-h2').length`),
     1,
     'assistant Markdown heading is rendered by the production Markdown component',
   );
