@@ -1407,6 +1407,7 @@ export default function App() {
         onTogglePin={(botId) => setBotMeta((prev) => togglePin(prev, botId))}
         onToggleHide={(botId) => setBotMeta((prev) => setBotHidden(prev, botId, !(prev[botId]?.hidden ?? false)))}
         onCopyConversationId={(botId) => void copyConversationId(botId)}
+        onOpenQuickFind={() => setPaletteOpen(true)}
         onOpenDashboard={() => setView('dashboard')}
         onOpenPlanner={() => setView('planner')}
         onOpenSettings={() => setView('settings')}
