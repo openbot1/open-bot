@@ -13,13 +13,17 @@
  * over repeats), scorer (weighted score, flake-adjusted half-weight,
  * pass@k, Wilson CI), and container backend selection + docker args.
  *
- * Runs real `node` in temp containers (fast, no network, no Docker).
+ * Runs real `node` in temporary workdirs using the local test backend;
+ * Docker/bwrap are hidden from this unit-test process to avoid registry/network dependencies.
  * Run after building core:
  *   npm run build --workspace=@open-bot/core
  *   node --test tests/eval-harness-v3-runner.test.mjs
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {
   BUILTIN_EVAL_HARNESS_V3_SUITE,
   EVAL_HARNESS_V3_SAMPLE_TASK_ADD,
@@ -41,6 +45,7 @@ import {
   scoreEvalHarnessV3TrialFlakeAdjusted,
   scriptedEvalHarnessV3Executor,
   selectContainerBackend,
+  resetEvalHarnessV3ProbeCache,
   validateOracleSolutionV3,
   wilsonCi95V3,
 } from '../packages/core/dist/evalHarnessV3/index.js';
@@ -80,6 +85,32 @@ export const ORACLE_PLAN = {
     outputTokens: 80,
   },
 };
+
+
+/**
+ * These are deterministic runner/unit tests, not Docker integration tests.
+ * Hide Docker and bwrap from the backend probe for this test process only.
+ * Child commands still inherit the original PATH, so host Node and sh work.
+ */
+const originalEvalPath = process.env.PATH;
+let evalBackendProbeDir;
+if (process.platform !== 'win32') {
+  evalBackendProbeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-eval-local-backend-'));
+  const whichShim = path.join(evalBackendProbeDir, 'which');
+  fs.writeFileSync(
+    whichShim,
+    '#!/bin/sh\ncase "$1" in docker|bwrap) exit 1 ;; esac\ncommand -v "$1"\n',
+    { mode: 0o755 },
+  );
+  process.env.PATH = [evalBackendProbeDir, originalEvalPath ?? ''].filter(Boolean).join(path.delimiter);
+  resetEvalHarnessV3ProbeCache();
+}
+after(() => {
+  if (originalEvalPath === undefined) delete process.env.PATH;
+  else process.env.PATH = originalEvalPath;
+  if (evalBackendProbeDir) fs.rmSync(evalBackendProbeDir, { recursive: true, force: true });
+  resetEvalHarnessV3ProbeCache();
+});
 
 test('oracle plan passes the whole sample suite, every trial', async () => {
   const result = await runEvalHarnessV3Suite(
@@ -373,10 +404,10 @@ test('aggregateEvalHarnessV3TaskTrials computes pass@k and flake-adjusted mean',
   assert.equal(suite.totalTrialMs, 20);
 });
 
-test('container backend: selection is deterministic, docker args carry limits', () => {
+test('container backend: unit tests select local mode while Docker args retain limits', () => {
   const backend = selectContainerBackend();
-  assert.ok(['docker', 'bwrap', 'local'].includes(backend));
-  if (isDockerAvailable()) assert.equal(backend, 'docker');
+  assert.equal(isDockerAvailable(), false, 'Docker is hidden for deterministic unit tests');
+  assert.equal(backend, 'local', 'unit tests must not pull images from an external registry');
   const args = buildDockerRunArgs(
     { image: 'node:22-slim', tag: 'latest', network: 'none', resources: { cpus: 2, memory: '1g', pids: 128 } },
     '/tmp/work',
