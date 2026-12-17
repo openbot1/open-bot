@@ -10,7 +10,7 @@ const lock = JSON.parse(
 );
 
 test('tar 8 and node-gyp 13 overrides are scoped only to Electron build tooling', () => {
-  assert.deepEqual(rootPackage.overrides?.['app-builder-lib'], { tar: '^8.1.9' });
+  assert.deepEqual(rootPackage.overrides?.['app-builder-lib'], { tar: '^8.1.9', semver: '^7.8.6' });
   assert.deepEqual(rootPackage.overrides?.['@electron/rebuild'], { 'node-gyp': '^13.2.0' });
 
   // Preserve the other focused overrides already present on the combined lock stack.
