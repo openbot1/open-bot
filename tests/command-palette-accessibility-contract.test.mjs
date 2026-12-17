@@ -22,7 +22,12 @@ test('Command Palette exposes a modal dialog and a labelled combobox/listbox rel
 test('Command Palette keeps keyboard focus in the dialog and returns focus on dismiss', () => {
   assert.match(source, /returnFocusRef\.current = document\.activeElement instanceof HTMLElement/);
   assert.match(source, /if \(returnFocus\?\.isConnected\) returnFocus\.focus\(\)/);
-  assert.match(source, /if \(e\.key === 'Tab'\)\s*\{\s*\/\/ The search input is the palette's single Tab stop/);
+  assert.ok(source.includes([
+    '        onKeyDown={(e) => {',
+    "          if (e.key === 'Tab') {",
+    '            e.preventDefault();',
+    '            inputRef.current?.focus();',
+  ].join('\\n')), 'Tab returns focus to the palette input even when a result option had focus');
   assert.match(source, /aria-describedby="command-palette-hint"/);
   assert.match(source, /id="command-palette-hint"/);
   assert.match(source, /onClick=\{closePalette\}/);
