@@ -413,14 +413,19 @@ export default function CommandPalette({
           aria-activedescendant={items.length > 0 ? `command-palette-option-${active}` : undefined}
           aria-describedby="command-palette-hint"
         />
+        {items.length === 0 && (
+          <div className="palette-empty" role="status" aria-live="polite">
+            {t('palette.empty')}
+          </div>
+        )}
         <div
           className="palette-list"
           id="command-palette-listbox"
           role="listbox"
           aria-label={t('palette.title')}
+          hidden={items.length === 0}
           onMouseMove={() => { pointerMovedRef.current = true; }}
         >
-          {items.length === 0 && <div className="palette-empty">{t('palette.empty')}</div>}
           {groups.map((group) => {
             const rows = items
               .map((item, index) => ({ item, index }))
