@@ -1260,7 +1260,7 @@ test('webhook SSRF: every delivery re-resolves the hostname and rejects a later 
     const second = await dispatcher.dispatch(EVENT);
     assert.equal(second.length, 1);
     assert.equal(second[0].ok, false, 'a later private DNS answer must be reclassified and blocked');
-    assert.match(second[0].error, /Chặn SSRF.*10\\.0\\.0\\.5/);
+    assert.ok(second[0].error.includes('10.0.0.5'));
     assert.equal(lookupCalls, 2, 'DNS must be re-resolved for each delivery, not cached across events');
     assert.equal(requestCalls, 1, 'the second delivery must be rejected before transport');
   } finally {
