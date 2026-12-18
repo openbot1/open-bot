@@ -306,9 +306,9 @@ export default function FleetConsoleView({ onBack }: Props) {
       </div>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {error && <p style={{ color: '#c00' }} role="alert" aria-atomic="true" data-testid="fleet-console-load-error">{error}</p>}
+      {notice && <p style={{ color: '#080' }} role="status" aria-live="polite" aria-atomic="true" data-testid="fleet-console-notice">{notice}</p>}
+      {actionError && <p style={{ color: '#c00' }} role="alert" aria-atomic="true" data-testid="fleet-console-action-error">{actionError}</p>}
 
       {!loading && !error && tab === 'bots' && (
         <div>
