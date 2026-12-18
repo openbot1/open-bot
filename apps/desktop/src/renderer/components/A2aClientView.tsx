@@ -9,7 +9,7 @@
  */
 import { useEffect, useId, useState } from 'react';
 import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } from '../types';
-import { useT } from '../i18n/useT';
+import { useLocale, useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import A2aNetworkSettings from './A2aNetworkSettings';
 import './A2aClientView.css';
@@ -20,6 +20,7 @@ interface Props {
 
 export default function A2aClientView({ onBack }: Props) {
   const t = useT();
+  const locale = useLocale();
   const urlInputId = useId();
   const tokenInputId = useId();
   const messageInputId = useId();
@@ -236,7 +237,7 @@ export default function A2aClientView({ onBack }: Props) {
                     <h4>{agent.name}</h4>
                     <code>{agent.baseUrl}</code>
                   </div>
-                  <span className="a2a-client-agent__trusted">{t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString() })}</span>
+                  <span className="a2a-client-agent__trusted">{t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString(locale) })}</span>
                 </div>
                 {agent.description && <p className="a2a-client-agent__description">{agent.description}</p>}
                 <div className="a2a-client-agent__metadata">
