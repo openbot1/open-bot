@@ -7,6 +7,7 @@ import type {
   MarketplaceV2EntryView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Bot marketplace v2 — searchable catalog of bot templates and locally
@@ -369,7 +370,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                 {(versionsByEntry[entry.id] ?? []).length === 0 && <div>{t('botMarketplace.noVersions')}</div>}
                 {(versionsByEntry[entry.id] ?? []).map((v) => (
                   <div key={v.version}>
-                    <strong>v{v.version}</strong> · {new Date(v.at).toLocaleDateString()}
+                    <strong>v{v.version}</strong> · {new Date(v.at).toLocaleDateString(getLocale())}
                     {v.changelog ? ` — ${v.changelog}` : ''}
                   </div>
                 ))}
