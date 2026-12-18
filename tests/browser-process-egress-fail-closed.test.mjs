@@ -47,7 +47,9 @@ test('both production launch paths enforce the non-configurable gate before Chro
       name + ' must refuse before Chromium can be launched',
     );
   }
-  assert.match(gateSource, /throw new Error\([\s\S]*process-tree TCP\/UDP egress boundary is installed/);
+  assert.match(gateSource, /available: false/);
+  assert.match(gateSource, /BROWSER_EGRESS_UNAVAILABLE_REASON =\\s*['"][^'"]*process-tree TCP\\/UDP egress boundary is installed/);
+  assert.match(gateSource, /throw new Error\\(getBrowserProcessEgressBoundaryStatus\\(\\)\\.reason\\)/);
   assert.doesNotMatch(gateSource, /process\.env|NODE_ENV|ALLOW_BROWSER/i);
 });
 
