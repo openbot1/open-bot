@@ -31,6 +31,39 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Verify release tag resolves to the protected main dispatch commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # workflow_dispatch must originate from protected main (job-level guard).
+          # Independently resolve lightweight or annotated tag objects here before
+          # downloading the artifact or requesting a Sigstore OIDC identity.
+          ref_json="$(gh api -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
+          object_type="$(jq -r '.object.type' <<<"$ref_json")"
+          object_sha="$(jq -r '.object.sha' <<<"$ref_json")"
+
+          for depth in 1 2 3 4 5; do
+            [[ "$object_type" == "tag" ]] || break
+            tag_json="$(gh api -H "Accept: application/vnd.github+json" \
+              "repos/$GITHUB_REPOSITORY/git/tags/$object_sha")"
+            object_type="$(jq -r '.object.type' <<<"$tag_json")"
+            object_sha="$(jq -r '.object.sha' <<<"$tag_json")"
+          done
+
+          [[ "$object_type" == "commit" ]] || fail "Release tag does not resolve to a commit."
+          [[ "$object_sha" == "$GITHUB_SHA" ]] \
+            || fail "Release tag must resolve to the exact protected main dispatch commit."
+
       - name: Validate the draft release and download the exact asset
         id: artifact
         env:
