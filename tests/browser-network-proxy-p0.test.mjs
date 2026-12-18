@@ -93,7 +93,7 @@ test('raw proxy test helper rejects a stalled response instead of waiting foreve
   await assert.rejects(
     rawProxyRequest(
       'http://127.0.0.1:' + port,
-      'GET http://silent.test/ HTTP/1.1\\r\\nHost: silent.test\\r\\n\\r\\n',
+      'GET http://silent.test/ HTTP/1.1\r\nHost: silent.test\r\n\r\n',
       250,
     ),
     /Timed out waiting for proxy response headers/,
