@@ -8067,9 +8067,11 @@ function registerIpc(): void {
     const p = (payload ?? {}) as { url?: unknown; token?: unknown };
     const baseUrl = normalizeA2aBaseUrl(requireHttpUrl(p.url, 'url'));
     const token = typeof p.token === 'string' && p.token.length > 0 ? p.token : undefined;
+    // Main process owns the persisted opt-in; never trust policy supplied by the renderer.
+    const policy = readA2aNetworkPolicy();
     // Đọc card trước khi tin tưởng: URL không phải A2A server thì lỗi
     // rõ ràng ở đây, không lưu rác vào danh sách.
-    const card = await fetchAgentCard(baseUrl, { token });
+    const card = await fetchAgentCard(baseUrl, { token, networkPolicy: policy });
     const agents = readTrustedA2aAgents().filter((a) => a.baseUrl !== baseUrl);
     const record = trustedAgentFromCard(card, baseUrl);
     agents.push(record);
@@ -8100,7 +8102,9 @@ function registerIpc(): void {
     if (!trusted) {
       throw new Error('Agent này chưa được tin tưởng — thêm nó ở màn hình "A2A Agents" trước.');
     }
-    const client = new A2aClient({ baseUrl, timeoutMs });
+    // Enforce the same persisted opt-in at the actual send boundary.
+    const policy = readA2aNetworkPolicy();
+    const client = new A2aClient({ baseUrl, timeoutMs, networkPolicy: policy });
     let task = await client.sendMessage(message, { timeoutMs });
     if (!isA2aTerminalState(task.status.state)) {
       task = await client.pollTask(task.id, { timeoutMs: 120_000 });
