@@ -44,7 +44,7 @@
   "a2a.v097.networkSaving": "Đang lưu…",
   "a2a.v097.networkTitle": "Mạng A2A (mặc định chỉ máy này)",
   "a2a.v097.networkWarning": "Cảnh báo: mở A2A ra ngoài máy này sẽ cho mọi thiết bị trong mạng gọi tới agent. Giữ kín token A2A.",
-  "a2a.v097.verifyButton": "Verify card",
+  "a2a.v097.verifyButton": "Xác minh thẻ",
   "a2a.v097.verifyInvalid": "Chữ ký KHÔNG HỢP LỆ — card đã bị sửa sau khi ký. Đừng tin tưởng agent này.",
   "a2a.v097.verifyKeyKnown": "Key ký khớp với key đã thấy khi tin tưởng agent này.",
   "a2a.v097.verifyKeyNew": "Key ký này mới xuất hiện ở đây — kiểm tra fingerprint trước khi tin tưởng.",
