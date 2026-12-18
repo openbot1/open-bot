@@ -99,16 +99,15 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
           <div className="a2a-task-board__intro">
             <h2 className="a2a-task-board__title">{t('fleet.v29.boardTitle')}</h2>
             <p className="a2a-task-board__summary">
-              Task board is not connected to a desktop host. Live task data and actions are unavailable.
+              {t('fleet.v29.hostNotConnectedDetail')}
             </p>
           </div>
           <span className="a2a-task-board__mode" data-mode="simulation">
-            Not connected
+            {t('fleet.v29.hostNotConnected')}
           </span>
         </header>
         <div className="a2a-task-board__empty" role="status">
           <strong>{t('fleet.v29.noTasks')}</strong>
-          <p>Connect a host-owned Fleet v29 state before displaying tasks. No sample tasks are shown as real work.</p>
         </div>
       </section>
     );
