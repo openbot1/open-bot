@@ -9576,5 +9576,7 @@
   "workspace.snapshot": "スナップショット",
   "workspace.snapshotCreate": "スナップショットを作成",
   "workspace.snapshotRestore": "スナップショットを復元",
-  "workspace.title": "ワークスペース"
+  "workspace.title": "ワークスペース",
+  "fleetSchedule.queueActionError": "キューの操作を完了できませんでした。キューを更新して再試行してください。",
+  "fleetSchedule.queueLoadError": "配置キューを読み込めませんでした。更新して再試行してください。"
 }

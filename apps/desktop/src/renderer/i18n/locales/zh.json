@@ -9576,5 +9576,7 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区"
+  "workspace.title": "工作区",
+  "fleetSchedule.queueActionError": "无法完成此队列操作。请刷新队列后重试。",
+  "fleetSchedule.queueLoadError": "无法加载放置队列。请刷新后重试。"
 }

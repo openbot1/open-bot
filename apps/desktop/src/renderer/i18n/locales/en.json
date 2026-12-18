@@ -9576,5 +9576,7 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces"
+  "workspace.title": "Workspaces",
+  "fleetSchedule.queueActionError": "That queue action could not be completed. Refresh the queue and try again.",
+  "fleetSchedule.queueLoadError": "Could not load the placement queue. Refresh to try again."
 }

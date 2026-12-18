@@ -94,7 +94,8 @@
 .fleet-console-tab:focus-visible,
 .fleet-console-user-card select:focus-visible,
 .fleet-console-card input:focus-visible,
-.fleet-console-card select:focus-visible {
+.fleet-console-card select:focus-visible,
+.fleet-console-table-wrap:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -255,4 +256,73 @@
   .fleet-console-tab--active { border: 2px solid Highlight; background: Canvas; color: CanvasText; }
   .fleet-console-status { border-color: ButtonText; background: Canvas; color: CanvasText; }
   .fleet-console-usage-fill { background: Highlight; }
+}
+
+/* Fleet Console subviews — shared workbench language for Overview, Scheduler and V6. */
+.fleet-console-subview { display:flex; flex-direction:column; gap:13px; min-width:0; }
+.fleet-console-subview-header,.fleet-console-v6-header { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:10px 14px; min-width:0; }
+.fleet-console-subview-heading { display:grid; gap:4px; }
+.fleet-console-subview-title { margin:0; color:var(--text); font-size:15px; font-weight:720; line-height:1.3; }
+.fleet-console-subview-description { margin:4px 0 0; color:var(--text-dim); font-size:12px; line-height:1.55; }
+.fleet-console-overview-summary { margin:0; padding:9px 11px; border:1px solid var(--border); border-radius:10px; background:var(--bg-chat); color:var(--text-dim); font-size:11px; line-height:1.5; }
+.fleet-console-overview-card,.fleet-console-forecast-card { display:grid; gap:9px; }
+.fleet-console-metric-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; color:var(--text); font-size:12px; line-height:1.5; }
+.fleet-console-overview-quota-meta { padding-top:7px; border-top:1px solid var(--border); }
+.fleet-console-rank-row { padding-top:7px; border-top:1px solid var(--border); color:var(--text); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.fleet-console-forecast-note { margin:0; }
+.fleet-console-form-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+.fleet-console-schedule-form,.fleet-console-quota-card { gap:13px; }
+.fleet-console-schedule-form input:not([type="checkbox"]),.fleet-console-schedule-form select { min-width:0; }
+.fleet-console-input--wide { flex:1 1 220px; min-width:140px; }
+.fleet-console-input--cpu { width:70px; }
+.fleet-console-input--ram { width:90px; }
+.fleet-console-input--disk { width:76px; }
+.fleet-console-input--warning { width:64px; }
+.fleet-console-quota-inputs { padding-top:10px; border-top:1px solid var(--border); }
+.fleet-console-quota-actions { align-items:center; }
+.fleet-console-quota-summary { display:grid; gap:6px; padding-top:12px; border-top:1px solid var(--border); }
+.fleet-console-quota-summary-row { padding:7px 9px; border-radius:8px; background:var(--bg-chat); }
+.fleet-console-user-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.fleet-console-id { color:var(--text-dim); font-size:11px; overflow-wrap:anywhere; }
+.fleet-console-user-workspaces { margin-top:4px; }
+.fleet-console-add-user-row { margin-top:2px; }
+.fleet-console-resource-block { display:grid; gap:5px; margin-top:8px; color:var(--text); font-size:12px; }
+.fleet-console-meta { color:var(--text-dim); font-size:11px; line-height:1.55; overflow-wrap:anywhere; }
+.fleet-console-section-title { margin:8px 0 0; padding-top:13px; border-top:1px solid var(--border); color:var(--text); font-size:12px; font-weight:750; letter-spacing:.02em; }
+.fleet-console-alert { margin:0; padding:9px 11px; border:1px solid color-mix(in srgb,var(--warn) 38%,var(--border)); border-radius:9px; background:color-mix(in srgb,var(--warn) 7%,var(--bg-panel)); color:var(--warn); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.fleet-console-alert[data-level="breach"] { border-color:color-mix(in srgb,var(--danger) 40%,var(--border)); background:color-mix(in srgb,var(--danger) 7%,var(--bg-panel)); color:var(--danger); }
+.fleet-console-alert[data-level="warning"] { color:var(--warn); }
+.fleet-console-empty { display:block; }
+.fleet-console-fit-state { width:fit-content; margin:0; padding:6px 9px; border:1px solid var(--border); border-radius:8px; background:var(--bg-chat); color:var(--text-dim); font-size:11px; font-weight:650; }
+.fleet-console-fit-state[data-fit="fits"] { border-color:color-mix(in srgb,var(--ok) 35%,var(--border)); background:color-mix(in srgb,var(--ok) 8%,var(--bg-panel)); color:var(--ok); }
+.fleet-console-fit-state[data-fit="no-fit"] { border-color:color-mix(in srgb,var(--danger) 38%,var(--border)); background:color-mix(in srgb,var(--danger) 7%,var(--bg-panel)); color:var(--danger); }
+.fleet-console-plan { display:grid; gap:9px; margin-top:3px; }
+.fleet-console-candidate-card,.fleet-console-queue-card { display:grid; gap:8px; padding:12px; }
+.fleet-console-candidate-heading,.fleet-console-queue-row { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:8px 12px; }
+.fleet-console-candidate-heading strong,.fleet-console-queue-row strong { color:var(--text); font-size:12px; }
+.fleet-console-schedule-actions { padding-top:4px; }
+.fleet-console-queue-actions { display:flex; flex-wrap:wrap; gap:7px; }
+.fleet-console-queue-title { margin-top:8px; }
+.fleet-console-v6-summary { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--bg-chat); color:var(--text-dim); font-size:11px; line-height:1.5; }
+.fleet-console-v6-warnings { display:grid; gap:7px; }
+.fleet-console-table-wrap { width:100%; max-width:100%; overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--bg-panel); }
+.fleet-console-table { width:100%; min-width:640px; border-collapse:separate; border-spacing:0; color:var(--text); font-size:11px; line-height:1.5; text-align:left; }
+.fleet-console-table th,.fleet-console-table td { max-width:360px; padding:9px 11px; border-bottom:1px solid var(--border); vertical-align:top; overflow-wrap:anywhere; }
+.fleet-console-table th { position:sticky; top:0; background:var(--bg-chat); color:var(--text-dim); font-size:10px; font-weight:750; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
+.fleet-console-table tbody tr:last-child td { border-bottom:0; }
+.fleet-console-table tbody tr:nth-child(even) { background:color-mix(in srgb,var(--bg-chat) 65%,var(--bg-panel)); }
+.fleet-console-incident-list { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.fleet-console-incident-list li { padding:9px 11px; border:1px solid var(--border); border-radius:9px; background:var(--bg-chat); color:var(--text); font-size:11px; line-height:1.55; overflow-wrap:anywhere; }
+.fleet-console-button--danger { border-color:color-mix(in srgb,var(--danger) 45%,var(--border)); color:var(--danger); }
+.fleet-console-v6 > .fleet-console-section-title { margin-top:4px; }
+@media (max-width:760px) {
+  .fleet-console-subview { gap:11px; }
+  .fleet-console-subview-header,.fleet-console-v6-header { align-items:flex-start; flex-direction:column; }
+  .fleet-console-user-actions,.fleet-console-queue-actions { width:100%; }
+  .fleet-console-table { min-width:560px; }
+}
+@media (max-width:420px) {
+  .fleet-console-candidate-card,.fleet-console-queue-card { padding:10px; }
+  .fleet-console-form-row { align-items:stretch; }
+  .fleet-console-form-row > label { flex:1 1 100%; }
 }

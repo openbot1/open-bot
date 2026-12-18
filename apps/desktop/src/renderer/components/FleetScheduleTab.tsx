@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import './FleetConsoleView.css';
 import type { PlacementPlanView, QueuedPlacementView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Fleet scheduling tab (v1.03) — placement planning + the durable
@@ -40,19 +42,26 @@ export default function FleetScheduleTab() {
   const [strategy, setStrategy] = useState<'spread' | 'binpack'>('spread');
   const [plan, setPlan] = useState<PlacementPlanView | null>(null);
   const [queue, setQueue] = useState<QueuedPlacementView[]>([]);
+  const [queueLoading, setQueueLoading] = useState(true);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const loadQueue = useCallback(async () => {
+    setQueueLoading(true);
+    setQueueError(null);
     try {
       const data = await callOpenBot<QueuedPlacementView[]>('fleet:schedule-queue', 'listScheduleQueue');
-      if (data) setQueue(data);
+      if (!data) throw new Error(t('fleetSchedule.queueLoadError'));
+      setQueue(data);
     } catch {
-      // Queue is best-effort on load; planning still works without it.
+      setQueueError(t('fleetSchedule.queueLoadError'));
+    } finally {
+      setQueueLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadQueue();
@@ -84,8 +93,8 @@ export default function FleetScheduleTab() {
       });
       if (!result) throw new Error(t('fleetSchedule.planError'));
       setPlan(result);
-    } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.planError'));
+    } catch {
+      setError(t('fleetSchedule.planError'));
     } finally {
       setLoading(false);
     }
@@ -108,8 +117,8 @@ export default function FleetScheduleTab() {
       if (!entry) throw new Error(t('fleetSchedule.enqueueError'));
       setNotice(t('fleetSchedule.enqueued'));
       await loadQueue();
-    } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.enqueueError'));
+    } catch {
+      setError(t('fleetSchedule.enqueueError'));
     } finally {
       setBusy(false);
     }
@@ -118,53 +127,65 @@ export default function FleetScheduleTab() {
   async function handleClaim(id: string) {
     setError(null);
     setNotice(null);
+    setBusy(true);
     try {
-      await callOpenBot<QueuedPlacementView>('fleet:schedule-claim', 'claimPlacement', id);
+      const claimed = await callOpenBot<QueuedPlacementView>('fleet:schedule-claim', 'claimPlacement', id);
+      if (!claimed) throw new Error(t('fleetSchedule.queueActionError'));
       setNotice(t('fleetSchedule.claimed'));
       await loadQueue();
-    } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.planError'));
+    } catch {
+      setError(t('fleetSchedule.queueActionError'));
+    } finally {
+      setBusy(false);
     }
   }
 
   async function handleCancel(id: string) {
     setError(null);
     setNotice(null);
+    setBusy(true);
     try {
-      await callOpenBot<QueuedPlacementView>('fleet:schedule-cancel', 'cancelPlacement', { id });
+      const cancelled = await callOpenBot<QueuedPlacementView>('fleet:schedule-cancel', 'cancelPlacement', { id });
+      if (!cancelled) throw new Error(t('fleetSchedule.queueActionError'));
       setNotice(t('fleetSchedule.cancelled'));
       await loadQueue();
-    } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.planError'));
+    } catch {
+      setError(t('fleetSchedule.queueActionError'));
+    } finally {
+      setBusy(false);
     }
   }
 
   const waiting = queue.filter((q) => q.status === 'waiting');
 
   return (
-    <div>
-      <h3 style={{ marginTop: 0 }}>{t('fleetSchedule.title')}</h3>
-      <p style={{ color: '#666', marginTop: 4 }}>{t('fleetSchedule.subtitle')}</p>
+    <section className="fleet-console-subview fleet-console-schedule">
+      <header className="fleet-console-subview-heading">
+        <h3 className="fleet-console-subview-title">{t('fleetSchedule.title')}</h3>
+        <p className="fleet-console-subview-description">{t('fleetSchedule.subtitle')}</p>
+      </header>
 
-      <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12 }}>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <div className="fleet-console-card fleet-console-schedule-form">
+        <div className="fleet-console-form-row">
           <input
+            type="text"
+            aria-label={t('fleetSchedule.botIdPlaceholder')}
             value={botId}
             onChange={(e) => setBotId(e.target.value)}
             placeholder={t('fleetSchedule.botIdPlaceholder')}
-            style={{ flex: 1, minWidth: 140 }}
+            className="fleet-console-input--wide"
           />
           <label>
             {t('fleetConsole.quotaCpu')}{' '}
-            <input value={cpu} onChange={(e) => setCpu(e.target.value)} style={{ width: 60 }} />
+            <input type="number" min="0" step="any" className="fleet-console-input--cpu" value={cpu} onChange={(e) => setCpu(e.target.value)} />
           </label>
           <label>
             {t('fleetConsole.quotaRam')}{' '}
-            <input value={ramMb} onChange={(e) => setRamMb(e.target.value)} style={{ width: 80 }} />
+            <input type="number" min="0" step="any" className="fleet-console-input--ram" value={ramMb} onChange={(e) => setRamMb(e.target.value)} />
           </label>
           <label>
             {t('fleetConsole.quotaDisk')}{' '}
-            <input value={diskGb} onChange={(e) => setDiskGb(e.target.value)} style={{ width: 60 }} />
+            <input type="number" min="0" step="any" className="fleet-console-input--disk" value={diskGb} onChange={(e) => setDiskGb(e.target.value)} />
           </label>
           <label>
             {t('fleetSchedule.strategy')}{' '}
@@ -174,32 +195,32 @@ export default function FleetScheduleTab() {
             </select>
           </label>
         </div>
-        <div className="row" style={{ gap: 8, marginTop: 8 }}>
-          <button className="btn" disabled={loading || busy} onClick={() => void handlePlan()}>
+        <div className="fleet-console-form-row fleet-console-schedule-actions">
+          <button type="button" className="fleet-console-button fleet-console-button--primary" disabled={loading || busy} onClick={() => void handlePlan()}>
             {t('fleetSchedule.plan')}
           </button>
-          <button className="btn secondary" disabled={loading || busy} onClick={() => void handleEnqueue()}>
+          <button type="button" className="fleet-console-button" disabled={loading || busy} onClick={() => void handleEnqueue()}>
             {t('fleetSchedule.enqueue')}
           </button>
         </div>
       </div>
 
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
+      {error && <p className="fleet-console-state fleet-console-state--error" role="alert">{error}</p>}
+      {notice && <p className="fleet-console-state fleet-console-state--success" role="status">{notice}</p>}
 
       {plan && (
-        <div style={{ marginTop: 12 }}>
-          <h4 style={{ margin: '0 0 8px' }}>{t('fleetSchedule.planResult')}</h4>
+        <div className="fleet-console-plan">
+          <h4 className="fleet-console-section-title">{t('fleetSchedule.planResult')}</h4>
           {plan.best ? (
-            <p style={{ color: '#080' }}>
+            <p className="fleet-console-fit-state" data-fit="fits">
               {t('fleetSchedule.best', { name: plan.best.workspaceName })} — {plan.best.reason}
             </p>
           ) : (
-            <p style={{ color: '#c80' }}>{t('fleetSchedule.noFit')}</p>
+            <p className="fleet-console-fit-state" data-fit="no-fit">{t('fleetSchedule.noFit')}</p>
           )}
           {plan.candidates.map((c) => (
-            <div key={c.workspaceId} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 10, marginBottom: 8 }}>
-              <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <article key={c.workspaceId} className="fleet-console-card fleet-console-candidate-card">
+              <div className="fleet-console-candidate-heading">
                 <strong>{c.workspaceName}</strong>
                 <span>
                   {c.fit === 'fits'
@@ -210,43 +231,50 @@ export default function FleetScheduleTab() {
                   · {t('fleetSchedule.score', { score: Math.round(c.score * 100) })}
                 </span>
               </div>
-              <div style={{ color: '#666', fontSize: 13, marginTop: 4 }}>{c.reason}</div>
-              <div style={{ color: '#666', fontSize: 13 }}>
+              <p className="fleet-console-meta">{c.reason}</p>
+              <p className="fleet-console-meta">
                 {t('fleetSchedule.headroomAfter')}: {c.headroomAfter.cpuCores} CPU ·{' '}
                 {formatBytes(c.headroomAfter.ramBytes)} {t('fleet.ram')} · {formatBytes(c.headroomAfter.diskBytes)}{' '}
                 {t('fleet.disk')}
-              </div>
-            </div>
+              </p>
+            </article>
           ))}
         </div>
       )}
 
-      <h4 style={{ margin: '16px 0 8px' }}>
-        {t('fleetSchedule.queue')} {waiting.length > 0 ? `(${waiting.length})` : ''}
-      </h4>
-      {waiting.length === 0 && <p>{t('fleetSchedule.queueEmpty')}</p>}
-      {waiting.map((q) => (
-        <div key={q.id} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 10, marginBottom: 8 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <div className="fleet-console-subview-header">
+        <h4 className="fleet-console-section-title fleet-console-queue-title">
+          {t('fleetSchedule.queue')} {waiting.length > 0 ? `(${waiting.length})` : ''}
+        </h4>
+        <button type="button" className="fleet-console-button" disabled={queueLoading || busy} onClick={() => void loadQueue()}>
+          {t('fleet.refresh')}
+        </button>
+      </div>
+      {queueLoading && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
+      {queueError && <p className="fleet-console-state fleet-console-state--error" role="alert">{queueError}</p>}
+      {!queueLoading && !queueError && waiting.length === 0 && <p className="fleet-console-empty">{t('fleetSchedule.queueEmpty')}</p>}
+      {!queueLoading && !queueError && waiting.map((q) => (
+        <article key={q.id} className="fleet-console-card fleet-console-queue-card">
+          <div className="fleet-console-queue-row">
             <div>
               <strong>{q.request.botId}</strong>{' '}
-              <span style={{ color: '#666', fontSize: 13 }}>
+              <span className="fleet-console-meta">
                 · {q.request.cpuCores} CPU · {formatBytes(q.request.ramBytes)} {t('fleet.ram')} ·{' '}
                 {formatBytes(q.request.diskBytes)} {t('fleet.disk')} · {q.requestedBy} ·{' '}
-                {new Date(q.requestedAt).toLocaleString()}
+                {new Date(q.requestedAt).toLocaleString(getLocale())}
               </span>
             </div>
-            <div className="row" style={{ gap: 8 }}>
-              <button className="btn secondary" onClick={() => void handleClaim(q.id)}>
+            <div className="fleet-console-queue-actions">
+              <button type="button" className="fleet-console-button" disabled={busy} onClick={() => void handleClaim(q.id)}>
                 {t('fleetSchedule.claim')}
               </button>
-              <button className="btn secondary" onClick={() => void handleCancel(q.id)}>
+              <button type="button" className="fleet-console-button" disabled={busy} onClick={() => void handleCancel(q.id)}>
                 {t('fleetSchedule.cancel')}
               </button>
             </div>
           </div>
-        </div>
-      ))}
-    </div>
+          </article>
+        ))}
+    </section>
   );
 }

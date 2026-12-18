@@ -9576,5 +9576,7 @@
   "workspace.snapshot": "Instantánea",
   "workspace.snapshotCreate": "Crear instantánea",
   "workspace.snapshotRestore": "Restaurar instantánea",
-  "workspace.title": "Espacios de trabajo"
+  "workspace.title": "Espacios de trabajo",
+  "fleetSchedule.queueActionError": "No se pudo completar esa acción de la cola. Actualiza la cola e inténtalo de nuevo.",
+  "fleetSchedule.queueLoadError": "No se pudo cargar la cola de ubicaciones. Actualiza para volver a intentarlo."
 }
