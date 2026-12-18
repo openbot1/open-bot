@@ -8,7 +8,12 @@ test('the professional A2A workspace is mounted by the active desktop route', ()
   const app = read('apps/desktop/src/renderer/App.tsx');
   const view = read('apps/desktop/src/renderer/components/A2aClientView.tsx');
 
-  assert.ok(app.includes("import A2aClientView from './components/A2aClientView'"));
+  assert.ok(
+    app.includes("import A2aClientView from './components/A2aClientView'") ||
+      app.includes("lazy(() => import('./components/A2aClientView'))"),
+    'App must load the active A2aClientView component (static or lazy import)',
+  );
+  assert.ok(app.includes("view === 'a2a'"), 'A2aClientView must remain on the active A2A route');
   assert.ok(app.includes("<A2aClientView onBack={() => setView('chat')} />"));
   assert.ok(view.includes("import './A2aClientView.css'"));
   assert.ok(view.includes('className="main a2a-client-workspace"'));
