@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import './FleetConsoleView.css';
 import type { FleetV6OverviewView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Fleet v6 view (v1.09) — scheduler + group quotas + health in the fleet
@@ -31,7 +32,7 @@ function formatBytes(bytes: number | null): string {
 
 function formatTime(at: number | null): string {
   if (at === null) return '—';
-  return new Date(at).toLocaleString();
+  return new Date(at).toLocaleString(getLocale());
 }
 
 function formatClock(at: number): string {
