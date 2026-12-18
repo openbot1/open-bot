@@ -78,8 +78,8 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   assert.ok(tagGate >= 0, 'signing job must explicitly validate the release tag target');
   assert.ok(tagGate < assetDownload, 'release tag target must be checked before artifact download');
   assert.ok(tagGate < signing, 'release tag target must be checked before requesting Sigstore signing identity');
-  assert.match(job, /git\\/ref\\/tags\\/\$RELEASE_TAG/);
-  assert.match(job, /git\\/tags\\/\$object_sha/);
+  assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
+  assert.match(job, /git\/tags\/\$object_sha/);
   assert.match(job, /object_type.*==.*commit/);
   assert.match(job, /object_sha.*GITHUB_SHA/);
   assert.match(job, /for depth in 1 2 3 4 5/);
