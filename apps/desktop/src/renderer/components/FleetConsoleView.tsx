@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import './FleetConsoleView.css';
 import type { ReactNode } from 'react';
 import type {
   BotQuotaView,
@@ -71,13 +72,14 @@ function resourceLabel(t: (key: string, vars?: Record<string, string | number>) 
   return t('fleet.disk');
 }
 
-function usageBar(percent: number | null): ReactNode {
+function usageBar(percent: number | null, label: string): ReactNode {
   if (percent === null) return null;
   const width = `${Math.min(100, Math.max(0, percent * 100)).toFixed(0)}%`;
-  const color = percent >= 1 ? '#d33' : percent >= 0.8 ? '#c80' : '#4a4';
+  const level = percent >= 1 ? 'breach' : percent >= 0.8 ? 'warning' : 'normal';
+  const value = Math.min(100, Math.max(0, Math.round(percent * 100)));
   return (
-    <div style={{ height: 6, borderRadius: 3, background: '#ddd', overflow: 'hidden', marginTop: 4 }}>
-      <div style={{ width, height: '100%', background: color }} />
+    <div className="fleet-console-usage-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>
+      <div className="fleet-console-usage-fill" data-level={level} style={{ width }} />
     </div>
   );
 }
@@ -271,59 +273,62 @@ export default function FleetConsoleView({ onBack }: Props) {
   }
 
   return (
-    <div>
-      <div className="row" style={{ alignItems: 'center', gap: 8 }}>
-        <button className="btn secondary" onClick={onBack}>
-          {t('fleet.back')}
-        </button>
-        <h2 style={{ margin: 0, flex: 1 }}>{t('fleetConsole.title')}</h2>
-        <button className="btn secondary" onClick={() => void load()} disabled={loading}>
-          {t('fleet.refresh')}
-        </button>
-      </div>
-      <p style={{ color: '#666', marginTop: 4 }}>{t('fleetConsole.subtitle')}</p>
+    <main className="fleet-console-workspace">
+      <header className="fleet-console-header">
+        <div className="fleet-console-heading">
+          <p className="fleet-console-eyebrow">{t('fleetConsole.subtitle')}</p>
+          <h2 className="fleet-console-title">{t('fleetConsole.title')}</h2>
+        </div>
+        <div className="fleet-console-header-actions">
+          <button className="fleet-console-button" type="button" onClick={onBack}>
+            {t('fleet.back')}
+          </button>
+          <button className="fleet-console-button fleet-console-button--primary" type="button" onClick={() => void load()} disabled={loading}>
+            {t('fleet.refresh')}
+          </button>
+        </div>
+      </header>
 
-      <div className="row" style={{ gap: 8, marginBottom: 12 }}>
-        <button className={tab === 'bots' ? 'btn' : 'btn secondary'} onClick={() => setTab('bots')}>
+      <nav className="fleet-console-tabs" aria-label={t('fleetConsole.title')}>
+        <button className={tab === 'bots' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'bots'} onClick={() => setTab('bots')}>
           {t('fleetConsole.tabBots')}
         </button>
-        <button className={tab === 'users' ? 'btn' : 'btn secondary'} onClick={() => setTab('users')}>
+        <button className={tab === 'users' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'users'} onClick={() => setTab('users')}>
           {t('fleetConsole.tabUsers')}
         </button>
-        <button className={tab === 'quotas' ? 'btn' : 'btn secondary'} onClick={() => setTab('quotas')}>
+        <button className={tab === 'quotas' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'quotas'} onClick={() => setTab('quotas')}>
           {t('fleetConsole.tabQuotas')}
           {alerts.length > 0 ? ` (${alerts.length})` : ''}
         </button>
-        <button className={tab === 'overview' ? 'btn' : 'btn secondary'} onClick={() => setTab('overview')}>
+        <button className={tab === 'overview' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'overview'} onClick={() => setTab('overview')}>
           {t('fleetConsole.tabOverview')}
         </button>
-        <button className={tab === 'schedule' ? 'btn' : 'btn secondary'} onClick={() => setTab('schedule')}>
+        <button className={tab === 'schedule' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>
           {t('fleetConsole.tabSchedule')}
         </button>
-        <button className={tab === 'v6' ? 'btn' : 'btn secondary'} onClick={() => setTab('v6')}>
+        <button className={tab === 'v6' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'v6'} onClick={() => setTab('v6')}>
           {t('fleetConsole.tabV6')}
         </button>
-      </div>
+      </nav>
 
-      {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {loading && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
+      {error && <p className="fleet-console-state fleet-console-state--error" role="alert">{error}</p>}
+      {notice && <p className="fleet-console-state fleet-console-state--success" role="status">{notice}</p>}
+      {actionError && <p className="fleet-console-state fleet-console-state--error" role="alert">{actionError}</p>}
 
       {!loading && !error && tab === 'bots' && (
-        <div>
-          {bots.length === 0 && <p>{t('fleetConsole.noBots')}</p>}
+        <section className="fleet-console-bot-grid" aria-label={t('fleetConsole.tabBots')}>
+          {bots.length === 0 && <p className="fleet-console-empty">{t('fleetConsole.noBots')}</p>}
           {bots.map((bot: FleetBotOverviewView) => (
-            <div key={bot.workspaceId} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-              <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                <strong>{bot.name}</strong>
-                <span>
-                  {stateLabel(t, bot.state)} · {t('fleet.uptime')}: {formatUptime(bot.uptimeMs)}
+            <article key={bot.workspaceId} className="fleet-console-card fleet-console-bot-card">
+              <div className="fleet-console-bot-card-head">
+                <strong className="fleet-console-card-title">{bot.name}</strong>
+                <span className="fleet-console-status" data-status={bot.state}>
+                  {stateLabel(t, bot.state)}
                 </span>
               </div>
-              <div style={{ color: '#666', fontSize: 13 }}>
-                {t('fleet.osUser')}: {bot.osUser} · {t('fleet.cpu')}: {bot.cpuCores} · {t('fleet.members')}:{' '}
-                {bot.members.length}
+              <div className="fleet-console-meta">
+                {t('fleet.uptime')}: {formatUptime(bot.uptimeMs)} · {t('fleet.osUser')}: {bot.osUser} · {t('fleet.cpu')}: {bot.cpuCores} · {t('fleet.members')}: {bot.members.length}
               </div>
               <div style={{ marginTop: 8 }}>
                 <div>
@@ -332,7 +337,7 @@ export default function FleetConsoleView({ onBack }: Props) {
                     ? t('fleetConsole.unmeasured')
                     : t('fleetConsole.usedOf', { used: formatBytes(bot.ramUsedBytes), limit: formatBytes(bot.ramBytes) })}
                 </div>
-                {usageBar(bot.ramUsedPercent)}
+                {usageBar(bot.ramUsedPercent, t('fleet.ram'))}
               </div>
               <div style={{ marginTop: 8 }}>
                 <div>
@@ -341,19 +346,19 @@ export default function FleetConsoleView({ onBack }: Props) {
                     ? t('fleetConsole.unmeasured')
                     : t('fleetConsole.usedOf', { used: formatBytes(bot.diskUsedBytes), limit: formatBytes(bot.diskBytes) })}
                 </div>
-                {usageBar(bot.diskUsedPercent)}
+                {usageBar(bot.diskUsedPercent, t('fleet.disk'))}
               </div>
-            </div>
+            </article>
           ))}
-        </div>
+        </section>
       )}
 
       {!loading && !error && tab === 'users' && (
-        <div>
+        <section className="fleet-console-users">
           {users.length === 0 && <p>{t('fleetConsole.noUsers')}</p>}
           {users.map((user) => (
-            <div key={user.userId} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-              <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <article key={user.userId} className="fleet-console-card fleet-console-user-card">
+              <div className="fleet-console-user-card-head">
                 <div>
                   <strong>{user.displayName}</strong>{' '}
                   <span style={{ color: '#666' }}>({user.userId})</span>
@@ -390,9 +395,9 @@ export default function FleetConsoleView({ onBack }: Props) {
               <div style={{ color: '#666', fontSize: 13, marginTop: 4 }}>
                 {t('fleetConsole.workspaces')}: {user.workspaceIds.length > 0 ? user.workspaceIds.join(', ') : '—'}
               </div>
-            </div>
+            </article>
           ))}
-          <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginTop: 12 }}>
+          <div className="fleet-console-card fleet-console-add-user">
             <strong>{t('fleetConsole.addUser')}</strong>
             <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
               <input
@@ -417,11 +422,11 @@ export default function FleetConsoleView({ onBack }: Props) {
               </button>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {!loading && !error && tab === 'quotas' && (
-        <div>
+        <section className="fleet-console-quotas">
           <h3 style={{ marginTop: 0 }}>{t('fleetConsole.alerts')}</h3>
           {alerts.length === 0 && <p>{t('fleetConsole.noAlerts')}</p>}
           {alerts.map((alert, i) => (
@@ -436,7 +441,7 @@ export default function FleetConsoleView({ onBack }: Props) {
           <h3>{t('fleetConsole.tabQuotas')}</h3>
           {bots.length === 0 && <p>{t('fleetConsole.noBots')}</p>}
           {bots.length > 0 && (
-            <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12 }}>
+            <div className="fleet-console-card fleet-console-quota-card">
               <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <label>
                   {t('fleetConsole.selectBot')}{' '}
@@ -496,7 +501,7 @@ export default function FleetConsoleView({ onBack }: Props) {
               {quotas.length === 0 && <p style={{ marginBottom: 0 }}>{t('fleetConsole.noQuotas')}</p>}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {!loading && !error && tab === 'overview' && <FleetOverviewTab />}
@@ -504,6 +509,6 @@ export default function FleetConsoleView({ onBack }: Props) {
       {!loading && !error && tab === 'schedule' && <FleetScheduleTab />}
 
       {!loading && !error && tab === 'v6' && <FleetV6View />}
-    </div>
+    </main>
   );
 }
