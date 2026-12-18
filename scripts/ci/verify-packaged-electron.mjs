@@ -270,12 +270,26 @@ try {
   );
 
   // Exercise the user-visible card, not only the preload method.
-  await evaluate(`(() => {
+  const navOpened = await evaluate(`(() => {
     const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
     if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
     menu.click();
+    return true;
+  })()`);
+  assert.equal(navOpened, true, 'packaged sidebar navigation menu must open');
+
+  const settingsNavDeadline = Date.now() + 5_000;
+  let settingsNavReady = false;
+  while (Date.now() < settingsNavDeadline) {
+    settingsNavReady = await evaluate(`Boolean(
+      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]')
+    )`);
+    if (settingsNavReady) break;
+    await sleep(100);
+  }
+  assert.equal(settingsNavReady, true, 'packaged navigation menu must expose Settings');
+  await evaluate(`(() => {
     const settings = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]');
-    if (!settings) throw new Error('Packaged Settings navigation item is missing');
     settings.click();
     return true;
   })()`);
