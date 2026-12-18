@@ -493,7 +493,7 @@ export default function RiskSettingsSection() {
         <ul>
           {budget.map((b) => (
             <li key={b.conversationId}>
-              {b.botId} · {b.totalTokens.toLocaleString()} tokens · {formatCost(b.costUsd)} ·{' '}
+              {b.botId} · {b.totalTokens.toLocaleString('en-US')} tokens · {formatCost(b.costUsd)} ·{' '}
               {b.status} · {shortId(b.conversationId)}
             </li>
           ))}
