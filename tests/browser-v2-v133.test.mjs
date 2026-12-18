@@ -39,7 +39,7 @@ import {
   BROWSER_V2_TOOLS,
 } from '../packages/tools/dist/browserV2/index.js';
 import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
-import { createBrowserV2ToolsSessionForTesting } from '../packages/tools/dist/browserV2Tools.js';
+import { createBrowserV2ToolsSession, createBrowserV2ToolsSessionForTesting } from '../packages/tools/dist/browserV2Tools.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const localesDir = path.join(__dirname, '..', 'apps', 'desktop', 'src', 'renderer', 'i18n', 'locales');
