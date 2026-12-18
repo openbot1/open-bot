@@ -184,6 +184,7 @@ test('delegate: external target is blocked by default when no policy is passed',
   await assert.rejects(
     () => delegator.delegate({
       fromBotId: 'source-bot',
+      fromProvider: 'openai',
       toBotId: 'external-agent',
       message: 'must remain local',
     }),
