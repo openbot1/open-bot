@@ -268,7 +268,63 @@ try {
     browserStatus.reason.includes('TCP/UDP egress boundary is installed'),
     'packaged main IPC must return the current fail-closed reason',
   );
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge and Browser egress status IPC are live.`);
+
+  // Exercise the user-visible card, not only the preload method.
+  await evaluate(`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
+    menu.click();
+    const settings = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]');
+    if (!settings) throw new Error('Packaged Settings navigation item is missing');
+    settings.click();
+    return true;
+  })()`);
+
+  const settingsDeadline = Date.now() + 20_000;
+  let securityTabReady = false;
+  while (Date.now() < settingsDeadline) {
+    securityTabReady = await evaluate(`Boolean(
+      document.querySelector('[data-tab="security"]') &&
+      document.querySelector('[data-testid="settings-search"]')
+    )`);
+    if (securityTabReady) break;
+    await sleep(200);
+  }
+  assert.equal(securityTabReady, true, 'packaged Settings view must render its tab bar and Security tab');
+  await evaluate(`(() => {
+    const security = document.querySelector('[data-tab="security"]');
+    if (!security) throw new Error('Security Settings tab is missing');
+    security.click();
+    return true;
+  })()`);
+
+  const browserCardDeadline = Date.now() + 20_000;
+  let browserCard = null;
+  while (Date.now() < browserCardDeadline) {
+    browserCard = await evaluate(`(() => {
+      const section = document.querySelector('[data-testid="browser-egress-section"]');
+      const status = section?.querySelector('[data-testid="browser-egress-disabled"]');
+      if (!section || !status) return null;
+      const bounds = section.getBoundingClientRect();
+      return {
+        title: section.querySelector('h3')?.textContent?.trim() ?? '',
+        status: status.textContent?.trim() ?? '',
+        role: status.getAttribute('role'),
+        visible: bounds.width > 0 && bounds.height > 0 && getComputedStyle(section).visibility !== 'hidden',
+        controls: section.querySelectorAll('button').length,
+      };
+    })()`);
+    if (browserCard?.status) break;
+    await sleep(200);
+  }
+  assert.ok(browserCard, 'Settings → Security must render the Browser egress status card');
+  assert.ok(browserCard.title.length > 0, 'Browser security card title must be localized and visible');
+  assert.ok(browserCard.status.length > 0, 'Browser disabled posture must be rendered');
+  assert.equal(browserCard.role, 'status', 'disabled posture must use an accessible status role');
+  assert.equal(browserCard.visible, true, 'Browser security status card must be visible');
+  assert.equal(browserCard.controls, 0, 'read-only Browser security card must not expose enable/retry controls on the healthy status path');
+
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser egress IPC and Security Settings status card are live.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
