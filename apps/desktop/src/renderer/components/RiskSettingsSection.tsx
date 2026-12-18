@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /** Local mirror of the core RiskRule shape (see global.d.ts). */
 interface RiskRuleView {
@@ -463,7 +464,7 @@ export default function RiskSettingsSection() {
           {pending.map((c) => (
             <li key={c.id}>
               {c.toolName} — {levelLabels[c.riskLevel] ?? c.riskLevel} · {c.botId} ·{' '}
-              {new Date(c.createdAtMs).toLocaleString()}
+              {new Date(c.createdAtMs).toLocaleString(getLocale())}
             </li>
           ))}
         </ul>
@@ -478,7 +479,7 @@ export default function RiskSettingsSection() {
             <li key={a.confirmationId}>
               {a.toolName} — {auditStatusLabels[a.status] ?? a.status} ·{' '}
               {levelLabels[a.riskLevel] ?? a.riskLevel} ({a.riskScore}) · {a.botId} ·{' '}
-              {new Date(a.atMs).toLocaleString()}
+              {new Date(a.atMs).toLocaleString(getLocale())}
             </li>
           ))}
         </ul>
