@@ -85,7 +85,10 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   const tagFormat = tagGateBlock.indexOf('Release tag is not a supported version/channel tag.');
   const tagLookup = tagGateBlock.indexOf('git/ref/tags/');
   assert.ok(tagFormat >= 0 && tagFormat < tagLookup, 'tag syntax must be validated before constructing the Git ref API path');
-  assert.match(tagGateBlock, /if \\[\\[ ! "\\$RELEASE_TAG" =~[\\s\\S]*?then\\s+fail "Release tag is not a supported version\\/channel tag\\."\\s+fi/);
+  const guardStart = tagGateBlock.indexOf('if [[ ! "$RELEASE_TAG" =~');
+  const guardFail = tagGateBlock.indexOf('fail "Release tag is not a supported version/channel tag."');
+  const guardEnd = tagGateBlock.indexOf('\n          fi', guardFail);
+  assert.ok(guardStart >= 0 && guardFail > guardStart && guardEnd > guardFail, 'invalid tags must actually fail inside the early syntax guard');
   assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$'), 'Bash tag validation must use literal-dot character classes');
   assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
   assert.match(job, /git\/tags\/\$object_sha/);
