@@ -25,6 +25,7 @@ import {
 } from '../packages/core/dist/a2a/network.js';
 import { startA2aHttpServer } from '../packages/core/dist/a2a/server.js';
 import { A2aClient, fetchAgentCard } from '../packages/core/dist/a2a/client.js';
+import { discoverAgent } from '../packages/core/dist/a2a/discovery.js';
 
 const serversToClose = [];
 after(async () => {
@@ -182,6 +183,23 @@ test('startA2aHttpServer: policy đủ hai cờ → bind 0.0.0.0 được', asyn
   serversToClose.push(srv);
   assert.ok(srv.url.startsWith('http://0.0.0.0:'));
   assert.ok(srv.isRunning);
+});
+
+test('A2A client and card/discovery helpers default to loopback-only without an explicit policy', async () => {
+  const externalUrl = 'http://192.0.2.1:9/';
+
+  assert.throws(
+    () => new A2aClient({ baseUrl: externalUrl }),
+    /loopback|Settings/,
+  );
+  await assert.rejects(
+    () => fetchAgentCard(externalUrl),
+    /loopback|Settings/,
+  );
+
+  const discovered = await discoverAgent(externalUrl);
+  assert.equal(discovered.ok, false);
+  assert.match(discovered.error ?? '', /loopback|Settings/);
 });
 
 test('fetchAgentCard với policy: URL ngoài loopback bị chặn trước khi fetch', async () => {
