@@ -43,6 +43,7 @@ test('native release workflow is manual-only and requires the exact protected ma
 });
 
 test('release input is bound to the root product version and immutable full source SHA', () => {
+  const lines = WORKFLOW.split(/\r?\n/);
   assert.ok(WORKFLOW.includes("!/^\\d+\\.\\d+\\.\\d+"), 'version validation must use JavaScript digit/dot regex escapes, not literal backslashes');
   assert.ok(!WORKFLOW.includes("!/^\\\\d+\\\\.\\\\d+\\\\.\\\\d+"), 'version validation must not be double-escaped inside the quoted heredoc');
 
