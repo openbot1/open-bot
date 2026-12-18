@@ -4,11 +4,26 @@
 
 name: CI
 
+# CI executes untrusted pull-request code; grant only repository read access.
+permissions:
+  contents: read
+
+# Supersede older code-validation runs only for the same workflow, event and ref.
+# PR metadata edits do not change source and must not cancel an active full-suite run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
+  # Feature branches receive the authoritative matrix through pull_request.
+  # Keep a separate push matrix only for main to avoid duplicate PR-branch runs.
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
     branches: ["**"]
+    # Only source/readiness events run the expensive matrix; metadata edits must not
+    # cancel exact-head CI for the same branch.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
   build-test:
@@ -23,6 +38,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -76,6 +93,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
