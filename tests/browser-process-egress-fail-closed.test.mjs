@@ -138,6 +138,29 @@ test('public Browser v2 factory and default tool list fail closed before Chromiu
   }
 });
 
+test('Browser v1 and v2 status tools report unavailable instead of a normal closed session', async () => {
+  const v1Tools = createBrowserTools();
+  const v1Status = v1Tools.find((tool) => tool.definition.name === 'browser_status');
+  assert.ok(v1Status, 'Browser v1 must expose its read-only status tool');
+  const v1Result = JSON.parse(await v1Status.execute({}, { workspaceDir: process.cwd(), botId: 'test-bot' }));
+  assert.equal(v1Result.available, false);
+  assert.equal(v1Result.status, 'disabled');
+  assert.equal(v1Result.open, false);
+  assert.match(v1Result.reason, unavailable);
+
+  const v2Entrypoints = [
+    ['createBrowserV2Tools()', createBrowserV2Tools()],
+    ['BROWSER_V2_TOOLS', BROWSER_V2_TOOLS],
+  ];
+  for (const [label, tools] of v2Entrypoints) {
+    const status = tools.find((tool) => tool.definition.name === 'browser_v2_status');
+    assert.ok(status, label + ' must expose its read-only status tool');
+    const summary = await status.execute({}, { workspaceDir: process.cwd(), botId: 'test-bot' });
+    assert.match(summary, /Availability: disabled/);
+    assert.match(summary, unavailable);
+  }
+});
+
 test('default Playwright MCP server returns an isError denial before Chromium launch', async () => {
   const server = new PlaywrightMcpServer();
   try {
