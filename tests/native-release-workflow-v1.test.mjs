@@ -62,9 +62,9 @@ test('release input is bound to the root product version and immutable full sour
 
 test('CI actions are pinned to immutable upstream commit SHAs', () => {
   for (const reference of [
-    'uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
-    'uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
-    'uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065',
+    'uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+    'uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38',
+    'uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1',
   ]) {
     assert.ok(CI.includes(reference), `CI must pin ${reference.split('@')[0]}`);
   }
