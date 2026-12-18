@@ -11,6 +11,7 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const SCREENSHOT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance');
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-a2a-client-renderer-'));
@@ -165,6 +166,57 @@ async function waitFor(expression, timeoutMs, label) {
   throw new Error('Timed out waiting for ' + label + '; last=' + JSON.stringify(last));
 }
 
+async function captureScreenshot(name) {
+  const id = nextId++;
+  const data = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('A2A renderer screenshot timed out: ' + name));
+    }, 15_000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) {
+        reject(new Error('CDP screenshot failed: ' + (message.error.message ?? JSON.stringify(message.error))));
+        return;
+      }
+      resolve(message.result?.data ?? null);
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Page.captureScreenshot',
+      params: { format: 'png', captureBeyondViewport: false },
+    }));
+  });
+  assert.ok(data, 'CDP screenshot should return PNG data: ' + name);
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const target = path.join(SCREENSHOT_DIR, name);
+  fs.writeFileSync(target, Buffer.from(data, 'base64'));
+  return target;
+}
+
+async function setViewport(width, height) {
+  const id = nextId++;
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('A2A viewport update timed out'));
+    }, 10_000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) {
+        reject(new Error('CDP viewport update failed: ' + (message.error.message ?? JSON.stringify(message.error))));
+        return;
+      }
+      resolve(true);
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Emulation.setDeviceMetricsOverride',
+      params: { width, height, deviceScaleFactor: 1, mobile: false },
+    }));
+  });
+}
+
 async function click(selector) {
   return evalJs('(() => { const el = document.querySelector(' + JSON.stringify(selector) + '); if (!el || el.disabled) return false; el.click(); return true; })()');
 }
@@ -221,6 +273,12 @@ test('A2A client route renders accessible trust/verification/task/network contro
   assert.equal(await mount('ready'), true);
   await waitFor('document.querySelector(".a2a-client-agent") !== null', 10_000, 'trusted agent card');
   await waitFor('document.querySelector(".a2a-network-settings__check input") !== null', 10_000, 'network policy controls');
+  await captureScreenshot('a2a-client-workspace-desktop.png');
+  await setViewport(420, 900);
+  await sleep(300);
+  await captureScreenshot('a2a-client-workspace-narrow.png');
+  await setViewport(1280, 850);
+  await sleep(200);
 
   const labels = await evalJs('(() => { const url = document.querySelector("input[autocomplete=url]"); const token = document.querySelector("input[type=password]"); const network = document.querySelector(".a2a-network-settings input[type=checkbox]"); return { urlLabel: url?.labels?.length ?? 0, tokenLabel: token?.labels?.length ?? 0, networkLabel: network?.labels?.length ?? 0 }; })()');
   assert.deepEqual(labels, { urlLabel: 1, tokenLabel: 1, networkLabel: 1 });
