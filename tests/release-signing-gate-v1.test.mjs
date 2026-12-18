@@ -98,6 +98,12 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   assert.match(job, /object_sha.*GITHUB_SHA/);
   assert.match(job, /for depth in 1 2 3 4 5/);
 
+  const preSignDraftCheck = job.indexOf('The exact release must still be a draft before requesting a signing identity.');
+  assert.ok(preSignDraftCheck > preSignRecheck && preSignDraftCheck < signing, 'release must remain draft after artifact verification and before Cosign');
+  const postUploadTagCheck = job.indexOf('Release tag no longer resolves to the protected main dispatch commit after bundle upload.');
+  const postUploadDraftCheck = job.indexOf("release.draft === true");
+  assert.ok(postUploadTagCheck > upload, 'tag-to-source binding must be checked after bundle upload');
+  assert.ok(postUploadDraftCheck > upload, 'release must be confirmed as draft after bundle upload');
   const preUploadRecheck = job.indexOf('Re-verify tag and draft target immediately before bundle upload');
   const upload = job.indexOf('gh release upload "$RELEASE_TAG"');
   assert.ok(preUploadRecheck > signing && preUploadRecheck < upload, 'tag and draft target must be rechecked after signing and before bundle upload');
