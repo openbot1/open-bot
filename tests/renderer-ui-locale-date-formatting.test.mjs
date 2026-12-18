@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+const surfaces = [
+  ['Sidebar.tsx', 'apps/desktop/src/renderer/components/Sidebar.tsx', 'toLocaleDateString(getLocale())'],
+  ['Agent Teams V3', 'apps/desktop/src/renderer/components/AgentTeamsV3View.tsx', 'toLocaleString(getLocale())'],
+  ['Run Replay', 'apps/desktop/src/renderer/components/RunReplayView.tsx', 'toLocaleString(getLocale())'],
+  ['Event Stream', 'apps/desktop/src/renderer/components/EventStreamView.tsx', 'toLocaleTimeString(getLocale())'],
+  ['Event Log', 'apps/desktop/src/renderer/components/EventLogView.tsx', 'toLocaleString(getLocale())'],
+  ['Plan Review', 'apps/desktop/src/renderer/components/PlanReviewView.tsx', 'toLocaleString(getLocale())'],
+];
+
+test('visible workbench date and time labels use the active renderer locale', () => {
+  for (const [label, path, localizedCall] of surfaces) {
+    const source = read(path);
+    assert.ok(source.includes("import { getLocale } from '../i18n';"), label + ' must read the active locale');
+    assert.ok(source.includes(localizedCall), label + ' must pass the active locale to Intl formatting');
+    assert.doesNotMatch(
+      source,
+      /\.toLocale(?:String|DateString|TimeString)\(\)/,
+      label + ' must not fall back to the host default locale',
+    );
+  }
+});
