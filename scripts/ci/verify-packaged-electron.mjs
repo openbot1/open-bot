@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 function readDevToolsPort(userDataDir) {
@@ -20,6 +20,48 @@ const platform = process.platform;
 const userDataDir = mkdtempSync(path.join(tmpdir(), 'open-bot-packaged-electron-'));
 const deadlineMs = 45_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isLinuxElfExecutable(filePath) {
+  let descriptor;
+  try {
+    descriptor = openSync(filePath, 'r');
+    const header = Buffer.alloc(4);
+    return readSync(descriptor, header, 0, 4, 0) === 4 &&
+      header[0] === 0x7f && header[1] === 0x45 &&
+      header[2] === 0x4c && header[3] === 0x46;
+  } catch {
+    return false;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
+function findLinuxExecutable(appDir) {
+  const entries = readdirSync(appDir);
+  const candidates = entries.flatMap((name) => {
+    const filePath = path.join(appDir, name);
+    try {
+      const info = statSync(filePath);
+      if (!info.isFile() || (info.mode & 0o111) === 0 || info.size < 50 * 1024 * 1024) return [];
+      if (!isLinuxElfExecutable(filePath)) return [];
+      return [{ filePath, size: info.size }];
+    } catch {
+      return [];
+    }
+  }).sort((a, b) => b.size - a.size);
+
+  assert.ok(
+    candidates.length > 0,
+    `electron-builder must produce an executable ELF in ${appDir}. Top-level entries: ${entries.join(', ')}`,
+  );
+  if (candidates.length > 1 && candidates[0].size === candidates[1].size) {
+    throw new Error(
+      `Ambiguous Linux Electron executables in ${appDir}: ${candidates.map((item) => path.basename(item.filePath)).join(', ')}`,
+    );
+  }
+  console.log(`Selected Linux packaged Electron executable: ${candidates[0].filePath} (${candidates[0].size} bytes)`);
+  return candidates[0].filePath;
+}
 
 function findMacAppBundle(directory, depth = 0) {
   if (depth > 3) return null;
@@ -47,7 +89,7 @@ function locatePackagedApp() {
     const appDir = path.join(releaseDir, 'linux-unpacked');
     return {
       appDir,
-      appPath: path.join(appDir, 'open-bot'),
+      appPath: findLinuxExecutable(appDir),
       resourcesDir: path.join(appDir, 'resources'),
       workingDirectory: appDir,
     };
