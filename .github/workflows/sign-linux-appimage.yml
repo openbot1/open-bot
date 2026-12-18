@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   sign-linux-appimage:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     name: Sign an existing draft AppImage
     runs-on: ubuntu-latest
     timeout-minutes: 15
