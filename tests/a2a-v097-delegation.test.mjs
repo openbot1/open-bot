@@ -172,6 +172,25 @@ test('delegate: bot đích HTTP ngoài (server A2A thật trên loopback)', asyn
   assert.match(res.task.artifacts?.[0]?.parts?.[0]?.text ?? '', /HTTP-B: ping http/);
 });
 
+test('delegate: external target is blocked by default when no policy is passed', async () => {
+  const registry = new A2aLocalBotRegistry();
+  registry.register({
+    botId: 'external-agent',
+    name: 'External Agent',
+    baseUrl: 'http://192.0.2.1:9/',
+  });
+  const delegator = new A2aDelegator({ registry });
+
+  await assert.rejects(
+    () => delegator.delegate({
+      fromBotId: 'source-bot',
+      toBotId: 'external-agent',
+      message: 'must remain local',
+    }),
+    /loopback|Settings/,
+  );
+});
+
 test('delegate: bot đích HTTP ngoài loopback bị policy chặn', async () => {
   const d = new A2aDelegator({ networkPolicy: { allowExternal: false, warningAcknowledged: false } });
   d.bots.register({ botId: 'bot-remote', baseUrl: 'http://192.168.1.10:8080/' });
