@@ -45,24 +45,60 @@ function proxiedRequest(proxyUrl, targetUrl, method = 'GET') {
   });
 }
 
-function rawProxyRequest(proxyUrl, requestText) {
+function rawProxyRequest(proxyUrl, requestText, timeoutMs = 10_000) {
   const proxy = new URL(proxyUrl);
   return new Promise((resolve, reject) => {
     const socket = net.connect(Number(proxy.port), proxy.hostname);
     let received = Buffer.alloc(0);
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off('data', onData);
+    };
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.destroy();
+      reject(error);
+    };
     const onData = (chunk) => {
       received = Buffer.concat([received, chunk]);
       const end = received.indexOf('\r\n\r\n');
       if (end >= 0) {
-        socket.off('data', onData);
+        settled = true;
+        cleanup();
         resolve({ socket, headers: received.subarray(0, end + 4).toString('latin1'), extra: received.subarray(end + 4) });
       }
     };
-    socket.once('error', reject);
+    const timer = setTimeout(() => {
+      fail(new Error(`Timed out waiting for proxy response headers from ${proxy.host}.`));
+    }, timeoutMs);
+
+    socket.on('error', fail);
+    socket.on('close', () => {
+      fail(new Error(`Proxy connection closed before response headers from ${proxy.host}.`));
+    });
     socket.once('connect', () => socket.write(requestText));
     socket.on('data', onData);
   });
 }
+
+test('raw proxy test helper rejects a stalled response instead of waiting forever', { timeout: 3000 }, async (t) => {
+  const silentServer = net.createServer((socket) => socket.on('data', () => {}));
+  const port = await listen(silentServer);
+  t.after(() => closeServer(silentServer));
+
+  await assert.rejects(
+    rawProxyRequest(
+      'http://127.0.0.1:' + port,
+      'GET http://silent.test/ HTTP/1.1\\r\\nHost: silent.test\\r\\n\\r\\n',
+      250,
+    ),
+    /Timed out waiting for proxy response headers/,
+  );
+});
 
 test('browser SSRF proxy rejects malformed and unsupported operator NAT64 prefixes before binding', async () => {
   for (const nat64Prefix of ['not-an-ip/96', '2001:db8::/128', '2001:db8::']) {
