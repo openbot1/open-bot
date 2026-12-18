@@ -1597,11 +1597,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
               ? t('chat.toolStopped')
               : t('chat.toolDone');
           const thumb = screenshotThumbnail(ev);
-          const safeArguments = JSON.stringify(
-            redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call),
-            null,
-            2,
-          );
+          const safeArguments = JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2);
           const argumentsCopyState =
             toolCopyState?.id === ev.id && toolCopyState.section === 'arguments' && toolCopyState.text === safeArguments
               ? toolCopyState.result
