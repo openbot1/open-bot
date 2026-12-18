@@ -287,7 +287,7 @@ export default function FleetConsoleView({ onBack }: Props) {
           <button className="fleet-console-button" type="button" onClick={onBack}>
             {t('fleet.back')}
           </button>
-          <button className="fleet-console-button fleet-console-button--primary" type="button" onClick={() => void load()} disabled={loading}>
+          <button className="fleet-console-button fleet-console-button--primary" type="button" onClick={() => void load()} disabled={loading || busy}>
             {t('fleet.refresh')}
           </button>
         </div>
