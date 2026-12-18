@@ -455,6 +455,34 @@ test('collector: renderer error input is recorded as renderer-error', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('collector: renderer error reports are rate-limited per minute without throttling main crashes', (t) => {
+  const dir = makeTempDir('open-bot-crash-renderer-rate-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new CrashReportStore(dir);
+  let enabled = false;
+  const collector = new CrashCollector({ store, isEnabled: () => enabled, source: 'main', redactOpts: REDACT });
+  const originalNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  t.after(() => { Date.now = originalNow; });
+
+  assert.equal(collector.captureRendererError({ message: 'opt-in-off' }), null);
+  enabled = true;
+  const firstWindow = Array.from({ length: 6 }, (_, index) =>
+    collector.captureRendererError({ message: 'renderer failure ' + index }),
+  );
+  assert.equal(firstWindow.filter(Boolean).length, 5);
+  assert.equal(firstWindow[5], null, 'the sixth distinct renderer report is rejected in one minute');
+
+  const mainReport = collector.capture('uncaughtException', new Error('main report is not renderer-throttled'));
+  assert.ok(mainReport, 'main-process reports do not share the renderer IPC quota');
+
+  now += 60_000;
+  const afterWindow = collector.captureRendererError({ message: 'renderer after rate window' });
+  assert.ok(afterWindow, 'renderer quota resets after one minute');
+  assert.equal(store.list().length, 7);
+});
+
 test('createRendererErrorHandler: forwards message+stack, never throws, returns false', () => {
   const seen = [];
   const h = createRendererErrorHandler((input) => seen.push(input));
