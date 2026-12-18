@@ -170,6 +170,25 @@ test('registry: TTL prune removes expired entries only; file persistence round-t
   assert.throws(() => new A2aAgentRegistry({ filePath }), /not valid JSON/);
 });
 
+test('registry defaults to loopback-only for registration and restored health checks', async () => {
+  const externalUrl = 'http://192.0.2.1:9/';
+  const registry = new A2aAgentRegistry();
+
+  await assert.rejects(
+    () => registry.registerFromUrl(externalUrl),
+    /loopback|Settings/,
+  );
+
+  registry.register({
+    baseUrl: externalUrl,
+    card: cardFor('restored-external', [{ id: 'echo', name: 'Echo', description: 'Echo.' }]),
+    source: 'manual',
+  });
+  const health = await registry.healthCheckAll();
+  assert.deepEqual(health, { ok: 0, total: 1 });
+  assert.equal(registry.get(externalUrl).health, 'unreachable');
+});
+
 // ---------------------------------------------------------------------------
 // registerFromUrl + healthCheckAll qua loopback thật
 // ---------------------------------------------------------------------------
