@@ -44,13 +44,13 @@
  *    `browser_screenshot`, `browser_extract`, `browser_status` and
  *    `browser_wait_for` are read-only.
  *
- * Testability: the real Playwright driver is behind the small
- * `BrowserLauncher` interface — tests inject a fake launcher
- * (`opts.createBrowser`) so most cases run without a real Chromium,
- * and one smoke test drives the real browser under xvfb.
+ * Production sessions always use the fail-closed process-boundary gate
+ * before the default Playwright launcher can run. Tests that need a fake
+ * browser use the module-local test factory; no launcher field is present
+ * in the public BrowserAutomationOptions.
  *
  * Exported as BROWSER_TOOLS (defaults) + createBrowserTools() /
- * createBrowserSession() (overridable timeouts / launcher), mirroring
+ * createBrowserSession() (timeouts and URL policy), mirroring
  * COMPUTER_USE_TOOLS in computerUse.ts. This module registers
  * nothing itself; the coordinator wires it into the registry.
  */
@@ -58,6 +58,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
+import { assertBrowserProcessEgressBoundaryReady } from './browserProcessEgressBoundary';
+import { disablePageWebRtc, startBrowserEgressProxy } from './browserNetworkProxy';
+import { getEffectiveNat64Prefixes } from '@open-bot/core/dist/egress/policy';
 import type { Tool, ToolContext } from '@open-bot/core';
 import { MAX_OUTPUT_CHARS, resolveWithin } from './sandbox';
 import { MAX_TOOL_RESULT_CHARS, truncateText as truncate } from './truncate';
@@ -134,21 +137,47 @@ export interface BrowserDriver {
 }
 
 /** Launches a browser. The real one uses Playwright Chromium (headless). */
-export type BrowserLauncher = (opts: { headless: boolean }) => Promise<BrowserDriver>;
+export type BrowserLauncher = (opts: {
+  headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
+}) => Promise<BrowserDriver>;
 
 /** Real Playwright launcher (headless Chromium). */
 export async function launchPlaywrightBrowser(opts: {
   headless: boolean;
+  allowLocalUrls?: boolean;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  nat64Prefixes?: string[];
 }): Promise<BrowserDriver> {
+  // Do not start even the loopback listener until a native process-tree boundary exists.
+  assertBrowserProcessEgressBoundaryReady();
+  const egressProxy = await startBrowserEgressProxy({
+    allowLocalUrls: opts.allowLocalUrls,
+    lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes,
+  });
   let browser;
+  let context;
   try {
-    // Root (containers / this VM) cannot use the Chromium sandbox.
-    const launchArgs =
-      typeof process.getuid === 'function' && process.getuid() === 0
-        ? ['--no-sandbox']
-        : [];
+    // Chromium must not bypass the proxy for loopback, direct DNS, QUIC or
+    // non-proxied WebRTC UDP. The proxy itself listens on a numeric loopback IP.
+    const launchArgs = [
+      ...(typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : []),
+      '--disable-quic',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    ];
     browser = await chromium.launch({ headless: opts.headless, args: launchArgs });
+    // Configure the allowlisted proxy on the isolated BrowserContext itself.
+    // Playwright 1.65.0 sends this as proxyServer/proxyBypassList on
+    // Target.createBrowserContext; every page must use this exact context.
+    context = await browser.newContext({
+      proxy: { server: egressProxy.server, bypass: '<-loopback>' },
+    });
   } catch (err) {
+    await browser?.close().catch(() => undefined);
+    await egressProxy.close().catch(() => undefined);
     throw new Error(
       `Failed to launch Chromium via Playwright: ${(err as Error).message} ` +
         `(Is a Chromium build installed? Run \`npx playwright install chromium\`.)`,
@@ -156,7 +185,8 @@ export async function launchPlaywrightBrowser(opts: {
   }
   return {
     async newPage(): Promise<BrowserPageDriver> {
-      const page = await browser.newPage();
+      const page = await context.newPage();
+      await disablePageWebRtc(page);
       return {
         url: () => page.url(),
         title: () => page.title(),
@@ -174,7 +204,13 @@ export async function launchPlaywrightBrowser(opts: {
         close: () => page.close().catch(() => undefined),
       };
     },
-    close: () => browser.close().catch(() => undefined),
+    close: async () => {
+      try {
+        await browser.close().catch(() => undefined);
+      } finally {
+        await egressProxy.close().catch(() => undefined);
+      }
+    },
   };
 }
 
@@ -189,18 +225,18 @@ export interface BrowserAutomationOptions {
   defaultActionTimeoutMs?: number;
   /** Idle time with no tool call after which the browser closes (default 5 min, 0 = never). */
   idleCloseMs?: number;
-  /** Allow http(s) URLs to loopback/private hosts (default false — SSRF guard applies). */
+  /** Allow explicit loopback/localhost URLs only (default false); private LAN and metadata remain blocked. */
   allowLocalUrls?: boolean;
   /** DNS resolver for the SSRF check (tests inject a fake; default: real dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
-  /** Override the browser launcher (tests inject a fake; default: real Playwright Chromium). */
-  createBrowser?: BrowserLauncher;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
 }
 
 type ResolvedBrowserOptions = Required<
-  Omit<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn'>
+  Omit<BrowserAutomationOptions, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>
 > &
-  Pick<BrowserAutomationOptions, 'createBrowser' | 'allowLocalUrls' | 'lookupFn'>;
+  Pick<BrowserAutomationOptions, 'allowLocalUrls' | 'lookupFn' | 'nat64Prefixes'>;
 
 export interface BrowserSession {
   tools: Tool[];
@@ -215,6 +251,8 @@ interface SessionState {
   page: BrowserPageDriver | null;
   idleTimer: NodeJS.Timeout | null;
   closing: Promise<void> | null;
+  /** Only set by the module-private test factory; never accepted from production options. */
+  testLauncher?: BrowserLauncher;
 }
 
 async function closeSessionState(state: SessionState): Promise<void> {
@@ -259,7 +297,7 @@ function armIdleTimer(
  */
 export async function validateNavigateUrl(
   rawUrl: string,
-  opts: { allowLocalUrls?: boolean; lookupFn?: (hostname: string) => Promise<Array<{ address: string }>> } = {},
+  opts: { allowLocalUrls?: boolean; lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>; nat64Prefixes?: string[] } = {},
 ): Promise<URL> {
   if (rawUrl.length === 0) throw new Error('Missing required argument: "url"');
   if (rawUrl.length > MAX_URL_CHARS) {
@@ -284,7 +322,7 @@ export async function validateNavigateUrl(
       // SSRF guard: DNS-resolves the host and refuses loopback /
       // private / link-local / metadata targets (fail-closed on
       // DNS errors). Throws with a clear message when blocked.
-      await assertPublicUrl(url, { lookupFn: opts.lookupFn });
+      await assertPublicUrl(url, { lookupFn: opts.lookupFn, nat64Prefixes: opts.nat64Prefixes });
     }
     return url;
   }
@@ -313,8 +351,14 @@ async function ensurePage(
     armIdleTimer(state, opts.idleCloseMs);
     return state.page;
   }
-  const launcher = opts.createBrowser ?? launchPlaywrightBrowser;
-  const driver = await launcher({ headless: true });
+  if (!state.testLauncher) assertBrowserProcessEgressBoundaryReady();
+  const launcher = state.testLauncher ?? launchPlaywrightBrowser;
+  const driver = await launcher({
+    headless: true,
+    allowLocalUrls: opts.allowLocalUrls,
+    lookupFn: opts.lookupFn,
+    nat64Prefixes: opts.nat64Prefixes,
+  });
   state.driver = driver;
   try {
     state.page = await driver.newPage();
@@ -363,7 +407,7 @@ function makeNavigateTool(
         if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120_000) {
           return errorResult(`timeoutMs must be a number between 1 and 120000, got ${String(timeoutMs)}.`);
         }
-        await validateNavigateUrl(url, { allowLocalUrls: opts.allowLocalUrls, lookupFn: opts.lookupFn });
+        await validateNavigateUrl(url, { allowLocalUrls: opts.allowLocalUrls, lookupFn: opts.lookupFn, nat64Prefixes: opts.nat64Prefixes });
         const page = await ensurePage(state, opts, ctx.signal);
         try {
           await page.goto(url, { timeout: timeoutMs });
@@ -831,23 +875,28 @@ function makeWaitForTool(
 // ---------------------------------------------------------------------------
 
 /**
- * Build a browser-automation session: 8 tools sharing one Chromium
- * browser (launched lazily, closed after idle or via `close()`).
- * Each call gets its own session, so two registries never share (or
- * close) each other's browser. `opts` overrides timeouts, the idle
- * close delay, the local-URL policy and the browser launcher (tests
- * inject a fake launcher here).
+ * Internal session construction. A custom launcher is accepted only by the
+ * test-only factory below; the public options object cannot inject one.
  */
-export function createBrowserSession(opts: BrowserAutomationOptions = {}): BrowserSession {
+function createBrowserSessionInternal(
+  opts: BrowserAutomationOptions,
+  testLauncher?: BrowserLauncher,
+): BrowserSession {
   const resolved: ResolvedBrowserOptions = {
     defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
     defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
     idleCloseMs: opts.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
     allowLocalUrls: opts.allowLocalUrls ?? false,
     lookupFn: opts.lookupFn,
-    createBrowser: opts.createBrowser,
+    nat64Prefixes: getEffectiveNat64Prefixes(opts.nat64Prefixes),
   };
-  const state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
+  const state: SessionState = {
+    driver: null,
+    page: null,
+    idleTimer: null,
+    closing: null,
+    testLauncher,
+  };
   const tools: Tool[] = [
     makeNavigateTool(state, resolved),
     makeClickTool(state, resolved),
@@ -864,6 +913,22 @@ export function createBrowserSession(opts: BrowserAutomationOptions = {}): Brows
     isOpen: () => state.driver !== null,
     close: () => closeSessionState(state),
   };
+}
+
+/** Build a production browser session. Default launches always hit the fail-closed boundary gate. */
+export function createBrowserSession(opts: BrowserAutomationOptions = {}): BrowserSession {
+  return createBrowserSessionInternal(opts);
+}
+
+/**
+ * Test-only injection point. Intentionally not re-exported from packages/tools/src/index.ts;
+ * production callers cannot provide a custom launcher through BrowserAutomationOptions.
+ */
+export function createBrowserSessionForTesting(
+  opts: BrowserAutomationOptions,
+  launcher: BrowserLauncher,
+): BrowserSession {
+  return createBrowserSessionInternal(opts, launcher);
 }
 
 /** Build just the 8 browser tools (a fresh session per call). */

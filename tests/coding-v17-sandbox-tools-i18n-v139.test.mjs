@@ -3,8 +3,9 @@
  * agent end-to-end (v1.39, Đội T4).
  *
  * Chạy thật: probe sandbox + chạy lệnh thật trong box bwrap qua
- * BotBoxManager (bwrap có trên máy này; nếu môi trường thiếu bwrap thì
- * test assert fallback ghi rõ thay vì giả vờ cách ly), agent scripted
+ * BotBoxManager (chỉ yêu cầu isolation khi runtime namespace thật sự chạy
+ * được; nếu kernel từ chối namespace thì test xác nhận fallback ghi rõ),
+ * agent scripted
  * thật (plan + repo map + sandbox + verification), tools thật trên
  * tmpdir. Không gọi model/mạng.
  *   npm run build --workspace=@open-bot/core  (scoped, trong worktree)
@@ -97,18 +98,23 @@ function testCtx(workspaceDir) {
   return { workspaceDir };
 }
 
-test('sandbox probe: báo đúng isolation + bwrap + uid trên máy này', () => {
+test('sandbox probe: báo đúng runtime isolation + bwrap + uid trên máy này', () => {
   const probe = v17ProbeSandbox();
   assert.equal(probe.platform, 'linux');
-  // Máy này có bwrap 0.9.0 (đã xác minh khi làm task).
-  assert.equal(probe.bwrapAvailable, true);
-  assert.equal(probe.isolation, 'bwrap');
-  // Máy này chạy dưới root (uid 0) — probe phải cảnh báo rõ điều đó
-  // thay vì báo non-root; máy non-root thì khuyến nghị chạy bwrap non-root.
-  if (probe.uid === 0) {
-    assert.match(probe.recommendation, /root/);
+  // Binary có mặt không đồng nghĩa kernel cho phép tạo namespace. Chỉ
+  // capability đã qua runtime probe mới được báo là available.
+  assert.equal(probe.bwrapAvailable, probe.isolation === 'bwrap');
+  assert.ok(['bwrap', 'unshare', 'none'].includes(probe.isolation));
+  if (probe.isolation === 'bwrap') {
+    if (probe.uid === 0) {
+      assert.match(probe.recommendation, /root/);
+    } else {
+      assert.match(probe.recommendation, /non-root/);
+    }
+  } else if (probe.isolation === 'unshare') {
+    assert.match(probe.recommendation, /unshare/);
   } else {
-    assert.match(probe.recommendation, /non-root/);
+    assert.match(probe.recommendation, /isolation=none/);
   }
 });
 
@@ -120,7 +126,7 @@ test('sandbox: mặc định TỪ CHỐI chạy khi host đang root (guard non-r
       await assert.rejects(() => runner.runShell('bot-guard', 'echo hi'), /uid 0/);
     } else {
       const run = await runner.runShell('bot-guard', 'echo hi', { timeoutMs: 30_000 });
-      assert.equal(run.exitCode, 0);
+      assert.equal(run.exitCode, 0, `V17 default non-root run: ${JSON.stringify(run)}`);
       assert.equal(run.nonRoot, true);
     }
   } finally {
@@ -142,7 +148,7 @@ test('sandbox: chạy lệnh thật trong box bwrap (allowRoot tường minh tr�
     // Hợp đồng: hoặc cách ly thật bằng bwrap, hoặc fallback ghi rõ lý do.
     if (run.isolated) {
       assert.equal(run.isolation, 'bwrap');
-      assert.equal(run.exitCode, 0);
+      assert.equal(run.exitCode, 0, `V17 bwrap allowRoot run: ${JSON.stringify(run)}`);
       assert.match(run.stdout, /hello-v17/);
     } else {
       assert.equal(run.isolation, 'none');
@@ -162,7 +168,7 @@ test('sandbox: python thật trong box; giới hạn timeout kill lệnh treo', 
     const runner = new V17SandboxRunner(root, { allowRoot: true });
     const py = await runner.runPython('bot-py', 'print(40 + 2)');
     if (py.isolated) {
-      assert.equal(py.exitCode, 0);
+      assert.equal(py.exitCode, 0, `V17 Python run: ${JSON.stringify(py)}`);
       assert.match(py.stdout, /42/);
     } else {
       assert.ok(py.fallbackReason.length > 0);
@@ -183,7 +189,7 @@ test('sandbox: file ghi trong box workspace tồn tại sau khi chạy', async (
     const runner = new V17SandboxRunner(root, { allowRoot: true });
     const workspaceDir = runner.ensureBox('bot-file', {});
     const run = await runner.runShell('bot-file', 'echo boxed > note.txt; cat note.txt', { timeoutMs: 30_000 });
-    assert.equal(run.exitCode, 0);
+    assert.equal(run.exitCode, 0, `V17 workspace-write run: ${JSON.stringify(run)}`);
     assert.match(run.stdout, /boxed/);
     assert.equal(fs.readFileSync(path.join(workspaceDir, 'note.txt'), 'utf8').trim(), 'boxed');
   } finally {
@@ -216,9 +222,9 @@ test('agent: phiên scripted đơn file chạy thật trong bwrap + verification
     assert.deepEqual(report.filesChanged, ['hello.txt']);
     assert.ok(report.events >= 8);
     assert.ok(report.contextFiles.length > 0);
-    assert.equal(report.trajectoryScore.verdict, 'approve');
+    assert.equal(report.trajectoryScore.verdict, 'approve', `V17 agent trajectory: ${JSON.stringify(report)}`);
     assert.equal(report.presentable, true);
-    assert.equal(report.verification.allPassed, true);
+    assert.equal(report.verification.allPassed, true, `V17 agent verification: ${JSON.stringify(report.verification)}`);
     // Trajectory log đã ghi ra đĩa + replay được.
     const log = agent.loadTrajectory('agent-1');
     assert.equal(log.verify().ok, true);
@@ -379,7 +385,16 @@ test('tools: sandbox probe + eval + verify chạy thật trên tmpdir', async ()
     const tools = createCodingV17Tools(() => base);
     const sandbox = getTool(tools, 'coding_v17_sandbox');
     const probed = await runTool(sandbox, { action: 'probe' }, ctx);
-    assert.match(probed, /isolation=bwrap/);
+    // The tool must report the same runtime capability as the direct probe.
+    // Never assert bwrap merely because the binary may be installed: hosted
+    // runners can deny namespace creation and must report isolation=none.
+    const probe = v17ProbeSandbox();
+    assert.match(probed, new RegExp(`isolation=${probe.isolation}`));
+    assert.match(probed, new RegExp(`bwrap=${probe.bwrapAvailable}`));
+    assert.match(probed, new RegExp(`unshare=${probe.unshareAvailable}`));
+    if (probe.isolation === 'none') {
+      assert.match(probed, /không cách ly/);
+    }
     // Máy này chạy dưới root: tool từ chối mặc định, chỉ chạy khi
     // allowRoot tường minh — và kết quả phải ghi rõ ROOT.
     const refused = await runTool(sandbox, {

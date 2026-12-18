@@ -28,6 +28,7 @@ import {
   WEBVOYAGER_DATASET,
   BrowserV2Session,
 } from '../packages/tools/dist/browserV2/index.js';
+import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
 
 // Keep the synthetic fixture hostname offline and deterministic. Any other
 // DNS lookup is a test failure rather than an external network dependency.
@@ -73,11 +74,10 @@ test('eval: checkers pass/fail đúng trên trạng thái giả', () => {
 
 test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
   const { launcher } = createFixtureDriver();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     lookupFn: fixtureLookup,
-    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
-  });
+        egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
+  }, launcher);
   await session.navigate(`https://${WEBVOYAGER_FIXTURE_HOST}/`);
   const home = await session.snapshot();
   assert.match(home.payload.text, /Fixture Store/);
@@ -102,11 +102,10 @@ test('eval: fixture driver navigate/search/click/goBack/clickAt', async () => {
 
 test('eval: fixture driver từ chối URL ngoài fixture (không có mạng)', async () => {
   const { launcher } = createFixtureDriver();
-  const session = new BrowserV2Session({
-    createBrowser: launcher,
+  const session = createBrowserV2SessionForTesting({
     lookupFn: fixtureLookup,
-    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
-  });
+        egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST] },
+  }, launcher);
   // Gate chặn trước khi tới driver (evil host không trong allowlist).
   await assert.rejects(() => session.navigate('https://evil.example/'), /egress gate/);
   await session.close();

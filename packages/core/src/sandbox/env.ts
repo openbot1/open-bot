@@ -17,6 +17,9 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import type { IsolationInfo, IsolationKind } from './types';
 
 const SECRET_NAME_RE = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|AUTH|BEARER|SESSION|COOKIE/i;
@@ -170,68 +173,187 @@ function commandExists(cmd: string): boolean {
 }
 
 /**
- * Phát hiện cơ chế cách ly tốt nhất có thể trên máy này (không spawn
- * box thật — chỉ kiểm tra binary có mặt). Thứ tự Linux: bwrap >
- * unshare > none; macOS: sandbox-exec > none; Windows: none.
- * Kết quả là "có thể dùng", mức cách ly THẬT của từng lần chạy vẫn do
- * `runInBox` báo lại trong `BoxRunResult.isolation` (spawn thất bại
- * thì fallback + ghi rõ — không giả vờ đã cách ly).
+ * A binary being on PATH does not mean this kernel permits it to create the
+ * namespaces used by Open Bot. Probe the mount + PID namespace shape used by
+ * BotBoxManager, with a throwaway workspace and a bounded deadline.
+ */
+interface RuntimeIsolationCapabilities {
+  bwrapInstalled: boolean;
+  bwrap: boolean;
+  unshareInstalled: boolean;
+  unshare: boolean;
+  sandboxExecInstalled: boolean;
+  sandboxExec: boolean;
+}
+
+const SANDBOX_PROBE_MARKER = 'OPENBOT_SANDBOX_RUNTIME_PROBE_OK';
+let runtimeCapabilitiesCache:
+  | { key: string; value: RuntimeIsolationCapabilities }
+  | undefined;
+
+function retryRuntimeProbe(probe: () => boolean): boolean {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (probe()) return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') return false;
+    }
+    if (attempt < 2) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+  return false;
+}
+
+function probeBwrapRuntime(): boolean {
+  return retryRuntimeProbe(() => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-bwrap-probe-'));
+    const workspace = path.join(root, 'workspace');
+    const tmp = path.join(root, 'tmp');
+    fs.mkdirSync(workspace);
+    fs.mkdirSync(tmp);
+    try {
+      const output = execFileSync('bwrap', [
+        '--ro-bind', '/usr', '/usr',
+        '--ro-bind', '/bin', '/bin',
+        '--ro-bind', '/lib', '/lib',
+        '--ro-bind', '/lib64', '/lib64',
+        '--ro-bind', '/etc', '/etc',
+        '--dev', '/dev',
+        '--tmpfs', '/tmp',
+        '--bind', workspace, workspace,
+        '--bind', tmp, tmp,
+        '--chdir', workspace,
+        '--unshare-pid',
+        '--die-with-parent',
+        '--',
+        '/usr/bin/printf',
+        SANDBOX_PROBE_MARKER,
+      ], {
+        cwd: workspace,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 1_500,
+      });
+      return output.trim() === SANDBOX_PROBE_MARKER;
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+function probeUnshareRuntime(): boolean {
+  return retryRuntimeProbe(() => {
+    const output = execFileSync('unshare', [
+      '--user', '--map-root-user', '--pid', '--fork',
+      '/usr/bin/printf', SANDBOX_PROBE_MARKER,
+    ], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 1_500,
+    });
+    return output.trim() === SANDBOX_PROBE_MARKER;
+  });
+}
+
+function probeSandboxExecRuntime(): boolean {
+  return retryRuntimeProbe(() => {
+    const output = execFileSync('sandbox-exec', [
+      '-p', '(version 1)(allow default)',
+      '/usr/bin/printf', SANDBOX_PROBE_MARKER,
+    ], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 1_500,
+    });
+    return output.trim() === SANDBOX_PROBE_MARKER;
+  });
+}
+
+function getRuntimeIsolationCapabilities(): RuntimeIsolationCapabilities {
+  const cacheKey = process.platform + '|' + (process.env.PATH ?? '');
+  if (runtimeCapabilitiesCache?.key === cacheKey) return runtimeCapabilitiesCache.value;
+
+  const bwrapInstalled = process.platform === 'linux' && commandExists('bwrap');
+  const unshareInstalled = process.platform === 'linux' && commandExists('unshare');
+  const sandboxExecInstalled = process.platform === 'darwin' && commandExists('sandbox-exec');
+  const value: RuntimeIsolationCapabilities = {
+    bwrapInstalled,
+    bwrap: bwrapInstalled && probeBwrapRuntime(),
+    unshareInstalled,
+    unshare: unshareInstalled && probeUnshareRuntime(),
+    sandboxExecInstalled,
+    sandboxExec: sandboxExecInstalled && probeSandboxExecRuntime(),
+  };
+  runtimeCapabilitiesCache = { key: cacheKey, value };
+  return value;
+}
+
+/**
+ * Detect only a backend that can actually create its required namespace on
+ * this host, not merely a binary whose --version command succeeds.
  */
 export function detectIsolation(): IsolationInfo {
-  const platform = process.platform;
-  if (platform === 'linux') {
-    if (commandExists('bwrap')) {
+  const capabilities = getRuntimeIsolationCapabilities();
+  if (process.platform === 'linux') {
+    if (capabilities.bwrap) {
       return {
         kind: 'bwrap',
         isolated: true,
-        detail: 'bwrap (bubblewrap: mount + pid namespace, workspace bind riêng)',
+        detail: 'bwrap runtime probe passed (mount + pid namespace available)',
       };
     }
-    if (commandExists('unshare')) {
+    if (capabilities.unshare) {
       return {
         kind: 'unshare',
         isolated: true,
-        detail: 'unshare (user + pid namespace — cách ly yếu hơn bwrap, không giam mount)',
+        detail: 'unshare runtime probe passed (user + pid namespace; no mount confinement)',
       };
     }
+    const installed = capabilities.bwrapInstalled || capabilities.unshareInstalled;
     return {
       kind: 'none',
       isolated: false,
-      detail: 'none — chạy thường (không có bwrap/unshare)',
-      warning:
-        'Box chạy KHÔNG cách ly trên Linux này (thiếu bubblewrap và unshare). ' +
-        'Cài bubblewrap (`apt-get install bubblewrap`) để bật cách ly thật.',
+      detail: installed
+        ? 'none — sandbox binaries are installed, but this kernel denied namespace creation'
+        : 'none — no bwrap/unshare sandbox binary is installed',
+      warning: installed
+        ? 'Box runs fail-closed for isolation-required work: bwrap/unshare binaries exist, but the kernel denied the runtime namespace probe.'
+        : 'Box runs without isolation on this Linux host (bubblewrap/unshare are missing). Install bubblewrap and enable user/mount namespaces.',
     };
   }
-  if (platform === 'darwin') {
-    if (commandExists('sandbox-exec')) {
+  if (process.platform === 'darwin') {
+    if (capabilities.sandboxExec) {
       return {
         kind: 'sandbox-exec',
         isolated: true,
-        detail: 'sandbox-exec (macOS Seatbelt profile — giới hạn theo profile, xem README)',
+        detail: 'sandbox-exec runtime probe passed (macOS Seatbelt profile)',
       };
     }
     return {
       kind: 'none',
       isolated: false,
-      detail: 'none — chạy thường (không có sandbox-exec)',
-      warning: 'Box chạy KHÔNG cách ly trên macOS này (thiếu sandbox-exec).',
+      detail: capabilities.sandboxExecInstalled
+        ? 'none — sandbox-exec exists but could not launch a Seatbelt-protected command'
+        : 'none — sandbox-exec is not installed',
+      warning: 'Box runs fail-closed for isolation-required work until a Seatbelt runtime probe succeeds.',
     };
   }
   return {
     kind: 'none',
     isolated: false,
-    detail: 'none — chạy thường (Windows chưa có cơ chế cách ly tương đương)',
+    detail: 'none — Windows does not yet have a supported equivalent sandbox backend',
     warning:
-      'Box chạy KHÔNG cách ly trên Windows (chưa có backend cách ly). ' +
-      'Chỉ có thư mục riêng + env allow-list + timeout/cap ghi.',
+      'Box runs without OS isolation on Windows; only workspace separation, env allow-list and timeout/write limits apply.',
   };
 }
 
-/** True khi kind này dùng được trên platform hiện tại. */
+/** True only when the selected backend has passed a bounded runtime probe. */
 export function isolationKindAvailable(kind: IsolationKind): boolean {
   if (kind === 'none') return true;
-  if (process.platform === 'linux') return kind === 'bwrap' || kind === 'unshare';
-  if (process.platform === 'darwin') return kind === 'sandbox-exec';
+  const capabilities = getRuntimeIsolationCapabilities();
+  if (kind === 'bwrap') return capabilities.bwrap;
+  if (kind === 'unshare') return capabilities.unshare;
+  if (kind === 'sandbox-exec') return capabilities.sandboxExec;
   return false;
 }

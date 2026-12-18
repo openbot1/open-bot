@@ -297,7 +297,11 @@ test('v108 codeact loop: thành công ngay vòng 1 (bash echo)', async () => {
   const { executor } = makeExecutor();
   const loop = new CodeActV4Loop({ executor });
   const result = await loop.run({ kind: 'bash', command: 'echo hello-v108' });
-  assert.equal(result.outcome, 'succeeded');
+  assert.equal(
+    result.outcome,
+    'succeeded',
+    `CodeAct bash sandbox observation: ${JSON.stringify(result.rounds[0]?.result.observation)}`,
+  );
   assert.equal(result.rounds.length, 1);
   assert.equal(result.finalObservation.exitCode, 0);
   assert.equal(result.finalObservation.stdout.trim(), 'hello-v108');
@@ -331,7 +335,11 @@ test('v108 codeact loop: fixer trả null -> failed sau 1 vòng; không có fixe
   const r1 = await giveUp.run({ kind: 'python', code: 'raise RuntimeError("boom")' });
   assert.equal(r1.outcome, 'failed');
   assert.equal(r1.rounds.length, 1);
-  assert.equal(r1.lastErrorKind, 'runtime');
+  assert.equal(
+    r1.lastErrorKind,
+    'runtime',
+    `Python RuntimeError observation: ${JSON.stringify(r1.finalObservation)}`,
+  );
 
   const noFixer = new CodeActV4Loop({ executor });
   const r2 = await noFixer.run({ kind: 'bash', command: 'false' });
@@ -378,6 +386,40 @@ test('v108 codeact loop: classify timeout / not_found / permission / validation'
   assert.equal(classifyHarnessV4Error(slow), 'timeout');
   const missing = await executor.execute({ kind: 'bash', command: 'ls /thu-muc-khong-ton-tai-xyz-v108' });
   assert.equal(classifyHarnessV4Error(missing), 'not_found');
+
+  const sandboxDiagnostic = 'bwrap: setting up uid map: Permission denied';
+  const runtimeWithSandboxDiagnostic = {
+    observation: {
+      timedOut: false,
+      exitCode: 1,
+      stderr: sandboxDiagnostic,
+      stdout: 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nRuntimeError: boom',
+      writeCapExceeded: false,
+    },
+  };
+  assert.equal(classifyHarnessV4Error(runtimeWithSandboxDiagnostic), 'runtime');
+
+  const permissionTraceback = {
+    observation: {
+      timedOut: false,
+      exitCode: 1,
+      stderr: sandboxDiagnostic,
+      stdout: 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nPermissionError: [Errno 13] Permission denied',
+      writeCapExceeded: false,
+    },
+  };
+  assert.equal(classifyHarnessV4Error(permissionTraceback), 'permission');
+
+  const missingFileTraceback = {
+    observation: {
+      timedOut: false,
+      exitCode: 1,
+      stderr: sandboxDiagnostic,
+      stdout: 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nFileNotFoundError: [Errno 2] No such file or directory',
+      writeCapExceeded: false,
+    },
+  };
+  assert.equal(classifyHarnessV4Error(missingFileTraceback), 'not_found');
   const ok = await executor.execute({ kind: 'bash', command: 'echo ok' });
   assert.equal(classifyHarnessV4Error(ok), undefined);
   const loop = new CodeActV4Loop({ executor });
