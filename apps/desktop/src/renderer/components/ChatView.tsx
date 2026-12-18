@@ -1610,9 +1610,8 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
           const safeResult = redactToolEventValue(ev.result);
           const safeResultText = safeResult === undefined
             ? undefined
-            : typeof safeResult === 'string'
-              ? safeResult
-              : JSON.stringify(safeResult, null, 2) ?? String(safeResult);
+            : (typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)) ??
+              String(safeResult);
           const resultCopyState =
             safeResultText !== undefined &&
             toolCopyState?.id === ev.id &&
