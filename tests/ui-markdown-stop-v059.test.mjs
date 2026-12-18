@@ -195,6 +195,7 @@ test('UI-1: URL helpers reject dangerous schemes', () => {
   assert.equal(isSafeLinkUrl(''), false);
   assert.equal(isSafeLinkUrl('https://x.test/a\njavascript:1'), false);
   assert.equal(isSafeImageUrl('https://x.test/a.png'), true);
+  assert.equal(isSafeImageUrl('https://user:pass@x.test/a.png'), false, 'image URLs with embedded credentials must not be requested');
   assert.equal(isSafeImageUrl('data:image/png;base64,AAA'), false);
   assert.equal(isSafeImageUrl('javascript:alert(1)'), false);
 });
