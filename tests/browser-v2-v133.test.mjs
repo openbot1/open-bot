@@ -623,7 +623,6 @@ egress: { allowedHosts: ['example.com'] },
 // ---------------------------------------------------------------------------
 
 test('tools v2: 8 tools, names + approval flags, snapshot needs navigation first', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools } = createBrowserV2ToolsSession();
   assert.equal(tools.length, 8);
   const names = tools.map((t) => t.definition.name);
@@ -649,7 +648,6 @@ test('tools v2: 8 tools, names + approval flags, snapshot needs navigation first
 });
 
 test('tools v2: snapshot without navigation errors; egress_check answers; status is read-only', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools, session } = createBrowserV2ToolsSessionForTesting({
 egress: { allowedHosts: ['example.com'] },
   }, makeFakeV2Launcher());
@@ -678,7 +676,6 @@ egress: { allowedHosts: ['example.com'] },
 });
 
 test('tools v2: browser_v2_eval runs the fixture eval end to end', async () => {
-  const { createBrowserV2ToolsSession } = await import('../packages/tools/dist/browserV2Tools.js');
   const { tools, session } = createBrowserV2ToolsSessionForTesting({
 egress: { allowedHosts: ['example.com'] },
   }, makeFakeV2Launcher());
