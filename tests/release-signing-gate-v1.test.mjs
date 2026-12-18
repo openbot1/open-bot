@@ -78,6 +78,9 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   assert.ok(tagGate >= 0, 'signing job must explicitly validate the release tag target');
   assert.ok(tagGate < assetDownload, 'release tag target must be checked before artifact download');
   assert.ok(tagGate < signing, 'release tag target must be checked before requesting Sigstore signing identity');
+  const preSignRecheck = job.indexOf('Re-verify release tag immediately before requesting a signing identity');
+  assert.ok(preSignRecheck > assetDownload && preSignRecheck < signing, 'tag must be re-resolved after artifact download and immediately before Cosign');
+  assert.ok(job.indexOf('Release tag moved away from the protected main dispatch commit before signing.') > preSignRecheck, 'pre-sign check must fail closed on tag movement');
   const tagFormat = job.indexOf('Release tag is not a supported version/channel tag.');
   const tagLookup = job.indexOf('git/ref/tags/');
   assert.ok(tagFormat >= 0 && tagFormat < tagLookup, 'tag syntax must be validated before constructing the Git ref API path');
