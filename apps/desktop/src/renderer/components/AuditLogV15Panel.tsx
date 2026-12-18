@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Audit log panel (v1.18, Team T6) — unified audit rows (user /
@@ -157,7 +158,7 @@ export default function AuditLogV15Panel({
           <tbody>
             {filtered.map((r) => (
               <tr key={`${r.source}-${r.seq}`}>
-                <td>{new Date(r.at).toLocaleString()}</td>
+                <td>{new Date(r.at).toLocaleString(getLocale())}</td>
                 <td>{r.source}</td>
                 <td>{r.action}</td>
                 <td>{r.actorUserId}</td>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import { filterBots } from './botList';
 import { botColor, botInitial } from './botColors';
 import {
@@ -199,7 +200,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
 
   const threadDate = (thread: ThreadView) => {
     try {
-      return new Date(thread.createdAt).toLocaleDateString();
+      return new Date(thread.createdAt).toLocaleDateString(getLocale());
     } catch {
       return '';
     }

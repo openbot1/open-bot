@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, GroupBotInterruptedView, GroupBotStatusView, GroupChatView, GroupMessageAttachmentView, GroupMessageView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   VISION_MAX_IMAGE_BYTES,
@@ -516,7 +517,7 @@ export default function GroupView({ bots, onBack }: Props) {
                     <strong style={{ color: 'var(--text)' }}>{m.botId ? m.botName : t('group.you')}</strong>
                     {m.delegated ? ` · ${t('group.delegated')}` : ''}
                     {' · '}
-                    <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString()}</time>
+                    <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString(getLocale())}</time>
                   </div>
                   {/* v0.94c: attached-image thumbnails (lazy IPC load);
                       a missing/broken file shows a placeholder instead

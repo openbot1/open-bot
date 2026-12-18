@@ -6,6 +6,7 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import { redactToolEventValue } from './toolEventRedaction';
 
 /**
@@ -203,7 +204,7 @@ export default function EventStreamView({ onBack }: Props) {
               {buckets.map((b) => (
                 <div key={b.at} className="event-stream-bucket">
                   <span className="event-stream-bucket-time">
-                    {new Date(b.at).toLocaleTimeString()}
+                    {new Date(b.at).toLocaleTimeString(getLocale())}
                   </span>
                   <div className="event-stream-bucket-track">
                     <span
@@ -236,7 +237,7 @@ export default function EventStreamView({ onBack }: Props) {
               <div className="event-stream-event-heading">
                 <strong className="event-stream-event-type">{event.type}</strong>
                 <span className="event-stream-event-meta">
-                  #{event.seq} · {event.runId.slice(0, 8)} · {new Date(event.at).toLocaleTimeString()}
+                  #{event.seq} · {event.runId.slice(0, 8)} · {new Date(event.at).toLocaleTimeString(getLocale())}
                 </span>
               </div>
               <p className="event-stream-event-payload">
