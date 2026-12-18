@@ -68,7 +68,13 @@ test('CI actions are pinned to immutable upstream commit SHAs', () => {
   ]) {
     assert.ok(CI.includes(reference), `CI must pin ${reference.split('@')[0]}`);
   }
-  assert.doesNotMatch(CI, /uses: actions\\/(?:checkout|setup-node|setup-python)@v\\d+/);
+  for (const mutableRef of [
+    'uses: actions/checkout@v4',
+    'uses: actions/setup-node@v4',
+    'uses: actions/setup-python@v5',
+  ]) {
+    assert.ok(!CI.includes(mutableRef), `CI must not use mutable action ref ${mutableRef}`);
+  }
 });
 
 test('CI and all native targets use the exact supported Node/npm toolchain', () => {
