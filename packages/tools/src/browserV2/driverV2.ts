@@ -5,8 +5,8 @@
  *
  * Nối vào driver v1 (`browserAutomation.ts`) thay vì viết hệ song song:
  *  - Tái dùng `BrowserPageDriver` / `validateNavigateUrl` / timeout và
- *    quy ước session của v1 (lazy launch, idle close, fake launcher
- *    cho test).
+ *    quy ước session của v1 (lazy launch, idle close); fixture tests dùng
+ *    factory nội bộ riêng thay vì public launcher override.
  *  - Mở rộng page driver thêm `ariaSnapshot()` (Playwright
  *    `page.locator('body').ariaSnapshot({ mode: 'ai' })` — CHỈ mode
  *    `'ai'` mới kèm `[ref=eN]`; mode mặc định KHÔNG có ref nên
@@ -21,10 +21,9 @@
  *    độ, có qua vision fallback không, và lần chặn nào.
  *  - Snapshot sau mỗi step đi qua `SnapshotCache`: model chỉ nhận diff.
  *
- * Khi không có browser thật (test / CI không có Chromium): dùng fake
- * launcher (`createFakeBrowserV2Driver` trong file test helper, hoặc
- * bất kỳ `BrowserV2Launcher` nào caller inject) — mọi logic gate/cache/
- * diff đều chạy y hệt.
+ * Khi không có browser thật (test / CI không có Chromium), fixture tests
+ * dùng factory nội bộ riêng. `BrowserV2Options` production không nhận
+ * custom launcher; session mặc định luôn đi qua fail-closed gate.
  */
 import { chromium } from 'playwright';
 import { assertBrowserProcessEgressBoundaryReady } from '../browserProcessEgressBoundary';
