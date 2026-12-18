@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   buildCronExpression,
@@ -1184,7 +1185,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           {a.triggerPresentation?.detail && <p>{a.triggerPresentation.label} · {a.triggerPresentation.detail}</p>}
           <p>{actionSummary(a)}</p>
           <p>
-            {t('automations.nextRun')}: {a.nextRunAt ? new Date(a.nextRunAt).toLocaleString() : '—'}
+            {t('automations.nextRun')}: {a.nextRunAt ? new Date(a.nextRunAt).toLocaleString(getLocale()) : '—'}
           </p>
           {a.trigger.kind === 'webhook' && (
             <div>
@@ -1385,7 +1386,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                   const detail = (r.output ?? r.error ?? '').slice(0, 200);
                   return (
                     <li key={r.id} title={r.output ?? r.error ?? ''}>
-                      {new Date(r.startedAt).toLocaleString()} · {runStatusText(r.status)}
+                      {new Date(r.startedAt).toLocaleString(getLocale())} · {runStatusText(r.status)}
                       {r.retriedFromRunId ? ` · ${t('automations.retriedFrom')}` : ''}
                       {detail ? ` · ${detail}` : ''}
                       {r.status === 'error' && (
@@ -1447,7 +1448,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                   style={{ cursor: 'pointer' }}
                   title={row.output ?? row.error ?? ''}
                 >
-                  {automationName(row.automationId)} · {new Date(row.startedAt).toLocaleString()} ·{' '}
+                  {automationName(row.automationId)} · {new Date(row.startedAt).toLocaleString(getLocale())} ·{' '}
                   {runStatusText(row.status)} · {durationText(row.startedAt, row.finishedAt)}
                   {short ? ` · ${short}` : ''}
                 </li>
@@ -1458,7 +1459,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             <div className="card" data-testid="run-history-detail">
               <h4>{t('automations.historyDetailTitle')}</h4>
               <p>
-                {automationName(selectedRun.automationId)} · {new Date(selectedRun.startedAt).toLocaleString()}
+                {automationName(selectedRun.automationId)} · {new Date(selectedRun.startedAt).toLocaleString(getLocale())}
               </p>
               <p>
                 {runStatusText(selectedRun.status)} · {t('automations.historyTrigger')}: {triggerLabel(selectedRun)} ·{' '}
@@ -1467,7 +1468,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               <p>
                 {t('automations.historyStarted')}: {new Date(selectedRun.startedAt).toLocaleString()} ·{' '}
                 {t('automations.historyFinished')}:{' '}
-                {selectedRun.finishedAt ? new Date(selectedRun.finishedAt).toLocaleString() : '—'}
+                {selectedRun.finishedAt ? new Date(selectedRun.finishedAt).toLocaleString(getLocale()) : '—'}
               </p>
               {selectedRun.retriedFromRunId && <p>{t('automations.retriedFrom')}</p>}
               {selectedRun.error && (
