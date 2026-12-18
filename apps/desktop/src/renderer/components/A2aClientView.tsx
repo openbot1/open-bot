@@ -139,7 +139,6 @@ export default function A2aClientView({ onBack }: Props) {
     <div className="main a2a-client-workspace" aria-busy={loading || trusting || sending}>
       <header className="a2a-client-workspace__header">
         <div className="a2a-client-workspace__heading">
-          <p className="a2a-client-workspace__eyebrow">A2A / NETWORK</p>
           <h2 className="a2a-client-workspace__title">
             <span aria-hidden="true">🔗</span> {t('a2a.title')}
           </h2>
@@ -216,7 +215,6 @@ export default function A2aClientView({ onBack }: Props) {
       <section className="a2a-client-panel" aria-labelledby="a2a-client-agents-title">
         <div className="a2a-client-panel__heading">
           <div>
-            <p className="a2a-client-workspace__eyebrow">YOUR TRUSTED NETWORK</p>
             <h3 id="a2a-client-agents-title">{t('a2a.trustedTitle')}</h3>
           </div>
           <span className="a2a-client-panel__count" aria-hidden="true">{agents.length}</span>
