@@ -2930,6 +2930,7 @@
   "fleet.v30.wipedPaths": "Chemins effacés",
   "fleet.v30.workspace": "Espace de travail",
   "fleet.workspace": "Espace de travail",
+  "fleetConsole.actionError": "Cette action sur la flotte n’a pas pu être effectuée.",
   "fleetConsole.addUser": "Ajouter un utilisateur",
   "fleetConsole.addUserError": "Impossible d'ajouter l'utilisateur.",
   "fleetConsole.alertBreach": "Limite dépassée",
