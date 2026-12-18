@@ -113,7 +113,18 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
       authorization[5],
       authorization[6],
     ].join('');
-    return part.slice(0, headerStart) + header + REDACTED;
+    const payload = part.slice(authorization.index + authorization[0].length);
+    let suffix = '';
+    const valueQuote = authorization[6];
+    if (valueQuote) {
+      const closingQuote = payload.indexOf(valueQuote);
+      if (closingQuote >= 0 && /^\\s*(?:[,}\\]]|$)/.test(payload.slice(closingQuote + 1))) {
+        // Preserve the JSON/string terminator and any following fields while
+        // dropping the entire opaque authentication payload.
+        suffix = payload.slice(closingQuote);
+      }
+    }
+    return part.slice(0, headerStart) + header + REDACTED + suffix;
   }).join('');
 
   // 4. Key-like assignments, including JSON/header spellings and values
