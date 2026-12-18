@@ -177,6 +177,14 @@ jobs:
             echo "::error::Release tag moved away from the protected main dispatch commit before signing."
             exit 1
           }
+
+          release_json="$(gh api -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")"
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == true' \
+            <<<"$release_json" >/dev/null || {
+              echo "::error::The exact release must still be a draft before requesting a signing identity."
+              exit 1
+            }
       - name: Sign and locally verify the AppImage bundle
         id: signing
         env:
@@ -237,6 +245,24 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$RELEASE_TAG" "$BUNDLE_PATH" --repo "$GITHUB_REPOSITORY"
+
+          # Re-resolve the tag after upload as well: if it moved during the
+          # upload window, this run must fail and the release must remain draft.
+          ref_after="$(gh api -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
+          object_type="$(jq -r '.object.type' <<<"$ref_after")"
+          object_sha="$(jq -r '.object.sha' <<<"$ref_after")"
+          for depth in 1 2 3 4 5; do
+            [[ "$object_type" == "tag" ]] || break
+            tag_after="$(gh api -H "Accept: application/vnd.github+json" \
+              "repos/$GITHUB_REPOSITORY/git/tags/$object_sha")"
+            object_type="$(jq -r '.object.type' <<<"$tag_after")"
+            object_sha="$(jq -r '.object.sha' <<<"$tag_after")"
+          done
+          [[ "$object_type" == "commit" && "$object_sha" == "$GITHUB_SHA" ]] || {
+            echo "::error::Release tag no longer resolves to the protected main dispatch commit after bundle upload."
+            exit 1
+          }
 
           release_after="$RUNNER_TEMP/open-bot-appimage/release-after.json"
           gh api -H "Accept: application/vnd.github+json" \
