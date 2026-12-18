@@ -1,17 +1,20 @@
 /**
  * A2A network settings (v0.97, Team T2): loopback-only by default.
  *
- * The user can explicitly allow external A2A agents, but only after
- * acknowledging the warning. The toggle alone is not enough: both
- * flags must be on before the policy allows anything outside
- * loopback. The Local API mount itself stays loopback-bound; the
- * policy governs push webhooks and client/delegation calls.
+ * External A2A access requires both the explicit toggle and the
+ * separate warning acknowledgement. The Local API mount itself
+ * remains loopback-bound; this policy governs push webhooks and
+ * outgoing A2A calls.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 export default function A2aNetworkSettings() {
   const t = useT();
+  const externalInputId = useId();
+  const acknowledgementInputId = useId();
+  const warningId = useId();
+  const headingId = useId();
   const [allowExternal, setAllowExternal] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -29,9 +32,9 @@ export default function A2aNetworkSettings() {
         setAllowExternal(policy.allowExternal);
         setAcknowledged(policy.warningAcknowledged);
       })
-      .catch((e) => {
+      .catch(() => {
         if (cancelled) return;
-        setError(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'));
+        setError(t('a2a.v097.networkLoadError'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -55,49 +58,70 @@ export default function A2aNetworkSettings() {
       });
       setLoopbackNote(res.localApiStillLoopback);
       setNotice(t('a2a.v097.networkSaved'));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.v097.networkLoadError'));
+    } catch {
+      setError(t('a2a.v097.networkSaveError'));
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <p>{t('a2a.loading')}</p>;
+  if (loading) return <p className="a2a-network-settings__loading" role="status">{t('a2a.loading')}</p>;
 
   return (
-    <div className="card" style={{ marginTop: 24 }}>
-      <h3>{t('a2a.v097.networkTitle')}</h3>
-      <p style={{ color: 'var(--text-dim)' }}>{t('a2a.v097.networkIntro')}</p>
-      <label style={{ display: 'block', marginBottom: 8 }}>
+    <section className="a2a-client-panel a2a-network-settings" aria-labelledby={headingId}>
+      <div className="a2a-client-panel__heading">
+        <div>
+          <p className="a2a-client-workspace__eyebrow">NETWORK POLICY</p>
+          <h3 id={headingId}>{t('a2a.v097.networkTitle')}</h3>
+        </div>
+        <span className="a2a-client-panel__step">03</span>
+      </div>
+      <p className="a2a-client-panel__description">{t('a2a.v097.networkIntro')}</p>
+
+      <label className="a2a-network-settings__check" htmlFor={externalInputId}>
         <input
+          id={externalInputId}
           type="checkbox"
           checked={allowExternal}
           onChange={(e) => {
             setAllowExternal(e.target.checked);
             if (!e.target.checked) setAcknowledged(false);
           }}
-        />{' '}
-        {t('a2a.v097.networkAllowExternal')}
+        />
+        <span>{t('a2a.v097.networkAllowExternal')}</span>
       </label>
+
       {allowExternal && (
-        <>
-          <p className="error">{t('a2a.v097.networkWarning')}</p>
-          <label style={{ display: 'block', marginBottom: 8 }}>
+        <div className="a2a-network-settings__warning">
+          <p id={warningId} role="note">{t('a2a.v097.networkWarning')}</p>
+          <label className="a2a-network-settings__check" htmlFor={acknowledgementInputId}>
             <input
+              id={acknowledgementInputId}
               type="checkbox"
               checked={acknowledged}
+              aria-describedby={warningId}
               onChange={(e) => setAcknowledged(e.target.checked)}
-            />{' '}
-            {t('a2a.v097.networkAcknowledge')}
+            />
+            <span>{t('a2a.v097.networkAcknowledge')}</span>
           </label>
-        </>
+        </div>
       )}
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="notice ok">{notice}</p>}
-      {loopbackNote && <p style={{ color: 'var(--text-dim)' }}>{t('a2a.v097.networkLoopbackNote')}</p>}
-      <button className="btn" onClick={() => void save()} disabled={saving || (allowExternal && !acknowledged)}>
-        {saving ? t('a2a.v097.networkSaving') : t('a2a.v097.networkSave')}
-      </button>
-    </div>
+
+      {error && <p className="a2a-client-workspace__message a2a-client-workspace__message--error" role="alert">{error}</p>}
+      {notice && <p className="a2a-client-workspace__message a2a-client-workspace__message--success" role="status" aria-live="polite">{notice}</p>}
+      {loopbackNote && <p className="a2a-network-settings__loopback" role="status">{t('a2a.v097.networkLoopbackNote')}</p>}
+
+      <div className="a2a-client-panel__footer">
+        <span className="a2a-client-panel__hint">{t('a2a.v097.networkIntro')}</span>
+        <button
+          className="a2a-client-button a2a-client-button--primary"
+          type="button"
+          onClick={() => void save()}
+          disabled={saving || (allowExternal && !acknowledged)}
+        >
+          {saving ? t('a2a.v097.networkSaving') : t('a2a.v097.networkSave')}
+        </button>
+      </div>
+    </section>
   );
 }
