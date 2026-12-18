@@ -58,7 +58,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
-import { assertBrowserProcessEgressBoundaryReady } from './browserProcessEgressBoundary';
+import { assertBrowserProcessEgressBoundaryReady, getBrowserProcessEgressBoundaryStatus } from './browserProcessEgressBoundary';
 import type { Tool, ToolContext } from '@open-bot/core';
 import { MAX_OUTPUT_CHARS, resolveWithin } from './sandbox';
 import { MAX_TOOL_RESULT_CHARS, truncateText as truncate } from './truncate';
@@ -646,7 +646,7 @@ function makeStatusTool(
       name: 'browser_status',
       description:
         'Report the shared browser state: whether a browser is open, the current page URL and title. ' +
-        'Never launches a browser — when nothing is open it just reports open: false. Read-only.',
+        'Never launches a browser. When OS process-tree containment is unavailable it reports available: false and the fail-closed reason. Read-only.',
       parameters: {
         type: 'object',
         properties: {},
@@ -657,8 +657,20 @@ function makeStatusTool(
     needsApproval: false,
     async execute() {
       try {
+        if (!state.testLauncher) {
+          const boundary = getBrowserProcessEgressBoundaryStatus();
+          return truncate(JSON.stringify({
+            ok: true,
+            available: boundary.available,
+            status: 'disabled',
+            reason: boundary.reason,
+            open: false,
+            url: null,
+            title: null,
+          }));
+        }
         if (!state.page) {
-          return truncate(JSON.stringify({ ok: true, open: false, url: null, title: null }));
+          return truncate(JSON.stringify({ ok: true, available: true, open: false, url: null, title: null }));
         }
         // A status check is activity: keep the idle timer honest.
         armIdleTimer(state, opts.idleCloseMs);
