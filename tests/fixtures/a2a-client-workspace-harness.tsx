@@ -1,5 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import A2aClientView from '../../apps/desktop/src/renderer/components/A2aClientView';
+import { setLocale } from '../../apps/desktop/src/renderer/i18n';
 
 let root: Root | null = null;
 let calls: Array<Record<string, unknown>> = [];
@@ -15,6 +16,8 @@ const sampleAgent = {
 };
 
 function mountA2aClientWorkspace(scenario: 'ready' | 'retry'): boolean {
+  // Force a non-English renderer locale so host-default formatting cannot mask regressions.
+  setLocale('vi');
   const target = document.getElementById('root');
   if (!target) return false;
   if (root) {
