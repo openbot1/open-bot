@@ -10,15 +10,20 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const ELECTRON = process.platform === 'win32'
+  ? path.join(REPO, 'node_modules', 'electron', 'dist', 'electron.exe')
+  : process.platform === 'darwin'
+    ? path.join(REPO, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron')
+    : path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const SCREENSHOT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance');
-const hasDisplay = Boolean(process.env.DISPLAY);
+const hasDisplay = process.platform !== 'linux' || Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-a2a-client-renderer-'));
 const userDataDir = path.join(tmpDir, 'user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
+let childSpawnError = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -71,6 +76,12 @@ async function connectCdp() {
   let pageUrl = null;
   let lastError = null;
   while (Date.now() < deadline) {
+    if (childSpawnError) {
+      throw new Error(`Electron failed to spawn: ${childSpawnError.name}: ${childSpawnError.message}`);
+    }
+    if (child && child.exitCode !== null) {
+      throw new Error(`Electron exited before CDP was ready (code=${child.exitCode}, signal=${child.signalCode ?? 'none'})`);
+    }
     try {
       const port = await readDevToolsPort(userDataDir);
       if (port !== null) {
@@ -134,18 +145,22 @@ async function launchHarness() {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
+  assert.ok(fs.existsSync(ELECTRON), `Electron runtime binary is missing for ${process.platform}: ${ELECTRON}`);
   fs.mkdirSync(userDataDir, { recursive: true });
   fs.rmSync(path.join(userDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [
+  const electronArgs = [
     tmpDir,
-    '--no-sandbox',
     '--remote-debugging-port=0',
     '--user-data-dir=' + userDataDir,
-  ], {
+  ];
+  if (process.platform === 'linux') electronArgs.splice(1, 0, '--no-sandbox');
+  childSpawnError = null;
+  child = spawn(ELECTRON, electronArgs, {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  child.once('error', (error) => { childSpawnError = error; });
   child.stderr.on('data', () => {});
   await connectCdp();
   await waitFor('typeof window.__mountA2aClientWorkspace === "function"', 30_000, 'A2A renderer harness registration');
@@ -243,20 +258,46 @@ async function quitApp() {
   }
   pending.clear();
   if (!child) return;
+
   const proc = child;
   child = null;
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
-  proc.kill('SIGTERM');
-  await new Promise((resolve) => {
-    const timer = setTimeout(() => {
+  const hasExited = () => proc.exitCode !== null || proc.signalCode !== null;
+  const exited = hasExited()
+    ? Promise.resolve()
+    : new Promise((resolve) => proc.once('exit', resolve));
+
+  if (!hasExited()) {
+    proc.kill('SIGTERM');
+    const graceful = await Promise.race([
+      exited.then(() => true),
+      sleep(5_000).then(() => false),
+    ]);
+    if (!graceful && !hasExited()) {
       proc.kill('SIGKILL');
-      resolve();
-    }, 5_000);
-    proc.once('exit', () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
+      await Promise.race([exited, sleep(3_000)]);
+    }
+  }
+  // Electron/Chromium may release profile handles shortly after process exit.
+  await sleep(process.platform === 'win32' ? 500 : 100);
+}
+
+async function removeTempDirectory(dir) {
+  const retries = process.platform === 'win32' ? 10 : 3;
+  let lastError;
+  for (let attempt = 0; attempt < retries; attempt += 1) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error?.code) || attempt === retries - 1) {
+        throw error;
+      }
+      const waitMs = process.platform === 'win32' ? 250 * (attempt + 1) : 100 * (attempt + 1);
+      await sleep(waitMs);
+    }
+  }
+  if (lastError) throw lastError;
 }
 
 test.before(async () => {
@@ -267,7 +308,7 @@ test.after(async () => {
   try {
     await quitApp();
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await removeTempDirectory(tmpDir);
     assert.equal(pageExceptions.length, 0, 'A2A renderer must not throw: ' + pageExceptions.slice(0, 3).join('\n'));
   }
 });
