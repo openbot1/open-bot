@@ -258,7 +258,8 @@ export default function FleetConsoleView({ onBack }: Props) {
     setNotice(null);
     setBusy(true);
     try {
-      await callOpenBot<{ removed: boolean }>('fleet:quotas-remove', 'removeBotQuota', botId);
+      const removed = await callOpenBot<{ removed: boolean }>('fleet:quotas-remove', 'removeBotQuota', botId);
+      if (!removed?.removed) throw new Error(t('fleetConsole.actionError'));
       setNotice(t('fleetConsole.quotaRemoved'));
       await load();
     } catch {
