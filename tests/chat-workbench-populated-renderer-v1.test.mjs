@@ -3,12 +3,15 @@
  *
  * This mounts the production ChatView component with deterministic fixture
  * messages and tool events, verifies display-only secret redaction and tool
- * states, and captures light/dark UI artifacts. It does not contact a model,
- * provider, filesystem, microphone or user account.
+ * states, and captures light/dark UI artifacts. It makes no live model,
+ * provider, network, microphone or user-account calls. It reads only checked-out
+ * renderer source/style assets and uses isolated temp/UI-artifact paths; it does
+ * not inspect arbitrary user/workspace files.
  *
- * Run: xvfb-run -a node --test tests/chat-workbench-populated-renderer-v1.test.mjs
- * Skips without DISPLAY, matching the repository's other Electron renderer
- * smoke tests. The existing CI UI-acceptance artifact step uploads the PNGs.
+ * Run on Linux: xvfb-run -a node --test tests/chat-workbench-populated-renderer-v1.test.mjs
+ * Run on Windows/macOS: node --test tests/chat-workbench-populated-renderer-v1.test.mjs
+ * Linux skips without DISPLAY; Windows/macOS use their native runner desktop.
+ * The CI platform matrix uploads a separate screenshot artifact per OS.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,16 +26,21 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 import { createCdpHarness } from './cdp-wait.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const ELECTRON = process.platform === 'win32'
+  ? path.join(REPO, 'node_modules', 'electron', 'dist', 'electron.exe')
+  : process.platform === 'darwin'
+    ? path.join(REPO, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron')
+    : path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const FIXTURE = path.join(REPO, 'tests', 'fixtures', 'chat-workbench-populated-v120-harness.tsx');
 const USER_DATA_DIR = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-chat-workbench-v1-')), 'electron-profile');
 const TMP_DIR = path.dirname(USER_DATA_DIR);
 const BUNDLE = path.join(TMP_DIR, 'bundle.js');
 const ARTIFACT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance', 'chat-workbench-populated');
-const hasDisplay = Boolean(process.env.DISPLAY);
+const hasDisplay = process.platform !== 'linux' || Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let child = null;
+let childSpawnError = null;
 let ws = null;
 const pageExceptions = [];
 const cdp = createCdpHarness((payload) => {
@@ -63,6 +71,12 @@ async function connectCdp() {
   let pageUrl = null;
   let lastError = 'DevToolsActivePort not published';
   while (Date.now() < deadline) {
+    if (childSpawnError) {
+      throw new Error(`Electron failed to spawn: ${childSpawnError.name}: ${childSpawnError.message}`);
+    }
+    if (child && child.exitCode !== null) {
+      throw new Error(`Electron exited before CDP was ready (code=${child.exitCode}, signal=${child.signalCode ?? 'none'})`);
+    }
     try {
       activePort = await readDevToolsPort(USER_DATA_DIR);
       if (activePort !== null) {
@@ -162,17 +176,21 @@ app.whenReady().then(() => {
     }],
   });
 
+  assert.ok(fs.existsSync(ELECTRON), `Electron runtime binary is missing for ${process.platform}: ${ELECTRON}`);
   fs.rmSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [
+  const electronArgs = [
     TMP_DIR,
-    '--no-sandbox',
     '--remote-debugging-port=0',
     `--user-data-dir=${USER_DATA_DIR}`,
-  ], {
+  ];
+  if (process.platform === 'linux') electronArgs.splice(1, 0, '--no-sandbox');
+  childSpawnError = null;
+  child = spawn(ELECTRON, electronArgs, {
     cwd: TMP_DIR,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  child.once('error', (error) => { childSpawnError = error; });
   child.stderr.on('data', () => {});
   await connectCdp();
 }
@@ -191,6 +209,8 @@ async function captureScreenshot(name) {
     width: window.innerWidth,
     height: window.innerHeight,
     devicePixelRatio: window.devicePixelRatio,
+    platform: ${JSON.stringify(process.platform)},
+    architecture: ${JSON.stringify(process.arch)},
     theme: document.documentElement.getAttribute('data-theme') || 'system'
   })`);
   const manifestPath = path.join(ARTIFACT_DIR, 'manifest.json');
