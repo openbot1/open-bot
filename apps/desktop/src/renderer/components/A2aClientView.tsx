@@ -158,9 +158,6 @@ export default function A2aClientView({ onBack }: Props) {
           </div>
           <span className="a2a-client-panel__step">01</span>
         </div>
-        <p className="a2a-client-panel__description">
-          {t('a2a.intro')}
-        </p>
         <div className="a2a-client-form-grid">
           <label className="a2a-client-field" htmlFor={urlInputId}>
             <span>{t('a2a.urlLabel')}</span>
@@ -193,7 +190,6 @@ export default function A2aClientView({ onBack }: Props) {
           </label>
         </div>
         <div className="a2a-client-panel__footer">
-          <p className="a2a-client-panel__hint">{t('a2a.urlPlaceholder')}</p>
           <button className="a2a-client-button a2a-client-button--primary" type="button" onClick={() => void trust()} disabled={trusting || !url.trim()}>
             {trusting ? t('a2a.trusting') : t('a2a.trustButton')}
           </button>
@@ -206,7 +202,7 @@ export default function A2aClientView({ onBack }: Props) {
             <p className="a2a-client-workspace__eyebrow">YOUR TRUSTED NETWORK</p>
             <h3 id="a2a-client-agents-title">{t('a2a.trustedTitle')}</h3>
           </div>
-          <span className="a2a-client-panel__count" aria-label={String(agents.length)}>{agents.length}</span>
+          <span className="a2a-client-panel__count" aria-hidden="true">{agents.length}</span>
         </div>
 
         {loading ? (
@@ -305,7 +301,7 @@ export default function A2aClientView({ onBack }: Props) {
             />
           </label>
           <div className="a2a-client-panel__footer">
-            <p className="a2a-client-panel__hint">{t('a2a.sending')}</p>
+            {sending && <p className="a2a-client-panel__hint">{t('a2a.sending')}</p>}
             <button className="a2a-client-button a2a-client-button--primary" type="button" onClick={() => void sendTest()} disabled={sending || !message.trim()}>
               {sending ? t('a2a.sending') : t('a2a.sendButton')}
             </button>
