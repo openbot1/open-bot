@@ -152,15 +152,14 @@ test('APT cleanup restores every source after one restore fails and keeps the ba
     assert.ok(backupMatch, output);
     const backupDir = backupMatch[1];
     const backups = readdirSync(backupDir);
-    const firstBackup = backups.find((name) => name.endsWith('-microsoft-one.list'));
     const failedBackup = backups.find((name) => name.endsWith('-microsoft-two.list'));
-    assert.ok(firstBackup, backups.join(', '));
     assert.ok(failedBackup, backups.join(', '));
+    assert.equal(backups.some((name) => name.endsWith('-microsoft-one.list')), false, 'the restored source must no longer be in the backup directory');
     const moves = readFileSync(harness.moveLog, 'utf8');
     const failedRestore = moves.indexOf(join(backupDir, failedBackup) + '\t' + harness.sourceTwo);
-    const laterRestore = moves.indexOf(join(backupDir, firstBackup) + '\t' + harness.sourceOne);
+    const restoredFirstSource = moves.indexOf(join(backupDir, '0-microsoft-one.list') + '\t' + harness.sourceOne);
     assert.ok(failedRestore >= 0, 'the selected restore must be attempted');
-    assert.ok(laterRestore > failedRestore, 'restoration continues after the failed source');
+    assert.ok(restoredFirstSource > failedRestore, 'the remaining source is restored after the failed source');
   } finally {
     harness.cleanup();
   }
