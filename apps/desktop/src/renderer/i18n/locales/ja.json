@@ -2930,6 +2930,7 @@
   "fleet.v30.wipedPaths": "消去されたパス",
   "fleet.v30.workspace": "ワークスペース",
   "fleet.workspace": "ワークスペース",
+  "fleetConsole.actionError": "このフリート操作を完了できませんでした。",
   "fleetConsole.addUser": "ユーザーを追加",
   "fleetConsole.addUserError": "ユーザーを追加できませんでした。",
   "fleetConsole.alertBreach": "上限超過",
