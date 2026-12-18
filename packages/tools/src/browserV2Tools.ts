@@ -37,7 +37,7 @@
 import type { Tool, ToolContext } from '@open-bot/core';
 import { MAX_TOOL_RESULT_CHARS, truncateText as truncate } from './truncate';
 import { looksLikeSecretToken } from './computerUse';
-import { BrowserV2Session, type BrowserV2Options } from './browserV2/driverV2';
+import { BrowserV2Session, createBrowserV2SessionForTesting, type BrowserV2Launcher, type BrowserV2Options } from './browserV2/driverV2';
 import {
   runWebVoyagerEval,
   renderWebVoyagerReport,
@@ -93,10 +93,13 @@ export interface BrowserV2ToolsSession {
   close(): Promise<void>;
 }
 
-export function createBrowserV2ToolsSession(
-  opts: BrowserV2ToolsOptions = {},
+function createBrowserV2ToolsSessionInternal(
+  opts: BrowserV2ToolsOptions,
+  testLauncher?: BrowserV2Launcher,
 ): BrowserV2ToolsSession {
-  const session = new BrowserV2Session(opts);
+  const session = testLauncher
+    ? createBrowserV2SessionForTesting(opts, testLauncher)
+    : new BrowserV2Session(opts);
 
   const navigateTool: Tool = {
     definition: {
@@ -330,6 +333,20 @@ export function createBrowserV2ToolsSession(
     session,
     close: () => session.close(),
   };
+}
+
+export function createBrowserV2ToolsSession(
+  opts: BrowserV2ToolsOptions = {},
+): BrowserV2ToolsSession {
+  return createBrowserV2ToolsSessionInternal(opts);
+}
+
+/** Fixture/test-only launcher injection, not re-exported by the package root. */
+export function createBrowserV2ToolsSessionForTesting(
+  opts: BrowserV2ToolsOptions,
+  launcher: BrowserV2Launcher,
+): BrowserV2ToolsSession {
+  return createBrowserV2ToolsSessionInternal(opts, launcher);
 }
 
 /** Tạo 8 tool v2 (factory — giống `createBrowserTools` của v1). */
