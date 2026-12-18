@@ -79,7 +79,7 @@ test('redact: Basic credentials are removed after log prefixes and inside JSON h
   assert.equal(out.includes('PREFIXED_BASIC_SECRET_123456'), false);
   assert.equal(out.includes('JSON_BASIC_SECRET_123456'), false);
   assert.ok(out.includes('request headers: Authorization: <redacted>'));
-  const jsonLine = out.split('\\n')[1];
+  const jsonLine = out.split('\n')[1];
   assert.equal(
     JSON.parse(jsonLine)['Proxy-Authorization'],
     '<redacted>',
