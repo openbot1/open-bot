@@ -2780,6 +2780,8 @@
   "fleet.v29.health.down": "Sập",
   "fleet.v29.health.healthy": "Khỏe",
   "fleet.v29.health.unknown": "Không rõ",
+  "fleet.v29.hostNotConnected": "Chưa kết nối host",
+  "fleet.v29.hostNotConnectedDetail": "Bảng task chưa kết nối với host desktop. Dữ liệu và thao tác task trực tiếp hiện không khả dụng. Không hiển thị task mẫu như công việc thật.",
   "fleet.v29.inputQuestion": "Câu hỏi",
   "fleet.v29.lastSeen": "Lần thấy cuối",
   "fleet.v29.latency": "Độ trễ",
