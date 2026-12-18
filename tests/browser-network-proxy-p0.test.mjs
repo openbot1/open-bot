@@ -45,24 +45,60 @@ function proxiedRequest(proxyUrl, targetUrl, method = 'GET') {
   });
 }
 
-function rawProxyRequest(proxyUrl, requestText) {
+function rawProxyRequest(proxyUrl, requestText, timeoutMs = 10_000) {
   const proxy = new URL(proxyUrl);
   return new Promise((resolve, reject) => {
     const socket = net.connect(Number(proxy.port), proxy.hostname);
     let received = Buffer.alloc(0);
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      socket.off('data', onData);
+      socket.destroy();
+      reject(new Error('Timed out waiting for raw proxy response headers after ' + timeoutMs + ' ms.'));
+    }, timeoutMs);
+    const onError = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
     const onData = (chunk) => {
+      if (settled) return;
       received = Buffer.concat([received, chunk]);
-      const end = received.indexOf('\r\n\r\n');
+      const end = received.indexOf('\\r\\n\\r\\n');
       if (end >= 0) {
+        settled = true;
+        clearTimeout(timer);
         socket.off('data', onData);
         resolve({ socket, headers: received.subarray(0, end + 4).toString('latin1'), extra: received.subarray(end + 4) });
       }
     };
-    socket.once('error', reject);
-    socket.once('connect', () => socket.write(requestText));
+    socket.once('error', onError);
+    socket.once('connect', () => {
+      if (!settled) socket.write(requestText);
+    });
     socket.on('data', onData);
   });
 }
+
+test('raw proxy test helper bounds a peer that never sends response headers', async (t) => {
+  const stalledServer = net.createServer(() => {
+    // Deliberately keep the accepted socket open without sending a response.
+  });
+  const stalledPort = await listen(stalledServer);
+  t.after(() => closeServer(stalledServer));
+
+  await assert.rejects(
+    rawProxyRequest(
+      'http://127.0.0.1:' + stalledPort,
+      'GET http://stalled.test/ HTTP/1.1\\r\\nHost: stalled.test\\r\\n\\r\\n',
+      25,
+    ),
+    /Timed out waiting for raw proxy response headers after 25 ms/,
+  );
+});
 
 test('browser SSRF proxy rejects malformed and unsupported operator NAT64 prefixes before binding', async () => {
   for (const nat64Prefix of ['not-an-ip/96', '2001:db8::/128', '2001:db8::']) {
