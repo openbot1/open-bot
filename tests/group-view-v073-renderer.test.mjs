@@ -31,13 +31,13 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-group-view-v073-'));
+const userDataDir = path.join(tmpDir, 'electron-profile');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -87,22 +87,57 @@ function attachWs(pageUrl) {
   });
 }
 
+async function readAssignedDevToolsPort() {
+  let record;
+  try {
+    record = await fs.promises.readFile(path.join(userDataDir, 'DevToolsActivePort'), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+  const [portLine, socketPath] = record.split(/\r?\n/);
+  if (!portLine || !socketPath) return null;
+  if (!/^\d+$/.test(portLine)) throw new Error('DevToolsActivePort contains a non-numeric port');
+  const port = Number(portLine);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`DevToolsActivePort contains an invalid port: ${portLine}`);
+  }
+  if (!socketPath.startsWith('/devtools/browser/')) {
+    throw new Error('DevToolsActivePort contains an invalid browser WebSocket path');
+  }
+  return port;
+}
+
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Read Chromium's OS-assigned port; never guess/reserve a PID-derived port.
   const deadline = Date.now() + CDP_DEADLINE_MS;
+  let cdpPort = null;
   let pageUrl = null;
+  let lastError = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      if (cdpPort === null) cdpPort = await readAssignedDevToolsPort();
+      if (cdpPort === null) {
+        lastError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (!response.ok) {
+          lastError = `HTTP ${response.status}`;
+        } else {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
+    } catch (error) {
+      lastError = `${error.name}: ${error.message}`;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}; lastError=${lastError ?? 'none'}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -115,6 +150,7 @@ async function connectCdp() {
 }
 
 async function launchHarness() {
+  fs.mkdirSync(userDataDir, { recursive: true });
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v073-harness', private: true, version: '0.0.0', main: 'main.js',
   }), 'utf8');
@@ -145,7 +181,7 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
