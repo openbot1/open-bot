@@ -134,7 +134,7 @@ test('default Playwright MCP server returns an isError denial before Chromium la
   }
 });
 
-test('public Browser v1 factory and default registry fail closed before Chromium launch', async () => {
+test('public Browser v1 factory and default tool list fail closed before Chromium launch', async () => {
   const context = { workspaceDir: process.cwd(), botId: 'test-bot' };
   const entrypoints = [
     ['createBrowserTools()', createBrowserTools()],
