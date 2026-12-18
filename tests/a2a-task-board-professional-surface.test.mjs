@@ -47,3 +47,13 @@ test('A2A task board retains keyboard focus, forced-colors and reduced-motion su
   assert.ok(styles.includes('@media (forced-colors: active)'));
   assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'));
 });
+
+test('unwired task board fails closed instead of fabricating sample tasks', () => {
+  const source = read('apps/desktop/src/renderer/components/A2aTaskBoardV29Panel.tsx');
+  assert.ok(source.includes('if (!panel)'));
+  assert.ok(source.includes('Live task data and actions are unavailable.'));
+  assert.ok(source.includes('No sample tasks are shown as real work.'));
+  assert.ok(!source.includes('demoA2aTaskBoardV29Panel'));
+  assert.ok(!source.includes('task-demo-1'));
+  assert.ok(source.includes('const peers = useMemo(() => (panel ?'));
+});
