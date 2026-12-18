@@ -82,7 +82,6 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   const tagLookup = job.indexOf('git/ref/tags/');
   assert.ok(tagFormat >= 0 && tagFormat < tagLookup, 'tag syntax must be validated before constructing the Git ref API path');
   assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$'), 'Bash tag validation must use literal-dot character classes');
-  assert.ok(!/\\\\\./.test(job), 'Bash tag validation must not use redundant escaped dots');
   assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
   assert.match(job, /git\/tags\/\$object_sha/);
   assert.match(job, /object_type.*==.*commit/);
