@@ -41,6 +41,7 @@ import {
   A2A_WELL_KNOWN_CARD_PATH_ALIAS,
 } from './card';
 import {
+  A2A_DEFAULT_NETWORK_POLICY,
   assertA2aUrlAllowed,
   type A2aNetworkPolicy,
 } from './network';
@@ -213,16 +214,15 @@ export async function fetchAgentCard(
   baseUrl: string,
   options: { timeoutMs?: number; token?: string; networkPolicy?: A2aNetworkPolicy } = {},
 ): Promise<A2aAgentCard> {
-  if (options.networkPolicy !== undefined) {
-    assertA2aUrlAllowed(baseUrl, options.networkPolicy);
-  }
+  const networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
+  assertA2aUrlAllowed(baseUrl, networkPolicy);
   const timeoutMs = options.timeoutMs ?? A2A_CLIENT_TIMEOUT_MS;
   const tried: string[] = [];
   let lastNotFound: A2aError | null = null;
   for (const cardPath of [A2A_WELL_KNOWN_CARD_PATH, A2A_WELL_KNOWN_CARD_PATH_ALIAS]) {
     const url = joinUrl(baseUrl, cardPath);
     tried.push(url);
-    const result = await fetchAgentCardAt(url, { timeoutMs, token: options.token, networkPolicy: options.networkPolicy });
+    const result = await fetchAgentCardAt(url, { timeoutMs, token: options.token, networkPolicy });
     if (result.ok) return result.card;
     if (result.notFound) {
       lastNotFound = result.error;
@@ -263,7 +263,7 @@ async function fetchAgentCardAt(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    }, options.networkPolicy);
+    }, networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       return {
@@ -313,9 +313,8 @@ export async function fetchAgentCardJws(
   publicKeyBase64: string,
   options: { timeoutMs?: number; token?: string; networkPolicy?: A2aNetworkPolicy } = {},
 ): Promise<{ card: A2aAgentCard; verification: AgentCardJwsVerification }> {
-  if (options.networkPolicy !== undefined) {
-    assertA2aUrlAllowed(baseUrl, options.networkPolicy);
-  }
+  const networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
+  assertA2aUrlAllowed(baseUrl, networkPolicy);
   const timeoutMs = options.timeoutMs ?? A2A_CLIENT_TIMEOUT_MS;
   const url = joinUrl(baseUrl, A2A_WELL_KNOWN_CARD_JWS_PATH);
   const controller = new AbortController();
@@ -373,7 +372,7 @@ export class A2aClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly token: string | undefined;
-  private readonly networkPolicy: A2aNetworkPolicy | undefined;
+  private readonly networkPolicy: A2aNetworkPolicy;
   /** v1.02: tenant this client acts as (default tenant when unset). */
   private readonly tenantId: string;
   private nextId = 1;
@@ -392,15 +391,13 @@ export class A2aClient {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       throw new A2aError(`A2A chỉ gọi qua http(s) — baseUrl "${options.baseUrl}" dùng protocol khác.`);
     }
-    // v0.97: có policy thì chặn baseUrl ngoài loopback ngay từ lúc tạo
-    // client (fail fast). Không có policy → giữ hành vi cũ.
-    if (options.networkPolicy !== undefined) {
-      assertA2aUrlAllowed(options.baseUrl, options.networkPolicy);
-    }
+    // A2A clients default to loopback-only. Hosts must explicitly pass
+    // both persisted opt-in flags to call external agents.
+    this.networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
+    assertA2aUrlAllowed(options.baseUrl, this.networkPolicy);
     this.baseUrl = options.baseUrl;
     this.timeoutMs = options.timeoutMs ?? A2A_CLIENT_TIMEOUT_MS;
     this.token = options.token;
-    this.networkPolicy = options.networkPolicy;
     // v1.02: invalid tenant ids fail fast here, not on first request.
     this.tenantId = normalizeA2aTenantId(options.tenantId ?? DEFAULT_A2A_TENANT);
   }
