@@ -26,7 +26,9 @@ test('Chat Workbench messages expose article semantics and localized sender name
 
 test('Chat Workbench messages expose valid machine-readable timestamps without changing stored data', () => {
   assert.ok(rendererTypes.includes('createdAt: number;'), 'chat messages must retain their numeric creation timestamp');
-  assert.ok(chatSource.includes('function formatChatMessageTimestamp(timestamp: number)'), 'timestamp formatting must be isolated');
+  assert.ok(chatSource.includes('function formatChatMessageTimestamp(timestamp: number, locale: string)'), 'timestamp formatting must accept the active UI locale');
+  assert.ok(chatSource.includes('date.toLocaleString(locale)'), 'visible timestamp labels must use the active UI locale');
+  assert.ok(chatSource.includes('formatChatMessageTimestamp(m.createdAt, getLocale())'), 'message timestamps must use the current renderer locale');
   assert.ok(chatSource.includes('Number.isNaN(date.getTime())'), 'invalid timestamps must be omitted safely');
   assert.ok(chatSource.includes('date.toISOString()'), 'time elements must expose an ISO datetime');
   assert.ok(chatSource.includes('<time className="msg-time" dateTime={timestamp.dateTime}>'), 'each valid message timestamp must render as a time element');

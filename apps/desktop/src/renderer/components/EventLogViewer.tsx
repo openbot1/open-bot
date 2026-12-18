@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HarnessEventKindView, HarnessThreadLogEntryView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import {
   buildTimeTravelSteps,
   formatTimeTravelSpan,
@@ -44,7 +45,7 @@ const KIND_COLORS: Record<HarnessEventKindView, string> = {
 
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(getLocale());
   } catch {
     return iso;
   }
