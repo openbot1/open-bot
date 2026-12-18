@@ -12,6 +12,9 @@ test('the professional A2A workspace is mounted by the active desktop route', ()
   assert.ok(app.includes("<A2aClientView onBack={() => setView('chat')} />"));
   assert.ok(view.includes("import './A2aClientView.css'"));
   assert.ok(view.includes('className="main a2a-client-workspace"'));
+  assert.ok(view.includes('const [loadFailed, setLoadFailed] = useState(false)'));
+  assert.ok(view.includes('data-testid="a2a-retry"'));
+  assert.ok(view.includes("onClick={() => void load()}"));
 });
 
 test('A2A client forms and state messages have explicit accessible semantics', () => {
