@@ -88,6 +88,10 @@ test('fleet v6 keys exist in all 6 locales with matching placeholders', () => {
   checkKeys(FLEET_V6_KEYS);
 });
 
+test('placement queue failure states are translated in all 6 locales', () => {
+  checkKeys(['fleetSchedule.queueActionError', 'fleetSchedule.queueLoadError']);
+});
+
 test('fleet v6 keys are sorted in every locale file', () => {
   for (const loc of LOCALE_NAMES) {
     const keys = Object.keys(loadLocale(loc));
