@@ -153,8 +153,7 @@ export default function A2aClientView({ onBack }: Props) {
       <section className="a2a-client-panel a2a-client-trust" aria-labelledby="a2a-client-trust-title">
         <div className="a2a-client-panel__heading">
           <div>
-            <p className="a2a-client-workspace__eyebrow">TRUST BOUNDARY</p>
-            <h3 id="a2a-client-trust-title">{t('a2a.trustButton')}</h3>
+              <h3 id="a2a-client-trust-title">{t('a2a.trustButton')}</h3>
           </div>
           <span className="a2a-client-panel__step">01</span>
         </div>
@@ -278,7 +277,6 @@ export default function A2aClientView({ onBack }: Props) {
         <section className="a2a-client-panel a2a-client-trial" aria-labelledby="a2a-client-trial-title">
           <div className="a2a-client-panel__heading">
             <div>
-              <p className="a2a-client-workspace__eyebrow">CONTROLLED TEST</p>
               <h3 id="a2a-client-trial-title">{t('a2a.sendTitle')}</h3>
             </div>
             <span className="a2a-client-panel__step">02</span>
