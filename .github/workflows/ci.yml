@@ -8,8 +8,8 @@ name: CI
 permissions:
   contents: read
 
-# Supersede older code-validation runs only for the same workflow, event and ref.
-# PR metadata edits do not change source and must not cancel an active full-suite run.
+# Supersede older runs only for the same workflow, event and ref.
+# A new commit or PR update must not leave stale full-suite work queued.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,8 +21,7 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["**"]
-    # Only source/readiness events run the expensive matrix; metadata edits must not
-    # cancel exact-head CI for the same branch.
+    # Run the full matrix only when code/readiness changes; ignore metadata-only edits.
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
@@ -103,7 +102,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-
   platform:
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -175,6 +173,21 @@ jobs:
 
       - name: Platform tests
         run: node --test tests/platform.test.mjs
+
+      # Exercise the same populated ChatView renderer fixture on native Windows/macOS.
+      # Linux runs this harness in the eight Xvfb file shards above.
+      - name: Native populated ChatView acceptance (Windows/macOS)
+        if: runner.os != 'Linux'
+        run: node --test tests/chat-workbench-populated-renderer-v1.test.mjs
+
+      - name: Upload native Electron ChatView screenshots
+        if: always() && runner.os != 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: electron-ui-acceptance-native-${{ runner.os }}
+          path: artifacts/ui-acceptance/chat-workbench-populated/
+          if-no-files-found: ignore
+          retention-days: 14
 
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
