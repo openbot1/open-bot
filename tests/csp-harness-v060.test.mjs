@@ -42,7 +42,7 @@ function read(file) {
 // (a) CSP worker-src
 // ---------------------------------------------------------------------------
 
-test('csp-v060: meta CSP có worker-src self tường minh, không blob:/data:', () => {
+test('csp-v060: worker-src remains self-only while data images are explicit, no blob:', () => {
   const html = read(INDEX_HTML);
   const m = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   assert.ok(m, 'index.html phải có meta CSP');
@@ -50,7 +50,14 @@ test('csp-v060: meta CSP có worker-src self tường minh, không blob:/data:',
   assert.match(csp, /(?:^|;\s*)worker-src 'self'(?:;|$)/, `CSP phải có worker-src 'self' — nhận ${csp}`);
   assert.match(csp, /script-src 'self'/, 'script-src vẫn là self (AudioWorklet theo directive này)');
   assert.ok(!csp.includes('blob:'), `CSP không được chứa blob: — nhận ${csp}`);
-  assert.ok(!csp.includes('data:'), `CSP không được chứa data: — nhận ${csp}`);
+  const directive = (name) => csp.split(';').map((part) => part.trim()).find((part) => part.startsWith(name + ' ')) ?? '';
+  assert.equal(directive('default-src'), "default-src 'self'");
+  assert.equal(directive('script-src'), "script-src 'self'");
+  assert.equal(directive('worker-src'), "worker-src 'self'");
+  assert.equal(directive('img-src'), "img-src 'self' data: http: https:");
+  assert.ok(!/default-src[^;]*data:/.test(csp), 'default-src không được cho phép data:');
+  assert.ok(!/script-src[^;]*data:/.test(csp), 'script-src không được cho phép data:');
+  assert.ok(!/worker-src[^;]*data:/.test(csp), 'worker-src không được cho phép data:');
   assert.ok(!/worker-src[^;]*blob:/.test(csp), 'worker-src không được chứa blob:');
   assert.ok(!/script-src[^;]*blob:/.test(csp), 'script-src không được chứa blob: (không nới lỏng chung)');
 });

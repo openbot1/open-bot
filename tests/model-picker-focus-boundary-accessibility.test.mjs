@@ -9,7 +9,7 @@ test('Model Picker exposes a named modal and captures focus from both entry poin
   assert.match(app, /const modelPickerDialogRef = useRef<HTMLDivElement \| null>\(null\)/);
   assert.match(app, /const modelPickerOpenerRef = useRef<HTMLElement \| null>\(null\)/);
   assert.match(app, /const modelPickerTitleId = useId\(\)/);
-  assert.match(app, /useLayoutEffect\(\(\) => \{[\s\S]*?if \(!modelPickerOpen\) return undefined;[\s\S]*?dialog\?\.focus\(\)/);
+  assert.match(app, /useLayoutEffect\(\(\) => \{[\s\S]*?if \(!modelPickerOpen\) return undefined;[\s\S]*?const focusDialog = \(\): void => \{\s*modelPickerDialogRef\.current\?\.focus\(\);\s*\}[\s\S]*?focusDialog\(\)/);
   assert.match(app, /modelPickerOpenerRef\.current = document\.activeElement instanceof HTMLElement/);
   assert.match(app, /onSwitchModel=\{openModelPicker\}/);
   assert.match(app, /onOpenModelPicker=\{\(\) => \{\s*openModelPicker\(\)/);
@@ -26,4 +26,16 @@ test('Model Picker traps Tab and restores focus only to a usable opener', () => 
   assert.match(app, /command-palette-focus-fallback/);
   assert.match(app, /data-testid="model-picker-cancel"/);
   assert.match(chat, /data-testid="chat-change-model"/);
+});
+
+test('Model Picker retries initial focus after async dialog mount and tracks current refs', () => {
+  assert.match(app, /const modelPickerOpenRef = useRef\(modelPickerOpen\)/);
+  assert.match(app, /modelPickerOpenRef\.current = modelPickerOpen/);
+  assert.match(app, /const focusDialog = \(\): void => \{\s*modelPickerDialogRef\.current\?\.focus\(\);\s*\}/);
+  assert.match(app, /window\.requestAnimationFrame\(focusDialog\)/);
+  assert.match(app, /window\.cancelAnimationFrame\(focusFrame\)/);
+  assert.match(app, /const dialog = modelPickerDialogRef\.current;/);
+  assert.match(app, /if \(modelPickerOpenRef\.current\) return/);
+  assert.match(app, /queueMicrotask\(\(\) => \{/);
+  assert.match(app, /\}, \[modelPickerOpen, selectedBotId, bots\]\)/);
 });

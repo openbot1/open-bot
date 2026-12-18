@@ -312,3 +312,17 @@ test('components: no raw HTML rendering, no innerHTML, no direct core import in 
   assert.ok(renderSrc.includes('useT()'), 'render component uses i18n');
   assert.ok(panelSrc.includes('useT()'), 'panel uses i18n');
 });
+
+test('MCP Apps V2 remote images use the explicit consent surface while ui:// resources remain app-local', () => {
+  const renderSrc = read(['apps', 'desktop', 'src', 'renderer', 'components', 'McpAppsRenderV2.tsx']);
+  const consentSrc = read(['apps', 'desktop', 'src', 'renderer', 'components', 'RemoteImageWithConsent.tsx']);
+  assert.ok(renderSrc.includes('RemoteImageWithConsent'), 'remote MCP Apps images must use the shared consent renderer');
+  assert.match(renderSrc, /node\.src\.startsWith\('ui:\/\/'\)/, 'ui:// assets retain the local render path');
+  assert.ok(renderSrc.includes('<RemoteImageWithConsent key={`${key}:${node.src}`} src={node.src} alt={node.alt ?? \'\'} />'), 'remote HTTPS images must render through consent with source-bound identity');
+  assert.match(consentSrc, /const \[requested, setRequested\] = useState\(false\)/);
+  assert.match(consentSrc, /referrerPolicy="no-referrer"/);
+});
+test('MCP Apps V2 remote-image consent is bound to the exact source URL', () => {
+  const renderSrc = read(['apps', 'desktop', 'src', 'renderer', 'components', 'McpAppsRenderV2.tsx']);
+  assert.ok(renderSrc.includes('key={`${key}:${node.src}`}'), 'a changed MCP image URL must receive a fresh consent component');
+});
