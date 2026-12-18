@@ -68,6 +68,23 @@ test('preflight reports gate outcomes without printing credential values', () =>
   assert.doesNotMatch(PREFLIGHT, /console\.(?:log|error)\(process\.env\./);
 });
 
+test('Linux AppImage signing requires the release tag to resolve to the exact protected main dispatch commit before signing', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  const tagGate = job.indexOf('Verify release tag resolves to the protected main dispatch commit');
+  const assetDownload = job.indexOf('Validate the draft release and download the exact asset');
+  const signing = job.indexOf('cosign sign-blob --yes');
+  assert.ok(tagGate >= 0, 'signing job must explicitly validate the release tag target');
+  assert.ok(tagGate < assetDownload, 'release tag target must be checked before artifact download');
+  assert.ok(tagGate < signing, 'release tag target must be checked before requesting Sigstore signing identity');
+  assert.match(job, /git\\/ref\\/tags\\/\$RELEASE_TAG/);
+  assert.match(job, /git\\/tags\\/\$object_sha/);
+  assert.match(job, /object_type.*==.*commit/);
+  assert.match(job, /object_sha.*GITHUB_SHA/);
+  assert.match(job, /for depth in 1 2 3 4 5/);
+});
+
 test('Linux AppImage signing is skipped unless main has branch protection or a ruleset', () => {
   const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
   assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
