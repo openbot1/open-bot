@@ -67,7 +67,7 @@ function rawProxyRequest(proxyUrl, requestText, timeoutMs = 10_000) {
     const onData = (chunk) => {
       if (settled) return;
       received = Buffer.concat([received, chunk]);
-      const end = received.indexOf('\\r\\n\\r\\n');
+      const end = received.indexOf('\r\n\r\n');
       if (end >= 0) {
         settled = true;
         clearTimeout(timer);
@@ -93,7 +93,7 @@ test('raw proxy test helper bounds a peer that never sends response headers', as
   await assert.rejects(
     rawProxyRequest(
       'http://127.0.0.1:' + stalledPort,
-      'GET http://stalled.test/ HTTP/1.1\\r\\nHost: stalled.test\\r\\n\\r\\n',
+      'GET http://stalled.test/ HTTP/1.1\r\nHost: stalled.test\r\n\r\n',
       25,
     ),
     /Timed out waiting for raw proxy response headers after 25 ms/,
