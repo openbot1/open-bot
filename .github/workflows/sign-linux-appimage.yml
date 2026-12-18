@@ -193,6 +193,38 @@ jobs:
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
           echo "identity=$expected_identity" >> "$GITHUB_OUTPUT"
 
+      - name: Re-verify tag and draft target immediately before bundle upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ref_json="$(gh api -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
+          object_type="$(jq -r '.object.type' <<<"$ref_json")"
+          object_sha="$(jq -r '.object.sha' <<<"$ref_json")"
+          for depth in 1 2 3 4 5; do
+            [[ "$object_type" == "tag" ]] || break
+            tag_json="$(gh api -H "Accept: application/vnd.github+json" \
+              "repos/$GITHUB_REPOSITORY/git/tags/$object_sha")"
+            object_type="$(jq -r '.object.type' <<<"$tag_json")"
+            object_sha="$(jq -r '.object.sha' <<<"$tag_json")"
+          done
+          [[ "$object_type" == "commit" && "$object_sha" == "$GITHUB_SHA" ]] || {
+            echo "::error::Release tag moved away from the protected main commit before bundle upload."
+            exit 1
+          }
+
+          release_json="$(gh api -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")"
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == true' \
+            <<<"$release_json" >/dev/null || {
+              echo "::error::The exact release is no longer a draft before bundle upload."
+              exit 1
+            }
+
       - name: Upload the Sigstore bundle to the same draft release
         env:
           GH_TOKEN: ${{ github.token }}
