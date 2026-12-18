@@ -4,9 +4,9 @@
  *  - snapshot cache (diff vs full, token savings)
  *  - egress gate (allowlist, wildcard, form-submit, redirect chain, block log)
  *  - vision fallback (viewport validation, element registry, click audit)
- *  - driver v2 session (fake launcher — no real Chromium)
+ *  - driver v2 fixture sessions (private test launcher — no real Chromium)
  *  - Playwright MCP server mode (JSON-RPC over handleRequest, no stdio)
- *  - 8 agent tools v2 (fake launcher) + i18n browserV2.* (18 keys x 6 locales)
+ *  - 8 agent tools v2 (private fixture launcher) + i18n browserV2.* (18 keys x 6 locales)
  *
  * Run after building the tools package:
  *   npm run build --workspace=@open-bot/tools
