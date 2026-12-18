@@ -110,6 +110,24 @@ test('webhook ssrf: isPrivateIp chặn loopback/private/link-local/metadata, cho
 // assertWebhookUrlPublic (lookup inject fake)
 // ---------------------------------------------------------------------------
 
+
+test('webhook SSRF rejects root-dotted localhost names before DNS resolution', async () => {
+  let lookupCalls = 0;
+  for (const hostname of ['localhost.', 'sub.localhost.']) {
+    await assert.rejects(
+      assertWebhookUrlPublic('http://' + hostname + '/hook', {
+        lookupFn: async () => {
+          lookupCalls += 1;
+          return [{ address: '93.184.216.34' }];
+        },
+      }),
+      /host nội bộ.*localhost/i,
+      hostname,
+    );
+  }
+  assert.equal(lookupCalls, 0, 'root-dotted localhost names must be rejected before DNS');
+});
+
 test('webhook ssrf: assertWebhookUrlPublic chặn IP literal nội bộ + localhost, cho public qua', async () => {
   for (const url of [
     'http://127.0.0.1:11434/api/tags',

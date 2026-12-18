@@ -278,7 +278,9 @@ async function resolveWebhookUrlPublic(
   const host = rawHost.startsWith('[') && rawHost.endsWith(']')
     ? rawHost.slice(1, -1)
     : rawHost;
-  if (!opts.allowInternalUrls && (host === 'localhost' || host.endsWith('.localhost'))) {
+  // A single trailing DNS root dot must not bypass the special-use localhost policy.
+  const policyHost = host.endsWith('.') ? host.slice(0, -1) : host;
+  if (!opts.allowInternalUrls && (policyHost === 'localhost' || policyHost.endsWith('.localhost'))) {
     throw new Error(
       `Chặn SSRF: webhook "${url.hostname}" là host nội bộ (localhost) — webhook không được POST tới service nội bộ.`,
     );
