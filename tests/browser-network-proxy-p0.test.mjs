@@ -540,6 +540,8 @@ test('browser proxy does not create an HTTP upstream after the client disconnect
   );
   await lookupStarted;
   socket.destroy();
+  // Allow the server-side IncomingMessage to observe the reset before DNS completes.
+  await new Promise((resolve) => setImmediate(resolve));
 
   releaseLookup();
   await new Promise((resolve) => setImmediate(resolve));
