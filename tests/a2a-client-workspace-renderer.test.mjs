@@ -275,6 +275,9 @@ test.after(async () => {
 test('A2A client route renders accessible trust/verification/task/network controls in Electron', { skip: !hasDisplay }, async () => {
   assert.equal(await mount('ready'), true);
   await waitFor('document.querySelector(".a2a-client-agent") !== null', 10_000, 'trusted agent card');
+  const trustedDate = await evalJs('(() => { const text = document.querySelector(".a2a-client-agent__trusted")?.textContent ?? ""; const expected = new Date("2026-12-18T10:00:00.000Z").toLocaleString(document.documentElement.lang); return { text, expected, lang: document.documentElement.lang }; })()');
+  assert.ok(trustedDate.lang.length > 0, 'renderer must expose the active UI locale');
+  assert.ok(trustedDate.text.includes(trustedDate.expected), 'trusted-agent timestamp must use the active UI locale');
   await waitFor('document.querySelector(".a2a-network-settings__check input") !== null', 10_000, 'network policy controls');
   await setViewport(1280, 850);
   await sleep(300);
