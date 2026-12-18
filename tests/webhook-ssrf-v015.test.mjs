@@ -1220,3 +1220,50 @@ test('invalid webhook URL errors never echo malformed credential-bearing input',
   }
 });
 
+
+
+test('webhook SSRF: every delivery re-resolves the hostname and rejects a later private DNS answer', async () => {
+  const dir = makeTempDir();
+  let lookupCalls = 0;
+  let requestCalls = 0;
+  try {
+    const dispatcher = new WebhookDispatcher({
+      storePath: path.join(dir, 'webhooks.json'),
+      hmacSecret: 'secret-test',
+      lookupFn: async (hostname) => {
+        assert.equal(hostname, 'rebinding.example');
+        lookupCalls += 1;
+        return lookupCalls === 1
+          ? [{ address: '93.184.216.34' }]
+          : [{ address: '10.0.0.5' }];
+      },
+      requestFn: async (_url, options) => {
+        requestCalls += 1;
+        assert.equal(typeof options.lookup, 'function', 'the first delivery must pin its validated answer');
+        const pinned = await new Promise((resolve, reject) => {
+          options.lookup('rebinding.example', { all: true }, (error, addresses) => {
+            if (error) reject(error);
+            else resolve(addresses);
+          });
+        });
+        assert.deepEqual(pinned, [{ address: '93.184.216.34', family: 4 }]);
+        return { ok: true, status: 204 };
+      },
+    });
+    dispatcher.add('https://rebinding.example/hook', ['run.done']);
+
+    const first = await dispatcher.dispatch(EVENT);
+    assert.equal(first.length, 1);
+    assert.equal(first[0].ok, true);
+    assert.equal(requestCalls, 1);
+
+    const second = await dispatcher.dispatch(EVENT);
+    assert.equal(second.length, 1);
+    assert.equal(second[0].ok, false, 'a later private DNS answer must be reclassified and blocked');
+    assert.match(second[0].error, /Chặn SSRF.*10\\.0\\.0\\.5/);
+    assert.equal(lookupCalls, 2, 'DNS must be re-resolved for each delivery, not cached across events');
+    assert.equal(requestCalls, 1, 'the second delivery must be rejected before transport');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
