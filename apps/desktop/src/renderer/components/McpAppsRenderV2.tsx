@@ -17,6 +17,7 @@
  */
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import RemoteImageWithConsent from './RemoteImageWithConsent';
 
 export type McpRenderV2NodeKind =
   | 'container'
@@ -156,11 +157,14 @@ export default function McpAppsRenderV2({
       case 'divider':
         return <hr key={key} style={{ width: '100%', opacity: 0.4 }} />;
       case 'image':
-        return node.src ? (
-          // Images come only from validated https:// / ui:// URLs.
+        if (!node.src) return null;
+        return node.src.startsWith('ui://') ? (
+          // ui:// resources are app-local; HTTPS resources require user consent.
           // eslint-disable-next-line jsx-a11y/alt-text
           <img key={key} src={node.src} alt={node.alt ?? ''} style={{ maxWidth: '100%', borderRadius: 4 }} />
-        ) : null;
+        ) : (
+          <RemoteImageWithConsent key={`${key}:${node.src}`} src={node.src} alt={node.alt ?? ''} />
+        );
       case 'button':
         return (
           <button

@@ -36,14 +36,20 @@ function read(file) {
   return fs.readFileSync(file, 'utf8');
 }
 
-test('csp-worklet: meta CSP giữ script-src self, không blob:/data:/worker-src', () => {
+test('csp-worklet: meta CSP keeps script/worker self-only even when image data is allowed', () => {
   const html = read(INDEX_HTML);
   const m = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   assert.ok(m, 'index.html phải có meta CSP');
   const csp = m[1];
   assert.match(csp, /script-src 'self'/, 'script-src vẫn là self');
   assert.ok(!csp.includes('blob:'), `CSP không được chứa blob: — nhận ${csp}`);
-  assert.ok(!csp.includes('data:'), `CSP không được chứa data: — nhận ${csp}`);
+  const scriptSrc = csp.split(';').map((part) => part.trim()).find((part) => part.startsWith('script-src ')) ?? '';
+  const workerSrc = csp.split(';').map((part) => part.trim()).find((part) => part.startsWith('worker-src ')) ?? '';
+  assert.equal(scriptSrc, "script-src 'self'");
+  assert.equal(workerSrc, "worker-src 'self'");
+  assert.ok(!/script-src[^;]*data:/.test(csp), 'script-src must not allow data:');
+  assert.ok(!/worker-src[^;]*data:/.test(csp), 'worker-src must not allow data:');
+  assert.ok(/img-src 'self' data:/.test(csp), 'data: images are limited to img-src');
   assert.ok(!/worker-src[^;]*blob:/.test(csp), 'worker-src (nếu có) không được chứa blob:');
 });
 
