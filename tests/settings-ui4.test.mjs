@@ -274,8 +274,10 @@ test('Browser egress status is read-only, main-process owned and visible in Secu
   const shared = src('settings/settingsShared.ts');
   const security = src('SettingsSecurityTab.tsx');
   const toolsIndex = readFileSync(join(repo, 'packages/tools/src/index.ts'), 'utf-8');
+  const packagedSmoke = readFileSync(join(repo, 'scripts/ci/verify-packaged-electron.mjs'), 'utf-8');
   assert.ok(main.includes('getBrowserProcessEgressBoundaryStatus'), 'main must read the shared Browser gate');
   assert.ok(toolsIndex.includes("export { getBrowserProcessEgressBoundaryStatus } from './browserProcessEgressBoundary'"), 'public tools package root must export the read-only Browser readiness getter');
+  assert.ok(packagedSmoke.includes("window.openBot.getBrowserEgressStatus()"), 'packaged Electron smoke must exercise the real Browser status IPC');
   assert.ok(main.includes("registerMainWindowIpcHandler('browser:egress-status'"), 'main must expose a read-only status IPC');
   assert.ok(preload.includes('getBrowserEgressStatus: () => ipcRenderer.invoke(\'browser:egress-status\')'), 'preload must expose the narrow status method');
   assert.ok(shared.includes('browserEgressStatus: BrowserEgressStatusView | null'), 'status must live in parent-owned SettingsShared state');
