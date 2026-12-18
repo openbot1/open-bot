@@ -24,7 +24,7 @@ import {
   resolveA2aBindHost,
 } from '../packages/core/dist/a2a/network.js';
 import { startA2aHttpServer } from '../packages/core/dist/a2a/server.js';
-import { A2aClient, fetchAgentCard } from '../packages/core/dist/a2a/client.js';
+import { A2aClient, fetchAgentCard, fetchAgentCardJws } from '../packages/core/dist/a2a/client.js';
 import { discoverAgent } from '../packages/core/dist/a2a/discovery.js';
 
 const serversToClose = [];
@@ -194,6 +194,10 @@ test('A2A client and card/discovery helpers default to loopback-only without an 
   );
   await assert.rejects(
     () => fetchAgentCard(externalUrl),
+    /loopback|Settings/,
+  );
+  await assert.rejects(
+    () => fetchAgentCardJws(externalUrl, 'AA=='),
     /loopback|Settings/,
   );
 
