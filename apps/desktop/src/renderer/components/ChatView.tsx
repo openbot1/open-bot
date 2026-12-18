@@ -1607,7 +1607,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
             : argumentsCopyState === 'failed'
               ? t('chat.copyFailed')
               : t('chat.copyOutput');
-          const safeResult = ev.result === undefined ? undefined : redactToolEventValue(ev.result);
+          const safeResult = redactToolEventValue(ev.result);
           const safeResultText = safeResult === undefined
             ? undefined
             : typeof safeResult === 'string'

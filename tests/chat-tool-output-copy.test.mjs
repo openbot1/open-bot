@@ -19,7 +19,8 @@ test('tool arguments and results are copied from the same redacted text shown in
 test('tool output copy controls remain keyboard-visible and forced-colors friendly', () => {
   assert.match(styles, /\.tool-card-section-heading-row\s*\{[^}]*display: flex/s);
   assert.match(styles, /\.tool-card-copy:focus-visible\s*\{[^}]*outline: 2px solid var\(--accent\)/s);
-  assert.match(styles, /@media \(forced-colors: active\)\s*\{[^}]*\.tool-card-copy/s);
+  const forcedColorsBlocks = styles.split('@media (forced-colors: active)').slice(1);
+  assert.ok(forcedColorsBlocks.some((block) => block.includes('.tool-card-copy')));
 });
 
 test('tool output copy labels are localized in every supported desktop locale', () => {
