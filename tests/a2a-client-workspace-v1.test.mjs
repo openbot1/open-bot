@@ -9,7 +9,7 @@ test('the professional A2A workspace is mounted by the active desktop route', ()
   const view = read('apps/desktop/src/renderer/components/A2aClientView.tsx');
 
   assert.ok(app.includes("import A2aClientView from './components/A2aClientView'"));
-  assert.ok(app.includes('<A2aClientView onBack={() => setView(\\'chat\\')} />'));
+  assert.ok(app.includes("<A2aClientView onBack={() => setView('chat')} />"));
   assert.ok(view.includes("import './A2aClientView.css'"));
   assert.ok(view.includes('className="main a2a-client-workspace"'));
 });
