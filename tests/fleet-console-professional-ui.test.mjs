@@ -40,6 +40,7 @@ test('Fleet Console uses a scoped responsive workbench without changing IPC cont
   assert.ok(view.includes("'fleet:quotas-set'"));
   assert.ok(view.includes("'fleet:console-add-user'"));
   assert.ok(view.includes("'fleet:console-remove-user'"));
+  assert.ok(view.includes("if (!removed?.removed) throw new Error(t('fleetConsole.actionError'))"), 'quota removal must be confirmed before showing success');
 
   assert.ok(styles.includes('grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr))'));
   assert.ok(styles.includes('.fleet-console-tab--active'));
