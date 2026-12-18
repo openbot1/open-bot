@@ -6,7 +6,7 @@ import path from 'node:path';
 function readDevToolsPort(userDataDir) {
   try {
     const contents = readFileSync(path.join(userDataDir, 'DevToolsActivePort'), 'utf8');
-    const port = Number.parseInt(contents.split(/\\r?\\n/, 1)[0] ?? '', 10);
+    const port = Number.parseInt(contents.split(/\r?\n/, 1)[0] ?? '', 10);
     return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
   } catch {
     return null;
