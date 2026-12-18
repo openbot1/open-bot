@@ -23,6 +23,19 @@ const surfaces = [
   ['Event Stream', 'apps/desktop/src/renderer/components/EventStreamView.tsx', 'toLocaleTimeString(getLocale())'],
   ['Event Log', 'apps/desktop/src/renderer/components/EventLogView.tsx', 'toLocaleString(getLocale())'],
   ['Plan Review', 'apps/desktop/src/renderer/components/PlanReviewView.tsx', 'toLocaleString(getLocale())'],
+  ['Memory version history', 'apps/desktop/src/renderer/components/MemoryPanelV11.tsx', 'toLocaleString(getLocale())'],
+  ['Unified Audit Log', 'apps/desktop/src/renderer/components/AuditLogV15Panel.tsx', 'toLocaleString(getLocale())'],
+  ['Canvas', 'apps/desktop/src/renderer/components/CanvasView.tsx', 'toLocaleString(getLocale())'],
+  ['Trace timeline', 'apps/desktop/src/renderer/components/TraceView.tsx', 'toLocaleString(getLocale())'],
+  ['Risk settings audit', 'apps/desktop/src/renderer/components/RiskSettingsSection.tsx', 'toLocaleString(getLocale())'],
+  ['Computers queue', 'apps/desktop/src/renderer/components/ComputersView.tsx', 'toLocaleString(getLocale())'],
+  ['Memory timeline', 'apps/desktop/src/renderer/components/MemoryTimelineView.tsx', 'toLocaleString(getLocale(), {'],
+  ['Memory notes', 'apps/desktop/src/renderer/components/MemoryNotesView.tsx', 'toLocaleString(getLocale())'],
+  ['Verbatim memory', 'apps/desktop/src/renderer/components/VerbatimMemoryView.tsx', 'toLocaleString(getLocale())'],
+  ['Internet Data', 'apps/desktop/src/renderer/components/InternetDataView.tsx', 'toLocaleString(getLocale())'],
+  ['Harness V2', 'apps/desktop/src/renderer/components/HarnessV2View.tsx', 'toLocaleString(getLocale())'],
+  ['ACP Control Center', 'apps/desktop/src/renderer/components/AcpControlCenterView.tsx', 'toLocaleString(getLocale())'],
+  ['Eval Fleet Dashboard', 'apps/desktop/src/renderer/components/EvalFleetDashboardView.tsx', 'toLocaleString(getLocale())'],
 ];
 
 test('visible workbench date and time labels use the active renderer locale', () => {
