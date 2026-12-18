@@ -227,6 +227,14 @@ test('trustedAgentFromCard(): giữ tên/mô tả/skill/streaming từ card', ()
 // Configured network policy: discovery + trusted send
 // ---------------------------------------------------------------------------
 
+test('A2A tools default to loopback-only when the host omits network policy', async () => {
+  const tools = createA2aTools();
+  const discover = toolNamed(tools, 'a2a_discover');
+  const result = await discover.execute({ url: 'http://192.0.2.1:9/' }, CTX);
+
+  assert.match(result, /^Error:.*(loopback|Settings)/i);
+});
+
 test('configured A2A policy blocks external discovery/send before fetch but keeps loopback usable', async () => {
   const closedPolicy = { allowExternal: false, warningAcknowledged: false };
   const externalUrl = 'http://192.0.2.1:9/';
