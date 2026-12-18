@@ -43,6 +43,7 @@ test('Electron smoke harnesses use per-profile OS-assigned CDP ports', () => {
     'skills-view-v066b-smoke.test.mjs',
     'threads-ui5-smoke.test.mjs',
     'vision-renderer-smoke.test.mjs',
+    'bot-description-v077-renderer.test.mjs',
     'group-view-v073-renderer.test.mjs',
     'sidebar-collapse-v079-renderer.test.mjs',
   ]) {
