@@ -2930,6 +2930,7 @@
   "fleet.v30.wipedPaths": "Rutas eliminadas",
   "fleet.v30.workspace": "Espacio de trabajo",
   "fleet.workspace": "Espacio de trabajo",
+  "fleetConsole.actionError": "No se pudo completar esta acción de la flota.",
   "fleetConsole.addUser": "Añadir usuario",
   "fleetConsole.addUserError": "No se pudo añadir el usuario.",
   "fleetConsole.alertBreach": "Límite superado",
