@@ -196,11 +196,16 @@ export default function AgentTeamsView({ onBack }: Props) {
                           <td>{m.role}</td>
                           <td>{m.status}</td>
                           <td>
-                            {m.currentTaskId
-                              ? detail.tasks.find((task) => task.id === m.currentTaskId)?.title ?? m.currentTaskId
-                              : '—'}
+                            {String(
+                              redactToolEventValue(
+                                m.currentTaskId
+                                  ? detail.tasks.find((task) => task.id === m.currentTaskId)?.title ??
+                                    m.currentTaskId
+                                  : '—',
+                              ),
+                            )}
                           </td>
-                          <td>{m.partition ?? m.worktreePath ?? '—'}</td>
+                          <td>{String(redactToolEventValue(m.partition ?? m.worktreePath ?? '—'))}</td>
                           <td>
                             {t('teamsV109.doneCount', { done: m.tasksDone })} /{' '}
                             {t('teamsV109.failedCount', { failed: m.tasksFailed })}

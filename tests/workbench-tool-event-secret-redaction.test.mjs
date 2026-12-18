@@ -61,6 +61,15 @@ test('Agent Teams v1 and v2 redact teammate summaries, errors, mailbox and revie
     assert.doesNotMatch(source, /\$\{task\.error\}/);
   }
   assert.ok(v1.includes('String(redactToolEventValue(task.title))'));
+  assert.match(
+    v1,
+    /redactToolEventValue\(\s*m\.currentTaskId/,
+    'the teammate current-task title must use the same display-only redaction path as the task list',
+  );
+  assert.ok(
+    v1.includes("redactToolEventValue(m.partition ?? m.worktreePath ?? '—')"),
+    'workspace and partition labels must not bypass display-only credential redaction',
+  );
   assert.ok(v1.includes('String(redactToolEventValue(s.name))'));
   assert.ok(v1.includes('String(redactToolEventValue(s.leadName))'));
   assert.ok(v1.includes('String(redactToolEventValue(selected.goal))'));
