@@ -371,7 +371,7 @@ test('browser: extract by selector returns only that element', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// REAL Chromium smoke test (skips cleanly when no browser is installed)
+// Public default Chromium launch (must remain fail-closed until native containment)
 // ---------------------------------------------------------------------------
 
 test('browser: default Chromium launch is fail-closed until process egress boundary is installed', async () => {
