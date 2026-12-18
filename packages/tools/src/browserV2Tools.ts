@@ -257,7 +257,7 @@ function createBrowserV2ToolsSessionInternal(
     definition: {
       name: 'browser_v2_status',
       description:
-        'Status of the v2 browser session: open/closed, current URL, step count, snapshot-cache savings (tokens saved by diffs), egress-gate checks/blocks, vision-fallback clicks. Read-only, never launches a browser.',
+        'Status of Browser v2 availability and session: reports the fail-closed disabled reason when OS process-tree containment is unavailable; otherwise reports open/closed, URL, step count, cache savings and egress-gate checks. Read-only, never launches a browser.',
       parameters: { type: 'object', properties: {}, required: [] },
     },
     needsApproval: false,
