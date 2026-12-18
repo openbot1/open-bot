@@ -59,7 +59,7 @@ hook never changes process behaviour — it only forwards the error.
 
 ## Tests
 
-`tests/crash-reporting-v086.test.mjs` (22 tests: redaction incl.
+`tests/crash-reporting-v086.test.mjs` (26 tests: redaction incl.
 fake home dir / fake keys, report shape + caps, store round-trip /
 mode 0600 / corrupt files / count + byte rotation, collector gate
 incl. mid-run toggle-off, never-throws) and
