@@ -74,17 +74,22 @@ test('redact: Basic credentials are removed after log prefixes and inside JSON h
   const out = redactCrashText([
     'request headers: Authorization: Basic PREFIXED_BASIC_SECRET_123456',
     '{"Proxy-Authorization": "Basic JSON_BASIC_SECRET_123456"}',
+    '{"Authorization": "Digest username=\\"DIGEST_USER_SECRET\\", realm=\\"DIGEST_REALM_SECRET\\", nonce=\\"DIGEST_NONCE_SECRET\\""}',
   ].join('\n'), REDACT);
 
   assert.equal(out.includes('PREFIXED_BASIC_SECRET_123456'), false);
   assert.equal(out.includes('JSON_BASIC_SECRET_123456'), false);
   assert.ok(out.includes('request headers: Authorization: <redacted>'));
-  const jsonLine = out.split('\n')[1];
+  const jsonLines = out.split('\n');
   assert.equal(
-    JSON.parse(jsonLine)['Proxy-Authorization'],
+    JSON.parse(jsonLines[1])['Proxy-Authorization'],
     '<redacted>',
     'JSON auth header stays syntactically valid while the credential value is removed',
   );
+  assert.equal(JSON.parse(jsonLines[2]).Authorization, '<redacted>');
+  for (const secret of ['DIGEST_USER_SECRET', 'DIGEST_REALM_SECRET', 'DIGEST_NONCE_SECRET']) {
+    assert.equal(out.includes(secret), false, secret + ' must not survive JSON Digest redaction');
+  }
 });
 
 test('redact: escaped log separators keep each PEM block and credential on its own line', () => {
