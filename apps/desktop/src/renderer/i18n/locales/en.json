@@ -2780,6 +2780,8 @@
   "fleet.v29.health.down": "Down",
   "fleet.v29.health.healthy": "Healthy",
   "fleet.v29.health.unknown": "Unknown",
+  "fleet.v29.hostNotConnected": "Host not connected",
+  "fleet.v29.hostNotConnectedDetail": "The task board is not connected to a desktop host. Live task data and actions are unavailable. No sample tasks are shown as real work.",
   "fleet.v29.inputQuestion": "Question",
   "fleet.v29.lastSeen": "Last seen",
   "fleet.v29.latency": "Latency",
