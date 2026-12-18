@@ -3032,7 +3032,9 @@
   "fleetSchedule.planError": "No se pudo planificar la ubicación.",
   "fleetSchedule.planResult": "Plan de ubicación",
   "fleetSchedule.queue": "Cola de ubicaciones",
+  "fleetSchedule.queueActionError": "No se pudo completar esa acción de la cola. Actualiza la cola e inténtalo de nuevo.",
   "fleetSchedule.queueEmpty": "No hay ubicaciones en espera.",
+  "fleetSchedule.queueLoadError": "No se pudo cargar la cola de ubicaciones. Actualiza para volver a intentarlo.",
   "fleetSchedule.score": "puntuación {score}",
   "fleetSchedule.strategy": "Estrategia",
   "fleetSchedule.strategyBinpack": "Compactar (el más lleno primero)",
@@ -9576,7 +9578,5 @@
   "workspace.snapshot": "Instantánea",
   "workspace.snapshotCreate": "Crear instantánea",
   "workspace.snapshotRestore": "Restaurar instantánea",
-  "workspace.title": "Espacios de trabajo",
-  "fleetSchedule.queueActionError": "No se pudo completar esa acción de la cola. Actualiza la cola e inténtalo de nuevo.",
-  "fleetSchedule.queueLoadError": "No se pudo cargar la cola de ubicaciones. Actualiza para volver a intentarlo."
+  "workspace.title": "Espacios de trabajo"
 }

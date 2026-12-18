@@ -3032,7 +3032,9 @@
   "fleetSchedule.planError": "Không lập kế hoạch được.",
   "fleetSchedule.planResult": "Kế hoạch đặt",
   "fleetSchedule.queue": "Hàng đợi placement",
+  "fleetSchedule.queueActionError": "Không thể hoàn tất thao tác hàng đợi. Hãy làm mới hàng đợi rồi thử lại.",
   "fleetSchedule.queueEmpty": "Không có placement nào đang chờ.",
+  "fleetSchedule.queueLoadError": "Không tải được hàng đợi placement. Hãy làm mới để thử lại.",
   "fleetSchedule.score": "điểm {score}",
   "fleetSchedule.strategy": "Chiến lược",
   "fleetSchedule.strategyBinpack": "Binpack (đầy trước)",
@@ -9576,7 +9578,5 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
-  "workspace.title": "Workspace",
-  "fleetSchedule.queueActionError": "Không thể hoàn tất thao tác hàng đợi. Hãy làm mới hàng đợi rồi thử lại.",
-  "fleetSchedule.queueLoadError": "Không tải được hàng đợi placement. Hãy làm mới để thử lại."
+  "workspace.title": "Workspace"
 }

@@ -3032,7 +3032,9 @@
   "fleetSchedule.planError": "无法规划放置。",
   "fleetSchedule.planResult": "放置计划",
   "fleetSchedule.queue": "放置队列",
+  "fleetSchedule.queueActionError": "无法完成此队列操作。请刷新队列后重试。",
   "fleetSchedule.queueEmpty": "没有等待中的放置。",
+  "fleetSchedule.queueLoadError": "无法加载放置队列。请刷新后重试。",
   "fleetSchedule.score": "得分 {score}",
   "fleetSchedule.strategy": "策略",
   "fleetSchedule.strategyBinpack": "装箱（先填满）",
@@ -9576,7 +9578,5 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区",
-  "fleetSchedule.queueActionError": "无法完成此队列操作。请刷新队列后重试。",
-  "fleetSchedule.queueLoadError": "无法加载放置队列。请刷新后重试。"
+  "workspace.title": "工作区"
 }

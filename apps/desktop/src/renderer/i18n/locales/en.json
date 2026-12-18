@@ -3032,7 +3032,9 @@
   "fleetSchedule.planError": "Could not plan this placement.",
   "fleetSchedule.planResult": "Placement plan",
   "fleetSchedule.queue": "Placement queue",
+  "fleetSchedule.queueActionError": "That queue action could not be completed. Refresh the queue and try again.",
   "fleetSchedule.queueEmpty": "No placements waiting.",
+  "fleetSchedule.queueLoadError": "Could not load the placement queue. Refresh to try again.",
   "fleetSchedule.score": "score {score}",
   "fleetSchedule.strategy": "Strategy",
   "fleetSchedule.strategyBinpack": "Binpack (fullest first)",
@@ -9576,7 +9578,5 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
-  "workspace.title": "Workspaces",
-  "fleetSchedule.queueActionError": "That queue action could not be completed. Refresh the queue and try again.",
-  "fleetSchedule.queueLoadError": "Could not load the placement queue. Refresh to try again."
+  "workspace.title": "Workspaces"
 }
