@@ -42,3 +42,16 @@ test('Chat workspace remains responsive and respects reduced-motion and forced-c
   assert.match(workspaceStyles, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*scroll-behavior: auto/s);
   assert.match(workspaceStyles, /@media \(forced-colors: active\)\s*\{[^}]*outline: 2px solid Highlight/s);
 });
+
+test('completed tool output stays neutral while the status chip carries success semantics', () => {
+  assert.match(
+    workspaceStyles,
+    /\.tool-card-result pre\.result\s*\{\s*color: var\(--text\);\s*\}/s,
+    'tool output uses the active theme text color instead of implying every result is successful',
+  );
+  assert.match(
+    workspaceStyles,
+    /\.tool-card-status-done\s*\{[^}]*color: var\(--ok\)/s,
+    'the distinct completed status chip retains its success color',
+  );
+});

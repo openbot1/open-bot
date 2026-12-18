@@ -127,14 +127,14 @@ export default function AgentTeamsV2View({ onBack }: Props) {
               {selected.cost.warnings.length > 0 && (
                 <ul>
                   {selected.cost.warnings.map((w) => (
-                    <li key={String(redactToolEventValue(w))}>⚠️ {String(redactToolEventValue(w))}</li>
+                    <li key={w}>⚠️ {String(redactToolEventValue(w))}</li>
                   ))}
                 </ul>
               )}
               {selected.sizeCheck.warnings.length > 0 && (
                 <ul>
                   {selected.sizeCheck.warnings.map((w) => (
-                    <li key={String(redactToolEventValue(w))}>
+                    <li key={w}>
                       ⚠️ {t('teamsV2.sizeWarning')}: {String(redactToolEventValue(w))}
                     </li>
                   ))}
@@ -163,7 +163,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                       </td>
                       <td>{m.role}</td>
                       <td>{m.status}</td>
-                      <td>{String(redactToolEventValue(m.currentTaskTitle ?? '—'))}</td>
+                      <td>{m.currentTaskTitle ? String(redactToolEventValue(m.currentTaskTitle)) : '—'}</td>
                       <td>{m.sessionOpen ? t('teamsV2.sessionOpen') : t('teamsV2.sessionClosed')}</td>
                       <td>{m.assignedTaskIds.length}</td>
                       <td>
@@ -186,7 +186,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                       {task.dependsOn.length > 0
                         ? ` — ${t('teamsV2.dependsOn')}: ${task.dependsOn.join(', ')}`
                         : ''}
-                      {` — ${t('teamsV2.claimedBy')}: ${teammateName(task.claimedBy)}`}
+                      {` — ${t('teamsV2.claimedBy')}: ${String(redactToolEventValue(teammateName(task.claimedBy)))}`}
                       {task.status === 'pending' &&
                       task.dependsOn.every(
                         (dep) => selected.tasks.find((x) => x.id === dep)?.status === 'done',
@@ -241,7 +241,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                   {selected.recentMessages.map((m) => (
                     <li key={m.id}>
                       [{m.kind}] {t('teamsV2.from')}: {String(redactToolEventValue(m.fromName))} →{' '}
-                      {m.toName === '*' ? '★' : m.toName}: {String(redactToolEventValue(m.body))}
+                      {m.toName === '*' ? '★' : String(redactToolEventValue(m.toName))}: {String(redactToolEventValue(m.body))}
                       {m.read ? '' : ` (${t('teamsV2.unread')})`}
                     </li>
                   ))}
