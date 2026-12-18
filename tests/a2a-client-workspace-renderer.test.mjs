@@ -278,6 +278,23 @@ test('A2A client route renders accessible trust/verification/task/network contro
   const trustedDate = await evalJs('(() => { const text = document.querySelector(".a2a-client-agent__trusted")?.textContent ?? ""; const expected = new Date("2026-12-18T10:00:00.000Z").toLocaleString(document.documentElement.lang); return { text, expected, lang: document.documentElement.lang }; })()');
   assert.equal(trustedDate.lang, 'vi', 'renderer harness must use the Vietnamese UI locale');
   assert.ok(trustedDate.text.includes(trustedDate.expected), 'trusted-agent timestamp must use the active UI locale');
+
+  const englishLocale = await evalJs('window.__setA2aLocale("en")');
+  assert.equal(englishLocale, 'en');
+  await waitFor(
+    'document.querySelector(".a2a-client-agent__trusted")?.textContent?.includes(new Date("2026-12-18T10:00:00.000Z").toLocaleString("en"))',
+    5_000,
+    'trusted-agent timestamp after changing the active UI locale to English',
+  );
+  const englishExpected = await evalJs('new Date("2026-12-18T10:00:00.000Z").toLocaleString("en")');
+  assert.notEqual(englishExpected, trustedDate.expected, 'fixture date must distinguish Vietnamese and English formatting');
+  const vietnameseLocale = await evalJs('window.__setA2aLocale("vi")');
+  assert.equal(vietnameseLocale, 'vi');
+  await waitFor(
+    'document.querySelector(".a2a-client-agent__trusted")?.textContent?.includes(new Date("2026-12-18T10:00:00.000Z").toLocaleString("vi"))',
+    5_000,
+    'trusted-agent timestamp after switching back to Vietnamese',
+  );
   await waitFor('document.querySelector(".a2a-network-settings__check input") !== null', 10_000, 'network policy controls');
   await setViewport(1280, 850);
   await sleep(300);
