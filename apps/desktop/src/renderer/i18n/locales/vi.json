@@ -803,6 +803,8 @@
   "chat.copiedMessage": "Đã sao chép",
   "chat.copyCode": "Sao chép mã",
   "chat.copyFailed": "Không sao chép được",
+  "chat.copyOutput": "Sao chép đầu ra",
+  "chat.copiedOutput": "Đã sao chép",
   "chat.copyMessage": "Sao chép câu trả lời",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
+const styles = read('apps/desktop/src/renderer/styles.css');
+
+test('tool arguments and results are copied from the same redacted text shown in Chat', () => {
+  assert.match(chat, /const safeArguments = JSON\.stringify\(\s*redactToolEventValue\(/s);
+  assert.ok(chat.includes("copyToolOutput(ev.id, 'arguments', safeArguments)"));
+  assert.match(chat, /const safeResult = ev\.result === undefined \? undefined : redactToolEventValue\(ev\.result\)/);
+  assert.ok(chat.includes("copyToolOutput(ev.id, 'result', safeResultText)"));
+  assert.ok(chat.includes('copy-tool-arguments-'));
+  assert.ok(chat.includes('copy-tool-result-'));
+  assert.match(chat, /role="status" aria-live="polite" aria-atomic="true"/);
+});
+
+test('tool output copy controls remain keyboard-visible and forced-colors friendly', () => {
+  assert.match(styles, /\.tool-card-section-heading-row\s*\{[^}]*display: flex/s);
+  assert.match(styles, /\.tool-card-copy:focus-visible\s*\{[^}]*outline: 2px solid var\(--accent\)/s);
+  assert.match(styles, /@media \(forced-colors: active\)\s*\{[^}]*\.tool-card-copy/s);
+});
+
+test('tool output copy labels are localized in every supported desktop locale', () => {
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
+    assert.equal(typeof messages['chat.copyOutput'], 'string', locale + ' copy label');
+    assert.equal(typeof messages['chat.copiedOutput'], 'string', locale + ' success label');
+    assert.ok(messages['chat.copyOutput'].length > 0);
+    assert.ok(messages['chat.copiedOutput'].length > 0);
+  }
+});

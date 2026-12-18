@@ -803,6 +803,8 @@
   "chat.copiedMessage": "Copiado",
   "chat.copyCode": "Copiar código",
   "chat.copyFailed": "No se pudo copiar",
+  "chat.copyOutput": "Copiar salida",
+  "chat.copiedOutput": "Copiado",
   "chat.copyMessage": "Copiar respuesta",
   "chat.defaultModel": "modelo predeterminado",
   "chat.dropFilesHere": "Suelta aquí los archivos para adjuntarlos",

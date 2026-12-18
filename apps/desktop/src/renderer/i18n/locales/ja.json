@@ -803,6 +803,8 @@
   "chat.copiedMessage": "コピーしました",
   "chat.copyCode": "コードをコピー",
   "chat.copyFailed": "コピーできませんでした",
+  "chat.copyOutput": "出力をコピー",
+  "chat.copiedOutput": "コピーしました",
   "chat.copyMessage": "回答をコピー",
   "chat.defaultModel": "既定モデル",
   "chat.dropFilesHere": "ここにファイルをドロップして添付",
