@@ -150,7 +150,7 @@ function joinUrl(base: string, suffix: string): string {
  * Cross-origin redirects never receive the original bearer token. POST requests
  * only follow 307/308 so the method and body cannot silently change.
  */
-async function fetchWithA2aNetworkPolicy(
+export async function fetchWithA2aNetworkPolicy(
   url: string,
   init: RequestInit,
   networkPolicy: A2aNetworkPolicy | undefined,
