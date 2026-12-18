@@ -100,9 +100,9 @@ test('the tools package root loads public exports through ESM and CommonJS', asy
 
 test('the published tools package blocks deep imports for ESM and CommonJS', async () => {
   assert.deepEqual(Object.keys(toolsPackage.exports).sort(), ['.']);
-  assert.match(import.meta.resolve('@open-bot/tools'), /dist\\/index\\.js$/);
+  assert.ok(import.meta.resolve('@open-bot/tools').endsWith('/dist/index.js'));
   const require = createRequire(import.meta.url);
-  assert.match(require.resolve('@open-bot/tools'), /dist\\/index\\.js$/);
+  assert.ok(require.resolve('@open-bot/tools').endsWith('/dist/index.js'));
 
   for (const subpath of [
     'dist/browserAutomation.js',
