@@ -1,0 +1,104 @@
+name: Electron Builder tar 8 / node-gyp 13 compatibility
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "tests/electron-builder-tar8-overrides.test.mjs"
+      - "tests/electron-builder-semver-override.test.mjs"
+      - "tests/electron-builder-glob-absolute-ignore.test.mjs"
+      - "scripts/patch-glob-absolute-ignore.mjs"
+      - "docs/security/electron-builder-glob-advisory-triage.md"
+      - ".github/scripts/check-semver-audit.mjs"
+      - ".github/workflows/ci-electron-builder-tar8-compat.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  electron-builder-tar8:
+    name: Electron Builder tar 8 + node-gyp 13 packaging
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pinned Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Install exact npm-generated lockfile
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm ci
+
+      - name: Verify safe transitive versions and unchanged upstream ranges
+        run: node --test tests/electron-builder-tar8-overrides.test.mjs tests/electron-builder-semver-override.test.mjs
+
+      - name: Verify API-preserving glob 7 absolute-ignore backport
+        run: node --test tests/electron-builder-glob-absolute-ignore.test.mjs
+
+      - name: Build and typecheck all workspaces
+        run: |
+          npm run build
+          npm run typecheck
+
+      - name: Package Linux desktop directory with Electron Builder
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir
+
+      - name: Confirm tar, node-gyp and semver advisories are absent
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_status=$?
+          set -e
+          case "$audit_status" in 0|1) ;; *) exit "$audit_status" ;; esac
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync, readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          assert.equal(report.vulnerabilities?.tar ?? null, null, 'tar must not have an npm-audit advisory');
+          assert.equal(report.vulnerabilities?.['node-gyp'] ?? null, null, 'node-gyp must not have an npm-audit advisory');
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('Whole-tree audit counts (unrelated findings may remain):');
+          console.log(JSON.stringify(counts, null, 2));
+          const rows = Object.entries(report.vulnerabilities ?? {});
+          const viaText = (item) => (item.via ?? []).map((entry) => (
+            typeof entry === 'string' ? entry : (entry.url ? '[' + entry.name + '](' + entry.url + ')' : entry.name)
+          )).join('; ');
+          const summary = [
+            '# Electron 45 aggregate-lock npm audit',
+            '',
+            '- Toolchain: Node `24.24.0`, npm `11.21.3`',
+            '- Whole-tree counts: `' + JSON.stringify(counts) + '`',
+            '- Targeted tar/node-gyp/semver advisory assertions: passed',
+            '',
+            '| Package | Severity | Direct | Vulnerable range | Fix available | Nodes | Advisories |',
+            '|---|---|---:|---|---|---|---|',
+            ...rows.map(([name, item]) => '| ' + name + ' | ' + item.severity + ' | ' +
+              (item.isDirect ? 'yes' : 'no') + ' | ' + (item.range ?? '') + ' | ' +
+              JSON.stringify(item.fixAvailable) + ' | ' + (item.nodes ?? []).join(', ') + ' | ' +
+              viaText(item) + ' |'),
+            '',
+            'This is a diagnostic report; unrelated remaining entries are not claimed as fixed by the tar/node-gyp/semver patch.'
+          ];
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\n') + '\n');
+          NODE
+          node .github/scripts/check-semver-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$audit_status"
+
+      - name: Upload complete aggregate-lock npm audit JSON
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: electron-45-aggregate-npm-audit
+          path: ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 30

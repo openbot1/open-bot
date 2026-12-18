@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';
 import type { VisionAttachment } from './components/composer';
@@ -7,53 +7,53 @@ import TasksToggleButton from './components/TasksToggleButton';
 import ApprovalTray from './components/ApprovalTray';
 import { countPendingByBot } from './components/botList';
 import { diffTurnUsage } from './components/turnUsage';
-import GroupView from './components/GroupView';
-import ChannelsView from './components/ChannelsView';
+
+
 import AskUserCard from './components/AskUserCard';
 import ElicitationModal, {
   type ElicitationRequestView,
   type ElicitationResultView,
 } from './components/ElicitationModal';
-import SettingsView from './components/SettingsView';
-import ConnectedAppsView from './components/ConnectedAppsView';
-import SkillsView from './components/SkillsView';
-import MemoryView from './components/MemoryView';
-import CanvasView from './components/CanvasView';
-import AutomationsView from './components/AutomationsView';
-import HarnessV2View from './components/HarnessV2View';
-import TraceView from './components/TraceView';
-import EventLogView from './components/EventLogView';
-import VoiceSessionPanel from './components/VoiceSessionPanel';
-import RunReplayView from './components/RunReplayView';
-import AgUiPanel from './components/agui/AgUiPanel';
-import InternetDataView from './components/InternetDataView';
-import PlanReviewView, { type PendingPlan } from './components/PlanReviewView';
-import AgentMarketplaceView from './components/AgentMarketplaceView';
-import McpMarketplaceView from './components/McpMarketplaceView';
-import McpAppsView from './components/McpAppsView';
-import McpTasksView from './components/McpTasksView';
+
+
+
+
+
+
+
+
+
+
+
+
+
+import type { PendingPlan } from './components/PlanReviewView';
+
+
+
+
 // v1.06 (Team T5): MCP Tasks monitor panel + Doctor/Team/Engine panel.
-import McpTasksMonitorPanel from './components/McpTasksMonitorPanel';
-import DoctorTeamPanel from './components/DoctorTeamPanel';
-import A2aClientView from './components/A2aClientView';
-import TeamView from './components/TeamView';
-import ComputersView from './components/ComputersView';
-import AcpControlCenterView from './components/AcpControlCenterView';
-import FleetView from './components/FleetView';
-import AgentTeamsView from './components/AgentTeamsView';
+
+
+
+
+
+
+
+
 // v1.10 (Team T3): Agent Teams v2 dashboard.
-import AgentTeamsV2View from './components/AgentTeamsV2View';
-import AgentTeamsV3View from './components/AgentTeamsV3View';
+
+
 // v1.02 (Team T6): fleet console v2 + bot/plugin marketplaces.
-import FleetConsoleView from './components/FleetConsoleView';
-import BotMarketplaceView from './components/BotMarketplaceView';
-import PluginMarketplaceView from './components/PluginMarketplaceView';
+
+
+
 // v1.03 (Team T6): event-stream viewer + eval harness.
-import EventStreamView from './components/EventStreamView';
-import EvalHarnessView from './components/EvalHarnessView';
-import EvalV111View from './components/EvalV111View';
-import EvalFleetDashboardView from './components/EvalFleetDashboardView';
-import ToolsView from './components/ToolsView';
+
+
+
+
+
 import BotForm from './components/BotForm';
 import BudgetMeter from './components/BudgetMeter';
 import ModelPicker from './components/ModelPicker';
@@ -61,10 +61,10 @@ import A2aPersistAlert from './components/A2aPersistAlert';
 import AppErrorBanner from './components/AppErrorBanner';
 import UpdateBanner from './components/UpdateBanner';
 import CheckpointPanel from './components/CheckpointPanel';
-import OnboardingView from './components/OnboardingView';
+
 import CommandPalette from './components/CommandPalette';
-import DashboardView from './components/DashboardView';
-import PlanView from './components/PlanView';
+
+
 import {
   conversationIdForCopy,
   parseBotMeta,
@@ -84,6 +84,49 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
+
+// Route-only screens stay out of the initial chat bundle until the user opens them.
+const GroupView = lazy(() => import('./components/GroupView'));
+const ChannelsView = lazy(() => import('./components/ChannelsView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+const ConnectedAppsView = lazy(() => import('./components/ConnectedAppsView'));
+const SkillsView = lazy(() => import('./components/SkillsView'));
+const MemoryView = lazy(() => import('./components/MemoryView'));
+const CanvasView = lazy(() => import('./components/CanvasView'));
+const AutomationsView = lazy(() => import('./components/AutomationsView'));
+const HarnessV2View = lazy(() => import('./components/HarnessV2View'));
+const TraceView = lazy(() => import('./components/TraceView'));
+const EventLogView = lazy(() => import('./components/EventLogView'));
+const VoiceSessionPanel = lazy(() => import('./components/VoiceSessionPanel'));
+const RunReplayView = lazy(() => import('./components/RunReplayView'));
+const AgUiPanel = lazy(() => import('./components/agui/AgUiPanel'));
+const InternetDataView = lazy(() => import('./components/InternetDataView'));
+const PlanReviewView = lazy(() => import('./components/PlanReviewView'));
+const AgentMarketplaceView = lazy(() => import('./components/AgentMarketplaceView'));
+const McpMarketplaceView = lazy(() => import('./components/McpMarketplaceView'));
+const McpAppsView = lazy(() => import('./components/McpAppsView'));
+const McpTasksView = lazy(() => import('./components/McpTasksView'));
+const McpTasksMonitorPanel = lazy(() => import('./components/McpTasksMonitorPanel'));
+const DoctorTeamPanel = lazy(() => import('./components/DoctorTeamPanel'));
+const A2aClientView = lazy(() => import('./components/A2aClientView'));
+const TeamView = lazy(() => import('./components/TeamView'));
+const ComputersView = lazy(() => import('./components/ComputersView'));
+const AcpControlCenterView = lazy(() => import('./components/AcpControlCenterView'));
+const FleetView = lazy(() => import('./components/FleetView'));
+const AgentTeamsView = lazy(() => import('./components/AgentTeamsView'));
+const AgentTeamsV2View = lazy(() => import('./components/AgentTeamsV2View'));
+const AgentTeamsV3View = lazy(() => import('./components/AgentTeamsV3View'));
+const FleetConsoleView = lazy(() => import('./components/FleetConsoleView'));
+const BotMarketplaceView = lazy(() => import('./components/BotMarketplaceView'));
+const PluginMarketplaceView = lazy(() => import('./components/PluginMarketplaceView'));
+const EventStreamView = lazy(() => import('./components/EventStreamView'));
+const EvalHarnessView = lazy(() => import('./components/EvalHarnessView'));
+const EvalV111View = lazy(() => import('./components/EvalV111View'));
+const EvalFleetDashboardView = lazy(() => import('./components/EvalFleetDashboardView'));
+const ToolsView = lazy(() => import('./components/ToolsView'));
+const OnboardingView = lazy(() => import('./components/OnboardingView'));
+const DashboardView = lazy(() => import('./components/DashboardView'));
+const PlanView = lazy(() => import('./components/PlanView'));
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -147,6 +190,9 @@ export default function App() {
   // header source line. The rail is reloaded when the selected bot
   // changes and when main pushes a new engines snapshot.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const modelPickerDialogRef = useRef<HTMLDivElement | null>(null);
+  const modelPickerOpenerRef = useRef<HTMLElement | null>(null);
+  const modelPickerTitleId = useId();
   const [rail, setRail] = useState<ProviderRailView | null>(null);
   // v0.28: A2A task persist status — warning banner when saving fails
   // after all retries. `dismissed` only hides the banner for this
@@ -469,6 +515,69 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [paletteOpen, deleteBotTarget, formOpen, modelPickerOpen]);
 
+  // Keep keyboard focus inside the Model Picker while it is open, and return
+  // to the invoking control only when that control is still usable.
+  useLayoutEffect(() => {
+    if (!modelPickerOpen) return undefined;
+    const dialog = modelPickerDialogRef.current;
+    dialog?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      const opener = modelPickerOpenerRef.current;
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (opener && canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      document.querySelector<HTMLElement>('[data-testid="command-palette-focus-fallback"]')?.focus();
+    };
+  }, [modelPickerOpen]);
   // Load bots on first render.
   useEffect(() => {
     // v0.60 (UI-10): the onboarding guard needs to know the list really
@@ -618,6 +727,13 @@ export default function App() {
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : t('modelPicker.switchError'));
     }
+  };
+
+  const openModelPicker = (): void => {
+    modelPickerOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    setModelPickerOpen(true);
   };
 
   // Subscribe to main-process streams (once).
@@ -1369,7 +1485,7 @@ export default function App() {
           just the chat pane, so the error never goes unnoticed. */}
       {/* v0.79c: `app-body` — the tray stacks UNDER the main pane on
           narrow windows (see the 720px breakpoint in styles.css). */}
-      <div className="app-body" style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+      <div className="app-body" tabIndex={-1} data-testid="command-palette-focus-fallback" style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
         {a2aPersistStatus && !a2aPersistStatus.ok && !a2aPersistDismissed && (
           <A2aPersistAlert status={a2aPersistStatus} onDismiss={() => setA2aPersistDismissed(true)} />
@@ -1389,6 +1505,7 @@ export default function App() {
           />
         )}
         <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+          <Suspense fallback={<div className="main" role="status" aria-live="polite">{t('canvas.loading')}</div>}>
           {view === 'dashboard' ? (
             <DashboardView
               bots={bots}
@@ -1685,6 +1802,8 @@ export default function App() {
               )}
               <ChatView
                 bot={selectedBot}
+                conversationKey={selectedThreadId}
+                threadId={selectedThreadId}
                 messages={messages}
                 status={status}
                 toolEvents={toolEvents}
@@ -1697,7 +1816,7 @@ export default function App() {
                     ? railSourceLabel(rail?.entries.find((e) => e.providerId === selectedBot.providerId))
                     : null
                 }
-                onSwitchModel={() => setModelPickerOpen(true)}
+                onSwitchModel={openModelPicker}
               />
               {/* v0.60 (UI-9): approval / permission / interrupt cards
                   no longer pile up under this chat — they live in the
@@ -1775,6 +1894,7 @@ export default function App() {
             )}
           </>
         )}
+          </Suspense>
         </div>
         </div>
         {/* v0.60 (UI-9): approval tray — right dock, all bots, every
@@ -1820,7 +1940,7 @@ export default function App() {
             setPaletteOpen(false);
           }}
           onOpenModelPicker={() => {
-            setModelPickerOpen(true);
+            openModelPicker();
             setPaletteOpen(false);
           }}
           onRunAutomation={(automationId) => {
@@ -1859,8 +1979,17 @@ export default function App() {
       {formOpen && <BotForm initial={formBot} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setView('settings'); }} />}
       {modelPickerOpen && selectedBot && (
         <div className="modal-backdrop" onClick={() => setModelPickerOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t('modelPicker.title')}</h2>
+          <div
+            ref={modelPickerDialogRef}
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={modelPickerTitleId}
+            data-testid="model-picker-dialog"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id={modelPickerTitleId}>{t('modelPicker.title')}</h2>
             <ModelPicker
               value={{ providerId: selectedBot.providerId, model: selectedBot.model }}
               onSelect={(sel) => void switchBotModel(sel.providerId, sel.model)}
@@ -1872,7 +2001,7 @@ export default function App() {
               disabledProviders={selectedBot.disabledProviders}
             />
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
+              <button type="button" className="btn secondary" data-testid="model-picker-cancel" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
             </div>
           </div>
         </div>

@@ -21,10 +21,12 @@ went wrong. It is **opt-in and local-only**:
   home paths, chat content, file contents, env vars, keys/tokens.
 - **No sending.** Reports are stored as one JSON file each under
   `<userData>/crash-reports/` (mode 0600), at most 50 reports / 5 MB
-  total — oldest deleted first (rotation). There is **no send
-  endpoint** in this wave and no "send" button in the UI; `sent` is
-  always `false`. Sending (only when the user presses "send"
-  explicitly) is a later wave.
+  total — oldest deleted first (rotation). Renderer-originated reports
+  are additionally limited to five distinct reports per one-minute
+  window; main-process crash reports do not share this renderer quota.
+  There is **no send endpoint** in this wave and no "send" button in
+  the UI; `sent` is always `false`. Sending (only when the user presses
+  "send" explicitly) is a later wave.
 - **UI:** Settings → Security → crash reports section: toggle, list
   (time, source, kind, redacted message), open for detail, delete
   one / delete all (two-step confirm).
@@ -57,7 +59,7 @@ hook never changes process behaviour — it only forwards the error.
 
 ## Tests
 
-`tests/crash-reporting-v086.test.mjs` (21 tests: redaction incl.
+`tests/crash-reporting-v086.test.mjs` (26 tests: redaction incl.
 fake home dir / fake keys, report shape + caps, store round-trip /
 mode 0600 / corrupt files / count + byte rotation, collector gate
 incl. mid-run toggle-off, never-throws) and
