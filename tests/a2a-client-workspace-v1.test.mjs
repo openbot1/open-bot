@@ -63,6 +63,12 @@ test('A2A desktop trust and send IPC enforce the persisted network opt-in', () =
   assert.match(trustedSendHandler, /const policy = readA2aNetworkPolicy\(\);[\s\S]*new A2aClient\(\{ baseUrl, timeoutMs, networkPolicy: policy \}\)/);
 });
 
+test('A2A package tools propagate configured network policy to discovery and send', () => {
+  const tools = read('packages/tools/src/a2aTools.ts');
+  assert.ok(tools.includes('return new A2aClient({ baseUrl: agent.baseUrl, timeoutMs, networkPolicy: opts.networkPolicy });'));
+  assert.ok(tools.includes('fetchAgentCard(url, { timeoutMs: defaultTimeoutMs, token, networkPolicy: opts.networkPolicy })'));
+});
+
 test('A2A workspace styling covers narrow screens, forced colors and reduced motion', () => {
   const styles = read('apps/desktop/src/renderer/components/A2aClientView.css');
 
