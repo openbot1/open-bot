@@ -230,7 +230,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
             <option value="all">{t('fleet.v29.allStates')}</option>
             {STATE_ORDER.map((state) => (
               <option key={state} value={state}>
-                {t('fleet.v29.state.' + state)}
+                {t(`fleet.v29.state.${state}`)}
               </option>
             ))}
           </select>
@@ -273,7 +273,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
                 >
                   <span className="a2a-task-board__task-title">{task.title}</span>
                   <span className="a2a-task-board__status" data-state={task.state}>
-                    {t('fleet.v29.state.' + task.state)}
+                    {t(`fleet.v29.state.${task.state}`)}
                   </span>
                   {task.simulated && <span className="a2a-task-board__tag">{t('fleet.v29.simulated')}</span>}
                   {task.costCapBreached && <span className="a2a-task-board__tag a2a-task-board__tag--warning">{t('fleet.v29.costCapBreached')}</span>}
