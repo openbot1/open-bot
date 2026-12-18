@@ -145,6 +145,57 @@ function joinUrl(base: string, suffix: string): string {
   return base.replace(/\/+$/, '') + suffix;
 }
 
+/**
+ * Follow A2A redirects only when every hop is allowed by the supplied policy.
+ * Cross-origin redirects never receive the original bearer token. POST requests
+ * only follow 307/308 so the method and body cannot silently change.
+ */
+async function fetchWithA2aNetworkPolicy(
+  url: string,
+  init: RequestInit,
+  networkPolicy: A2aNetworkPolicy | undefined,
+): Promise<Response> {
+  if (networkPolicy === undefined) return fetch(url, init);
+
+  let currentUrl = new URL(url);
+  let requestInit: RequestInit = { ...init, redirect: 'manual' };
+  const maxRedirects = 5;
+
+  for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
+    assertA2aUrlAllowed(currentUrl.toString(), networkPolicy);
+    const response = await fetch(currentUrl.toString(), requestInit);
+    const isRedirect = [301, 302, 303, 307, 308].includes(response.status);
+    if (!isRedirect) return response;
+
+    const location = response.headers.get('location');
+    if (!location) return response;
+    if (redirects === maxRedirects) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new A2aError(`A2A request tới ${currentUrl.toString()} vượt quá ${maxRedirects} redirect.`);
+    }
+
+    const nextUrl = new URL(location, currentUrl);
+    assertA2aUrlAllowed(nextUrl.toString(), networkPolicy);
+
+    const method = (requestInit.method ?? 'GET').toUpperCase();
+    if (method === 'POST' && [301, 302, 303].includes(response.status)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new A2aError('A2A JSON-RPC endpoint trả redirect không giữ nguyên POST; request đã bị chặn.');
+    }
+
+    if (currentUrl.origin !== nextUrl.origin) {
+      const headers = new Headers(requestInit.headers);
+      headers.delete('authorization');
+      requestInit = { ...requestInit, headers };
+    }
+
+    await response.body?.cancel().catch(() => undefined);
+    currentUrl = nextUrl;
+  }
+
+  throw new A2aError('A2A request vượt quá giới hạn redirect.');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -171,7 +222,7 @@ export async function fetchAgentCard(
   for (const cardPath of [A2A_WELL_KNOWN_CARD_PATH, A2A_WELL_KNOWN_CARD_PATH_ALIAS]) {
     const url = joinUrl(baseUrl, cardPath);
     tried.push(url);
-    const result = await fetchAgentCardAt(url, { timeoutMs, token: options.token });
+    const result = await fetchAgentCardAt(url, { timeoutMs, token: options.token, networkPolicy: options.networkPolicy });
     if (result.ok) return result.card;
     if (result.notFound) {
       lastNotFound = result.error;
@@ -197,14 +248,14 @@ type FetchCardAttempt =
 
 async function fetchAgentCardAt(
   url: string,
-  options: { timeoutMs: number; token?: string },
+  options: { timeoutMs: number; token?: string; networkPolicy?: A2aNetworkPolicy },
 ): Promise<FetchCardAttempt> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs);
   timer.unref?.();
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithA2aNetworkPolicy(url, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -212,7 +263,7 @@ async function fetchAgentCardAt(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    });
+    }, options.networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       return {
@@ -272,7 +323,7 @@ export async function fetchAgentCardJws(
   timer.unref?.();
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithA2aNetworkPolicy(url, {
       method: 'GET',
       headers: {
         Accept: AGENT_CARD_JWS_MEDIA_TYPE,
@@ -280,7 +331,7 @@ export async function fetchAgentCardJws(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    });
+    }, options.networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       throw new A2aError(`Đọc JWS Agent Card tại ${url} timed out sau ${timeoutMs}ms — agent có đang chạy không?`);
@@ -413,7 +464,9 @@ export class A2aClient {
 
   /** Endpoint JSON-RPC: `url` trong card (nếu đã discover) hoặc baseUrl. */
   private rpcUrl(): string {
-    return this.cardCache?.url ?? this.baseUrl;
+    const url = this.cardCache?.url ?? this.baseUrl;
+    if (this.networkPolicy !== undefined) assertA2aUrlAllowed(url, this.networkPolicy);
+    return url;
   }
 
   /** Một round-trip HTTP POST JSON-RPC (không parse SSE). */
@@ -429,7 +482,7 @@ export class A2aClient {
     const id = this.nextId++;
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await fetchWithA2aNetworkPolicy(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,7 +492,7 @@ export class A2aClient {
         },
         body: JSON.stringify({ jsonrpc: '2.0', id, method, params: this.tenantParams(params) }),
         signal: controller.signal,
-      });
+      }, this.networkPolicy);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         throw new A2aError(
