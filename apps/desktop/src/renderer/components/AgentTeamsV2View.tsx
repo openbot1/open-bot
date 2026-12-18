@@ -69,44 +69,45 @@ export default function AgentTeamsV2View({ onBack }: Props) {
   };
 
   return (
-    <div>
-      <button type="button" onClick={onBack}>
-        {t('teamsV2.back')}
-      </button>
-      <h2>{t('teamsV2.title')}</h2>
-      <button type="button" onClick={() => void load()} disabled={loading}>
-        {t('teamsV2.refresh')}
-      </button>
+    <div className="agent-teams-workspace agent-teams-workspace--v2" aria-busy={loading}>
+      <header className="agent-teams-header">
+        <h2 className="agent-teams-title">{t('teamsV2.title')}</h2>
+        <div className="agent-teams-header-actions">
+          <button className="agent-teams-action" type="button" onClick={onBack}>
+            {t('teamsV2.back')}
+          </button>
+          <button className="agent-teams-action agent-teams-action--primary" type="button" onClick={() => void load()} disabled={loading}>
+            {t('teamsV2.refresh')}
+          </button>
+        </div>
+      </header>
       {loading ? (
-        <p>{t('teamsV2.loading')}</p>
+        <p className="agent-teams-state" role="status">{t('teamsV2.loading')}</p>
       ) : error ? (
-        <p>{String(redactToolEventValue(error))}</p>
+        <p className="agent-teams-state agent-teams-state--error" role="alert">{String(redactToolEventValue(error))}</p>
       ) : dashboards.length === 0 ? (
-        <div>
-          <p>{t('teamsV2.empty')}</p>
-          <p>{t('teamsV2.emptyHint')}</p>
+        <div className="agent-teams-empty">
+          <p className="agent-teams-empty-title">{t('teamsV2.empty')}</p>
+          <p className="agent-teams-empty-copy">{t('teamsV2.emptyHint')}</p>
         </div>
       ) : (
-        <div>
-          <p>{t('teamsV2.teamsCount', { count: dashboards.length })}</p>
-          <ul>
+        <div className="agent-teams-content">
+          <p className="agent-teams-content-count">{t('teamsV2.teamsCount', { count: dashboards.length })}</p>
+          <ul className="agent-teams-team-list">
             {dashboards.map((d) => (
               <li key={d.teamId}>
-                <button type="button" onClick={() => setSelectedId(d.teamId)}>
-                  {String(redactToolEventValue(d.teamName))} — {d.status} —{' '}
-                  {t('teamsV2.tasksDone', {
-                    done: d.tasks.filter((task) => task.status === 'done').length,
-                    total: d.tasks.length,
-                  })}{' '}
-                  — {t('teamsV109.lead')}: {String(redactToolEventValue(d.leadName))} — {d.cost.estimatedTokens}{' '}
-                  {t('teamsV2.tokens')}
+                <button className="agent-teams-team-button" type="button" aria-pressed={selectedId === d.teamId} onClick={() => setSelectedId(d.teamId)}>
+                  <span className="agent-teams-team-name">{String(redactToolEventValue(d.teamName))}</span>
+                  <span className="agent-teams-team-meta"><span className="agent-teams-status-pill">{d.status}</span> {t('teamsV2.tasksDone', { done: d.tasks.filter((task) => task.status === 'done').length, total: d.tasks.length })}</span>
+                  <span className="agent-teams-team-meta">{t('teamsV109.lead')}: {String(redactToolEventValue(d.leadName))}</span>
+                  <span className="agent-teams-team-unread">{d.cost.estimatedTokens} {t('teamsV2.tokens')}</span>
                 </button>
               </li>
             ))}
           </ul>
           {selected && (
-            <section>
-              <h3>{String(redactToolEventValue(selected.teamName))}</h3>
+            <section className="agent-teams-detail">
+              <h3 className="agent-teams-detail-title">{String(redactToolEventValue(selected.teamName))}</h3>
               <p>
                 {t('teamsV2.goal')}: {String(redactToolEventValue(selected.goal))}
               </p>
@@ -118,21 +119,21 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 })}
               </p>
 
-              <h4>
+              <h4 className="agent-teams-section-title">
                 {t('teamsV2.cost')}: {t('teamsV2.costEstimate')}{' '}
                 {selected.cost.estimatedTokens.toLocaleString('en-US')} /{' '}
                 {selected.cost.budget.toLocaleString('en-US')} {t('teamsV2.tokens')} (
                 {Math.round(selected.cost.usageRatio * 100)}% — {selected.cost.level})
               </h4>
               {selected.cost.warnings.length > 0 && (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.cost.warnings.map((w) => (
                     <li key={w}>⚠️ {String(redactToolEventValue(w))}</li>
                   ))}
                 </ul>
               )}
               {selected.sizeCheck.warnings.length > 0 && (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.sizeCheck.warnings.map((w) => (
                     <li key={w}>
                       ⚠️ {t('teamsV2.sizeWarning')}: {String(redactToolEventValue(w))}
@@ -141,8 +142,9 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 </ul>
               )}
 
-              <h4>{t('teamsV2.teammates')}</h4>
-              <table>
+              <h4 className="agent-teams-section-title">{t('teamsV2.teammates')}</h4>
+              <div className="agent-teams-table-wrap" role="region" aria-label={t('teamsV2.teammates')} tabIndex={0}>
+                    <table className="agent-teams-table">
                 <thead>
                   <tr>
                     <th>{t('teamsV2.name')}</th>
@@ -174,12 +176,13 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                   ))}
                 </tbody>
               </table>
+                  </div>
 
-              <h4>{t('teamsV2.tasks')}</h4>
+              <h4 className="agent-teams-section-title">{t('teamsV2.tasks')}</h4>
               {selected.tasks.length === 0 ? (
                 <p>{t('teamsV2.noTasks')}</p>
               ) : (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.tasks.map((task) => (
                     <li key={task.id}>
                       {String(redactToolEventValue(task.title))} — {task.status} — {t('teamsV2.priority')}: {task.priority}
@@ -200,11 +203,11 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 </ul>
               )}
 
-              <h4>{t('teamsV2.locks')}</h4>
+              <h4 className="agent-teams-section-title">{t('teamsV2.locks')}</h4>
               {selected.locks.length === 0 ? (
                 <p>{t('teamsV2.noLocks')}</p>
               ) : (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.locks.map((lock) => (
                     <li key={lock.taskId}>
                       “{String(redactToolEventValue(lock.taskTitle))}” — {String(redactToolEventValue(lock.ownerName))} — {t('teamsV2.leaseUntil')}:{' '}
@@ -215,11 +218,11 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 </ul>
               )}
 
-              <h4>{t('teamsV2.forks')}</h4>
+              <h4 className="agent-teams-section-title">{t('teamsV2.forks')}</h4>
               {selected.forks.length === 0 ? (
                 <p>{t('teamsV2.noForks')}</p>
               ) : (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.forks.map((fork) => (
                     <li key={fork.id}>
                       {String(redactToolEventValue(fork.name))} — {t('teamsV2.forkDepth', { depth: fork.depth })} — {fork.status}
@@ -231,13 +234,13 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 </ul>
               )}
 
-              <h4>
+              <h4 className="agent-teams-section-title">
                 {t('teamsV2.mailbox')} ({selected.recentMessages.length})
               </h4>
               {selected.recentMessages.length === 0 ? (
                 <p>{t('teamsV2.noMessages')}</p>
               ) : (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.recentMessages.map((m) => (
                     <li key={m.id}>
                       [{m.kind}] {t('teamsV2.from')}: {String(redactToolEventValue(m.fromName))} →{' '}
@@ -248,11 +251,11 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 </ul>
               )}
 
-              <h4>{t('teamsV2.reviewFeedback')}</h4>
+              <h4 className="agent-teams-section-title">{t('teamsV2.reviewFeedback')}</h4>
               {selected.reviewFeedback.length === 0 ? (
                 <p>{t('teamsV2.noFeedback')}</p>
               ) : (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.reviewFeedback.map((review) => (
                     <li key={review.taskId}>
                       {review.taskId}: {String(redactToolEventValue(review.feedback))} ({String(redactToolEventValue(review.reviewer))})
@@ -261,11 +264,11 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 </ul>
               )}
 
-              <h4>{t('teamsV2.activityLog')}</h4>
+              <h4 className="agent-teams-section-title">{t('teamsV2.activityLog')}</h4>
               {selected.events.length === 0 ? (
                 <p>{t('teamsV2.noEvents')}</p>
               ) : (
-                <ul>
+                <ul className="agent-teams-data-list">
                   {selected.events.slice(-20).map((e, i) => (
                     <li key={`${e.at}-${i}`}>
                       {new Date(e.at).toLocaleString()} [{e.type}] {String(redactToolEventValue(e.message))}

@@ -128,41 +128,45 @@ export default function AgentTeamsView({ onBack }: Props) {
   const unanswered = detail ? countUnanswered(detail) : 0;
 
   return (
-    <div>
-      <button type="button" onClick={onBack}>
-        {t('teamsV109.back')}
-      </button>
-      <h2>{t('teamsV109.title')}</h2>
-      <button type="button" onClick={() => void load()} disabled={loading}>
-        {t('teamsV109.refresh')}
-      </button>
+    <div className="agent-teams-workspace agent-teams-workspace--v1" aria-busy={loading}>
+      <header className="agent-teams-header">
+        <h2 className="agent-teams-title">{t('teamsV109.title')}</h2>
+        <div className="agent-teams-header-actions">
+          <button className="agent-teams-action" type="button" onClick={onBack}>
+            {t('teamsV109.back')}
+          </button>
+          <button className="agent-teams-action agent-teams-action--primary" type="button" onClick={() => void load()} disabled={loading}>
+            {t('teamsV109.refresh')}
+          </button>
+        </div>
+      </header>
       {loading ? (
-        <p>{t('teamsV109.loading')}</p>
+        <p className="agent-teams-state" role="status">{t('teamsV109.loading')}</p>
       ) : error ? (
-        <p>{String(redactToolEventValue(error))}</p>
+        <p className="agent-teams-state agent-teams-state--error" role="alert">{String(redactToolEventValue(error))}</p>
       ) : teams.length === 0 ? (
-        <div>
-          <p>{t('teamsV109.empty')}</p>
-          <p>{t('teamsV109.emptyHint')}</p>
+        <div className="agent-teams-empty">
+          <p className="agent-teams-empty-title">{t('teamsV109.empty')}</p>
+          <p className="agent-teams-empty-copy">{t('teamsV109.emptyHint')}</p>
         </div>
       ) : (
-        <div>
-          <p>{t('teamsV109.teamsCount', { count: teams.length })}</p>
-          <ul>
+        <div className="agent-teams-content">
+          <p className="agent-teams-content-count">{t('teamsV109.teamsCount', { count: teams.length })}</p>
+          <ul className="agent-teams-team-list">
             {teams.map((s) => (
               <li key={s.id}>
-                <button type="button" onClick={() => setSelectedId(s.id)}>
-                  {String(redactToolEventValue(s.name))} — {s.status} —{' '}
-                  {t('teamsV109.tasksDone', { done: s.tasksDone, total: s.tasksTotal })} —{' '}
-                  {t('teamsV109.lead')}: {String(redactToolEventValue(s.leadName))} — {s.unreadMessages}{' '}
-                  {t('teamsV109.unread')}
+                <button className="agent-teams-team-button" type="button" aria-pressed={selectedId === s.id} onClick={() => setSelectedId(s.id)}>
+                  <span className="agent-teams-team-name">{String(redactToolEventValue(s.name))}</span>
+                  <span className="agent-teams-team-meta"><span className="agent-teams-status-pill">{s.status}</span> {t('teamsV109.tasksDone', { done: s.tasksDone, total: s.tasksTotal })}</span>
+                  <span className="agent-teams-team-meta">{t('teamsV109.lead')}: {String(redactToolEventValue(s.leadName))}</span>
+                  <span className="agent-teams-team-unread">{s.unreadMessages} {t('teamsV109.unread')}</span>
                 </button>
               </li>
             ))}
           </ul>
           {selected && (
-            <section>
-              <h3>{String(redactToolEventValue(selected.name))}</h3>
+            <section className="agent-teams-detail">
+              <h3 className="agent-teams-detail-title">{String(redactToolEventValue(selected.name))}</h3>
               <p>
                 {t('teamsV109.goal')}: {String(redactToolEventValue(selected.goal))}
               </p>
@@ -174,8 +178,9 @@ export default function AgentTeamsView({ onBack }: Props) {
                 <p>{t('teamsV109.loading')}</p>
               ) : (
                 <div>
-                  <h4>{t('teamsV109.teammates')}</h4>
-                  <table>
+                  <h4 className="agent-teams-section-title">{t('teamsV109.teammates')}</h4>
+                  <div className="agent-teams-table-wrap" role="region" aria-label={t('teamsV109.teammates')} tabIndex={0}>
+                    <table className="agent-teams-table">
                     <thead>
                       <tr>
                         <th>{t('teamsV109.name')}</th>
@@ -214,12 +219,13 @@ export default function AgentTeamsView({ onBack }: Props) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
 
-                  <h4>{t('teamsV109.tasks')}</h4>
+                  <h4 className="agent-teams-section-title">{t('teamsV109.tasks')}</h4>
                   {detail.tasks.length === 0 ? (
                     <p>{t('teamsV109.noTasks')}</p>
                   ) : (
-                    <ul>
+                    <ul className="agent-teams-data-list">
                       {detail.tasks.map((task) => (
                         <li key={task.id}>
                           {String(redactToolEventValue(task.title))} — {task.status} — {t('teamsV109.priority')}: {task.priority}
@@ -235,11 +241,11 @@ export default function AgentTeamsView({ onBack }: Props) {
                     </ul>
                   )}
 
-                  <h4>{t('teamsV109.conflicts')}</h4>
+                  <h4 className="agent-teams-section-title">{t('teamsV109.conflicts')}</h4>
                   {conflicts.length === 0 ? (
                     <p>{t('teamsV109.noConflicts')}</p>
                   ) : (
-                    <ul>
+                    <ul className="agent-teams-data-list">
                       {conflicts.map((c) => (
                         <li key={c.file}>
                           {String(redactToolEventValue(c.file))} — {String(redactToolEventValue(c.teammateIds.join(', ')))}
@@ -248,7 +254,7 @@ export default function AgentTeamsView({ onBack }: Props) {
                     </ul>
                   )}
 
-                  <h4>
+                  <h4 className="agent-teams-section-title">
                     {t('teamsV109.mailbox')} ({detail.messages.length})
                   </h4>
                   {unanswered > 0 && (
@@ -259,7 +265,7 @@ export default function AgentTeamsView({ onBack }: Props) {
                   {detail.messages.length === 0 ? (
                     <p>{t('teamsV109.noMessages')}</p>
                   ) : (
-                    <ul>
+                    <ul className="agent-teams-data-list">
                       {detail.messages.slice(-20).map((m) => (
                         <li key={m.id}>
                           [{m.kind}] {t('teamsV109.from')}: {String(redactToolEventValue(m.fromName))} →{' '}
