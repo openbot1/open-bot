@@ -189,6 +189,7 @@ export default function FleetConsoleView({ onBack }: Props) {
   async function handleSetRole(userId: string, role: FleetConsoleRoleView) {
     setActionError(null);
     setNotice(null);
+    setBusy(true);
     try {
       const updated = await callOpenBot<FleetConsoleUserView>('fleet:console-set-role', 'setFleetConsoleRole', {
         userId,
@@ -198,6 +199,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       setUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
     } catch {
       setActionError(t('fleetConsole.actionError'));
+    } finally {
+      setBusy(false);
     }
   }
 
