@@ -1,9 +1,13 @@
 {
+  "allowScripts": {
+    "electron@38.8.6": true
+  },
   "description": "Always-on, local-first AI agent desktop app — bring your own API key, any provider.",
   "devDependencies": {
     "typescript": "^5.6"
   },
   "name": "open-bot",
+  "packageManager": "npm@11.21.3",
   "private": true,
   "scripts": {
     "build": "npm run build --workspace=@open-bot/core && npm run build --workspace=@open-bot/tools && npm run build --workspace=@open-bot/desktop && npm run build --workspace=@open-bot/cli",

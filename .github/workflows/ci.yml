@@ -41,14 +41,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js 24
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Electron runtime binary for direct renderer harnesses
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions before build
         run: npm run version:check
@@ -96,14 +105,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js 24
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Electron runtime binary for direct renderer harnesses
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions before build
         run: npm run version:check

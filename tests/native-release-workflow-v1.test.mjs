@@ -5,24 +5,61 @@ import path from 'node:path';
 
 const ROOT = process.cwd();
 const WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
+const CI = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
 
-test('native release workflow is manual-only and restricted to the default branch', () => {
+test('native release workflow is manual-only and requires the exact protected main ref', () => {
   assert.match(WORKFLOW, /^on:\n  workflow_dispatch:/m);
   assert.doesNotMatch(WORKFLOW, /^  (?:push|pull_request|release):/m);
+  assert.ok(WORKFLOW.includes('GITHUB_REF_TYPE') && WORKFLOW.includes('"branch"'));
   assert.ok(WORKFLOW.includes('GITHUB_REF') && WORKFLOW.includes('refs/heads/main'));
+  assert.ok(WORKFLOW.includes('GITHUB_REF_PROTECTED') && WORKFLOW.includes('"true"'));
+  assert.ok(WORKFLOW.includes('Checkout the immutable main commit that triggered this dispatch'));
+  assert.ok(WORKFLOW.includes('ref: ${{ github.sha }}'));
+  assert.ok(WORKFLOW.includes('refs/tags/${tag}'));
+  assert.ok(!WORKFLOW.includes('GITHUB_REF_TYPE') || !WORKFLOW.includes('!= "tag"'));
+  assert.ok(!WORKFLOW.includes('ref: refs/tags/${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes('cancel-in-progress: false'));
-  assert.match(WORKFLOW, /permissions:\n  contents: write/);
+  const lines = WORKFLOW.split(/\r?\n/);
+  const jobsIndex = lines.indexOf('jobs:');
+  const topLevel = lines.slice(0, jobsIndex);
+  const topPermissionIndex = topLevel.indexOf('permissions:');
+  assert.notEqual(topPermissionIndex, -1, 'workflow defaults must be explicit');
+  assert.equal(topLevel[topPermissionIndex + 1], '  contents: read');
+  assert.ok(!topLevel.includes('  contents: write'), 'workflow default must not grant write');
+
+  const validationStart = lines.indexOf('  validate-release-ref:');
+  const macStart = lines.indexOf('  release-mac:');
+  assert.ok(validationStart >= 0 && macStart > validationStart);
+  assert.ok(!lines.slice(validationStart, macStart).includes('      contents: write'));
+
+  for (const jobName of ['release-mac', 'release-win', 'release-linux']) {
+    const jobStart = lines.indexOf(`  ${jobName}:`);
+    assert.notEqual(jobStart, -1, `${jobName} must exist`);
+    assert.equal(lines[jobStart + 1], '    permissions:', `${jobName} must own a job permission block`);
+    assert.equal(lines[jobStart + 2], '      contents: write', `${jobName} must own the upload permission`);
+  }
 });
 
-test('release input is bound to the root product version and an immutable full source SHA', () => {
-  assert.ok(WORKFLOW.includes('refs/tags/${{ inputs.release_tag }}'));
-  assert.ok(WORKFLOW.includes("['describe', '--tags', '--exact-match', 'HEAD']"));
+test('release input is bound to the root product version and immutable full source SHA', () => {
+  assert.ok(WORKFLOW.includes('RELEASE_TAG: ${{ inputs.release_tag }}'));
+  assert.ok(WORKFLOW.includes("['check-ref-format', tagRef]"));
+  assert.ok(WORKFLOW.includes("['rev-parse', '--verify', `${tagRef}^{commit}`]"));
+  assert.ok(WORKFLOW.includes('if (tagSha !== sourceSha)'));
+  assert.ok(WORKFLOW.includes('process.env.GITHUB_SHA'));
   assert.ok(WORKFLOW.includes("join('\\\\.')"));
-  assert.ok(WORKFLOW.includes("execFileSync('git', ['describe', '--tags', '--exact-match', 'HEAD']"));
   assert.ok(WORKFLOW.includes('package.json'));
   assert.ok(WORKFLOW.includes('source_sha='));
   assert.ok(WORKFLOW.includes('needs.validate-release-ref.outputs.source_sha'));
+});
+
+test('CI and all native targets use the exact supported Node/npm toolchain', () => {
+  assert.equal(CI.split('node-version: "24.24.0"').length - 1, 2);
+  assert.equal(CI.split('test "$(npm --version)" = "11.21.3"').length - 1, 2);
+  assert.equal(WORKFLOW.split('node-version: "24.24.0"').length - 1, 3);
+  assert.equal(WORKFLOW.split('test "$(npm --version)" = "11.21.3"').length - 1, 3);
+  assert.equal(PACKAGE.packageManager, 'npm@11.21.3');
 });
 
 test('each native target runs build, typecheck, full tests and platform tests before packaging', () => {
@@ -50,9 +87,12 @@ test('post-upload checks require draft state, uploaded assets, positive size and
   assert.equal(WORKFLOW.split('/^sha256:[a-f0-9]{64}$/i').length - 1, 3);
 });
 
-test('release guide documents protected environment setup and manual target-by-target execution', () => {
+test('release guide documents protected-main dispatch, the pinned toolchain and manual draft targets', () => {
   assert.ok(GUIDE.includes('Native draft release workflow'));
   assert.ok(GUIDE.includes('Environment named `release`'));
   assert.ok(GUIDE.includes('one platform per run'));
+  assert.ok(GUIDE.includes('GITHUB_REF_PROTECTED=true'));
+  assert.ok(GUIDE.includes('packageManager: npm@11.21.3'));
+  assert.ok(GUIDE.includes('gh workflow run native-draft-release.yml --ref main -f release_tag="$TAG"'));
   assert.ok(GUIDE.includes('never publishes the Release automatically'));
 });

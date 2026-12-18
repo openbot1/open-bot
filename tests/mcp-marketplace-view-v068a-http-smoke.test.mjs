@@ -33,18 +33,19 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const FAKE_HTTP_SERVER = path.join(REPO, 'tests', 'mcp-marketplace-probe-fake-http-server.mjs');
-const CDP_PORT = 9900 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v068a-smoke-xdg-'));
+const electronUserDataDir = path.join(xdgDir, 'electron-user-data');
 let child = null;
 let ws = null;
 let nextId = 1;
@@ -135,6 +136,14 @@ function seedRegistry(httpPort) {
       'utf8',
     );
   }
+  // Match the app userData path selected by the isolated Electron profile.
+  const isolatedMarketplaceDir = path.join(electronUserDataDir, 'marketplace');
+  fs.mkdirSync(isolatedMarketplaceDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(isolatedMarketplaceDir, 'mcp-servers.json'),
+    JSON.stringify(registryJson(httpPort), null, 2),
+    'utf8',
+  );
 }
 
 function evalJs(expression) {
@@ -183,17 +192,24 @@ async function connectCdp() {
   // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let cdpPort = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      cdpPort = await readDevToolsPort(electronUserDataDir);
+      if (cdpPort !== null) {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // The Chromium profile/DevTools endpoint is not ready yet.
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   await waitForMount();
@@ -210,7 +226,9 @@ async function waitForMount() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
