@@ -97,7 +97,7 @@ test('ADR requires a Windows WFP/Job Object crash-ordering proof', () => {
 
 test('ADR requires macOS provider-loss and established-flow teardown proof', () => {
   assert.match(adr, /separate the installed provider from each session grant/i);
-  assert.match(adr, /both \\*\\*new flows and already-established flows\\*\\*/i);
+  assert.match(adr, /both \*\*new flows and already-established flows\*\*/i);
   assert.match(adr, /Provider restart must not restore an old session grant/i);
   assert.match(adr, /Unknown or late flows remain drop-by-default/i);
   assert.match(adr, /macOS Browser support is UNSUPPORTED/i);
