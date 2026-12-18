@@ -26,7 +26,7 @@ const toolsIndexSource = readFileSync(
 
 const unavailable = /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed/;
 
-test('default Browser v1 and v2 launchers fail closed without starting the proxy or Chromium', async () => {
+test('default Browser v1 and v2 launchers fail closed without starting Chromium', async () => {
   await assert.rejects(
     () => launchPlaywrightBrowser({ headless: true }),
     unavailable,
@@ -37,14 +37,14 @@ test('default Browser v1 and v2 launchers fail closed without starting the proxy
   );
 });
 
-test('both production launch paths enforce the non-configurable gate before proxy startup', () => {
+test('both production launch paths enforce the non-configurable gate before Chromium startup', () => {
   assert.ok(v1Source.includes("from './browserProcessEgressBoundary'"));
   assert.ok(v2Source.includes("from '../browserProcessEgressBoundary'"));
   for (const [name, source] of [['v1', v1Source], ['v2', v2Source]]) {
     assert.match(
       source,
-      /assertBrowserProcessEgressBoundaryReady\(\);\s*const egressProxy = await startBrowserEgressProxy/,
-      name + ' must refuse before opening the proxy listener',
+      /assertBrowserProcessEgressBoundaryReady\(\);\s*let browser/,
+      name + ' must refuse before Chromium can be launched',
     );
   }
   assert.match(gateSource, /throw new Error\([\s\S]*process-tree TCP\/UDP egress boundary is installed/);
