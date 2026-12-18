@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { createBrowserTools, BROWSER_TOOLS, createBrowserV2ToolsSession, PlaywrightMcpServer } from '../packages/tools/dist/index.js';
+import { createBrowserTools, BROWSER_TOOLS, createBrowserV2Tools, BROWSER_V2_TOOLS, createBrowserV2ToolsSession, PlaywrightMcpServer } from '../packages/tools/dist/index.js';
 
 import { launchPlaywrightBrowser } from '../packages/tools/dist/browserAutomation.js';
 import { launchPlaywrightBrowserV2 } from '../packages/tools/dist/browserV2/driverV2.js';
@@ -117,6 +117,24 @@ test('public Browser v2 tool factory refuses to launch without a verified proces
     assert.equal(browser.session.isOpen(), false, 'blocked navigation must not leave a browser session open');
   } finally {
     await browser.close();
+  }
+});
+
+test('public Browser v2 factory and default tool list fail closed before Chromium launch', async () => {
+  const entrypoints = [
+    ['createBrowserV2Tools()', createBrowserV2Tools()],
+    ['BROWSER_V2_TOOLS', BROWSER_V2_TOOLS],
+  ];
+  const context = { workspaceDir: process.cwd(), botId: 'test-bot' };
+
+  for (const [label, tools] of entrypoints) {
+    const navigate = tools.find((tool) => tool.definition.name === 'browser_v2_navigate');
+    assert.ok(navigate, `${label} must expose browser_v2_navigate`);
+    const result = await navigate.execute(
+      { url: 'data:text/html,<title>local</title>' },
+      context,
+    );
+    assert.match(result, unavailable, `${label} must refuse Browser launch without process containment`);
   }
 });
 
