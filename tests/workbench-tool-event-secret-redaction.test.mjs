@@ -75,3 +75,26 @@ test('display redaction preserves ordinary author and OAuth metadata keys', () =
   });
   assert.equal(original.authorization, 'Bearer AUTHORIZATION_SECRET', 'display sanitization must not mutate source data');
 });
+
+
+test('display redaction masks Slack and Discord webhook URLs plus free-form Google OAuth tokens', () => {
+  const slackToken = ['abcdefghijkl', 'mnopqrstuvwx'].join('');
+  const discordToken = ['abcdefghijklmnopqrstuvwxyz1234', '567890ABCDEFGHIJKLMNOPQRSTUVWXYZ_-'].join('');
+  const googleToken = ['ya29.', 'a0AfH6SM_fake_access_token_material_for_tests'].join('');
+  const original = {
+    slackEndpoint: 'delivery failed: https://hooks.slack.com/services/T00000000/B00000000/' + slackToken,
+    discordEndpoint: 'https://discord.com/api/webhooks/123456789012345678/' + discordToken,
+    diagnostic: 'Google OAuth token ' + googleToken,
+    normalUrl: 'https://example.com/docs',
+  };
+  const safe = redactToolEventValue(original);
+  assert.deepEqual(safe, {
+    slackEndpoint: REDACTED_TOOL_EVENT_VALUE,
+    discordEndpoint: REDACTED_TOOL_EVENT_VALUE,
+    diagnostic: REDACTED_TOOL_EVENT_VALUE,
+    normalUrl: 'https://example.com/docs',
+  });
+  assert.equal(original.slackEndpoint.includes('hooks.slack.com'), true);
+  assert.equal(original.discordEndpoint.includes('/api/webhooks/'), true);
+  assert.equal(original.diagnostic.includes('ya29.'), true);
+});
