@@ -2930,6 +2930,7 @@
   "fleet.v30.wipedPaths": "Đường dẫn đã xóa",
   "fleet.v30.workspace": "Workspace",
   "fleet.workspace": "Workspace",
+  "fleetConsole.actionError": "Không thể hoàn tất thao tác Fleet này.",
   "fleetConsole.addUser": "Thêm người dùng",
   "fleetConsole.addUserError": "Không thêm được người dùng.",
   "fleetConsole.alertBreach": "Vượt giới hạn",
