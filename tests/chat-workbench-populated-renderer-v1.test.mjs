@@ -228,17 +228,56 @@ async function captureScreenshot(name) {
 }
 
 async function quitApp() {
+  // Close the renderer target first so Chromium releases profile handles before
+  // Electron exits. Windows runners can otherwise retain the temp profile.
   if (ws) {
+    try { await cdpCall('Page.close', {}, 3_000); } catch { /* target close may end the CDP socket before replying */ }
     try { ws.close(); } catch { /* socket already closed */ }
     ws = null;
   }
   cdp.clearPending();
   if (!child) return;
+
   const processHandle = child;
   child = null;
-  const exited = new Promise((resolve) => processHandle.once('exit', resolve));
-  processHandle.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => processHandle.kill('SIGKILL'))]);
+  const hasExited = () => processHandle.exitCode !== null || processHandle.signalCode !== null;
+  const exited = hasExited()
+    ? Promise.resolve()
+    : new Promise((resolve) => processHandle.once('exit', resolve));
+
+  if (!hasExited()) {
+    processHandle.kill('SIGTERM');
+    const graceful = await Promise.race([
+      exited.then(() => true),
+      sleep(5_000).then(() => false),
+    ]);
+    if (!graceful && !hasExited()) {
+      processHandle.kill('SIGKILL');
+      await Promise.race([exited, sleep(3_000)]);
+    }
+  }
+  // Allow Electron/Chromium to release profile locks after process exit.
+  await sleep(process.platform === 'win32' ? 500 : 100);
+}
+
+async function removeTempDirectory(dir) {
+  const retries = process.platform === 'win32' ? 10 : 3;
+  let lastError;
+  for (let attempt = 0; attempt < retries; attempt += 1) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error?.code) || attempt === retries - 1) {
+        throw error;
+      }
+      // Retry only transient file-lock errors; never silently skip cleanup.
+      const waitMs = process.platform === 'win32' ? 250 * (attempt + 1) : 100 * (attempt + 1);
+      await sleep(waitMs);
+    }
+  }
+  if (lastError) throw lastError;
 }
 
 test.before(async () => {
@@ -247,7 +286,7 @@ test.before(async () => {
 
 test.after(async () => {
   await quitApp();
-  fs.rmSync(TMP_DIR, { recursive: true, force: true });
+  await removeTempDirectory(TMP_DIR);
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
