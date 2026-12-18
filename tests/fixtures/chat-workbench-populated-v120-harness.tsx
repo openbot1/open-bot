@@ -1,5 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import ChatView, { type ToolEvent } from '../../apps/desktop/src/renderer/components/ChatView';
+import { setLocale } from '../../apps/desktop/src/renderer/i18n';
 import type { BotConfigLike, ChatMessageView } from '../../apps/desktop/src/renderer/types';
 
 const BOT: BotConfigLike = {
@@ -82,6 +83,7 @@ function installMockApi(): void {
 }
 
 function mountPopulatedChat(): boolean {
+  setLocale('vi');
   const element = document.getElementById('root');
   if (!element) return false;
 
@@ -107,3 +109,6 @@ function mountPopulatedChat(): boolean {
 }
 
 (window as unknown as { __mountPopulatedChat: () => boolean }).__mountPopulatedChat = mountPopulatedChat;
+
+(window as unknown as { __setPopulatedChatLocale: (locale: string) => string })
+  .__setPopulatedChatLocale = (locale) => setLocale(locale);
