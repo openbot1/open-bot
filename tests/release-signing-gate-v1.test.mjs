@@ -97,10 +97,4 @@ test('Linux AppImage signing is skipped unless main has branch protection or a r
   assert.ok(job.indexOf('    if:') < job.indexOf('    permissions:'), 'the protection guard must skip the job before write/OIDC permissions are granted');
   assert.match(job, /^      contents: write\n      id-token: write$/m);
 });
-  assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
-  assert.match(job, /git\/tags\/\$object_sha/);
-  assert.match(job, /object_type.*==.*commit/);
-  assert.match(job, /object_sha.*GITHUB_SHA/);
-  assert.match(job, /for depth in 1 2 3 4 5/);
-});
 
