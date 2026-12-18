@@ -62,77 +62,6 @@ export interface A2aTaskBoardV29PanelView {
   nextCursor: string | null;
 }
 
-export function demoA2aTaskBoardV29Panel(): A2aTaskBoardV29PanelView {
-  return {
-    summary: 'Demo A2A task board (no host wiring yet).',
-    transportWired: false,
-    totalTasks: 3,
-    activeTasks: 2,
-    awaitingInput: 1,
-    countsByState: { working: 1, 'input-required': 1, completed: 1 },
-    tasks: [
-      {
-        taskId: 'task-demo-1',
-        contextId: 'ctx-demo-1',
-        peerId: 'peer-research',
-        delegatedBy: 'bot-main',
-        title: 'Research competitor pricing',
-        state: 'working',
-        progress: 0.45,
-        partialText: 'Found 3 of 5 competitors…',
-        progressEvents: 12,
-        costUsd: 0.0234,
-        lastLatencyMs: 812,
-        awaitingInput: false,
-        inputQuestion: null,
-        createdAt: '2026-11-19T00:00:00.000Z',
-        updatedAt: '2026-11-19T00:05:00.000Z',
-        simulated: true,
-        costCapBreached: false,
-      },
-      {
-        taskId: 'task-demo-2',
-        contextId: 'ctx-demo-2',
-        peerId: 'peer-writer',
-        delegatedBy: 'bot-main',
-        title: 'Draft release notes',
-        state: 'input-required',
-        progress: null,
-        partialText: '',
-        progressEvents: 4,
-        costUsd: 0.011,
-        lastLatencyMs: 640,
-        awaitingInput: true,
-        inputQuestion: 'Which version number should the notes target?',
-        createdAt: '2026-11-19T00:01:00.000Z',
-        updatedAt: '2026-11-19T00:06:00.000Z',
-        simulated: true,
-        costCapBreached: false,
-      },
-      {
-        taskId: 'task-demo-3',
-        contextId: 'ctx-demo-3',
-        peerId: 'peer-research',
-        delegatedBy: 'bot-main',
-        title: 'Summarise survey results',
-        state: 'completed',
-        progress: 1,
-        partialText: 'Done — 4 findings.',
-        progressEvents: 9,
-        costUsd: 0.0312,
-        lastLatencyMs: 905,
-        awaitingInput: false,
-        inputQuestion: null,
-        createdAt: '2026-11-18T23:00:00.000Z',
-        updatedAt: '2026-11-18T23:04:00.000Z',
-        simulated: true,
-        costCapBreached: false,
-      },
-    ],
-    nextCursor: null,
-  };
-}
-
 const STATE_ORDER: A2aTaskBoardV29State[] = [
   'submitted',
   'working',
@@ -165,7 +94,28 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
   const [peerFilter, setPeerFilter] = useState<string>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const view = panel ?? demoA2aTaskBoardV29Panel();
+  if (!panel) {
+    return (
+      <section className="a2a-task-board" aria-label={t('fleet.v29.boardTitle')}>
+        <header className="a2a-task-board__header">
+          <div className="a2a-task-board__intro">
+            <h2 className="a2a-task-board__title">{t('fleet.v29.boardTitle')}</h2>
+            <p className="a2a-task-board__summary">
+              Task board is not connected to a desktop host. Live task data and actions are unavailable.
+            </p>
+          </div>
+          <span className="a2a-task-board__mode" data-mode="simulation">
+            Not connected
+          </span>
+        </header>
+        <div className="a2a-task-board__empty" role="status">
+          <strong>{t('fleet.v29.noTasks')}</strong>
+          <p>Connect a host-owned Fleet v29 state before displaying tasks. No sample tasks are shown as real work.</p>
+        </div>
+      </section>
+    );
+  }
+  const view = panel;
   const peers = useMemo(() => [...new Set(view.tasks.map((task) => task.peerId))].sort(), [view.tasks]);
   const filtered = view.tasks.filter((task) => {
     if (stateFilter !== 'all' && task.state !== stateFilter) return false;
