@@ -128,8 +128,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       }
       setOverview(ov);
       setUsers(us);
-    } catch (err) {
-      setError((err as Error).message || t('fleetConsole.loadError'));
+    } catch {
+      setError(t('fleetConsole.loadError'));
     } finally {
       setLoading(false);
     }
@@ -179,8 +179,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       setNewUserId('');
       setNewDisplayName('');
       setNewRole('viewer');
-    } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.addUserError'));
+    } catch {
+      setActionError(t('fleetConsole.actionError'));
     } finally {
       setBusy(false);
     }
@@ -196,8 +196,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       });
       if (!updated) throw new Error(t('fleetConsole.addUserError'));
       setUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
-    } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.addUserError'));
+    } catch {
+      setActionError(t('fleetConsole.actionError'));
     }
   }
 
@@ -214,8 +214,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       if (!result?.removed) throw new Error(t('fleetConsole.addUserError'));
       setUsers((prev) => prev.filter((u) => u.userId !== userId));
       setConfirmRemoveUserId(null);
-    } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.addUserError'));
+    } catch {
+      setActionError(t('fleetConsole.actionError'));
     } finally {
       setBusy(false);
     }
@@ -246,8 +246,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       if (!saved) throw new Error(t('fleetConsole.quotaError'));
       setNotice(t('fleetConsole.quotaSaved'));
       await load();
-    } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.quotaError'));
+    } catch {
+      setActionError(t('fleetConsole.actionError'));
     } finally {
       setBusy(false);
     }
@@ -261,8 +261,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       await callOpenBot<{ removed: boolean }>('fleet:quotas-remove', 'removeBotQuota', botId);
       setNotice(t('fleetConsole.quotaRemoved'));
       await load();
-    } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.quotaError'));
+    } catch {
+      setActionError(t('fleetConsole.actionError'));
     } finally {
       setBusy(false);
     }
