@@ -376,7 +376,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
   }
 
   function clientFor(agent: TrustedA2aAgent, timeoutMs: number): A2aClient {
-    return new A2aClient({ baseUrl: agent.baseUrl, timeoutMs });
+    return new A2aClient({ baseUrl: agent.baseUrl, timeoutMs, networkPolicy: opts.networkPolicy });
   }
 
   const discover: Tool = {
@@ -394,7 +394,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
       try {
         const url = normalizeBaseUrl(getStringArg(args, 'url'));
         const token = getOptionalStringArg(args, 'token');
-        const card = await fetchAgentCard(url, { timeoutMs: defaultTimeoutMs, token });
+        const card = await fetchAgentCard(url, { timeoutMs: defaultTimeoutMs, token, networkPolicy: opts.networkPolicy });
         return JSON.stringify(
           {
             name: card.name,
