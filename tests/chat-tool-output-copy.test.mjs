@@ -9,7 +9,7 @@ const styles = read('apps/desktop/src/renderer/styles.css');
 test('tool arguments and results are copied from the same redacted text shown in Chat', () => {
   assert.match(chat, /const safeArguments = JSON\.stringify\(\s*redactToolEventValue\(/s);
   assert.ok(chat.includes("copyToolOutput(ev.id, 'arguments', safeArguments)"));
-  assert.match(chat, /const safeResult = ev\.result === undefined \? undefined : redactToolEventValue\(ev\.result\)/);
+  assert.match(chat, /const safeResult = redactToolEventValue\(ev\.result\)/);
   assert.ok(chat.includes("copyToolOutput(ev.id, 'result', safeResultText)"));
   assert.ok(chat.includes('copy-tool-arguments-'));
   assert.ok(chat.includes('copy-tool-result-'));
