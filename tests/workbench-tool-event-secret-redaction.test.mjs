@@ -44,6 +44,40 @@ test('Agent Teams V3 redacts free-form agent logs, task titles, challenges and c
   assert.doesNotMatch(teams, /\{entry\.body\}/);
 });
 
+
+test('Agent Teams v1 and v2 redact teammate summaries, errors, mailbox and review text', () => {
+  const v1 = read('../apps/desktop/src/renderer/components/AgentTeamsView.tsx');
+  const v2 = read('../apps/desktop/src/renderer/components/AgentTeamsV2View.tsx');
+  for (const source of [v1, v2]) {
+    assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+    assert.ok(source.includes('String(redactToolEventValue(task.resultSummary))'));
+    assert.ok(source.includes('String(redactToolEventValue(task.error))'));
+    assert.ok(source.includes('String(redactToolEventValue(m.body))'));
+    assert.ok(source.includes('String(redactToolEventValue(m.fromName))'));
+    assert.ok(source.includes('String(redactToolEventValue(m.name))'));
+    assert.ok(source.includes('String(redactToolEventValue(m.specialty))'));
+    assert.ok(source.includes('String(redactToolEventValue(error))'));
+    assert.doesNotMatch(source, /\$\{task\.resultSummary\}/);
+    assert.doesNotMatch(source, /\$\{task\.error\}/);
+  }
+  assert.ok(v1.includes('String(redactToolEventValue(task.title))'));
+  assert.ok(v1.includes('String(redactToolEventValue(s.name))'));
+  assert.ok(v1.includes('String(redactToolEventValue(s.leadName))'));
+  assert.ok(v1.includes('String(redactToolEventValue(selected.goal))'));
+  assert.ok(v1.includes('String(redactToolEventValue(teammateName(m.toId)))'));
+  assert.ok(v2.includes('String(redactToolEventValue(d.teamName))'));
+  assert.ok(v2.includes('String(redactToolEventValue(selected.goal))'));
+  assert.ok(v2.includes('String(redactToolEventValue(m.currentTaskTitle))'));
+  assert.ok(v2.includes('String(redactToolEventValue(lock.taskTitle))'));
+  assert.ok(v2.includes("String(redactToolEventValue(fork.artifacts.join(', ')))"));
+  assert.ok(v2.includes('String(redactToolEventValue(fork.resultSummary))'));
+  assert.ok(v2.includes('String(redactToolEventValue(fork.task))'));
+  assert.ok(v2.includes('String(redactToolEventValue(review.feedback))'));
+  assert.ok(v2.includes('String(redactToolEventValue(e.message))'));
+  assert.doesNotMatch(v2, /\{review\.feedback\}/);
+  assert.doesNotMatch(v2, /\{e\.message\}/);
+});
+
 test('shared display helper masks credential fields without mutating execution data', () => {
   const original = { headers: { Authorization: 'Bearer INLINE_BEARER_SECRET', 'x-api-key': 'INLINE_KEY_SECRET' }, message: 'normal status' };
   const safe = redactToolEventValue(original);

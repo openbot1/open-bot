@@ -311,6 +311,23 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
 
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'dark')`);
   assert.equal(await evalJsStrict(`document.documentElement.getAttribute('data-theme')`), 'dark');
+  await waitFor(
+    `getComputedStyle(document.body).backgroundColor === 'rgb(18, 20, 23)' &&
+      getComputedStyle(document.querySelector('.main')).backgroundColor === 'rgb(22, 24, 28)' &&
+      getComputedStyle(document.querySelector('.tool-card-result pre.result')).color === 'rgb(232, 234, 237)'`,
+    5_000,
+    'dark theme canvas and neutral tool-result foreground to apply before capture',
+  );
+  const darkThemeStyles = await evalJsStrict(`(() => ({
+    body: getComputedStyle(document.body).backgroundColor,
+    workspace: getComputedStyle(document.querySelector('.main')).backgroundColor,
+    result: getComputedStyle(document.querySelector('.tool-card-result pre.result')).color,
+    done: getComputedStyle(document.querySelector('.tool-card-status-done')).color
+  }))()`);
+  assert.equal(darkThemeStyles.body, 'rgb(18, 20, 23)');
+  assert.equal(darkThemeStyles.workspace, 'rgb(22, 24, 28)');
+  assert.equal(darkThemeStyles.result, 'rgb(232, 234, 237)', 'tool payload follows readable neutral dark-theme text');
+  assert.equal(darkThemeStyles.done, 'rgb(22, 163, 74)', 'the Done chip retains its distinct success color');
   await captureScreenshot('populated-chat-dark');
 
   await cdpCall('Emulation.setDeviceMetricsOverride', {
@@ -319,6 +336,12 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
     deviceScaleFactor: 1,
     mobile: true,
   }, 5_000);
+  await evalJsStrict(`window.scrollTo({ top: 0, left: 0, behavior: 'instant' })`);
+  await waitFor(
+    `window.innerWidth === 390 && window.innerHeight === 844 && window.scrollY === 0`,
+    5_000,
+    'mobile viewport to settle at the top before capturing the full populated page',
+  );
   const mobileGeometry = await evalJsStrict(`(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,

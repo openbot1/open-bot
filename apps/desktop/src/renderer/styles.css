@@ -1812,7 +1812,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   line-height: 1.55;
   white-space: pre-wrap;
 }
-.chat-body > .tool-card .tool-card-result pre.result { color: var(--ok); }
+.chat-body > .tool-card .tool-card-result pre.result { color: var(--text); }
 .tool-card-preview { padding: 12px 14px; border-top: 1px solid var(--border); }
 .tool-card-preview img {
   display: block;

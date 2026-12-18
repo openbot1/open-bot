@@ -196,15 +196,11 @@ export default function AgentTeamsView({ onBack }: Props) {
                           <td>{m.role}</td>
                           <td>{m.status}</td>
                           <td>
-                            {String(
-                              redactToolEventValue(
-                                m.currentTaskId
-                                  ? detail.tasks.find((task) => task.id === m.currentTaskId)?.title ?? m.currentTaskId
-                                  : '—',
-                              ),
-                            )}
+                            {m.currentTaskId
+                              ? detail.tasks.find((task) => task.id === m.currentTaskId)?.title ?? m.currentTaskId
+                              : '—'}
                           </td>
-                          <td>{String(redactToolEventValue(m.partition ?? m.worktreePath ?? '—'))}</td>
+                          <td>{m.partition ?? m.worktreePath ?? '—'}</td>
                           <td>
                             {t('teamsV109.doneCount', { done: m.tasksDone })} /{' '}
                             {t('teamsV109.failedCount', { failed: m.tasksFailed })}
@@ -225,7 +221,7 @@ export default function AgentTeamsView({ onBack }: Props) {
                           {task.dependsOn.length > 0
                             ? ` — ${t('teamsV109.dependsOn')}: ${task.dependsOn.join(', ')}`
                             : ''}
-                          {` — ${t('teamsV109.claimedBy')}: ${teammateName(task.claimedBy)}`}
+                          {` — ${t('teamsV109.claimedBy')}: ${String(redactToolEventValue(teammateName(task.claimedBy)))}`}
                           {isReady(detail, task.id) ? ` (${t('teamsV109.ready')})` : ''}
                           {task.resultSummary ? ` — ${String(redactToolEventValue(task.resultSummary))}` : ''}
                           {task.error ? ` — ${String(redactToolEventValue(task.error))}` : ''}
@@ -262,7 +258,7 @@ export default function AgentTeamsView({ onBack }: Props) {
                       {detail.messages.slice(-20).map((m) => (
                         <li key={m.id}>
                           [{m.kind}] {t('teamsV109.from')}: {String(redactToolEventValue(m.fromName))} →{' '}
-                          {m.toId === '*' ? '★' : teammateName(m.toId)}: {String(redactToolEventValue(m.body))}
+                          {m.toId === '*' ? '★' : String(redactToolEventValue(teammateName(m.toId)))}: {String(redactToolEventValue(m.body))}
                           {m.read ? '' : ` (${t('teamsV109.unread')})`}
                         </li>
                       ))}
