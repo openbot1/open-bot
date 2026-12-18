@@ -53,3 +53,25 @@ test('shared display helper masks credential fields without mutating execution d
   });
   assert.equal(original.headers.Authorization, 'Bearer INLINE_BEARER_SECRET');
 });
+
+
+test('display redaction preserves ordinary author and OAuth metadata keys', () => {
+  const original = {
+    author: 'Ada Lovelace',
+    authorName: 'Ada',
+    oauthProvider: 'local',
+    authorization: 'Bearer AUTHORIZATION_SECRET',
+    authToken: 'AUTH_TOKEN_SECRET',
+    auth_header: 'BASIC_AUTH_SECRET',
+  };
+  const safe = redactToolEventValue(original);
+  assert.deepEqual(safe, {
+    author: 'Ada Lovelace',
+    authorName: 'Ada',
+    oauthProvider: 'local',
+    authorization: REDACTED_TOOL_EVENT_VALUE,
+    authToken: REDACTED_TOOL_EVENT_VALUE,
+    auth_header: REDACTED_TOOL_EVENT_VALUE,
+  });
+  assert.equal(original.authorization, 'Bearer AUTHORIZATION_SECRET', 'display sanitization must not mutate source data');
+});
