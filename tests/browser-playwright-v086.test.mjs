@@ -4,10 +4,10 @@
  * browser_screenshot / browser_extract / browser_status /
  * browser_reload / browser_wait_for).
  *
- * Most cases drive a FAKE browser (injected via `createBrowser`) so
- * they need no Chromium and no network. One smoke test drives the
- * REAL Chromium — it skips itself with a clear message when no
- * Chromium build is installed (`npx playwright install chromium`).
+ * Most cases drive a FAKE browser through the module-internal test factory,
+ * so they need no Chromium and no network. The public default launcher is
+ * covered separately and must refuse until native process-tree egress
+ * containment has been installed and verified.
  *
  * Run:
  *   npm run build --workspace=@open-bot/tools
