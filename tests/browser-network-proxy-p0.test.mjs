@@ -510,6 +510,44 @@ test('browser proxy bounds a stalled WebSocket upgrade socket and closes the ups
   assert.ok(upstreamSocket?.destroyed, 'timed-out WebSocket upstream socket must be destroyed');
 });
 
+test('browser proxy does not create an HTTP upstream after the client disconnects during DNS resolution', async (t) => {
+  let releaseLookup;
+  let markLookupStarted;
+  const lookupGate = new Promise((resolve) => { releaseLookup = resolve; });
+  const lookupStarted = new Promise((resolve) => { markLookupStarted = resolve; });
+  let outboundCalls = 0;
+  const proxy = await startBrowserEgressProxy({
+    lookupFn: async () => {
+      markLookupStarted();
+      await lookupGate;
+      return [{ address: '93.184.216.34' }];
+    },
+    requestFn: (options) => {
+      outboundCalls += 1;
+      return http.request(options);
+    },
+  });
+  t.after(() => proxy.close());
+
+  const socket = net.connect(Number(new URL(proxy.server).port), '127.0.0.1');
+  await new Promise((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.once('error', reject);
+  });
+  socket.write(
+    'GET http://abandoned-http-dns.test/resource HTTP/1.1\r\n' +
+      'Host: abandoned-http-dns.test\r\nConnection: close\r\n\r\n',
+  );
+  await lookupStarted;
+  socket.destroy();
+  // Allow the server-side IncomingMessage to observe the reset before DNS completes.
+  await new Promise((resolve) => setImmediate(resolve));
+
+  releaseLookup();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(outboundCalls, 0, 'an abandoned HTTP client must not create a late upstream request');
+});
+
 test('browser proxy does not open an upstream after the client disconnects during DNS resolution', async (t) => {
   let releaseLookup;
   const lookupGate = new Promise((resolve) => { releaseLookup = resolve; });
