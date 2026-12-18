@@ -94,6 +94,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
   const [peerFilter, setPeerFilter] = useState<string>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const peers = useMemo(() => (panel ? [...new Set(panel.tasks.map((task) => task.peerId))].sort() : []), [panel?.tasks]);
   if (!panel) {
     return (
       <section className="a2a-task-board" aria-label={t('fleet.v29.boardTitle')}>
@@ -116,7 +117,6 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
     );
   }
   const view = panel;
-  const peers = useMemo(() => [...new Set(view.tasks.map((task) => task.peerId))].sort(), [view.tasks]);
   const filtered = view.tasks.filter((task) => {
     if (stateFilter !== 'all' && task.state !== stateFilter) return false;
     if (peerFilter !== 'all' && task.peerId !== peerFilter) return false;
