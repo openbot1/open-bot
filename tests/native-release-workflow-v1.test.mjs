@@ -43,15 +43,39 @@ test('native release workflow is manual-only and requires the exact protected ma
 });
 
 test('release input is bound to the root product version and immutable full source SHA', () => {
+  const lines = WORKFLOW.split(/\r?\n/);
+  assert.ok(WORKFLOW.includes("!/^\\d+\\.\\d+\\.\\d+"), 'version validation must use JavaScript digit/dot regex escapes, not literal backslashes');
+  assert.ok(!WORKFLOW.includes("!/^\\\\d+\\\\.\\\\d+\\\\.\\\\d+"), 'version validation must not be double-escaped inside the quoted heredoc');
+
   assert.ok(WORKFLOW.includes('RELEASE_TAG: ${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes("['check-ref-format', tagRef]"));
   assert.ok(WORKFLOW.includes("['rev-parse', '--verify', `${tagRef}^{commit}`]"));
   assert.ok(WORKFLOW.includes('if (tagSha !== sourceSha)'));
   assert.ok(WORKFLOW.includes('process.env.GITHUB_SHA'));
+  const versionGuard = lines.find((line) => line.includes('typeof version !=='));
+  assert.ok(versionGuard?.includes('/^\\d+\\.\\d+\\.\\d+'), 'release version guard must match numeric semver components');
+  assert.equal(versionGuard?.includes('/^\\\\d+'), false, 'the regex literal must not double-escape digit classes');
   assert.ok(WORKFLOW.includes("join('\\\\.')"));
   assert.ok(WORKFLOW.includes('package.json'));
   assert.ok(WORKFLOW.includes('source_sha='));
   assert.ok(WORKFLOW.includes('needs.validate-release-ref.outputs.source_sha'));
+});
+
+test('CI actions are pinned to immutable upstream commit SHAs', () => {
+  for (const reference of [
+    'uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+    'uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38',
+    'uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1',
+  ]) {
+    assert.ok(CI.includes(reference), `CI must pin ${reference.split('@')[0]}`);
+  }
+  for (const mutableRef of [
+    'uses: actions/checkout@v4',
+    'uses: actions/setup-node@v4',
+    'uses: actions/setup-python@v5',
+  ]) {
+    assert.ok(!CI.includes(mutableRef), `CI must not use mutable action ref ${mutableRef}`);
+  }
 });
 
 test('CI and all native targets use the exact supported Node/npm toolchain', () => {
@@ -90,6 +114,10 @@ test('post-upload checks require draft state, uploaded assets, positive size and
 test('release guide documents protected-main dispatch, the pinned toolchain and manual draft targets', () => {
   assert.ok(GUIDE.includes('Native draft release workflow'));
   assert.ok(GUIDE.includes('Environment named `release`'));
+  assert.ok(GUIDE.includes('at least one named human **required reviewer**'), 'release Environment must require a human reviewer');
+  assert.ok(GUIDE.includes('Prevent self-review'), 'release Environment must prevent dispatcher self-approval');
+  assert.ok(GUIDE.includes('Restrict deployment branches/tags to the protected `main` branch'));
+  assert.ok(GUIDE.includes('Environment-scoped secrets'), 'release credentials must remain environment scoped');
   assert.ok(GUIDE.includes('one platform per run'));
   assert.ok(GUIDE.includes('GITHUB_REF_PROTECTED=true'));
   assert.ok(GUIDE.includes('packageManager: npm@11.21.3'));

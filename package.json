@@ -21,7 +21,8 @@
     "predev": "npm run version:sync",
     "release:mac": "node scripts/release-preflight.mjs mac && npm run dist:mac --workspace=@open-bot/desktop -- --publish always",
     "release:win": "node scripts/release-preflight.mjs win && npm run dist:win --workspace=@open-bot/desktop -- --publish always",
-    "release:linux": "node scripts/release-preflight.mjs linux && npm run dist:linux --workspace=@open-bot/desktop -- --publish always"
+    "release:linux": "node scripts/release-preflight.mjs linux && npm run dist:linux --workspace=@open-bot/desktop -- --publish always",
+    "postinstall": "node scripts/patch-glob-absolute-ignore.mjs"
   },
   "version": "0.2.0",
   "workspaces": [

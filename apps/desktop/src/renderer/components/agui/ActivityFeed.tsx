@@ -19,6 +19,7 @@ import type { AgUiFeedItem } from './aguiFeed';
 import { summarizeAgUiFeed } from './aguiFeed';
 import GenerativeUi, { type GenerativeUiRequestView } from './GenerativeUi';
 import { useT } from '../../i18n/useT';
+import { getLocale } from '../../i18n';
 import { redactToolEventValue } from '../toolEventRedaction';
 
 export type ActivityFeedFilter = 'all' | 'running' | 'tools' | 'components';
@@ -123,7 +124,7 @@ function FeedRow({ item, onAnswerComponent }: { item: AgUiFeedItem; onAnswerComp
       {item.kind === 'state' && item.state ? (
         <pre>{JSON.stringify(redactToolEventValue(item.state), null, 2)}</pre>
       ) : null}
-      <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleTimeString()}</time>
+      <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleTimeString(getLocale())}</time>
     </li>
   );
 }

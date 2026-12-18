@@ -8,6 +8,9 @@ on:
       - "package-lock.json"
       - "tests/electron-builder-tar8-overrides.test.mjs"
       - "tests/electron-builder-semver-override.test.mjs"
+      - "tests/electron-builder-glob-absolute-ignore.test.mjs"
+      - "scripts/patch-glob-absolute-ignore.mjs"
+      - "docs/security/electron-builder-glob-advisory-triage.md"
       - ".github/scripts/check-semver-audit.mjs"
       - ".github/workflows/ci-electron-builder-tar8-compat.yml"
 
@@ -39,6 +42,9 @@ jobs:
 
       - name: Verify safe transitive versions and unchanged upstream ranges
         run: node --test tests/electron-builder-tar8-overrides.test.mjs tests/electron-builder-semver-override.test.mjs
+
+      - name: Verify API-preserving glob 7 absolute-ignore backport
+        run: node --test tests/electron-builder-glob-absolute-ignore.test.mjs
 
       - name: Build and typecheck all workspaces
         run: |

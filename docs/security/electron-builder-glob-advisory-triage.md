@@ -1,43 +1,45 @@
-# Residual Electron Builder `glob` advisory triage
+# Electron Builder glob advisory remediation
 
-**Disposition:** one disclosed Moderate advisory remains in the build-tool dependency graph. It is **not fixed, not suppressed, and not described as a clean audit**.
+**Advisory:** [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)  
+**Affected lock entry:** `node_modules/glob@7.2.3` (`dev: true`)  
+**Status on this branch:** API-preserving install-time backport implemented; exact-head CI and independent review pending. npm audit will continue to report the upstream version because the installed package version is intentionally unchanged.
 
-## Exact evidence
+## Impact and reachability
 
-This assessment is tied to PR #613 head `edcf9fa23a88b8f7bad94eaca6d09f5753e9df08` and its exact-lockfile audit in [run 50181930040](https://github.com/openbot1/open-bot/actions/runs/50181930040), artifact [17175516321](https://github.com/openbot1/open-bot/actions/runs/50181930040/artifacts/17175516321).
+The advisory describes an absolute `ignore` pattern being silently bypassed when the `root`/ `cwd` path contains brace or bracket glob syntax. An intended exclusion can therefore fail and return a file that the caller meant to ignore.
 
-The report contains **10 Moderate / 0 Low / 0 High / 0 Critical** vulnerability package entries. Those ten entries are the npm-audit aggregate effects of one underlying advisory, [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g), rather than ten independent root causes. The report records the advisory against `glob` and its Electron packaging dependency chain.
+The current Electron 45.8.1 lockfile contains one `glob@7.2.3` node, marked dev-only through the Electron Builder / asar / rimraf packaging chain. It is a build/packaging dependency rather than an application runtime dependency. This classification lowers runtime reachability but does not make the packaging behavior safe to ignore.
 
-The advisory concerns an absolute `ignore` pattern being silently bypassed when the `root`/`cwd` path contains braces. The affected range is `<=14.0.5`; the advisory lists `14.0.6` as the patched release. This is an ignore/exclusion correctness failure, not a claim of arbitrary code execution.
+A cross-major override to glob 14 is not accepted: legacy glob 7 consumers rely on the callable CommonJS export and `.sync` surface. The patched behavior must preserve that API and the exact lockfile version.
 
-## Reachability classification
+## Backport design
 
-The exact PR #613 lockfile resolves only one `glob` node, `node_modules/glob@7.2.3`, and npm marks it `dev: true`. The following related packaging packages are also marked `dev: true` in that lockfile:
+The branch adds `scripts/patch-glob-absolute-ignore.mjs` and wires it to the root `postinstall` lifecycle:
 
-- `@electron/asar@3.4.1` and `@electron/universal@2.0.3`;
-- `app-builder-lib@26.18.0`, `dmg-builder@26.18.0`, and `electron-builder@26.18.0`;
-- `electron-builder-squirrel-windows@26.18.0` and `electron-winstaller@5.4.0`;
-- `rimraf@2.6.3` and `temp@0.9.4`.
+- The installer resolves the actual installed `glob/package.json` and applies only to exactly `7.2.3`. A production install that omits devDependencies has no glob package and safely skips the patch.
+- A future glob version change fails closed so maintainers must re-review the dependency and remove or update the backport deliberately.
+- `common.js` now initializes ignore matchers after `root` and `cwd` are known. Absolute ignore paths keep their filesystem root as a literal path value; each candidate is converted to a root-relative path with `path.relative()` before `Minimatch` evaluates only the suffix. This avoids treating real directory names containing braces, brackets, extglob or other magic characters as pattern syntax.
+- Absolute globstar ignores also compile a root-anchored parent matcher, and both `isIgnored` and `childrenIgnored` test absolute candidates.
+- No package version, dependency range, lockfile entry or glob CommonJS export is changed. No advisory is suppressed.
 
-The workspace manifest declares `electron-builder` under `apps/desktop/package.json` `devDependencies`, not `dependencies`. The exact dependency edges include:
+The implementation is adapted to glob 7's actual `common.js`/ `makeAbs` semantics; it does not copy the glob 14 internals or override a legacy consumer to a new major.
 
-- `app-builder-lib@26.18.0 → @electron/asar@3.4.1 → glob ^7.1.6`;
-- `electron-winstaller@5.4.0 → temp@0.9.4 → rimraf@2.6.3 → glob ^7.1.3`.
+## Regression coverage
 
-This establishes a **build/packaging-tool-only** classification for the current audited lockfile; it does not establish that the packager is risk-free. A crafted or unexpected absolute exclusion pattern combined with a brace-containing root/cwd can still cause a file that was meant to be ignored to be returned during packaging or cleanup operations. The advisory therefore remains visible and must be reconsidered whenever the packager dependency graph changes.
+`tests/electron-builder-glob-absolute-ignore.test.mjs`:
+- asserts the installed locked version remains `7.2.3`, the CJS callable/`.sync` API is present, and the install hook applied the backport;
+- reproduces the advisory with both brace and bracket characters in the temporary root, `cwd` and `root`, plus an absolute ignore `/skip.log`;
+- verifies absolute `/ignored-dir/**` pruning and preserves relative-ignore behavior.
 
-A regression guard in `tests/electron-builder-semver-override.test.mjs` now asserts that every locked `glob` node and the enumerated Electron Builder/asar/rimraf chain remain dev-only. It is a dependency-graph boundary guard, **not** a mitigation for the underlying glob behavior.
+This test is included in the existing full Node test matrix, which runs on Linux, Windows and macOS. The current branch must complete that matrix before this mitigation is considered validated.
 
-## Why this branch does not force an upgrade
+## Audit and release disposition
 
-- `@electron/asar@3.4.1` declares `glob ^7.1.6`; `rimraf@2.6.3` declares `glob ^7.1.3`. Those consumers are on the legacy glob 7 API. A broad `glob@14` override is not an API-compatible substitution and is not accepted without a separately reviewed packaging migration and regression coverage.
-- npm's suggested aggregate fix is `electron-builder@25.1.8`, a major-version downgrade from the current `26.18.0` packaging line. That is not a safe targeted remediation for this Electron 45 stack.
-- The current Electron Builder 26 lockfile still routes through asar 3 / glob 7. A move to a newer builder/asar major requires a separate compatibility assessment, including Windows Squirrel packaging, native rebuilds, signing and all three packaged-runtime targets.
+The npm audit report still lists the upstream `glob@7.2.3` version by number (one underlying Moderate advisory may appear as multiple aggregate package entries). This is expected for a source patch that does not change the semver version; it is **not** an audit-clean claim.
 
-No audit entry is suppressed, no lock metadata is fabricated, and no `npm audit fix --force` is used. The focused audit guard for the semver GHSA continues to report the full whole-tree counts and unrelated findings.
+Current disposition is **behavioral mitigation implemented, validation pending**. Keep P1 #592 open until:
+1. the exact #613 head completes full CI, including this regression on all supported CI platforms;
+2. an independent reviewer inspects the install hook and the absolute/relative ignore semantics;
+3. the exact-lock audit is rerun and the remaining version-based advisory count is reconciled without suppressing it.
 
-## Release / follow-up decision
-
-This record satisfies **triage and reachability classification only**. It does not close P1 #592 or authorize a release. Keep the one Moderate build-tool advisory disclosed. Revisit it when a compatible stable Electron Builder/asar/Squirrel dependency chain is available, or when a separately reviewed API-preserving glob 7 backport can be validated against the exact packager behavior. If the production threat model requires zero outstanding Moderate findings, the release remains blocked until that remediation is complete.
-
-The dependency boundary test must stay in the full PR CI and the dedicated Electron Builder compatibility workflow. Any future change that makes a glob node production-reachable must fail that test and trigger a fresh security review.
+If the release policy requires zero outstanding Moderate findings rather than an accepted, independently verified backport, release remains blocked until a separately reviewed dependency migration is available.

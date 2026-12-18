@@ -16,6 +16,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import type {
   BotConfigLike,
   MemoryV3BlockVersionView,
@@ -54,7 +55,7 @@ const KIND_KEYS: Record<TimelineEvent['kind'], string> = {
 };
 
 function formatTime(at: number): string {
-  return new Date(at).toLocaleString(undefined, {
+  return new Date(at).toLocaleString(getLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   });

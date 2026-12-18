@@ -8,8 +8,8 @@ name: CI
 permissions:
   contents: read
 
-# Supersede older runs only for the same workflow, event and ref.
-# A new commit or PR update must not leave stale full-suite work queued.
+# Supersede older code-validation runs only for the same workflow, event and ref.
+# PR metadata edits do not change source and must not cancel an active full-suite run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,7 +21,8 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["**"]
-    # Run the full matrix only when code/readiness changes; ignore metadata-only edits.
+    # Only source/readiness events run the expensive matrix; metadata edits must not
+    # cancel exact-head CI for the same branch.
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
@@ -102,6 +103,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+
   platform:
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -174,8 +176,7 @@ jobs:
       - name: Platform tests
         run: node --test tests/platform.test.mjs
 
-      # Exercise the same populated ChatView renderer fixture on native Windows/macOS.
-      # Linux runs this harness in the eight Xvfb file shards above.
+      # Exercise populated ChatView on native Windows/macOS; Linux uses Xvfb shards.
       - name: Native populated ChatView acceptance (Windows/macOS)
         if: runner.os != 'Linux'
         run: node --test tests/chat-workbench-populated-renderer-v1.test.mjs

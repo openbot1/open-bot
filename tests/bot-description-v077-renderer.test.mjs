@@ -27,6 +27,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -36,7 +37,7 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-bot-desc-v077-'));
-const userDataDir = path.join(tmpDir, 'profile');
+const electronUserDataDir = path.join(tmpDir, 'profile');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -88,31 +89,6 @@ function attachWs(pageUrl) {
   });
 }
 
-function readDevToolsPort() {
-  let contents;
-  try {
-    contents = fs.readFileSync(path.join(userDataDir, 'DevToolsActivePort'), 'utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  }
-
-  const [portLine, webSocketPath] = contents.split(/\r?\n/);
-  if (!portLine || !webSocketPath) return null;
-  if (!/^\d+$/.test(portLine)) {
-    throw new Error('Chromium DevToolsActivePort contains a non-numeric port.');
-  }
-
-  const port = Number(portLine);
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`Chromium DevToolsActivePort contains an invalid TCP port: ${portLine}`);
-  }
-  if (!webSocketPath.startsWith('/devtools/browser/')) {
-    throw new Error('Chromium DevToolsActivePort contains an invalid browser WebSocket path.');
-  }
-  return port;
-}
-
 async function connectCdp() {
   // Chromium assigns a free debugging port so parallel renderer smoke tests
   // cannot collide in the shared PID-derived port range.
@@ -121,7 +97,7 @@ async function connectCdp() {
   let lastError = null;
   while (Date.now() < deadline) {
     try {
-      const port = readDevToolsPort();
+      const port = await readDevToolsPort(electronUserDataDir);
       if (port === null) {
         lastError = 'DevToolsActivePort not published';
       } else {
@@ -155,8 +131,8 @@ async function connectCdp() {
   throw new Error('harness did not expose mount functions within 30s');
 }
 async function launchHarness() {
-  fs.mkdirSync(userDataDir, { recursive: true });
-  fs.rmSync(path.join(userDataDir, 'DevToolsActivePort'), { force: true });
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v077-harness', private: true, version: '0.0.0', main: 'main.js',
   }), 'utf8');
@@ -191,7 +167,7 @@ app.whenReady().then(() => {
     tmpDir,
     '--no-sandbox',
     '--remote-debugging-port=0',
-    `--user-data-dir=${userDataDir}`,
+    `--user-data-dir=${electronUserDataDir}`,
   ], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },

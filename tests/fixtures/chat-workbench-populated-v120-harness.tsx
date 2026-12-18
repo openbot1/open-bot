@@ -29,7 +29,6 @@ const MESSAGES: ChatMessageView[] = [
       '## Review summary',
       '',
       'The middleware validates the session before forwarding the request. One authorization edge case needs attention:',
-      '',
       '| Check | Expected behavior |',
       '| --- | --- |',
       '| Tenant claim | Required before authorization |',

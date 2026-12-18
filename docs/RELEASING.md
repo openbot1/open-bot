@@ -188,7 +188,14 @@ Keep the Release in draft if the helper fails, any platform asset is missing, or
 
 After the release tag has been created on the approved `main` commit, the maintainer can use the **Native draft release** GitHub Actions workflow to build and upload one platform at a time. The workflow is manual-only and must be dispatched from the protected `main` branch; the tag is supplied as an input, not as the workflow ref. The validation job requires `GITHUB_REF_TYPE=branch`, `GITHUB_REF=refs/heads/main`, and `GITHUB_REF_PROTECTED=true` before checking out the immutable `github.sha` for that protected main dispatch. It verifies that the requested tag exists, resolves to the exact same commit SHA, and matches the root `package.json` version before passing that immutable source SHA to the native build jobs. This uses the approved `protect-main` branch ruleset and does not require or add a separate release-tag ruleset.
 
-Before enabling it, create a GitHub Environment named `release` and configure required reviewers / deployment protection. The CI and native-release workflows pin Node.js `24.24.0` and npm `11.21.3`; the root `package.json` declares `packageManager: npm@11.21.3`. Store these values as **environment secrets**, never repository files:
+Before enabling it, create a GitHub Environment named `release` and configure real deployment protection in **Repository Settings → Environments → release**. The workflow's `environment: release` declaration only attaches the job to that Environment; it does not create approval rules automatically. Configure all of the following in GitHub settings:
+
+- Add at least one named human **required reviewer** who is independent of the person dispatching the workflow. Enable **Prevent self-review** when the repository's Environment UI offers it; the dispatcher must not approve their own release.
+- Restrict deployment branches/tags to the protected `main` branch. The workflow independently checks `GITHUB_REF_PROTECTED=true` and verifies the requested tag resolves to the exact dispatch SHA, but the Environment restriction is a separate defense-in-depth control.
+- Do not configure bypass users/teams for this Environment unless the repository owner explicitly approves that exception. Confirm the required reviewer and branch restriction are visible in Settings before the first dispatch.
+- Keep all release credentials as Environment-scoped secrets; do not copy them into repository-wide secrets or files.
+
+The CI and native-release workflows pin Node.js `24.24.0` and npm `11.21.3`; the root `package.json` declares `packageManager: npm@11.21.3`. Store these values as **environment secrets**, never repository files:
 
 - All targets: `GH_TOKEN` with permission to create/update draft releases in `openbot1/open-bot`.
 - macOS: `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.

@@ -227,6 +227,30 @@ test.after(async () => {
 
 test('renderer: speaker button calls speakText with the answer text', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountTts('ok')`), true, 'mounting ChatView ok');
+  await waitFor(`document.querySelectorAll('.msg-time').length === 2`, 10_000, 'both ChatView message timestamps');
+  const vietnameseTimestamps = await evalJs(`({
+    lang: document.documentElement.lang,
+    labels: Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim()),
+    expected: [new Date(1).toLocaleString('vi'), new Date(2).toLocaleString('vi')],
+  })`);
+  assert.equal(vietnameseTimestamps.lang, 'vi', 'ChatView harness must start in the Vietnamese UI locale');
+  assert.deepEqual(vietnameseTimestamps.labels, vietnameseTimestamps.expected, 'message timestamps must use the UI locale, not the host default');
+
+  assert.equal(await evalJs(`window.__setChatLocale('en')`), 'en', 'locale switch to English');
+  await waitFor(
+    `Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim()).join('|') === [new Date(1).toLocaleString('en'), new Date(2).toLocaleString('en')].join('|')`,
+    5_000,
+    'ChatView timestamps to update after changing locale to English',
+  );
+  const englishTimestamps = await evalJs(`Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim())`);
+  assert.notDeepEqual(englishTimestamps, vietnameseTimestamps.labels, 'visible timestamp labels must change with the active locale');
+
+  assert.equal(await evalJs(`window.__setChatLocale('vi')`), 'vi', 'locale switch back to Vietnamese');
+  await waitFor(
+    `Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim()).join('|') === [new Date(1).toLocaleString('vi'), new Date(2).toLocaleString('vi')].join('|')`,
+    5_000,
+    'ChatView timestamps to return to Vietnamese formatting',
+  );
   await waitFor(`!!document.querySelector('[data-testid="speak-m2"]')`, 10_000, 'speaker button to appear');
   await evalJs(`document.querySelector('[data-testid="speak-m2"]').click()`);
   await waitFor(`window.__speakCalls.length === 1`, 10_000, 'speakText to be called');
