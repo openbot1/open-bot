@@ -107,7 +107,7 @@ async function launchHarness() {
     "const { app, BrowserWindow } = require('electron');",
     "const path = require('node:path');",
     "app.whenReady().then(() => {",
-    "  const win = new BrowserWindow({ width: 1000, height: 780, webPreferences: { contextIsolation: true, nodeIntegration: false } });",
+    "  const win = new BrowserWindow({ width: 1280, height: 900, webPreferences: { contextIsolation: true, nodeIntegration: false } });",
     "  win.loadFile(path.join(__dirname, 'harness.html'));",
     "});",
   ].join('\n'), 'utf8');
