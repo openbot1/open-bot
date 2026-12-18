@@ -242,6 +242,39 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
     'populated chat, assistant response and both tool cards',
   );
 
+  const vietnameseMessageTimes = await evalJsStrict(`(() => ({
+    lang: document.documentElement.lang,
+    actual: Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim()),
+    expected: [
+      new Date('2026-12-18T02:20:00.000Z').toLocaleString('vi'),
+      new Date('2026-12-18T02:20:12.000Z').toLocaleString('vi'),
+    ],
+  }))()`);
+  assert.equal(vietnameseMessageTimes.lang, 'vi', 'populated ChatView must start in the Vietnamese UI locale');
+  assert.deepEqual(vietnameseMessageTimes.actual, vietnameseMessageTimes.expected, 'user and assistant timestamps must use the active locale');
+
+  assert.equal(await evalJsStrict(`window.__setPopulatedChatLocale('en')`), 'en');
+  await waitFor(
+    `Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim()).join('|') === [
+      new Date('2026-12-18T02:20:00.000Z').toLocaleString('en'),
+      new Date('2026-12-18T02:20:12.000Z').toLocaleString('en'),
+    ].join('|')`,
+    5_000,
+    'populated ChatView timestamps to update after switching to English',
+  );
+  const englishMessageTimes = await evalJsStrict(`Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim())`);
+  assert.notDeepEqual(englishMessageTimes, vietnameseMessageTimes.actual, 'populated ChatView timestamp labels must change with locale');
+
+  assert.equal(await evalJsStrict(`window.__setPopulatedChatLocale('vi')`), 'vi');
+  await waitFor(
+    `Array.from(document.querySelectorAll('.msg-time')).map((node) => node.textContent.trim()).join('|') === [
+      new Date('2026-12-18T02:20:00.000Z').toLocaleString('vi'),
+      new Date('2026-12-18T02:20:12.000Z').toLocaleString('vi'),
+    ].join('|')`,
+    5_000,
+    'populated ChatView timestamps to return to Vietnamese',
+  );
+
   assert.equal(await evalJsStrict(`document.querySelectorAll('.tool-card[data-tool-status="done"]').length`), 1);
   assert.equal(await evalJsStrict(`document.querySelectorAll('.tool-card[data-tool-status="running"]').length`), 1);
 
