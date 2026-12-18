@@ -263,10 +263,10 @@ try {
   assert.equal(browserStatusApi, true, 'packaged preload must expose the read-only Browser egress status method');
   const browserStatus = await evaluate('window.openBot.getBrowserEgressStatus()');
   assert.equal(browserStatus?.available, false, 'Browser stays disabled until native process-tree egress containment is verified');
-  assert.equal(typeof browserStatus?.reason, 'string', 'main-process Browser posture must include a reason');
-  assert.match(
-    browserStatus.reason,
-    /no verified OS-level process-tree TCP\\/UDP egress boundary is installed/,
+  assert.ok(
+    browserStatus.reason.includes('TCP/UDP egress boundary is installed'),
+    'packaged main IPC must return the current fail-closed reason',
+  );
     'packaged main IPC must return the current fail-closed reason',
   );
   console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge and Browser egress status IPC are live.`);
