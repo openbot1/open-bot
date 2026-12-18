@@ -12,9 +12,8 @@
  * Run:
  *   npm run build --workspace=@open-bot/tools
  *   node --test tests/browser-playwright-v086.test.mjs
- *   # real-browser smoke under Xvfb (headless Chromium needs no
- *   # display, but xvfb-run keeps the run identical to the suite):
- *   xvfb-run -a node --test tests/browser-playwright-v086.test.mjs
+ *   # The public default-launch test remains fail-closed until native
+ *   # process-tree egress containment is implemented and independently verified.
  */
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
