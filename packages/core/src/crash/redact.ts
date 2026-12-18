@@ -118,7 +118,7 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
     const valueQuote = authorization[6];
     if (valueQuote) {
       const closingQuote = payload.indexOf(valueQuote);
-      if (closingQuote >= 0 && /^\\s*(?:[,}\\]]|$)/.test(payload.slice(closingQuote + 1))) {
+      if (closingQuote >= 0 && /^\s*(?:[,}\]]|$)/.test(payload.slice(closingQuote + 1))) {
         // Preserve the JSON/string terminator and any following fields while
         // dropping the entire opaque authentication payload.
         suffix = payload.slice(closingQuote);
