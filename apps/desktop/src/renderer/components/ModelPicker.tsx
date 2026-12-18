@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ProviderRailEntryView, ProviderRailView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * ModelPicker (M4) — pick a model on the 3-group provider rail:
@@ -366,7 +367,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
         <span className="hint" data-testid="model-picker-updated-at">
           {refreshInfo?.updatedAt
-            ? t('modelPicker.updatedAt', { time: new Date(refreshInfo.updatedAt).toLocaleTimeString() })
+            ? t('modelPicker.updatedAt', { time: new Date(refreshInfo.updatedAt).toLocaleTimeString(getLocale()) })
             : t('modelPicker.notRefreshed')}
           {refreshInfo?.lastError ? ` — ${t('modelPicker.refreshError')}` : ''}
         </span>
