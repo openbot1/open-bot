@@ -23,6 +23,7 @@ import type {
   InternetWatchChangedPayloadView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 interface Props {
   onBack: () => void;
@@ -31,7 +32,7 @@ interface Props {
 function formatTime(ts?: number): string {
   if (!ts) return '';
   try {
-    return new Date(ts).toLocaleString();
+    return new Date(ts).toLocaleString(getLocale());
   } catch {
     return '';
   }
