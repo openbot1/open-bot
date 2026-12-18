@@ -303,3 +303,47 @@ The implementation review must answer all of the following:
 5. On a native Windows packaged build, inject termination at each setup/teardown boundary and while both established and new canary traffic are attempted. Capture WFP filter/session readback, Job Object membership/accounting, process inventory, proxy positive-control results, and controlled IPv4/IPv6 TCP/UDP listener/packet counters. A client timeout is insufficient; prove zero direct packets while an uncontained positive control reaches the same canary.
 
 Until these lifecycle and process-association requirements are implemented and independently verified on the exact packaged SHA, Windows Browser support remains **UNSUPPORTED / fail-closed**. This section does not approve the ADR, does not close #147, and does not weaken the other native acceptance requirements.
+
+
+## 13. macOS and Linux provider/namespace teardown ordering
+
+This section makes the existing generic lifecycle and crash-cleanup requirements executable as platform-specific review questions. It is normative design guidance only; it does not claim either platform has been implemented or that an OS provider is already proven fail-closed.
+
+### macOS — separate the installed provider from each session grant
+
+The Network Extension provider/configuration lifecycle is not the browser-session lifecycle. An installed or enabled provider must not imply that any browser process is authorized. The default verdict for an absent, stale, unknown or unmappable browser identity remains deny; only a short-lived grant for the exact active session may reach its approved proxy flow.
+
+The macOS native spike must prove all of the following on the minimum supported OS and the signed/notarized packaged build:
+
+1. Provider activation is verified before browser-runner launch. Provider absence, user disablement, OS approval revocation, restart, disconnect, stale configuration or an unmappable `sourceProcessAuditToken` prevents launch.
+2. The provider's behavior when it is stopped, crashed, restarted or loses its control connection is measured for both **new flows and already-established flows**. Do not assume that a new-flow drop also terminates an existing TCP tunnel or UDP flow. If the OS/provider configuration cannot prove deny behavior for both, macOS Browser support is UNSUPPORTED.
+3. Normal close and forced termination first revoke the session-scoped proxy authorization and close the session's approved proxy tunnels; the browser process tree is then terminated and independently confirmed gone. Only after that may the provider remove the session-to-process mapping. Unknown or late flows remain drop-by-default.
+4. A provider restart must not restore an old session grant from persisted state. Startup reconciliation may remove stale session records only after proving that no process or flow can still use them. Session identifiers and process-audit-token mappings are never reused as authority for a later run.
+5. Provider installation/configuration removal is a separate administrative operation. Per-run cleanup must not uninstall the provider, alter unrelated Network Extension configuration, or silently fall back to an unfiltered network path.
+
+If provider loss can leave an established flow alive, the implementation needs a separately reviewed mechanism that closes that flow or keeps the Browser session unsupported. A UI status or a successful provider API call is not lifecycle evidence.
+
+### Linux — preserve namespace policy until the last descendant is gone
+
+The network namespace and its nftables default-deny policy must outlive every process that can still use that namespace. The supervisor must not delete the namespace, veth, nftables rules or proxy exception merely because the root Chromium PID exited.
+
+The Linux native spike and implementation review must document and prove this ordering:
+
+1. Atomically revoke the per-session proxy capability and stop accepting new proxy connections for that session. Close existing proxy tunnels so an already-established proxy path cannot outlive the session grant.
+2. Request termination of the complete session cgroup/process tree using the selected supported kernel mechanism. The browser receives no writable cgroup control, namespace handle or capability that allows it to move itself or a descendant to an unconfined scope.
+3. Keep namespace-scoped nftables deny rules and the host-side network isolation in place while termination is in progress. Read back the cgroup membership and wait for the kernel's populated state to reach zero; independently reconcile the descendant inventory and namespace references. A root-PID exit or a successful kill request alone is insufficient.
+4. Confirm that no browser descendant can execute or retain a network-capable handle, then disable the veth/proxy path and verify that the namespace has no remaining processes or active session routes. Only then remove session-specific nftables rules, veth and namespace resources.
+5. If the supervisor crashes, the remaining namespace policy must still be default-deny. A guardian or startup reconciler may remove stale resources only after proving the cgroup is empty and no process retains the namespace. If the design cannot preserve a deny policy across supervisor loss, Linux Browser support is UNSUPPORTED.
+6. On reboot or interrupted cleanup, stale resources must never be reinterpreted as a ready session. Reconciliation is deny-first, records what it found, and requires a fresh policy readback and new session capability before any subsequent launch.
+
+The implementation must exercise termination during namespace creation, policy installation, readback, browser launch, active TCP and UDP traffic, proxy teardown, cgroup removal and namespace cleanup. Tests must include both established and new direct-egress attempts during each injected crash point, plus a positive-control process reaching the same canary before containment. Missing cgroup/namespace readback, a non-empty cgroup, an unexpected namespace reference or uncertain teardown blocks the session; it is not a warning.
+
+### Cross-platform session authority and teardown invariant
+
+- A session grant is bound to an unguessable, non-persisted session identifier, the exact packaged browser-runner identity and the verified OS policy instance. A PID, executable path, bundle identifier, loopback port or renderer-supplied header alone is not session authority.
+- Proxy authorization is independently revocable and never survives the browser session. Revoke it before resource teardown; close existing tunnels, not only the listening socket.
+- Keep the platform's default-deny policy effective until all browser descendants and their established network flows are gone. Remove only the per-session grant/resources; do not remove the system provider or change host-wide firewall defaults during session cleanup.
+- Startup reconciliation is deny-first and idempotent. It must distinguish a stale resource that is safe to remove from a live resource still owned by a process. Ambiguity means retain the deny boundary and refuse Browser launch.
+- The evidence packet must include injected provider/supervisor crashes at each transition, process and namespace inventories before/after cleanup, proxy capability revocation, established-flow termination, policy readback and listener/capture counter deltas. A timeout is never a substitute for proving that an existing flow ended.
+
+Until these macOS and Linux teardown requirements are implemented and independently verified alongside the Windows crash-ordering requirements in section 12, those platforms remain **UNSUPPORTED / fail-closed**. This ADR remains PROPOSED and #147 remains OPEN / P0 / HOLD.
