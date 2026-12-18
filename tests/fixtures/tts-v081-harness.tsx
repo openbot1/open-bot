@@ -27,6 +27,7 @@
  */
 import { createRoot, type Root } from 'react-dom/client';
 import ChatView, { type ChatMessageWithVision } from '../../apps/desktop/src/renderer/components/ChatView';
+import { setLocale } from '../../apps/desktop/src/renderer/i18n';
 import type { BotConfigLike } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
@@ -100,6 +101,7 @@ function installMock(scenario: string): void {
 }
 
 function mountTts(scenario: string): boolean {
+  setLocale('vi');
   installMock(scenario);
   const el = document.getElementById('root');
   if (!el) return false;
@@ -115,3 +117,6 @@ function mountTts(scenario: string): boolean {
 }
 
 (window as unknown as { __mountTts: (s: string) => boolean }).__mountTts = mountTts;
+
+(window as unknown as { __setChatLocale: (locale: string) => string })
+  .__setChatLocale = (locale) => setLocale(locale);
