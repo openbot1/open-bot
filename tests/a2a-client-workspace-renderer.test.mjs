@@ -402,6 +402,24 @@ test('A2A client route renders accessible trust/verification/task/network contro
     'copy action must copy exactly the task response displayed to the user',
   );
 
+  const fallbackFocusBefore = await evalJs('(() => { window.__a2aExecCommandCalls = 0; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("clipboard permission denied"); } } }); document.execCommand = () => { window.__a2aExecCommandCalls += 1; return true; }; const button = document.querySelector("[data-testid=a2a-copy-task-result]"); button.focus(); button.click(); return document.activeElement === button; })()');
+  assert.equal(fallbackFocusBefore, true, 'copy control should own focus before the fallback starts');
+  await waitFor(
+    'document.querySelector("[data-testid=a2a-copy-task-result-status]")?.textContent?.trim() === "Đã sao chép vào khay nhớ tạm."',
+    5_000,
+    'successful selection-based clipboard fallback announcement',
+  );
+  assert.equal(
+    await evalJs('window.__a2aExecCommandCalls'),
+    1,
+    'clipboard API rejection should invoke the selection-based copy fallback exactly once',
+  );
+  assert.equal(
+    await evalJs('document.activeElement === document.querySelector("[data-testid=a2a-copy-task-result]")'),
+    true,
+    'selection fallback should restore keyboard focus to the copy control',
+  );
+
   await evalJs('Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("clipboard permission denied"); } } }); document.execCommand = () => false;');
   assert.equal(await click('[data-testid="a2a-copy-task-result"]'), true);
   await waitFor(
