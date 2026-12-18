@@ -27,6 +27,7 @@ import {
   BROWSER_TOOLS,
   createBrowserTools,
   createBrowserSession,
+  createBrowserSessionForTesting,
   validateNavigateUrl,
 } from '../packages/tools/dist/browserAutomation.js';
 
@@ -215,7 +216,7 @@ const TEST_PAGE =
 test('browser: fake flow navigate -> extract -> type -> click -> screenshot', async () => {
   const ws = makeTempWorkspace();
   const launcher = makeFakeLauncher();
-  const session = createBrowserSession({ createBrowser: launcher });
+  const session = createBrowserSessionForTesting({}, launcher);
   const tools = session.tools;
   try {
     assert.equal(session.isOpen(), false);
@@ -268,7 +269,7 @@ test('browser: fake flow navigate -> extract -> type -> click -> screenshot', as
 
 test('browser: click/type/screenshot/extract without navigate return a clear error', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   try {
     for (const [name, args] of [
       ['browser_click', { selector: '#go' }],
@@ -287,7 +288,7 @@ test('browser: click/type/screenshot/extract without navigate return a clear err
 
 test('browser: type refuses secret-looking tokens; click on missing element errors', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   const tools = session.tools;
   try {
     await tool('browser_navigate', tools).execute({ url: TEST_PAGE }, CTX(ws));
@@ -313,7 +314,7 @@ test('browser: type refuses secret-looking tokens; click on missing element erro
 
 test('browser: screenshot path traversal stays inside the workspace', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   try {
     await tool('browser_navigate', session.tools).execute({ url: TEST_PAGE }, CTX(ws));
     // From browser/screenshots/, 4x "../" escapes the workspace root.
@@ -335,8 +336,8 @@ test('browser: sessions are independent; idle timeout closes the browser', async
   const ws = makeTempWorkspace();
   const launcherA = makeFakeLauncher();
   const launcherB = makeFakeLauncher();
-  const a = createBrowserSession({ createBrowser: launcherA, idleCloseMs: 60 });
-  const b = createBrowserSession({ createBrowser: launcherB, idleCloseMs: 0 });
+  const a = createBrowserSessionForTesting({ idleCloseMs: 60 }, launcherA);
+  const b = createBrowserSessionForTesting({ idleCloseMs: 0 }, launcherB);
   try {
     await tool('browser_navigate', a.tools).execute({ url: TEST_PAGE }, CTX(ws));
     await tool('browser_navigate', b.tools).execute({ url: TEST_PAGE }, CTX(ws));
@@ -355,7 +356,7 @@ test('browser: sessions are independent; idle timeout closes the browser', async
 
 test('browser: extract by selector returns only that element', async () => {
   const ws = makeTempWorkspace();
-  const session = createBrowserSession({ createBrowser: makeFakeLauncher() });
+  const session = createBrowserSessionForTesting({}, makeFakeLauncher());
   try {
     await tool('browser_navigate', session.tools).execute({ url: TEST_PAGE }, CTX(ws));
     const out = JSON.parse(
@@ -374,41 +375,18 @@ test('browser: extract by selector returns only that element', async () => {
 // REAL Chromium smoke test (skips cleanly when no browser is installed)
 // ---------------------------------------------------------------------------
 
-test('browser: REAL Chromium smoke — navigate data: page, type, click, screenshot', async (t) => {
+test('browser: default Chromium launch is fail-closed until process egress boundary is installed', async () => {
   const ws = makeTempWorkspace();
   const session = createBrowserSession({ idleCloseMs: 0 });
   const tools = session.tools;
   try {
-    // Probe first: skip (do not fail) when Chromium is not installed.
-    // (browser_navigate never throws — it returns "Error: ..." strings.)
     const probe = await tool('browser_navigate', tools).execute({ url: TEST_PAGE }, CTX(ws));
-    if (probe.startsWith('Error:')) {
-      t.skip(`Chromium thật chưa cài được (${probe}) — chạy \`npx playwright install chromium\`.`);
-      return;
-    }
-    assert.equal(session.isOpen(), true, 'browser must be open after a successful navigate');
-    const extracted = JSON.parse(
-      await tool('browser_extract', tools).execute({}, CTX(ws)),
+    assert.match(
+      probe,
+      /^Error: Browser automation is disabled: no verified OS-level process-tree TCP\\/UDP egress boundary is installed\\./,
     );
-    assert.equal(extracted.ok, true, `extract must succeed, got: ${JSON.stringify(extracted)}`);
-    assert.match(extracted.text, /hello open-bot/);
-
-    const typed = await tool('browser_type', tools).execute({ selector: '#q', text: 'xin chao' }, CTX(ws));
-    assert.match(typed, /Typed 8 character/);
-    const clicked = await tool('browser_click', tools).execute({ selector: '#go' }, CTX(ws));
-    assert.match(clicked, /Clicked "#go"/);
-
-    const shot = JSON.parse(
-      await tool('browser_screenshot', tools).execute({ filename: 'smoke.png' }, CTX(ws)),
-    );
-    assert.equal(shot.ok, true, `screenshot must succeed, got: ${JSON.stringify(shot)}`);
-    assert.equal(shot.width, 1280, 'default Chromium viewport is 1280 wide');
-    assert.equal(shot.height, 720, 'default Chromium viewport is 720 high');
-    const fullPath = path.join(ws, 'browser', 'screenshots', 'smoke.png');
-    assert.ok(fs.existsSync(fullPath), 'real screenshot file must exist');
-    assert.ok(fs.statSync(fullPath).size > 0, 'real screenshot must not be empty');
+    assert.equal(session.isOpen(), false, 'a blocked default launcher must not create a browser session');
   } finally {
     await session.close();
   }
-  assert.equal(session.isOpen(), false);
 });
