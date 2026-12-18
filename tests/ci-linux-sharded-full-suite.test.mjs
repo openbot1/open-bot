@@ -36,7 +36,7 @@ function createAptRestoreHarness(options = {}) {
     'set -euo pipefail',
     'if [[ "$1" == "mv" ]]; then',
     '  printf "%s\\t%s\\n" "$2" "$3" >> "$SUDO_MV_LOG"',
-    '  if [[ -n "$FAIL_RESTORE_PATH" && "$3" == "$FAIL_RESTORE_PATH" && "$2" == "$TMPDIR"/* ]]; then',
+    '  if [[ -n "$FAIL_RESTORE_PATH" && "$3" == "$FAIL_RESTORE_PATH" ]]; then',
     '    echo "simulated restore failure" >&2',
     '    exit 41',
     '  fi',
