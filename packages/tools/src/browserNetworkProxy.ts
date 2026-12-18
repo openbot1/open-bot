@@ -387,9 +387,6 @@ export async function startBrowserEgressProxy(
 
     const port = url.port ? parsePort(url.port) : 80;
     void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
-      // An ordinary HTTP client may disappear while DNS is still pending.
-      // Do not create a late upstream request for a response nobody can receive.
-      if (req.aborted || req.destroyed || req.socket.destroyed || res.destroyed) return;
       const upstream = request({
         hostname: endpoint.address,
         family: endpoint.family,

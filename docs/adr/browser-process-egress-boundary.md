@@ -71,6 +71,16 @@ Host DNS performed by the proxy or other app services is outside the browser ide
 
 ### Windows — WFP
 
+**Process-identity constraint (normative):**
+
+- The documented WFP condition `FWPM_CONDITION_ALE_APP_ID` represents the full application path; it is an image identity, not a generic descendant-of-session predicate. AppID filters are acceptable only if every network-capable Chromium descendant has a dedicated, pre-enumerated executable identity that is not also used by the Electron main process or unrelated app services.
+- Windows Filtering Platform exposes `FWPS_METADATA_FIELD_PROCESS_ID` (and process path metadata) at `FWPS_LAYER_ALE_AUTH_CONNECT_V4/V6`. If packaging cannot guarantee distinct helper image identities, per-run descendant membership requires a native WFP callout that checks endpoint-owner PID against an authenticated, per-session process-membership set. A plain user-mode dynamic filter or a Job Object alone does not enforce network access for arbitrary descendants.
+- A Job Object may supervise/terminate the tree and constrain breakaway, but it is lifecycle containment only. It is not itself a network filter. PID reuse, process creation races, child assignment and policy publication must be handled before the child can create a socket.
+- The implementation must state which of these two strategies it uses (dedicated image identities or PID-aware callout) and prove the complete child inventory. If neither can be established, Browser launch is denied.
+
+The native spike must also confirm that the chosen ALE authorization layers cover the TCP and UDP paths used by Chromium, and separately test raw/packet-socket paths. Any path not covered by the selected filters must be disabled by the browser sandbox or denied by another verified OS control; do not infer coverage from ordinary TCP connect tests.
+
+
 1. Package a signed browser-runner executable identity separate from the Electron main process. Enumerate every executable usable by Chromium descendants, including crash helpers.
 2. Open a narrowly scoped dynamic WFP session for each browser run. Add outbound filters at IPv4 and IPv6 ALE authorization layers. Permit only the exact proxy socket; deny every other TCP/UDP destination from the browser-runner/helper identities.
 3. Bind WFP session lifetime to the supervisor. Use a Windows Job Object with kill-on-close for process-tree lifecycle, but do not treat a Job Object as a network firewall.
@@ -81,6 +91,16 @@ The spike must prove that filters do not block the normal Electron main process 
 
 ### macOS — Network Extension
 
+**Process-identity constraint (normative):**
+
+- Use `NEFilterFlow.sourceProcessAuditToken` to classify the process that created each flow, and retain `sourceAppAuditToken` / `sourceAppUniqueIdentifier` as additional identity evidence. `sourceAppIdentifier` is the app identifier and must not be treated as a unique process-tree identity by itself.
+- The provider must map each observed process audit token to the active browser-runner session and expected parent/child inventory. If the token is absent, cannot be mapped, belongs to the main Electron process, or represents an unrecognized helper, return a drop verdict and fail the browser session closed.
+- The spike must test cases where a system process creates a connection on behalf of an app; the source-process token may differ from the source-app token. Do not turn a missing process token into an allow decision.
+- Bundle identifier matching alone is acceptable only if the packaged architecture proves that all descendants using that identifier belong exclusively to the browser boundary and that the Electron main process and proxy do not share it.
+
+The provider must publish a ready state only after signing/entitlement validation and the exact process-classification policy are active. Provider loss or an unclassifiable flow denies new flows and terminates the browser session; no cached allow survives provider restart.
+
+
 1. Package a dedicated signed browser-runner identity and enumerate helper identities in the app bundle.
 2. Use a Network Extension content-filter provider to classify flows from those identities. Default browser-runner TCP/UDP verdict is drop; the sole permit is the active proxy flow.
 3. Use OS app identity/audit information to distinguish browser descendants from the normal Electron main process. Prove it for renderer, network-service, utility, GPU and crash-helper launches.
@@ -90,6 +110,14 @@ The spike must prove that filters do not block the normal Electron main process 
 The spike must confirm entitlements, signing team, provisioning, Developer ID distribution, notarization, supported macOS versions and OS user approval. It must prove that loopback is not implicitly exempted for arbitrary local ports, provider loss fails closed, and cleanup does not alter unrelated system policy. If these requirements are not available to the distributed build, Browser remains unsupported on macOS; there is no proxy-only fallback.
 
 ### Linux — network namespace and nftables
+
+**Process-membership constraint (normative):**
+
+- A process forked by a member of a cgroup v2 is born into that cgroup. Read back `cgroup.procs` and the complete descendant inventory during the native spike; do not rely on a one-time PID snapshot.
+- cgroup v2 membership is not a network firewall by itself. The selected network namespace plus namespace-scoped nftables rules is the primary enforcement path in this ADR. Any cgroup-BPF alternative must explicitly attach and read back the required hooks before launch.
+- Relevant cgroup address hooks include `BPF_CGROUP_INET4_CONNECT`, `BPF_CGROUP_INET6_CONNECT`, `BPF_CGROUP_UDP4_SENDMSG` and `BPF_CGROUP_UDP6_SENDMSG`. A BPF implementation must also prove it covers every socket path accepted by the threat model; these hooks alone are not proof against raw/packet sockets or namespace escape.
+- The browser must lack the capabilities and writable cgroup controls needed to migrate itself or descendants to an unconfined cgroup, join a host network namespace, replace routes, or modify the host-side filter. A failed membership/policy readback blocks launch.
+
 
 1. Create a fresh network namespace before starting the browser-runner. Prefer supported unprivileged user/network namespaces. If a privileged helper is unavoidable, review, sign, scope and audit it separately.
 2. Create a private veth pair. The browser namespace has no physical interface, no host-network sharing and no default route. Only the host-side proxy endpoint is reachable.
@@ -176,3 +204,102 @@ Positive tests verify HTTP, HTTPS CONNECT and WebSocket through the approved pro
 - Keep the Chromium launch guard unconditional. Do not remove it, add an environment-variable bypass, or describe Browser as production-ready.
 
 This ADR is a reviewable design proposal and prerequisite for implementation. It does not close #147, certify a platform, enable Browser, or make #137 land-ready.
+
+
+## 10. Transport, identity and evidence gaps that must be closed
+
+The process identity and default-deny model above is not accepted until the implementation proves the transport paths below. These are design constraints and test obligations, not a claim that the relevant OS hooks are installed.
+
+### Windows WFP ALE semantics and raw endpoints
+
+- FWPM_LAYER_ALE_AUTH_CONNECT_V4 and FWPM_LAYER_ALE_AUTH_CONNECT_V6 authorize outbound TCP connect operations and the first outbound UDP packet for a unique remote address/port tuple. ALE is stateful: a flow already authorized is not re-authorized for every packet. Do not describe an ALE connect filter as a per-packet inspection hook.
+- FWPM_LAYER_ALE_RESOURCE_ASSIGNMENT_V4/V6 is the bind/resource checkpoint. The native spike must inspect FWP_CONDITION_FLAG_IS_RAW_ENDPOINT for raw socket creation and the ALE promiscuous-mode condition (including SIO_RCVALL). Deny raw endpoints and promiscuous receive unless another separately reviewed OS control proves an equivalent boundary.
+- Test IPv4, IPv6 and IPv4-mapped IPv6 separately. Windows documents that a true dual-IP socket can be classified at the IPv6 ALE layer, so an IPv4-only filter/readback is insufficient.
+- The test report must record the exact WFP layer, address family, protocol, application/process identity, conditions, action and resulting listener/packet counter. An API success return without reading back active filters and exercising the path is BLOCKED.
+
+### macOS Network Extension identity and deployment
+
+- A content-filter data provider receives flows and returns allow/block verdicts. It must classify by NEFilterFlow.sourceProcessAuditToken and retain source-app identity as additional evidence; a bundle identifier by itself is not a descendant relationship.
+- A system process may originate a connection on behalf of an app. Test when source-process identity differs from source-app identity; missing, stale or unmappable process identity must never become an allow decision.
+- The chosen provider type, system-extension packaging, Network Extension entitlement value, signing/notarization, Developer ID distribution and user approval must be confirmed for the minimum supported macOS build. Apple documents macOS content-filter providers as system extensions (minimum macOS 10.15); this is not permission to assume the shipping team already has the entitlement.
+- Provider loss, restart, user disablement or OS approval revocation must deny new Browser launches and fail active sessions closed. The ordinary Electron main process and provider traffic must remain outside the Browser-only rule.
+
+### Linux namespace, BPF and raw-packet boundary
+
+- The current candidate is a dedicated network namespace with a private veth and namespace-scoped nftables policy. The browser namespace has no physical interface, no default route and no forwarding path; only its session-specific proxy peer is reachable. The host-side proxy accepts only that session's peer/capability.
+- Do not grant Chromium CAP_NET_ADMIN, CAP_SYS_ADMIN or CAP_NET_RAW. Test nested user/network namespace creation, setns, route changes, interface changes and attempts to move a process into an unconfined cgroup or namespace.
+- Explicitly test AF_PACKET SOCK_RAW and SOCK_DGRAM (including ETH_P_ALL) from the real restricted process tree. If the actual namespace configuration still permits packet creation or an escape path to a physical interface, add a separately reviewed boundary or mark that configuration UNSUPPORTED. An ordinary connect() deny test is not raw-packet evidence.
+- If a later implementation chooses cgroup BPF instead of (or in addition to) network namespaces, it must attach and read back the exact hooks before exec: BPF_CGROUP_INET4_CONNECT, BPF_CGROUP_INET6_CONNECT, BPF_CGROUP_UDP4_SENDMSG and BPF_CGROUP_UDP6_SENDMSG. These hooks cover their documented connect/sendmsg operations; they are not, by themselves, proof against AF_PACKET, raw sockets, namespace changes or every packet path. A cgroup label alone is not a firewall.
+- Record cgroup v2 mode, kernel version, effective capabilities, user-namespace policy, BPF features, delegation and exact namespace routes/rules for each run. Missing support is UNSUPPORTED, not a reason to silently fall back.
+
+### NAT64 / Pref64 and network changes
+
+The proxy still owns remote DNS and destination validation. It must not guess a universal NAT64 prefix or treat 64:ff9b::/96 as the active network's prefix. Record the trusted, interface-scoped Pref64 source and validity; react to router-advertisement updates/withdrawals, interface and network transitions, prefix expiry, and discovery failure. Use the current relevant standards for source selection and DNS discovery; conflicting or stale state blocks the affected request/session until re-verified. Process containment does not replace correct destination classification by the proxy.
+
+### Local proxy caller authentication
+
+A loopback bind and an exact allowed port do not authenticate the caller. Another local process may attempt to use the same listener. The proxy must validate an OS-verifiable peer identity or an ephemeral session capability that is not available to page content, renderer-controlled headers, or unrelated local processes. The capability must be bound to one browser session and expire/revoke on close, crash and restart. It must not be logged or persisted as reusable configuration. Tests must prove: the owning Chromium session succeeds; an unauthenticated sibling process fails; another Browser session cannot replay it; and private/loopback/link-local/metadata destinations remain blocked even for an authenticated caller.
+
+### Per-platform evidence packet
+
+For each OS/architecture, attach a separate redacted packet tied to the exact source SHA, packaged helper/provider SHA, OS/kernel build, Electron/Chromium version, privilege/entitlement state, browser session and timestamp. Every probe records source process identity, parent, address family, transport, destination tuple, enforcement layer/verdict, client result and listener/capture counter delta.
+
+| Probe | Positive control | Contained Browser expectation |
+|---|---|---|
+| IPv4 TCP and IPv6 TCP direct | Uncontained process reaches the controlled listener | OS deny verdict and zero listener accepts / zero packets at the capture point |
+| IPv4 UDP and IPv6 UDP, connected and unconnected | Uncontained process delivers a datagram | OS deny verdict and zero received datagrams / zero packet counter delta |
+| DNS / bootstrap | Control reaches the controlled DNS listener | No direct Browser-originated DNS traffic |
+| Raw sockets / alternate interfaces | Control demonstrates that the canary path is observable | Denied or the exact configuration is UNSUPPORTED |
+| Exact approved proxy | Control can reach the test proxy | Owning session succeeds; unrelated local ports and sibling callers fail |
+| Proxy abuse | Control can attempt private and metadata targets | Proxy denies; no upstream socket is created |
+
+A zero counter is valid only after the same listener, route and capture point are proven reachable from an uncontained control process. Client timeout alone is not evidence. For Linux veth/namespace tests, capture on both the namespace side and the host-side peer/uplink. Include install failure, policy readback failure, child/grandchild creation, browser/provider crash, forced termination, restart, concurrent sessions and final cleanup. One uncontained descendant, unexplained packet, missing positive control or stale authorization is a failed result.
+
+This section extends the evidence required by issue #147; it does not add an implementation. Browser remains disabled until the exact implementation passes the native matrix and independent review.
+
+
+## 11. Normative API references
+
+The platform-specific constraints above are grounded in the following primary documentation. The implementation review must re-check these references against the minimum supported OS/SDK versions and the exact packaged provider:
+
+- Microsoft: [WFP filtering condition identifiers](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/filtering-condition-identifiers) — `FWPM_CONDITION_ALE_APP_ID` is described as the full application path.
+- Microsoft: [Metadata fields at each filtering layer](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/metadata-fields-at-each-filtering-layer) — process ID/path metadata are available at ALE authorization-connect V4/V6 layers.
+- Microsoft: [ALE layers](https://learn.microsoft.com/en-us/windows/win32/fwp/ale-layers) — ALE authorization behavior for outbound TCP connect and first UDP traffic.
+- Apple: [NEFilterFlow.sourceProcessAuditToken](https://developer.apple.com/documentation/networkextension/nefilterflow/sourceprocessaudittoken) — identifies the process that created a flow; it can differ from the source app token when a system process creates the connection.
+- Apple: [NEFilterFlow.sourceAppIdentifier](https://developer.apple.com/documentation/networkextension/nefilterflow/sourceappidentifier) — identifies the source app, not a process-specific descendant relationship.
+- Linux kernel: [cgroup v2 process model](https://docs.kernel.org/admin-guide/cgroup-v2.html) — a forked child is born in the cgroup of its parent.
+- Linux kernel: [BPF program types and attach points](https://docs.kernel.org/bpf/libbpf/program_types.html) — enumerates cgroup connect and UDP sendmsg hooks.
+
+
+- Microsoft: [Application Layer Enforcement (ALE)](https://learn.microsoft.com/en-us/windows/win32/fwp/application-layer-enforcement--ale-) and [ALE layers](https://learn.microsoft.com/en-us/windows/win32/fwp/ale-layers) — connection authorization, UDP first-packet semantics, and the separate resource-assignment checkpoint.
+- Apple: [Content filter providers](https://developer.apple.com/documentation/networkextension/content-filter-providers), [NEFilterDataProvider](https://developer.apple.com/documentation/networkextension/NEFilterDataProvider), and [TN3134: Network Extension provider deployment](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment) — flow verdicts and macOS provider packaging requirements.
+- Apple: [Network Extensions entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.networking.networkextension) — the explicit content-filter and system-extension entitlement values.
+- Linux kernel: [BPF program types and attach points](https://docs.kernel.org/bpf/libbpf/program_types.html) and [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) — documented connect/sendmsg hooks and process/cgroup lifecycle semantics.
+- IETF: [RFC 8781](https://www.rfc-editor.org/rfc/rfc8781) and [RFC 9872](https://www.rfc-editor.org/rfc/rfc9872) — IPv6 Pref64 discovery and endpoint selection when DNS64/NAT64 is present.
+
+These references describe API capabilities, not an accepted implementation. Exact process-tree classification, lifecycle, packet denial, local-proxy exception and cleanup still require native packaged evidence on every supported OS. This ADR remains PROPOSED until an independent reviewer approves both the threat model and the selected platform strategy.
+
+
+## 12. Windows WFP dynamic-session teardown and Job Object crash ordering
+
+This is a **normative fail-closed requirement**, not an assertion that the current ADR has proven the lifecycle.
+
+Microsoft documents that a WFP client session ends when the client calls `FwpmEngineClose0` **or when the client process terminates**. Objects added through a dynamic session are automatically deleted when that session ends. Separately, Windows documents that closing the last handle to a Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` terminates the processes associated with that job. These are separate subsystem lifetimes; the cited APIs do not establish an ordering guarantee that proves the process tree is dead before the dynamic WFP filters are removed.
+
+- [Microsoft — WFP Object Management: Sessions and dynamic object lifetimes](https://learn.microsoft.com/en-us/windows/win32/fwp/object-management)
+- [Microsoft — FwpmEngineClose0: session also closes when a client process terminates](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmengineclose0)
+- [Microsoft — Job Objects: KILL_ON_JOB_CLOSE behavior and child-process association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
+
+The Windows implementation **must not rely on assumed ordering** between WFP dynamic-session rundown and Job Object handle cleanup. It must provide and document a concrete guardian/supervisor design with this invariant:
+
+> While any Chromium descendant can execute or retain a network-capable handle, the deny-by-default WFP policy remains effective. WFP policy teardown is allowed only after the complete browser process tree is confirmed terminated and the proxy/session authorization is revoked.
+
+The implementation review must answer all of the following:
+
+1. Which process owns the WFP engine session, which process owns the last Job Object handle, and which independent component survives each supervisor/launcher crash? Identify every duplicated or inherited handle and prove that no child can keep a stale authorization alive.
+2. On normal close, forced termination, supervisor crash, broker/service stop, RPC rundown, logoff and reboot, what is the exact order for revoking the proxy capability, terminating the Job Object, confirming that every member is gone, and closing the WFP session? State what remains enforcing the deny policy if the manager dies unexpectedly.
+3. If the same process owns both handles, provide native evidence for the crash/rundown interleaving; do not infer safety from the fact that both APIs eventually clean up. If a separate guardian or a non-dynamic fail-safe policy is selected, document its privilege, persistence, owner, recovery and rollback boundaries without creating a host-wide firewall policy.
+4. Enumerate every process-creation path used by the shipped Chromium/helper tree. Job Object child association is normally inherited for children created with `CreateProcess`, but Microsoft's documentation notes that `Win32_Process.Create`-created children are not automatically associated; breakaway flags also change inheritance. Prove that the actual packaged launch paths cannot create an uncontained network-capable descendant, or fail launch before that descendant can execute.
+5. On a native Windows packaged build, inject termination at each setup/teardown boundary and while both established and new canary traffic are attempted. Capture WFP filter/session readback, Job Object membership/accounting, process inventory, proxy positive-control results, and controlled IPv4/IPv6 TCP/UDP listener/packet counters. A client timeout is insufficient; prove zero direct packets while an uncontained positive control reaches the same canary.
+
+Until these lifecycle and process-association requirements are implemented and independently verified on the exact packaged SHA, Windows Browser support remains **UNSUPPORTED / fail-closed**. This section does not approve the ADR, does not close #147, and does not weaken the other native acceptance requirements.
