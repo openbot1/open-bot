@@ -300,6 +300,7 @@ test('A2A client route renders accessible trust/verification/task/network contro
   await waitFor('document.querySelector(".a2a-client-verification") !== null', 5_000, 'Agent Card verification');
   assert.ok((await evalJs('document.querySelector(".a2a-client-verification").textContent')).trim().length > 0);
   await setViewport(1280, 850);
+  await evalJs('document.querySelector(".a2a-client-verification")?.scrollIntoView({ block: "center" })');
   await sleep(200);
   await captureScreenshot('a2a-client-verified-agent-desktop.png', 1280, 850);
 
@@ -309,6 +310,7 @@ test('A2A client route renders accessible trust/verification/task/network contro
   assert.equal(await click('.a2a-client-trial .a2a-client-button--primary'), true);
   await waitFor('document.querySelector(".a2a-client-task-result") !== null', 5_000, 'trial task result');
   await setViewport(1280, 850);
+  await evalJs('document.querySelector(".a2a-client-task-result")?.scrollIntoView({ block: "center" })');
   await sleep(200);
   await captureScreenshot('a2a-client-task-result-desktop.png', 1280, 850);
   const calls = await getCalls();
@@ -321,6 +323,7 @@ test('A2A client route renders accessible trust/verification/task/network contro
   assert.equal(await click('.a2a-network-settings__check input'), true);
   await waitFor('document.querySelector(".a2a-network-settings__warning") !== null', 5_000, 'external-network warning');
   await setViewport(1280, 850);
+  await evalJs('document.querySelector(".a2a-network-settings__warning")?.scrollIntoView({ block: "center" })');
   await sleep(200);
   await captureScreenshot('a2a-client-external-warning-desktop.png', 1280, 850);
   const blockedBeforeAck = await evalJs('document.querySelector(".a2a-network-settings .a2a-client-button--primary").disabled');
