@@ -10,6 +10,7 @@ import type {
   TrustedMarketplaceKeyLike,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   MARKETPLACE_ALL_TAGS,
@@ -1101,7 +1102,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                 </p>
                 <p className="hint">
                   {t('plugin.trustedKeyAddedAt', {
-                    date: new Date(key.addedAt).toLocaleDateString(),
+                    date: new Date(key.addedAt).toLocaleDateString(getLocale()),
                   })}
                 </p>
                 <div className="row">

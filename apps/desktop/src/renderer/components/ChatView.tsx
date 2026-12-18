@@ -131,10 +131,10 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary);
 }
 
-function formatChatMessageTimestamp(timestamp: number): { dateTime: string; label: string } | null {
+function formatChatMessageTimestamp(timestamp: number, locale: string): { dateTime: string; label: string } | null {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return null;
-  return { dateTime: date.toISOString(), label: date.toLocaleString() };
+  return { dateTime: date.toISOString(), label: date.toLocaleString(locale) };
 }
 
 /** Screen the user is looking at during a voice call (P0-1 surface
@@ -1450,7 +1450,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
           </section>
         )}
         {messages.map((m, index) => {
-          const timestamp = formatChatMessageTimestamp(m.createdAt);
+          const timestamp = formatChatMessageTimestamp(m.createdAt, getLocale());
           return (
           <article
             key={m.id}

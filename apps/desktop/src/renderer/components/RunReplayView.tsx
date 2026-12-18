@@ -23,6 +23,7 @@ import type {
   RunLogVerificationView,
   RunReplayStateView,
 } from '../types';
+import { getLocale } from '../i18n';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
 
@@ -175,7 +176,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
 
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(getLocale());
   } catch {
     return iso;
   }

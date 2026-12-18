@@ -31,6 +31,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 export interface PendingPlan {
   projectId: string;
@@ -71,7 +72,7 @@ interface Props {
 function formatTime(iso: string | undefined): string {
   if (!iso) return '';
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(getLocale());
   } catch {
     return iso;
   }

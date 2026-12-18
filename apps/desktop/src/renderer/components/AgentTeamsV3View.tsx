@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
+import { getLocale } from '../i18n';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
 import './AgentTeamsV3View.css';
@@ -232,7 +233,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 {selected.conversation.slice(-10).map((entry, i) => (
                   <li key={`${entry.at}-${i}`} className="agent-teams-v3-activity-item">
                     <time>
-                      {new Date(entry.at).toLocaleString()}
+                      {new Date(entry.at).toLocaleString(getLocale())}
                     </time>
                     <span className="agent-teams-v3-activity-kind">{entry.kind}</span>
                     <span><strong>{String(redactToolEventValue(entry.fromName))}:</strong> {String(redactToolEventValue(entry.body))}</span>
