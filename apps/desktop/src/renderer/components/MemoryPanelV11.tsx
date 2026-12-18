@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Memory panel v11 (v1.14, Team T6) — a SEPARATE panel for memory, not crammed
@@ -226,7 +227,7 @@ export default function MemoryPanelV11({
                     {acl.canEdit ? t('memoryPanelV11.aclAllowed') : t('memoryPanelV11.aclDenied')}
                     {acl.deniedReason ? <div className="hint">{acl.deniedReason}</div> : null}
                   </td>
-                  <td>{new Date(b.updatedAt).toLocaleString()}</td>
+                  <td>{new Date(b.updatedAt).toLocaleString(getLocale())}</td>
                 </tr>
               );
             })}
@@ -263,7 +264,7 @@ export default function MemoryPanelV11({
                       <td>v{s.version}{isCurrent ? ' (current)' : ''}</td>
                       <td>{s.action}</td>
                       <td>{s.actor}</td>
-                      <td>{new Date(s.at).toLocaleString()}</td>
+                      <td>{new Date(s.at).toLocaleString(getLocale())}</td>
                       <td>
                         {!isCurrent && acl.canRestore ? (
                           confirmVersion === s.version ? (
