@@ -89,7 +89,29 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   const guardFail = tagGateBlock.indexOf('fail "Release tag is not a supported version/channel tag."');
   const guardEnd = tagGateBlock.indexOf('\n          fi', guardFail);
   assert.ok(guardStart >= 0 && guardFail > guardStart && guardEnd > guardFail, 'invalid tags must actually fail inside the early syntax guard');
-  assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$'), 'Bash tag validation must use literal-dot character classes');
+  const preUploadRecheck = job.indexOf('Re-verify tag and draft target immediately before bundle upload');
+  const upload = job.indexOf('gh release upload "$RELEASE_TAG"');
+  assert.ok(preUploadRecheck > signing && preUploadRecheck < upload, 'tag and draft target must be rechecked after signing and before bundle upload');
+  assert.ok(job.indexOf('Release tag moved away from the protected main commit before bundle upload.') > preUploadRecheck, 'pre-upload tag movement must fail closed');
+  assert.ok(job.indexOf('The exact release is no longer a draft before bundle upload.') > preUploadRecheck, 'a published release must reject signature upload');
+  assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?
+  assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
+  assert.match(job, /git\/tags\/\$object_sha/);
+  assert.match(job, /object_type.*==.*commit/);
+  assert.match(job, /object_sha.*GITHUB_SHA/);
+  assert.match(job, /for depth in 1 2 3 4 5/);
+});
+
+test('Linux AppImage signing is skipped unless main has branch protection or a ruleset', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.match(job, /^    if: github\.ref == 'refs\/heads\/main' && github\.ref_protected$/m);
+  assert.ok(job.indexOf('    if:') < job.indexOf('    permissions:'), 'the protection guard must skip the job before write/OIDC permissions are granted');
+  assert.match(job, /^      contents: write\n      id-token: write$/m);
+});
+
+), 'Bash tag validation must use literal-dot character classes');
   assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
   assert.match(job, /git\/tags\/\$object_sha/);
   assert.match(job, /object_type.*==.*commit/);
