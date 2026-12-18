@@ -11,14 +11,11 @@ import { useT } from '../i18n/useT';
  * waiting for user input are surfaced first — an `input-required`
  * task cannot finish until the user answers.
  *
- * Data comes via props (host builds the view-model from core
- * `buildFleetV29BoardPanel` via IPC); with no host wiring yet it
- * uses an internal demo store — the component never guesses real
- * numbers, and the demo is clearly labelled in code. When the board
- * runs in local-simulation mode (no A2A transport wired — Team T1's
- * A2A v11 client not connected yet) the panel says so up front and
- * marks simulated tasks; it never presents a simulated task as a
- * task that reached a real peer.
+ * Data must come from the host via the `panel` prop (built from
+ * core `buildFleetV29BoardPanel`). If host wiring is absent, the
+ * component renders an explicit unavailable state and no sample
+ * records. When the host reports local-simulation mode, each task is
+ * marked simulated; simulated tasks are never presented as live peer work.
  */
 
 export type A2aTaskBoardV29State =
