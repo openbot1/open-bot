@@ -81,9 +81,11 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   const preSignRecheck = job.indexOf('Re-verify release tag immediately before requesting a signing identity');
   assert.ok(preSignRecheck > assetDownload && preSignRecheck < signing, 'tag must be re-resolved after artifact download and immediately before Cosign');
   assert.ok(job.indexOf('Release tag moved away from the protected main dispatch commit before signing.') > preSignRecheck, 'pre-sign check must fail closed on tag movement');
-  const tagFormat = job.indexOf('Release tag is not a supported version/channel tag.');
-  const tagLookup = job.indexOf('git/ref/tags/');
+  const tagGateBlock = job.slice(tagGate, assetDownload);
+  const tagFormat = tagGateBlock.indexOf('Release tag is not a supported version/channel tag.');
+  const tagLookup = tagGateBlock.indexOf('git/ref/tags/');
   assert.ok(tagFormat >= 0 && tagFormat < tagLookup, 'tag syntax must be validated before constructing the Git ref API path');
+  assert.match(tagGateBlock, /if \\[\\[ ! "\\$RELEASE_TAG" =~[\\s\\S]*?then\\s+fail "Release tag is not a supported version\\/channel tag\\."\\s+fi/);
   assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$'), 'Bash tag validation must use literal-dot character classes');
   assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
   assert.match(job, /git\/tags\/\$object_sha/);
