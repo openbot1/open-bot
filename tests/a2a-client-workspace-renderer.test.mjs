@@ -166,7 +166,7 @@ async function waitFor(expression, timeoutMs, label) {
   throw new Error('Timed out waiting for ' + label + '; last=' + JSON.stringify(last));
 }
 
-async function captureScreenshot(name) {
+async function captureScreenshot(name, expectedWidth, expectedHeight) {
   const id = nextId++;
   const data = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -188,9 +188,12 @@ async function captureScreenshot(name) {
     }));
   });
   assert.ok(data, 'CDP screenshot should return PNG data: ' + name);
+  const bytes = Buffer.from(data, 'base64');
+  assert.equal(bytes.readUInt32BE(16), expectedWidth, 'desktop/narrow screenshot width: ' + name);
+  assert.equal(bytes.readUInt32BE(20), expectedHeight, 'desktop/narrow screenshot height: ' + name);
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const target = path.join(SCREENSHOT_DIR, name);
-  fs.writeFileSync(target, Buffer.from(data, 'base64'));
+  fs.writeFileSync(target, bytes);
   return target;
 }
 
@@ -273,10 +276,12 @@ test('A2A client route renders accessible trust/verification/task/network contro
   assert.equal(await mount('ready'), true);
   await waitFor('document.querySelector(".a2a-client-agent") !== null', 10_000, 'trusted agent card');
   await waitFor('document.querySelector(".a2a-network-settings__check input") !== null', 10_000, 'network policy controls');
-  await captureScreenshot('a2a-client-workspace-desktop.png');
+  await setViewport(1280, 850);
+  await sleep(300);
+  await captureScreenshot('a2a-client-workspace-desktop.png', 1280, 850);
   await setViewport(420, 900);
   await sleep(300);
-  await captureScreenshot('a2a-client-workspace-narrow.png');
+  await captureScreenshot('a2a-client-workspace-narrow.png', 420, 900);
   await setViewport(1280, 850);
   await sleep(200);
 
