@@ -27,6 +27,10 @@ test('Fleet subviews keep recoverable errors, truthful queue states and accessib
   assert.ok(schedule.includes('disabled={busy} onClick={() => void handleCancel(q.id)}'));
   assert.ok(schedule.includes('aria-label={t(\'fleetSchedule.botIdPlaceholder\')}'), 'bot id input has an accessible name');
   assert.ok(schedule.includes('type="number" min="0" step="any"'), 'resource inputs expose numeric controls');
+  assert.ok(schedule.includes("import { getLocale } from '../i18n';"));
+  assert.ok(schedule.includes('new Date(q.requestedAt).toLocaleString(getLocale())'), 'queue timestamps use the active UI locale');
+  assert.ok(fleetV6.includes("import { getLocale } from '../i18n';"));
+  assert.ok(fleetV6.includes('new Date(at).toLocaleString(getLocale())'), 'incident timestamps use the active UI locale');
   assert.ok(styles.includes('.fleet-console-table-wrap:focus-visible'), 'keyboard-scrollable tables expose focus');
   assert.ok(fleetV6.includes('<th scope="col">'), 'data tables declare column headers');
 });
