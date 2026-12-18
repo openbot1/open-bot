@@ -60,6 +60,17 @@ test('release input is bound to the root product version and immutable full sour
   assert.ok(WORKFLOW.includes('needs.validate-release-ref.outputs.source_sha'));
 });
 
+test('CI actions are pinned to immutable upstream commit SHAs', () => {
+  for (const reference of [
+    'uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
+    'uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
+    'uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065',
+  ]) {
+    assert.ok(CI.includes(reference), `CI must pin ${reference.split('@')[0]}`);
+  }
+  assert.doesNotMatch(CI, /uses: actions\\/(?:checkout|setup-node|setup-python)@v\\d+/);
+});
+
 test('CI and all native targets use the exact supported Node/npm toolchain', () => {
   assert.equal(CI.split('node-version: "24.24.0"').length - 1, 2);
   assert.equal(CI.split('test "$(npm --version)" = "11.21.3"').length - 1, 2);
