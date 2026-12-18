@@ -3,15 +3,16 @@
  * Agent Card, then save it to the trusted list; send a trial task to a
  * trusted agent.
  *
- * Only the user may trust an agent here (IPC `a2a:trusted-add` reads the
- * card before saving). The bot's `a2a_send` tool can only call agents
+ * Only the user may trust an agent here (IPC \`a2a:trusted-add\` reads the
+ * card before saving). The bot's \`a2a_send\` tool can only call agents
  * on this list — the bot cannot add unknown agents by itself.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } from '../types';
-import { useT } from '../i18n/useT';
+import { useLocale, useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import A2aNetworkSettings from './A2aNetworkSettings';
+import './A2aClientView.css';
 
 interface Props {
   onBack: () => void;
@@ -19,8 +20,13 @@ interface Props {
 
 export default function A2aClientView({ onBack }: Props) {
   const t = useT();
+  const locale = useLocale();
+  const urlInputId = useId();
+  const tokenInputId = useId();
+  const messageInputId = useId();
   const [agents, setAgents] = useState<TrustedA2aAgentView[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [url, setUrl] = useState('');
@@ -38,11 +44,13 @@ export default function A2aClientView({ onBack }: Props) {
 
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     setError('');
     try {
       setAgents(await window.openBot.listTrustedA2aAgents());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+    } catch {
+      setLoadFailed(true);
+      setError(t('a2a.loadError'));
     } finally {
       setLoading(false);
     }
@@ -65,8 +73,8 @@ export default function A2aClientView({ onBack }: Props) {
       setNotice(t('a2a.trustedOk', { name: added.name }));
       setUrl('');
       setToken('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+    } catch {
+      setError(t('a2a.actionError'));
     } finally {
       setTrusting(false);
     }
@@ -91,8 +99,8 @@ export default function A2aClientView({ onBack }: Props) {
         setResult(null);
       }
       setNotice(t('a2a.removedOk', { name: agent.name }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+    } catch {
+      setError(t('a2a.actionError'));
     }
   };
 
@@ -104,8 +112,8 @@ export default function A2aClientView({ onBack }: Props) {
     setResult(null);
     try {
       setResult(await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim()));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+    } catch {
+      setError(t('a2a.actionError'));
     } finally {
       setSending(false);
     }
@@ -121,146 +129,209 @@ export default function A2aClientView({ onBack }: Props) {
     try {
       const checked = await window.openBot.verifyA2aCard(agent.baseUrl);
       setVerifyResults((prev) => ({ ...prev, [agent.baseUrl]: checked }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+    } catch {
+      setError(t('a2a.actionError'));
     } finally {
       setVerifyingUrl(null);
     }
   };
 
   return (
-    <div className="main">
-      <button className="btn secondary" onClick={onBack}>{t('a2a.back')}</button>
-      <h2>🔗 {t('a2a.title')}</h2>
-      <p>{t('a2a.intro')}</p>
+    <div className="main a2a-client-workspace" aria-busy={loading || trusting || sending}>
+      <header className="a2a-client-workspace__header">
+        <div className="a2a-client-workspace__heading">
+          <h2 className="a2a-client-workspace__title">
+            <span aria-hidden="true">🔗</span> {t('a2a.title')}
+          </h2>
+          <p className="a2a-client-workspace__intro">{t('a2a.intro')}</p>
+        </div>
+        <button className="a2a-client-button a2a-client-button--secondary" type="button" onClick={onBack}>
+          {t('a2a.back')}
+        </button>
+      </header>
+
       {error && (
-        <>
-          <p className="error">{error}</p>
-          {/* v0.71 (audit): the trusted-agents load had a loading line
-              and an error but no retry — leaving the view was the only
-              way to reload. */}
-          <button className="btn secondary" data-testid="a2a-retry" onClick={() => void load()}>
-            {t('a2a.retry')}
-          </button>
-        </>
-      )}
-      {notice && <p className="notice ok">{notice}</p>}
-
-      <h3>{t('a2a.trustButton')}</h3>
-      <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.urlLabel')}</label>
-      <input
-        type="text"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        placeholder={t('a2a.urlPlaceholder')}
-        style={{ width: '100%', marginBottom: 8 }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void trust();
-        }}
-      />
-      <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.tokenLabel')}</label>
-      <input
-        type="password"
-        value={token}
-        onChange={(e) => setToken(e.target.value)}
-        style={{ width: '100%', marginBottom: 8 }}
-        autoComplete="off"
-      />
-      <button className="btn" onClick={() => void trust()} disabled={trusting || !url.trim()}>
-        {trusting ? t('a2a.trusting') : t('a2a.trustButton')}
-      </button>
-
-      <h3 style={{ marginTop: 24 }}>{t('a2a.trustedTitle')}</h3>
-      {loading ? (
-        <p>{t('a2a.loading')}</p>
-      ) : agents.length === 0 ? (
-        <p>{t('a2a.empty')}</p>
-      ) : (
-        agents.map((agent) => (
-          <div key={agent.baseUrl} className="card" style={{ marginBottom: 12 }}>
-            <strong>{agent.name}</strong>{' '}
-            <span style={{ color: 'var(--text-dim)' }}>{agent.baseUrl}</span>
-            {agent.description && <p>{agent.description}</p>}
-            <p style={{ margin: '4px 0' }}>
-              {(agent.skills ?? []).length > 0 &&
-                t('a2a.skills', { skills: (agent.skills ?? []).map((s) => s.id).join(', ') })}
-              {(agent.skills ?? []).length > 0 && agent.streaming ? ' · ' : ''}
-              {agent.streaming ? t('a2a.streaming') : ''}
-            </p>
-            <p style={{ margin: '4px 0', color: 'var(--text-dim)', fontSize: 12 }}>
-              {t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString() })}
-            </p>
-            <button className="btn secondary" onClick={() => setSelectedUrl(agent.baseUrl)}>
-              {t('a2a.sendTitle')}
-            </button>{' '}
+        <div className="a2a-client-workspace__error" role="alert">
+          <p className="a2a-client-workspace__message a2a-client-workspace__message--error">{error}</p>
+          {loadFailed && (
             <button
-              className="btn secondary"
-              onClick={() => void verify(agent)}
-              disabled={verifyingUrl === agent.baseUrl}
+              className="a2a-client-button a2a-client-button--secondary"
+              data-testid="a2a-retry"
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
             >
-              {verifyingUrl === agent.baseUrl ? t('a2a.v097.verifying') : t('a2a.v097.verifyButton')}
-            </button>{' '}
-            <button className="btn secondary" onClick={() => void remove(agent)}>
-              {t('a2a.remove')}
+              {t('a2a.retry')}
             </button>
-            {verifyResults[agent.baseUrl] && (
-              <div style={{ marginTop: 8, fontSize: 13 }}>
-                <p style={{ margin: '4px 0' }}>
-                  {verifyResults[agent.baseUrl].signature.present
-                    ? verifyResults[agent.baseUrl].signature.valid
-                      ? t('a2a.v097.verifySigned', { keyId: (verifyResults[agent.baseUrl].signature.keyId ?? '').slice(0, 16) })
-                      : t('a2a.v097.verifyInvalid')
-                    : t('a2a.v097.verifyUnsigned')}
-                </p>
-                {verifyResults[agent.baseUrl].signature.present && (
-                  <p style={{ margin: '4px 0', color: 'var(--text-dim)' }}>
-                    {verifyResults[agent.baseUrl].signature.trustedBefore
-                      ? t('a2a.v097.verifyKeyKnown')
-                      : t('a2a.v097.verifyKeyNew')}
-                  </p>
-                )}
-                <p style={{ margin: '4px 0', color: 'var(--text-dim)' }}>
-                  {verifyResults[agent.baseUrl].version.ok
-                    ? t('a2a.v097.verifyVersion', {
-                        negotiated: verifyResults[agent.baseUrl].version.negotiated ?? '?',
-                      })
-                    : t('a2a.v097.verifyVersionIncompatible')}
-                </p>
-              </div>
-            )}
-          </div>
-        ))
-      )}
-
-      {selectedUrl && (
-        <div className="card" style={{ marginTop: 16 }}>
-          <h3>{t('a2a.sendTitle')}</h3>
-          <p style={{ color: 'var(--text-dim)' }}>{selectedUrl}</p>
-          <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.messageLabel')}</label>
-          <input
-            type="text"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder={t('a2a.messagePlaceholder')}
-            style={{ width: '100%', marginBottom: 8 }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void sendTest();
-            }}
-          />
-          <button className="btn" onClick={() => void sendTest()} disabled={sending || !message.trim()}>
-            {sending ? t('a2a.sending') : t('a2a.sendButton')}
-          </button>
-          {result && (
-            <div style={{ marginTop: 12 }}>
-              <p>
-                <strong>{t('a2a.resultState', { state: result.state })}</strong>
-                {' '}({result.taskId})
-              </p>
-              <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{result.text || t('a2a.emptyResult')}</pre>
-            </div>
           )}
         </div>
       )}
+      {notice && <p className="a2a-client-workspace__message a2a-client-workspace__message--success" role="status" aria-live="polite">{notice}</p>}
+
+      <section className="a2a-client-panel a2a-client-trust" aria-labelledby="a2a-client-trust-title">
+        <div className="a2a-client-panel__heading">
+          <div>
+              <h3 id="a2a-client-trust-title">{t('a2a.trustButton')}</h3>
+          </div>
+          <span className="a2a-client-panel__step">01</span>
+        </div>
+        <div className="a2a-client-form-grid">
+          <label className="a2a-client-field" htmlFor={urlInputId}>
+            <span>{t('a2a.urlLabel')}</span>
+            <input
+              id={urlInputId}
+              type="text"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={t('a2a.urlPlaceholder')}
+              autoComplete="url"
+              spellCheck={false}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void trust();
+                }
+              }}
+            />
+          </label>
+          <label className="a2a-client-field" htmlFor={tokenInputId}>
+            <span>{t('a2a.tokenLabel')}</span>
+            <input
+              id={tokenInputId}
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        </div>
+        <div className="a2a-client-panel__footer">
+          <button className="a2a-client-button a2a-client-button--primary" type="button" onClick={() => void trust()} disabled={trusting || !url.trim()}>
+            {trusting ? t('a2a.trusting') : t('a2a.trustButton')}
+          </button>
+        </div>
+      </section>
+
+      <section className="a2a-client-panel" aria-labelledby="a2a-client-agents-title">
+        <div className="a2a-client-panel__heading">
+          <div>
+            <h3 id="a2a-client-agents-title">{t('a2a.trustedTitle')}</h3>
+          </div>
+          <span className="a2a-client-panel__count" aria-hidden="true">{agents.length}</span>
+        </div>
+
+        {loading ? (
+          <p className="a2a-client-workspace__muted" role="status">{t('a2a.loading')}</p>
+        ) : agents.length === 0 ? (
+          <div className="a2a-client-empty" role="status">
+            <span className="a2a-client-empty__icon" aria-hidden="true">◎</span>
+            <strong>{t('a2a.empty')}</strong>
+          </div>
+        ) : (
+          <div className="a2a-client-agent-grid">
+            {agents.map((agent) => (
+              <article key={agent.baseUrl} className="a2a-client-agent">
+                <div className="a2a-client-agent__header">
+                  <div className="a2a-client-agent__identity">
+                    <h4>{agent.name}</h4>
+                    <code>{agent.baseUrl}</code>
+                  </div>
+                  <span className="a2a-client-agent__trusted">{t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString(locale) })}</span>
+                </div>
+                {agent.description && <p className="a2a-client-agent__description">{agent.description}</p>}
+                <div className="a2a-client-agent__metadata">
+                  {(agent.skills ?? []).length > 0 && <span>{t('a2a.skills', { skills: (agent.skills ?? []).map((s) => s.id).join(', ') })}</span>}
+                  {agent.streaming && <span className="a2a-client-agent__capability">{t('a2a.streaming')}</span>}
+                </div>
+                <div className="a2a-client-agent__actions">
+                  <button className="a2a-client-button a2a-client-button--secondary" type="button" onClick={() => setSelectedUrl(agent.baseUrl)}>
+                    {t('a2a.sendTitle')}
+                  </button>
+                  <button
+                    className="a2a-client-button a2a-client-button--secondary"
+                    type="button"
+                    onClick={() => void verify(agent)}
+                    disabled={verifyingUrl !== null}
+                  >
+                    {verifyingUrl === agent.baseUrl ? t('a2a.v097.verifying') : t('a2a.v097.verifyButton')}
+                  </button>
+                  <button className="a2a-client-button a2a-client-button--danger" type="button" onClick={() => remove(agent)}>
+                    {t('a2a.remove')}
+                  </button>
+                </div>
+                {verifyResults[agent.baseUrl] && (
+                  <div className="a2a-client-verification" aria-live="polite">
+                    <p className="a2a-client-verification__title">{t('a2a.v097.verifyButton')}</p>
+                    <p>
+                      {verifyResults[agent.baseUrl].signature.present
+                        ? verifyResults[agent.baseUrl].signature.valid
+                          ? t('a2a.v097.verifySigned', { keyId: (verifyResults[agent.baseUrl].signature.keyId ?? '').slice(0, 16) })
+                          : t('a2a.v097.verifyInvalid')
+                        : t('a2a.v097.verifyUnsigned')}
+                    </p>
+                    {verifyResults[agent.baseUrl].signature.present && (
+                      <p className="a2a-client-workspace__muted">
+                        {verifyResults[agent.baseUrl].signature.trustedBefore
+                          ? t('a2a.v097.verifyKeyKnown')
+                          : t('a2a.v097.verifyKeyNew')}
+                      </p>
+                    )}
+                    <p className="a2a-client-workspace__muted">
+                      {verifyResults[agent.baseUrl].version.ok
+                        ? t('a2a.v097.verifyVersion', { negotiated: verifyResults[agent.baseUrl].version.negotiated ?? '?' })
+                        : t('a2a.v097.verifyVersionIncompatible')}
+                    </p>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {selectedUrl && (
+        <section className="a2a-client-panel a2a-client-trial" aria-labelledby="a2a-client-trial-title">
+          <div className="a2a-client-panel__heading">
+            <div>
+              <h3 id="a2a-client-trial-title">{t('a2a.sendTitle')}</h3>
+            </div>
+            <span className="a2a-client-panel__step">02</span>
+          </div>
+          <p className="a2a-client-trial__target"><span>{t('a2a.urlLabel')}</span><code>{selectedUrl}</code></p>
+          <label className="a2a-client-field" htmlFor={messageInputId}>
+            <span>{t('a2a.messageLabel')}</span>
+            <input
+              id={messageInputId}
+              type="text"
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder={t('a2a.messagePlaceholder')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void sendTest();
+                }
+              }}
+            />
+          </label>
+          <div className="a2a-client-panel__footer">
+            {sending && <p className="a2a-client-panel__hint">{t('a2a.sending')}</p>}
+            <button className="a2a-client-button a2a-client-button--primary" type="button" onClick={() => void sendTest()} disabled={sending || !message.trim()}>
+              {sending ? t('a2a.sending') : t('a2a.sendButton')}
+            </button>
+          </div>
+          {result && (
+            <div className="a2a-client-task-result" role="status" aria-live="polite">
+              <p><strong>{t('a2a.resultState', { state: result.state })}</strong> <span>({result.taskId})</span></p>
+              <pre>{result.text || t('a2a.emptyResult')}</pre>
+            </div>
+          )}
+        </section>
+      )}
+
+      <A2aNetworkSettings />
+
       {pendingConfirm && (
         <ConfirmModal
           title={pendingConfirm.title}
@@ -274,7 +345,6 @@ export default function A2aClientView({ onBack }: Props) {
           }}
         />
       )}
-      <A2aNetworkSettings />
     </div>
   );
 }

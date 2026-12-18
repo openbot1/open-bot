@@ -1,4 +1,5 @@
 {
+  "a2a.actionError": "Impossible de terminer l’action A2A. Vérifiez l’agent et réessayez.",
   "a2a.back": "← Retour au chat",
   "a2a.empty": "Aucun agent A2A de confiance pour l'instant.",
   "a2a.emptyResult": "(Vide)",
@@ -38,6 +39,7 @@
   "a2a.v097.networkLoadError": "Impossible de charger la politique réseau A2A.",
   "a2a.v097.networkLoopbackNote": "Remarque : l'API locale intégrée écoute toujours uniquement sur cette machine — la politique s'applique aux webhooks push et aux appels A2A sortants.",
   "a2a.v097.networkSave": "Enregistrer la politique réseau",
+  "a2a.v097.networkSaveError": "Impossible d’enregistrer la politique réseau A2A.",
   "a2a.v097.networkSaved": "Politique réseau enregistrée.",
   "a2a.v097.networkSaving": "Enregistrement…",
   "a2a.v097.networkTitle": "Réseau A2A (boucle locale par défaut)",
