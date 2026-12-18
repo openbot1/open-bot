@@ -444,7 +444,7 @@ export default function EvalFleetDashboardView({ onBack }: Props) {
               {t('evalFleet.maxBots')}: {policy.maxConcurrentBots === 0 ? '∞' : policy.maxConcurrentBots}
             </li>
             <li>
-              {t('evalFleet.tokenQuota')}: {policy.perBotTokenQuota === 0 ? '∞' : policy.perBotTokenQuota.toLocaleString()}
+              {t('evalFleet.tokenQuota')}: {policy.perBotTokenQuota === 0 ? '∞' : policy.perBotTokenQuota.toLocaleString('en-US')}
             </li>
             <li>
               {t('evalFleet.defaultPriority')}: {policy.defaultPriority}
