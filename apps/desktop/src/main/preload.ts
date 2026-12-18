@@ -91,6 +91,40 @@ export interface A2aSendResult {
   artifacts: Array<{ artifactId: string; name: string | null; text: string }>;
 }
 
+export interface A2aRemoteTaskBoardView {
+  summary: string;
+  transportWired: boolean;
+  readOnly: true;
+  totalTasks: number;
+  activeTasks: number;
+  awaitingInput: number;
+  countsByState: Record<string, number>;
+  tasks: Array<{
+    taskId: string;
+    contextId: string;
+    peerId: string;
+    delegatedBy: string;
+    title: string;
+    state: 'submitted' | 'working' | 'input-required' | 'auth-required' | 'completed' | 'failed' | 'cancelled' | 'rejected';
+    progress: number | null;
+    partialText: string;
+    progressEvents: number;
+    costUsd: number | null;
+    lastLatencyMs: number | null;
+    awaitingInput: boolean;
+    inputQuestion: string | null;
+    createdAt: string;
+    updatedAt: string;
+    simulated: boolean;
+    costCapBreached: boolean;
+  }>;
+  nextCursor: string | null;
+  peersQueried: number;
+  peersUnavailable: number;
+  peersOmitted: number;
+  sampledAt: string;
+}
+
 // v0.95 (Team D1): Internet data shapes (mirror của
 // InternetFeed / InternetWatch / InternetDataState trong
 // packages/tools/src/internetData.ts + renderer/types.ts).
@@ -1178,6 +1212,7 @@ export interface OpenBotApi {
    * đọc card đó, không lưu. `sendToTrustedA2aAgent` gửi một task thử
    * và đợi tới trạng thái cuối (tối đa 120s).
    */
+  listA2aRemoteTasks: () => Promise<A2aRemoteTaskBoardView>;
   listTrustedA2aAgents: () => Promise<TrustedA2aAgent[]>;
   addTrustedA2aAgent: (url: string, token?: string) => Promise<TrustedA2aAgent>;
   removeTrustedA2aAgent: (baseUrl: string) => Promise<TrustedA2aAgent[]>;
@@ -2530,6 +2565,7 @@ const openBot: OpenBotApi = {
   onDeepLink: (cb) => subscribe('deep-link:open', cb),
   getPendingDeepLink: () => ipcRenderer.invoke('deep-link:pending'),
   // v0.31 (P1-2): A2A client — agent ngoài đã tin tưởng.
+  listA2aRemoteTasks: () => ipcRenderer.invoke('a2a:tasks-board-list'),
   listTrustedA2aAgents: () => ipcRenderer.invoke('a2a:trusted-list'),
   addTrustedA2aAgent: (url, token) => ipcRenderer.invoke('a2a:trusted-add', { url, token }),
   removeTrustedA2aAgent: (baseUrl) => ipcRenderer.invoke('a2a:trusted-remove', { baseUrl }),
