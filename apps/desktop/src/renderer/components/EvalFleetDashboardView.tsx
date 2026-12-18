@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetPolicyV4, FleetStatusView, FleetTaskV4, RegressionAlert } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Eval + fleet dashboard (v1.05, Team T6) — one screen for two things:
@@ -93,7 +94,7 @@ function pct(value: number): string {
 
 function fmtDate(at: number): string {
   try {
-    return new Date(at).toLocaleString();
+    return new Date(at).toLocaleString(getLocale());
   } catch {
     return String(at);
   }
