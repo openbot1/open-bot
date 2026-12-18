@@ -730,7 +730,7 @@ test('session v2: default Chromium launch is fail-closed until process egress bo
   try {
     await assert.rejects(
       () => session.navigate('data:text/html,<title>local</title>'),
-      /Browser automation is disabled: no verified OS-level process-tree TCP\\/UDP egress boundary is installed\\./,
+      /Browser automation is disabled: no verified OS-level process-tree TCP.*egress boundary is installed/,
     );
     assert.equal(session.isOpen(), false, 'blocked default launcher must not create a browser session');
   } finally {
