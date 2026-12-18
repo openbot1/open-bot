@@ -51,7 +51,7 @@ test('release input is bound to the root product version and immutable full sour
   assert.ok(WORKFLOW.includes("['rev-parse', '--verify', `${tagRef}^{commit}`]"));
   assert.ok(WORKFLOW.includes('if (tagSha !== sourceSha)'));
   assert.ok(WORKFLOW.includes('process.env.GITHUB_SHA'));
-  const versionGuard = WORKFLOW.split('\\n').find((line) => line.includes('typeof version !=='));
+  const versionGuard = lines.find((line) => line.includes('typeof version !=='));
   assert.ok(versionGuard?.includes('/^\\d+\\.\\d+\\.\\d+'), 'release version guard must match numeric semver components');
   assert.equal(versionGuard?.includes('/^\\\\d+'), false, 'the regex literal must not double-escape digit classes');
   assert.ok(WORKFLOW.includes("join('\\\\.')"));
