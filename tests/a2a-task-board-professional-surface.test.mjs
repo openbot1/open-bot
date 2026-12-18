@@ -10,6 +10,9 @@ test('A2A task board uses responsive theme-aware task cards and semantic state c
 
   assert.ok(source.includes('className="a2a-task-board__metrics"'));
   assert.ok(source.includes('className="a2a-task-board__task" data-state={task.state}'));
+  assert.ok(source.includes('t(`fleet.v29.state.${state}`)'));
+  assert.ok(source.includes('t(`fleet.v29.state.${task.state}`)'));
+  assert.ok(!source.includes("'fleet.v29.state.' +"));
   assert.ok(source.includes('aria-expanded={isOpen}'));
   assert.ok(source.includes('aria-controls={detailsId}'));
   assert.ok(source.includes('role="meter"'));
