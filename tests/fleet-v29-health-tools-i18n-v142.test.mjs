@@ -288,7 +288,7 @@ test('health v29: samples drive score/p50/p95/error rate; summary + alerts', () 
   assert.equal(peerPanel.health[0].peerId, 'peer-fast');
 });
 
-test('i18n v29: 111 fleet.v29.* keys in all 6 locales, totals equal, values non-empty', () => {
+test('i18n v29: 113 fleet.v29.* keys in all 6 locales, totals equal, values non-empty', () => {
   const totals = [];
   const perLocale = {};
   for (const locale of LOCALES) {
@@ -303,7 +303,7 @@ test('i18n v29: 111 fleet.v29.* keys in all 6 locales, totals equal, values non-
     }
   }
   assert.equal(new Set(totals).size, 1, `locale totals must be equal: ${totals.join(', ')}`);
-  assert.ok(totals[0] >= 8935 + FLEET_V29_I18N_KEYS, 'floor: base 8935 + 111 new keys');
+  assert.ok(totals[0] >= 8935 + FLEET_V29_I18N_KEYS, 'floor: base 8935 + 113 new keys');
   for (const locale of LOCALES.slice(1)) {
     assert.deepEqual([...perLocale[locale]].sort(), [...perLocale.en].sort(), `${locale} must have the same fleet.v29 keys as en`);
   }
@@ -313,6 +313,7 @@ test('i18n v29: every key the v29 panels use exists in every locale', () => {
   // Keys the panels reference, including dynamic sub-keys.
   const used = [
     'fleet.v29.boardTitle', 'fleet.v29.simulationMode', 'fleet.v29.liveMode',
+    'fleet.v29.hostNotConnected', 'fleet.v29.hostNotConnectedDetail',
     'fleet.v29.activeTasks', 'fleet.v29.totalTasks', 'fleet.v29.awaitingInput',
     'fleet.v29.totalCost', 'fleet.v29.filterByState', 'fleet.v29.allStates',
     'fleet.v29.filterByPeer', 'fleet.v29.allPeers', 'fleet.v29.noTasks',
@@ -347,7 +348,7 @@ test('i18n v29: every key the v29 panels use exists in every locale', () => {
   for (const level of ['healthy', 'degraded', 'down', 'unknown']) used.push(`fleet.v29.health.${level}`);
   for (const action of ['purchase', 'payment', 'secret-access', 'file-write-outside-sandbox', 'external-send', 'account-change']) used.push(`fleet.v29.sensitive.${action}`);
   for (const status of ['pending', 'approved', 'denied', 'expired']) used.push(`fleet.v29.confirm.${status}`);
-  assert.equal(used.length, FLEET_V29_I18N_KEYS, 'used-key list must match the 111 added keys');
+  assert.equal(used.length, FLEET_V29_I18N_KEYS, 'used-key list must match the 113 added keys');
   for (const locale of LOCALES) {
     const data = JSON.parse(readFileSync(new URL(`../apps/desktop/src/renderer/i18n/locales/${locale}.json`, import.meta.url), 'utf-8'));
     for (const key of used) {
