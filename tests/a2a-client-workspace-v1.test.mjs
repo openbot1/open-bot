@@ -50,6 +50,19 @@ test('A2A IPC exceptions are rendered as localized stable copy, not raw exceptio
   assert.ok(network.includes("setError(t('a2a.v097.networkSaveError'))"));
 });
 
+test('A2A desktop trust and send IPC enforce the persisted network opt-in', () => {
+  const main = read('apps/desktop/src/main/main.ts');
+  const trustedAddStart = main.indexOf("registerMainWindowIpcHandler('a2a:trusted-add'");
+  const trustedSendStart = main.indexOf("registerMainWindowIpcHandler('a2a:trusted-send'");
+  const policyGetStart = main.indexOf("registerMainWindowIpcHandler('a2a:network-policy-get'");
+  assert.ok(trustedAddStart >= 0 && trustedSendStart > trustedAddStart && policyGetStart > trustedSendStart);
+
+  const trustedAddHandler = main.slice(trustedAddStart, trustedSendStart);
+  const trustedSendHandler = main.slice(trustedSendStart, policyGetStart);
+  assert.match(trustedAddHandler, /const policy = readA2aNetworkPolicy\(\);[\s\S]*fetchAgentCard\(baseUrl, \{ token, networkPolicy: policy \}\)/);
+  assert.match(trustedSendHandler, /const policy = readA2aNetworkPolicy\(\);[\s\S]*new A2aClient\(\{ baseUrl, timeoutMs, networkPolicy: policy \}\)/);
+});
+
 test('A2A workspace styling covers narrow screens, forced colors and reduced motion', () => {
   const styles = read('apps/desktop/src/renderer/components/A2aClientView.css');
 
