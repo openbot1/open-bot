@@ -26,7 +26,7 @@
  * custom launcher; session mặc định luôn đi qua fail-closed gate.
  */
 import { chromium } from 'playwright';
-import { assertBrowserProcessEgressBoundaryReady } from '../browserProcessEgressBoundary';
+import { assertBrowserProcessEgressBoundaryReady, getBrowserProcessEgressBoundaryStatus } from '../browserProcessEgressBoundary';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -498,7 +498,10 @@ export class BrowserV2Session {
   statusSummary(): string {
     const stats = this.cache.stats();
     const counts = this.gate.counts;
+    const boundary = this.testLauncher ? null : getBrowserProcessEgressBoundaryStatus();
     return [
+      `Availability: ${boundary ? 'disabled' : 'test fixture'}`,
+      ...(boundary ? [`Reason: ${boundary.reason}`] : []),
       `Browser v2 session: ${this.isOpen() ? 'open' : 'closed'}`,
       `URL: ${this.currentUrl || '(none)'}`,
       `Steps: ${this.stepCounter} (vision fallback: ${this.vision.clickCount})`,
