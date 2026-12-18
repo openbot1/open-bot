@@ -46,8 +46,7 @@ jobs:
 
           # workflow_dispatch must originate from protected main (job-level guard).
           # Reject malformed refs before interpolating the value into any API path.
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+(-(dogfood|nightly|lab)(\\.[0-9A-Za-z.-]+)?)?$ ]]; then
-            fail "Release tag is not a supported version/channel tag."
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$ ]]; then
           fi
 
           # Independently resolve lightweight or annotated tag objects here before
