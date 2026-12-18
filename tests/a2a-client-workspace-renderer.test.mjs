@@ -1,0 +1,281 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { readDevToolsPort } from './cdp-active-port.mjs';
+import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const hasDisplay = Boolean(process.env.DISPLAY);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-a2a-client-renderer-'));
+const userDataDir = path.join(tmpDir, 'user-data');
+const bundlePath = path.join(tmpDir, 'bundle.js');
+
+let child = null;
+let ws = null;
+let nextId = 1;
+const pending = new Map();
+const pageExceptions = [];
+
+function evalJs(expression) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('A2A renderer CDP evaluation timed out: ' + expression.slice(0, 100)));
+    }, 15_000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error('CDP: ' + (message.error.message ?? JSON.stringify(message.error))));
+      if (message.result?.exceptionDetails) {
+        return reject(new Error('Renderer evaluation threw: ' + JSON.stringify(message.result.exceptionDetails).slice(0, 500)));
+      }
+      resolve(message.result?.result?.value);
+    });
+    ws.send(JSON.stringify({
+      id,
+      method: 'Runtime.evaluate',
+      params: { expression, awaitPromise: true, returnByValue: true },
+    }));
+  });
+}
+
+function attachWs(pageUrl) {
+  return new Promise((resolve, reject) => {
+    ws = new WebSocket(pageUrl);
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error('A2A renderer CDP websocket failed to open'));
+    ws.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.method === 'Runtime.exceptionThrown') {
+        pageExceptions.push(JSON.stringify(message.params?.exceptionDetails ?? message).slice(0, 1000));
+        return;
+      }
+      if (message.id && pending.has(message.id)) {
+        pending.get(message.id)(message);
+        pending.delete(message.id);
+      }
+    };
+  });
+}
+
+async function connectCdp() {
+  const deadline = Date.now() + CDP_DEADLINE_MS;
+  let pageUrl = null;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      const port = await readDevToolsPort(userDataDir);
+      if (port !== null) {
+        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
+        if (response.ok) {
+          const targets = await response.json();
+          const page = targets.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+          if (page) {
+            pageUrl = page.webSocketDebuggerUrl;
+            break;
+          }
+        } else {
+          lastError = 'HTTP ' + response.status;
+        }
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await sleep(400);
+  }
+  assert.ok(pageUrl, 'A2A harness page did not appear within CDP deadline: ' + (lastError ?? 'no page target'));
+  await attachWs(pageUrl);
+  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+}
+
+async function launchHarness() {
+  fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
+    name: 'open-bot-a2a-client-renderer-harness',
+    private: true,
+    version: '0.0.0',
+    main: 'main.js',
+  }), 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'main.js'), [
+    "const { app, BrowserWindow } = require('electron');",
+    "const path = require('node:path');",
+    "app.whenReady().then(() => {",
+    "  const win = new BrowserWindow({ width: 1000, height: 780, webPreferences: { contextIsolation: true, nodeIntegration: false } });",
+    "  win.loadFile(path.join(__dirname, 'harness.html'));",
+    "});",
+  ].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'harness.html'), [
+    '<!doctype html>',
+    '<meta charset="utf-8">',
+    '<title>A2A client renderer acceptance</title>',
+    '<link rel="stylesheet" href="./styles.css">',
+    '<link rel="stylesheet" href="./bundle.css">',
+    '<div id="root"></div>',
+    '<script src="./bundle.js"></script>',
+  ].join('\n'), 'utf8');
+  fs.copyFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
+    path.join(tmpDir, 'styles.css'),
+  );
+  await build({
+    entryPoints: [path.join(REPO, 'tests/fixtures/a2a-client-workspace-harness.tsx')],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    jsx: 'automatic',
+    outfile: bundlePath,
+    define: { 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'warning',
+  });
+  fs.mkdirSync(userDataDir, { recursive: true });
+  fs.rmSync(path.join(userDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + userDataDir,
+  ], {
+    cwd: tmpDir,
+    env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stderr.on('data', () => {});
+  await connectCdp();
+  await waitFor('document.getElementById("root")?.children.length > 0', 30_000, 'React mount');
+}
+
+async function waitFor(expression, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      last = await evalJs(expression);
+      if (last) return last;
+    } catch {
+      // React may still be committing a state update.
+    }
+    await sleep(150);
+  }
+  throw new Error('Timed out waiting for ' + label + '; last=' + JSON.stringify(last));
+}
+
+async function click(selector) {
+  return evalJs('(() => { const el = document.querySelector(' + JSON.stringify(selector) + '); if (!el || el.disabled) return false; el.click(); return true; })()');
+}
+
+async function setInputValue(selector, value) {
+  return evalJs('(() => { const el = document.querySelector(' + JSON.stringify(selector) + '); if (!el) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; setter.call(el, ' + JSON.stringify(value) + '); el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+}
+
+function getCalls() {
+  return evalJs('window.__getA2aClientCalls()');
+}
+
+async function mount(scenario) {
+  return evalJs('window.__mountA2aClientWorkspace(' + JSON.stringify(scenario) + ')');
+}
+
+async function quitApp() {
+  if (ws) {
+    try { ws.close(); } catch { /* already closed */ }
+    ws = null;
+  }
+  pending.clear();
+  if (!child) return;
+  const proc = child;
+  child = null;
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  proc.kill('SIGTERM');
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL');
+      resolve();
+    }, 5_000);
+    proc.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+test.before(async () => {
+  if (hasDisplay) await launchHarness();
+});
+
+test.after(async () => {
+  try {
+    await quitApp();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    assert.equal(pageExceptions.length, 0, 'A2A renderer must not throw: ' + pageExceptions.slice(0, 3).join('\n'));
+  }
+});
+
+test('A2A client route renders accessible trust/verification/task/network controls in Electron', { skip: !hasDisplay }, async () => {
+  assert.equal(await mount('ready'), true);
+  await waitFor('document.querySelector(".a2a-client-agent") !== null', 10_000, 'trusted agent card');
+
+  const labels = await evalJs('(() => { const url = document.querySelector("input[autocomplete=url]"); const token = document.querySelector("input[type=password]"); const network = document.querySelector(".a2a-network-settings input[type=checkbox]"); return { urlLabel: url?.labels?.length ?? 0, tokenLabel: token?.labels?.length ?? 0, networkLabel: network?.labels?.length ?? 0 }; })()');
+  assert.deepEqual(labels, { urlLabel: 1, tokenLabel: 1, networkLabel: 1 });
+
+  assert.equal(await setInputValue('input[autocomplete=url]', 'http://127.0.0.1:9001/'), true);
+  assert.equal(await setInputValue('input[type=password]', 'ephemeral-test-token'), true);
+  assert.equal(await click('.a2a-client-trust .a2a-client-button--primary'), true);
+  await waitFor('window.__getA2aClientCalls().some((call) => call.method === "addTrustedA2aAgent")', 5_000, 'user-initiated trust action');
+  const addCall = (await getCalls()).find((call) => call.method === 'addTrustedA2aAgent');
+  assert.equal(addCall.baseUrl, 'http://127.0.0.1:9001/');
+  assert.equal(addCall.token, 'ephemeral-test-token');
+
+  assert.equal(await click('.a2a-client-agent__actions button:nth-child(2)'), true);
+  await waitFor('document.querySelector(".a2a-client-verification") !== null', 5_000, 'Agent Card verification');
+  assert.ok((await evalJs('document.querySelector(".a2a-client-verification").textContent')).includes('Signature'));
+
+  assert.equal(await click('.a2a-client-agent__actions button:nth-child(1)'), true);
+  await waitFor('document.querySelector(".a2a-client-trial") !== null', 5_000, 'trial task composer');
+  assert.equal(await setInputValue('.a2a-client-trial input', 'Summarize this test paragraph.'), true);
+  assert.equal(await click('.a2a-client-trial .a2a-client-button--primary'), true);
+  await waitFor('document.querySelector(".a2a-client-task-result") !== null', 5_000, 'trial task result');
+  const calls = await getCalls();
+  const sendCall = calls.find((call) => call.method === 'sendToTrustedA2aAgent');
+  assert.equal(sendCall.baseUrl, 'http://127.0.0.1:9001/');
+  assert.equal(sendCall.message, 'Summarize this test paragraph.');
+
+  const networkChecks = await evalJs('Array.from(document.querySelectorAll(".a2a-network-settings__check input")).length');
+  assert.equal(networkChecks, 1);
+  assert.equal(await click('.a2a-network-settings__check input'), true);
+  await waitFor('document.querySelector(".a2a-network-settings__warning") !== null', 5_000, 'external-network warning');
+  const blockedBeforeAck = await evalJs('document.querySelector(".a2a-network-settings .a2a-client-button--primary").disabled');
+  assert.equal(blockedBeforeAck, true, 'external A2A must not save before separate acknowledgement');
+  assert.equal(await click('.a2a-network-settings__warning input[type=checkbox]'), true);
+  const enabledAfterAck = await evalJs('!document.querySelector(".a2a-network-settings .a2a-client-button--primary").disabled');
+  assert.equal(enabledAfterAck, true);
+  assert.equal(await click('.a2a-network-settings .a2a-client-button--primary'), true);
+  await waitFor('window.__getA2aClientCalls().some((call) => call.method === "setA2aNetworkPolicy")', 5_000, 'network policy save');
+  const saveCall = (await getCalls()).find((call) => call.method === 'setA2aNetworkPolicy');
+  assert.equal(saveCall.allowExternal, true);
+  assert.equal(saveCall.warningAcknowledged, true);
+
+  assert.equal(await click('.a2a-client-agent__actions button:nth-child(3)'), true);
+  await waitFor('document.querySelector("[data-testid=confirm-modal]") !== null', 5_000, 'untrust confirmation');
+  assert.equal(await click('[data-testid=confirm-modal-confirm]'), true);
+  await waitFor('window.__getA2aClientCalls().some((call) => call.method === "removeTrustedA2aAgent")', 5_000, 'user-confirmed untrust');
+});
+
+test('A2A trusted-agent load errors are sanitized and retry restores the list', { skip: !hasDisplay }, async () => {
+  assert.equal(await mount('retry'), true);
+  await waitFor('document.querySelector("[data-testid=a2a-retry]") !== null', 5_000, 'load failure retry');
+  const errorText = await evalJs('document.querySelector("[role=alert]")?.textContent ?? ""');
+  assert.ok(errorText.length > 0);
+  assert.ok(!errorText.includes('PRIVATE'));
+  assert.ok(!errorText.includes('/home/runner'));
+  assert.equal(await click('[data-testid=a2a-retry]'), true);
+  await waitFor('document.querySelector(".a2a-client-agent") !== null', 5_000, 'trusted-agent list after retry');
+  const listCalls = (await getCalls()).filter((call) => call.method === 'listTrustedA2aAgents');
+  assert.equal(listCalls.length, 2);
+});
