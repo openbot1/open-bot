@@ -153,6 +153,29 @@ jobs:
         with:
           cosign-release: v3.1.4
 
+      - name: Re-verify release tag immediately before requesting a signing identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ref_json="$(gh api -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
+          object_type="$(jq -r '.object.type' <<<"$ref_json")"
+          object_sha="$(jq -r '.object.sha' <<<"$ref_json")"
+          for depth in 1 2 3 4 5; do
+            [[ "$object_type" == "tag" ]] || break
+            tag_json="$(gh api -H "Accept: application/vnd.github+json" \
+              "repos/$GITHUB_REPOSITORY/git/tags/$object_sha")"
+            object_type="$(jq -r '.object.type' <<<"$tag_json")"
+            object_sha="$(jq -r '.object.sha' <<<"$tag_json")"
+          done
+          [[ "$object_type" == "commit" && "$object_sha" == "$GITHUB_SHA" ]] || {
+            echo "::error::Release tag moved away from the protected main dispatch commit before signing."
+            exit 1
+          }
       - name: Sign and locally verify the AppImage bundle
         id: signing
         env:
