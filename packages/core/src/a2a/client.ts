@@ -590,7 +590,7 @@ export class A2aClient {
     timer.unref?.();
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await fetchWithA2aNetworkPolicy(url, {
         method: 'GET',
         headers: {
           Accept: 'text/event-stream',
@@ -598,7 +598,7 @@ export class A2aClient {
           ...this.tenantHeaders(),
         },
         signal: controller.signal,
-      });
+      }, this.networkPolicy);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         throw new A2aError(
@@ -692,7 +692,7 @@ export class A2aClient {
     const message = makeTextMessage('user', text);
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await fetchWithA2aNetworkPolicy(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -711,7 +711,7 @@ export class A2aClient {
           }),
         }),
         signal: controller.signal,
-      });
+      }, this.networkPolicy);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         throw new A2aError(
