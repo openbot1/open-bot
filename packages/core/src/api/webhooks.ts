@@ -702,7 +702,8 @@ function validateUrl(url: string, allowInternalUrls = false, nat64Prefixes: read
   if (!allowInternalUrls) {
     const rawHost = parsed.hostname.toLowerCase();
     const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
-    if (host === 'localhost' || host.endsWith('.localhost')) {
+    const policyHost = host.endsWith('.') ? host.slice(0, -1) : host;
+    if (policyHost === 'localhost' || policyHost.endsWith('.localhost')) {
       throw new Error(
         `Chặn SSRF: webhook "${parsed.hostname}" là host nội bộ (localhost) — webhook không được POST tới service nội bộ.`,
       );
