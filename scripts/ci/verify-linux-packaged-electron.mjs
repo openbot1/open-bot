@@ -134,13 +134,13 @@ function attachDebugger(url) {
   });
 }
 
-function evaluate(expression) {
+function evaluate(expression, timeoutMs = 5_000) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error('Timed out waiting for packaged renderer evaluation'));
-    }, 5_000);
+    }, timeoutMs);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({
       id,
@@ -220,17 +220,34 @@ try {
   await attachDebugger(targets.webSocketDebuggerUrl);
   const readyDeadline = Date.now() + 15_000;
   let state = null;
+  let lastEvaluationTimeout = null;
   while (Date.now() < readyDeadline) {
-    state = await evaluate(`(() => ({
-      readyState: document.readyState,
-      title: document.title,
-      rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
-      preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
-      location: location.href
-    }))()`);
+    try {
+      state = await evaluate(`(() => ({
+        readyState: document.readyState,
+        title: document.title,
+        rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
+        preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
+        location: location.href
+      }))()`, Math.min(5_000, Math.max(1, readyDeadline - Date.now())));
+      lastEvaluationTimeout = null;
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'Timed out waiting for packaged renderer evaluation') {
+        throw error;
+      }
+      // A slow packaged renderer/CDP response is retried only inside the
+      // existing bounded readiness window. Protocol errors still fail closed.
+      lastEvaluationTimeout = error;
+      await sleep(Math.min(250, Math.max(0, readyDeadline - Date.now())));
+      continue;
+    }
     if (state?.readyState === 'complete' && state.rootMounted && state.preloadBridge) break;
     await sleep(250);
   }
+  assert.ok(
+    state,
+    `Packaged renderer did not respond to DevTools evaluation within 15 seconds on ${platform}. ${lastEvaluationTimeout?.message ?? 'No renderer evaluation completed.'}\\n${stderr}`,
+  );
   assert.equal(state?.readyState, 'complete', 'packaged renderer must finish loading');
   assert.equal(state?.title, 'Open Bot', 'packaged renderer must load the product HTML');
   assert.equal(state?.rootMounted, true, 'React must mount into the packaged renderer');
