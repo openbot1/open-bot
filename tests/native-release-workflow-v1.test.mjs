@@ -114,6 +114,10 @@ test('post-upload checks require draft state, uploaded assets, positive size and
 test('release guide documents protected-main dispatch, the pinned toolchain and manual draft targets', () => {
   assert.ok(GUIDE.includes('Native draft release workflow'));
   assert.ok(GUIDE.includes('Environment named `release`'));
+  assert.ok(GUIDE.includes('at least one named human **required reviewer**'), 'release Environment must require a human reviewer');
+  assert.ok(GUIDE.includes('Prevent self-review'), 'release Environment must prevent dispatcher self-approval');
+  assert.ok(GUIDE.includes('Restrict deployment branches/tags to the protected `main` branch'));
+  assert.ok(GUIDE.includes('Environment-scoped secrets'), 'release credentials must remain environment scoped');
   assert.ok(GUIDE.includes('one platform per run'));
   assert.ok(GUIDE.includes('GITHUB_REF_PROTECTED=true'));
   assert.ok(GUIDE.includes('packageManager: npm@11.21.3'));
