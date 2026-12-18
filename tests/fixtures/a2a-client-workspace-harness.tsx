@@ -4,6 +4,7 @@ import { setLocale } from '../../apps/desktop/src/renderer/i18n';
 
 let root: Root | null = null;
 let calls: Array<Record<string, unknown>> = [];
+let failNextA2aVerification = false;
 
 const sampleAgent = {
   baseUrl: 'http://127.0.0.1:9001/',
@@ -46,6 +47,10 @@ function mountA2aClientWorkspace(scenario: 'ready' | 'retry'): boolean {
     },
     verifyA2aCard: async (baseUrl: string) => {
       calls.push({ method: 'verifyA2aCard', baseUrl });
+      if (failNextA2aVerification) {
+        failNextA2aVerification = false;
+        throw new Error('PRIVATE /home/runner/.open-bot/secrets.json');
+      }
       return {
         baseUrl,
         name: sampleAgent.name,
@@ -101,3 +106,8 @@ function mountA2aClientWorkspace(scenario: 'ready' | 'retry'): boolean {
 
 (window as unknown as { __setA2aLocale: (locale: string) => string })
   .__setA2aLocale = (locale) => setLocale(locale);
+
+(window as unknown as { __failNextA2aVerification: () => void })
+  .__failNextA2aVerification = () => {
+    failNextA2aVerification = true;
+  };
