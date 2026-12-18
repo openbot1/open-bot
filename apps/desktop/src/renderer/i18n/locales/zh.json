@@ -2780,6 +2780,8 @@
   "fleet.v29.health.down": "故障",
   "fleet.v29.health.healthy": "健康",
   "fleet.v29.health.unknown": "未知",
+  "fleet.v29.hostNotConnected": "主机未连接",
+  "fleet.v29.hostNotConnectedDetail": "任务看板尚未连接桌面主机。实时任务数据和操作不可用。不会将示例任务显示为真实工作。",
   "fleet.v29.inputQuestion": "问题",
   "fleet.v29.lastSeen": "上次见到",
   "fleet.v29.latency": "延迟",
