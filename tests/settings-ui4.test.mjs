@@ -278,6 +278,12 @@ test('Browser egress status is read-only, main-process owned and visible in Secu
   assert.ok(main.includes('getBrowserProcessEgressBoundaryStatus'), 'main must read the shared Browser gate');
   assert.ok(toolsIndex.includes("export { getBrowserProcessEgressBoundaryStatus } from './browserProcessEgressBoundary'"), 'public tools package root must export the read-only Browser readiness getter');
   assert.ok(packagedSmoke.includes("window.openBot.getBrowserEgressStatus()"), 'packaged Electron smoke must exercise the real Browser status IPC');
+  assert.ok(packagedSmoke.includes("[data-nav-key=\"settings\"]"), 'packaged smoke must navigate to the Settings view');
+  assert.ok(packagedSmoke.includes("[data-tab=\"security\"]"), 'packaged smoke must open the Security tab');
+  assert.ok(packagedSmoke.includes("[data-testid=\"browser-egress-section\"]"), 'packaged smoke must find the rendered Browser status card');
+  assert.ok(packagedSmoke.includes("[data-testid=\"browser-egress-disabled\"]"), 'packaged smoke must verify the rendered disabled state');
+  assert.ok(packagedSmoke.includes("status.getAttribute('role')"), 'packaged smoke must assert the accessible status role');
+  assert.ok(packagedSmoke.includes("section.querySelectorAll('button').length"), 'packaged smoke must reject an accidental enable/bypass control');
   assert.ok(main.includes("registerMainWindowIpcHandler('browser:egress-status'"), 'main must expose a read-only status IPC');
   assert.ok(preload.includes('getBrowserEgressStatus: () => ipcRenderer.invoke(\'browser:egress-status\')'), 'preload must expose the narrow status method');
   assert.ok(shared.includes('browserEgressStatus: BrowserEgressStatusView | null'), 'status must live in parent-owned SettingsShared state');
