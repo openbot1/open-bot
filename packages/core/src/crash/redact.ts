@@ -130,6 +130,8 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
         }
       }
       if (closingQuote >= 0) {
+        suffix = payload.slice(closingQuote);
+      }
     }
     return part.slice(0, headerStart) + header + REDACTED + suffix;
   }).join('');
