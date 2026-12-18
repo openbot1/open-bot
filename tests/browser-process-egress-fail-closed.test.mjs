@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 
 import { createBrowserTools, BROWSER_TOOLS, createBrowserV2ToolsSession, PlaywrightMcpServer } from '../packages/tools/dist/index.js';
@@ -25,6 +26,7 @@ const toolsIndexSource = readFileSync(
 );
 
 const unavailable = /Browser automation is disabled: no verified OS-level process-tree TCP\/UDP egress boundary is installed/;
+const toolsPackage = JSON.parse(readFileSync(new URL('../packages/tools/package.json', import.meta.url), 'utf8'));
 
 test('default Browser v1 and v2 launchers fail closed without starting the proxy or Chromium', async () => {
   await assert.rejects(
@@ -149,5 +151,47 @@ test('public Browser v1 factory and default registry fail closed before Chromium
       context,
     );
     assert.match(result, unavailable, `${label} must refuse Browser launch without process containment`);
+  }
+});
+
+
+test('the published tools package root loads public exports through ESM and CommonJS', async () => {
+  const esmModule = await import('@open-bot/tools');
+  const esmTools = esmModule.default ?? esmModule;
+  const require = createRequire(import.meta.url);
+  const commonJsModule = require('@open-bot/tools');
+  const commonJsTools = commonJsModule.default ?? commonJsModule;
+
+  for (const [loader, tools] of [['ESM', esmTools], ['CommonJS', commonJsTools]]) {
+    assert.equal(typeof tools.createDefaultTools, 'function', loader + ' root must expose createDefaultTools');
+    assert.equal(typeof tools.createBrowserV2Tools, 'function', loader + ' root must expose createBrowserV2Tools');
+    assert.equal(tools.createBrowserSessionForTesting, undefined);
+    assert.equal(tools.createBrowserV2SessionForTesting, undefined);
+    assert.equal(tools.createBrowserV2ToolsSessionForTesting, undefined);
+  }
+});
+
+test('the published tools package blocks internal deep imports for ESM and CommonJS', () => {
+  assert.deepEqual(Object.keys(toolsPackage.exports).sort(), ['.']);
+  assert.match(import.meta.resolve('@open-bot/tools'), /dist\/index\.js$/);
+  const require = createRequire(import.meta.url);
+  assert.match(require.resolve('@open-bot/tools'), /dist\/index\.js$/);
+
+  for (const subpath of [
+    'dist/browserAutomation.js',
+    'dist/browserV2/driverV2.js',
+    'dist/browserV2Tools.js',
+    'package.json',
+  ]) {
+    assert.throws(
+      () => import.meta.resolve('@open-bot/tools/' + subpath),
+      { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' },
+      'ESM package deep import must be blocked: ' + subpath,
+    );
+    assert.throws(
+      () => require.resolve('@open-bot/tools/' + subpath),
+      { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' },
+      'CommonJS package deep import must be blocked: ' + subpath,
+    );
   }
 });
