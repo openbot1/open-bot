@@ -285,8 +285,14 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  await removeTempDirectory(TMP_DIR);
+  try {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      await evalJsStrict("(() => { if (!window.__clipboardOverridesInstalled) return false; const clipboard = window.__originalClipboardDescriptor; if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard); else delete navigator.clipboard; const execCommand = window.__originalExecCommandDescriptor; if (execCommand) Object.defineProperty(document, 'execCommand', execCommand); else delete document.execCommand; delete window.__clipboardOverridesInstalled; return true; })()");
+    }
+  } finally {
+    await quitApp();
+    await removeTempDirectory(TMP_DIR);
+  }
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
@@ -349,6 +355,11 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
     await evalJsStrict(`document.querySelectorAll('.msg.assistant pre code').length`),
     1,
     'assistant Markdown code block is rendered',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('.msg.assistant .md-table').length`),
+    1,
+    'assistant Markdown tables render inside the populated transcript',
   );
   const usage = await evalJsStrict(`document.querySelector('[data-testid="turn-usage"]')?.textContent.trim() ?? ''`);
   assert.ok(usage.length > 0, 'the per-turn token/cost footer is rendered');
@@ -452,4 +463,123 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   })()`);
   assert.ok(geometry.historyWidth > 0 && geometry.composerWidth > 0 && geometry.toolCardWidth > 0);
   assert.equal(geometry.horizontalOverflow, false, 'the populated chat should not introduce viewport-level horizontal overflow');
+
+  // Exercise the real Markdown code-copy control, not merely its presence.
+  // The first path models Chromium's async clipboard API; the second forces
+  // the selection-based fallback used when an Electron window lacks focus.
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="copy-code-button"]');
+    if (!button) return false;
+    window.__clipboardWrites = [];
+    window.__initialCopyLabel = button.getAttribute('aria-label') ?? button.textContent.trim();
+    window.__originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard') ?? null;
+    window.__originalExecCommandDescriptor = Object.getOwnPropertyDescriptor(document, 'execCommand') ?? null;
+    window.__clipboardOverridesInstalled = true;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value) => { window.__clipboardWrites.push(value); } },
+    });
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'the code-copy control is available');
+  await waitFor(
+    `(() => {
+      const status = document.querySelector('.md-code-head [role="status"]')?.textContent.trim() ?? '';
+      const button = document.querySelector('[data-testid="copy-code-button"]');
+      return status.length > 0 &&
+        status !== window.__initialCopyLabel &&
+        status === button?.textContent.trim() &&
+        status === button?.getAttribute('aria-label');
+    })()`,
+    5_000,
+    'localized successful code-copy state to be announced politely',
+  );
+  const clipboardCopy = await evalJsStrict(`(() => {
+    const status = document.querySelector('.md-code-head [role="status"]')?.textContent.trim() ?? '';
+    window.__copySuccessLabel = status;
+    return {
+      copied: window.__clipboardWrites?.[0] ?? null,
+      expected: document.querySelector('.md-code pre code')?.textContent ?? null,
+      status,
+      buttonText: document.querySelector('[data-testid="copy-code-button"]')?.textContent.trim() ?? '',
+      buttonLabel: document.querySelector('[data-testid="copy-code-button"]')?.getAttribute('aria-label') ?? '',
+      initialLabel: window.__initialCopyLabel
+    };
+  })()`);
+  assert.equal(clipboardCopy.copied, clipboardCopy.expected, 'copy writes the exact unformatted code source');
+  assert.ok(clipboardCopy.status.length > 0 && clipboardCopy.status !== clipboardCopy.initialLabel, 'copy success replaces the localized idle label');
+  assert.equal(clipboardCopy.buttonText, clipboardCopy.status, 'the visible button exposes the localized completed action');
+  assert.equal(clipboardCopy.buttonLabel, clipboardCopy.status, 'the accessible button name exposes the same completed action');
+
+  assert.equal(await evalJsStrict(`(() => {
+    const button = document.querySelector('[data-testid="copy-code-button"]');
+    if (!button) return false;
+    window.__fallbackCapture = null;
+    window.__rejectClipboard = null;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => new Promise((_resolve, reject) => { window.__rejectClipboard = reject; }) },
+    });
+    document.execCommand = (command) => {
+      const active = document.activeElement;
+      window.__fallbackCapture = {
+        command,
+        value: active instanceof HTMLTextAreaElement ? active.value : null,
+        start: active instanceof HTMLTextAreaElement ? active.selectionStart : null,
+        end: active instanceof HTMLTextAreaElement ? active.selectionEnd : null,
+      };
+      return command === 'copy';
+    };
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'the fallback path can be exercised');
+  await waitFor(
+    `document.querySelector('.md-code-head [role="status"]')?.textContent.trim() === ''`,
+    5_000,
+    'copy status to clear while the second clipboard request is held pending',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    if (typeof window.__rejectClipboard !== 'function') return false;
+    window.__rejectClipboard(new Error('synthetic clipboard permission denial'));
+    return true;
+  })()`), true, 'the pending Clipboard API request can be rejected deterministically');
+  await waitFor(
+    `window.__fallbackCapture?.command === 'copy'`,
+    5_000,
+    'selection fallback after async clipboard denial',
+  );
+  await waitFor(
+    `(() => {
+      const status = document.querySelector('.md-code-head [role="status"]')?.textContent.trim() ?? '';
+      return status.length > 0 && status === window.__copySuccessLabel;
+    })()`,
+    5_000,
+    'fallback success to be announced in the current locale',
+  );
+  const fallbackCopy = await evalJsStrict(`(() => ({
+    capture: window.__fallbackCapture,
+    expected: document.querySelector('.md-code pre code')?.textContent ?? null,
+    status: document.querySelector('.md-code-head [role="status"]')?.textContent.trim() ?? '',
+    buttonLabel: document.querySelector('[data-testid="copy-code-button"]')?.getAttribute('aria-label') ?? '',
+    focusRestored: document.activeElement?.getAttribute('data-testid') === 'copy-code-button'
+  }))()`);
+  assert.equal(fallbackCopy.capture.value, fallbackCopy.expected, 'fallback selects the exact code text');
+  assert.equal(fallbackCopy.capture.start, 0, 'fallback selects from the first character');
+  assert.equal(fallbackCopy.capture.end, fallbackCopy.expected.length, 'fallback selects through the final character');
+  assert.equal(fallbackCopy.status, clipboardCopy.status, 'fallback reports the same localized success state');
+  assert.equal(fallbackCopy.buttonLabel, clipboardCopy.status, 'fallback exposes the localized result on the button');
+  assert.equal(fallbackCopy.focusRestored, true, 'fallback restores focus to the copy control');
+
+  await evalJsStrict(`(() => {
+    const clipboard = window.__originalClipboardDescriptor;
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+    else delete navigator.clipboard;
+    const execCommand = window.__originalExecCommandDescriptor;
+    if (execCommand) Object.defineProperty(document, 'execCommand', execCommand);
+    else delete document.execCommand;
+    delete window.__clipboardOverridesInstalled;
+    return true;
+  })()`);
 });
