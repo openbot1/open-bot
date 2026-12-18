@@ -535,8 +535,8 @@ test('browser proxy does not create an HTTP upstream after the client disconnect
     socket.once('error', reject);
   });
   socket.write(
-    'GET http://abandoned-http-dns.test/resource HTTP/1.1\\r\\n' +
-      'Host: abandoned-http-dns.test\\r\\nConnection: close\\r\\n\\r\\n',
+    'GET http://abandoned-http-dns.test/resource HTTP/1.1\r\n' +
+      'Host: abandoned-http-dns.test\r\nConnection: close\r\n\r\n',
   );
   await lookupStarted;
   socket.destroy();
