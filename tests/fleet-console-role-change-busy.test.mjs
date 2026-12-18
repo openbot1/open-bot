@@ -13,4 +13,5 @@ test('Fleet Console serializes role changes with the shared mutation busy state'
   assert.match(roleHandler, /setBusy\(true\)/, 'role updates must lock shared mutation controls while IPC is pending');
   assert.match(roleHandler, /finally\s*\{\s*setBusy\(false\);\s*\}/, 'role updates must release the shared lock after success or failure');
   assert.match(roleSelect, /disabled=\{busy\}/, 'the role selector must be disabled while a role update is pending');
+  assert.match(view, /onClick=\{\(\) => void load\(\)\} disabled=\{loading \|\| busy\}/, 'refresh must not race a pending role or quota mutation');
 });
