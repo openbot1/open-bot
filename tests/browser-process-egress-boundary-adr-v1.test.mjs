@@ -93,3 +93,28 @@ test('ADR requires a Windows WFP/Job Object crash-ordering proof', () => {
   assert.match(adr, /while both established and new canary traffic are attempted/i);
   assert.match(adr, /UNSUPPORTED \/ fail-closed/);
 });
+
+
+test('ADR requires macOS provider-loss and established-flow teardown proof', () => {
+  assert.match(adr, /separate the installed provider from each session grant/i);
+  assert.match(adr, /both \\*\\*new flows and already-established flows\\*\\*/i);
+  assert.match(adr, /Provider restart must not restore an old session grant/i);
+  assert.match(adr, /Unknown or late flows remain drop-by-default/i);
+  assert.match(adr, /macOS Browser support is UNSUPPORTED/i);
+});
+
+test('ADR requires Linux deny-policy retention until the cgroup and namespace are empty', () => {
+  assert.match(adr, /network namespace and its nftables default-deny policy must outlive every process/i);
+  assert.match(adr, /wait for the kernel's populated state to reach zero/i);
+  assert.match(adr, /keep namespace-scoped nftables deny rules/i);
+  assert.match(adr, /If the supervisor crashes, the remaining namespace policy must still be default-deny/i);
+  assert.match(adr, /Reconciliation is deny-first/i);
+  assert.match(adr, /Linux Browser support is UNSUPPORTED/i);
+});
+
+test('ADR binds proxy capability revocation to complete cross-platform teardown', () => {
+  assert.match(adr, /unguessable, non-persisted session identifier/i);
+  assert.match(adr, /close existing tunnels, not only the listening socket/i);
+  assert.match(adr, /Keep the platform's default-deny policy effective until all browser descendants and their established network flows are gone/i);
+  assert.match(adr, /Ambiguity means retain the deny boundary and refuse Browser launch/i);
+});
