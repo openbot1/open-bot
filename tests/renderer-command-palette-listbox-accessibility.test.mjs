@@ -25,6 +25,8 @@ test('Command Palette input exposes a combobox connected to its result listbox',
   assert.match(input, /aria-expanded="true"/);
   assert.match(input, /aria-controls=\{listboxId\}/);
   assert.match(input, /aria-activedescendant=\{activeOptionId\}/);
+  assert.match(input, /aria-describedby="command-palette-hint"/);
+  assert.match(source, /<p id="command-palette-hint" className="palette-empty"/);
 
   assert.match(source, /<div id=\{listboxId\} role="listbox" aria-label=\{t\('palette\.title'\)\}>/);
   assert.match(source, /role="group" aria-labelledby=\{\x60\$\{listboxId\}-group-\$\{group\.id\}\x60\}/);
