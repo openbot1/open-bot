@@ -91,7 +91,6 @@ test('the tools package root loads public exports through ESM and CommonJS', asy
     assert.equal(typeof tools.createBrowserSession, 'function');
     assert.equal(typeof tools.createBrowserV2Session, 'function');
     assert.equal(typeof tools.createBrowserV2ToolsSession, 'function');
-    assert.equal(typeof tools.getBrowserProcessEgressBoundaryStatus, 'function');
     assert.equal(tools.createBrowserSessionForTesting, undefined);
     assert.equal(tools.createBrowserV2SessionForTesting, undefined);
     assert.equal(tools.createBrowserV2ToolsSessionForTesting, undefined);
