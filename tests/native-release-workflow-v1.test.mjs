@@ -43,6 +43,9 @@ test('native release workflow is manual-only and requires the exact protected ma
 });
 
 test('release input is bound to the root product version and immutable full source SHA', () => {
+  assert.ok(WORKFLOW.includes("!/^\\d+\\.\\d+\\.\\d+"), 'version validation must use JavaScript digit/dot regex escapes, not literal backslashes');
+  assert.ok(!WORKFLOW.includes("!/^\\\\d+\\\\.\\\\d+\\\\.\\\\d+"), 'version validation must not be double-escaped inside the quoted heredoc');
+
   assert.ok(WORKFLOW.includes('RELEASE_TAG: ${{ inputs.release_tag }}'));
   assert.ok(WORKFLOW.includes("['check-ref-format', tagRef]"));
   assert.ok(WORKFLOW.includes("['rev-parse', '--verify', `${tagRef}^{commit}`]"));
