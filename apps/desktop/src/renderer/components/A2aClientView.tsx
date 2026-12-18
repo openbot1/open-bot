@@ -42,6 +42,15 @@ export default function A2aClientView({ onBack }: Props) {
   const [verifyResults, setVerifyResults] = useState<Record<string, A2aCardVerificationView>>({});
   const [verifyingUrl, setVerifyingUrl] = useState<string | null>(null);
 
+  const clearVerification = (baseUrl: string) => {
+    setVerifyResults((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, baseUrl)) return prev;
+      const next = { ...prev };
+      delete next[baseUrl];
+      return next;
+    });
+  };
+
   const load = async () => {
     setLoading(true);
     setLoadFailed(false);
@@ -69,6 +78,7 @@ export default function A2aClientView({ onBack }: Props) {
     setNotice('');
     try {
       const added = await window.openBot.addTrustedA2aAgent(url.trim(), token.trim() || undefined);
+      clearVerification(added.baseUrl);
       setAgents((prev) => [...prev.filter((a) => a.baseUrl !== added.baseUrl), added]);
       setNotice(t('a2a.trustedOk', { name: added.name }));
       setUrl('');
@@ -94,6 +104,7 @@ export default function A2aClientView({ onBack }: Props) {
     setNotice('');
     try {
       setAgents(await window.openBot.removeTrustedA2aAgent(agent.baseUrl));
+      clearVerification(agent.baseUrl);
       if (selectedUrl === agent.baseUrl) {
         setSelectedUrl(null);
         setResult(null);
@@ -125,6 +136,7 @@ export default function A2aClientView({ onBack }: Props) {
   const verify = async (agent: TrustedA2aAgentView) => {
     if (verifyingUrl) return;
     setVerifyingUrl(agent.baseUrl);
+    clearVerification(agent.baseUrl);
     setError('');
     try {
       const checked = await window.openBot.verifyA2aCard(agent.baseUrl);
