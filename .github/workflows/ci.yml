@@ -176,6 +176,21 @@ jobs:
       - name: Platform tests
         run: node --test tests/platform.test.mjs
 
+      # Run the mounted A2A renderer route on native Windows/macOS desktops;
+      # Linux executes this same harness in the Xvfb full-suite shards.
+      - name: Native A2A client renderer acceptance (Windows/macOS)
+        if: runner.os != 'Linux'
+        run: node --test tests/a2a-client-workspace-renderer.test.mjs
+
+      - name: Upload native A2A renderer screenshots
+        if: always() && runner.os != 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: electron-a2a-acceptance-native-${{ runner.os }}
+          path: artifacts/ui-acceptance/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'
