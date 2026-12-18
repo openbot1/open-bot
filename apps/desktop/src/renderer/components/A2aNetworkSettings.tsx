@@ -71,7 +71,6 @@ export default function A2aNetworkSettings() {
     <section className="a2a-client-panel a2a-network-settings" aria-labelledby={headingId}>
       <div className="a2a-client-panel__heading">
         <div>
-          <p className="a2a-client-workspace__eyebrow">NETWORK POLICY</p>
           <h3 id={headingId}>{t('a2a.v097.networkTitle')}</h3>
         </div>
         <span className="a2a-client-panel__step">03</span>
@@ -112,7 +111,6 @@ export default function A2aNetworkSettings() {
       {loopbackNote && <p className="a2a-network-settings__loopback" role="status">{t('a2a.v097.networkLoopbackNote')}</p>}
 
       <div className="a2a-client-panel__footer">
-        <span className="a2a-client-panel__hint">{t('a2a.v097.networkIntro')}</span>
         <button
           className="a2a-client-button a2a-client-button--primary"
           type="button"
