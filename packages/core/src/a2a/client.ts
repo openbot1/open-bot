@@ -154,10 +154,8 @@ function joinUrl(base: string, suffix: string): string {
 export async function fetchWithA2aNetworkPolicy(
   url: string,
   init: RequestInit,
-  networkPolicy: A2aNetworkPolicy | undefined,
+  networkPolicy: A2aNetworkPolicy = A2A_DEFAULT_NETWORK_POLICY,
 ): Promise<Response> {
-  if (networkPolicy === undefined) return fetch(url, init);
-
   let currentUrl = new URL(url);
   let requestInit: RequestInit = { ...init, redirect: 'manual' };
   const maxRedirects = 5;
@@ -248,7 +246,7 @@ type FetchCardAttempt =
 
 async function fetchAgentCardAt(
   url: string,
-  options: { timeoutMs: number; token?: string; networkPolicy?: A2aNetworkPolicy },
+  options: { timeoutMs: number; token?: string; networkPolicy: A2aNetworkPolicy },
 ): Promise<FetchCardAttempt> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs);
@@ -263,7 +261,7 @@ async function fetchAgentCardAt(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    }, networkPolicy);
+    }, options.networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       return {
@@ -330,7 +328,7 @@ export async function fetchAgentCardJws(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    }, options.networkPolicy);
+    }, networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       throw new A2aError(`Đọc JWS Agent Card tại ${url} timed out sau ${timeoutMs}ms — agent có đang chạy không?`);
