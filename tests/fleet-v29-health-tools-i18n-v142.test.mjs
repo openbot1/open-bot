@@ -18,7 +18,7 @@
  *   allowlisted peers / pending confirmations / awaiting input.
  * - Panels: dashboard joins health + board + peers + allowlist +
  *   audit + confirmations; peer panel sorts healthy first.
- * - i18n: 111 fleet.v29.* keys in all 6 locales, non-empty values,
+ * - i18n: 113 fleet.v29.* keys in all 6 locales, non-empty values,
  *   totals equal across locales. Floor assertions only (`>= base +
  *   111`) — no global total is pinned (the v1.41 lesson: other teams
  *   add keys too). Plus: every `fleet.v29.*` key the renderer panels
@@ -58,7 +58,7 @@ import {
 import { ALL_TOOLS, createDefaultTools } from '../packages/tools/dist/index.js';
 
 const LOCALES = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
-const FLEET_V29_I18N_KEYS = 111;
+const FLEET_V29_I18N_KEYS = 113;
 
 function registerVerifiedPeer(state, peerId) {
   const card = buildAgentCard({
