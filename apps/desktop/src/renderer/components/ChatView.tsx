@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ChatMessageView, ToolCallView } from '../types';
+import { getLocale } from '../i18n';
 import { useT } from '../i18n/useT';
+import { getChatWelcomeCopy } from './chatWelcomeCopy';
 import { composerDraftsStore } from '../store/persistedStore';
 import workletUrl from '../pcm-capture.worklet.js?url';
 import CallView from './CallView';
@@ -28,6 +30,8 @@ import {
   type BrowserTtsVoice,
 } from '../voice/ttsBrowser';
 import Markdown from './Markdown';
+import { copyTextToClipboard } from './clipboard';
+import { redactToolEventValue } from './toolEventRedaction';
 import ComposerAutocomplete from './ComposerAutocomplete';
 import {
   ATTACHMENT_MAX_FILE_BYTES,
@@ -89,6 +93,10 @@ export type ChatMessageWithVision = ChatMessageView & {
 
 interface Props {
   bot: BotConfigLike | null;
+  /** Active conversation id; thread changes reset the live-follow state. */
+  conversationKey?: string | null;
+  /** Current conversation identity; omitted by standalone renderer harnesses. */
+  threadId?: string | null;
   messages: ChatMessageWithVision[];
   status: ChatStatus;
   toolEvents: ToolEvent[];
@@ -121,6 +129,12 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(binary);
+}
+
+function formatChatMessageTimestamp(timestamp: number): { dateTime: string; label: string } | null {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+  return { dateTime: date.toISOString(), label: date.toLocaleString() };
 }
 
 /** Screen the user is looking at during a voice call (P0-1 surface
@@ -159,10 +173,85 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
-export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
+export default function ChatView({ bot, conversationKey, messages, threadId, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+  const welcomeCopy = getChatWelcomeCopy(getLocale(), bot?.name ?? '');
+  const [responseAnnouncement, setResponseAnnouncement] = useState('');
+  const responseAnnouncementPendingRef = useRef(false);
+  const responseRunStartedRef = useRef(false);
+  const responseStartMessageIdRef = useRef<string | null>(null);
+  const responseConversationKey = JSON.stringify([bot?.id ?? null, threadId]);
+  const responseConversationKeyRef = useRef(responseConversationKey);
+
+  useEffect(() => {
+    if (responseConversationKeyRef.current !== responseConversationKey) {
+      responseConversationKeyRef.current = responseConversationKey;
+      responseAnnouncementPendingRef.current = false;
+      responseRunStartedRef.current = false;
+      responseStartMessageIdRef.current = null;
+      setResponseAnnouncement('');
+    }
+  }, [responseConversationKey]);
+
+  // Keep the streamed message tree out of aria-live: announce one completed
+  // response after the submitted turn settles, not every token or tool update.
+  useEffect(() => {
+    if (!responseAnnouncementPendingRef.current) return;
+    if (status !== 'idle') {
+      responseRunStartedRef.current = true;
+      return;
+    }
+    if (!responseRunStartedRef.current) return;
+    const latestMessage = messages[messages.length - 1];
+    if (
+      !latestMessage ||
+      latestMessage.role !== 'assistant' ||
+      latestMessage.text.trim().length === 0 ||
+      latestMessage.id === responseStartMessageIdRef.current
+    ) {
+      return;
+    }
+    responseAnnouncementPendingRef.current = false;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = null;
+    setResponseAnnouncement(t('chat.responseReady', { name: bot?.name ?? '' }));
+  }, [status, messages, bot?.name, t]);
+
+  const messageCopyRequestRef = useRef(0);
+  const copyMessage = async (id: string, text: string): Promise<void> => {
+    const requestId = ++messageCopyRequestRef.current;
+    setMessageCopyState(null);
+    const copied = await copyTextToClipboard(text);
+    if (requestId !== messageCopyRequestRef.current) return;
+    setMessageCopyState({ id, text, result: copied ? 'copied' : 'failed' });
+  };
   const [input, setInput] = useState('');
+  const [messageCopyState, setMessageCopyState] = useState<{ id: string; text: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const latestMessageRef = useRef<HTMLElement>(null);
+  // Keep the reader anchored to history while new messages/tools stream in.
+  // Auto-follow is enabled only while the viewport remains near the latest item.
+  const shouldFollowChatRef = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const awayFromLatest = distanceFromBottom > 80;
+    shouldFollowChatRef.current = !awayFromLatest;
+    setShowJumpToLatest(awayFromLatest);
+  };
+  const jumpToLatest = () => {
+    shouldFollowChatRef.current = true;
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    // The jump button unmounts after the viewport reaches latest content.
+    // Transfer focus first so keyboard users remain in the conversation.
+    const latestMessage = latestMessageRef.current;
+    if (latestMessage) latestMessage.focus({ preventScroll: true });
+    else el?.focus({ preventScroll: true });
+    setShowJumpToLatest(false);
+  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -483,8 +572,20 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
 
   useEffect(() => {
     const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && shouldFollowChatRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    }
   }, [messages, toolEvents, status]);
+
+  // A different bot or thread is a new conversation context. Reset live-follow
+  // so the selected history opens at its latest message, not an old scroll offset.
+  useEffect(() => {
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [bot?.id, conversationKey]);
 
   useEffect(() => {
     if (!bot) return;
@@ -739,6 +840,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setAttachments([]);
     setAttachNotice(null);
     setAutocomplete(null);
+    // Explicitly submitting a prompt returns the conversation to live-follow mode.
+    shouldFollowChatRef.current = true;
+    setShowJumpToLatest(false);
+    responseAnnouncementPendingRef.current = true;
+    responseRunStartedRef.current = false;
+    responseStartMessageIdRef.current = messages[messages.length - 1]?.id ?? null;
+    setResponseAnnouncement('');
     onSend(text, vision.length > 0 ? vision : undefined);
   };
 
@@ -1289,18 +1397,74 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               </span>
             )}
             {onSwitchModel && (
-              <button className="btn secondary" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
+              <button type="button" className="btn secondary" data-testid="chat-change-model" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
             )}
           </div>
         )}
       </header>
 
-      <div className="chat-body" ref={bodyRef}>
+      <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {messageCopyState === null
+          ? ''
+          : t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')}
+      </span>
+
+      <span
+        className="chat-sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="chat-response-announcement"
+      >
+        {responseAnnouncement}
+      </span>
+
+      <div className="chat-body" ref={bodyRef} tabIndex={-1} onScroll={handleChatScroll} role="region" aria-label={bot ? t('chat.historyRegionLabel', { name: bot.name }) : t('chat.noBotSelected')} data-testid="chat-history-region">
         {messages.length === 0 && (
-          <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
+          <section className="chat-empty-state" data-testid="chat-empty-state" aria-labelledby="chat-empty-title">
+            <span className="chat-empty-mark" aria-hidden="true">✳</span>
+            <span className="chat-empty-kicker">{welcomeCopy.kicker}</span>
+            <h1 id="chat-empty-title">{welcomeCopy.title}</h1>
+            <p className="chat-empty-description">{welcomeCopy.description}</p>
+            <p className="chat-empty-greeting">{t('chat.emptyGreeting', { name: bot.name })}</p>
+            <div className="chat-empty-suggestions" role="group" aria-label={welcomeCopy.quickStartLabel}>
+              <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-plan"
+                onClick={() => { onInputChange(welcomeCopy.plan.prompt); textareaRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true })); }}>
+                <span className="chat-empty-suggestion-icon" aria-hidden="true">↗</span>
+                <span className="chat-empty-suggestion-copy"><strong>{welcomeCopy.plan.title}</strong><span>{welcomeCopy.plan.description}</span></span>
+                <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-explore"
+                onClick={() => { onInputChange(welcomeCopy.explore.prompt); textareaRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true })); }}>
+                <span className="chat-empty-suggestion-icon" aria-hidden="true">⌂</span>
+                <span className="chat-empty-suggestion-copy"><strong>{welcomeCopy.explore.title}</strong><span>{welcomeCopy.explore.description}</span></span>
+                <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-empty-suggestion" data-testid="chat-quickstart-code"
+                onClick={() => { onInputChange(welcomeCopy.code.prompt); textareaRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true })); }}>
+                <span className="chat-empty-suggestion-icon" aria-hidden="true">&lt;/&gt;</span>
+                <span className="chat-empty-suggestion-copy"><strong>{welcomeCopy.code.title}</strong><span>{welcomeCopy.code.description}</span></span>
+                <span className="chat-empty-suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </section>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
+        {messages.map((m, index) => {
+          const timestamp = formatChatMessageTimestamp(m.createdAt);
+          return (
+          <article
+            key={m.id}
+            ref={index === messages.length - 1 ? latestMessageRef : undefined}
+            tabIndex={-1}
+            className={`msg ${m.role}`}
+            aria-label={
+              m.role === 'user'
+                ? t('voice.v9.turn.user')
+                : m.role === 'assistant'
+                  ? bot.name
+                  : undefined
+            }
+          >
             {/* v0.63 (vision channel): user bubbles carry their images
                 as thumbnails (data URL built from the bubble's own
                 base64 — never logged); click to view large. v0.65:
@@ -1370,42 +1534,109 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 kills the utterance (system engine or browser voice)
                 and resets the state immediately. */}
             {m.role === 'assistant' && m.text && (
-              <button
-                className="btn secondary msg-speak"
-                data-testid={`speak-${m.id}`}
-                onClick={() =>
-                  void (speakingId === m.id ? stopSpeaking() : speakMessage(m.id, m.text))
-                }
-                title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
-              >
-                {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
-              </button>
+              <div className="msg-actions">
+                <button
+                  type="button"
+                  className="msg-action"
+                  data-testid={`copy-message-${m.id}`}
+                  aria-label={
+                    messageCopyState !== null && messageCopyState.id === m.id && messageCopyState.text === m.text
+                      ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
+                      : t('chat.copyMessage')
+                  }
+                  onClick={() => void copyMessage(m.id, m.text)}
+                >
+                  {messageCopyState !== null && messageCopyState.id === m.id && messageCopyState.text === m.text
+                    ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
+                    : t('chat.copyMessage')}
+                </button>
+                <button
+                  type="button"
+                  className="msg-action msg-speak"
+                  data-testid={`speak-${m.id}`}
+                  onClick={() =>
+                    void (speakingId === m.id ? stopSpeaking() : speakMessage(m.id, m.text))
+                  }
+                  title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
+                >
+                  {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
+                </button>
+              </div>
             )}
+            {timestamp && (
+              <time className="msg-time" dateTime={timestamp.dateTime}>
+                {timestamp.label}
+              </time>
+            )}
+          </article>
+          );
+        })}
+        {toolEvents.map((ev) => {
+          const toolStatus = !ev.done ? 'running' : ev.stopped ? 'stopped' : 'done';
+          const toolStatusLabel = toolStatus === 'running'
+            ? t('chat.toolRunning')
+            : toolStatus === 'stopped'
+              ? t('chat.toolStopped')
+              : t('chat.toolDone');
+          const thumb = screenshotThumbnail(ev);
+          return (
+            <details
+              key={ev.id}
+              className="tool-card"
+              data-tool-status={toolStatus}
+              open={!ev.done}
+            >
+              <summary className="tool-card-summary">
+                <span className="tool-card-summary-icon" aria-hidden="true">🔧</span>
+                <span className="tool-card-summary-name">{toolLabel(ev.call)}</span>
+                <span className={'tool-card-status tool-card-status-' + toolStatus}>
+                  {toolStatusLabel}
+                </span>
+              </summary>
+              <section className="tool-card-section" aria-label={t('chat.toolArguments')}>
+                <h4 className="tool-card-section-heading">{t('chat.toolArguments')}</h4>
+                <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
+              </section>
+              {thumb && (
+                <div className="tool-card-preview">
+                  <img
+                    src={`data:image/jpeg;base64,${thumb}`}
+                    alt="Screenshot"
+                  />
+                </div>
+              )}
+              {ev.done && ev.result !== undefined && (
+                <section className="tool-card-section tool-card-result" aria-label={t('chat.toolResult')}>
+                  <h4 className="tool-card-section-heading">{t('chat.toolResult')}</h4>
+                  <pre className="result">{(() => {
+                    const safeResult = redactToolEventValue(ev.result);
+                    return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
+                  })()}</pre>
+                </section>
+              )}
+            </details>
+          );
+        })}
+        {showJumpToLatest && (
+          <button
+            type="button"
+            className="chat-jump-latest"
+            data-testid="chat-jump-to-latest"
+            onClick={jumpToLatest}
+          >
+            ↓ {t('chat.jumpToLatest')}
+          </button>
+        )}
+        {status === 'thinking' && (
+          <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="chat-thinking-status">
+            {t('chat.thinking')}
           </div>
-        ))}
-        {toolEvents.map((ev) => (
-          <details key={ev.id} className="tool-card" open={!ev.done}>
-            <summary>
-              🔧 {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
-            </summary>
-            <pre>{JSON.stringify(ev.call.args ?? ev.call.arguments ?? ev.call, null, 2)}</pre>
-            {(() => {
-              const thumb = screenshotThumbnail(ev);
-              return thumb ? (
-                <img
-                  src={`data:image/jpeg;base64,${thumb}`}
-                  alt="Screenshot"
-                  style={{ maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 6 }}
-                />
-              ) : null;
-            })()}
-            {ev.done && ev.result !== undefined && (
-              <pre className="result">{t('chat.toolResult')} {typeof ev.result === 'string' ? ev.result : JSON.stringify(ev.result, null, 2)}</pre>
-            )}
-          </details>
-        ))}
-        {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
-        {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
+        )}
+        {status === 'tool' && (
+          <div className="status" role="status" aria-live="polite" aria-atomic="true" data-testid="chat-tool-status">
+            {t('chat.toolWorking')}
+          </div>
+        )}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
@@ -1497,7 +1728,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           )}
           {dragOver && <div className="composer-drop-hint">{t('chat.dropFilesHere')}</div>}
           {attachNotice && (
-            <div className="status" data-testid="attach-notice">
+            <div className="status" data-testid="attach-notice" role="alert" aria-atomic="true">
               {attachNotice}
             </div>
           )}
@@ -1518,6 +1749,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           onClick={() => fileInputRef.current?.click()}
           disabled={status !== 'idle'}
           title={t('chat.attachHint')}
+          aria-label={t('chat.attachHint')}
         >
           📎
         </button>
@@ -1562,6 +1794,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             className="btn danger"
             data-testid="stop-run-button"
             onClick={() => {
+              responseAnnouncementPendingRef.current = false;
+              responseRunStartedRef.current = false;
+              responseStartMessageIdRef.current = null;
+              setResponseAnnouncement('');
               setStopping(true);
               onStop();
             }}

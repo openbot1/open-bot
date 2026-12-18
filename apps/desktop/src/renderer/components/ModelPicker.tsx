@@ -223,7 +223,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
             {/* v0.71 (audit): the rail load had a loading line and an
                 error but no retry — reopening the picker was the only
                 way to reload. */}
-            <button className="btn secondary" data-testid="model-picker-retry" onClick={() => void loadRail()}>
+            <button type="button" className="btn secondary" data-testid="model-picker-retry" onClick={() => void loadRail()}>
               {t('modelPicker.retry')}
             </button>
           </>
@@ -241,7 +241,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
             {redetecting ? t('modelPicker.redetecting') : t('modelPicker.redetect')}
           </button>
           {onOpenEngines && (
-            <button className="btn secondary" onClick={onOpenEngines}>{t('modelPicker.openEngines')}</button>
+            <button type="button" className="btn secondary" onClick={onOpenEngines}>{t('modelPicker.openEngines')}</button>
           )}
         </div>
       </div>
@@ -390,7 +390,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
             {redetecting ? t('modelPicker.redetecting') : t('modelPicker.redetect')}
           </button>
           {onOpenEngines && (
-            <button className="btn secondary" onClick={onOpenEngines}>{t('modelPicker.openEngines')}</button>
+            <button type="button" className="btn secondary" onClick={onOpenEngines}>{t('modelPicker.openEngines')}</button>
           )}
         </span>
       </div>

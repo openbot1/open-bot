@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TeamV2Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Agent Teams v2 - dashboard (v1.10, Team T3).
@@ -79,7 +80,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
       {loading ? (
         <p>{t('teamsV2.loading')}</p>
       ) : error ? (
-        <p>{error}</p>
+        <p>{String(redactToolEventValue(error))}</p>
       ) : dashboards.length === 0 ? (
         <div>
           <p>{t('teamsV2.empty')}</p>
@@ -92,12 +93,12 @@ export default function AgentTeamsV2View({ onBack }: Props) {
             {dashboards.map((d) => (
               <li key={d.teamId}>
                 <button type="button" onClick={() => setSelectedId(d.teamId)}>
-                  {d.teamName} — {d.status} —{' '}
+                  {String(redactToolEventValue(d.teamName))} — {d.status} —{' '}
                   {t('teamsV2.tasksDone', {
                     done: d.tasks.filter((task) => task.status === 'done').length,
                     total: d.tasks.length,
                   })}{' '}
-                  — {t('teamsV109.lead')}: {d.leadName} — {d.cost.estimatedTokens}{' '}
+                  — {t('teamsV109.lead')}: {String(redactToolEventValue(d.leadName))} — {d.cost.estimatedTokens}{' '}
                   {t('teamsV2.tokens')}
                 </button>
               </li>
@@ -105,9 +106,9 @@ export default function AgentTeamsV2View({ onBack }: Props) {
           </ul>
           {selected && (
             <section>
-              <h3>{selected.teamName}</h3>
+              <h3>{String(redactToolEventValue(selected.teamName))}</h3>
               <p>
-                {t('teamsV2.goal')}: {selected.goal}
+                {t('teamsV2.goal')}: {String(redactToolEventValue(selected.goal))}
               </p>
               <p>
                 {t('teamsV2.status')}: {selected.status} —{' '}
@@ -126,15 +127,15 @@ export default function AgentTeamsV2View({ onBack }: Props) {
               {selected.cost.warnings.length > 0 && (
                 <ul>
                   {selected.cost.warnings.map((w) => (
-                    <li key={w}>⚠️ {w}</li>
+                    <li key={String(redactToolEventValue(w))}>⚠️ {String(redactToolEventValue(w))}</li>
                   ))}
                 </ul>
               )}
               {selected.sizeCheck.warnings.length > 0 && (
                 <ul>
                   {selected.sizeCheck.warnings.map((w) => (
-                    <li key={w}>
-                      ⚠️ {t('teamsV2.sizeWarning')}: {w}
+                    <li key={String(redactToolEventValue(w))}>
+                      ⚠️ {t('teamsV2.sizeWarning')}: {String(redactToolEventValue(w))}
                     </li>
                   ))}
                 </ul>
@@ -157,12 +158,12 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                   {selected.teammates.map((m) => (
                     <tr key={m.id}>
                       <td>
-                        {m.name}
-                        {m.specialty ? ` (${m.specialty})` : ''}
+                        {String(redactToolEventValue(m.name))}
+                        {m.specialty ? ` (${String(redactToolEventValue(m.specialty))})` : ''}
                       </td>
                       <td>{m.role}</td>
                       <td>{m.status}</td>
-                      <td>{m.currentTaskTitle ?? '—'}</td>
+                      <td>{String(redactToolEventValue(m.currentTaskTitle ?? '—'))}</td>
                       <td>{m.sessionOpen ? t('teamsV2.sessionOpen') : t('teamsV2.sessionClosed')}</td>
                       <td>{m.assignedTaskIds.length}</td>
                       <td>
@@ -181,7 +182,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.tasks.map((task) => (
                     <li key={task.id}>
-                      {task.title} — {task.status} — {t('teamsV2.priority')}: {task.priority}
+                      {String(redactToolEventValue(task.title))} — {task.status} — {t('teamsV2.priority')}: {task.priority}
                       {task.dependsOn.length > 0
                         ? ` — ${t('teamsV2.dependsOn')}: ${task.dependsOn.join(', ')}`
                         : ''}
@@ -192,8 +193,8 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                       )
                         ? ` (${t('teamsV2.ready')})`
                         : ''}
-                      {task.resultSummary ? ` — ${task.resultSummary}` : ''}
-                      {task.error ? ` — ${task.error}` : ''}
+                      {task.resultSummary ? ` — ${String(redactToolEventValue(task.resultSummary))}` : ''}
+                      {task.error ? ` — ${String(redactToolEventValue(task.error))}` : ''}
                     </li>
                   ))}
                 </ul>
@@ -206,7 +207,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.locks.map((lock) => (
                     <li key={lock.taskId}>
-                      “{lock.taskTitle}” — {lock.ownerName} — {t('teamsV2.leaseUntil')}:{' '}
+                      “{String(redactToolEventValue(lock.taskTitle))}” — {String(redactToolEventValue(lock.ownerName))} — {t('teamsV2.leaseUntil')}:{' '}
                       {new Date(lock.leaseUntil).toLocaleString()}
                       {lock.stale ? ` (${t('teamsV2.lockStale')})` : ''}
                     </li>
@@ -221,10 +222,10 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.forks.map((fork) => (
                     <li key={fork.id}>
-                      {fork.name} — {t('teamsV2.forkDepth', { depth: fork.depth })} — {fork.status}
-                      {fork.merged ? ` (${t('teamsV2.merged')})` : ''} — {fork.task}
-                      {fork.resultSummary ? ` — ${fork.resultSummary}` : ''}
-                      {fork.artifacts.length > 0 ? ` — ${fork.artifacts.join(', ')}` : ''}
+                      {String(redactToolEventValue(fork.name))} — {t('teamsV2.forkDepth', { depth: fork.depth })} — {fork.status}
+                      {fork.merged ? ` (${t('teamsV2.merged')})` : ''} — {String(redactToolEventValue(fork.task))}
+                      {fork.resultSummary ? ` — ${String(redactToolEventValue(fork.resultSummary))}` : ''}
+                      {fork.artifacts.length > 0 ? ` — ${String(redactToolEventValue(fork.artifacts.join(', ')))}` : ''}
                     </li>
                   ))}
                 </ul>
@@ -239,8 +240,8 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.recentMessages.map((m) => (
                     <li key={m.id}>
-                      [{m.kind}] {t('teamsV2.from')}: {m.fromName} →{' '}
-                      {m.toName === '*' ? '★' : m.toName}: {m.body}
+                      [{m.kind}] {t('teamsV2.from')}: {String(redactToolEventValue(m.fromName))} →{' '}
+                      {m.toName === '*' ? '★' : m.toName}: {String(redactToolEventValue(m.body))}
                       {m.read ? '' : ` (${t('teamsV2.unread')})`}
                     </li>
                   ))}
@@ -254,7 +255,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.reviewFeedback.map((review) => (
                     <li key={review.taskId}>
-                      {review.taskId}: {review.feedback} ({review.reviewer})
+                      {review.taskId}: {String(redactToolEventValue(review.feedback))} ({String(redactToolEventValue(review.reviewer))})
                     </li>
                   ))}
                 </ul>
@@ -267,7 +268,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
                 <ul>
                   {selected.events.slice(-20).map((e, i) => (
                     <li key={`${e.at}-${i}`}>
-                      {new Date(e.at).toLocaleString()} [{e.type}] {e.message}
+                      {new Date(e.at).toLocaleString()} [{e.type}] {String(redactToolEventValue(e.message))}
                     </li>
                   ))}
                 </ul>

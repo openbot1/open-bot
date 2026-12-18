@@ -34,6 +34,7 @@ import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStat
 import { useT } from '../i18n/useT';
 import { appendLiveEventLogEntries, eventLogEntryKey, mergeEventLogEntries } from './eventLogMerge';
 import EventLogViewer from './EventLogViewer';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -680,7 +681,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
                           wordBreak: 'break-word',
                         }}
                       >
-                        {JSON.stringify(entry.payload, null, 2)}
+                        {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
                       </pre>
                     )}
                   </li>

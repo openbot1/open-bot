@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AgentTeamV109, TeamV109Summary } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Agent Teams v1 — team tracking view (v1.09, Team T1).
@@ -138,7 +139,7 @@ export default function AgentTeamsView({ onBack }: Props) {
       {loading ? (
         <p>{t('teamsV109.loading')}</p>
       ) : error ? (
-        <p>{error}</p>
+        <p>{String(redactToolEventValue(error))}</p>
       ) : teams.length === 0 ? (
         <div>
           <p>{t('teamsV109.empty')}</p>
@@ -151,9 +152,9 @@ export default function AgentTeamsView({ onBack }: Props) {
             {teams.map((s) => (
               <li key={s.id}>
                 <button type="button" onClick={() => setSelectedId(s.id)}>
-                  {s.name} — {s.status} —{' '}
+                  {String(redactToolEventValue(s.name))} — {s.status} —{' '}
                   {t('teamsV109.tasksDone', { done: s.tasksDone, total: s.tasksTotal })} —{' '}
-                  {t('teamsV109.lead')}: {s.leadName} — {s.unreadMessages}{' '}
+                  {t('teamsV109.lead')}: {String(redactToolEventValue(s.leadName))} — {s.unreadMessages}{' '}
                   {t('teamsV109.unread')}
                 </button>
               </li>
@@ -161,9 +162,9 @@ export default function AgentTeamsView({ onBack }: Props) {
           </ul>
           {selected && (
             <section>
-              <h3>{selected.name}</h3>
+              <h3>{String(redactToolEventValue(selected.name))}</h3>
               <p>
-                {t('teamsV109.goal')}: {selected.goal}
+                {t('teamsV109.goal')}: {String(redactToolEventValue(selected.goal))}
               </p>
               <p>
                 {t('teamsV109.status')}: {selected.status} —{' '}
@@ -189,17 +190,21 @@ export default function AgentTeamsView({ onBack }: Props) {
                       {detail.teammates.map((m) => (
                         <tr key={m.id}>
                           <td>
-                            {m.name}
-                            {m.specialty ? ` (${m.specialty})` : ''}
+                            {String(redactToolEventValue(m.name))}
+                            {m.specialty ? ` (${String(redactToolEventValue(m.specialty))})` : ''}
                           </td>
                           <td>{m.role}</td>
                           <td>{m.status}</td>
                           <td>
-                            {m.currentTaskId
-                              ? detail.tasks.find((task) => task.id === m.currentTaskId)?.title ?? m.currentTaskId
-                              : '—'}
+                            {String(
+                              redactToolEventValue(
+                                m.currentTaskId
+                                  ? detail.tasks.find((task) => task.id === m.currentTaskId)?.title ?? m.currentTaskId
+                                  : '—',
+                              ),
+                            )}
                           </td>
-                          <td>{m.partition ?? m.worktreePath ?? '—'}</td>
+                          <td>{String(redactToolEventValue(m.partition ?? m.worktreePath ?? '—'))}</td>
                           <td>
                             {t('teamsV109.doneCount', { done: m.tasksDone })} /{' '}
                             {t('teamsV109.failedCount', { failed: m.tasksFailed })}
@@ -216,14 +221,14 @@ export default function AgentTeamsView({ onBack }: Props) {
                     <ul>
                       {detail.tasks.map((task) => (
                         <li key={task.id}>
-                          {task.title} — {task.status} — {t('teamsV109.priority')}: {task.priority}
+                          {String(redactToolEventValue(task.title))} — {task.status} — {t('teamsV109.priority')}: {task.priority}
                           {task.dependsOn.length > 0
                             ? ` — ${t('teamsV109.dependsOn')}: ${task.dependsOn.join(', ')}`
                             : ''}
                           {` — ${t('teamsV109.claimedBy')}: ${teammateName(task.claimedBy)}`}
                           {isReady(detail, task.id) ? ` (${t('teamsV109.ready')})` : ''}
-                          {task.resultSummary ? ` — ${task.resultSummary}` : ''}
-                          {task.error ? ` — ${task.error}` : ''}
+                          {task.resultSummary ? ` — ${String(redactToolEventValue(task.resultSummary))}` : ''}
+                          {task.error ? ` — ${String(redactToolEventValue(task.error))}` : ''}
                         </li>
                       ))}
                     </ul>
@@ -236,7 +241,7 @@ export default function AgentTeamsView({ onBack }: Props) {
                     <ul>
                       {conflicts.map((c) => (
                         <li key={c.file}>
-                          {c.file} — {c.teammateIds.join(', ')}
+                          {String(redactToolEventValue(c.file))} — {String(redactToolEventValue(c.teammateIds.join(', ')))}
                         </li>
                       ))}
                     </ul>
@@ -256,8 +261,8 @@ export default function AgentTeamsView({ onBack }: Props) {
                     <ul>
                       {detail.messages.slice(-20).map((m) => (
                         <li key={m.id}>
-                          [{m.kind}] {t('teamsV109.from')}: {m.fromName} →{' '}
-                          {m.toId === '*' ? '★' : teammateName(m.toId)}: {m.body}
+                          [{m.kind}] {t('teamsV109.from')}: {String(redactToolEventValue(m.fromName))} →{' '}
+                          {m.toId === '*' ? '★' : teammateName(m.toId)}: {String(redactToolEventValue(m.body))}
                           {m.read ? '' : ` (${t('teamsV109.unread')})`}
                         </li>
                       ))}

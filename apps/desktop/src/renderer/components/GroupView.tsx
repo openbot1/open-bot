@@ -469,6 +469,8 @@ export default function GroupView({ bots, onBack }: Props) {
                         {i > 0 ? ', ' : ''}
                         <span
                           className={`bot-status ${running ? 'running' : 'idle'}`}
+                          role="img"
+                          aria-label={`${b.name}: ${running ? t('group.botRunning') : t('group.botIdle')}`}
                           data-testid={running ? 'group-member-running' : 'group-member-idle'}
                           data-bot-id={b.id}
                           title={running ? t('group.botRunning') : t('group.botIdle')}
@@ -497,19 +499,24 @@ export default function GroupView({ bots, onBack }: Props) {
                 {t('group.addBot')}
               </button>
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0, marginBottom: 12 }}>
+            <div
+              role="region"
+              aria-label={`${t('group.title')}: ${selected.name}`}
+              data-testid="group-messages-region"
+              style={{ flex: 1, overflowY: 'auto', minHeight: 0, marginBottom: 12 }}
+            >
               {messagesLoading ? (
                 <p className="hint" data-testid="group-messages-loading">{t('group.messagesLoading')}</p>
               ) : (
                 messages.length === 0 && <p className="empty">{t('group.empty')}</p>
               )}
               {messages.map((m) => (
-                <div key={m.id} style={{ marginBottom: 10 }}>
+                <article key={m.id} data-testid={`group-message-${m.id}`} style={{ marginBottom: 10 }}>
                   <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                     <strong style={{ color: 'var(--text)' }}>{m.botId ? m.botName : t('group.you')}</strong>
                     {m.delegated ? ` · ${t('group.delegated')}` : ''}
                     {' · '}
-                    {new Date(m.createdAt).toLocaleString()}
+                    <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString()}</time>
                   </div>
                   {/* v0.94c: attached-image thumbnails (lazy IPC load);
                       a missing/broken file shows a placeholder instead
@@ -544,7 +551,7 @@ export default function GroupView({ bots, onBack }: Props) {
                   {m.text ? (
                     <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</div>
                   ) : null}
-                </div>
+                </article>
               ))}
             </div>
             {/* v0.79a: the "replying…" line — names of the bots
@@ -642,6 +649,7 @@ export default function GroupView({ bots, onBack }: Props) {
                   if (e.key === 'Enter') void send();
                 }}
                 placeholder={t('group.messagePlaceholder')}
+                aria-label={t('group.messagePlaceholder')}
                 style={{ flex: 1, minWidth: 0 }}
               />
               <button

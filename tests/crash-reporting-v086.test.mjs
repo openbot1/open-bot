@@ -64,6 +64,82 @@ test('redact: secrets are hidden (bearer, sk-/xai- keys, api_key=, password=)', 
   assert.ok(out.includes('api_key='), 'the key NAME stays (only the value is hidden)');
 });
 
+test('redact: Proxy-Authorization Basic credentials are removed as a standalone header line', () => {
+  const out = redactCrashText('Proxy-Authorization: Basic PROXY_BASIC_SECRET_123456', REDACT);
+  assert.equal(out.includes('PROXY_BASIC_SECRET_123456'), false);
+  assert.equal(out, 'Proxy-Authorization: <redacted>');
+});
+
+test('redact: Basic credentials are removed after log prefixes and inside JSON headers', () => {
+  const out = redactCrashText([
+    'request headers: Authorization: Basic PREFIXED_BASIC_SECRET_123456',
+    '{"Proxy-Authorization": "Basic JSON_BASIC_SECRET_123456"}',
+  ].join('\n'), REDACT);
+
+  assert.equal(out.includes('PREFIXED_BASIC_SECRET_123456'), false);
+  assert.equal(out.includes('JSON_BASIC_SECRET_123456'), false);
+  assert.ok(out.includes('request headers: Authorization: <redacted>'));
+  assert.ok(out.includes('"Proxy-Authorization": "<redacted>'));
+});
+
+test('redact: escaped log separators keep each PEM block and credential on its own line', () => {
+  const out = redactCrashText([
+    'private_key: "-----BEGIN PRIVATE KEY----- PRIVATE_KEY_MATERIAL -----END PRIVATE KEY-----"',
+    '-----BEGIN RSA PRIVATE KEY-----\\nSTANDALONE_PRIVATE_KEY_MATERIAL\\n-----END RSA PRIVATE KEY-----',
+  ].join('\\n'), REDACT);
+  assert.equal(out.includes('PRIVATE_KEY_MATERIAL'), false);
+  assert.equal(out.includes('STANDALONE_PRIVATE_KEY_MATERIAL'), false);
+  assert.ok(out.includes('private_key: "<redacted>"'));
+});
+ 
+test('redact: authorization, session/client secrets, cookies, quoted values, URL userinfo and JWTs are hidden', () => {
+  const text = [
+    'Authorization: Basic dXNlcjpwYXNzd29yZA==',
+    'Proxy-Authorization: Basic PROXY_BASIC_SECRET_123456',
+    '"refresh_token": "refresh token with embedded spaces"',
+    "sessionToken='session value with spaces'",
+    "SESSION_TOKEN='second session value with spaces'",
+    'client_secret: very-long-client-secret-value',
+    'cookie: "sid=COOKIE_SESSION_SECRET; other=COOKIE_ATTRIBUTE_SECRET"',
+    'private_key: "-----BEGIN PRIVATE KEY----- PRIVATE_KEY_MATERIAL -----END PRIVATE KEY-----"',
+    '-----BEGIN RSA PRIVATE KEY-----\nSTANDALONE_PRIVATE_KEY_MATERIAL\n-----END RSA PRIVATE KEY-----',
+    'callback https://service-user:URL_PASSWORD_SECRET@example.test/hook',
+    'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturepayloadlong',
+    'github ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890',
+    'OPENAI_API_KEY=OPENAI_ENV_SECRET_VALUE_123',
+    'WEBHOOK_REFRESH_TOKEN="WEBHOOK_REFRESH_ENV_SECRET_WITH_SPACES"',
+  ].join('\\n');
+  const out = redactCrashText(text, REDACT);
+  for (const secret of [
+    'dXNlcjpwYXNzd29yZA==',
+    'PROXY_BASIC_SECRET_123456',
+    'refresh token with embedded spaces',
+    'session value with spaces',
+    'second session value with spaces',
+    'very-long-client-secret-value',
+    'COOKIE_SESSION_SECRET',
+    'COOKIE_ATTRIBUTE_SECRET',
+    'PRIVATE_KEY_MATERIAL',
+    'STANDALONE_PRIVATE_KEY_MATERIAL',
+    'service-user',
+    'URL_PASSWORD_SECRET',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturepayloadlong',
+    'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890',
+    'OPENAI_ENV_SECRET_VALUE_123',
+    'WEBHOOK_REFRESH_ENV_SECRET_WITH_SPACES',
+  ]) {
+    assert.ok(!out.includes(secret), `sensitive value must be redacted: ${secret}`);
+  }
+  assert.ok(out.includes('Authorization: <redacted>'));
+  assert.ok(out.includes('Proxy-Authorization: <redacted>'));
+  assert.ok(out.includes('OPENAI_API_KEY=<redacted>'), 'the full prefixed environment key name remains visible');
+  assert.ok(out.includes('WEBHOOK_REFRESH_TOKEN="<redacted>"'), 'the full prefixed quoted key name remains visible');
+  assert.ok(out.includes('refresh_token: "<redacted>"') || out.includes('"refresh_token": "<redacted>"'));
+  assert.ok(out.includes('https://<redacted>@example.test/hook'));
+  assert.ok(out.includes('plain') === false);
+  assert.equal(redactCrashText('ordinary status message stays visible', REDACT), 'ordinary status message stays visible');
+});
+
 test('redact: known extra secrets are blanked; ordinary text survives', () => {
   const out = redactCrashText('hello world, token MYSECRETTOKEN99 here', {
     ...REDACT,
@@ -342,12 +418,29 @@ test('collector: renderer error input is recorded as renderer-error', () => {
   const dir = makeTempDir('open-bot-crash-renderer-');
   const store = new CrashReportStore(dir);
   const collector = new CrashCollector({ store, isEnabled: () => true, source: 'main', redactOpts: REDACT });
+  const mainReport = collector.capture('uncaughtException', new Error('main process failure'));
+  assert.ok(mainReport);
+  assert.equal(mainReport.source, 'main');
+  assert.equal(mainReport.nodeVersion, process.version);
   const report = collector.captureRendererError({
     message: `Uncaught TypeError at ${FAKE_HOME}/bundle.js`,
     stack: `TypeError\n    at foo (${FAKE_HOME}/bundle.js:3:1)`,
   });
   assert.ok(report);
   assert.equal(report.kind, 'renderer-error');
+  assert.equal(report.source, 'renderer', 'main-process IPC must not relabel a renderer-originated crash');
+  assert.equal(report.nodeVersion, undefined, 'renderer reports must not expose the main-process Node version');
+
+  // Identical payload + kind must not let a main report suppress a renderer report.
+  const sharedInput = { message: 'same renderer failure', stack: 'same stack' };
+  const mainTagged = collector.capture('renderer-error', sharedInput);
+  const rendererTagged = collector.captureRendererError(sharedInput);
+  assert.ok(mainTagged);
+  assert.ok(rendererTagged);
+  assert.equal(mainTagged.source, 'main');
+  assert.equal(rendererTagged.source, 'renderer');
+  assert.notEqual(mainTagged.id, rendererTagged.id, 'source must participate in the deduplication identity');
+
   assert.ok(!JSON.stringify(report).includes(FAKE_HOME));
   fs.rmSync(dir, { recursive: true, force: true });
 });
