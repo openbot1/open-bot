@@ -232,7 +232,7 @@ async function quitApp() {
   // terminating Electron. On Windows, killing only the parent can leave child
   // processes holding the temporary profile open for several seconds.
   if (ws) {
-    try { await cdpCall('Browser.close', {}, 3_000); } catch { /* Browser.close may close the CDP socket before replying */ }
+    try { await cdpCall('Page.close', {}, 3_000); } catch { /* Browser.close may close the CDP socket before replying */ }
     try { ws.close(); } catch { /* socket already closed */ }
     ws = null;
   }
@@ -261,7 +261,7 @@ async function quitApp() {
   await sleep(process.platform === 'win32' ? 500 : 100);
 }
 
-function removeTempDirectory(dir) {
+async function removeTempDirectory(dir) {
   const retries = process.platform === 'win32' ? 10 : 3;
   let lastError;
   for (let attempt = 0; attempt < retries; attempt += 1) {
@@ -276,7 +276,7 @@ function removeTempDirectory(dir) {
       // Antivirus/indexer/Chromium cleanup can briefly retain a Windows handle.
       // Retry only the known transient lock errors; never silently skip cleanup.
       const waitMs = process.platform === 'win32' ? 250 * (attempt + 1) : 100 * (attempt + 1);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+      await sleep(waitMs);
     }
   }
   if (lastError) throw lastError;
@@ -288,7 +288,7 @@ test.before(async () => {
 
 test.after(async () => {
   await quitApp();
-  removeTempDirectory(TMP_DIR);
+  await removeTempDirectory(TMP_DIR);
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
