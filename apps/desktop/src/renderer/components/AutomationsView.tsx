@@ -1466,7 +1466,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                 {t('automations.historyDuration')}: {durationText(selectedRun.startedAt, selectedRun.finishedAt)}
               </p>
               <p>
-                {t('automations.historyStarted')}: {new Date(selectedRun.startedAt).toLocaleString()} ·{' '}
+                {t('automations.historyStarted')}: {new Date(selectedRun.startedAt).toLocaleString(getLocale())} ·{' '}
                 {t('automations.historyFinished')}:{' '}
                 {selectedRun.finishedAt ? new Date(selectedRun.finishedAt).toLocaleString(getLocale()) : '—'}
               </p>
