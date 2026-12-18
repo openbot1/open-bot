@@ -98,3 +98,6 @@ function mountA2aClientWorkspace(scenario: 'ready' | 'retry'): boolean {
 }).__mountA2aClientWorkspace = mountA2aClientWorkspace;
 (window as unknown as { __getA2aClientCalls: () => Array<Record<string, unknown>> })
   .__getA2aClientCalls = () => calls;
+
+(window as unknown as { __setA2aLocale: (locale: string) => string })
+  .__setA2aLocale = (locale) => setLocale(locale);
