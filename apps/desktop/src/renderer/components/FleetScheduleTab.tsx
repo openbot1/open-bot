@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import './FleetConsoleView.css';
 import type { PlacementPlanView, QueuedPlacementView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * Fleet scheduling tab (v1.03) — placement planning + the durable
@@ -260,7 +261,7 @@ export default function FleetScheduleTab() {
               <span className="fleet-console-meta">
                 · {q.request.cpuCores} CPU · {formatBytes(q.request.ramBytes)} {t('fleet.ram')} ·{' '}
                 {formatBytes(q.request.diskBytes)} {t('fleet.disk')} · {q.requestedBy} ·{' '}
-                {new Date(q.requestedAt).toLocaleString()}
+                {new Date(q.requestedAt).toLocaleString(getLocale())}
               </span>
             </div>
             <div className="fleet-console-queue-actions">
