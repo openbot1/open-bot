@@ -81,7 +81,8 @@ test('Linux AppImage signing requires the release tag to resolve to the exact pr
   const tagFormat = job.indexOf('Release tag is not a supported version/channel tag.');
   const tagLookup = job.indexOf('git/ref/tags/');
   assert.ok(tagFormat >= 0 && tagFormat < tagLookup, 'tag syntax must be validated before constructing the Git ref API path');
-  assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?
+  assert.ok(job.includes('^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$'), 'Bash tag validation must use literal-dot character classes');
+  assert.ok(!/\\\\\./.test(job), 'Bash tag validation must not use redundant escaped dots');
   assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
   assert.match(job, /git\/tags\/\$object_sha/);
   assert.match(job, /object_type.*==.*commit/);
@@ -97,8 +98,6 @@ test('Linux AppImage signing is skipped unless main has branch protection or a r
   assert.ok(job.indexOf('    if:') < job.indexOf('    permissions:'), 'the protection guard must skip the job before write/OIDC permissions are granted');
   assert.match(job, /^      contents: write\n      id-token: write$/m);
 });
-), 'Bash tag validation must use literal-dot character classes');
-  assert.ok(!job.includes('\\\\.'), 'Bash tag validation must not depend on layered backslash escaping');
   assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
   assert.match(job, /git\/tags\/\$object_sha/);
   assert.match(job, /object_type.*==.*commit/);
@@ -106,11 +105,3 @@ test('Linux AppImage signing is skipped unless main has branch protection or a r
   assert.match(job, /for depth in 1 2 3 4 5/);
 });
 
-test('Linux AppImage signing is skipped unless main has branch protection or a ruleset', () => {
-  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
-  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
-  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
-  assert.match(job, /^    if: github\.ref == 'refs\/heads\/main' && github\.ref_protected$/m);
-  assert.ok(job.indexOf('    if:') < job.indexOf('    permissions:'), 'the protection guard must skip the job before write/OIDC permissions are granted');
-  assert.match(job, /^      contents: write\n      id-token: write$/m);
-});
