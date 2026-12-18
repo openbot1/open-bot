@@ -147,7 +147,7 @@ async function launchHarness() {
   });
   child.stderr.on('data', () => {});
   await connectCdp();
-  await waitFor('document.getElementById("root")?.children.length > 0', 30_000, 'React mount');
+  await waitFor('typeof window.__mountA2aClientWorkspace === "function"', 30_000, 'A2A renderer harness registration');
 }
 
 async function waitFor(expression, timeoutMs, label) {
