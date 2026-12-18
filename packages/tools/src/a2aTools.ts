@@ -91,8 +91,9 @@ export interface A2aToolOptions {
   /** Timeout mặc định mỗi request HTTP (ms). */
   timeoutMs?: number;
   /**
-   * v0.97: policy mạng A2A — khi truyền vào, client/delegation chặn
-   * URL ngoài loopback nếu policy chưa cho phép expose ngoài.
+   * v0.97: policy mạng A2A. Bỏ trống = loopback-only; host phải truyền
+   * rõ policy đã đọc từ Settings khi user bật external AND xác nhận
+   * cảnh báo (cả hai flag true). Renderer/model không được tự đặt policy.
    */
   networkPolicy?: A2aNetworkPolicy;
   /**
