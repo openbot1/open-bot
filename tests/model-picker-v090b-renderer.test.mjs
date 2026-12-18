@@ -33,19 +33,21 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-picker-v090b-'));
+const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
+let childStderr = '';
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -93,33 +95,51 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let activePort = null;
+  let lastFetchError = '';
+  let lastTargets = [];
   while (Date.now() < deadline) {
+    if (child && (child.exitCode !== null || child.signalCode !== null)) break;
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      activePort = await readDevToolsPort(electronUserDataDir);
+      if (activePort === null) {
+        lastFetchError = 'DevToolsActivePort has not been published';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
+        if (!response.ok) throw new Error(`DevTools HTTP ${response.status}`);
+        const list = await response.json();
+        lastTargets = list.map((target) => ({ type: target.type, url: target.url }));
+        const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      }
+    } catch (error) {
+      lastFetchError = error instanceof Error ? error.message : String(error);
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; activePort=${activePort ?? 'not-published'}; childPid=${child?.pid ?? 'none'}; exitCode=${child?.exitCode ?? 'running'}; signal=${child?.signalCode ?? 'none'}; lastFetchError=${lastFetchError || 'none'}; targets=${JSON.stringify(lastTargets)}; stderr=${childStderr || '(empty)'}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
-    const ok = await evalJs(`typeof window.__mountModelPicker === 'function' && typeof window.__mountBotForm === 'function'`);
-    if (ok) return;
-    await sleep(500);
+    try {
+      const ok = await evalJs(`typeof window.__mountModelPicker === 'function' && typeof window.__mountBotForm === 'function'`);
+      if (ok) return;
+    } catch {
+      // Harness bundle may still be evaluating.
+    }
+    await sleep(250);
   }
   throw new Error('harness did not expose mount functions within 30s');
 }
 
 async function launchHarness() {
+
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v090b-harness', private: true, version: '0.0.0', main: 'main.js',
   }), 'utf8');
@@ -150,12 +170,20 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  childStderr = '';
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk.toString()).slice(-8000);
+  });
+  child.on('error', (error) => {
+    childStderr = (childStderr + `\nElectron spawn error: ${error.message}`).slice(-8000);
+  });
   await connectCdp();
 }
 

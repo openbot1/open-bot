@@ -42,6 +42,19 @@ function scriptSource() {
   return read('scripts/ci/verify-linux-packaged-electron.mjs');
 }
 
+test('Bot description renderer smoke uses an OS-assigned CDP port with child diagnostics', () => {
+  const source = read('tests/bot-description-v077-renderer.test.mjs');
+  assert.ok(source.includes("import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';"));
+  assert.ok(source.includes("const userDataDir = path.join(tmpDir, 'profile')"));
+  assert.ok(source.includes("contents = fs.readFileSync(path.join(userDataDir, 'DevToolsActivePort'), 'utf8')"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("`--user-data-dir=${userDataDir}`"));
+  assert.ok(source.includes("childStderr = (childStderr + chunk.toString('utf8')).slice(-12_000)"));
+  assert.ok(source.includes("if (childExit) break"));
+  assert.ok(source.includes("childExit=${JSON.stringify(childExit)}"));
+  assert.doesNotMatch(source, /CDP_PORT|process\.pid\s*%\s*200/);
+});
+
 test('packaged smoke reports Electron signal exits instead of waiting for the full page deadline', () => {
   const script = read('scripts/ci/verify-linux-packaged-electron.mjs');
   assert.match(script, /if \(child\.exitCode !== null \|\| child\.signalCode !== null\) \{/);

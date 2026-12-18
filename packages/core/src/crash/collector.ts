@@ -29,6 +29,10 @@ import { buildCrashReport, type CrashKind, type CrashReport, type CrashSource } 
 import type { CrashReportStore } from './store';
 import type { RedactCrashOptions } from './redact';
 
+/** Bound unique renderer-originated IPC reports even when a compromised renderer floods the main process. */
+const MAX_RENDERER_ERROR_REPORTS_PER_WINDOW = 5;
+const RENDERER_ERROR_REPORT_WINDOW_MS = 60_000;
+
 export interface CrashCollectorOptions {
   /** Where reports are stored. */
   store: CrashReportStore;
@@ -60,6 +64,8 @@ export class CrashCollector {
   private installed = false;
   private lastSignature = '';
   private lastAt = 0;
+  private rendererWindowStartedAt: number | null = null;
+  private rendererWindowCount = 0;
   private readonly onUncaughtException: (err: Error) => void;
   private readonly onUnhandledRejection: (reason: unknown) => void;
 
@@ -107,27 +113,39 @@ export class CrashCollector {
    * Record one crash. Returns the saved report, or null when
    * reporting is disabled, the input is empty, or the save failed.
    * Never throws. Dedups identical errors within 1s (same message +
-   * stack) so one crash is not stored twice.
+   * stack) within the same report source and kind (1s window — best-effort, in-memory only).
    */
   capture(kind: CrashKind, error: unknown): CrashReport | null {
+    return this.captureWithSource(kind, error, this.source);
+  }
+
+  /**
+   * Build and persist a report with an explicit source. The source is kept
+   * private so renderer identity can only be selected by captureRendererError.
+   */
+  private captureWithSource(
+    kind: CrashKind,
+    error: unknown,
+    source: CrashSource,
+  ): CrashReport | null {
     try {
       if (!this.isEnabled()) return null;
       const message = messageOf(error);
       const stack = stackOf(error);
       if (message.trim() === '' && (stack ?? '').trim() === '') return null;
-      const signature = `${kind}\n${message}\n${stack ?? ''}`;
+      const signature = `${source}\n${kind}\n${message}\n${stack ?? ''}`;
       const now = Date.now();
       if (signature === this.lastSignature && now - this.lastAt < 1000) return null;
       this.lastSignature = signature;
       this.lastAt = now;
       const report = buildCrashReport(
         {
-          source: this.source,
+          source,
           kind,
           message,
           ...(stack !== undefined ? { stack } : {}),
           ...(this.appVersion ? { appVersion: this.appVersion } : {}),
-          ...(this.source === 'main' ? { nodeVersion: process.version } : {}),
+          ...(source === 'main' ? { nodeVersion: process.version } : {}),
         },
         this.redactOpts,
       );
@@ -146,14 +164,38 @@ export class CrashCollector {
   /**
    * Record a renderer-side error (called from the main process via
    * the `crash-report:renderer` IPC channel, or directly in tests).
-   * Same opt-in gate + redaction as `capture`.
+   * Same opt-in gate + redaction as `capture`, but always records source=renderer
+   * and omits the main-process Node version, even though IPC is handled in main.
    */
   captureRendererError(input: RendererErrorInput): CrashReport | null {
-    if (!input || typeof input.message !== 'string') return null;
-    return this.capture('renderer-error', {
-      message: input.message,
-      stack: input.stack,
-    });
+    if (!input || typeof input.message !== 'string' || input.message.trim() === '') return null;
+    try {
+      // Do not consume the renderer quota while opt-in is disabled.
+      if (!this.isEnabled()) return null;
+    } catch {
+      return null;
+    }
+
+    const now = Date.now();
+    if (
+      this.rendererWindowStartedAt === null ||
+      now < this.rendererWindowStartedAt ||
+      now - this.rendererWindowStartedAt >= RENDERER_ERROR_REPORT_WINDOW_MS
+    ) {
+      this.rendererWindowStartedAt = now;
+      this.rendererWindowCount = 0;
+    }
+    if (this.rendererWindowCount >= MAX_RENDERER_ERROR_REPORTS_PER_WINDOW) return null;
+    this.rendererWindowCount += 1;
+
+    return this.captureWithSource(
+      'renderer-error',
+      {
+        message: input.message,
+        stack: input.stack,
+      },
+      'renderer',
+    );
   }
 }
 

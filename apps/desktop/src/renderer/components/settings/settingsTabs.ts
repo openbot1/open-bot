@@ -162,3 +162,18 @@ export function filterSections(query: string): SettingsSectionId[] {
     return tokens.every((token) => keywords.some((k) => k.includes(token)));
   });
 }
+
+
+/**
+ * Resolve the next active tab for the WAI-ARIA tabs keyboard pattern.
+ * Arrow keys wrap; Home and End move to the first and last tab.
+ */
+export function getSettingsTabForKey(current: SettingsTabId, key: string): SettingsTabId | null {
+  const currentIndex = SETTINGS_TABS.findIndex((tab) => tab.id === current);
+  if (currentIndex < 0 || SETTINGS_TABS.length === 0) return null;
+  if (key === 'Home') return SETTINGS_TABS[0]?.id ?? null;
+  if (key === 'End') return SETTINGS_TABS[SETTINGS_TABS.length - 1]?.id ?? null;
+  if (key === 'ArrowRight') return SETTINGS_TABS[(currentIndex + 1) % SETTINGS_TABS.length]?.id ?? null;
+  if (key === 'ArrowLeft') return SETTINGS_TABS[(currentIndex - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length]?.id ?? null;
+  return null;
+}
