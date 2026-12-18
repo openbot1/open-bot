@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * ComputerStatusPanel (v1.05, Team T3) — per-bot computer status
@@ -153,7 +154,7 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
         </p>
       ))}
       <p className="hint" style={{ margin: '4px 0 0' }}>
-        {t('computerStatus.measuredAt', { time: new Date(status.usage.measuredAt).toLocaleTimeString() })}
+        {t('computerStatus.measuredAt', { time: new Date(status.usage.measuredAt).toLocaleTimeString(getLocale()) })}
       </p>
       <button type="button" className="btn secondary" onClick={() => void load()}>
         {t('computerStatus.refresh')}

@@ -6,6 +6,7 @@ import type {
   CanvasSummaryView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import Markdown from './Markdown';
 
 interface Props {
@@ -198,7 +199,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
 
   const formatDate = (iso: string) => {
     try {
-      return new Date(iso).toLocaleString();
+      return new Date(iso).toLocaleString(getLocale());
     } catch {
       return iso;
     }
