@@ -29,6 +29,10 @@ import { buildCrashReport, type CrashKind, type CrashReport, type CrashSource } 
 import type { CrashReportStore } from './store';
 import type { RedactCrashOptions } from './redact';
 
+/** Bound unique renderer-originated IPC reports even when a compromised renderer floods the main process. */
+const MAX_RENDERER_ERROR_REPORTS_PER_WINDOW = 5;
+const RENDERER_ERROR_REPORT_WINDOW_MS = 60_000;
+
 export interface CrashCollectorOptions {
   /** Where reports are stored. */
   store: CrashReportStore;
@@ -60,6 +64,8 @@ export class CrashCollector {
   private installed = false;
   private lastSignature = '';
   private lastAt = 0;
+  private rendererWindowStartedAt: number | null = null;
+  private rendererWindowCount = 0;
   private readonly onUncaughtException: (err: Error) => void;
   private readonly onUnhandledRejection: (reason: unknown) => void;
 
@@ -162,7 +168,26 @@ export class CrashCollector {
    * and omits the main-process Node version, even though IPC is handled in main.
    */
   captureRendererError(input: RendererErrorInput): CrashReport | null {
-    if (!input || typeof input.message !== 'string') return null;
+    if (!input || typeof input.message !== 'string' || input.message.trim() === '') return null;
+    try {
+      // Do not consume the renderer quota while opt-in is disabled.
+      if (!this.isEnabled()) return null;
+    } catch {
+      return null;
+    }
+
+    const now = Date.now();
+    if (
+      this.rendererWindowStartedAt === null ||
+      now < this.rendererWindowStartedAt ||
+      now - this.rendererWindowStartedAt >= RENDERER_ERROR_REPORT_WINDOW_MS
+    ) {
+      this.rendererWindowStartedAt = now;
+      this.rendererWindowCount = 0;
+    }
+    if (this.rendererWindowCount >= MAX_RENDERER_ERROR_REPORTS_PER_WINDOW) return null;
+    this.rendererWindowCount += 1;
+
     return this.captureWithSource(
       'renderer-error',
       {
