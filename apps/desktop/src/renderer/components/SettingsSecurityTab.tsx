@@ -24,6 +24,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
     authLoading, authError, reloadAuth,
     signOutProvider, oauthProviders, oauthClientId, setOAuthClientId,
     oauthClientSecret, setOAuthClientSecret, oauthBusy, startOAuth, oauthMessage,
+    browserEgressStatus, browserEgressLoading, browserEgressError, reloadBrowserEgress,
     vaultSecrets, vaultStorageStatus, deleteVaultKey, noStorage, changeNoStorage,
     noStorageLoading, noStorageError, reloadNoStorage,
     vaultLoading, vaultError, reloadVault,
@@ -114,6 +115,37 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
             <p className="hint">{t('settings.oauthNoProviders')}</p>
           )}
           {oauthMessage && <p>{oauthMessage}</p>}
+        </section>
+      )}
+
+      {show('browserEgress') && (
+        <section data-section="browserEgress" className="card" data-testid="browser-egress-section">
+          <h3>{t('settings.browserEgressTitle')}</h3>
+          <p className="hint">{t('settings.browserEgressIntro')}</p>
+          {browserEgressLoading && (
+            <p className="hint" data-testid="browser-egress-loading" role="status">
+              {t('settings.browserEgressLoading')}
+            </p>
+          )}
+          {browserEgressError && (
+            <>
+              <p className="error" role="alert" data-testid="browser-egress-load-error">{browserEgressError}</p>
+              <button className="btn secondary" data-testid="browser-egress-retry" onClick={() => void reloadBrowserEgress()}>
+                {t('settings.retry')}
+              </button>
+            </>
+          )}
+          {!browserEgressLoading && !browserEgressError && browserEgressStatus && (
+            <p
+              className={browserEgressStatus.available ? 'success' : 'hint'}
+              data-testid="browser-egress-disabled"
+              role="status"
+            >
+              {browserEgressStatus.available
+                ? t('settings.browserEgressAvailable')
+                : t('settings.browserEgressDisabled')}
+            </p>
+          )}
         </section>
       )}
 
