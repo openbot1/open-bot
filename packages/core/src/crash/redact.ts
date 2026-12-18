@@ -121,10 +121,10 @@ export function redactCrashText(text: string, opts: RedactCrashOptions = {}): st
       for (let index = 0; index < payload.length; index += 1) {
         if (payload[index] !== valueQuote) continue;
         let precedingSlashes = 0;
-        for (let cursor = index - 1; cursor >= 0 && payload[cursor] === '\\\\'; cursor -= 1) {
+        for (let cursor = index - 1; cursor >= 0 && payload[cursor] === '\\'; cursor -= 1) {
           precedingSlashes += 1;
         }
-        if (precedingSlashes % 2 === 0 && /^\\s*(?:[,}\\]]|$)/.test(payload.slice(index + 1))) {
+        if (precedingSlashes % 2 === 0 && /^\s*(?:[,}\]]|$)/.test(payload.slice(index + 1))) {
           closingQuote = index;
           break;
         }
