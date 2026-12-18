@@ -2930,6 +2930,7 @@
   "fleet.v30.wipedPaths": "Wiped paths",
   "fleet.v30.workspace": "Workspace",
   "fleet.workspace": "Workspace",
+  "fleetConsole.actionError": "This fleet action could not be completed.",
   "fleetConsole.addUser": "Add user",
   "fleetConsole.addUserError": "Could not add the user.",
   "fleetConsole.alertBreach": "Over limit",
