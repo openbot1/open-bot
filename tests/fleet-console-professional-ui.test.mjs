@@ -4,6 +4,19 @@ import test from 'node:test';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
+test('Fleet Console sanitizes failures from main-process IPC', () => {
+  const view = read('apps/desktop/src/renderer/components/FleetConsoleView.tsx');
+
+  assert.ok(!view.includes('(err as Error).message'), 'raw IPC exception messages must never be rendered');
+  assert.ok(view.includes("setError(t('fleetConsole.loadError'))"));
+  assert.equal((view.match(/setActionError\(t\('fleetConsole\.actionError'\)\)/g) ?? []).length, 5);
+
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const translations = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
+    assert.ok(translations['fleetConsole.actionError'], locale + ' missing sanitized Fleet action error');
+  }
+});
+
 test('Fleet Console uses a scoped responsive workbench without changing IPC contracts', () => {
   const view = read('apps/desktop/src/renderer/components/FleetConsoleView.tsx');
   const styles = read('apps/desktop/src/renderer/components/FleetConsoleView.css');
