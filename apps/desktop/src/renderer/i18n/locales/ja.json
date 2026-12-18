@@ -2780,6 +2780,8 @@
   "fleet.v29.health.down": "ダウン",
   "fleet.v29.health.healthy": "健全",
   "fleet.v29.health.unknown": "不明",
+  "fleet.v29.hostNotConnected": "ホスト未接続",
+  "fleet.v29.hostNotConnectedDetail": "タスクボードはデスクトップホストに接続されていません。ライブタスクのデータと操作は利用できません。サンプルタスクを実際の作業として表示しません。",
   "fleet.v29.inputQuestion": "質問",
   "fleet.v29.lastSeen": "最終確認",
   "fleet.v29.latency": "レイテンシ",
