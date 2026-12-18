@@ -365,6 +365,25 @@ test('A2A client route renders accessible trust/verification/task/network contro
   await sleep(200);
   await captureScreenshot('a2a-client-verified-agent-desktop.png', 1280, 850);
 
+  await evalJs('window.__failNextA2aVerification()');
+  assert.equal(await click('.a2a-client-agent__actions button:nth-child(2)'), true);
+  await waitFor(
+    'window.__getA2aClientCalls().filter((call) => call.method === "verifyA2aCard").length === 2 && document.querySelector("[role=alert]") !== null',
+    5_000,
+    'failed Agent Card re-verification',
+  );
+  assert.equal(
+    await evalJs('document.querySelector(".a2a-client-verification") === null'),
+    true,
+    'failed re-verification must not leave an earlier verified result visible',
+  );
+  const verificationError = await evalJs('document.querySelector("[role=alert]")?.textContent ?? ""');
+  assert.ok(verificationError.length > 0);
+  assert.ok(!verificationError.includes('PRIVATE'));
+
+  assert.equal(await click('.a2a-client-agent__actions button:nth-child(2)'), true);
+  await waitFor('document.querySelector(".a2a-client-verification") !== null', 5_000, 'Agent Card verification after retry');
+
   assert.equal(await click('.a2a-client-agent__actions button:nth-child(1)'), true);
   await waitFor('document.querySelector(".a2a-client-trial") !== null', 5_000, 'trial task composer');
   assert.equal(await setInputValue('.a2a-client-trial input', 'Summarize this test paragraph.'), true);
@@ -402,6 +421,16 @@ test('A2A client route renders accessible trust/verification/task/network contro
   await waitFor('document.querySelector("[data-testid=confirm-modal]") !== null', 5_000, 'untrust confirmation');
   assert.equal(await click('[data-testid=confirm-modal-confirm]'), true);
   await waitFor('window.__getA2aClientCalls().some((call) => call.method === "removeTrustedA2aAgent")', 5_000, 'user-confirmed untrust');
+  await waitFor('document.querySelector(".a2a-client-agent") === null', 5_000, 'agent removal from the trusted list');
+
+  assert.equal(await setInputValue('input[autocomplete=url]', 'http://127.0.0.1:9001/'), true);
+  assert.equal(await click('.a2a-client-trust .a2a-client-button--primary'), true);
+  await waitFor('document.querySelector(".a2a-client-agent") !== null', 5_000, 're-added trusted agent');
+  assert.equal(
+    await evalJs('document.querySelector(".a2a-client-verification") === null'),
+    true,
+    're-added agent must not inherit a previous verification result',
+  );
 });
 
 test('A2A trusted-agent load errors are sanitized and retry restores the list', { skip: !hasDisplay }, async () => {
