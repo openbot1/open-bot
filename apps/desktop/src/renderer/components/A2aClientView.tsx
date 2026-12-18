@@ -25,6 +25,7 @@ export default function A2aClientView({ onBack }: Props) {
   const messageInputId = useId();
   const [agents, setAgents] = useState<TrustedA2aAgentView[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [url, setUrl] = useState('');
@@ -42,10 +43,12 @@ export default function A2aClientView({ onBack }: Props) {
 
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     setError('');
     try {
       setAgents(await window.openBot.listTrustedA2aAgents());
     } catch {
+      setLoadFailed(true);
       setError(t('a2a.loadError'));
     } finally {
       setLoading(false);
@@ -147,7 +150,22 @@ export default function A2aClientView({ onBack }: Props) {
         </button>
       </header>
 
-      {error && <p className="a2a-client-workspace__message a2a-client-workspace__message--error" role="alert">{error}</p>}
+      {error && (
+        <div className="a2a-client-workspace__error" role="alert">
+          <p className="a2a-client-workspace__message a2a-client-workspace__message--error">{error}</p>
+          {loadFailed && (
+            <button
+              className="a2a-client-button a2a-client-button--secondary"
+              data-testid="a2a-retry"
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              {t('a2a.retry')}
+            </button>
+          )}
+        </div>
+      )}
       {notice && <p className="a2a-client-workspace__message a2a-client-workspace__message--success" role="status" aria-live="polite">{notice}</p>}
 
       <section className="a2a-client-panel a2a-client-trust" aria-labelledby="a2a-client-trust-title">
