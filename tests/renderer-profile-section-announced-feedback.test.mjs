@@ -46,7 +46,7 @@ test('ProfileSection keeps the local profile IPC and save lifecycle unchanged', 
 });
 
 test('ProfileSection sanitizes credential-bearing load/save exceptions before display', () => {
-  assert.ok(source.includes("import { redactDisplayValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("import { redactDisplayValue } from './displayValueRedaction';"));
   assert.equal(
     (source.match(/setError\(String\(redactDisplayValue\(e instanceof Error/g) ?? []).length,
     2,
