@@ -94,6 +94,7 @@ export type {
   FleetWorkspaceStatus,
   NewFleetDecisionInput,
 } from './types';
+export type { FleetAuditRendererEvent } from './audit';
 export { FLEET_ROLES } from './types';
 export {
   FLEET_CONSOLE_ACTIONS,
