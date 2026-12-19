@@ -163,12 +163,20 @@ export default function App() {
   const [approvalTrayOpen, setApprovalTrayOpen] = useState(false);
   const prevPendingTotalRef = useRef(0);
   // v0.79c (UI parity §7, responsive): collapsed sidebar (icon rail).
-  // Narrow windows (< 760px) start collapsed so the chat keeps usable
-  // width; the toggle in the sidebar flips it. No resize listener —
-  // auto-flipping on resize would fight the user's explicit choice.
+  // Narrow windows start collapsed and follow viewport resizing until the
+  // user explicitly toggles the rail; after that, preserve the user's choice.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 760,
   );
+  const sidebarUserChoiceRef = useRef(false);
+  useEffect(() => {
+    const syncResponsiveSidebar = () => {
+      if (sidebarUserChoiceRef.current) return;
+      setSidebarCollapsed(window.innerWidth < 760);
+    };
+    window.addEventListener('resize', syncResponsiveSidebar);
+    return () => window.removeEventListener('resize', syncResponsiveSidebar);
+  }, []);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
   // when its send() settles (or it is deleted); runs from automations /
@@ -1362,7 +1370,10 @@ export default function App() {
         runningBotIds={runningBotIds}
         pendingCounts={countPendingByBot(approvals, harnessPermissions, interrupts)}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={() => {
+          sidebarUserChoiceRef.current = true;
+          setSidebarCollapsed((v) => !v);
+        }}
       />
 
       {/* v0.28: A2A persist-failure banner — shown in every view, not
