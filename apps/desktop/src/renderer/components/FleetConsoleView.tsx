@@ -87,7 +87,7 @@ function usageBar(percent: number | null, label: string): ReactNode {
 
 type Tab = 'bots' | 'users' | 'quotas' | 'overview' | 'schedule' | 'v6' | 'audit';
 
-type FleetAuditPhase = 'requested' | 'applied' | 'failed';
+type FleetAuditPhase = 'intent' | 'requested' | 'applied' | 'failed';
 
 interface FleetAuditEventRecord {
   id: string;
@@ -199,7 +199,7 @@ export default function FleetConsoleView({ onBack }: Props) {
         const detailPhase = metadata['phase'];
         const suffixPhase = record.action.match(/\.(requested|applied|failed)$/)?.[1] as FleetAuditPhase | undefined;
         const phase: FleetAuditPhase | undefined =
-          detailPhase === 'requested' || detailPhase === 'applied' || detailPhase === 'failed'
+          detailPhase === 'intent' || detailPhase === 'requested' || detailPhase === 'applied' || detailPhase === 'failed'
             ? detailPhase
             : suffixPhase;
         const transactionId = typeof metadata['transactionId'] === 'string' && metadata['transactionId'].length > 0
@@ -225,7 +225,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setAuditEvents(
         mapped.map((event) => ({
           ...event,
-          unresolved: event.phase === 'requested' && Boolean(event.transactionId) && !resolvedTransactions.has(event.transactionId as string),
+          unresolved: (event.phase === 'intent' || event.phase === 'requested') && Boolean(event.transactionId) && !resolvedTransactions.has(event.transactionId as string),
         })).slice(-50).reverse(),
       );
     } catch {
@@ -685,9 +685,11 @@ export default function FleetConsoleView({ onBack }: Props) {
                             data-phase={event.unresolved ? 'unresolved' : event.phase}
                             aria-label={event.unresolved
                               ? t('fleetConsole.auditPhaseUnresolved')
-                              : event.phase === 'requested'
-                                ? t('fleetConsole.auditPhaseRequested')
-                                : event.phase === 'applied'
+                              : event.phase === 'intent'
+                                ? t('fleetConsole.auditPhaseIntent')
+                                : event.phase === 'requested'
+                                  ? t('fleetConsole.auditPhaseRequested')
+                                  : event.phase === 'applied'
                                   ? t('fleetConsole.auditPhaseApplied')
                                   : t('fleetConsole.auditPhaseFailed')}
                           >
