@@ -77,18 +77,16 @@ function isStaleLock(lockPath: string): boolean {
 }
 
 function tryReclaimStaleLock(lockPath: string): boolean {
-  const reaper = reaperPath(lockPath);
-  try {
-    fs.mkdirSync(reaper, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw error;
-  }
+  const reaperLockPath = reaperPath(lockPath);
+  // The reaper marker uses the same complete-owner atomic publication as the
+  // main lock. A crash leaves inspectable PID/hostname/token metadata rather
+  // than an ownerless directory; contenders never steal it automatically.
+  const reaperLease = createLease(reaperLockPath);
+  if (!reaperLease) return false;
 
   try {
-    // Recheck while holding the short-lived reaper directory. This prevents
-    // two contenders from deleting a newly acquired live lock after both
-    // observed the same stale owner.
+    // Recheck while holding the reaper lease. This prevents two contenders
+    // from deleting a newly acquired live lock after both observed a stale one.
     if (!isStaleLock(lockPath)) return false;
     const quarantine = `${lockPath}.stale-${process.pid}-${randomUUID()}`;
     try {
@@ -106,7 +104,9 @@ function tryReclaimStaleLock(lockPath: string): boolean {
     }
     return true;
   } finally {
-    fs.rmSync(reaper, { recursive: true, force: true });
+    // Never remove a different lease if an operator or unexpected process
+    // changed the marker while this reaper was active.
+    releaseLease(reaperLockPath, reaperLease);
   }
 }
 
@@ -159,8 +159,10 @@ function ownerIsCurrentProcess(lockPath: string): boolean {
 
 function lockTimeoutError(lockPath: string, timeoutMs: number): Error {
   let ownerText = 'owner metadata unavailable';
+  const reaperOwner = readOwner(reaperPath(lockPath));
   const owner = readOwner(lockPath);
-  if (owner) ownerText = `pid ${owner.pid} on ${owner.hostname}`;
+  if (reaperOwner) ownerText = `reaper pid ${reaperOwner.pid} on ${reaperOwner.hostname}`;
+  else if (owner) ownerText = `pid ${owner.pid} on ${owner.hostname}`;
   return new Error(
     `Timed out after ${timeoutMs}ms waiting for Fleet lock ${path.basename(lockPath)} (${ownerText}). The write was not started; inspect the owner before manual recovery.`,
   );
