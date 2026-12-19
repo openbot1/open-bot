@@ -459,15 +459,16 @@ test('a killed reaper-owner process keeps writes fail-closed until manual recove
     const reaperLockPath = `${lockPath}.reaper`;
     const auditPath = join(rootDir, 'fleet.jsonl');
     const auditModuleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
+    const fileLockModuleUrl = new URL('../packages/core/dist/fleet/fileLock.js', import.meta.url).href;
     writeFileSync(lockPath, JSON.stringify({
       pid: 999999999,
       hostname: hostname(),
       token: 'dead-primary-lock-owner-token-00000001',
       acquiredAt: new Date(0).toISOString(),
-    }) + '\\n', 'utf8');
+    }) + '\n', 'utf8');
 
     const holderSource = `
-      import { withFleetFileLockAsync } from ${JSON.stringify(auditModuleUrl)};
+      import { withFleetFileLockAsync } from ${JSON.stringify(fileLockModuleUrl)};
       await withFleetFileLockAsync(${JSON.stringify(reaperLockPath)}, async () => {
         process.stdout.write('FLEET_REAPER_OWNER_HELD');
         await new Promise((resolve) => setTimeout(resolve, 60_000));
