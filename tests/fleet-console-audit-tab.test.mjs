@@ -16,11 +16,19 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(view.includes('new Date(event.at).toLocaleString(getLocale())'));
   assert.ok(view.includes("role={auditVerification.ok ? 'status' : 'alert'}"));
   assert.ok(view.includes("t('fleetConsole.auditLoadError')"));
+  assert.ok(view.includes("t('fleetConsole.auditVerifyError')"));
   assert.ok(view.includes("t('fleetConsole.auditDisclaimer')"), 'the local hash-chain limitation is explained');
   assert.ok(view.includes('setAuditEvents(null);'), 'refresh clears stale event data');
   const loadAudit = view.match(/const loadAudit = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[t\]\);/)?.[0] ?? '';
+  const verifyAudit = view.match(/const verifyAudit = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[t\]\);/)?.[0] ?? '';
   assert.ok(loadAudit.includes('setAuditVerification(null);'), 'history refresh clears prior integrity status');
-  assert.ok(view.includes('setAuditVerification(null);'), 'verification clears stale prior status');
+  assert.ok(loadAudit.includes('setAuditLoadError(null);'), 'history refresh clears only the history error');
+  assert.ok(loadAudit.includes("setAuditLoadError(t('fleetConsole.auditLoadError'))"), 'history failures have their own localized state');
+  assert.ok(verifyAudit.includes('setAuditVerifyError(null);'), 'verification clears only the verification error');
+  assert.ok(verifyAudit.includes("setAuditVerifyError(t('fleetConsole.auditVerifyError'))"), 'verification failures have their own localized state');
+  assert.ok(view.includes('auditLoadError && <p'), 'history error is announced separately');
+  assert.ok(view.includes('auditVerifyError && <p'), 'verification error is announced separately');
+  assert.ok(!view.includes('auditError'), 'history and verification do not share one error state');
   assert.ok(view.includes("error && tab !== 'audit'"), 'overview errors do not hide the independent audit tab');
   assert.ok(view.includes("{tab === 'audit' && ("), 'audit remains available during overview loading failures');
   assert.ok(!view.includes('event.detail'), 'potentially sensitive detail is not rendered');
@@ -34,7 +42,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
 
 test('Fleet audit tab labels and states exist in every supported locale', () => {
   const locales = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
-  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
+  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
   for (const locale of locales) {
     const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
     for (const key of required) assert.equal(typeof messages[key], 'string', locale + ' is missing ' + key);
