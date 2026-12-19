@@ -14,7 +14,7 @@ const ROOT = process.cwd();
 const BUILDER = fs.readFileSync(path.join(ROOT, 'apps/desktop/electron-builder.yml'), 'utf8');
 const PREFLIGHT = fs.readFileSync(path.join(ROOT, 'scripts/release-preflight.mjs'), 'utf8');
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
-const RELEASE_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
+const APPIMAGE_SIGNING_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/sign-linux-appimage.yml'), 'utf8');
 
 function yamlSection(source, name, nextName) {
   const start = source.indexOf(`\n${name}:\n`);
@@ -68,6 +68,57 @@ test('preflight reports gate outcomes without printing credential values', () =>
   assert.doesNotMatch(PREFLIGHT, /console\.(?:log|error)\(process\.env\./);
 });
 
+test('Linux AppImage signing requires the release tag to resolve to the exact protected main dispatch commit before signing', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  const tagGate = job.indexOf('Verify release tag resolves to the protected main dispatch commit');
+  const assetDownload = job.indexOf('Validate the draft release and download the exact asset');
+  const signing = job.indexOf('cosign sign-blob --yes');
+  assert.ok(tagGate >= 0, 'signing job must explicitly validate the release tag target');
+  assert.ok(tagGate < assetDownload, 'release tag target must be checked before artifact download');
+  assert.ok(tagGate < signing, 'release tag target must be checked before requesting Sigstore signing identity');
+
+  const preSignRecheck = job.indexOf('Re-verify release tag immediately before requesting a signing identity');
+  assert.ok(preSignRecheck > assetDownload && preSignRecheck < signing, 'tag must be re-resolved after artifact download and immediately before Cosign');
+  assert.ok(job.indexOf('Release tag moved away from the protected main dispatch commit before signing.') > preSignRecheck, 'pre-sign check must fail closed on tag movement');
+
+  const tagGateBlock = job.slice(tagGate, assetDownload);
+  const tagFormat = tagGateBlock.indexOf('Release tag is not a supported version/channel tag.');
+  const tagLookup = tagGateBlock.indexOf('git/ref/tags/');
+  assert.ok(tagFormat >= 0 && tagFormat < tagLookup, 'tag syntax must be validated before constructing the Git ref API path');
+  const guardStart = tagGateBlock.indexOf('if [[ ! "$RELEASE_TAG" =~');
+  const guardFail = tagGateBlock.indexOf('fail "Release tag is not a supported version/channel tag."');
+  const guardEnd = tagGateBlock.indexOf('\n          fi', guardFail);
+  assert.ok(guardStart >= 0 && guardFail > guardStart && guardEnd > guardFail, 'invalid tags must actually fail inside the early syntax guard');
+  assert.ok(job.includes("^v[0-9]+[.][0-9]+[.][0-9]+(-(dogfood|nightly|lab)([.][0-9A-Za-z.-]+)?)?$"), 'Bash tag validation must use literal-dot character classes');
+  assert.match(job, /git\/ref\/tags\/\$RELEASE_TAG/);
+  assert.match(job, /git\/tags\/\$object_sha/);
+  assert.match(job, /object_type.*==.*commit/);
+  assert.match(job, /object_sha.*GITHUB_SHA/);
+  assert.match(job, /for depth in 1 2 3 4 5/);
+
+  const preSignDraftCheck = job.indexOf('The exact release must still be a draft before requesting a signing identity.');
+  assert.ok(preSignDraftCheck > preSignRecheck && preSignDraftCheck < signing, 'release must remain draft after artifact verification and before Cosign');
+  const preUploadRecheck = job.indexOf('Re-verify tag and draft target immediately before bundle upload');
+  const upload = job.indexOf('gh release upload "$RELEASE_TAG"');
+  const postUploadTagCheck = job.indexOf('Release tag no longer resolves to the protected main dispatch commit after bundle upload.');
+  const postUploadDraftCheck = job.indexOf('.draft == true', upload);
+  assert.ok(postUploadTagCheck > upload, 'tag-to-source binding must be checked after bundle upload');
+  assert.ok(postUploadDraftCheck > upload, 'the post-upload GitHub API jq check must confirm the release is still draft');
+  assert.ok(preUploadRecheck > signing && preUploadRecheck < upload, 'tag and draft target must be rechecked after signing and before bundle upload');
+  assert.ok(job.indexOf('Release tag moved away from the protected main commit before bundle upload.') > preUploadRecheck, 'pre-upload tag movement must fail closed');
+  assert.ok(job.indexOf('The exact release is no longer a draft before bundle upload.') > preUploadRecheck, 'a published release must reject signature upload');
+});
+
+test('Linux AppImage signing is skipped unless main has branch protection or a ruleset', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.match(job, /^    if: github\.ref == 'refs\/heads\/main' && github\.ref_protected$/m);
+  assert.ok(job.indexOf('    if:') < job.indexOf('    permissions:'), 'the protection guard must skip the job before write/OIDC permissions are granted');
+  assert.match(job, /^      contents: write\n      id-token: write$/m);
+});
 
 test('native draft-release grants write access only to the three release target jobs', () => {
   const topLevel = RELEASE_WORKFLOW.slice(0, RELEASE_WORKFLOW.indexOf('jobs:'));
