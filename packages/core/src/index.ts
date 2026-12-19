@@ -5437,6 +5437,7 @@ export type {
   FleetConsoleUser,
   FleetDecision,
   FleetDecisionRendererEvent,
+  FleetAuditRendererEvent,
   FleetHealthReport,
   FleetHealthSummary,
   FleetIsolationLevel,
