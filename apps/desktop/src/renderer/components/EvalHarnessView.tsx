@@ -478,10 +478,14 @@ export default function EvalHarnessView({ onBack }: Props) {
                           </header>
                           <ul>
                             {result.checks.map((check, index) => (
-                              <li className={check.passed ? 'eval-harness__check eval-harness__check--pass' : 'eval-harness__check eval-harness__check--fail'} key={index}>
-                                <span aria-hidden="true">{check.passed ? '✓' : '×'}</span>
-                                <span>{check.detail}</span>
-                              </li>
+                              <li
+                              className={check.passed ? 'eval-harness__check eval-harness__check--pass' : 'eval-harness__check eval-harness__check--fail'}
+                              aria-label={(check.passed ? t('evalHarness.passed') : t('evalHarness.failed', { score: Math.round(result.score * 100) })) + ': ' + check.detail}
+                              key={index}
+                            >
+                              <span className="eval-harness__check-indicator" aria-hidden="true" />
+                              <span>{check.detail}</span>
+                            </li>
                             ))}
                           </ul>
                         </article>
