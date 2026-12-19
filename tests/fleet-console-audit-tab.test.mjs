@@ -37,6 +37,8 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(view.includes('resolvedTransactions'), 'all returned transaction phases are correlated before limiting the displayed history');
   assert.ok(view.includes(String.raw`record.action.match(/\.(requested|applied|failed)$/)`), 'phase suffix parser must match an ordinary dot separator');
   assert.ok(view.includes('className="fleet-console-audit-phase"'), 'transaction phases have a dedicated status element');
+  assert.ok(view.includes('aria-label={event.unresolved'), 'each phase badge has an accessible label');
+  assert.ok(!view.includes("role={event.unresolved || event.phase"), 'individual timeline rows must not create dozens of live regions');
   const auditStyles = read('apps/desktop/src/renderer/components/FleetConsoleView.css');
   assert.ok(auditStyles.includes('.fleet-console-audit-event {'), 'audit transaction events have dedicated layout styles');
   assert.ok(auditStyles.includes('.fleet-console-audit-phase[data-phase="unresolved"]'), 'unresolved outcomes are styled as warnings');
