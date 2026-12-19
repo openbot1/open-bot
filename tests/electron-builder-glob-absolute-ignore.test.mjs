@@ -50,6 +50,22 @@ test('absolute ignores are anchored to a brace/bracket root instead of being bra
   });
   assert.ok(!absoluteGlobstarIgnore.some((entry) => entry === 'ignored-dir' || entry.startsWith('ignored-dir/')));
 
+  // Fully qualified paths are accepted too; on Windows this exercises the
+  // drive-root branch rather than only the root-relative /skip.log form.
+  const fullyQualifiedFileIgnore = glob.sync('*', {
+    cwd: root,
+    root,
+    ignore: [join(root, 'skip.log')],
+  });
+  assert.deepEqual(fullyQualifiedFileIgnore.sort(), ['ignored-dir', 'keep.txt']);
+
+  const fullyQualifiedGlobstarIgnore = glob.sync('**/*', {
+    cwd: root,
+    root,
+    ignore: [join(root, 'ignored-dir', '**')],
+  });
+  assert.ok(!fullyQualifiedGlobstarIgnore.some((entry) => entry === 'ignored-dir' || entry.startsWith('ignored-dir/')));
+
   mkdirSync(join(root, 'secret'));
   writeFileSync(join(root, 'secret', 'skip.log'), 'secret');
   writeFileSync(join(root, 'secret', 'keep.txt'), 'keep');
