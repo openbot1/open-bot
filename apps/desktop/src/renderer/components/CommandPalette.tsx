@@ -439,6 +439,7 @@ export default function CommandPalette({
           aria-expanded="true"
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
+          aria-describedby="command-palette-hint"
           value={query}
           data-testid="command-palette-input"
           onChange={(e) => {
@@ -501,7 +502,7 @@ export default function CommandPalette({
           })}
           </div>
         </div>
-        <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
+        <p id="command-palette-hint" className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
       </div>
     </div>
   );
