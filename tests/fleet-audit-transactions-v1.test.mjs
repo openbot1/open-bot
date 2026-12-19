@@ -191,7 +191,7 @@ test('fleet audit transaction: a killed OS process owner is reclaimed without lo
         ${JSON.stringify(rootDir)},
         { actor: 'child-before-crash', action: 'workspace.create', target: 'workspace:child' },
         async () => {
-          process.stdout.write('FLEET_AUDIT_TRANSACTION_HELD\\n');
+          process.stdout.write('FLEET_AUDIT_TRANSACTION_HELD\n');
           await new Promise((resolve) => setTimeout(resolve, 60_000));
         },
       );
@@ -215,7 +215,7 @@ test('fleet audit transaction: a killed OS process owner is reclaimed without lo
         child.stdout.setEncoding('utf8');
         child.stdout.on('data', (chunk) => {
           output += chunk;
-          if (output.includes('FLEET_AUDIT_TRANSACTION_HELD\\n')) {
+          if (output.includes('FLEET_AUDIT_TRANSACTION_HELD\n')) {
             clearTimeout(timer);
             resolve();
           }
@@ -225,7 +225,7 @@ test('fleet audit transaction: a killed OS process owner is reclaimed without lo
           reject(error);
         });
         child.once('exit', (code, signal) => {
-          if (!output.includes('FLEET_AUDIT_TRANSACTION_HELD\\n')) {
+          if (!output.includes('FLEET_AUDIT_TRANSACTION_HELD\n')) {
             clearTimeout(timer);
             reject(new Error(`child exited before lock acquisition (code=${code}, signal=${signal}): ${stderr}`));
           }
