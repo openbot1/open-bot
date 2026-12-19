@@ -138,33 +138,32 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   );
 });
 
-test('quotas: audit lock contention prevents quota persistence and removal', () => {
+test('quotas: dead audit lock owners are reclaimed before quota set and remove', () => {
   const dir = tmpDir();
   const auditLock = path.join(dir, 'fleet.jsonl.lock');
-  const lockMetadata = JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n';
+  const lockMetadata = JSON.stringify({
+    pid: 2147483647,
+    hostname: os.hostname(),
+    token: 'dead-process-owner-token-00000001',
+    acquiredAt: new Date(0).toISOString(),
+  }) + '\n';
   try {
     fs.writeFileSync(auditLock, lockMetadata, 'utf8');
-    assert.throws(
-      () => setBotQuota(dir, { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: GB }, 'admin'),
-      /locked by another writer/,
-    );
-    assert.equal(getBotQuota(dir, 'bot-1'), undefined, 'audit lock must block quota creation before state persistence');
-    assert.deepEqual(loadBotQuotas(dir), []);
-    assert.equal(fs.existsSync(getFleetQuotasPath(dir)), false);
-    assert.equal(fs.existsSync(path.join(dir, 'fleet.jsonl')), false);
+    const created = setBotQuota(dir, { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: GB }, 'admin');
+    assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 1);
+    assert.equal(fs.existsSync(auditLock), false, 'dead audit owner lock is reclaimed');
+    assert.deepEqual(readFleetAuditEvents(dir).map((event) => event.action), ['quota.set.requested', 'quota.set.applied']);
 
-    fs.rmSync(auditLock, { force: true });
-    setBotQuota(dir, { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: GB }, 'admin');
     fs.writeFileSync(auditLock, lockMetadata, 'utf8');
-    assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), /locked by another writer/);
-    assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 1, 'audit lock must block quota removal before state persistence');
-    assert.equal(loadBotQuotas(dir).length, 1);
+    assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), true);
+    assert.equal(getBotQuota(dir, 'bot-1'), undefined);
+    assert.equal(fs.existsSync(auditLock), false, 'dead audit owner lock is reclaimed for removal too');
+    assert.equal(verifyFleetAuditLog(dir).ok, true);
   } finally {
     fs.rmSync(auditLock, { force: true });
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
 test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   const dir = tmpDir();
   const tempPath = `${getFleetQuotasPath(dir)}.tmp-${process.pid}`;
@@ -218,72 +217,61 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 6 });
 });
 
-test('quotas: an active quota mutation lock blocks set and remove before state changes', () => {
+test('quotas: dead quota mutation lock owners are reclaimed before set and remove', () => {
   const dir = tmpDir();
   const lockPath = `${getFleetQuotasPath(dir)}.mutation.lock`;
+  const deadOwner = JSON.stringify({
+    pid: 2147483647,
+    hostname: os.hostname(),
+    token: 'dead-process-owner-token-00000001',
+    acquiredAt: new Date(0).toISOString(),
+  }) + '\n';
   const auditPath = path.join(dir, 'fleet.jsonl');
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
-
-  assert.throws(
-    () => setBotQuota(
+  try {
+    fs.writeFileSync(lockPath, deadOwner, 'utf8');
+    const original = setBotQuota(
       dir,
       { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
       'admin',
-    ),
-    /locked by another writer/,
-  );
-  assert.deepEqual(loadBotQuotas(dir), []);
-  assert.equal(fs.existsSync(auditPath), false, 'a rejected quota writer must not append an intent');
-  assert.equal(fs.existsSync(lockPath), true, 'a stale mutation lock is not auto-removed');
+    );
+    assert.deepEqual(loadBotQuotas(dir), [original]);
+    assert.equal(fs.existsSync(lockPath), false, 'dead quota owner lock is reclaimed');
+    assert.equal(fs.existsSync(auditPath), true);
 
-  fs.unlinkSync(lockPath);
-  const original = setBotQuota(
-    dir,
-    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
-    'admin',
-  );
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
-  assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), /locked by another writer/);
-  assert.deepEqual(loadBotQuotas(dir), [original]);
-  assert.deepEqual(readFleetAuditEvents(dir).map((event) => event.action), ['quota.set.requested', 'quota.set.applied']);
+    fs.writeFileSync(lockPath, deadOwner, 'utf8');
+    assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), true);
+    assert.deepEqual(loadBotQuotas(dir), []);
+    assert.equal(fs.existsSync(lockPath), false, 'dead quota owner lock is reclaimed for removal');
+  } finally {
+    fs.rmSync(lockPath, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
-
-test('quotas: an active audit writer lock blocks set and remove before state changes', () => {
+test('quotas: stale audit owner is recovered before state reads and quota writes', () => {
   const dir = tmpDir();
   const auditPath = path.join(dir, 'fleet.jsonl');
   const lockPath = `${auditPath}.lock`;
-
-  // Simulate a different process holding the exclusive append lock.
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
-  assert.throws(
-    () => setBotQuota(
+  const deadOwner = JSON.stringify({
+    pid: 2147483647,
+    hostname: os.hostname(),
+    token: 'dead-process-owner-token-00000001',
+    acquiredAt: new Date(0).toISOString(),
+  }) + '\n';
+  try {
+    fs.writeFileSync(lockPath, deadOwner, 'utf8');
+    setBotQuota(
       dir,
       { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
       'admin',
-    ),
-    /locked by another writer/,
-  );
-  assert.deepEqual(loadBotQuotas(dir), []);
-  assert.equal(fs.existsSync(auditPath), false, 'a rejected writer must not create the audit log');
-  assert.equal(fs.existsSync(lockPath), true, 'a busy/stale lock is never removed automatically');
-  assert.throws(() => readFleetAuditEvents(dir), /locked by another writer/);
-  assert.throws(() => verifyFleetAuditLog(dir), /locked by another writer/);
-
-  fs.unlinkSync(lockPath);
-  const original = setBotQuota(
-    dir,
-    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
-    'admin',
-  );
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
-  assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), /locked by another writer/);
-  assert.deepEqual(loadBotQuotas(dir), [original]);
-  assert.throws(() => readFleetAuditEvents(dir), /locked by another writer/);
-  assert.throws(() => verifyFleetAuditLog(dir), /locked by another writer/);
-  fs.unlinkSync(lockPath);
-  assert.equal(verifyFleetAuditLog(dir).ok, true);
+    );
+    assert.equal(fs.existsSync(lockPath), false, 'dead audit lock is reclaimed before mutation');
+    assert.deepEqual(readFleetAuditEvents(dir).map((event) => event.action), ['quota.set.requested', 'quota.set.applied']);
+    assert.equal(verifyFleetAuditLog(dir).ok, true);
+  } finally {
+    fs.rmSync(lockPath, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
-
 test('quotas: corrupt audit chain blocks set and remove before state changes', () => {
   const dir = tmpDir();
   const original = setBotQuota(
