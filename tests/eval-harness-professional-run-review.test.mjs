@@ -9,6 +9,20 @@ const COMPONENT_PATH = path.join(REPO, 'apps/desktop/src/renderer/components/Eva
 const STYLE_PATH = path.join(REPO, 'apps/desktop/src/renderer/components/EvalHarnessView.css');
 const APP_PATH = path.join(REPO, 'apps/desktop/src/renderer/App.tsx');
 const LOCALES = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
+const CHECK_KIND_LABEL_KEYS = [
+  'evalHarness.checkKind.toolUsed',
+  'evalHarness.checkKind.toolNotUsed',
+  'evalHarness.checkKind.noErrors',
+  'evalHarness.checkKind.tokensUnder',
+  'evalHarness.checkKind.durationUnder',
+  'evalHarness.checkKind.fileChanged',
+  'evalHarness.checkKind.textContains',
+];
+const REPORT_STATUS_LABEL_KEYS = [
+  'evalHarness.reportStatus.passed',
+  'evalHarness.reportStatus.failed',
+  'evalHarness.reportStatus.skipped',
+];
 
 const read = (file) => fs.readFileSync(file, 'utf8');
 
@@ -65,9 +79,25 @@ test('Eval Harness styles support narrow windows, keyboard, reduced motion and h
   assert.match(styles, /var\(--accent\)/);
 });
 
+test('Eval Harness localizes machine check kinds and report status labels', () => {
+  const source = read(COMPONENT_PATH);
+  assert.ok(source.includes('t(CHECK_KIND_LABEL_KEYS[kind])'));
+  assert.ok(!source.includes('{kind}</option>'), 'machine check identifiers must not be displayed as labels');
+  for (const status of ['PASS', 'FAIL', 'SKIP']) {
+    assert.ok(!source.includes('<span>' + status + '</span>'), 'report status must use translated labels: ' + status);
+  }
+  for (const key of CHECK_KIND_LABEL_KEYS) {
+    assert.ok(source.includes("'" + key + "'"), 'missing check-kind translation mapping: ' + key);
+  }
+  for (const key of REPORT_STATUS_LABEL_KEYS) {
+    assert.ok(source.includes("t('" + key + "')"), 'missing report status translation: ' + key);
+  }
+});
+
 test('Eval Harness translation keys exist in every shipped locale', () => {
   const source = read(COMPONENT_PATH);
   const keys = [...source.matchAll(/t\('([a-zA-Z0-9_.]+)'/g)].map((match) => match[1]);
+  keys.push(...CHECK_KIND_LABEL_KEYS, ...REPORT_STATUS_LABEL_KEYS);
   for (const locale of LOCALES) {
     const dictionary = JSON.parse(read(path.join(REPO, 'apps/desktop/src/renderer/i18n/locales', locale + '.json')));
     for (const key of keys) {

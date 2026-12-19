@@ -33,6 +33,16 @@ interface Props {
 
 const CHECK_KINDS = ['tool-used', 'tool-not-used', 'no-errors', 'tokens-under', 'duration-under', 'file-changed', 'text-contains'] as const;
 
+const CHECK_KIND_LABEL_KEYS: Record<(typeof CHECK_KINDS)[number], string> = {
+  'tool-used': 'evalHarness.checkKind.toolUsed',
+  'tool-not-used': 'evalHarness.checkKind.toolNotUsed',
+  'no-errors': 'evalHarness.checkKind.noErrors',
+  'tokens-under': 'evalHarness.checkKind.tokensUnder',
+  'duration-under': 'evalHarness.checkKind.durationUnder',
+  'file-changed': 'evalHarness.checkKind.fileChanged',
+  'text-contains': 'evalHarness.checkKind.textContains',
+};
+
 export default function EvalHarnessView({ onBack }: Props) {
   const t = useT();
   const [suites, setSuites] = useState<EvalSuiteView[]>([]);
@@ -366,7 +376,7 @@ export default function EvalHarnessView({ onBack }: Props) {
                     <span>{t('evalHarness.addCheck')}</span>
                     <select value={checkKind} onChange={(e) => setCheckKind(e.target.value as (typeof CHECK_KINDS)[number])} disabled={busy}>
                       {CHECK_KINDS.map((kind) => (
-                        <option key={kind} value={kind}>{kind}</option>
+                        <option key={kind} value={kind}>{t(CHECK_KIND_LABEL_KEYS[kind])}</option>
                       ))}
                     </select>
                   </label>
@@ -437,13 +447,13 @@ export default function EvalHarnessView({ onBack }: Props) {
                     })}
                   >
                     <div className="eval-harness__stat eval-harness__stat--pass">
-                      <strong>{report.passed}</strong><span>PASS</span>
+                      <strong>{report.passed}</strong><span>{t('evalHarness.reportStatus.passed')}</span>
                     </div>
                     <div className="eval-harness__stat eval-harness__stat--fail">
-                      <strong>{report.failed}</strong><span>FAIL</span>
+                      <strong>{report.failed}</strong><span>{t('evalHarness.reportStatus.failed')}</span>
                     </div>
                     <div className="eval-harness__stat">
-                      <strong>{report.skipped.length}</strong><span>SKIP</span>
+                      <strong>{report.skipped.length}</strong><span>{t('evalHarness.reportStatus.skipped')}</span>
                     </div>
                     <div className="eval-harness__stat eval-harness__stat--rate">
                       <strong>{Math.round(report.passRate * 100)}%</strong><span>{t('evalHarness.v2.passRate')}</span>
