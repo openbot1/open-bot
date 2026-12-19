@@ -77,3 +77,14 @@ test('remote task board does not misreport unavailable cost as zero', () => {
   assert.ok(source.includes("totalCost === null ? '—'"));
   assert.ok(source.includes("task.costUsd === null ? '—'"));
 });
+
+
+test('renderer OpenBotApi mirrors the trusted A2A remote task board IPC contract', () => {
+  const api = read('apps/desktop/src/renderer/global.d.ts');
+  const types = read('apps/desktop/src/renderer/types.ts');
+
+  assert.ok(api.includes('A2aRemoteTaskBoardView'));
+  assert.ok(api.includes('listA2aRemoteTasks(): Promise<A2aRemoteTaskBoardView>'));
+  assert.ok(types.includes('export interface A2aRemoteTaskBoardView'));
+  assert.ok(types.includes('costUsd: number | null;'));
+});

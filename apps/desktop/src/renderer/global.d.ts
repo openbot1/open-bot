@@ -7,6 +7,7 @@
  */
 import type {
   A2aPersistStatusView,
+  A2aRemoteTaskBoardView,
   A2aSendResultView,
   AgentTemplateLike,
   ApiStatusView,
@@ -275,6 +276,7 @@ export interface OpenBotApi {
   testConnection(providerId: string): Promise<{ ok: boolean; error?: string; models?: unknown }>;
   listTasks(botId: string): Promise<TaskView[]>;
   // v0.28: trạng thái lưu task A2A (cảnh báo UI khi lưu lỗi).
+  listA2aRemoteTasks(): Promise<A2aRemoteTaskBoardView>;
   getA2aPersistStatus(): Promise<A2aPersistStatusView>;
   onA2aPersistStatus(cb: (payload: A2aPersistStatusView) => void): () => void;
   // v0.31 (P1-2): A2A client — agent ngoài đã tin tưởng.
