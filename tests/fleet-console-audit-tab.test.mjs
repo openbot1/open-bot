@@ -47,6 +47,8 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(view.includes("detailPhase === 'intent'"), 'quota write-ahead intents retain their own phase');
   assert.ok(view.includes("event.phase === 'intent'"), 'intent-only quota records can be distinguished from requested phases');
   assert.ok(view.includes("t('fleetConsole.auditPhaseIntent')"), 'intent-only quota records have a localized label');
+  const visiblePhaseLabel = view.slice(view.indexOf('{event.unresolved'), view.indexOf('</span>', view.indexOf('{event.unresolved')));
+  assert.ok(visiblePhaseLabel.includes("event.phase === 'intent'"), 'the intent phase is visible in the chip text, not only its aria-label');
   assert.ok(view.includes("t('fleetConsole.auditPhaseUnresolved')"), 'unresolved outcome has a localized label');
   assert.ok(view.includes("t('fleetConsole.auditUnresolvedSummary'"), 'one summary alert reports unresolved transactions in the visible history');
   assert.ok(view.includes("role=\"alert\"" ), 'the unresolved summary is announced once as an alert');
@@ -64,7 +66,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
 
 test('Fleet audit tab labels and states exist in every supported locale', () => {
   const locales = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
-  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.auditUnresolvedSummary","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
+  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseIntent","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.auditUnresolvedSummary","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
   let expectedKeyCount;
   for (const locale of locales) {
     const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
