@@ -148,7 +148,7 @@ async function connectCdp() {
   let lastFetchError = null;
   let lastTargets = null;
   while (Date.now() < deadline) {
-    cdpPort ??= readDevToolsPort();
+    cdpPort ??= readDevToolsPort(USER_DATA_DIR);
     if (cdpPort !== null) {
       try {
         const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
