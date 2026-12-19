@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './FleetConsoleView.css';
 import type { ReactNode } from 'react';
 import type {
@@ -103,6 +103,7 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mutationLockRef = useRef(false);
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(null);
   const [newUserId, setNewUserId] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
@@ -163,11 +164,22 @@ export default function FleetConsoleView({ onBack }: Props) {
     }
   }, [selectedQuotaBotId, selectedQuota]);
 
+  function beginMutation(): boolean {
+    if (mutationLockRef.current) return false;
+    mutationLockRef.current = true;
+    setBusy(true);
+    return true;
+  }
+
+  function endMutation(): void {
+    mutationLockRef.current = false;
+    setBusy(false);
+  }
+
   async function handleAddUser() {
-    if (!newUserId.trim()) return;
+    if (!newUserId.trim() || !beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const user = await callOpenBot<FleetConsoleUserView>('fleet:console-add-user', 'addFleetConsoleUser', {
         userId: newUserId.trim(),
@@ -182,14 +194,14 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
   async function handleSetRole(userId: string, role: FleetConsoleRoleView) {
+    if (!beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const updated = await callOpenBot<FleetConsoleUserView>('fleet:console-set-role', 'setFleetConsoleRole', {
         userId,
@@ -200,14 +212,14 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
   async function handleRemoveUser(userId: string) {
+    if (!beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const result = await callOpenBot<{ removed: boolean }>(
         'fleet:console-remove-user',
@@ -220,7 +232,7 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
@@ -236,7 +248,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setActionError(t('fleetConsole.quotaError'));
       return;
     }
-    setBusy(true);
+    if (!beginMutation()) return;
     try {
       const saved = await callOpenBot<BotQuotaView>('fleet:quotas-set', 'setBotQuota', {
         botId: selectedQuotaBotId,
@@ -252,14 +264,14 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
   async function handleRemoveQuota(botId: string) {
+    if (!beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const removed = await callOpenBot<{ removed: boolean }>('fleet:quotas-remove', 'removeBotQuota', botId);
       if (!removed?.removed) throw new Error(t('fleetConsole.actionError'));
@@ -268,7 +280,7 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
