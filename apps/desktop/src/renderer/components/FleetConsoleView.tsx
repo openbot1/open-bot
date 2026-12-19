@@ -600,8 +600,8 @@ export default function FleetConsoleView({ onBack }: Props) {
                 <p className="fleet-console-meta">{t('fleetConsole.auditDisclaimer')}</p>
               </div>
               <div className="fleet-console-user-actions">
-                <button type="button" className="fleet-console-button" onClick={() => void loadAudit()} disabled={auditLoading}>{t('fleetConsole.auditRefresh')}</button>
-                <button type="button" className="fleet-console-button fleet-console-button--primary" onClick={() => void verifyAudit()} disabled={auditVerifying}>{t('fleetConsole.auditVerify')}</button>
+                <button type="button" className="fleet-console-button" onClick={() => void loadAudit()} disabled={auditLoading || auditVerifying}>{t('fleetConsole.auditRefresh')}</button>
+                <button type="button" className="fleet-console-button fleet-console-button--primary" onClick={() => void verifyAudit()} disabled={auditLoading || auditVerifying}>{t('fleetConsole.auditVerify')}</button>
               </div>
             </div>
             {auditVerification && (
