@@ -2944,6 +2944,7 @@
   "fleetConsole.auditLoadError": "无法加载 Fleet 审计历史记录。",
   "fleetConsole.auditPhaseApplied": "已应用",
   "fleetConsole.auditPhaseFailed": "失败",
+  "fleetConsole.auditPhaseIntent": "已记录意图",
   "fleetConsole.auditPhaseRequested": "已请求",
   "fleetConsole.auditPhaseUnresolved": "结果未确定",
   "fleetConsole.auditRefresh": "刷新历史",
