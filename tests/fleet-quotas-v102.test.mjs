@@ -169,6 +169,36 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
 });
 
+test('quotas: an active quota mutation lock blocks set and remove before state changes', () => {
+  const dir = tmpDir();
+  const lockPath = `${getFleetQuotasPath(dir)}.mutation.lock`;
+  const auditPath = path.join(dir, 'fleet.jsonl');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
+
+  assert.throws(
+    () => setBotQuota(
+      dir,
+      { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+      'admin',
+    ),
+    /locked by another writer/,
+  );
+  assert.deepEqual(loadBotQuotas(dir), []);
+  assert.equal(fs.existsSync(auditPath), false, 'a rejected quota writer must not append an intent');
+  assert.equal(fs.existsSync(lockPath), true, 'a stale mutation lock is not auto-removed');
+
+  fs.unlinkSync(lockPath);
+  const original = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
+  assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), /locked by another writer/);
+  assert.deepEqual(loadBotQuotas(dir), [original]);
+  assert.deepEqual(readFleetAuditEvents(dir).map((event) => event.action), ['quota.set.requested']);
+});
+
 test('quotas: an active audit writer lock blocks set and remove before state changes', () => {
   const dir = tmpDir();
   const auditPath = path.join(dir, 'fleet.jsonl');
