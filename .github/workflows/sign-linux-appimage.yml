@@ -146,6 +146,9 @@ jobs:
             echo "bundle_path=$bundle_path"
             echo "bundle_name=$bundle_name"
             echo "sha256=$actual_sha256"
+            echo "asset_id=$asset_id"
+            echo "asset_size=$asset_size"
+            echo "asset_digest=$asset_digest"
           } >> "$GITHUB_OUTPUT"
 
       # Pin both the installer action and the Cosign binary version.
@@ -158,6 +161,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          APPIMAGE_NAME: ${{ inputs.appimage_asset }}
+          APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}
+          APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}
+          APPIMAGE_ASSET_DIGEST: ${{ steps.artifact.outputs.asset_digest }}
         shell: bash
         run: |
           set -euo pipefail
@@ -185,6 +192,16 @@ jobs:
               echo "::error::The exact release must still be a draft before requesting a signing identity."
               exit 1
             }
+
+          jq -e --arg name "$APPIMAGE_NAME" --arg asset_id "$APPIMAGE_ASSET_ID" \
+            --arg asset_size "$APPIMAGE_ASSET_SIZE" --arg asset_digest "$APPIMAGE_ASSET_DIGEST" \
+            '([.assets[]? | select(.name == $name)] | length == 1) and
+             ([.assets[]? | select(.name == $name and (.id | tostring) == $asset_id and
+               (.size | tostring) == $asset_size and .digest == $asset_digest and .state == "uploaded")] | length == 1)' \
+            <<<"$release_json" >/dev/null || {
+              echo "::error::AppImage release asset changed after download; refusing to sign."
+              exit 1
+            }
       - name: Sign and locally verify the AppImage bundle
         id: signing
         env:
@@ -205,6 +222,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          APPIMAGE_NAME: ${{ inputs.appimage_asset }}
+          APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}
+          APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}
+          APPIMAGE_ASSET_DIGEST: ${{ steps.artifact.outputs.asset_digest }}
         shell: bash
         run: |
           set -euo pipefail
@@ -233,10 +254,24 @@ jobs:
               exit 1
             }
 
+          jq -e --arg name "$APPIMAGE_NAME" --arg asset_id "$APPIMAGE_ASSET_ID" \
+            --arg asset_size "$APPIMAGE_ASSET_SIZE" --arg asset_digest "$APPIMAGE_ASSET_DIGEST" \
+            '([.assets[]? | select(.name == $name)] | length == 1) and
+             ([.assets[]? | select(.name == $name and (.id | tostring) == $asset_id and
+               (.size | tostring) == $asset_size and .digest == $asset_digest and .state == "uploaded")] | length == 1)' \
+            <<<"$release_json" >/dev/null || {
+              echo "::error::AppImage release asset changed during signing; refusing to upload its bundle."
+              exit 1
+            }
+
       - name: Upload the Sigstore bundle to the same draft release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          APPIMAGE_NAME: ${{ inputs.appimage_asset }}
+          APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}
+          APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}
+          APPIMAGE_ASSET_DIGEST: ${{ steps.artifact.outputs.asset_digest }}
           BUNDLE_PATH: ${{ steps.artifact.outputs.bundle_path }}
           BUNDLE_NAME: ${{ steps.artifact.outputs.bundle_name }}
           APPIMAGE_SHA256: ${{ steps.artifact.outputs.sha256 }}
@@ -268,13 +303,18 @@ jobs:
           gh api -H "Accept: application/vnd.github+json" \
             "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$release_after"
           jq -e --arg tag "$RELEASE_TAG" --arg bundle "$BUNDLE_NAME" \
+            --arg name "$APPIMAGE_NAME" --arg asset_id "$APPIMAGE_ASSET_ID" \
+            --arg asset_size "$APPIMAGE_ASSET_SIZE" --arg asset_digest "$APPIMAGE_ASSET_DIGEST" \
             '.tag_name == $tag and .draft == true and
+             ([.assets[]? | select(.name == $name)] | length == 1) and
+             ([.assets[]? | select(.name == $name and (.id | tostring) == $asset_id and
+               (.size | tostring) == $asset_size and .digest == $asset_digest and .state == "uploaded")] | length == 1) and
              ([.assets[]? | select(.name == $bundle and .state == "uploaded" and
                .size > 0 and (.digest | type == "string") and
                (.digest | startswith("sha256:")))] | length == 1)' \
             "$release_after" >/dev/null \
             || {
-              echo "::error::Sigstore bundle was not confirmed on the still-draft release."
+              echo "::error::AppImage asset identity or Sigstore bundle changed before post-upload confirmation."
               exit 1
             }
 
