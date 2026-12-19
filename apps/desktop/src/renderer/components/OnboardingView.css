@@ -11,6 +11,11 @@
   color: var(--text);
 }
 
+/* Retain the legacy first-run hook without its old 620px layout constraint. */
+.onboarding-screen.onboarding {
+  max-width: 1080px;
+}
+
 .onboarding-shell {
   overflow: hidden;
   border: 1px solid var(--border);
