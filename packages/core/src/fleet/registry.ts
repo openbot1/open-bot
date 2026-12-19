@@ -11,6 +11,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { writeFleetFileAtomically } from './atomicFile';
 import type {
   CreateFleetWorkspaceInput,
   FleetMember,
@@ -180,19 +181,11 @@ export function loadFleetWorkspaces(rootDir: string): FleetWorkspace[] {
   return validateFleetWorkspaces(parsed);
 }
 
-/** Ghi registry (ghi atomic: file tạm + đổi tên, 0600). */
+/** Ghi registry: temp file fsync → atomic rename → directory fsync. */
 export function saveFleetWorkspaces(rootDir: string, list: FleetWorkspace[]): void {
   const valid = validateFleetWorkspaces(list);
   const filePath = getFleetRegistryPath(rootDir);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
-  try {
-    fs.chmodSync(tmp, 0o600);
-  } catch {
-    // Windows không có chmod POSIX — bỏ qua.
-  }
-  fs.renameSync(tmp, filePath);
+  writeFleetFileAtomically(filePath, `${JSON.stringify(valid, null, 2)}\n`, 0o600);
 }
 
 export function findFleetWorkspace(list: FleetWorkspace[], id: string): FleetWorkspace | undefined {

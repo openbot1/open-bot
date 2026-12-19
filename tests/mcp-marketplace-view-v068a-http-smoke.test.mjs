@@ -33,19 +33,21 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const FAKE_HTTP_SERVER = path.join(REPO, 'tests', 'mcp-marketplace-probe-fake-http-server.mjs');
-const CDP_PORT = 9900 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v068a-smoke-xdg-'));
+const cdpUserDataDir = path.join(xdgDir, 'open-bot');
 let child = null;
+let childStderr = '';
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -179,21 +181,35 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
   while (Date.now() < deadline) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      const exitReason = child.exitCode !== null ? `code ${child.exitCode}` : `signal ${child.signalCode}`;
+      throw new Error(`Electron exited before exposing its DevTools page (${exitReason}).\\n${childStderr}`);
     }
-    await sleep(500);
+
+    // Ask Chromium for an OS-assigned port. A process-id-derived fixed port can
+    // collide with another Electron smoke running in parallel on the same runner.
+    const port = readDevToolsPort(cdpUserDataDir);
+    if (port !== null) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      } catch {
+        // Chromium may publish DevToolsActivePort before its page target is ready.
+      }
+    }
+    await sleep(250);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s.\\n${childStderr}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   await waitForMount();
@@ -210,12 +226,15 @@ async function waitForMount() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  childStderr = '';
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${cdpUserDataDir}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { childStderr = (childStderr + chunk).slice(-8000); });
   await connectCdp();
 }
 

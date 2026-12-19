@@ -22,11 +22,15 @@ export {
   getFleetAuditPath,
   getFleetDecisionsPath,
   listFleetAuditEvents,
+  projectFleetAuditRendererEvent,
+  projectFleetDecisionRendererEvent,
   listFleetDecisions,
   readFleetAuditEvents,
   readFleetDecisions,
   verifyFleetAuditLog,
   verifyFleetDecisionLog,
+  withFleetAuditTransaction,
+  withFleetAuditTransactionAsync,
 } from './audit';
 export { checkFleetCapacity, sumAllocatedFleetResources } from './capacity';
 export {
@@ -73,6 +77,7 @@ export {
   FleetServiceManager,
 } from './service';
 export type { FleetServiceManagerOptions, FleetServiceStatus } from './service';
+export type { FleetDecisionRendererEvent } from './audit';
 export type {
   CreateFleetWorkspaceInput,
   FleetCapacityCheck,
@@ -89,6 +94,7 @@ export type {
   FleetWorkspaceStatus,
   NewFleetDecisionInput,
 } from './types';
+export type { FleetAuditRendererEvent } from './audit';
 export { FLEET_ROLES } from './types';
 export {
   FLEET_CONSOLE_ACTIONS,
@@ -162,7 +168,6 @@ export {
   getFleetQuotasPath,
   loadBotQuotas,
   removeBotQuota,
-  saveBotQuotas,
   setBotQuota,
   summarizeBotUsage,
   validateBotQuota,

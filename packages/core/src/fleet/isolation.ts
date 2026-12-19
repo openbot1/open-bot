@@ -137,10 +137,18 @@ export function resolveFleetWorkspacePath(workspace: FleetWorkspace, relPath: st
 }
 
 function realpathExisting(p: string): string {
+  const resolved = path.resolve(p);
   try {
-    return fs.realpathSync(p);
-  } catch {
-    return path.resolve(p);
+    return fs.realpathSync(resolved);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') throw error;
+    const parent = path.dirname(resolved);
+    if (parent === resolved) throw error;
+    // Resolve the nearest existing ancestor before appending the missing
+    // suffix. A lexical fallback would let a symlinked parent escape a Fleet
+    // root when the final workspace directory has not been created yet.
+    return path.join(realpathExisting(parent), path.basename(resolved));
   }
 }
 
@@ -166,12 +174,25 @@ export function writeWorkspaceFile(workspace: FleetWorkspace, relPath: string, c
 }
 
 /** Thư mục gốc của fleet (để kiểm tra rootDir workspace nằm trong đó). */
-export function assertWorkspaceRootInsideFleet(fleetRoot: string, rootDir: string): void {
+/**
+ * Canonicalize and validate a workspace root before storing or using it.
+ * Resolving existing ancestors catches symlink aliases even when the final
+ * workspace directory has not been created yet.
+ */
+export function resolveFleetWorkspaceRootInsideFleet(fleetRoot: string, rootDir: string): string {
   const fleetReal = realpathExisting(path.resolve(fleetRoot));
   const dirReal = realpathExisting(path.resolve(rootDir));
-  if (dirReal !== fleetReal && !dirReal.startsWith(`${fleetReal}${path.sep}`)) {
-    throw new Error('Thư mục workspace phải nằm trong thư mục gốc của fleet.');
+  // A workspace must be a dedicated descendant, never the Fleet data
+  // directory itself. Equality would let workspace operations overwrite or
+  // recursively delete fleet.json, audit logs, quotas and console users.
+  if (dirReal === fleetReal || !dirReal.startsWith(`${fleetReal}${path.sep}`)) {
+    throw new Error('Thư mục workspace phải nằm trong thư mục gốc của fleet và phải là thư mục con riêng biệt (không được trùng root fleet).');
   }
+  return dirReal;
+}
+
+export function assertWorkspaceRootInsideFleet(fleetRoot: string, rootDir: string): void {
+  resolveFleetWorkspaceRootInsideFleet(fleetRoot, rootDir);
 }
 
 /** Tên host + user hiện tại (để ghi audit actor mặc định). */
