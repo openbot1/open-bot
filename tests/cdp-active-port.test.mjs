@@ -68,3 +68,8 @@ test('MCP marketplace smoke harnesses seed registry in the isolated Electron use
     );
   }
 });
+
+test('packaged Electron verifier retries transient Windows profile cleanup locks', () => {
+  const source = fs.readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
+  assert.match(source, /rmSync\(userDataDir, \{ recursive: true, force: true, maxRetries: 8, retryDelay: 250 \}\)/);
+});
