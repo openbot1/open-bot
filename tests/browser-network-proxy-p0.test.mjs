@@ -675,11 +675,11 @@ test('browser proxy destroys an established HTTPS CONNECT upstream when the clie
 
   const response = await rawProxyRequest(
     proxy.server,
-    'CONNECT established-close.test:443 HTTP/1.1\\r\\n' +
-      'Host: established-close.test:443\\r\\n\\r\\n',
+    'CONNECT established-close.test:443 HTTP/1.1\r\n' +
+      'Host: established-close.test:443\r\n\r\n',
   );
   clientSocket = response.socket;
-  assert.match(response.headers, /^HTTP\\/1.1 200 Connection Established/);
+  assert.match(response.headers, /^HTTP\/1.1 200 Connection Established/);
   assert.ok(upstreamPeer, 'the controlled upstream must have accepted the tunnel');
 
   clientSocket.destroy();
@@ -697,8 +697,8 @@ test('browser proxy destroys an established WebSocket upstream when the client d
     upstreamPeer = socket;
     socket.on('data', () => {
       socket.write(
-        'HTTP/1.1 101 Switching Protocols\\r\\n' +
-        'Connection: Upgrade\\r\\nUpgrade: websocket\\r\\n\\r\\n',
+        'HTTP/1.1 101 Switching Protocols\r\n' +
+        'Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
       );
     });
     // Keep the peer open after a half-close so the proxy must destroy it.
@@ -725,12 +725,12 @@ test('browser proxy destroys an established WebSocket upstream when the client d
 
   const response = await rawProxyRequest(
     proxy.server,
-    'GET ws://established-close.test/socket HTTP/1.1\\r\\n' +
-      'Host: established-close.test\\r\\n' +
-      'Connection: Upgrade\\r\\nUpgrade: websocket\\r\\n\\r\\n',
+    'GET ws://established-close.test/socket HTTP/1.1\r\n' +
+      'Host: established-close.test\r\n' +
+      'Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
   );
   clientSocket = response.socket;
-  assert.match(response.headers, /^HTTP\\/1.1 101 Switching Protocols/);
+  assert.match(response.headers, /^HTTP\/1.1 101 Switching Protocols/);
   assert.ok(upstreamPeer, 'the controlled upstream must have accepted the WebSocket');
 
   clientSocket.destroy();
