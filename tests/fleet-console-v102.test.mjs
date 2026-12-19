@@ -229,3 +229,27 @@ test('overview: unmeasured usage is null, never faked to zero', () => {
   assert.equal(row.diskUsedPercent, null);
   assert.equal(row.cpuSecondsTotal, null);
 });
+
+
+test('console: held audit lock refuses role change before user snapshot mutation', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  try {
+    fleetConsole.addUser({ userId: 'lock-user', role: 'admin' }, 'seed-admin');
+    const lockPath = path.join(dir, 'fleet.jsonl.lock');
+    fs.writeFileSync(lockPath, JSON.stringify({
+      pid: process.pid,
+      hostname: os.hostname(),
+      token: 'console-held-audit-lock-token-01',
+      acquiredAt: new Date().toISOString(),
+    }) + '\n', 'utf8');
+
+    assert.throws(
+      () => fleetConsole.setRole('lock-user', 'viewer', 'seed-admin'),
+      /already held by an async mutation in this process/,
+    );
+    assert.equal(fleetConsole.getUser('lock-user')?.role, 'admin');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
