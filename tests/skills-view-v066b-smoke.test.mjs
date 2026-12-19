@@ -33,6 +33,7 @@ const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron')
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const CDP_PORT = 9700 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
+const UI_ARTIFACT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance');
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -108,6 +109,20 @@ async function sendCdp(method, params = {}) {
     });
     ws.send(JSON.stringify({ id, method, params }));
   });
+}
+
+async function saveUiScreenshot(name) {
+  const result = await sendCdp('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+    captureBeyondViewport: true,
+  });
+  assert.ok(result?.data, 'Chromium must return a PNG screenshot for the UI evidence artifact');
+  fs.mkdirSync(UI_ARTIFACT_DIR, { recursive: true });
+  const filePath = path.join(UI_ARTIFACT_DIR, name);
+  fs.writeFileSync(filePath, Buffer.from(result.data, 'base64'));
+  assert.ok(fs.statSync(filePath).size > 0, 'the saved UI evidence screenshot must not be empty');
+  return filePath;
 }
 
 async function connectCdp() {
@@ -275,6 +290,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
       assert.ok(layout.documentWidth <= width && layout.bodyWidth <= width, `onboarding must not overflow horizontally at ${width}px`);
       assert.ok(layout.shellLeft >= -1 && layout.shellRight <= width + 1, `onboarding shell must fit the ${width}px viewport`);
       assert.equal(layout.columns, width <= 760 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
+      await saveUiScreenshot(`onboarding-${width}.png`);
     }
   } finally {
     await sendCdp('Emulation.clearDeviceMetricsOverride');
@@ -296,6 +312,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'picking Skills in the menu',
   );
   await waitFor(`document.body.textContent.includes('code-review')`, 15_000, 'builtin skills to list');
+  await saveUiScreenshot('skills-list.png');
 
   // View the full SKILL.md of a builtin skill.
   assert.equal(await clickTestId('skill-view-code-review'), true, 'clicking view content on code-review');
@@ -305,6 +322,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'SKILL.md panel to show the code-review body',
   );
   const content = await evalJs(`document.querySelector('[data-testid="skill-content"]').textContent`);
+  await saveUiScreenshot('skills-code-review-detail.png');
   assert.ok(content.includes('name: code-review'), 'panel shows the frontmatter');
   assert.ok(content.includes('description: Review code changes'), 'panel shows the description');
 
