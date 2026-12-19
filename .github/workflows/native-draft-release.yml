@@ -18,7 +18,7 @@ on:
           - linux
 
 permissions:
-  contents: write
+  contents: read
 
 # Serialize all target uploads for a tag so electron-builder does not race
 # multiple draft-release mutations.
@@ -34,19 +34,23 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
     steps:
-      - name: Require dispatch from the default branch
+      - name: Require dispatch from protected main
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "::error::Run this workflow from main; the selected input tag is checked out separately."
+          if [[ "$GITHUB_REF_TYPE" != "branch" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Dispatch this workflow from main; pull requests and other refs are not release sources."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_PROTECTED" != "true" ]]; then
+            echo "::error::GitHub reports that main is not protected by an active branch rule or ruleset."
             exit 1
           fi
 
-      - name: Checkout the requested release tag
-        uses: actions/checkout@v4
+      - name: Checkout the immutable main commit that triggered this dispatch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: refs/tags/${{ inputs.release_tag }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -64,7 +68,7 @@ jobs:
           const tag = process.env.RELEASE_TAG;
           const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const version = manifest.version;
-          if (typeof version !== 'string' || !/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+          if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
             throw new Error('Root package.json has no valid release version.');
           }
 
@@ -76,20 +80,26 @@ jobs:
             throw new Error(`Requested tag ${tag} does not match root version ${version}.`);
           }
 
-          const describedTag = execFileSync('git', ['describe', '--tags', '--exact-match', 'HEAD'], {
+          const tagRef = `refs/tags/${tag}`;
+          execFileSync('git', ['check-ref-format', tagRef]);
+          const tagSha = execFileSync('git', ['rev-parse', '--verify', `${tagRef}^{commit}`], {
             encoding: 'utf8',
           }).trim();
-          if (describedTag !== tag) {
-            throw new Error(`Checked-out source is tagged ${describedTag}, not requested tag ${tag}.`);
-          }
-
           const sourceSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          if (sourceSha !== process.env.GITHUB_SHA) {
+            throw new Error('Checked-out source does not match the protected main dispatch commit.');
+          }
+          if (tagSha !== sourceSha) {
+            throw new Error(`Requested tag ${tag} points to ${tagSha}, not protected main commit ${sourceSha}.`);
+          }
           if (!/^[a-f0-9]{40}$/i.test(sourceSha)) throw new Error('Unable to resolve a full source commit SHA.');
           fs.appendFileSync(process.env.GITHUB_OUTPUT, "source_sha=" + sourceSha + "\n");
           console.log(`Validated ${tag} at source ${sourceSha}.`);
           NODE
 
   release-mac:
+    permissions:
+      contents: write
     name: Build, test, sign and upload macOS draft artifacts
     if: inputs.target == 'mac'
     needs: validate-release-ref
@@ -98,20 +108,29 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Electron runtime binary for direct renderer harnesses
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions
         run: npm run version:check
@@ -166,6 +185,8 @@ jobs:
           NODE
 
   release-win:
+    permissions:
+      contents: write
     name: Build, test, Authenticode-sign and upload Windows draft artifacts
     if: inputs.target == 'win'
     needs: validate-release-ref
@@ -174,20 +195,29 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Electron runtime binary for direct renderer harnesses
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions
         run: npm run version:check
@@ -240,6 +270,8 @@ jobs:
           NODE
 
   release-linux:
+    permissions:
+      contents: write
     name: Build and upload unsigned Linux draft artifacts
     if: inputs.target == 'linux'
     needs: validate-release-ref
@@ -248,20 +280,29 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout validated source SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.validate-release-ref.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Electron runtime binary for direct renderer harnesses
+        run: node node_modules/electron/install.js
 
       - name: Verify synchronized versions
         run: npm run version:check
