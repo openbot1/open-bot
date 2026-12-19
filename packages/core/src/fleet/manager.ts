@@ -895,7 +895,12 @@ function isPidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // EPERM means the process exists but this caller cannot signal it.
+    // Only ESRCH proves the PID is absent; fail closed for unknown errors.
+    if (code === 'EPERM') return true;
+    if (code === 'ESRCH') return false;
+    throw error;
   }
 }

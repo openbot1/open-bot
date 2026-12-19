@@ -268,3 +268,28 @@ test('service: stopByPid refuses a live process that is not this workspace worke
   }
 });
 
+
+
+test('service: stopByPid treats EPERM as a live process and refuses unverifiable identity', async () => {
+  const manager = new FleetServiceManager();
+  const workspace = ws();
+  const originalKill = process.kill;
+  process.kill = function (pid, signal) {
+    if (pid === process.pid && signal === 0) {
+      const error = new Error('permission denied');
+      error.code = 'EPERM';
+      throw error;
+    }
+    return originalKill.call(process, pid, signal);
+  };
+  try {
+    await assert.rejects(
+      () => manager.stopByPid(workspace.id, process.pid),
+      /process identity (could not be verified|no longer matches)/,
+      'EPERM must not make a live PID look stopped',
+    );
+  } finally {
+    process.kill = originalKill;
+    await manager.dispose();
+  }
+});

@@ -417,3 +417,41 @@ test('manager: getStatus khi pid đã lưu chết → báo stopped (không báo 
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('manager: EPERM while probing a persisted PID blocks duplicate service start', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const created = await manager.createWorkspace({ name: 'permission-probe', osUser: 'permission-probe' }, 'root');
+    saveFleetWorkspaces(
+      rootDir,
+      manager.listWorkspaces().map((workspace) => (
+        workspace.id === created.id
+          ? { ...workspace, serviceState: 'starting', pid: process.pid }
+          : workspace
+      )),
+    );
+    const originalKill = process.kill;
+    process.kill = function (pid, signal) {
+      if (pid === process.pid && signal === 0) {
+        const error = new Error('permission denied');
+        error.code = 'EPERM';
+        throw error;
+      }
+      return originalKill.call(process, pid, signal);
+    };
+    try {
+      await assert.rejects(
+        () => manager.startService(created.id, 'root'),
+        /already has a live service PID/,
+        'EPERM must not permit a duplicate worker to start',
+      );
+      assert.equal(manager.getStatus(created.id).service.pid, process.pid);
+    } finally {
+      process.kill = originalKill;
+    }
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
