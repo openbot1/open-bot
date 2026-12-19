@@ -185,10 +185,9 @@ test('fleet file lock: a killed OS process owner is reclaimed without losing the
   await withTempRoot(async (rootDir) => {
     const lockPath = join(rootDir, 'fleet.jsonl.lock');
     const fileLockModuleUrl = new URL('../packages/core/dist/fleet/fileLock.js', import.meta.url).href;
-    const lockedFilePath = join(rootDir, 'fleet.jsonl');
     const childSource = `
       import { withFleetFileLockAsync } from ${JSON.stringify(fileLockModuleUrl)};
-      await withFleetFileLockAsync(${JSON.stringify(lockedFilePath)}, async () => {
+      await withFleetFileLockAsync(${JSON.stringify(lockPath)}, async () => {
         process.stdout.write('FLEET_FILE_LOCK_HELD\\n');
         await new Promise(() => {});
       });
