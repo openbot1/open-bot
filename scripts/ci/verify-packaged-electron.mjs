@@ -338,7 +338,26 @@ try {
   assert.equal(browserCard.visible, true, 'Browser security status card must be visible');
   assert.equal(browserCard.controls, 0, 'read-only Browser security card must not expose enable/retry controls on the healthy status path');
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser egress IPC and Security Settings status card are live.`);
+  const vaultDeadline = Date.now() + 20_000;
+  let vaultSection = null;
+  while (Date.now() < vaultDeadline) {
+    vaultSection = await evaluate(`(() => {
+      const section = document.querySelector('[data-section="vault"]');
+      if (!section) return null;
+      const bounds = section.getBoundingClientRect();
+      return {
+        title: section.querySelector('h3')?.textContent?.trim() ?? '',
+        visible: bounds.width > 0 && bounds.height > 0 && getComputedStyle(section).visibility !== 'hidden',
+      };
+    })()`);
+    if (vaultSection?.title) break;
+    await sleep(200);
+  }
+  assert.ok(vaultSection, 'Settings → Security must render the Vault section');
+  assert.ok(vaultSection.title.length > 0, 'Vault section title must be localized and visible');
+  assert.equal(vaultSection.visible, true, 'Vault section must be visible in packaged Settings');
+
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser egress IPC, Security → Vault and Browser status card are live.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
