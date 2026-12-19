@@ -77,6 +77,8 @@ jobs:
 
       # Node's native shard selection splits test files, not estimated runtime.
       # The progress reporter exposes the last started file; it does not rebalance shards.
+      # Bound a stuck individual test and exit after all known tests finish,
+      # even if a child leaves an otherwise-active event-loop handle.
       # Split an individually oversized test file or add a reviewed time-balanced manifest
       # if any one file can still exceed this job's 330-minute limit.
       - name: Test (Linux, under xvfb, eight file shards)
@@ -87,6 +89,8 @@ jobs:
           --test-reporter=./scripts/ci/test-file-progress-reporter.mjs
           --test-reporter-destination=stdout
           --test-reporter-destination=stderr
+          --test-timeout=600000
+          --test-force-exit
 
   platform:
     name: platform tests (${{ matrix.os }})

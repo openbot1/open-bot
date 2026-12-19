@@ -91,6 +91,11 @@ test('authoritative full suite uses eight Linux-only file shards with a 330-minu
   assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
 });
 
+test('Linux full-suite runner bounds stuck tests and exits after completed tests', () => {
+  assert.ok(normalizedFullSuite.includes('--test-timeout=600000'), 'each test must have a 10-minute ceiling');
+  assert.ok(normalizedFullSuite.includes('--test-force-exit'), 'completed test files must not hang on leaked event-loop handles');
+});
+
 test('Linux full-suite command keeps spec output and adds file-level progress diagnostics', () => {
   assert.ok(normalizedFullSuite.includes('--test-reporter=spec'));
   assert.ok(normalizedFullSuite.includes('--test-reporter=./scripts/ci/test-file-progress-reporter.mjs'));
