@@ -1,6 +1,9 @@
 {
   "a2a.actionError": "Could not complete the A2A action. Check the agent and try again.",
   "a2a.back": "← Back to chat",
+  "a2a.copiedResult": "Copied to clipboard.",
+  "a2a.copyFailed": "Could not copy the result.",
+  "a2a.copyResult": "Copy result",
   "a2a.empty": "No trusted A2A agents yet.",
   "a2a.emptyResult": "(Empty)",
   "a2a.intro": "Delegate work to a specialist agent outside open-bot over the A2A standard. Only agents you trust here can be called by bots via the a2a_send tool — a bot can never trust a stranger agent by itself.",

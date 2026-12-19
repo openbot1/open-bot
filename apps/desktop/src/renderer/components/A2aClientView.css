@@ -371,6 +371,28 @@
 
 .a2a-client-task-result p span { color: var(--text-dim); }
 
+.a2a-client-task-result__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.a2a-client-task-result__copy {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 32px;
+  white-space: nowrap;
+}
+
+.a2a-client-task-result__copy-status {
+  min-height: 1em;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .a2a-client-task-result pre {
   max-width: 100%;
   margin: 0;
@@ -451,6 +473,7 @@
   .a2a-client-agent { padding: 12px; }
   .a2a-client-agent__actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .a2a-client-button { width: 100%; }
+  .a2a-client-task-result__copy { width: auto; }
   .a2a-client-panel__footer { align-items: stretch; }
   .a2a-client-panel__footer .a2a-client-button { flex: 1 1 100%; }
 }
