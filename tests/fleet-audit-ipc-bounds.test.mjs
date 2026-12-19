@@ -51,6 +51,21 @@ test('Fleet audit renderer query returns a bounded newest tail and projection ex
   }
 });
 
+test('Fleet audit renderer projection derives terminal phases from action suffixes', () => {
+  const projected = projectFleetAuditRendererEvent({
+    id: 'audit-event-1',
+    seq: 1,
+    at: Date.now(),
+    actor: 'operator',
+    action: 'workspace.rename.applied',
+    target: 'workspace:alpha',
+    prevHash: '0'.repeat(64),
+    hash: '1'.repeat(64),
+  });
+  assert.equal(projected.phase, 'applied');
+  assert.equal('detail' in projected, false);
+});
+
 test('Fleet audit list clamps caller-supplied limits', () => {
   const root = mkdtempSync(join(tmpdir(), 'fleet-audit-limit-'));
   try {
