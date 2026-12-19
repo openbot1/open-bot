@@ -355,7 +355,7 @@ export function projectFleetAuditRendererEvent(event: AuditEvent): FleetAuditRen
   const detail = event.detail ?? {};
   const allowedPhases = ['intent', 'requested', 'applied', 'failed'] as const;
   const detailPhase = allowedPhases.find((phase) => detail.phase === phase);
-  const suffixPhase = event.action.match(/\\.(requested|applied|failed)$/)?.[1] as
+  const suffixPhase = event.action.match(/\.(requested|applied|failed)$/)?.[1] as
     | 'requested' | 'applied' | 'failed' | undefined;
   const phase = detailPhase ?? suffixPhase;
   const transactionId = typeof detail.transactionId === 'string' &&
