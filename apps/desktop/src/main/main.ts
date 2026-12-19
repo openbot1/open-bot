@@ -11240,12 +11240,35 @@ function registerIpc(): void {
 
   registerMainWindowIpcHandler('fleet:audit', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listAudit({
-      ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
-      ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
-      ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
-      ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
-      ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+    const records = getFleetManager().listAudit({
+      ...(typeof rec.actor === 'string' ? { actor: rec.actor.slice(0, 128) } : {}),
+      ...(typeof rec.action === 'string' ? { action: rec.action.slice(0, 160) } : {}),
+      ...(typeof rec.target === 'string' ? { target: rec.target.slice(0, 256) } : {}),
+      ...(typeof rec.since === 'number' && Number.isFinite(rec.since) ? { since: rec.since } : {}),
+      ...(typeof rec.until === 'number' && Number.isFinite(rec.until) ? { until: rec.until } : {}),
+      // The renderer needs the tail of the log to correlate transaction phases;
+      // never serialize unbounded history or raw operational detail over IPC.
+      limit: 100,
+    });
+    return records.map((event) => {
+      const detail = event.detail ?? {};
+      const phase = ['intent', 'requested', 'applied', 'failed'].includes(String(detail.phase))
+        ? detail.phase as 'intent' | 'requested' | 'applied' | 'failed'
+        : undefined;
+      const transactionId = typeof detail.transactionId === 'string' &&
+        detail.transactionId.length > 0 && detail.transactionId.length <= 96
+        ? detail.transactionId
+        : undefined;
+      return {
+        id: event.id.slice(0, 96),
+        seq: event.seq,
+        at: event.at,
+        actor: event.actor.slice(0, 128),
+        action: event.action.slice(0, 160),
+        target: event.target.slice(0, 256),
+        ...(phase ? { phase } : {}),
+        ...(transactionId ? { transactionId } : {}),
+      };
     });
   });
 
