@@ -318,16 +318,21 @@ export function verifyFleetAuditLog(rootDir: string): AuditVerifyResult {
 
 export function listFleetAuditEvents(
   rootDir: string,
-  filter: { actor?: string; action?: string; target?: string; since?: number; until?: number } = {},
+  filter: { actor?: string; action?: string; target?: string; since?: number; until?: number; limit?: number } = {},
 ): AuditEvent[] {
-  return readFleetAuditEvents(rootDir).filter((event) => {
-    if (filter.actor !== undefined && event.actor !== filter.actor) return false;
-    if (filter.action !== undefined && event.action !== filter.action) return false;
-    if (filter.target !== undefined && event.target !== filter.target) return false;
-    if (filter.since !== undefined && event.at < filter.since) return false;
-    if (filter.until !== undefined && event.at > filter.until) return false;
-    return true;
-  });
+  const limit = typeof filter.limit === 'number' && Number.isFinite(filter.limit)
+    ? Math.max(1, Math.min(500, Math.floor(filter.limit)))
+    : 100;
+  return readFleetAuditEvents(rootDir)
+    .filter((event) => {
+      if (filter.actor !== undefined && event.actor !== filter.actor) return false;
+      if (filter.action !== undefined && event.action !== filter.action) return false;
+      if (filter.target !== undefined && event.target !== filter.target) return false;
+      if (filter.since !== undefined && event.at < filter.since) return false;
+      if (filter.until !== undefined && event.at > filter.until) return false;
+      return true;
+    })
+    .slice(-limit);
 }
 
 // ---------------------------------------------------------------------------
