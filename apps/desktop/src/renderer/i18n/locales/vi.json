@@ -2944,6 +2944,7 @@
   "fleetConsole.auditLoadError": "Không thể tải lịch sử kiểm toán Fleet.",
   "fleetConsole.auditPhaseApplied": "Đã áp dụng",
   "fleetConsole.auditPhaseFailed": "Thất bại",
+  "fleetConsole.auditPhaseIntent": "Đã ghi nhận ý định",
   "fleetConsole.auditPhaseRequested": "Đã yêu cầu",
   "fleetConsole.auditPhaseUnresolved": "Chưa xác định kết quả",
   "fleetConsole.auditRefresh": "Tải lại nhật ký",
