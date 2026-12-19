@@ -37,3 +37,27 @@ test('Voice v26 workspace is responsive and supports forced-colors and reduced m
   assert.ok(styles.includes(':focus-visible'));
   assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'));
 });
+
+
+test('Voice v26 dynamic status labels use complete locale keys', () => {
+  for (const key of [
+    'voice.v26.panel.idle',
+    'voice.v26.panel.noSession',
+    'voice.v26.panel.listening',
+    'voice.v26.panel.thinking',
+    'voice.v26.panel.speaking',
+    'voice.v26.panel.interrupted',
+    'voice.v26.panel.degraded',
+    'voice.v26.panel.error',
+    'voice.v26.panel.state',
+    'voice.v26.panel.off',
+    'voice.v26.panel.light',
+    'voice.v26.panel.heavy',
+  ]) {
+    assert.ok(component.includes(`labelKey: '${key}'`), `missing locale mapping for ${key}`);
+  }
+  assert.ok(component.includes('t(stateLabelKey)'));
+  assert.ok(component.includes('t(degradedLevelLabelKey)'));
+  assert.ok(component.includes('t(degradedPolicyLabelKey)'));
+  assert.ok(!component.includes("t('voice.v26.panel.' +"));
+});
