@@ -65,7 +65,8 @@ test('isolation: đọc/ghi đúng workspace được, đọc chéo bằng ../ b
   assert.throws(() => readWorkspaceFile(alice, '/etc/passwd'), /tương đối|nằm ngoài workspace/);
   assert.throws(() => readWorkspaceFile(alice, 'nope.txt'), /ENOENT/);
   assert.doesNotThrow(() => assertWorkspaceRootInsideFleet(fleetRoot, rootA));
-  assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, '/etc'), /phải nằm trong thư mục gốc của fleet/);
+  assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, fleetRoot), /không được trùng root fleet/);
+  assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, '/etc'), /phải là thư mục con riêng biệt/);
 });
 
 test('isolation: missing workspace descendants resolve symlinked existing ancestors', () => {
