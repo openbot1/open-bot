@@ -2951,6 +2951,7 @@
   "fleetConsole.auditTarget": "Đối tượng",
   "fleetConsole.auditTitle": "Lịch sử kiểm toán Fleet",
   "fleetConsole.auditTransaction": "Giao dịch",
+  "fleetConsole.auditUnresolvedSummary": "Có {count} giao dịch kiểm toán chưa xác định kết quả trong lịch sử đang hiển thị.",
   "fleetConsole.auditVerified": "Chuỗi hash hợp lệ",
   "fleetConsole.auditVerify": "Kiểm tra toàn vẹn",
   "fleetConsole.auditVerifyError": "Không thể xác minh lịch sử kiểm toán Fleet.",
