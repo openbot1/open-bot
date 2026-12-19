@@ -180,6 +180,80 @@ test('fleet audit transaction: competing OS process waits for an async writer an
   });
 });
 
+
+test('fleet file lock: a killed OS process owner is reclaimed without losing the next audit write', async () => {
+  await withTempRoot(async (rootDir) => {
+    const lockPath = join(rootDir, 'fleet.jsonl.lock');
+    const fileLockModuleUrl = new URL('../packages/core/dist/fleet/fileLock.js', import.meta.url).href;
+    const lockedFilePath = join(rootDir, 'fleet.jsonl');
+    const childSource = `
+      import { withFleetFileLockAsync } from ${JSON.stringify(fileLockModuleUrl)};
+      await withFleetFileLockAsync(${JSON.stringify(lockedFilePath)}, async () => {
+        process.stdout.write('FLEET_FILE_LOCK_HELD\\n');
+        await new Promise(() => {});
+      });
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', childSource], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    const childExit = new Promise((resolve) => {
+      child.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+
+    let output = '';
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(
+        `child did not acquire Fleet file lock: ${stderr}`,
+      )), 5_000);
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+        if (output.includes('FLEET_FILE_LOCK_HELD\\n')) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      child.once('exit', (code, signal) => {
+        if (!output.includes('FLEET_FILE_LOCK_HELD\\n')) {
+          clearTimeout(timer);
+          reject(new Error(`child exited before lock acquisition (code=${code}, signal=${signal}): ${stderr}`));
+        }
+      });
+    });
+
+    try {
+      const owner = JSON.parse(readFileSync(lockPath, 'utf8'));
+      assert.equal(owner.pid, child.pid, 'the published lock owner must identify the live child process');
+      assert.equal(owner.hostname, hostname());
+      assert.equal(typeof owner.token, 'string');
+      assert.equal(child.kill(), true, 'the child holding the lock must be terminable');
+      const exit = await childExit;
+      assert.ok(exit.code !== 0 || exit.signal, 'the child must have exited before stale-owner recovery');
+
+      appendFleetAuditEvent(rootDir, {
+        actor: 'parent-after-crash',
+        action: 'workspace.rename',
+        target: 'workspace:after-crash',
+      });
+
+      assert.equal(existsSync(lockPath), false, 'the stale child lock must be reclaimed and the parent lease released');
+      assert.equal(existsSync(`${lockPath}.reaper`), false, 'the reaper lease must also be released');
+      const events = readFleetAuditEvents(rootDir);
+      assert.deepEqual(events.map((event) => event.action), ['workspace.rename']);
+      assert.equal(verifyFleetAuditLog(rootDir).ok, true);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+    }
+  });
+});
+
 test('fleet audit transaction: a dead local lock owner is reclaimed before mutation', () => {
   withTempRoot((rootDir) => {
     const lockPath = join(rootDir, 'fleet.jsonl.lock');
