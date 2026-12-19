@@ -43,6 +43,7 @@ import {
 import {
   A2A_DEFAULT_NETWORK_POLICY,
   assertA2aUrlAllowed,
+  isLoopbackUrl,
   type A2aNetworkPolicy,
 } from './network';
 import {
@@ -157,6 +158,7 @@ export async function fetchWithA2aNetworkPolicy(
   networkPolicy: A2aNetworkPolicy = A2A_DEFAULT_NETWORK_POLICY,
 ): Promise<Response> {
   let currentUrl = new URL(url);
+  const initialUrlIsLoopback = isLoopbackUrl(currentUrl.toString());
   let requestInit: RequestInit = { ...init, redirect: 'manual' };
   const maxRedirects = 5;
 
@@ -174,6 +176,10 @@ export async function fetchWithA2aNetworkPolicy(
     }
 
     const nextUrl = new URL(location, currentUrl);
+    if (!initialUrlIsLoopback && isLoopbackUrl(nextUrl.toString())) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new A2aError('A2A external endpoint redirect to loopback was blocked.');
+    }
     assertA2aUrlAllowed(nextUrl.toString(), networkPolicy);
 
     const method = (requestInit.method ?? 'GET').toUpperCase();
