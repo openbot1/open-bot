@@ -2951,6 +2951,7 @@
   "fleetConsole.auditTarget": "Cible",
   "fleetConsole.auditTitle": "Historique d’audit Fleet",
   "fleetConsole.auditTransaction": "Transaction",
+  "fleetConsole.auditUnresolvedSummary": "{count} transactions d’audit non résolues dans l’historique affiché.",
   "fleetConsole.auditVerified": "Chaîne de hachage vérifiée",
   "fleetConsole.auditVerify": "Vérifier l’intégrité",
   "fleetConsole.auditVerifyError": "Impossible de vérifier l’historique d’audit Fleet.",
