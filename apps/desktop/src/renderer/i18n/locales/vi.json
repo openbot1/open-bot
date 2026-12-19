@@ -1925,6 +1925,7 @@
   "evalHarness.noSuites": "Chưa có eval suite nào.",
   "evalHarness.passed": "Đạt",
   "evalHarness.report": "Báo cáo",
+  "evalHarness.reportSkipped": "Bỏ qua",
   "evalHarness.reportSummary": "{passed} đạt · {failed} không đạt · {skipped} bỏ qua · tỉ lệ đạt {rate}%",
   "evalHarness.runError": "Không chạy được suite này.",
   "evalHarness.runForCase": "Run",
