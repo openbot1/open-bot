@@ -26,15 +26,16 @@ test('first-run onboarding is a labelled, busy-aware setup workspace', () => {
   assert.match(source, /aria-labelledby="onboarding-title"/);
   assert.match(source, /aria-describedby="onboarding-intro"/);
   assert.match(source, /aria-busy=\{creatingSample\}/);
+  assert.match(source, /const stripStepOrdinal = \(title: string\) => title\.replace\(\/\^\\s\*\\d\+\\\.\\s\*\//);
   assert.match(source, /<h1 id="onboarding-title">/);
 });
 
 test('all three setup steps and local-first model paths remain visible', () => {
   assert.match(source, /onboarding\.step1Title/);
   assert.match(source, /onboarding\.step2Title/);
-  assert.match(source, /<h2>\{t\('onboarding\.step1Title'\)\}<\/h2>/);
-  assert.match(source, /<h2>\{t\('onboarding\.step2Title'\)\}<\/h2>/);
-  assert.match(source, /<h2>\{t\('onboarding\.step3Title'\)\}<\/h2>/);
+  assert.match(source, /stripStepOrdinal\(t\('onboarding\.step1Title'\)\)/);
+  assert.match(source, /stripStepOrdinal\(t\('onboarding\.step2Title'\)\)/);
+  assert.match(source, /stripStepOrdinal\(t\('onboarding\.step3Title'\)\)/);
   assert.match(source, /onboardingModelPaths\(\)\.map\(\(p\) =>/);
   assert.match(source, /data-model-path=\{p\.id\}/);
   assert.match(css, /\.onboarding-screen\.onboarding \{\s*max-width: 1080px;/);
