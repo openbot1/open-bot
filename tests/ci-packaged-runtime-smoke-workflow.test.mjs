@@ -13,6 +13,11 @@ test('packaged Electron runtime smoke is PR-only, read-only and covers all deskt
   assert.ok(workflow.includes('pull_request:'));
   assert.ok(workflow.includes('push:'));
   assert.ok(workflow.includes('ui/onboarding-professional-first-run-20261219'));
+  assert.ok(workflow.includes('ui/eval-harness-packaged-smoke-20261219'));
+  assert.ok(workflow.includes('- main'));
+  assert.ok(workflow.includes('ui/fleet-console-professional-surface-20261218'));
+  assert.ok(workflow.includes('github.event_name'));
+  assert.ok(workflow.includes('github.ref'));
   assert.ok(workflow.includes('permissions:\n  contents: read'));
   assert.ok(workflow.includes('persist-credentials: false'));
   assert.ok(workflow.includes('cancel-in-progress: true'));
@@ -32,6 +37,9 @@ test('packaged Electron runtime smoke is PR-only, read-only and covers all deskt
   assert.ok(launcher.includes('window.openBot'));
   assert.ok(launcher.includes('rootMounted'));
   assert.ok(launcher.includes('signalPackagedApp'));
+  assert.ok(launcher.includes("execFileSync('taskkill'"), 'Windows cleanup must terminate the Electron process tree');
+  assert.ok(launcher.includes("'/T'") && launcher.includes("'/F'"), 'Windows cleanup must use taskkill tree/force flags');
+  assert.ok(launcher.includes('maxRetries: 8') && launcher.includes('retryDelay: 250'), 'temporary profile cleanup must retry transient Windows file locks');
   assert.ok(portHelper.includes('DevToolsActivePort'));
   assert.ok(portHelper.includes('EBUSY'));
 });
