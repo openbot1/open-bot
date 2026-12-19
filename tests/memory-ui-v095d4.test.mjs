@@ -273,6 +273,7 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
   assert.equal(await evalJs(clickTestId('memory-search-btn')), true, 're-listing');
   await waitFor(`document.querySelectorAll('[data-testid^="memory-row-"]').length === 2`, 10_000, 'both rows back');
   assert.equal(await evalJs(clickTestId('memory-edit-mem-1')), true, 'clicking edit');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-1'", 3000, 'editing focuses the memory value editor');
   assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-1"]', 'thích phở gà')), true, 'editing value');
   assert.equal(await evalJs(clickTestId('memory-save-mem-1')), true, 'clicking save');
   await waitFor(bodyHas('Đã cập nhật memory.'), 10_000, 'update notice');
