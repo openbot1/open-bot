@@ -73,3 +73,10 @@ test('packaged Electron verifier retries transient Windows profile cleanup locks
   const source = fs.readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
   assert.match(source, /rmSync\(userDataDir, \{ recursive: true, force: true, maxRetries: 8, retryDelay: 250 \}\)/);
 });
+
+test('Windows packaged Electron cleanup terminates the entire process tree', () => {
+  const source = fs.readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes("execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F']"));
+  assert.ok(source.includes('timeout: 10_000'));
+  assert.ok(source.includes('windowsHide: true'));
+});
