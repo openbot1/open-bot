@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(new URL('../apps/desktop/src/renderer/components/MemoryView.tsx', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../apps/desktop/src/renderer/components/MemoryView.css', import.meta.url), 'utf8');
+
+test('Memory workspace exposes a keyboard-operable tablist and labelled panel', () => {
+  assert.match(source, /role="tablist"/);
+  assert.match(source, /aria-orientation="horizontal"/);
+  assert.match(source, /role="tab"/);
+  assert.match(source, /aria-selected=\{tab ===/);
+  assert.match(source, /aria-controls="memory-tab-panel"/);
+  assert.match(source, /tabIndex=\{tab ===/);
+  assert.match(source, /case 'ArrowRight'/);
+  assert.match(source, /case 'ArrowLeft'/);
+  assert.match(source, /case 'Home'/);
+  assert.match(source, /case 'End'/);
+  assert.match(source, /role="tabpanel"/);
+  assert.match(source, /aria-labelledby=\{\x60memory-tab-\$\{tab\}\x60\}/);
+});
+
+test('Memory workspace visual system stays responsive and accessible', () => {
+  assert.match(css, /overflow-x:\s*auto/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(max-width: 480px\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+  assert.match(css, /var\(--bg-panel\)/);
+  assert.match(css, /var\(--text-dim\)/);
+});
+
+test('Memory workspace protects newer bot/search snapshots from stale loads', () => {
+  assert.match(source, /const loadSequence = useRef\(0\)/);
+  assert.match(source, /const requestId = \+\+loadSequence\.current/);
+  assert.match(source, /if \(requestId !== loadSequence\.current\) return/);
+  assert.match(source, /if \(requestId === loadSequence\.current\) setLoading\(false\)/);
+  assert.match(source, /loadSequence\.current \+= 1/);
+});
