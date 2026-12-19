@@ -58,6 +58,8 @@ test('ProfileSection sanitizes credential-bearing load/save exceptions before di
     'Profile save rejected api_key=INLINE_PROFILE_KEY',
     'https://user:INLINE_PROFILE_PASSWORD@profile.example/update',
     'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'X-API-Key: INLINE_HEADER_KEY',
+    'X-Auth-Token: INLINE_HEADER_TOKEN',
     'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_PROFILE_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
   ];
   for (const message of messages) {
