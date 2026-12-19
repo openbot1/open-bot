@@ -66,11 +66,29 @@ jobs:
         run: bash .github/scripts/install-linux-test-deps.sh
       - name: Run real Electron UI acceptance and capture screenshots
         run: xvfb-run -a node --test tests/skills-view-v066b-smoke.test.mjs
+      - name: Verify the complete visual evidence matrix
+        if: always()
+        shell: bash
+        run: |
+          for file in \
+            onboarding-1280.png \
+            onboarding-960.png \
+            onboarding-800.png \
+            onboarding-390.png \
+            skills-list.png \
+            skills-code-review-detail.png
+          do
+            test -s "artifacts/ui-acceptance/$file" || {
+              echo "::error::Missing visual evidence image: $file"
+              exit 1
+            }
+          done
+
       - name: Upload visual review evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: onboarding-ui-visual-evidence
           path: artifacts/ui-acceptance/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
