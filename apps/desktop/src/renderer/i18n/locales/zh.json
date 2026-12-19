@@ -2951,6 +2951,7 @@
   "fleetConsole.auditTarget": "目标",
   "fleetConsole.auditTitle": "Fleet 审计历史",
   "fleetConsole.auditTransaction": "事务",
+  "fleetConsole.auditUnresolvedSummary": "当前显示的历史记录中有 {count} 个未解决的审计事务。",
   "fleetConsole.auditVerified": "哈希链验证通过",
   "fleetConsole.auditVerify": "验证完整性",
   "fleetConsole.auditVerifyError": "无法验证 Fleet 审计历史记录。",
