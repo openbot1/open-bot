@@ -34,7 +34,7 @@ test('all three setup steps and local-first model paths remain visible', () => {
   assert.match(source, /onboarding\.step2Title/);
   assert.match(source, /onboarding\.step3Title/);
   assert.match(source, /onboardingModelPaths\(\)\.map/);
-  assert.match(source, /data-model-path=\{path\.id\}/);
+  assert.match(source, /data-model-path=\{p\.id\}/);
 });
 
 test('creation actions preserve callback wiring and announce busy or error states', () => {
