@@ -28,6 +28,8 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(verifyAudit.includes("setAuditVerifyError(t('fleetConsole.auditVerifyError'))"), 'verification failures have their own localized state');
   assert.ok(view.includes('auditLoadError && <p'), 'history error is announced separately');
   assert.ok(view.includes('auditVerifyError && <p'), 'verification error is announced separately');
+  assert.match(view, /onClick=\{\(\) => void loadAudit\(\)\} disabled=\{auditLoading \|\| auditVerifying\}/, 'history refresh is disabled while either audit request is active');
+  assert.match(view, /onClick=\{\(\) => void verifyAudit\(\)\} disabled=\{auditLoading \|\| auditVerifying\}/, 'verification is disabled while either audit request is active');
   assert.ok(!view.includes('auditError'), 'history and verification do not share one error state');
   assert.ok(view.includes("error && tab !== 'audit'"), 'overview errors do not hide the independent audit tab');
   assert.ok(view.includes("{tab === 'audit' && ("), 'audit remains available during overview loading failures');
