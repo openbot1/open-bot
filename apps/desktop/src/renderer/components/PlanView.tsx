@@ -55,6 +55,7 @@ import {
   type UiStuckReason,
   type UiStuckReport,
 } from './planStore';
+import './PlanView.css';
 
 interface PlanTemplateOption {
   id: string;
@@ -396,17 +397,22 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   };
 
   return (
-    <div className="main" data-testid="plan-view">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>{t('planner.title')}</h2>
+    <div className="main plan-view" data-testid="plan-view">
+      <header className="plan-header">
+        <div className="plan-header-copy">
+          <h2 className="plan-title">{t('planner.title')}</h2>
+          <p className="plan-intro">{t('planner.intro')}</p>
+        </div>
         <button className="btn secondary" onClick={onBack}>
           {t('planner.back')}
         </button>
-      </div>
-      <p style={{ color: 'var(--text-dim)', margin: '8px 0 0' }}>{t('planner.intro')}</p>
+      </header>
 
-      <h3 style={{ marginTop: 20 }}>{t('planner.createTitle')}</h3>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+      <div className="plan-workspace">
+        <aside className="plan-sidebar" aria-label={t('planner.createTitle')}>
+          <section className="plan-panel plan-builder">
+            <h3 className="plan-section-title">{t('planner.createTitle')}</h3>
+            <div className="plan-form">
         <input
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
@@ -433,12 +439,14 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             {t('planner.create')}
           </button>
         </div>
-      </div>
+            </div>
+          </section>
 
-      {/* v0.98: run-bound plan — the same title/steps, created in the
-          coordinator so a real run executes them. */}
-      <h3 style={{ marginTop: 20 }}>{t('planner.createRunPlan')}</h3>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+          {/* v0.98: run-bound plan — the same title/steps, created in the
+              coordinator so a real run executes them. */}
+          <section className="plan-panel plan-run-plan">
+            <h3 className="plan-section-title">{t('planner.createRunPlan')}</h3>
+            <div className="plan-form">
         <select
           value={runPlanBotId}
           onChange={(e) => setRunPlanBotId(e.target.value)}
@@ -462,13 +470,14 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             {t('planner.createRunPlan')}
           </button>
         </div>
-      </div>
+            </div>
+          </section>
 
-      {/* v0.98: create a run plan from a coordinator template. */}
+          {/* v0.98: create a run plan from a coordinator template. */}
       {templates.length > 0 && (
-        <>
-          <h3 style={{ marginTop: 20 }}>{t('planner.templatesTitle')}</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+        <section className="plan-panel plan-template-panel">
+          <h3 className="plan-section-title">{t('planner.templatesTitle')}</h3>
+          <div className="plan-form">
             <select
               value={selectedTemplateId}
               onChange={(e) => {
@@ -517,64 +526,55 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               </button>
             </div>
           </div>
-        </>
+        </section>
       )}
 
-      {notice && <p role="status" style={{ color: 'var(--text-dim)' }}>{notice}</p>}
+      {notice && <p role="status" className="plan-notice">{notice}</p>}
 
-      {store.plans.length > 0 && (
-        <>
-          <h3 style={{ marginTop: 24 }}>{t('planner.listTitle')}</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {store.plans.length > 0 && (
+            <section className="plan-panel plan-list-panel">
+              <h3 className="plan-section-title">{t('planner.listTitle')}</h3>
+              <div className="plan-list">
             {store.plans.map((plan) => (
               <button
                 key={plan.id}
                 type="button"
-                className="btn secondary"
+                className="btn secondary plan-row"
                 data-testid="plan-row"
                 data-plan-id={plan.id}
+                aria-pressed={selectedPlan?.id === plan.id}
                 onClick={() => setSelectedPlanId(plan.id)}
-                style={{
-                  borderColor: selectedPlan?.id === plan.id ? 'var(--accent, #2563eb)' : undefined,
-                }}
               >
                 {plan.title} ({planProgressOf(plan).percent}%)
               </button>
             ))}
-          </div>
-        </>
-      )}
+              </div>
+            </section>
+          )}
+        </aside>
 
-      {selectedPlan && progress && (
-        <div style={{ marginTop: 20 }} data-testid="plan-detail" data-plan-id={selectedPlan.id}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h3 style={{ margin: 0 }}>{selectedPlan.title}</h3>
+        <section className="plan-detail-shell" aria-label={t('planner.listTitle')}>
+          {selectedPlan && progress && (
+            <div className="plan-detail-card" data-testid="plan-detail" data-plan-id={selectedPlan.id}>
+              <div className="plan-detail-header">
+                <h3 className="plan-detail-title">{selectedPlan.title}</h3>
             <button
               className="btn danger"
               onClick={() => void deleteSelected()}
             >
               {t('planner.delete')}
-            </button>
-          </div>
-          {/* v0.98: live binding badges + attach the plan to the next chat run. */}
+                </button>
+              </div>
+              {/* v0.98: live binding badges + attach the plan to the next chat run. */}
           {(selectedPlan.remote || selectedPlan.live || selectedPlan.resumed) && (
-            <div
-              style={{
-                display: 'flex',
-                gap: 12,
-                marginTop: 8,
-                flexWrap: 'wrap',
-                fontSize: 13,
-                color: 'var(--text-dim)',
-              }}
-            >
+            <div className="plan-badges">
               {selectedPlan.remote && <span data-testid="plan-badge-remote">● {t('planner.remotePlan')}</span>}
               {selectedPlan.live && <span data-testid="plan-badge-live">● {t('planner.liveRunning')}</span>}
               {selectedPlan.resumed && <span data-testid="plan-badge-resumed">● {t('planner.resumed')}</span>}
             </div>
           )}
           {selectedPlan.remote && (
-            <div style={{ marginTop: 8 }}>
+            <div className="plan-attach">
               <button
                 className="btn secondary"
                 onClick={() => {
@@ -590,29 +590,18 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               </button>
             </div>
           )}
-          {selectedPlan.detail && <p style={{ color: 'var(--text-dim)' }}>{selectedPlan.detail}</p>}
+          {selectedPlan.detail && <p className="plan-detail-description">{selectedPlan.detail}</p>}
           <div
+            className="plan-progress-track"
             role="progressbar"
+            aria-labelledby="plan-progress-summary"
             aria-valuenow={progress.percent}
             aria-valuemin={0}
             aria-valuemax={100}
-            style={{
-              height: 8,
-              borderRadius: 4,
-              background: 'var(--border)',
-              marginTop: 8,
-              overflow: 'hidden',
-            }}
           >
-            <div
-              style={{
-                width: `${progress.percent}%`,
-                height: '100%',
-                background: 'var(--accent, #2563eb)',
-              }}
-            />
+            <div className="plan-progress-fill" style={{ width: `${progress.percent}%` }} />
           </div>
-          <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+          <p id="plan-progress-summary" className="plan-progress-summary">
             {t('planner.progress', {
               done: String(progress.done),
               total: String(progress.total),
@@ -625,12 +614,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             <div
               role="alert"
               data-testid="plan-stuck-banner"
-              style={{
-                border: '1px solid #b45309',
-                borderRadius: 8,
-                padding: '10px 12px',
-                marginTop: 8,
-              }}
+              className="plan-banner plan-banner--warning"
             >
               <strong>{t('planner.stuckTitle')}</strong>
               <div>{stuckReasonLabel(stuckShown.reason)}</div>
@@ -648,16 +632,11 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             <div
               role="alert"
               data-testid="plan-replan-banner"
-              style={{
-                border: '1px solid #2563eb',
-                borderRadius: 8,
-                padding: '10px 12px',
-                marginTop: 8,
-              }}
+              className="plan-banner plan-banner--info"
             >
               <strong>{t('planner.replanTitle')}</strong>
               <div>{selectedPlan.replanProposal.summary}</div>
-              <ul style={{ margin: '6px 0', paddingLeft: 18, fontSize: 13 }}>
+              <ul className="plan-change-list">
                 {selectedPlan.replanProposal.changes.map((c, i) => (
                   <li key={i}>
                     {t(`planner.replanChange.${c.type}`)}
@@ -665,7 +644,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
                   </li>
                 ))}
               </ul>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <div className="plan-replan-actions">
                 <button
                   className="btn"
                   onClick={() => void decideProposal('approve')}
@@ -689,11 +668,11 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           {/* v0.98: a coordinator plan's steps are driven by its run —
               manual dispatch would only mutate localStorage. */}
           {selectedPlan.remote ? (
-            <p style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 12 }}>
+            <p className="plan-muted-note">
               {t('planner.remoteManaged')}
             </p>
           ) : (
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <div className="plan-dispatch-controls">
               <select
                 value={dispatchBotId}
                 onChange={(e) => setDispatchBotId(e.target.value)}
@@ -713,12 +692,12 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             </div>
           )}
 
-          <ol style={{ marginTop: 16, paddingLeft: 20 }}>
+          <ol className="plan-step-list">
             {selectedPlan.steps.map((step) => (
-              <li key={step.id} data-testid="plan-step" data-step-id={step.id} style={{ marginBottom: 10 }}>
-                <span style={{ marginRight: 8 }}>{STATUS_ICON[step.status]}</span>
+              <li key={step.id} className={`plan-step plan-step--${step.status}`} data-testid="plan-step" data-step-id={step.id}>
+                <span className="plan-step-icon" aria-hidden="true">{STATUS_ICON[step.status]}</span>
                 <strong>{step.title}</strong>
-                <span style={{ color: 'var(--text-dim)', fontSize: 13 }}>
+                <span className="plan-step-meta">
                   {' '}
                   — {t(`planner.status.${step.status}`)}
                   {step.assigneeBotId
@@ -727,12 +706,12 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
                   {step.attempts > 0 ? ` · ${t('planner.attempts', { count: String(step.attempts) })}` : ''}
                 </span>
                 {step.error && (
-                  <div style={{ fontSize: 13, color: '#b91c1c' }}>{step.error}</div>
+                  <div className="plan-step-error">{step.error}</div>
                 )}
                 {/* v0.98: manual step controls are local-only — a
                     coordinator plan's steps are driven by its run. */}
                 {!selectedPlan.remote && (
-                  <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                  <div className="plan-step-controls">
                     <select
                       value={step.assigneeBotId ?? ''}
                       onChange={(e) =>
@@ -802,7 +781,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           {/* v0.98: adding steps is local-only — coordinator plans are
               edited by the run, not from this view. */}
           {!selectedPlan.remote && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <div className="plan-add-step-controls">
               <input
                 value={newStepTitle}
                 onChange={(e) => setNewStepTitle(e.target.value)}
@@ -832,11 +811,11 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
         </div>
       )}
 
-      {store.plans.length === 0 && (
-        <p className="empty" style={{ marginTop: 20 }}>
-          {t('planner.empty')}
-        </p>
-      )}
+          {store.plans.length === 0 && (
+            <p className="empty plan-empty">{t('planner.empty')}</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
