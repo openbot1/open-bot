@@ -656,6 +656,11 @@ export default function FleetConsoleView({ onBack }: Props) {
                 <button type="button" className="fleet-console-button fleet-console-button--primary" onClick={() => void verifyAudit()} disabled={auditLoading || auditVerifying}>{t('fleetConsole.auditVerify')}</button>
               </div>
             </div>
+            {auditEvents && auditEvents.some((event) => event.unresolved) && (
+              <p className="fleet-console-state fleet-console-state--error" role="alert">
+                {t('fleetConsole.auditUnresolvedSummary', { count: auditEvents.filter((event) => event.unresolved).length })}
+              </p>
+            )}
             {auditVerification && (
               <p className="fleet-console-meta" role={auditVerification.ok ? 'status' : 'alert'}>
                 {auditVerification.ok ? t('fleetConsole.auditVerified') : t('fleetConsole.auditInvalid')}
