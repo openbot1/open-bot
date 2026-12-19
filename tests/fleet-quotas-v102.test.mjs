@@ -93,6 +93,9 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(readFleetAuditEvents(dir)[0].actor, 'admin');
   assert.equal(readFleetAuditEvents(dir)[0].target, 'bot:bot-1');
   assert.equal(readFleetAuditEvents(dir)[0].detail?.cpuCoresMax, 1);
+  assert.throws(() => removeBotQuota(dir, 'bot-1', '  '), /removedBy/);
+  assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 2, 'blank actor must not remove the stored quota');
+  assert.equal(readFleetAuditEvents(dir).length, 2, 'rejected removal must not append an audit event');
   assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), true);
   assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), false);
   assert.equal(getBotQuota(dir, 'bot-1'), undefined);
@@ -101,7 +104,6 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(auditEvents[2].actor, 'admin');
   assert.equal(auditEvents[2].target, 'bot:bot-1');
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
-  assert.throws(() => removeBotQuota(dir, 'bot-1', '  '), /removedBy/);
   assert.throws(
     () => setBotQuota(dir, { botId: 'bot-2', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, '  '),
     /updatedBy/,
