@@ -38,4 +38,6 @@ test('Voice Profiles v18 layout adapts to narrow viewports and forced-colors', (
   assert.match(styles, /@media\s*\(max-width:\s*560px\)/);
   assert.match(styles, /@media\s*\(forced-colors:\s*active\)/);
   assert.match(styles, /overflow-wrap:\s*anywhere/);
+  assert.match(styles, /\.voice-v18-budget-level--ok/);
+  assert.match(styles, /\.voice-v18-profile-card__footer/);
 });
