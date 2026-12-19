@@ -1915,7 +1915,7 @@ export interface OpenBotApi {
   checkFleetCapacity: (payload: { cpuCores?: number; ramBytes?: number; diskBytes?: number }) => Promise<FleetCapacityCheck>;
   listFleetAudit: (payload?: { actor?: string; action?: string; target?: string; since?: number; until?: number }) => Promise<AuditEvent[]>;
   verifyFleetAudit: () => Promise<AuditVerifyResult>;
-  listFleetDecisions: (payload?: { actor?: string; action?: string; target?: string; decision?: 'allow' | 'deny'; since?: number; until?: number }) => Promise<FleetDecision[]>;
+  listFleetDecisions: (payload?: { actor?: string; action?: string; target?: string; decision?: 'allow' | 'deny'; since?: number; until?: number }) => Promise<FleetDecisionRendererEvent[]>;
   verifyFleetDecisions: () => Promise<AuditVerifyResult>;
   getFleetUsage: (id: string) => Promise<FleetUsageSummary | null>;
   recordFleetUsage: (id: string) => Promise<FleetUsageSummary | null>;
