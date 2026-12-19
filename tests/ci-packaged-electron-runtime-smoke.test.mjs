@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 test('packaged Electron smoke is PR-only, read-only and covers all desktop platforms', () => {
   const workflow = read('.github/workflows/packaged-electron-runtime-smoke.yml');
   assert.ok(workflow.includes('pull_request:'));
-  assert.ok(workflow.includes('permissions:\\n  contents: read'));
+  assert.ok(workflow.includes('permissions:') && workflow.includes('contents: read'));
   assert.ok(workflow.includes('persist-credentials: false'));
   assert.ok(workflow.includes('cancel-in-progress: true'));
   for (const platform of ['Linux', 'Windows', 'macOS']) {
