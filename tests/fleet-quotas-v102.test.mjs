@@ -21,6 +21,7 @@ import {
   cpuRateFromSamples,
   evaluateBotQuota,
   getBotQuota,
+  getFleetQuotasPath,
   loadBotQuotas,
   readFleetAuditEvents,
   removeBotQuota,
@@ -93,6 +94,8 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(readFleetAuditEvents(dir)[0].actor, 'admin');
   assert.equal(readFleetAuditEvents(dir)[0].target, 'bot:bot-1');
   assert.equal(readFleetAuditEvents(dir)[0].detail?.cpuCoresMax, 1);
+  assert.equal(readFleetAuditEvents(dir)[0].detail?.phase, 'intent');
+  assert.equal(typeof readFleetAuditEvents(dir)[0].detail?.transactionId, 'string');
   assert.throws(() => removeBotQuota(dir, 'bot-1', '  '), /removedBy/);
   assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 2, 'blank actor must not remove the stored quota');
   assert.equal(readFleetAuditEvents(dir).length, 2, 'rejected removal must not append an audit event');
@@ -103,11 +106,51 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.deepEqual(auditEvents.map((event) => event.action), ['quota.set', 'quota.set', 'quota.remove']);
   assert.equal(auditEvents[2].actor, 'admin');
   assert.equal(auditEvents[2].target, 'bot:bot-1');
+  assert.equal(auditEvents[2].detail?.phase, 'intent');
+  assert.equal(typeof auditEvents[2].detail?.transactionId, 'string');
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
   assert.throws(
     () => setBotQuota(dir, { botId: 'bot-2', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, '  '),
     /updatedBy/,
   );
+});
+
+test('quotas: write-ahead audit survives a failed atomic quota write', () => {
+  const dir = tmpDir();
+  const tempPath = `${getFleetQuotasPath(dir)}.tmp-${process.pid}`;
+  const isFsFailure = (error) =>
+    ['EACCES', 'EEXIST', 'EISDIR', 'EPERM'].includes(error?.code);
+
+  // Force the atomic temp-file creation to fail after the audit intent has
+  // been written. The quota state must remain unchanged, but the attempt is
+  // recorded explicitly as an intent rather than a completed mutation.
+  fs.mkdirSync(tempPath);
+  assert.throws(
+    () => setBotQuota(dir, { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, 'admin'),
+    isFsFailure,
+  );
+  assert.deepEqual(loadBotQuotas(dir), []);
+  let events = readFleetAuditEvents(dir);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set']);
+  assert.equal(events[0].detail?.phase, 'intent');
+  assert.equal(typeof events[0].detail?.transactionId, 'string');
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 1 });
+
+  // A failed removal is equally visible while the prior quota remains intact.
+  fs.rmSync(tempPath, { recursive: true, force: true });
+  const saved = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  fs.mkdirSync(tempPath);
+  assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), isFsFailure);
+  assert.deepEqual(loadBotQuotas(dir), [saved]);
+  events = readFleetAuditEvents(dir);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set', 'quota.set', 'quota.remove']);
+  assert.ok(events.every((event) => event.detail?.phase === 'intent'));
+  assert.equal(new Set(events.map((event) => event.detail?.transactionId)).size, 3);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
 });
 
 // --- evaluation ------------------------------------------------------------
