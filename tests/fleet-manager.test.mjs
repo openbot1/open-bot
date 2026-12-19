@@ -126,7 +126,7 @@ test('manager: dead audit lock owner is recovered before registry mutation', asy
   }
 });
 
-test('manager: workspace data cleanup is separate from registry removal', async () => {
+test('manager: deleteData cleanup and registry removal share one audit transaction', async () => {
   const { rootDir, manager } = makeManager();
   try {
     const ws = await manager.createWorkspace({ name: 'cleanup', osUser: 'cleanup' }, 'root');
@@ -135,9 +135,36 @@ test('manager: workspace data cleanup is separate from registry removal', async 
     assert.equal(fs.existsSync(ws.rootDir), false);
     assert.throws(() => manager.getWorkspace(ws.id), /Không có workspace fleet/);
     await assert.rejects(() => manager.startService(ws.id, 'root'), /Không có workspace fleet/);
+    const removalEvents = manager.listAudit().slice(-2);
+    assert.deepEqual(removalEvents.map((event) => event.action), [
+      'workspace.remove.requested',
+      'workspace.remove.applied',
+    ]);
+    assert.equal(removalEvents[0].detail?.deleteData, true);
+    assert.equal(removalEvents[0].detail?.transactionId, removalEvents[1].detail?.transactionId);
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
+});
+
+test('manager source keeps deleteData suspended and inside the same registry-removal lease', () => {
+  const source = fs.readFileSync(new URL('../packages/core/src/fleet/manager.ts', import.meta.url), 'utf8');
+  const start = source.indexOf('  removeWorkspace(id: string');
+  const end = source.indexOf('\n  /** Tạm dừng workspace', start);
+  assert.ok(start >= 0 && end > start, 'removeWorkspace source must be locatable');
+  const method = source.slice(start, end);
+  assert.equal(
+    (method.match(/withFleetAuditTransaction\\(/g) ?? []).length,
+    1,
+    'registry removal and data cleanup must share exactly one audit lock/transaction',
+  );
+  const suspend = method.indexOf("setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended')");
+  const cleanup = method.indexOf('fs.rmSync(latest.rootDir');
+  const remove = method.indexOf('removeFleetWorkspace(this.listWorkspaces(), id)');
+  assert.ok(suspend >= 0 && suspend < cleanup, 'the registry must become unavailable before data cleanup');
+  assert.ok(cleanup > suspend && cleanup < remove, 'the data root must be deleted before releasing its registry ID');
+  assert.match(method, /data cleanup failed; its registry entry remains suspended for manual recovery/);
+  assert.doesNotMatch(method, /workspace\\.data-remove/, 'no second cleanup transaction may create a reuse window');
 });
 
 test('manager: hết RAM → tạo workspace throw + ghi decision deny, không tạo gì', async () => {
