@@ -156,7 +156,7 @@ export default function VoiceProfilesV18Panel({
                   </div>
                   <div>
                     <dt>{t('voice.realtime.v18.tts.quality')}</dt>
-                    <dd>{row.rate.toFixed(2)}× / {row.pitch}</dd>
+                    <dd>{row.rate.toFixed(2)}x / {row.pitch}</dd>
                   </div>
                   <div>
                     <dt>{t('voice.realtime.v18.profiles.usage')}</dt>
