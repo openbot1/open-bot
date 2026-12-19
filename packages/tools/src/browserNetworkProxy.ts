@@ -207,6 +207,19 @@ async function resolveEndpoint(
   return { address, family: isIP(address), port };
 }
 
+function resetTcpSocket(socket: Socket): void {
+  if (socket.destroyed) return;
+  try {
+    // A FIN leaves an allow-half-open peer waiting for more data. A browser
+    // tunnel is indivisible: once its client is gone, reset the TCP upstream.
+    socket.resetAndDestroy();
+  } catch {
+    // A test double or a socket that is not yet an active TCP handle may not
+    // support resetAndDestroy; still release local resources.
+    socket.destroy();
+  }
+}
+
 function armSocketConnectDeadline(
   upstream: Socket,
   clientSocket: Duplex,
@@ -232,7 +245,7 @@ function armSocketConnectDeadline(
     clearTimer();
     // A tunnel is no longer useful once the browser half-closes or closes.
     // Destroy rather than rely on pipe() propagating only a FIN to the peer.
-    if (!upstream.destroyed) upstream.destroy();
+    resetTcpSocket(upstream);
   };
   clientSocket.once('end', destroyOnClientDisconnect);
   clientSocket.once('close', destroyOnClientDisconnect);
@@ -390,6 +403,7 @@ export async function startBrowserEgressProxy(
       activeUpstream?.destroy();
     };
     req.socket.once('close', markClientDisconnected);
+    req.socket.once('error', markClientDisconnected);
     req.once('aborted', markClientDisconnected);
     res.once('close', () => {
       if (!res.writableEnded) markClientDisconnected();
@@ -508,7 +522,7 @@ export async function startBrowserEgressProxy(
     const markClientDisconnected = () => {
       clientDisconnected = true;
       clearActiveConnectTimer();
-      activeUpstream?.destroy();
+      if (activeUpstream) resetTcpSocket(activeUpstream);
     };
     clientSocket.once('end', markClientDisconnected);
     clientSocket.once('close', markClientDisconnected);
@@ -557,8 +571,8 @@ export async function startBrowserEgressProxy(
       });
       upstream.once('connect', () => {
         clearConnectTimer();
-        if (clientSocket.destroyed) {
-          upstream.destroy();
+        if (clientDisconnected || clientSocket.destroyed || clientSocket.readableEnded) {
+          resetTcpSocket(upstream);
           return;
         }
         upstream.off('error', failBeforeConnect);
@@ -572,7 +586,6 @@ export async function startBrowserEgressProxy(
       if (!clientDisconnected && !clientSocket.destroyed) writeSocketStatus(clientSocket, 403, 'Forbidden');
     });
   });
-
   server.on('upgrade', (req, clientSocket, head) => {
     let clientDisconnected = clientSocket.destroyed || clientSocket.readableEnded;
     let activeUpstream: Socket | undefined;
@@ -580,7 +593,7 @@ export async function startBrowserEgressProxy(
     const markClientDisconnected = () => {
       clientDisconnected = true;
       clearActiveConnectTimer();
-      activeUpstream?.destroy();
+      if (activeUpstream) resetTcpSocket(activeUpstream);
     };
     clientSocket.once('end', markClientDisconnected);
     clientSocket.once('close', markClientDisconnected);
@@ -630,8 +643,8 @@ export async function startBrowserEgressProxy(
       });
       upstream.once('connect', () => {
         clearConnectTimer();
-        if (clientSocket.destroyed) {
-          upstream.destroy();
+        if (clientDisconnected || clientSocket.destroyed || clientSocket.readableEnded) {
+          resetTcpSocket(upstream);
           return;
         }
         upstream.off('error', failBeforeConnect);
