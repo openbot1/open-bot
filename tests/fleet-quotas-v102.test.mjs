@@ -231,6 +231,7 @@ test('quotas: an active audit writer lock blocks set and remove before state cha
   assert.deepEqual(loadBotQuotas(dir), [original]);
   assert.throws(() => readFleetAuditEvents(dir), /locked by another writer/);
   assert.throws(() => verifyFleetAuditLog(dir), /locked by another writer/);
+  fs.unlinkSync(lockPath);
   assert.equal(verifyFleetAuditLog(dir).ok, true);
 });
 
