@@ -17,13 +17,20 @@ test('Fleet Console exception alerts never expose raw IPC error messages', () =>
 
   assert.match(files.console, /catch \{\s*setError\(t\('fleetConsole\.loadError'\)\);/s);
   assert.equal(
-    (files.console.match(/setActionError\(t\('fleetConsole\.actionError'\)\);/g) ?? []).length,
+    (files.console.match(/reportMutationError\(error\);/g) ?? []).length,
     5,
+    'all five Fleet mutations route through the outcome-aware error handler',
   );
+  assert.match(files.console, /outcomeUnconfirmed/);
+  assert.match(files.console, /outcomeUnconfirmedNoId/);
+  assert.match(files.console, /Do not retry/);
+  assert.match(files.console, /fleet-tx-/);
 
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
     const translations = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
     assert.ok(translations['fleetConsole.actionError'], locale + ' missing sanitized Fleet action error');
+    assert.ok(translations['fleetConsole.outcomeUnconfirmed'], locale + ' missing outcome-unconfirmed action copy');
+    assert.ok(translations['fleetConsole.outcomeUnconfirmedNoId'], locale + ' missing outcome-unconfirmed fallback copy');
   }
 
   assert.match(files.overview, /catch \{\s*setError\(t\('fleetOverview\.loadError'\)\);/s);
