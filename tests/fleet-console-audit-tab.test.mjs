@@ -45,6 +45,9 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(auditStyles.includes('.fleet-console-audit-phase[data-phase="applied"]'), 'applied outcomes have a distinct positive state');
   assert.ok(view.includes("event.phase === 'requested'"), 'requested transactions without a terminal event are identified as unresolved');
   assert.ok(view.includes("t('fleetConsole.auditPhaseUnresolved')"), 'unresolved outcome has a localized label');
+  assert.ok(view.includes("t('fleetConsole.auditUnresolvedSummary'"), 'one summary alert reports unresolved transactions in the visible history');
+  assert.ok(view.includes("role=\"alert\"" ), 'the unresolved summary is announced once as an alert');
+  assert.ok(view.includes('aria-label={event.unresolved'), 'individual phase badges use accessible names without becoming repeated live regions');
   assert.ok(view.includes("t('fleetConsole.auditTransaction')"), 'transaction ID is available for support/reconciliation');
   assert.ok(!view.includes('event.detail'), 'raw operational detail is never rendered or copied into view state');
   assert.ok(!view.includes('...record'), 'raw audit records are not spread into renderer state');
