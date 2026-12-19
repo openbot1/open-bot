@@ -31,12 +31,15 @@ import {
   serializeAriaSnapshot,
   type A11yNode,
 } from './a11ySnapshot';
-import {
-  BrowserV2Session,
-  createBrowserV2SessionForTesting,
-  type BrowserDriverV2,
-  type BrowserV2PageDriver,
+import type {
+  BrowserDriverV2,
+  BrowserV2PageDriver,
+  BrowserV2SnapshotResult,
 } from './driverV2';
+import { validateNavigateUrl } from '../browserAutomation';
+import { BrowserEgressGate } from './egressGate';
+import { SnapshotCache } from './snapshotCache';
+import { VisionFallback } from './visionFallback';
 
 /** Host fixture duy nhất của eval (không có thật trên mạng). */
 export const WEBVOYAGER_FIXTURE_HOST = 'webvoyager.fixture';
@@ -626,32 +629,204 @@ export function scriptedAgent(task: WebVoyagerTask): WebVoyagerStepFn {
 // Runner
 // ---------------------------------------------------------------------------
 
+interface WebVoyagerSession {
+  readonly gate: BrowserEgressGate;
+  readonly cache: SnapshotCache;
+  readonly vision: VisionFallback;
+  readonly url: string;
+  navigate(rawUrl: string): Promise<string>;
+  snapshot(): Promise<BrowserV2SnapshotResult>;
+  clickRef(ref: string): Promise<string>;
+  typeRef(ref: string, text: string): Promise<string>;
+  clickAt(x: number, y: number): Promise<string>;
+  goBack(): Promise<string>;
+  close(): Promise<void>;
+}
+
 export interface WebVoyagerRunnerOptions {
-  /** Factory session (mặc định: session mới với fixture driver + gate chỉ cho fixture host). */
-  sessionFactory?: () => BrowserV2Session;
+  /** Optional session factory for deterministic harnesses; never accepts a Chromium launcher. */
+  sessionFactory?: () => WebVoyagerSession;
   /** Ghi log tiến trình ra stderr (mặc định false). */
   verbose?: boolean;
 }
 
-function defaultSessionFactory(): BrowserV2Session {
-  const { launcher } = createFixtureDriver();
-  return createBrowserV2SessionForTesting({
-    // The fixture hostname is intentionally synthetic. Resolve it to a
-    // public test address locally so this offline fixture never depends on DNS.
-    lookupFn: async (hostname) => {
-      if (hostname !== WEBVOYAGER_FIXTURE_HOST) {
-        throw new Error(`Unexpected DNS lookup for fixture host: ${hostname}`);
+/**
+ * Offline WebVoyager runner session. It owns only the in-memory fixture
+ * driver and shares the production URL validator, allowlist gate, snapshot
+ * cache and coordinate validator. It never creates a BrowserV2Session or
+ * launches Chromium, so it cannot become a process-egress bypass.
+ */
+class WebVoyagerFixtureSession implements WebVoyagerSession {
+  readonly gate = new BrowserEgressGate({
+    allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`],
+  });
+  readonly cache = new SnapshotCache();
+  readonly vision = new VisionFallback();
+
+  private readonly launcher = createFixtureDriver().launcher;
+  private readonly lookupFn = async (hostname: string): Promise<Array<{ address: string }>> => {
+    if (hostname !== WEBVOYAGER_FIXTURE_HOST) {
+      throw new Error(`Unexpected DNS lookup for fixture host: ${hostname}`);
+    }
+    // Synthetic public address; no DNS request or network connection occurs.
+    return [{ address: '8.8.8.8' }];
+  };
+  private driver: BrowserDriverV2 | null = null;
+  private page: BrowserV2PageDriver | null = null;
+  private currentUrl = '';
+  private stepCounter = 0;
+
+  get url(): string {
+    return this.currentUrl;
+  }
+
+  private recordStep(): void {
+    this.stepCounter += 1;
+  }
+
+  private async ensurePage(): Promise<BrowserV2PageDriver> {
+    if (this.page) return this.page;
+    this.driver = await this.launcher({ headless: true });
+    try {
+      this.page = await this.driver.newPage();
+      const viewport = await this.page.viewportSize().catch(() => null);
+      if (viewport) this.vision.setViewport(viewport);
+      return this.page;
+    } catch (error) {
+      await this.close().catch(() => undefined);
+      throw new Error(`Failed to open the in-memory WebVoyager fixture: ${(error as Error).message}`);
+    }
+  }
+
+  async navigate(rawUrl: string): Promise<string> {
+    const gateDecision = this.gate.check(rawUrl, 'navigate', this.stepCounter);
+    if (!gateDecision.allowed) {
+      this.recordStep();
+      throw new Error(`Navigation blocked by egress gate: ${gateDecision.reason}`);
+    }
+    const url = await validateNavigateUrl(rawUrl, { lookupFn: this.lookupFn });
+    const page = await this.ensurePage();
+    await page.goto(url.toString());
+    const finalUrl = page.url();
+    const redirectDecision = this.gate.check(finalUrl, 'redirect', this.stepCounter);
+    if (!redirectDecision.allowed) {
+      this.currentUrl = finalUrl;
+      this.recordStep();
+      throw new Error(`Redirect target blocked by egress gate: ${redirectDecision.reason}`);
+    }
+    this.currentUrl = finalUrl;
+    this.recordStep();
+    return finalUrl;
+  }
+
+  async snapshot(): Promise<BrowserV2SnapshotResult> {
+    const page = await this.ensurePage();
+    const raw = await page.ariaSnapshot();
+    const url = page.url() || this.currentUrl;
+    this.currentUrl = url;
+    const { payload, cached } = this.cache.capture(raw, url);
+    this.recordStep();
+    return {
+      step: cached.step,
+      url,
+      payload,
+      nodes: cached.nodes,
+      nodeCount: cached.nodes.length,
+    };
+  }
+
+  private findNode(ref: string): A11yNode | null {
+    const walk = (nodes: A11yNode[]): A11yNode | null => {
+      for (const node of nodes) {
+        if (node.ref === ref) return node;
+        const nested = walk(node.children);
+        if (nested) return nested;
       }
-      return [{ address: '8.8.8.8' }];
-    },
-    egress: { allowedHosts: [WEBVOYAGER_FIXTURE_HOST, `*.${WEBVOYAGER_FIXTURE_HOST}`] },
-  }, launcher);
+      return null;
+    };
+    return walk(this.cache.latest()?.nodes ?? []);
+  }
+
+  async clickRef(ref: string): Promise<string> {
+    const trimmed = ref.trim();
+    if (!trimmed) throw new Error('Missing required argument: "ref"');
+    if (!this.cache.latest()) await this.snapshot();
+    const node = this.findNode(trimmed);
+    if (!node) throw new Error(`No element with ref "${trimmed}" in the accessibility tree.`);
+    if (node.disabled) throw new Error(`Element [ref=${trimmed}] (${node.role} "${node.name}") is disabled.`);
+    const page = await this.ensurePage();
+    await page.clickRef(trimmed);
+    const afterUrl = page.url();
+    if (afterUrl && afterUrl !== this.currentUrl) {
+      const decision = this.gate.check(afterUrl, 'navigate', this.stepCounter);
+      this.currentUrl = afterUrl;
+      if (!decision.allowed) {
+        this.recordStep();
+        throw new Error(`Navigation after click blocked by egress gate: ${decision.reason}`);
+      }
+    }
+    this.recordStep();
+    return `Clicked [ref=${trimmed}] ${node.role} "${node.name}".`;
+  }
+
+  async typeRef(ref: string, text: string): Promise<string> {
+    const trimmed = ref.trim();
+    if (!trimmed) throw new Error('Missing required argument: "ref"');
+    if (text.length > 1000) throw new Error(`Text is ${text.length} chars, over the 1000 char limit.`);
+    if (!this.cache.latest()) await this.snapshot();
+    const node = this.findNode(trimmed);
+    if (!node) throw new Error(`No element with ref "${trimmed}" in the accessibility tree.`);
+    if (node.disabled) throw new Error(`Element [ref=${trimmed}] is disabled.`);
+    const page = await this.ensurePage();
+    await page.fillRef(trimmed, text);
+    this.recordStep();
+    return `Typed ${text.length} chars into [ref=${trimmed}] ${node.role} "${node.name}".`;
+  }
+
+  async clickAt(x: number, y: number): Promise<string> {
+    const page = await this.ensurePage();
+    const record = await this.vision.clickAt(x, y, {
+      step: this.stepCounter,
+      url: this.currentUrl,
+      clicker: (cx, cy) => page.clickAt(cx, cy),
+    });
+    this.recordStep();
+    return `Clicked at (${record.x}, ${record.y}) via vision fallback.`;
+  }
+
+  async goBack(): Promise<string> {
+    const page = await this.ensurePage();
+    await page.goBack();
+    const finalUrl = page.url();
+    const decision = this.gate.check(finalUrl, 'navigate', this.stepCounter);
+    if (!decision.allowed) {
+      this.currentUrl = finalUrl;
+      this.recordStep();
+      throw new Error(`Back target blocked by egress gate: ${decision.reason}`);
+    }
+    this.currentUrl = finalUrl;
+    this.recordStep();
+    return finalUrl;
+  }
+
+  async close(): Promise<void> {
+    const page = this.page;
+    const driver = this.driver;
+    this.page = null;
+    this.driver = null;
+    if (page) await page.close().catch(() => undefined);
+    if (driver) await driver.close().catch(() => undefined);
+  }
+}
+
+function defaultSessionFactory(): WebVoyagerSession {
+  return new WebVoyagerFixtureSession();
 }
 
 async function runSingleTask(
   task: WebVoyagerTask,
   stepFn: WebVoyagerStepFn,
-  sessionFactory: () => BrowserV2Session,
+  sessionFactory: () => WebVoyagerSession,
 ): Promise<WebVoyagerTaskResult> {
   const startedAt = Date.now();
   const session = sessionFactory();
