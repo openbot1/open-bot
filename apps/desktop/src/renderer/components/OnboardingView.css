@@ -25,25 +25,6 @@
   background: linear-gradient(135deg, var(--bg-chat) 0%, var(--bg-panel) 72%);
 }
 
-.onboarding-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--text-dim);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.12em;
-  line-height: 1.4;
-}
-
-.onboarding-kicker-dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--bubble-bot);
-}
 
 .onboarding-hero-copy {
   max-width: 760px;
@@ -173,31 +154,11 @@
 }
 
 .onboarding-model-heading {
-  display: flex;
-  align-items: center;
-  gap: 13px;
+  display: block;
   margin-bottom: 18px;
 }
 
-.onboarding-model-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  background: var(--bg-panel);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
 
-.onboarding-model-heading > div {
-  min-width: 0;
-}
 
 .onboarding-model-heading h2 {
   margin-top: 4px;
@@ -306,10 +267,6 @@
   font-size: 13px;
 }
 
-.onboarding-action-arrow {
-  font-size: 17px;
-  line-height: 1;
-}
 
 .onboarding-dismiss {
   padding: 8px 3px;
@@ -403,7 +360,6 @@
   .onboarding-shell,
   .onboarding-step,
   .onboarding-model-card,
-  .onboarding-model-mark,
   .onboarding-step-index,
   .onboarding-path-index {
     border: 1px solid CanvasText;
