@@ -8707,6 +8707,7 @@
   "voice.realtime.v18.profiles.active": "使用中の声",
   "voice.realtime.v18.profiles.alertOverride": "アラート優先",
   "voice.realtime.v18.profiles.create": "プロファイル作成",
+  "voice.realtime.v18.sampleData": "サンプルデータ",
   "voice.realtime.v18.profiles.duplicate": "複製",
   "voice.realtime.v18.profiles.fallback": "フォールバック音声",
   "voice.realtime.v18.profiles.languagePin": "固定言語",
