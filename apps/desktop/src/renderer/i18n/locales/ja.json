@@ -1925,6 +1925,7 @@
   "evalHarness.noSuites": "評価スイートはまだありません。",
   "evalHarness.passed": "合格",
   "evalHarness.report": "レポート",
+  "evalHarness.reportSkipped": "スキップ",
   "evalHarness.reportSummary": "{passed} 合格 · {failed} 不合格 · {skipped} スキップ · 合格率 {rate}%",
   "evalHarness.runError": "このスイートを実行できませんでした。",
   "evalHarness.runForCase": "実行",
