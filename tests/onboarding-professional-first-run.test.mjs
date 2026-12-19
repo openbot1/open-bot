@@ -62,7 +62,7 @@ test('creation actions preserve callback wiring and announce busy or error state
 
 test('onboarding presentation is responsive and supports reduced motion and forced colors', () => {
   assert.match(source, /OnboardingView\.css/);
-  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(max-width: 960px\)/);
   assert.match(css, /@media \(max-width: 420px\)/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(css, /forced-colors: active/);
