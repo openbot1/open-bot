@@ -18,7 +18,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(view.includes("t('fleetConsole.auditLoadError')"));
   assert.ok(view.includes("t('fleetConsole.auditDisclaimer')"), 'the local hash-chain limitation is explained');
   assert.ok(view.includes('setAuditEvents(null);'), 'refresh clears stale event data');
-  const loadAudit = view.match(/const loadAudit = useCallback\\(async \\(\\) => \\{[\\s\\S]*?\\n  \\}, \\[t\\]\\);/)?.[0] ?? '';
+  const loadAudit = view.match(/const loadAudit = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[t\]\);/)?.[0] ?? '';
   assert.ok(loadAudit.includes('setAuditVerification(null);'), 'history refresh clears prior integrity status');
   assert.ok(view.includes('setAuditVerification(null);'), 'verification clears stale prior status');
   assert.ok(view.includes("error && tab !== 'audit'"), 'overview errors do not hide the independent audit tab');
