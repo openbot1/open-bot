@@ -593,7 +593,9 @@ test('browser proxy does not create an HTTP upstream after the client disconnect
       'Host: abandoned-http-dns.test\r\nConnection: close\r\n\r\n',
   );
   await lookupStarted;
-  socket.destroy();
+  // Simulate an abrupt client abort (RST), not a valid HTTP half-close
+  // that may still be waiting to receive its response.
+  socket.resetAndDestroy();
   // Allow the server-side IncomingMessage to observe the reset before DNS completes.
   await new Promise((resolve) => setImmediate(resolve));
 
