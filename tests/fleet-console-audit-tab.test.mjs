@@ -44,6 +44,9 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(auditStyles.includes('.fleet-console-audit-phase[data-phase="unresolved"]'), 'unresolved outcomes are styled as warnings');
   assert.ok(auditStyles.includes('.fleet-console-audit-phase[data-phase="applied"]'), 'applied outcomes have a distinct positive state');
   assert.ok(view.includes("event.phase === 'requested'"), 'requested transactions without a terminal event are identified as unresolved');
+  assert.ok(view.includes("detailPhase === 'intent'"), 'quota write-ahead intents retain their own phase');
+  assert.ok(view.includes("event.phase === 'intent'"), 'intent-only quota records can be distinguished from requested phases');
+  assert.ok(view.includes("t('fleetConsole.auditPhaseIntent')"), 'intent-only quota records have a localized label');
   assert.ok(view.includes("t('fleetConsole.auditPhaseUnresolved')"), 'unresolved outcome has a localized label');
   assert.ok(view.includes("t('fleetConsole.auditUnresolvedSummary'"), 'one summary alert reports unresolved transactions in the visible history');
   assert.ok(view.includes("role=\"alert\"" ), 'the unresolved summary is announced once as an alert');
