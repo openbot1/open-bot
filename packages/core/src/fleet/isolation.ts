@@ -177,8 +177,11 @@ export function writeWorkspaceFile(workspace: FleetWorkspace, relPath: string, c
 export function assertWorkspaceRootInsideFleet(fleetRoot: string, rootDir: string): void {
   const fleetReal = realpathExisting(path.resolve(fleetRoot));
   const dirReal = realpathExisting(path.resolve(rootDir));
-  if (dirReal !== fleetReal && !dirReal.startsWith(`${fleetReal}${path.sep}`)) {
-    throw new Error('Thư mục workspace phải nằm trong thư mục gốc của fleet.');
+  // A workspace must be a dedicated descendant, never the Fleet data
+  // directory itself. Equality would let workspace operations overwrite or
+  // recursively delete fleet.json, audit logs, quotas and console users.
+  if (dirReal === fleetReal || !dirReal.startsWith(`${fleetReal}${path.sep}`)) {
+    throw new Error('Thư mục workspace phải là thư mục con riêng biệt bên trong thư mục gốc của fleet (không được trùng root fleet).');
   }
 }
 
