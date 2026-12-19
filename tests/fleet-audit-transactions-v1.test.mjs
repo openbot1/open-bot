@@ -205,7 +205,8 @@ test('fleet file lock: a killed OS process owner is reclaimed without losing the
     });
 
     let output = '';
-    await new Promise((resolve, reject) => {
+    try {
+      await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(
         `child did not acquire Fleet file lock: ${stderr}`,
       )), 5_000);
