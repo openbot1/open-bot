@@ -666,3 +666,43 @@ test('manager: independent processes serialize Fleet registry mutations and pres
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('manager: rejects overlapping or symlink-aliased workspace roots', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const first = await manager.createWorkspace({ name: 'root-owner', osUser: 'root-owner' }, 'root');
+    const sharedParent = path.join(rootDir, 'workspaces');
+
+    await assert.rejects(
+      () => manager.createWorkspace({
+        name: 'parent-root',
+        osUser: 'parent-root',
+        rootDir: sharedParent,
+      }, 'root'),
+      /Workspace root overlaps an existing workspace root/,
+      'a workspace root may not be an ancestor of another workspace root',
+    );
+    assert.equal(manager.listWorkspaces().length, 1, 'parent-root must not enter the registry');
+
+    if (process.platform !== 'win32') {
+      const alias = path.join(sharedParent, 'alias-to-root-owner');
+      fs.symlinkSync(first.rootDir, alias, 'dir');
+      await assert.rejects(
+        () => manager.createWorkspace({
+          name: 'symlink-alias',
+          osUser: 'symlink-alias',
+          rootDir: alias,
+        }, 'root'),
+        /Workspace root overlaps an existing workspace root/,
+        'a symlink alias must resolve to the already-owned canonical root',
+      );
+      assert.equal(manager.listWorkspaces().length, 1, 'symlink-alias must not enter the registry');
+    }
+
+    assert.deepEqual(manager.verifyAudit(), { ok: true, checked: process.platform === 'win32' ? 4 : 6 });
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
