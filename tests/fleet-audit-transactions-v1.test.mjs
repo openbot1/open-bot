@@ -134,7 +134,8 @@ test('fleet audit transaction: competing OS process waits for an async writer an
     child.stderr.on('data', (chunk) => { stderr += chunk; });
 
     let output = '';
-    await new Promise((resolve, reject) => {
+    try {
+      await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error('child process did not acquire the Fleet audit lock in time: ' + stderr));
       }, 5_000);
@@ -226,9 +227,8 @@ test('fleet file lock: a killed OS process owner is reclaimed without losing the
           reject(new Error(`child exited before lock acquisition (code=${code}, signal=${signal}): ${stderr}`));
         }
       });
-    });
+      });
 
-    try {
       const owner = JSON.parse(readFileSync(lockPath, 'utf8'));
       assert.equal(owner.pid, child.pid, 'the published lock owner must identify the live child process');
       assert.equal(owner.hostname, hostname());
