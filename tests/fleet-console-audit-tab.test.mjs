@@ -7,6 +7,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 test('Fleet Console exposes a localized, read-only hash-verified audit timeline', () => {
   const view = read('apps/desktop/src/renderer/components/FleetConsoleView.tsx');
   const main = read('apps/desktop/src/main/main.ts');
+  const auditCore = read('packages/core/src/fleet/audit.ts');
   const preload = read('apps/desktop/src/main/preload.ts');
   assert.ok(view.includes("tab === 'audit'"));
   assert.ok(view.includes("aria-pressed={tab === 'audit'}"));
@@ -33,7 +34,9 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(!view.includes('auditError'), 'history and verification do not share one error state');
   assert.ok(view.includes("error && tab !== 'audit'"), 'overview errors do not hide the independent audit tab');
   assert.ok(view.includes("{tab === 'audit' && ("), 'audit remains available during overview loading failures');
-  assert.ok(view.includes("const metadata = record['detail'] ?? {};"), 'only whitelisted transaction metadata is read from event details');
+  assert.ok(view.includes('const detailPhase = record.phase;'), 'renderer receives the sanitized phase only');
+  assert.ok(view.includes('record.transactionId'), 'renderer receives a bounded transaction ID only');
+  assert.ok(!view.includes("record['detail']"), 'raw audit detail is not part of the renderer IPC contract');
   assert.ok(view.includes('resolvedTransactions'), 'all returned transaction phases are correlated before limiting the displayed history');
   assert.ok(view.includes(String.raw`record.action.match(/\.(requested|applied|failed)$/)`), 'phase suffix parser must match an ordinary dot separator');
   assert.ok(view.includes('className="fleet-console-audit-phase"'), 'transaction phases have a dedicated status element');
@@ -57,6 +60,13 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(!view.includes('event.detail'), 'raw operational detail is never rendered or copied into view state');
   assert.ok(!view.includes('...record'), 'raw audit records are not spread into renderer state');
   assert.ok(main.includes("registerMainWindowIpcHandler('fleet:audit'"));
+  assert.ok(main.includes('limit: 100,'), 'main process bounds the audit history returned over IPC');
+  assert.ok(main.includes('records.map(projectFleetAuditRendererEvent)'), 'main projects audit records through the core whitelist');
+  const projection = auditCore.slice(auditCore.indexOf('export function projectFleetAuditRendererEvent'), auditCore.indexOf('// Decision log', auditCore.indexOf('export function projectFleetAuditRendererEvent')));
+  assert.ok(projection.includes('event.detail ?? {}'));
+  assert.ok(!projection.includes('detail:'), 'renderer projection must not return raw detail');
+  assert.ok(projection.includes('event.actor.slice(0, 128)'));
+  assert.ok(projection.includes('event.target.slice(0, 256)'));
   assert.ok(main.includes("registerMainWindowIpcHandler('fleet:audit-verify'"));
   assert.ok(preload.includes("'fleet:audit': (payload) => ipcRenderer.invoke('fleet:audit', payload)"));
   assert.ok(preload.includes("'fleet:audit-verify': () => ipcRenderer.invoke('fleet:audit-verify')"));
@@ -66,7 +76,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
 
 test('Fleet audit tab labels and states exist in every supported locale', () => {
   const locales = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
-  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseIntent","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.auditUnresolvedSummary","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
+  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseIntent","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.auditUnresolvedSummary","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget","fleetConsole.outcomeUnconfirmed","fleetConsole.outcomeUnconfirmedNoId"];
   let expectedKeyCount;
   for (const locale of locales) {
     const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
@@ -76,5 +86,7 @@ test('Fleet audit tab labels and states exist in every supported locale', () => 
     assert.equal(keys.length, expectedKeyCount, locale + ' must retain the shared locale key count');
     for (const key of required) assert.equal(typeof messages[key], 'string', locale + ' is missing ' + key);
     assert.ok(messages['fleetConsole.auditUnresolvedSummary'].includes('{count}'), locale + ' must retain the count placeholder');
+    assert.ok(messages['fleetConsole.outcomeUnconfirmed'].includes('{transactionId}'), locale + ' must retain the transaction ID placeholder');
+    assert.match(messages['fleetConsole.outcomeUnconfirmed'], /do not retry|no la repitas|ne réessayez pas|再実行しないで|không thực hiện lại|请勿重试/i);
   }
 });
