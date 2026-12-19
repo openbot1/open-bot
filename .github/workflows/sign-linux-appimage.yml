@@ -322,7 +322,8 @@ jobs:
             echo "## Linux AppImage Sigstore signature"
             echo
             echo "- Release: `$RELEASE_TAG` (still draft; not published)"
-            echo "- AppImage: `$BUNDLE_NAME` (bundle is `$BUNDLE_NAME`)"
+            echo "- AppImage: `$APPIMAGE_NAME`"
+            echo "- Sigstore bundle: `$BUNDLE_NAME`"
             echo "- AppImage SHA-256: `$APPIMAGE_SHA256`"
             echo "- Keyless signer identity: `$SIGNER_IDENTITY`"
             echo "- Sigstore bundle uploaded and confirmed by GitHub Release API."
