@@ -300,7 +300,7 @@ export default function FleetConsoleView({ onBack }: Props) {
           <h2 className="fleet-console-title">{t('fleetConsole.title')}</h2>
         </div>
         <div className="fleet-console-header-actions">
-          <button type="button" className="fleet-console-button" onClick={onBack}>
+          <button type="button" className="fleet-console-button" onClick={onBack} disabled={busy}>
             {t('fleet.back')}
           </button>
           <button type="button" className="fleet-console-button fleet-console-button--primary" onClick={() => void load()} disabled={loading || busy}>
@@ -401,7 +401,7 @@ export default function FleetConsoleView({ onBack }: Props) {
                       <button type="button" className="fleet-console-button fleet-console-button--danger" disabled={busy} onClick={() => void handleRemoveUser(user.userId)}>
                         {t('fleet.remove')}
                       </button>
-                      <button type="button" className="fleet-console-button" onClick={() => setConfirmRemoveUserId(null)}>
+                      <button type="button" className="fleet-console-button" onClick={() => setConfirmRemoveUserId(null)} disabled={busy}>
                         {t('fleet.cancel')}
                       </button>
                     </>
@@ -465,7 +465,7 @@ export default function FleetConsoleView({ onBack }: Props) {
               <div className="fleet-console-form-row">
                 <label>
                   {t('fleetConsole.selectBot')}{' '}
-                  <select value={selectedQuotaBotId} onChange={(e) => setQuotaBotId(e.target.value)}>
+                  <select value={selectedQuotaBotId} onChange={(e) => setQuotaBotId(e.target.value)} disabled={busy}>
                     {bots.map((bot) => (
                       <option key={bot.workspaceId} value={bot.workspaceId}>
                         {bot.name}
@@ -474,7 +474,7 @@ export default function FleetConsoleView({ onBack }: Props) {
                   </select>
                 </label>
                 <label>
-                  <input type="checkbox" checked={quotaEnabled} onChange={(e) => setQuotaEnabled(e.target.checked)} />{' '}
+                  <input type="checkbox" checked={quotaEnabled} onChange={(e) => setQuotaEnabled(e.target.checked)} disabled={busy} />{' '}
                   {t('fleetConsole.quotaEnabled')}
                 </label>
               </div>
