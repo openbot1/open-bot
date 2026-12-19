@@ -451,3 +451,146 @@ test('a killed OS process owner is reclaimed safely by simultaneous stale-lock r
     }
   });
 });
+
+
+test('a killed reaper-owner process keeps writes fail-closed until manual recovery', async () => {
+  await withTempRoot(async (rootDir) => {
+    const lockPath = join(rootDir, 'fleet.jsonl.lock');
+    const reaperLockPath = `${lockPath}.reaper`;
+    const auditPath = join(rootDir, 'fleet.jsonl');
+    const auditModuleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
+    writeFileSync(lockPath, JSON.stringify({
+      pid: 999999999,
+      hostname: hostname(),
+      token: 'dead-primary-lock-owner-token-00000001',
+      acquiredAt: new Date(0).toISOString(),
+    }) + '\\n', 'utf8');
+
+    const holderSource = `
+      import { withFleetFileLockAsync } from ${JSON.stringify(auditModuleUrl)};
+      await withFleetFileLockAsync(${JSON.stringify(reaperLockPath)}, async () => {
+        process.stdout.write('FLEET_REAPER_OWNER_HELD');
+        await new Promise((resolve) => setTimeout(resolve, 60_000));
+      });
+    `;
+    const holder = spawn(process.execPath, ['--input-type=module', '-e', holderSource], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let holderOutput = '';
+    let holderStderr = '';
+    holder.stdout.setEncoding('utf8');
+    holder.stdout.on('data', (chunk) => { holderOutput += chunk; });
+    holder.stderr.setEncoding('utf8');
+    holder.stderr.on('data', (chunk) => { holderStderr += chunk; });
+    const holderExit = new Promise((resolve, reject) => {
+      holder.once('error', reject);
+      holder.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+    const writers = [];
+
+    async function assertWriterBlocked(label) {
+      const attemptMarker = `REAPER_WRITER_ATTEMPTING_${label}`;
+      const finishedMarker = `REAPER_WRITER_FINISHED_${label}`;
+      const childSource = `
+        import { appendFleetAuditEvent } from ${JSON.stringify(auditModuleUrl)};
+        process.stdout.write(${JSON.stringify(attemptMarker)}, () => {
+          appendFleetAuditEvent(${JSON.stringify(rootDir)}, {
+            actor: ${JSON.stringify(`blocked-writer-${label}`)},
+            action: 'workspace.rename',
+            target: ${JSON.stringify(`workspace:blocked-${label}`)},
+          });
+          process.stdout.write(${JSON.stringify(finishedMarker)});
+        });
+      `;
+      const child = spawn(process.execPath, ['--input-type=module', '-e', childSource], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let output = '';
+      let stderr = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => { output += chunk; });
+      child.stderr.setEncoding('utf8');
+      child.stderr.on('data', (chunk) => { stderr += chunk; });
+      const exit = new Promise((resolve, reject) => {
+        child.once('error', reject);
+        child.once('exit', (code, signal) => resolve({ code, signal }));
+      });
+      writers.push({ child, exit });
+
+      const deadline = Date.now() + 5_000;
+      while (!output.includes(attemptMarker) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(
+        output.includes(attemptMarker),
+        `writer ${label} did not reach the append attempt: ${stderr}`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      assert.equal(
+        child.exitCode === null && child.signalCode === null,
+        true,
+        `writer ${label} must remain blocked while the reaper marker exists: ${output} ${stderr}`,
+      );
+      assert.equal(output.includes(finishedMarker), false, 'the blocked writer must not append');
+      assert.equal(existsSync(auditPath), false, 'no audit event may be written while recovery is unresolved');
+      assert.equal(existsSync(reaperLockPath), true, 'the reaper marker must remain present');
+      assert.equal(existsSync(lockPath), true, 'the stale primary lock must remain untouched');
+
+      assert.equal(child.kill(), true, `the blocked writer ${label} must be terminable by the test`);
+      const result = await exit;
+      assert.ok(result.code !== 0 || result.signal, 'the blocked writer was terminated before it could mutate state');
+    }
+
+    try {
+      const holderDeadline = Date.now() + 5_000;
+      while (!holderOutput.includes('FLEET_REAPER_OWNER_HELD') && Date.now() < holderDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(
+        holderOutput.includes('FLEET_REAPER_OWNER_HELD'),
+        `the child must hold the reaper lease before writers start: ${holderStderr}`,
+      );
+      const liveOwner = JSON.parse(readFileSync(reaperLockPath, 'utf8'));
+      assert.equal(liveOwner.pid, holder.pid);
+      assert.equal(liveOwner.hostname, hostname());
+      assert.equal(typeof liveOwner.token, 'string');
+
+      await assertWriterBlocked('owner-alive');
+
+      assert.equal(holder.kill(), true, 'the reaper-owner process must be terminable');
+      const killed = await holderExit;
+      assert.ok(killed.code !== 0 || killed.signal, 'the reaper owner must exit before manual recovery');
+      assert.equal(existsSync(reaperLockPath), true, 'a killed reaper owner must leave its marker for operator inspection');
+      const orphanedOwner = JSON.parse(readFileSync(reaperLockPath, 'utf8'));
+      assert.equal(orphanedOwner.pid, holder.pid);
+      assert.equal(orphanedOwner.hostname, hostname());
+      assert.equal(orphanedOwner.token, liveOwner.token);
+
+      await assertWriterBlocked('owner-dead');
+
+      // Simulate the documented operator action only after the owner process
+      // has exited and both blocked writers have been terminated.
+      rmSync(reaperLockPath, { force: true });
+      appendFleetAuditEvent(rootDir, {
+        actor: 'operator-after-manual-recovery',
+        action: 'workspace.rename',
+        target: 'workspace:after-reaper-recovery',
+      });
+
+      assert.equal(existsSync(lockPath), false, 'the stale primary lock is reclaimed after manual reaper recovery');
+      assert.equal(existsSync(reaperLockPath), false, 'the replacement reaper lease is released');
+      assert.deepEqual(
+        readFleetAuditEvents(rootDir).map((event) => event.action),
+        ['workspace.rename'],
+        'only the post-recovery mutation may be audited',
+      );
+      assert.equal(verifyFleetAuditLog(rootDir).ok, true, 'the hash chain remains valid after manual recovery');
+    } finally {
+      if (holder.exitCode === null && holder.signalCode === null) holder.kill();
+      for (const entry of writers) {
+        if (entry.child.exitCode === null && entry.child.signalCode === null) entry.child.kill();
+      }
+      await Promise.allSettled([holderExit, ...writers.map((entry) => entry.exit)]);
+    }
+  });
+});
