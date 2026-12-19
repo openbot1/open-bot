@@ -1736,6 +1736,7 @@
   "delegation.v104.progress": "{done}/{total} con đã xong",
   "delegation.v104.status": "Tiến độ ủy quyền",
   "delegation.v104.title": "Ủy quyền cho agent con",
+  "demo.sampleData": "Dữ liệu mẫu",
   "doctor.category.cli": "CLI agent",
   "doctor.category.data": "Dữ liệu",
   "doctor.category.harness": "Harness server",

@@ -1736,6 +1736,7 @@
   "delegation.v104.progress": "{done}/{total} subagentes terminados",
   "delegation.v104.status": "Progreso de la delegación",
   "delegation.v104.title": "Delegar a subagentes",
+  "demo.sampleData": "Datos de muestra",
   "doctor.category.cli": "Agentes CLI",
   "doctor.category.data": "Datos",
   "doctor.category.harness": "Servidor harness",

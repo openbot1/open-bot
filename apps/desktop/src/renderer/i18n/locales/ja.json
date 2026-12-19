@@ -1736,6 +1736,7 @@
   "delegation.v104.progress": "{done}/{total} 件の子エージェントが完了",
   "delegation.v104.status": "委任の進捗",
   "delegation.v104.title": "サブエージェントに委任",
+  "demo.sampleData": "サンプルデータ",
   "doctor.category.cli": "CLI エージェント",
   "doctor.category.data": "データ",
   "doctor.category.harness": "Harness サーバー",

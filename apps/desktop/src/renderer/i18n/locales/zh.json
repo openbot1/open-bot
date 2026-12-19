@@ -1736,6 +1736,7 @@
   "delegation.v104.progress": "{done}/{total} 个子代理已完成",
   "delegation.v104.status": "委派进度",
   "delegation.v104.title": "委派给子代理",
+  "demo.sampleData": "示例数据",
   "doctor.category.cli": "CLI 代理",
   "doctor.category.data": "数据",
   "doctor.category.harness": "Harness 服务器",
