@@ -74,14 +74,14 @@ export default function OnboardingView({
                 <h2 id="onboarding-model-title">{t('onboarding.keylessTitle')}</h2>
               </div>
               <ul className="onboarding-paths">
-                {onboardingModelPaths().map((path, index) => (
-                  <li className="onboarding-path" key={path.id} data-model-path={path.id}>
+                {onboardingModelPaths().map((p) => (
+                  <li className="onboarding-path" key={p.id} data-model-path={p.id}>
                     <span className="onboarding-path-index" aria-hidden="true">
-                      {String(index + 1).padStart(2, '0')}
+                      {p.id.slice(0, 2).toUpperCase()}
                     </span>
                     <div className="onboarding-path-copy">
-                      <h3>{t(path.titleKey)}</h3>
-                      <p>{t(path.textKey)}</p>
+                      <h3>{t(p.titleKey)}</h3>
+                      <p>{t(p.textKey)}</p>
                     </div>
                   </li>
                 ))}
