@@ -12,7 +12,8 @@
  * validateAuditEvent) — chỉ khác tên file. Giới hạn thật như team
  * audit: log LOCAL cho máy tin cậy, chuỗi hash phát hiện hỏng/sửa
  * lén không tính lại hash, KHÔNG chống được người có quyền sửa file
- * tính lại chuỗi; giả định một writer duy nhất (main process).
+ * tính lại chuỗi. Desktop/CLI writer hợp tác dùng exclusive file lock để
+ * tuần tự hóa append; tiến trình độc hại có thể bỏ qua API này.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -65,7 +66,44 @@ function readChainedEvents(rootDir: string, file: string): AuditEvent[] {
   return events;
 }
 
-function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventInput): AuditEvent {
+/**
+ * Serializes writers across desktop, CLI and other processes sharing one fleet
+ * directory. A stale lock is intentionally not removed automatically: the
+ * operator must confirm that no writer is alive before manual recovery.
+ */
+function withAuditFileLock<T>(filePath: string, operation: () => T): T {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const lockPath = `${filePath}.lock`;
+  let lockFd: number;
+  try {
+    lockFd = fs.openSync(lockPath, 'wx', 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(
+        `${path.basename(filePath)} is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
+      );
+    }
+    throw err;
+  }
+
+  try {
+    fs.writeFileSync(
+      lockFd,
+      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
+      'utf8',
+    );
+    fs.fsyncSync(lockFd);
+    return operation();
+  } finally {
+    try {
+      fs.closeSync(lockFd);
+    } finally {
+      fs.unlinkSync(lockPath);
+    }
+  }
+}
+
+function appendChainedEventUnlocked(rootDir: string, file: string, input: NewAuditEventInput): AuditEvent {
   if (typeof input.actor !== 'string' || input.actor.trim().length === 0) {
     throw new Error('fleet log cần actor không rỗng.');
   }
@@ -75,7 +113,17 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
   if (typeof input.target !== 'string' || input.target.trim().length === 0) {
     throw new Error('fleet log cần target không rỗng.');
   }
+
   const filePath = logPath(rootDir, file);
+  const directory = path.dirname(filePath);
+  fs.mkdirSync(directory, { recursive: true });
+
+  const integrity = verifyChainedLog(rootDir, file);
+  if (!integrity.ok) {
+    throw new Error(
+      `${file} cannot be appended because its existing hash chain failed verification at line ${integrity.badLine}.`,
+    );
+  }
   const existing = readChainedEvents(rootDir, file);
   const last = existing.length > 0 ? existing[existing.length - 1] : undefined;
   const event: AuditEvent = {
@@ -90,10 +138,184 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
     hash: '',
   };
   event.hash = computeAuditHash(event);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.appendFileSync(filePath, `${JSON.stringify(event)}\n`, 'utf8');
+
+  const existed = fs.existsSync(filePath);
+  const fd = fs.openSync(filePath, 'a', 0o600);
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, { encoding: 'utf8' });
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  if (!existed) {
+    let directoryFd: number | undefined;
+    try {
+      directoryFd = fs.openSync(directory, fs.constants.O_RDONLY);
+      fs.fsyncSync(directoryFd);
+    } catch {
+      // Directory fsync is best-effort on platforms which disallow directory handles.
+    } finally {
+      if (directoryFd !== undefined) fs.closeSync(directoryFd);
+    }
+  }
   return event;
 }
+
+function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventInput): AuditEvent {
+  const filePath = logPath(rootDir, file);
+  return withAuditFileLock(filePath, () => appendChainedEventUnlocked(rootDir, file, input));
+}
+
+async function withAuditFileLockAsync<T>(filePath: string, operation: () => Promise<T>): Promise<T> {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const lockPath = `${filePath}.lock`;
+  let lockFd: number;
+  try {
+    lockFd = fs.openSync(lockPath, 'wx', 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(
+        `${path.basename(filePath)} is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
+      );
+    }
+    throw err;
+  }
+  try {
+    fs.writeFileSync(
+      lockFd,
+      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
+      'utf8',
+    );
+    fs.fsyncSync(lockFd);
+    return await operation();
+  } finally {
+    try {
+      fs.closeSync(lockFd);
+    } finally {
+      fs.unlinkSync(lockPath);
+    }
+  }
+}
+
+function mutationAuditInput(input: NewAuditEventInput, phase: 'requested' | 'applied' | 'failed', transactionId: string): NewAuditEventInput {
+  return {
+    actor: input.actor,
+    action: `${input.action}.${phase}`,
+    target: input.target,
+    detail: {
+      ...(input.detail ?? {}),
+      phase,
+      transactionId,
+    },
+  };
+}
+
+/**
+ * Write-ahead wrapper for synchronous Fleet state changes. The lock is held
+ * across intent, mutation and resolution so competing writers cannot slip in.
+ */
+export function withFleetAuditTransaction<T>(
+  rootDir: string,
+  input: NewAuditEventInput,
+  operation: () => T,
+): T {
+  const filePath = logPath(rootDir, FLEET_AUDIT_FILE);
+  const transactionId = `fleet-tx-${randomUUID()}`;
+  let appliedPhaseRecorded = false;
+  try {
+    return withAuditFileLock(filePath, () => {
+      appendChainedEventUnlocked(rootDir, FLEET_AUDIT_FILE, mutationAuditInput(input, 'requested', transactionId));
+      let result: T;
+      try {
+        result = operation();
+      } catch (error) {
+        try {
+          appendChainedEventUnlocked(rootDir, FLEET_AUDIT_FILE, mutationAuditInput(input, 'failed', transactionId));
+        } catch (auditError) {
+          // Do not expose an ordinary callback error when the durable request
+          // could not receive a terminal audit phase: callers must not retry
+          // an operation whose state/side effects may be partially applied.
+          throw new Error(
+            `Fleet mutation failed and its audit outcome is unconfirmed; inspect transaction ${transactionId} before retrying.`,
+            { cause: new AggregateError([error, auditError], 'Fleet callback failed and the failed audit phase could not be persisted.') },
+          );
+        }
+        throw error;
+      }
+      try {
+        appendChainedEventUnlocked(rootDir, FLEET_AUDIT_FILE, mutationAuditInput(input, 'applied', transactionId));
+        appliedPhaseRecorded = true;
+      } catch (error) {
+        throw new Error(
+          `Fleet mutation outcome is unconfirmed; inspect audit transaction ${transactionId} before retrying.`,
+          { cause: error },
+        );
+      }
+      return result;
+    });
+  } catch (error) {
+    if (appliedPhaseRecorded) {
+      throw new Error(
+        `Fleet mutation already applied; audit lock cleanup failed for transaction ${transactionId}. Do not retry. Inspect the applied event and remove a stale lock only after confirming no writer is active.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
+/** Async variant for process lifecycle operations; lock stays held across awaits. */
+export async function withFleetAuditTransactionAsync<T>(
+  rootDir: string,
+  input: NewAuditEventInput,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const filePath = logPath(rootDir, FLEET_AUDIT_FILE);
+  const transactionId = `fleet-tx-${randomUUID()}`;
+  let appliedPhaseRecorded = false;
+  try {
+    return await withAuditFileLockAsync(filePath, async () => {
+      appendChainedEventUnlocked(rootDir, FLEET_AUDIT_FILE, mutationAuditInput(input, 'requested', transactionId));
+      let result: T;
+      try {
+        result = await operation();
+      } catch (error) {
+        try {
+          appendChainedEventUnlocked(rootDir, FLEET_AUDIT_FILE, mutationAuditInput(input, 'failed', transactionId));
+        } catch (auditError) {
+          // Do not expose an ordinary callback error when the durable request
+          // could not receive a terminal audit phase: callers must not retry
+          // an operation whose state/side effects may be partially applied.
+          throw new Error(
+            `Fleet mutation failed and its audit outcome is unconfirmed; inspect transaction ${transactionId} before retrying.`,
+            { cause: new AggregateError([error, auditError], 'Fleet callback failed and the failed audit phase could not be persisted.') },
+          );
+        }
+        throw error;
+      }
+      try {
+        appendChainedEventUnlocked(rootDir, FLEET_AUDIT_FILE, mutationAuditInput(input, 'applied', transactionId));
+        appliedPhaseRecorded = true;
+      } catch (error) {
+        throw new Error(
+          `Fleet mutation outcome is unconfirmed; inspect audit transaction ${transactionId} before retrying.`,
+          { cause: error },
+        );
+      }
+      return result;
+    });
+  } catch (error) {
+    if (appliedPhaseRecorded) {
+      throw new Error(
+        `Fleet mutation already applied; audit lock cleanup failed for transaction ${transactionId}. Do not retry. Inspect the applied event and remove a stale lock only after confirming no writer is active.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 
 function verifyChainedLog(rootDir: string, file: string): AuditVerifyResult {
   const events = readChainedEvents(rootDir, file);
@@ -138,7 +360,8 @@ export function getFleetAuditPath(rootDir: string): string {
 }
 
 export function readFleetAuditEvents(rootDir: string): AuditEvent[] {
-  return readChainedEvents(rootDir, FLEET_AUDIT_FILE);
+  const filePath = logPath(rootDir, FLEET_AUDIT_FILE);
+  return withAuditFileLock(filePath, () => readChainedEvents(rootDir, FLEET_AUDIT_FILE));
 }
 
 /** Ghi một event audit fleet. Không bao giờ ghi secret vào detail. */
@@ -147,7 +370,8 @@ export function appendFleetAuditEvent(rootDir: string, input: NewAuditEventInput
 }
 
 export function verifyFleetAuditLog(rootDir: string): AuditVerifyResult {
-  return verifyChainedLog(rootDir, FLEET_AUDIT_FILE);
+  const filePath = logPath(rootDir, FLEET_AUDIT_FILE);
+  return withAuditFileLock(filePath, () => verifyChainedLog(rootDir, FLEET_AUDIT_FILE));
 }
 
 export function listFleetAuditEvents(
@@ -190,7 +414,7 @@ function validateFleetDecision(raw: unknown): FleetDecision {
   };
 }
 
-export function readFleetDecisions(rootDir: string): FleetDecision[] {
+function readFleetDecisionsUnlocked(rootDir: string): FleetDecision[] {
   const filePath = logPath(rootDir, FLEET_DECISIONS_FILE);
   if (!fs.existsSync(filePath)) return [];
   const text = fs.readFileSync(filePath, 'utf8');
@@ -212,6 +436,11 @@ export function readFleetDecisions(rootDir: string): FleetDecision[] {
     }
   }
   return decisions;
+}
+
+export function readFleetDecisions(rootDir: string): FleetDecision[] {
+  const filePath = logPath(rootDir, FLEET_DECISIONS_FILE);
+  return withAuditFileLock(filePath, () => readFleetDecisionsUnlocked(rootDir));
 }
 
 /** Ghi một quyết định (allow/deny) vào decision log. */
@@ -246,7 +475,8 @@ export function appendFleetDecision(rootDir: string, input: NewFleetDecisionInpu
 }
 
 export function verifyFleetDecisionLog(rootDir: string): AuditVerifyResult {
-  return verifyChainedLog(rootDir, FLEET_DECISIONS_FILE);
+  const filePath = logPath(rootDir, FLEET_DECISIONS_FILE);
+  return withAuditFileLock(filePath, () => verifyChainedLog(rootDir, FLEET_DECISIONS_FILE));
 }
 
 export function listFleetDecisions(

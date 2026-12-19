@@ -27,6 +27,8 @@ import type { MachineProfile, PlannerPolicy } from '../compute/types';
 import {
   appendFleetAuditEvent,
   appendFleetDecision,
+  withFleetAuditTransaction,
+  withFleetAuditTransactionAsync,
   listFleetAuditEvents,
   listFleetDecisions,
   verifyFleetAuditLog,
@@ -110,7 +112,81 @@ export class FleetManager {
     }
     this.rootDir = path.resolve(options.rootDir);
     this.probeFn = options.probeFn ?? probeMachine;
-    this.services = new FleetServiceManager(options.serviceOptions);
+    this.services = new FleetServiceManager({
+      ...options.serviceOptions,
+      // Every spawned PID is written before /health polling starts. Initial
+      // start/restart already owns the audit transaction, so only the
+      // auto-restart path acquires a new one here.
+      onSpawn: async (workspaceId, pid, restartCount, previousPid) => {
+        if (pid === undefined || pid <= 0) {
+          throw new Error('Fleet service spawn did not return a valid PID.');
+        }
+        const persistStarting = () => {
+          const latest = this.getWorkspace(workspaceId);
+          if (latest.status !== 'active') {
+            throw new Error(`Workspace "${latest.name}" is suspended; service start was refused.`);
+          }
+          if (restartCount > 0 && (latest.serviceState !== 'running' || latest.pid !== previousPid)) {
+            throw new Error('automatic restart cancelled because the registry owner changed before spawn');
+          }
+          saveFleetWorkspaces(
+            this.rootDir,
+            updateFleetWorkspace(this.listWorkspaces(), workspaceId, {
+              serviceState: 'starting',
+              pid,
+              lastError: undefined,
+            }),
+          );
+        };
+        if (restartCount === 0) {
+          persistStarting();
+        } else {
+          await withFleetAuditTransactionAsync(this.rootDir, {
+            actor: 'system',
+            action: 'service.auto-restart.starting',
+            target: `workspace:${workspaceId}`,
+            detail: { previousPid, nextPid: pid, restartCount },
+          }, async () => persistStarting());
+        }
+      },
+      // Auto-restart is allowed only while the shared registry still records
+      // this exact PID as the running service owner. Cross-process stop marks
+      // the registry error/pending before killing the child.
+      shouldRestart: (workspaceId, previousPid) => {
+        try {
+          const latest = this.getWorkspace(workspaceId);
+          return latest.serviceState === 'running' && latest.pid === previousPid;
+        } catch {
+          return false;
+        }
+      },
+      // After health succeeds, transition starting(new PID) to running under
+      // the audit lock. A concurrent stop wins by changing the registry first.
+      onRestart: async (workspaceId, previousPid, next) => {
+        await withFleetAuditTransactionAsync(this.rootDir, {
+          actor: 'system',
+          action: 'service.auto-restart',
+          target: `workspace:${workspaceId}`,
+          detail: { previousPid, nextPid: next.pid },
+        }, async () => {
+          const latest = this.getWorkspace(workspaceId);
+          if (latest.serviceState !== 'starting' || latest.pid !== next.pid) {
+            throw new Error('automatic restart cancelled because the registry owner changed');
+          }
+          if (next.state !== 'running' || next.pid === undefined) {
+            throw new Error('automatic restart did not return a running process PID');
+          }
+          saveFleetWorkspaces(
+            this.rootDir,
+            updateFleetWorkspace(this.listWorkspaces(), workspaceId, {
+              serviceState: 'running',
+              pid: next.pid,
+              lastError: undefined,
+            }),
+          );
+        });
+      },
+    });
     this.capacityPolicy = options.capacityPolicy;
   }
 
@@ -141,7 +217,6 @@ export class FleetManager {
    */
   async createWorkspace(input: CreateFleetWorkspaceInput, actor?: string): Promise<FleetWorkspace> {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const list = this.listWorkspaces();
     const id = input.id !== undefined && input.id.trim() !== '' ? input.id.trim() : `fw-${randomUUID()}`;
     const rootDir = input.rootDir !== undefined ? path.resolve(input.rootDir) : path.join(this.rootDir, 'workspaces', id);
     assertWorkspaceRootInsideFleet(this.rootDir, rootDir);
@@ -149,23 +224,26 @@ export class FleetManager {
     const ramBytes = input.ramBytes ?? 512 * 1024 ** 2;
     const diskBytes = input.diskBytes ?? 10 * 1024 ** 3;
     const profile = await this.probeFn();
-    const check = checkFleetCapacity(profile, list, { cpuCores, ramBytes, diskBytes }, this.capacityPolicy);
-    if (!check.ok) {
+
+    // Preliminary capacity/port checks provide fast feedback. Repeat all
+    // shared-state checks under the cross-process audit lock before committing.
+    const preliminary = this.listWorkspaces();
+    const preliminaryCheck = checkFleetCapacity(profile, preliminary, { cpuCores, ramBytes, diskBytes }, this.capacityPolicy);
+    if (!preliminaryCheck.ok) {
       appendFleetDecision(this.rootDir, {
         actor: who,
         action: 'workspace.create',
         target: `workspace:${input.name.trim()}`,
         decision: 'deny',
-        reason: check.reasonDetail ?? check.reason ?? 'máy không đủ sức chứa.',
+        reason: preliminaryCheck.reasonDetail ?? preliminaryCheck.reason ?? 'máy không đủ sức chứa.',
         detail: { cpuCores, ramBytes, diskBytes },
       });
-      throw new Error(`Không tạo được workspace "${input.name.trim()}": ${check.reasonDetail ?? check.reason ?? 'máy không đủ sức chứa.'}`);
+      throw new Error(`Không tạo được workspace "${input.name.trim()}": ${preliminaryCheck.reasonDetail ?? preliminaryCheck.reason ?? 'máy không đủ sức chứa.'}`);
     }
-    // Cấp port: người dùng cho trước thì dùng, còn không thì chọn port
-    // trống trong registry VÀ kiểm tra thật trên loopback.
+
     let port = input.port;
     if (port === undefined) {
-      port = pickFreePort(list);
+      port = pickFreePort(preliminary);
       for (let attempt = 0; attempt < 20 && !(await isPortFree(port)); attempt++) {
         port += 1;
         if (port > FLEET_AUTO_PORT_MAX) port = FLEET_AUTO_PORT_MIN;
@@ -176,59 +254,111 @@ export class FleetManager {
     } else if (!(await isPortFree(port))) {
       throw new Error(`Port ${port} đang bị chiếm trên máy này.`);
     }
+
+    const selectedPort = port as number;
     const osUserProbe = probeOsUser(input.osUser.trim());
     const isolation = resolveIsolationLevel({
       runningAsRoot: isRunningPrivileged(),
       osUserExists: osUserProbe.exists,
       platform: process.platform,
     });
-    const { list: next, workspace } = createFleetWorkspace(list, {
-      ...input,
-      id,
-      port,
-      rootDir,
-      cpuCores,
-      ramBytes,
-      diskBytes,
+
+    const result = await withFleetAuditTransactionAsync(this.rootDir, {
+      actor: who,
+      action: 'workspace.create',
+      target: `workspace:${id}`,
+      detail: {
+        name: input.name.trim(),
+        osUser: input.osUser.trim(),
+        port: selectedPort,
+        isolationLevel: isolation.level,
+        cpuCores,
+        ramBytes,
+        diskBytes,
+      },
+    }, async () => {
+      const currentList = this.listWorkspaces();
+      const currentCheck = checkFleetCapacity(profile, currentList, { cpuCores, ramBytes, diskBytes }, this.capacityPolicy);
+      if (!currentCheck.ok) {
+        throw new Error(`Không tạo được workspace "${input.name.trim()}": ${currentCheck.reasonDetail ?? currentCheck.reason ?? 'máy không đủ sức chứa.'}`);
+      }
+      if (!(await isPortFree(selectedPort))) {
+        throw new Error(`Port ${selectedPort} đã bị chiếm trước khi commit workspace.`);
+      }
+      const { list: next, workspace } = createFleetWorkspace(currentList, {
+        ...input,
+        id,
+        port: selectedPort,
+        rootDir,
+        cpuCores,
+        ramBytes,
+        diskBytes,
+      });
+      const finalWorkspace: FleetWorkspace = {
+        ...workspace,
+        isolationLevel: isolation.level,
+        ...(isolation.reason !== undefined ? { isolationReason: isolation.reason } : {}),
+      };
+      const finalList = next.map((ws) => (ws.id === finalWorkspace.id ? finalWorkspace : ws));
+      let createdRoot = false;
+      try {
+        // Re-resolve the real ancestor under the mutation lock so a symlinked
+        // parent cannot redirect a not-yet-created workspace outside Fleet.
+        assertWorkspaceRootInsideFleet(this.rootDir, finalWorkspace.rootDir);
+        if (!fs.existsSync(finalWorkspace.rootDir)) {
+          fs.mkdirSync(finalWorkspace.rootDir, { recursive: true, mode: 0o700 });
+          createdRoot = true;
+        }
+        try {
+          fs.chmodSync(finalWorkspace.rootDir, 0o700);
+        } catch {
+          // Windows không có chmod POSIX — bỏ qua.
+        }
+        saveFleetWorkspaces(this.rootDir, finalList);
+      } catch (error) {
+        if (createdRoot) {
+          try {
+            fs.rmSync(finalWorkspace.rootDir, { recursive: true, force: true });
+          } catch {
+            // Keep the durable requested/failed audit pair; operator can inspect the directory.
+          }
+        }
+        throw error;
+      }
+      return finalWorkspace;
     });
-    const finalWorkspace: FleetWorkspace = {
-      ...workspace,
-      isolationLevel: isolation.level,
-      ...(isolation.reason !== undefined ? { isolationReason: isolation.reason } : {}),
-    };
-    const finalList = next.map((ws) => (ws.id === finalWorkspace.id ? finalWorkspace : ws));
-    saveFleetWorkspaces(this.rootDir, finalList);
-    fs.mkdirSync(finalWorkspace.rootDir, { recursive: true, mode: 0o700 });
+
     try {
-      fs.chmodSync(finalWorkspace.rootDir, 0o700);
+      appendFleetDecision(this.rootDir, {
+        actor: who,
+        action: 'workspace.create',
+        target: `workspace:${result.id}`,
+        decision: 'allow',
+        detail: { name: result.name },
+      });
     } catch {
-      // Windows không có chmod POSIX — bỏ qua.
+      // The fleet write-ahead transaction is authoritative. A supplemental
+      // decision-log lock/write failure must not turn a committed create into
+      // a client-visible failure that could cause a duplicate retry.
     }
-    appendFleetAuditEvent(this.rootDir, {
-      actor: who,
-      action: 'workspace.create',
-      target: `workspace:${finalWorkspace.id}`,
-      detail: { name: finalWorkspace.name, osUser: finalWorkspace.osUser, port: finalWorkspace.port, isolationLevel: isolation.level },
-    });
-    appendFleetDecision(this.rootDir, {
-      actor: who,
-      action: 'workspace.create',
-      target: `workspace:${finalWorkspace.id}`,
-      decision: 'allow',
-      detail: { name: finalWorkspace.name },
-    });
-    return finalWorkspace;
+    return result;
   }
 
   /** Đổi tên workspace. */
   renameWorkspace(id: string, name: string, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const next = renameFleetWorkspace(this.listWorkspaces(), id, name);
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'workspace.rename', target: `workspace:${id}`, detail: { name: name.trim() } });
-    const ws = findFleetWorkspace(next, id);
-    if (!ws) throw new Error(`Không có workspace fleet "${id}".`);
-    return ws;
+    return withFleetAuditTransaction(this.rootDir, {
+      actor: who,
+      action: 'workspace.rename',
+      target: `workspace:${id}`,
+      detail: { name: name.trim() },
+    }, () => {
+      const next = renameFleetWorkspace(this.listWorkspaces(), id, name);
+      saveFleetWorkspaces(this.rootDir, next);
+      const ws = findFleetWorkspace(next, id);
+      if (!ws) throw new Error(`Không có workspace fleet "${id}".`);
+      return ws;
+    });
   }
 
   /**
@@ -239,40 +369,91 @@ export class FleetManager {
   removeWorkspace(id: string, actor?: string, opts: { deleteData?: boolean } = {}): void {
     const who = (actor ?? currentOsUser()).trim() || 'system';
     const ws = this.getWorkspace(id);
-    if (this.services.isRunning(id)) {
-      throw new Error(`Service của workspace "${ws.name}" đang chạy — dừng service trước khi xoá.`);
+    if (this.services.isRunning(id) || ws.pid !== undefined || ws.serviceState !== 'stopped') {
+      throw new Error(`Service của workspace "${ws.name}" đang chạy hoặc chưa xác nhận dừng — dừng service trước khi xoá.`);
     }
-    const next = removeFleetWorkspace(this.listWorkspaces(), id);
-    saveFleetWorkspaces(this.rootDir, next);
-    if (opts.deleteData === true) {
-      assertWorkspaceRootInsideFleet(this.rootDir, ws.rootDir);
-      fs.rmSync(ws.rootDir, { recursive: true, force: true });
-    }
-    appendFleetAuditEvent(this.rootDir, {
+    if (opts.deleteData === true) assertWorkspaceRootInsideFleet(this.rootDir, ws.rootDir);
+
+    // Remove the registry row first so no other process can start this workspace
+    // while optional data cleanup is pending. The cleanup has its own audit
+    // transaction because the directory deletion cannot be rolled back.
+    withFleetAuditTransaction(this.rootDir, {
       actor: who,
       action: 'workspace.remove',
       target: `workspace:${id}`,
-      detail: { name: ws.name, deleteData: opts.deleteData === true },
+      detail: { deleteData: opts.deleteData === true },
+    }, () => {
+      const latest = this.getWorkspace(id);
+      if (this.services.isRunning(id) || latest.pid !== undefined || latest.serviceState !== 'stopped') {
+        throw new Error(`Service của workspace "${latest.name}" đang chạy hoặc chưa xác nhận dừng — dừng service trước khi xoá.`);
+      }
+      saveFleetWorkspaces(this.rootDir, removeFleetWorkspace(this.listWorkspaces(), id));
     });
+
+    if (opts.deleteData === true) {
+      withFleetAuditTransaction(this.rootDir, {
+        actor: who,
+        action: 'workspace.data-remove',
+        target: `workspace:${id}`,
+        detail: { rootDir: ws.rootDir, registryRemoved: true },
+      }, () => {
+        // The registry row is already removed. Revalidate immediately before
+        // cleanup in case the workspace path or an ancestor was replaced.
+        assertWorkspaceRootInsideFleet(this.rootDir, ws.rootDir);
+        fs.rmSync(ws.rootDir, { recursive: true, force: true });
+      });
+    }
   }
 
   /** Tạm dừng workspace (đồng thời dừng service nếu đang chạy). */
   async suspendWorkspace(id: string, actor?: string): Promise<FleetWorkspace> {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(id);
-    if (this.services.isRunning(id)) await this.stopService(id, who);
-    const next = setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended');
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'workspace.suspend', target: `workspace:${id}` });
-    return this.getWorkspace(id);
+    return withFleetAuditTransactionAsync(this.rootDir, {
+      actor: who,
+      action: 'workspace.suspend',
+      target: `workspace:${id}`,
+      detail: { serviceStopAndSuspendShareTransaction: true },
+    }, async () => {
+      // Hold one audit lock and publish a stop-requested registry phase before
+      // signaling the worker; its owning process will then suppress auto-restart.
+      const latest = this.getWorkspace(id);
+      const localPid = this.services.status(id).pid;
+      const pid = latest.pid ?? localPid;
+      if (this.services.isRunning(id) || pid !== undefined || latest.serviceState !== 'stopped') {
+        saveFleetWorkspaces(
+          this.rootDir,
+          updateFleetWorkspace(this.listWorkspaces(), id, {
+            serviceState: 'error',
+            ...(pid !== undefined ? { pid } : {}),
+            lastError: 'Service suspend requested; waiting for process exit confirmation.',
+          }),
+        );
+      }
+      await this.stopServiceInternal({ ...latest, serviceState: 'error', ...(pid !== undefined ? { pid } : {}) });
+      const withServiceStopped = updateFleetWorkspace(
+        this.listWorkspaces(),
+        id,
+        { serviceState: 'stopped', pid: undefined, lastError: undefined },
+      );
+      saveFleetWorkspaces(
+        this.rootDir,
+        setFleetWorkspaceStatus(withServiceStopped, id, 'suspended'),
+      );
+      return this.getWorkspace(id);
+    });
   }
 
   /** Kích hoạt lại workspace đã tạm dừng. */
   activateWorkspace(id: string, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const next = setFleetWorkspaceStatus(this.listWorkspaces(), id, 'active');
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'workspace.activate', target: `workspace:${id}` });
+    withFleetAuditTransaction(this.rootDir, {
+      actor: who,
+      action: 'workspace.activate',
+      target: `workspace:${id}`,
+    }, () => saveFleetWorkspaces(
+      this.rootDir,
+      setFleetWorkspaceStatus(this.listWorkspaces(), id, 'active'),
+    ));
     return this.getWorkspace(id);
   }
 
@@ -282,64 +463,78 @@ export class FleetManager {
 
   addMember(workspaceId: string, member: { userId: string; role: FleetRole }, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
     const userId = member.userId.trim();
     if (userId.length === 0) throw new Error('userId không được rỗng.');
     if (!['admin', 'member', 'chat-only'].includes(member.role)) {
       throw new Error("role phải là 'admin', 'member' hoặc 'chat-only'.");
     }
-    if (ws.members.some((m) => m.userId === userId)) {
-      throw new Error(`"${userId}" đã là thành viên của workspace "${ws.name}".`);
-    }
-    const now = new Date().toISOString();
-    const nextMembers: FleetMember[] = [...ws.members, { userId, role: member.role, addedBy: who, addedAt: now }];
-    const next = this.listWorkspaces().map((other) =>
-      other.id === workspaceId ? { ...other, members: nextMembers, updatedAt: now } : other,
-    );
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, {
+    withFleetAuditTransaction(this.rootDir, {
       actor: who,
       action: 'member.add',
       target: `workspace:${workspaceId}`,
       detail: { userId, role: member.role },
+    }, () => {
+      const ws = this.getWorkspace(workspaceId);
+      if (ws.members.some((m) => m.userId === userId)) {
+        throw new Error(`"${userId}" đã là thành viên của workspace "${ws.name}".`);
+      }
+      const now = new Date().toISOString();
+      const nextMembers: FleetMember[] = [...ws.members, { userId, role: member.role, addedBy: who, addedAt: now }];
+      const next = this.listWorkspaces().map((other) =>
+        other.id === workspaceId ? { ...other, members: nextMembers, updatedAt: now } : other,
+      );
+      saveFleetWorkspaces(this.rootDir, next);
     });
     return this.getWorkspace(workspaceId);
   }
 
   removeMember(workspaceId: string, userId: string, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
-    if (!ws.members.some((m) => m.userId === userId)) {
-      throw new Error(`"${userId}" không phải thành viên của workspace "${ws.name}".`);
-    }
-    const now = new Date().toISOString();
-    const next = this.listWorkspaces().map((other) =>
-      other.id === workspaceId
-        ? { ...other, members: other.members.filter((m) => m.userId !== userId), updatedAt: now }
-        : other,
-    );
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'member.remove', target: `workspace:${workspaceId}`, detail: { userId } });
+    withFleetAuditTransaction(this.rootDir, {
+      actor: who,
+      action: 'member.remove',
+      target: `workspace:${workspaceId}`,
+      detail: { userId },
+    }, () => {
+      const ws = this.getWorkspace(workspaceId);
+      if (!ws.members.some((m) => m.userId === userId)) {
+        throw new Error(`"${userId}" không phải thành viên của workspace "${ws.name}".`);
+      }
+      const now = new Date().toISOString();
+      const next = this.listWorkspaces().map((other) =>
+        other.id === workspaceId
+          ? { ...other, members: other.members.filter((m) => m.userId !== userId), updatedAt: now }
+          : other,
+      );
+      saveFleetWorkspaces(this.rootDir, next);
+    });
     return this.getWorkspace(workspaceId);
   }
 
   setMemberRole(workspaceId: string, userId: string, role: FleetRole, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
     if (!['admin', 'member', 'chat-only'].includes(role)) {
       throw new Error("role phải là 'admin', 'member' hoặc 'chat-only'.");
     }
-    if (!ws.members.some((m) => m.userId === userId)) {
-      throw new Error(`"${userId}" không phải thành viên của workspace "${ws.name}".`);
-    }
-    const now = new Date().toISOString();
-    const next = this.listWorkspaces().map((other) =>
-      other.id === workspaceId
-        ? { ...other, members: other.members.map((m) => (m.userId === userId ? { ...m, role } : m)), updatedAt: now }
-        : other,
-    );
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'member.set-role', target: `workspace:${workspaceId}`, detail: { userId, role } });
+    withFleetAuditTransaction(this.rootDir, {
+      actor: who,
+      action: 'member.set-role',
+      target: `workspace:${workspaceId}`,
+      detail: { userId, role },
+    }, () => {
+      const ws = this.getWorkspace(workspaceId);
+      const previous = ws.members.find((m) => m.userId === userId);
+      if (!previous) {
+        throw new Error(`"${userId}" không phải thành viên của workspace "${ws.name}".`);
+      }
+      const now = new Date().toISOString();
+      const next = this.listWorkspaces().map((other) =>
+        other.id === workspaceId
+          ? { ...other, members: other.members.map((m) => (m.userId === userId ? { ...m, role } : m)), updatedAt: now }
+          : other,
+      );
+      saveFleetWorkspaces(this.rootDir, next);
+    });
     return this.getWorkspace(workspaceId);
   }
 
@@ -361,44 +556,106 @@ export class FleetManager {
       });
       throw new Error(`Workspace "${ws.name}" đang tạm dừng — kích hoạt lại trước khi start service.`);
     }
-    const uid = ws.isolationLevel === 'os-user' ? getOsUserUid(ws.osUser) ?? undefined : undefined;
+    let result: FleetStatusView;
     try {
-      await this.services.start(ws, uid !== undefined ? { uid } : {});
-    } catch (err) {
-      const message = (err as Error).message;
-      saveFleetWorkspaces(
-        this.rootDir,
-        updateFleetWorkspace(this.listWorkspaces(), id, { serviceState: 'error', lastError: message, pid: undefined }),
-      );
-      appendFleetDecision(this.rootDir, {
+      result = await withFleetAuditTransactionAsync(this.rootDir, {
         actor: who,
         action: 'service.start',
         target: `workspace:${id}`,
-        decision: 'deny',
-        reason: message,
+      }, async () => {
+        const latest = this.getWorkspace(id);
+        if (latest.status !== 'active') {
+          throw new Error(`Workspace "${latest.name}" is suspended; service start was refused.`);
+        }
+        if (this.services.isRunning(id)) {
+          const local = this.services.status(id);
+          if (local.state !== 'running' || latest.serviceState !== 'running' || latest.pid !== local.pid) {
+            throw new Error(
+              `Workspace "${latest.name}" has a local service process that is not the registry's confirmed running owner; reconcile/stop it before starting again.`,
+            );
+          }
+        } else if (latest.pid !== undefined && isPidAlive(latest.pid)) {
+          throw new Error(`Workspace "${latest.name}" already has a live service PID ${latest.pid}; stop it before starting another worker.`);
+        }
+        const latestUid = latest.isolationLevel === 'os-user' ? getOsUserUid(latest.osUser) ?? undefined : undefined;
+        try {
+          await this.services.start(latest, latestUid !== undefined ? { uid: latestUid } : {});
+        } catch (err) {
+          const message = (err as Error).message;
+          try {
+            const livePid = this.services.isRunning(id) ? this.services.status(id).pid : undefined;
+            saveFleetWorkspaces(
+              this.rootDir,
+              updateFleetWorkspace(this.listWorkspaces(), id, {
+                serviceState: 'error',
+                lastError: message,
+                pid: livePid,
+              }),
+            );
+          } catch {
+            // The durable requested/failed audit pair remains the recovery record.
+          }
+          throw err;
+        }
+        const status = this.services.status(id);
+        saveFleetWorkspaces(
+          this.rootDir,
+          updateFleetWorkspace(this.listWorkspaces(), id, {
+            serviceState: 'running',
+            ...(status.pid !== undefined ? { pid: status.pid } : {}),
+            lastError: undefined,
+          }),
+        );
+        return this.getStatus(id);
       });
+    } catch (err) {
+      const message = (err as Error).message;
+      // An applied-event append failure means the operation outcome is
+      // explicitly unconfirmed, not denied. Do not create a contradictory
+      // decision record that could imply the service did not start.
+      const outcomeMayHaveApplied = (
+        message.startsWith('Fleet mutation outcome is unconfirmed;') ||
+        message.startsWith('Fleet mutation failed and its audit outcome is unconfirmed;') ||
+        message.startsWith('Fleet mutation already applied;')
+      );
+      if (!outcomeMayHaveApplied) {
+        try {
+          appendFleetDecision(this.rootDir, {
+            actor: who,
+            action: 'service.start',
+            target: `workspace:${id}`,
+            decision: 'deny',
+            reason: message,
+          });
+        } catch {
+          // The fleet audit transaction is the primary durable operation record.
+        }
+      }
       throw err;
     }
-    const status = this.services.status(id);
-    saveFleetWorkspaces(
-      this.rootDir,
-      updateFleetWorkspace(this.listWorkspaces(), id, {
-        serviceState: 'running',
-        ...(status.pid !== undefined ? { pid: status.pid } : {}),
-        lastError: undefined,
-      }),
-    );
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'service.start', target: `workspace:${id}` });
-    appendFleetDecision(this.rootDir, { actor: who, action: 'service.start', target: `workspace:${id}`, decision: 'allow' });
-    return this.getStatus(id);
+    try {
+      appendFleetDecision(this.rootDir, { actor: who, action: 'service.start', target: `workspace:${id}`, decision: 'allow' });
+    } catch {
+      // The fleet write-ahead transaction already records the applied start.
+      // A supplemental decision-log failure must not make the caller retry it.
+    }
+    return result;
   }
 
   /** Dừng service: dùng handle trong bộ nhớ nếu có, còn không thì dừng theo pid đã lưu (vd CLI dừng service do desktop start). */
   private async stopServiceInternal(ws: FleetWorkspace): Promise<void> {
     if (this.services.isRunning(ws.id)) {
-      await this.services.stop(ws.id);
-    } else if (ws.serviceState === 'running' && ws.pid !== undefined) {
-      await this.services.stopByPid(ws.id, ws.pid);
+      const result = await this.services.stop(ws.id);
+      if (result.state !== 'stopped') {
+        throw new Error(`Fleet service for workspace "${ws.name}" could not be confirmed stopped.`);
+      }
+    } else if (ws.pid !== undefined) {
+      const result = await this.services.stopByPid(ws.id, ws.pid);
+      if (result.state !== 'stopped') {
+        throw new Error(`Fleet service for workspace "${ws.name}" could not be confirmed stopped.`);
+      }
+    } else if (ws.serviceState !== 'stopped' && !this.services.hasTrackedProcess(ws.id)) {
+      throw new Error(`Fleet service for workspace "${ws.name}" has no verifiable PID or local process handle; refusing to assume it stopped.`);
     }
   }
 
@@ -406,33 +663,75 @@ export class FleetManager {
   async stopService(id: string, actor?: string): Promise<FleetStatusView> {
     const who = (actor ?? currentOsUser()).trim() || 'system';
     const ws = this.getWorkspace(id);
-    await this.stopServiceInternal(ws);
-    saveFleetWorkspaces(
-      this.rootDir,
-      updateFleetWorkspace(this.listWorkspaces(), id, { serviceState: 'stopped', pid: undefined }),
-    );
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'service.stop', target: `workspace:${id}` });
-    return this.getStatus(id);
+    return withFleetAuditTransactionAsync(this.rootDir, {
+      actor: who,
+      action: 'service.stop',
+      target: `workspace:${id}`,
+    }, async () => {
+      const latest = this.getWorkspace(id);
+      const localPid = this.services.status(id).pid;
+      const pid = latest.pid ?? localPid;
+      if (this.services.isRunning(id) || pid !== undefined || latest.serviceState !== 'stopped') {
+        // Publish stop intent in the authoritative registry before signaling
+        // the child. Its owning process checks this state before auto-restart.
+        saveFleetWorkspaces(
+          this.rootDir,
+          updateFleetWorkspace(this.listWorkspaces(), id, {
+            serviceState: 'error',
+            ...(pid !== undefined ? { pid } : {}),
+            lastError: 'Service stop requested; waiting for process exit confirmation.',
+          }),
+        );
+      }
+      await this.stopServiceInternal({ ...latest, serviceState: 'error', ...(pid !== undefined ? { pid } : {}) });
+      saveFleetWorkspaces(
+        this.rootDir,
+        updateFleetWorkspace(this.listWorkspaces(), id, { serviceState: 'stopped', pid: undefined, lastError: undefined }),
+      );
+      return this.getStatus(id);
+    });
   }
 
   /** Restart service của workspace. */
   async restartService(id: string, actor?: string): Promise<FleetStatusView> {
     const who = (actor ?? currentOsUser()).trim() || 'system';
     const ws = this.getWorkspace(id);
-    const uid = ws.isolationLevel === 'os-user' ? getOsUserUid(ws.osUser) ?? undefined : undefined;
-    await this.stopServiceInternal(ws);
-    await this.services.restart(ws, uid !== undefined ? { uid } : {});
-    const status = this.services.status(id);
-    saveFleetWorkspaces(
-      this.rootDir,
-      updateFleetWorkspace(this.listWorkspaces(), id, {
-        serviceState: 'running',
-        ...(status.pid !== undefined ? { pid: status.pid } : {}),
-        lastError: undefined,
-      }),
-    );
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'service.restart', target: `workspace:${id}` });
-    return this.getStatus(id);
+    return withFleetAuditTransactionAsync(this.rootDir, {
+      actor: who,
+      action: 'service.restart',
+      target: `workspace:${id}`,
+    }, async () => {
+      const latest = this.getWorkspace(id);
+      if (latest.status !== 'active') {
+        throw new Error(`Workspace "${latest.name}" is suspended; service restart was refused.`);
+      }
+      const localPid = this.services.status(id).pid;
+      const pid = latest.pid ?? localPid;
+      const needsStop = this.services.isRunning(id) || pid !== undefined || latest.serviceState !== 'stopped';
+      if (needsStop) {
+        saveFleetWorkspaces(
+          this.rootDir,
+          updateFleetWorkspace(this.listWorkspaces(), id, {
+            serviceState: 'error',
+            ...(pid !== undefined ? { pid } : {}),
+            lastError: 'Service restart requested; waiting for previous process exit confirmation.',
+          }),
+        );
+        await this.stopServiceInternal({ ...latest, serviceState: 'error', ...(pid !== undefined ? { pid } : {}) });
+      }
+      const latestUid = latest.isolationLevel === 'os-user' ? getOsUserUid(latest.osUser) ?? undefined : undefined;
+      await this.services.restart(latest, latestUid !== undefined ? { uid: latestUid } : {});
+      const status = this.services.status(id);
+      saveFleetWorkspaces(
+        this.rootDir,
+        updateFleetWorkspace(this.listWorkspaces(), id, {
+          serviceState: 'running',
+          ...(status.pid !== undefined ? { pid: status.pid } : {}),
+          lastError: undefined,
+        }),
+      );
+      return this.getStatus(id);
+    });
   }
 
   /** Health check một lần (cần service đang chạy). */
@@ -453,18 +752,30 @@ export class FleetManager {
     let uptimeMs: number | null = null;
     let lastHealthAt: number | null = null;
     let state = svc.state;
-    if (svc.state === 'running' && svc.pid !== undefined) {
+    if (svc.pid !== undefined && svc.state !== 'stopped') {
+      // A local child handle is not sufficient to claim the service is running:
+      // the shared registry may already contain a cross-process stop intent.
       pid = svc.pid;
-      uptimeMs = svc.startedAt !== undefined ? Date.now() - svc.startedAt : null;
-      lastHealthAt = svc.lastHealthAt ?? null;
-    } else if (svc.state === 'stopped' && ws.serviceState === 'running' && ws.pid !== undefined) {
-      // Manager trong bộ nhớ không còn service nhưng registry ghi đang
-      // chạy (vd app vừa khởi động lại): kiểm tra pid còn sống không.
-      if (isPidAlive(ws.pid)) {
+      if (svc.state === 'error' || ws.serviceState === 'error' || ws.pid !== svc.pid) {
+        state = 'error';
+      } else if (svc.state === 'starting' || ws.serviceState === 'starting') {
+        state = 'starting';
+      } else if (svc.state === 'running' && ws.serviceState === 'running') {
         state = 'running';
+        uptimeMs = svc.startedAt !== undefined ? Date.now() - svc.startedAt : null;
+        lastHealthAt = svc.lastHealthAt ?? null;
+      } else {
+        state = 'error';
+      }
+    } else if (svc.state === 'stopped' && ws.pid !== undefined &&
+      (ws.serviceState === 'starting' || ws.serviceState === 'running' || ws.serviceState === 'error')) {
+      // A different app/CLI process may own the child. Distinguish a live
+      // startup from a live failed/stopping process; never assume it is stopped.
+      if (isPidAlive(ws.pid)) {
+        state = ws.serviceState === 'starting' ? 'starting' : ws.serviceState === 'error' ? 'error' : 'running';
         pid = ws.pid;
       } else {
-        state = 'stopped';
+        state = ws.serviceState === 'starting' ? 'error' : ws.serviceState === 'error' ? 'error' : 'stopped';
       }
     }
     return {

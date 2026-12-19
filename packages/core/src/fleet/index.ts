@@ -27,6 +27,8 @@ export {
   readFleetDecisions,
   verifyFleetAuditLog,
   verifyFleetDecisionLog,
+  withFleetAuditTransaction,
+  withFleetAuditTransactionAsync,
 } from './audit';
 export { checkFleetCapacity, sumAllocatedFleetResources } from './capacity';
 export {
@@ -162,7 +164,6 @@ export {
   getFleetQuotasPath,
   loadBotQuotas,
   removeBotQuota,
-  saveBotQuotas,
   setBotQuota,
   summarizeBotUsage,
   validateBotQuota,

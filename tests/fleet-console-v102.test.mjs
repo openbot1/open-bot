@@ -133,6 +133,21 @@ test('console: duplicate userId and bad role throw', () => {
   assert.throws(() => fleetConsole.addUser({ userId: 'dave', role: 'viewer' }, '  '), /non-empty actor/);
 });
 
+test('console: audit lock contention blocks a user mutation before state changes', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  const lockPath = path.join(dir, 'fleet.jsonl.lock');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\\n', 'utf8');
+  assert.throws(
+    () => fleetConsole.addUser({ userId: 'blocked', role: 'viewer' }, 'admin'),
+    /locked by another writer/,
+  );
+  assert.deepEqual(fleetConsole.listUsers(), []);
+  assert.equal(fs.existsSync(path.join(dir, 'fleet-users.json')), false);
+  assert.equal(fs.existsSync(lockPath), true);
+});
+
 test('console: last admin cannot be demoted or removed', () => {
   const dir = tmpDir();
   const fleetConsole = new FleetConsole(dir);
@@ -158,9 +173,12 @@ test('console: workspace assign/unassign is idempotent and audited', () => {
   assert.deepEqual(unassigned.workspaceIds, []);
   assert.throws(() => fleetConsole.assignWorkspace('ghost', 'fw-1', 'system'), /not found/);
   const actions = listFleetAuditEvents(dir).map((e) => e.action);
-  assert.ok(actions.includes('console.user-add'));
-  assert.ok(actions.includes('console.workspace-assign'));
-  assert.ok(actions.includes('console.workspace-unassign'));
+  assert.ok(actions.includes('console.user-add.requested'));
+  assert.ok(actions.includes('console.user-add.applied'));
+  assert.ok(actions.includes('console.workspace-assign.requested'));
+  assert.ok(actions.includes('console.workspace-assign.applied'));
+  assert.ok(actions.includes('console.workspace-unassign.requested'));
+  assert.ok(actions.includes('console.workspace-unassign.applied'));
 });
 
 test('console: role changes append audit events with from/to detail', () => {
@@ -169,11 +187,14 @@ test('console: role changes append audit events with from/to detail', () => {
   fleetConsole.addUser({ userId: 'alice', role: 'admin' }, 'system');
   fleetConsole.addUser({ userId: 'bob', role: 'viewer' }, 'alice');
   fleetConsole.setRole('bob', 'operator', 'alice');
-  const events = listFleetAuditEvents(dir).filter((e) => e.action === 'console.role-change');
+  const events = listFleetAuditEvents(dir).filter((e) => e.action === 'console.role-change.requested');
   assert.equal(events.length, 1);
   assert.equal(events[0].actor, 'alice');
   assert.equal(events[0].target, 'user:bob');
-  assert.deepEqual(events[0].detail, { from: 'viewer', to: 'operator' });
+  assert.deepEqual(events[0].detail, { to: 'operator', phase: 'requested', transactionId: events[0].detail?.transactionId });
+  assert.equal(events[0].detail?.phase, 'requested');
+  assert.equal(typeof events[0].detail?.transactionId, 'string');
+  assert.equal(listFleetAuditEvents(dir).filter((e) => e.action === 'console.role-change.applied').length, 1);
 });
 
 // --- bot overview ----------------------------------------------------------

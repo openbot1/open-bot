@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import './FleetConsoleView.css';
 import type { FleetOverviewView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -56,8 +57,8 @@ export default function FleetOverviewTab() {
         return;
       }
       setOverview(data);
-    } catch (err) {
-      setError((err as Error).message || t('fleetOverview.loadError'));
+    } catch {
+      setError(t('fleetOverview.loadError'));
     } finally {
       setLoading(false);
     }
@@ -67,43 +68,45 @@ export default function FleetOverviewTab() {
     void load();
   }, [load]);
 
-  if (loading) return <p>{t('marketplace.loading')}</p>;
-  if (error || !overview) return <p style={{ color: '#c00' }}>{error ?? t('fleetOverview.loadError')}</p>;
-
-  const ramPct = overview.ram.usedPercent === null ? null : Math.round(overview.ram.usedPercent * 100);
-  const diskPct = overview.disk.usedPercent === null ? null : Math.round(overview.disk.usedPercent * 100);
+  const ramPct = overview && overview.ram.usedPercent !== null ? Math.round(overview.ram.usedPercent * 100) : null;
+  const diskPct = overview && overview.disk.usedPercent !== null ? Math.round(overview.disk.usedPercent * 100) : null;
 
   return (
-    <div>
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 style={{ margin: 0 }}>{t('fleetOverview.title')}</h3>
-        <button className="btn secondary" onClick={() => void load()}>
+    <section className="fleet-console-subview fleet-console-overview">
+      <header className="fleet-console-subview-header">
+        <h3 className="fleet-console-subview-title">{t('fleetOverview.title')}</h3>
+        <button className="fleet-console-button" type="button" disabled={loading} onClick={() => void load()}>
           {t('fleet.refresh')}
         </button>
-      </div>
-      <p style={{ color: '#666' }}>
+      </header>
+      {loading && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
+      {error && <p className="fleet-console-state fleet-console-state--error" role="alert">{error}</p>}
+      {!loading && !error && !overview && <p className="fleet-console-state fleet-console-state--error" role="alert">{t('fleetOverview.loadError')}</p>}
+      {!loading && !error && overview && (
+        <>
+      <p className="fleet-console-overview-summary">
         {t('fleetOverview.workspaces', { count: overview.workspaces })} ·{' '}
         {t('fleetOverview.running', { count: overview.byServiceState.running ?? 0 })} ·{' '}
         {t('fleetOverview.alerts', { warning: overview.alerts.warning, breach: overview.alerts.breach })}
       </p>
 
-      <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+      <div className="fleet-console-card fleet-console-overview-card">
         <strong>{t('fleetOverview.resources')}</strong>
-        <div style={{ marginTop: 6 }}>
+        <div className="fleet-console-metric-row">
           {t('fleet.ram')}:{' '}
           {overview.ram.used === null
             ? t('fleetConsole.unmeasured')
             : t('fleetConsole.usedOf', { used: formatBytes(overview.ram.used), limit: formatBytes(overview.ram.allocated) })}
           {ramPct !== null ? ` (${ramPct}%)` : ''}
         </div>
-        <div style={{ marginTop: 4 }}>
+        <div className="fleet-console-metric-row">
           {t('fleet.disk')}:{' '}
           {overview.disk.used === null
             ? t('fleetConsole.unmeasured')
             : t('fleetConsole.usedOf', { used: formatBytes(overview.disk.used), limit: formatBytes(overview.disk.allocated) })}
           {diskPct !== null ? ` (${diskPct}%)` : ''}
         </div>
-        <div style={{ marginTop: 4 }}>
+        <div className="fleet-console-metric-row">
           {t('fleet.cpu')}:{' '}
           {overview.cpu.used === null
             ? t('fleetConsole.unmeasured')
@@ -111,37 +114,37 @@ export default function FleetOverviewTab() {
           {' · '}
           {t('fleetOverview.allocatedCpu', { cores: overview.cpu.allocated })}
         </div>
-        <div style={{ marginTop: 4, color: '#666', fontSize: 13 }}>
+        <div className="fleet-console-meta fleet-console-overview-quota-meta">
           {t('fleetOverview.quotas', { total: overview.quotas.total, enabled: overview.quotas.enabled })}
         </div>
       </div>
 
       {overview.topRam.length > 0 && (
-        <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+        <div className="fleet-console-card fleet-console-overview-card">
           <strong>{t('fleetOverview.topRam')}</strong>
           {overview.topRam.map((row) => (
-            <div key={row.workspaceId} style={{ fontSize: 14, marginTop: 4 }}>
+            <div key={row.workspaceId} className="fleet-console-rank-row">
               {row.name} — {formatBytes(row.used)} ({Math.round(row.share * 100)}%)
             </div>
           ))}
         </div>
       )}
       {overview.topDisk.length > 0 && (
-        <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+        <div className="fleet-console-card fleet-console-overview-card">
           <strong>{t('fleetOverview.topDisk')}</strong>
           {overview.topDisk.map((row) => (
-            <div key={row.workspaceId} style={{ fontSize: 14, marginTop: 4 }}>
+            <div key={row.workspaceId} className="fleet-console-rank-row">
               {row.name} — {formatBytes(row.used)} ({Math.round(row.share * 100)}%)
             </div>
           ))}
         </div>
       )}
 
-      <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12 }}>
+      <div className="fleet-console-card fleet-console-forecast-card">
         <strong>{t('fleetOverview.forecast')}</strong>
-        <p style={{ color: '#666', fontSize: 13, margin: '4px 0' }}>{t('fleetOverview.forecastNote')}</p>
+        <p className="fleet-console-meta fleet-console-forecast-note">{t('fleetOverview.forecastNote')}</p>
         {overview.forecasts.map((f) => (
-          <div key={f.resource} style={{ fontSize: 14, marginTop: 4 }}>
+          <div key={f.resource} className="fleet-console-rank-row">
             {f.resource === 'ram' ? t('fleet.ram') : t('fleet.disk')}:{' '}
             {f.daysUntilFull === null
               ? forecastReasonLabel(t, f.reason)
@@ -149,6 +152,8 @@ export default function FleetOverviewTab() {
           </div>
         ))}
       </div>
-    </div>
+        </>
+      )}
+    </section>
   );
 }

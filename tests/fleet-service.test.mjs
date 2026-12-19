@@ -9,6 +9,7 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { spawn } from 'node:child_process';
 import { FleetServiceManager } from '../packages/core/dist/fleet/service.js';
 
 function randomPort() {
@@ -145,10 +146,18 @@ server.listen(port, '127.0.0.1', () => setTimeout(() => process.exit(0), 250));
 `,
     'utf8',
   );
-  const manager = new FleetServiceManager({ workerPath });
+  const spawnedOptions = [];
+  const manager = new FleetServiceManager({
+    workerPath,
+    spawnFn: (command, args, options) => {
+      spawnedOptions.push(options);
+      return spawn(command, args, options);
+    },
+  });
   const workspace = ws();
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
   try {
-    const started = await manager.start(workspace);
+    const started = await manager.start(workspace, uid !== undefined ? { uid } : {});
     assert.equal(started.state, 'running');
     // Chuỗi: chết sau ~250ms, restart backoff 200/1000/3000ms → hết 3 lần
     // trong ~5s; chờ tới khi state 'error' với restarts === 3.
@@ -158,7 +167,104 @@ server.listen(port, '127.0.0.1', () => setTimeout(() => process.exit(0), 250));
     }, 20000);
     assert.equal(reached, true, `status cuối: ${JSON.stringify(manager.status(workspace.id))}`);
     assert.match(manager.status(workspace.id).lastError ?? '', /thoát bất ngờ/);
+    assert.equal(spawnedOptions.length, 4, 'initial worker plus three automatic restarts');
+    if (uid !== undefined) {
+      assert.ok(spawnedOptions.every((options) => options.uid === uid), 'every automatic restart must preserve the original OS uid');
+    }
   } finally {
     await manager.dispose();
   }
 });
+
+
+test('service: startup health timeout terminates an unready worker before reporting failure', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-unready-worker-'));
+  const workerPath = path.join(dir, 'unready-worker.mjs');
+  fs.writeFileSync(
+    workerPath,
+    `import http from 'node:http';
+const server = http.createServer((_req, res) => {
+  res.writeHead(503);
+  res.end('not ready');
+});
+server.listen(Number(process.argv[3]), '127.0.0.1');
+`,
+    'utf8',
+  );
+  const manager = new FleetServiceManager({ workerPath, readyTimeoutMs: 300 });
+  const workspace = ws();
+  try {
+    await assert.rejects(() => manager.start(workspace), /không ready/);
+    const failed = manager.status(workspace.id);
+    assert.equal(failed.state, 'error');
+    assert.ok(typeof failed.pid === 'number' && failed.pid > 0);
+    assert.equal(manager.isRunning(workspace.id), false, 'a failed start must not leave a live service child');
+    assert.equal(await waitFor(() => !isPidAlive(failed.pid), 3000), true, 'the unready worker must be reaped');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function isPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
+
+test('service: explicit stop after unexpected exit cancels pending auto-restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-stop-during-restart-backoff-'));
+  const workerPath = path.join(dir, 'short-lived-worker.mjs');
+  fs.writeFileSync(
+    workerPath,
+    `import http from 'node:http';
+const server = http.createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, uptimeMs: 1, pid: process.pid }));
+  } else {
+    res.writeHead(404);
+    res.end();
+  }
+});
+server.listen(Number(process.argv[3]), '127.0.0.1', () => {
+  setTimeout(() => process.exit(0), 250);
+});
+`,
+    'utf8',
+  );
+  const manager = new FleetServiceManager({ workerPath });
+  const workspace = ws();
+  try {
+    const started = await manager.start(workspace);
+    assert.equal(started.state, 'running');
+    const exited = await waitFor(() => manager.status(workspace.id).state === 'error', 3000);
+    assert.equal(exited, true, 'the short-lived worker should exit unexpectedly');
+    const stopped = await manager.stop(workspace.id);
+    assert.equal(stopped.state, 'stopped');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.equal(manager.status(workspace.id).state, 'stopped', 'the pending auto-restart must be cancelled');
+    assert.equal(manager.status(workspace.id).restarts, 0);
+  } finally {
+    await manager.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('service: stopByPid refuses a live process that is not this workspace worker', async () => {
+  const manager = new FleetServiceManager();
+  const workspace = ws();
+  try {
+    await assert.rejects(
+      () => manager.stopByPid(workspace.id, process.pid),
+      /process identity (could not be verified|no longer matches)/,
+    );
+    assert.doesNotThrow(() => process.kill(process.pid, 0), 'an unrelated live process must not be signaled');
+  } finally {
+    await manager.dispose();
+  }
+});
+

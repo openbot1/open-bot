@@ -5398,7 +5398,6 @@ export {
   renameFleetWorkspace,
   resolveIsolationLevel,
   resolveFleetWorkspacePath,
-  saveBotQuotas,
   saveFleetConsoleUsers,
   saveFleetWorkspaces,
   setBotQuota,
@@ -5413,6 +5412,8 @@ export {
   validateUsageSample,
   verifyFleetAuditLog,
   verifyFleetDecisionLog,
+  withFleetAuditTransaction,
+  withFleetAuditTransactionAsync,
   writeWorkspaceFile,
 } from './fleet/index';
 export type {

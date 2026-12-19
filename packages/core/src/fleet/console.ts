@@ -25,7 +25,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { appendFleetAuditEvent } from './audit';
+import { withFleetAuditTransaction } from './audit';
 import type { FleetStatusView } from './types';
 
 /** Fleet-wide console role (distinct from per-workspace FleetRole). */
@@ -248,29 +248,30 @@ export class FleetConsole {
     if (!isConsoleRole(input.role)) {
       throw new Error(`fleet console role must be one of ${FLEET_CONSOLE_ROLES.join(', ')}.`);
     }
-    const users = loadFleetConsoleUsers(this.rootDir);
     const userId = input.userId.trim();
-    if (users.some((u) => u.userId === userId)) {
-      throw new Error(`fleet console user already exists: ${userId}`);
-    }
-    const now = new Date().toISOString();
-    const user: FleetConsoleUser = {
-      userId,
-      displayName: input.displayName?.trim() || userId,
-      role: input.role,
-      workspaceIds: cleanStringList(input.workspaceIds ?? []),
-      createdAt: now,
-      createdBy: actor.trim(),
-      updatedAt: now,
-    };
-    saveFleetConsoleUsers(this.rootDir, [...users, user]);
-    appendFleetAuditEvent(this.rootDir, {
+    return withFleetAuditTransaction(this.rootDir, {
       actor: actor.trim(),
       action: 'console.user-add',
       target: `user:${userId}`,
-      detail: { role: user.role },
+      detail: { role: input.role },
+    }, () => {
+      const users = loadFleetConsoleUsers(this.rootDir);
+      if (users.some((u) => u.userId === userId)) {
+        throw new Error(`fleet console user already exists: ${userId}`);
+      }
+      const now = new Date().toISOString();
+      const user: FleetConsoleUser = {
+        userId,
+        displayName: input.displayName?.trim() || userId,
+        role: input.role,
+        workspaceIds: cleanStringList(input.workspaceIds ?? []),
+        createdAt: now,
+        createdBy: actor.trim(),
+        updatedAt: now,
+      };
+      saveFleetConsoleUsers(this.rootDir, [...users, user]);
+      return user;
     });
-    return user;
   }
 
   setRole(userId: string, role: FleetConsoleRole, actor: string): FleetConsoleUser {
@@ -280,54 +281,57 @@ export class FleetConsole {
     if (!isConsoleRole(role)) {
       throw new Error(`fleet console role must be one of ${FLEET_CONSOLE_ROLES.join(', ')}.`);
     }
-    const users = loadFleetConsoleUsers(this.rootDir);
-    const found = users.find((u) => u.userId === userId);
-    if (!found) throw new Error(`fleet console user not found: ${userId}`);
-    if (found.role === 'admin' && role !== 'admin') {
-      const admins = users.filter((u) => u.role === 'admin');
-      if (admins.length <= 1) {
-        throw new Error('cannot demote the last admin of the fleet.');
-      }
-    }
-    const updated: FleetConsoleUser = {
-      ...found,
-      role,
-      updatedAt: new Date().toISOString(),
-    };
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.map((u) => (u.userId === userId ? updated : u)),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return withFleetAuditTransaction(this.rootDir, {
       actor: actor.trim(),
       action: 'console.role-change',
       target: `user:${userId}`,
-      detail: { from: found.role, to: role },
+      detail: { to: role },
+    }, () => {
+      const users = loadFleetConsoleUsers(this.rootDir);
+      const found = users.find((u) => u.userId === userId);
+      if (!found) throw new Error(`fleet console user not found: ${userId}`);
+      if (found.role === 'admin' && role !== 'admin') {
+        const admins = users.filter((u) => u.role === 'admin');
+        if (admins.length <= 1) {
+          throw new Error('cannot demote the last admin of the fleet.');
+        }
+      }
+      const updated: FleetConsoleUser = {
+        ...found,
+        role,
+        updatedAt: new Date().toISOString(),
+      };
+      saveFleetConsoleUsers(
+        this.rootDir,
+        users.map((u) => (u.userId === userId ? updated : u)),
+      );
+      return updated;
     });
-    return updated;
   }
 
   removeUser(userId: string, actor: string): boolean {
     if (typeof actor !== 'string' || actor.trim().length === 0) {
       throw new Error('fleet console removeUser needs a non-empty actor.');
     }
-    const users = loadFleetConsoleUsers(this.rootDir);
-    const found = users.find((u) => u.userId === userId);
-    if (!found) return false;
-    if (found.role === 'admin' && users.filter((u) => u.role === 'admin').length <= 1) {
+    const existing = this.getUser(userId);
+    if (!existing) return false;
+    if (existing.role === 'admin' && this.listUsers().filter((u) => u.role === 'admin').length <= 1) {
       throw new Error('cannot remove the last admin of the fleet.');
     }
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.filter((u) => u.userId !== userId),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return withFleetAuditTransaction(this.rootDir, {
       actor: actor.trim(),
       action: 'console.user-remove',
       target: `user:${userId}`,
-      detail: { role: found.role },
+    }, () => {
+      const users = loadFleetConsoleUsers(this.rootDir);
+      const found = users.find((u) => u.userId === userId);
+      if (!found) return false;
+      if (found.role === 'admin' && users.filter((u) => u.role === 'admin').length <= 1) {
+        throw new Error('cannot remove the last admin of the fleet.');
+      }
+      saveFleetConsoleUsers(this.rootDir, users.filter((u) => u.userId !== userId));
+      return true;
     });
-    return true;
   }
 
   assignWorkspace(userId: string, workspaceId: string, actor: string): FleetConsoleUser {
@@ -337,54 +341,56 @@ export class FleetConsole {
     if (typeof workspaceId !== 'string' || workspaceId.trim().length === 0) {
       throw new Error('fleet console assignWorkspace needs a non-empty workspaceId.');
     }
-    const users = loadFleetConsoleUsers(this.rootDir);
-    const found = users.find((u) => u.userId === userId);
-    if (!found) throw new Error(`fleet console user not found: ${userId}`);
     const wid = workspaceId.trim();
-    if (found.workspaceIds.includes(wid)) return found;
-    const updated: FleetConsoleUser = {
-      ...found,
-      workspaceIds: [...found.workspaceIds, wid],
-      updatedAt: new Date().toISOString(),
-    };
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.map((u) => (u.userId === userId ? updated : u)),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return withFleetAuditTransaction(this.rootDir, {
       actor: actor.trim(),
       action: 'console.workspace-assign',
       target: `user:${userId}`,
       detail: { workspaceId: wid },
+    }, () => {
+      const users = loadFleetConsoleUsers(this.rootDir);
+      const found = users.find((u) => u.userId === userId);
+      if (!found) throw new Error(`fleet console user not found: ${userId}`);
+      if (found.workspaceIds.includes(wid)) return found;
+      const updated: FleetConsoleUser = {
+        ...found,
+        workspaceIds: [...found.workspaceIds, wid],
+        updatedAt: new Date().toISOString(),
+      };
+      saveFleetConsoleUsers(
+        this.rootDir,
+        users.map((u) => (u.userId === userId ? updated : u)),
+      );
+      return updated;
     });
-    return updated;
   }
 
   unassignWorkspace(userId: string, workspaceId: string, actor: string): FleetConsoleUser {
     if (typeof actor !== 'string' || actor.trim().length === 0) {
       throw new Error('fleet console unassignWorkspace needs a non-empty actor.');
     }
-    const users = loadFleetConsoleUsers(this.rootDir);
-    const found = users.find((u) => u.userId === userId);
-    if (!found) throw new Error(`fleet console user not found: ${userId}`);
     const wid = workspaceId.trim();
-    if (!found.workspaceIds.includes(wid)) return found;
-    const updated: FleetConsoleUser = {
-      ...found,
-      workspaceIds: found.workspaceIds.filter((w) => w !== wid),
-      updatedAt: new Date().toISOString(),
-    };
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.map((u) => (u.userId === userId ? updated : u)),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return withFleetAuditTransaction(this.rootDir, {
       actor: actor.trim(),
       action: 'console.workspace-unassign',
       target: `user:${userId}`,
       detail: { workspaceId: wid },
+    }, () => {
+      const users = loadFleetConsoleUsers(this.rootDir);
+      const found = users.find((u) => u.userId === userId);
+      if (!found) throw new Error(`fleet console user not found: ${userId}`);
+      if (!found.workspaceIds.includes(wid)) return found;
+      const updated: FleetConsoleUser = {
+        ...found,
+        workspaceIds: found.workspaceIds.filter((w) => w !== wid),
+        updatedAt: new Date().toISOString(),
+      };
+      saveFleetConsoleUsers(
+        this.rootDir,
+        users.map((u) => (u.userId === userId ? updated : u)),
+      );
+      return updated;
     });
-    return updated;
   }
 }
 

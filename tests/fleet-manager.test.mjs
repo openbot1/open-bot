@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fakeMachineProfile } from '../packages/core/dist/compute/probe.js';
 import { FleetManager } from '../packages/core/dist/fleet/manager.js';
+import { saveFleetWorkspaces } from '../packages/core/dist/fleet/index.js';
 
 const GB = 1024 ** 3;
 
@@ -52,15 +53,78 @@ test('manager: tạo → start → status → stop → xoá, audit + decision gh
     manager.removeWorkspace(created.id, 'root');
     assert.equal(manager.listWorkspaces().length, 0);
 
-    assert.deepEqual(manager.verifyAudit(), { ok: true, checked: 4 });
+    assert.deepEqual(manager.verifyAudit(), { ok: true, checked: 8 });
     assert.deepEqual(manager.verifyDecisions(), { ok: true, checked: 2 });
     const auditActions = manager.listAudit().map((e) => e.action);
-    assert.deepEqual(auditActions, ['workspace.create', 'service.start', 'service.stop', 'workspace.remove']);
+    assert.deepEqual(auditActions, [
+      'workspace.create.requested', 'workspace.create.applied',
+      'service.start.requested', 'service.start.applied',
+      'service.stop.requested', 'service.stop.applied',
+      'workspace.remove.requested', 'workspace.remove.applied',
+    ]);
     const decisions = manager.listDecisions();
     assert.deepEqual(decisions.map((d) => d.decision), ['allow', 'allow']);
     assert.equal(decisions[0].action, 'workspace.create');
   } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('manager: a locked supplemental decision log cannot reverse an applied Fleet mutation', async () => {
+  const { rootDir, manager } = makeManager();
+  const decisionLock = path.join(rootDir, 'decisions.jsonl.lock');
+  try {
+    // Simulate another decision-log writer. fleet.jsonl is still writable,
+    // so the primary requested/applied transaction can complete.
+    fs.writeFileSync(decisionLock, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
+    const created = await manager.createWorkspace({ name: 'decision-lock', osUser: 'decision-lock' }, 'root');
+    assert.equal(manager.getWorkspace(created.id).id, created.id, 'the workspace create is committed');
+    const started = await manager.startService(created.id, 'root');
+    assert.equal(started.service.state, 'running', 'the service start is committed despite the optional decision log lock');
+    const actions = manager.listAudit().map((event) => event.action);
+    assert.deepEqual(actions, [
+      'workspace.create.requested',
+      'workspace.create.applied',
+      'service.start.requested',
+      'service.start.applied',
+    ]);
+    assert.equal(fs.existsSync(path.join(rootDir, 'decisions.jsonl')), false, 'the blocked supplemental log did not append a contradictory denial');
+    await manager.stopService(created.id, 'root');
+    manager.removeWorkspace(created.id, 'root');
+  } finally {
     await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('manager: audit lock contention blocks registry and service mutations before state changes', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const created = await manager.createWorkspace({ name: 'alice', osUser: 'alice' }, 'root');
+    const auditLock = path.join(rootDir, 'fleet.jsonl.lock');
+    fs.writeFileSync(auditLock, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
+
+    assert.throws(() => manager.renameWorkspace(created.id, 'alice-renamed', 'root'), /locked by another writer/);
+    assert.equal(manager.getWorkspace(created.id).name, 'alice');
+    await assert.rejects(() => manager.startService(created.id, 'root'), /locked by another writer/);
+    assert.equal(manager.getWorkspace(created.id).serviceState, 'stopped');
+    assert.equal(fs.existsSync(auditLock), true, 'the simulated held lock must not be reclaimed');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('manager: workspace data cleanup is separate from registry removal', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const ws = await manager.createWorkspace({ name: 'cleanup', osUser: 'cleanup' }, 'root');
+    assert.equal(fs.existsSync(ws.rootDir), true);
+    manager.removeWorkspace(ws.id, 'root', { deleteData: true });
+    assert.equal(fs.existsSync(ws.rootDir), false);
+    assert.throws(() => manager.getWorkspace(ws.id), /Không có workspace fleet/);
+    await assert.rejects(() => manager.startService(ws.id, 'root'), /Không có workspace fleet/);
+  } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
@@ -85,22 +149,59 @@ test('manager: hết RAM → tạo workspace throw + ghi decision deny, không t
   }
 });
 
-test('manager: xoá workspace khi service đang chạy → throw; suspend dừng service', async () => {
+test('manager: xoá workspace khi service đang chạy → throw; suspend serializes service stop and status', async () => {
   const { rootDir, manager } = makeManager();
   try {
     const created = await manager.createWorkspace({ name: 'alice', osUser: 'alice' }, 'root');
     await manager.startService(created.id, 'root');
     assert.throws(() => manager.removeWorkspace(created.id, 'root'), /đang chạy/);
-    const suspended = await manager.suspendWorkspace(created.id, 'root');
-    assert.equal(suspended.status, 'suspended');
+
+    const beforeSuspend = manager.listAudit().length;
+    const [suspendResult] = await Promise.all([
+      manager.suspendWorkspace(created.id, 'root'),
+      manager.startService(created.id, 'root').then(() => null, () => null),
+    ]);
+    assert.equal(suspendResult.status, 'suspended');
     assert.equal(manager.getStatus(created.id).service.state, 'stopped');
+    assert.deepEqual(
+      manager.listAudit().slice(beforeSuspend).map((event) => event.action),
+      ['workspace.suspend.requested', 'workspace.suspend.applied'],
+      'service shutdown and suspended state belong to one audited transaction',
+    );
     await assert.rejects(() => manager.startService(created.id, 'root'), /đang tạm dừng/);
+    await assert.rejects(() => manager.restartService(created.id, 'root'), /suspended; service restart was refused/);
+    assert.equal(manager.getStatus(created.id).service.state, 'stopped', 'restart must not bypass suspended status');
     const activated = manager.activateWorkspace(created.id, 'root');
     assert.equal(activated.status, 'active');
     await manager.startService(created.id, 'root');
     await manager.stopService(created.id, 'root');
     manager.removeWorkspace(created.id, 'root', { deleteData: true });
     assert.equal(fs.existsSync(created.rootDir), false);
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('manager: persisted service PID blocks workspace removal without a local child handle', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const created = await manager.createWorkspace({ name: 'persisted-pid', osUser: 'persisted-pid' }, 'root');
+    saveFleetWorkspaces(rootDir, manager.listWorkspaces().map((workspace) => (
+      workspace.id === created.id
+        ? { ...workspace, serviceState: 'starting', pid: process.pid }
+        : workspace
+    )));
+    const status = manager.getStatus(created.id);
+    assert.equal(status.service.state, 'starting');
+    assert.equal(status.service.pid, process.pid, 'a different manager must expose the persisted startup PID');
+    await assert.rejects(
+      () => manager.startService(created.id, 'root'),
+      /already has a live service PID/,
+      'a second manager must not spawn a duplicate while another process is starting',
+    );
+    assert.throws(() => manager.removeWorkspace(created.id, 'root'), /chưa xác nhận dừng/);
+    assert.equal(manager.listWorkspaces().length, 1, 'the registry row must remain until stop is confirmed');
   } finally {
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
@@ -173,6 +274,98 @@ test('manager: hai workspace chạy song song trên 2 port khác nhau', async ()
   }
 });
 
+test('manager: startup PID is durable and visible before /health becomes ready', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-starting-registry-'));
+  const workerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-delayed-health-'));
+  const workerPath = path.join(workerDir, 'delayed-health-worker.mjs');
+  fs.writeFileSync(
+    workerPath,
+    `import http from 'node:http';
+const server = http.createServer((_req, res) => {
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, uptimeMs: 1, pid: process.pid }));
+});
+setTimeout(() => server.listen(Number(process.argv[3]), '127.0.0.1'), 700);
+`,
+    'utf8',
+  );
+  const managerA = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+    serviceOptions: { workerPath, readyTimeoutMs: 5000 },
+  });
+  const managerB = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+    serviceOptions: { workerPath, readyTimeoutMs: 5000 },
+  });
+  try {
+    const created = await managerA.createWorkspace({ name: 'delayed-health', osUser: 'delayed-health' }, 'root');
+    const starting = managerA.startService(created.id, 'root');
+
+    let observed;
+    const deadline = Date.now() + 2500;
+    while (Date.now() < deadline) {
+      const row = managerB.getWorkspace(created.id);
+      if (row.serviceState === 'starting' && typeof row.pid === 'number' && row.pid > 0) {
+        observed = row;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+
+    assert.ok(observed, 'the spawned PID must be persisted before /health succeeds');
+    const remoteStatus = managerB.getStatus(created.id);
+    assert.equal(remoteStatus.service.state, 'starting');
+    assert.equal(remoteStatus.service.pid, observed.pid);
+    await assert.rejects(
+      () => managerB.startService(created.id, 'root'),
+      /locked by another writer/,
+      'another process must not race a duplicate start during the first start transaction',
+    );
+
+    const started = await starting;
+    assert.equal(started.service.state, 'running');
+    assert.equal(started.service.pid, observed.pid);
+    await managerB.stopService(created.id, 'root');
+    assert.equal(managerB.getStatus(created.id).service.state, 'stopped');
+  } finally {
+    await managerA.dispose();
+    await managerB.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+    fs.rmSync(workerDir, { recursive: true, force: true });
+  }
+});
+
+test('manager: a local child cannot overwrite a persisted cross-process stop intent', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const created = await manager.createWorkspace({ name: 'stop-intent', osUser: 'stop-intent' }, 'root');
+    const started = await manager.startService(created.id, 'root');
+    assert.equal(started.service.state, 'running');
+    assert.ok(typeof started.service.pid === 'number');
+
+    saveFleetWorkspaces(rootDir, manager.listWorkspaces().map((workspace) => (
+      workspace.id === created.id
+        ? { ...workspace, serviceState: 'error', pid: started.service.pid, lastError: 'cross-process stop requested' }
+        : workspace
+    )));
+    assert.equal(manager.getStatus(created.id).service.state, 'error', 'local memory must not override the shared stop intent');
+    await assert.rejects(
+      () => manager.startService(created.id, 'root'),
+      /not the registry's confirmed running owner/,
+      'the local owner must not turn a stop-pending child back into running',
+    );
+    assert.equal(manager.getWorkspace(created.id).serviceState, 'error');
+    const stopped = await manager.stopService(created.id, 'root');
+    assert.equal(stopped.service.state, 'stopped');
+    assert.equal(manager.getWorkspace(created.id).pid, undefined);
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('manager: manager khác process dừng được service theo pid đã lưu (stopByPid)', async () => {
   const { rootDir, manager } = makeManager();
   const managerB = new FleetManager({ rootDir, probeFn: async () => fakeMachineProfile() });
@@ -185,7 +378,11 @@ test('manager: manager khác process dừng được service theo pid đã lưu 
     const stopped = await managerB.stopService(created.id, 'root');
     assert.equal(stopped.service.state, 'stopped');
     assert.equal(managerB.getStatus(created.id).service.state, 'stopped');
-    // PID thật đã chết.
+    // Allow the owning manager's automatic-restart backoff to elapse. Its
+    // restart guard must observe the persisted stop request and not respawn.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(manager.getStatus(created.id).service.state, 'stopped');
+    // PID thật đã chết and no replacement was spawned by manager A.
     assert.throws(() => process.kill(pid, 0));
     // Restart từ manager B cũng chạy được.
     const restarted = await managerB.restartService(created.id, 'root');

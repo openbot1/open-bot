@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import {
+  appendFleetAuditEvent,
+  readFleetAuditEvents,
+  verifyFleetAuditLog,
+  withFleetAuditTransaction,
+  withFleetAuditTransactionAsync,
+} from '../packages/core/dist/fleet/index.js';
+
+function withTempRoot(run) {
+  const rootDir = mkdtempSync(join(tmpdir(), 'open-bot-fleet-audit-tx-'));
+  let result;
+  try {
+    result = run(rootDir);
+  } catch (error) {
+    rmSync(rootDir, { recursive: true, force: true });
+    throw error;
+  }
+  if (result && typeof result.then === 'function') {
+    return result.finally(() => rmSync(rootDir, { recursive: true, force: true }));
+  }
+  rmSync(rootDir, { recursive: true, force: true });
+  return result;
+}
+
+test('fleet audit transaction: synchronous success records requested then applied with one transaction id', () => {
+  withTempRoot((rootDir) => {
+    const result = withFleetAuditTransaction(
+      rootDir,
+      { actor: 'operator', action: 'workspace.rename', target: 'workspace:one', detail: { name: 'renamed' } },
+      () => 'done',
+    );
+    assert.equal(result, 'done');
+    const events = readFleetAuditEvents(rootDir);
+    assert.deepEqual(events.map((event) => event.action), [
+      'workspace.rename.requested',
+      'workspace.rename.applied',
+    ]);
+    assert.equal(events[0].detail?.phase, 'requested');
+    assert.equal(events[1].detail?.phase, 'applied');
+    assert.equal(events[0].detail?.transactionId, events[1].detail?.transactionId);
+    assert.equal(verifyFleetAuditLog(rootDir).ok, true);
+  });
+});
+
+test('fleet audit transaction: callback failure records failed but does not claim rollback', () => {
+  withTempRoot((rootDir) => {
+    let sideEffectApplied = false;
+    assert.throws(
+      () => withFleetAuditTransaction(
+        rootDir,
+        { actor: 'operator', action: 'service.start', target: 'workspace:one' },
+        () => {
+          sideEffectApplied = true;
+          throw new Error('simulated service error after side effect');
+        },
+      ),
+      /simulated service error after side effect/,
+    );
+    assert.equal(sideEffectApplied, true, 'a failed callback may have performed a partial external side effect');
+    const events = readFleetAuditEvents(rootDir);
+    assert.deepEqual(events.map((event) => event.action), [
+      'service.start.requested',
+      'service.start.failed',
+    ]);
+    assert.equal(events[0].detail?.transactionId, events[1].detail?.transactionId);
+    assert.equal(verifyFleetAuditLog(rootDir).ok, true);
+  });
+});
+
+test('fleet audit transaction: asynchronous success holds the write protocol through await', async () => {
+  await withTempRoot(async (rootDir) => {
+    const result = await withFleetAuditTransactionAsync(
+      rootDir,
+      { actor: 'operator', action: 'service.stop', target: 'workspace:one' },
+      async () => {
+        await Promise.resolve();
+        return 7;
+      },
+    );
+    assert.equal(result, 7);
+    const events = readFleetAuditEvents(rootDir);
+    assert.deepEqual(events.map((event) => event.action), [
+      'service.stop.requested',
+      'service.stop.applied',
+    ]);
+    assert.equal(events[0].detail?.transactionId, events[1].detail?.transactionId);
+    assert.equal(verifyFleetAuditLog(rootDir).ok, true);
+  });
+});
+test('fleet audit transaction: a competing OS process cannot append while an async writer owns the audit lock', async () => {
+  await withTempRoot(async (rootDir) => {
+    const auditModuleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
+    const childSource = `
+      import { withFleetAuditTransactionAsync } from ${JSON.stringify(auditModuleUrl)};
+      const rootDir = ${JSON.stringify(rootDir)};
+      await withFleetAuditTransactionAsync(
+        rootDir,
+        { actor: 'child-process', action: 'workspace.create', target: 'workspace:child' },
+        async () => {
+          process.stdout.write('AUDIT_LOCK_HELD\\n');
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        },
+      );
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', childSource], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+
+    let output = '';
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('child process did not acquire the Fleet audit lock in time: ' + stderr));
+      }, 5_000);
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+        if (output.includes('AUDIT_LOCK_HELD\n')) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      child.once('exit', (code, signal) => {
+        if (!output.includes('AUDIT_LOCK_HELD\n')) {
+          clearTimeout(timer);
+          reject(new Error(`child exited before lock marker (code=${code}, signal=${signal}): ${stderr}`));
+        }
+      });
+    });
+
+    assert.throws(
+      () => appendFleetAuditEvent(rootDir, {
+        actor: 'parent-process',
+        action: 'workspace.rename',
+        target: 'workspace:parent',
+      }),
+      /locked by another writer/,
+      'a different OS process must observe the exclusive audit lock',
+    );
+
+    const exit = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code, signal) => {
+        if (code === 0) resolve({ code, signal });
+        else reject(new Error(`child transaction failed (code=${code}, signal=${signal}): ${stderr}`));
+      });
+    });
+    assert.equal(exit.code, 0);
+
+    appendFleetAuditEvent(rootDir, {
+      actor: 'parent-process',
+      action: 'workspace.rename',
+      target: 'workspace:parent',
+    });
+    const events = readFleetAuditEvents(rootDir);
+    assert.deepEqual(events.map((event) => event.seq), [1, 2, 3]);
+    assert.deepEqual(events.map((event) => event.action), [
+      'workspace.create.requested',
+      'workspace.create.applied',
+      'workspace.rename',
+    ]);
+    assert.equal(verifyFleetAuditLog(rootDir).ok, true);
+  });
+});
+
+test('fleet audit transaction: a failed terminal append is surfaced as outcome-unconfirmed', () => {
+  withTempRoot((rootDir) => {
+    assert.throws(
+      () => withFleetAuditTransaction(
+        rootDir,
+        { actor: 'operator', action: 'workspace.rename', target: 'workspace:one' },
+        () => {
+          // Simulate another writer or storage fault corrupting the JSONL tail
+          // after the durable request but before its terminal phase is appended.
+          appendFileSync(join(rootDir, 'fleet.jsonl'), '{invalid-json}\n', 'utf8');
+          throw new Error('simulated mutation failure after partial state change');
+        },
+      ),
+      (error) => {
+        assert.match(error.message, /failed and its audit outcome is unconfirmed/);
+        assert.ok(error.cause instanceof AggregateError);
+        assert.match(String(error.cause.errors[0]), /simulated mutation failure/);
+        assert.match(error.cause.errors[1].message, /fleet\.jsonl hỏng ở dòng/);
+        return true;
+      },
+    );
+  });
+});
+
+test('fleet audit transaction async: a failed terminal append is surfaced as outcome-unconfirmed', async () => {
+  await withTempRoot(async (rootDir) => {
+    await assert.rejects(
+      () => withFleetAuditTransactionAsync(
+        rootDir,
+        { actor: 'operator', action: 'service.stop', target: 'workspace:one' },
+        async () => {
+          appendFileSync(join(rootDir, 'fleet.jsonl'), '{invalid-json}\n', 'utf8');
+          throw new Error('simulated service failure after partial side effect');
+        },
+      ),
+      (error) => {
+        assert.match(error.message, /failed and its audit outcome is unconfirmed/);
+        assert.ok(error.cause instanceof AggregateError);
+        assert.match(String(error.cause.errors[0]), /simulated service failure/);
+        assert.match(error.cause.errors[1].message, /fleet\.jsonl hỏng ở dòng/);
+        return true;
+      },
+    );
+  });
+});

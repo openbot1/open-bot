@@ -23,6 +23,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { withFleetAuditTransaction } from './audit';
 import type { FleetUsageSample } from './types';
 
 /** One bot's resource quota (bot id = fleet workspace id). */
@@ -128,18 +129,70 @@ export function loadBotQuotas(rootDir: string): BotQuota[] {
 }
 
 /** Save all quotas (atomic tmp + rename, mode 0600). */
-export function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
+function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
   const valid = quotas.map((q) => validateBotQuota(q));
   const filePath = getFleetQuotasPath(rootDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+    // The audit intent is fsynced before this atomic state replacement.
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
   try {
     fs.chmodSync(tmp, 0o600);
   } catch {
     // chmod is best-effort on platforms without POSIX modes.
   }
   fs.renameSync(tmp, filePath);
+  // Persist the rename where directory fsync is supported; Windows may reject
+  // opening a directory handle, so this final durability step is best-effort.
+  let directoryFd: number | undefined;
+  try {
+    directoryFd = fs.openSync(path.dirname(filePath), fs.constants.O_RDONLY);
+    fs.fsyncSync(directoryFd);
+  } catch {
+    // The quota temp file itself was fsynced before the rename.
+  } finally {
+    if (directoryFd !== undefined) fs.closeSync(directoryFd);
+  }
+}
+
+function withQuotaMutationLock<T>(rootDir: string, operation: () => T): T {
+  const filePath = getFleetQuotasPath(rootDir);
+  const directory = path.dirname(filePath);
+  fs.mkdirSync(directory, { recursive: true });
+  const lockPath = `${filePath}.mutation.lock`;
+  let lockFd: number;
+  try {
+    lockFd = fs.openSync(lockPath, 'wx', 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(
+        `Fleet quota state is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
+      );
+    }
+    throw err;
+  }
+
+  try {
+    fs.writeFileSync(
+      lockFd,
+      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
+      'utf8',
+    );
+    fs.fsyncSync(lockFd);
+    return operation();
+  } finally {
+    try {
+      fs.closeSync(lockFd);
+    } finally {
+      fs.unlinkSync(lockPath);
+    }
+  }
 }
 
 export interface SetBotQuotaInput {
@@ -156,6 +209,7 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
   if (typeof updatedBy !== 'string' || updatedBy.trim().length === 0) {
     throw new Error('setBotQuota needs a non-empty updatedBy.');
   }
+  const actor = updatedBy.trim();
   const quota: BotQuota = {
     botId: '',
     cpuCoresMax: 0,
@@ -164,9 +218,8 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
     warnPercent: QUOTA_DEFAULT_WARN_PERCENT,
     enabled: true,
     updatedAt: new Date().toISOString(),
-    updatedBy: updatedBy.trim(),
+    updatedBy: actor,
   };
-  // validateBotQuota enforces every field, so build through it.
   const validated = validateBotQuota({
     ...quota,
     botId: input.botId,
@@ -176,12 +229,31 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
     ...(input.warnPercent !== undefined ? { warnPercent: input.warnPercent } : {}),
     ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
   });
-  const quotas = loadBotQuotas(rootDir);
-  const next = quotas.some((q) => q.botId === validated.botId)
-    ? quotas.map((q) => (q.botId === validated.botId ? validated : q))
-    : [...quotas, validated];
-  saveBotQuotas(rootDir, next);
-  return validated;
+
+  return withQuotaMutationLock(rootDir, () => {
+    const quotas = loadBotQuotas(rootDir);
+    const next = quotas.some((q) => q.botId === validated.botId)
+      ? quotas.map((q) => (q.botId === validated.botId ? validated : q))
+      : [...quotas, validated];
+
+    // The shared write-ahead transaction owns the authoritative intent and
+    // applied/failed phases; the quota lock serializes snapshot read/replace.
+    return withFleetAuditTransaction(rootDir, {
+      actor,
+      action: 'quota.set',
+      target: `bot:${validated.botId}`,
+      detail: {
+        cpuCoresMax: validated.cpuCoresMax,
+        ramBytesMax: validated.ramBytesMax,
+        diskBytesMax: validated.diskBytesMax,
+        warnPercent: validated.warnPercent,
+        enabled: validated.enabled,
+      },
+    }, () => {
+      saveBotQuotas(rootDir, next);
+      return validated;
+    });
+  });
 }
 
 /** One bot's quota, or undefined when none is set. */
@@ -190,12 +262,33 @@ export function getBotQuota(rootDir: string, botId: string): BotQuota | undefine
 }
 
 /** Remove a bot's quota. Returns true when a quota was removed. */
-export function removeBotQuota(rootDir: string, botId: string): boolean {
-  const quotas = loadBotQuotas(rootDir);
-  const next = quotas.filter((q) => q.botId !== botId);
-  if (next.length === quotas.length) return false;
-  saveBotQuotas(rootDir, next);
-  return true;
+export function removeBotQuota(rootDir: string, botId: string, removedBy: string): boolean {
+  if (typeof removedBy !== 'string' || removedBy.trim().length === 0) {
+    throw new Error('removeBotQuota needs a non-empty removedBy actor.');
+  }
+  const actor = removedBy.trim();
+  return withQuotaMutationLock(rootDir, () => {
+    const quotas = loadBotQuotas(rootDir);
+    const existing = quotas.find((quota) => quota.botId === botId);
+    if (!existing) return false;
+    const next = quotas.filter((quota) => quota.botId !== botId);
+
+    return withFleetAuditTransaction(rootDir, {
+      actor,
+      action: 'quota.remove',
+      target: `bot:${botId}`,
+      detail: {
+        cpuCoresMax: existing.cpuCoresMax,
+        ramBytesMax: existing.ramBytesMax,
+        diskBytesMax: existing.diskBytesMax,
+        warnPercent: existing.warnPercent,
+        enabled: existing.enabled,
+      },
+    }, () => {
+      saveBotQuotas(rootDir, next);
+      return true;
+    });
+  });
 }
 
 /** Quota level for one resource. 'unknown' = never measured, not zero. */

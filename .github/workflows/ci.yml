@@ -83,6 +83,14 @@ jobs:
           --test-reporter-destination=stdout
           --test-reporter-destination=stderr
 
+      - name: Upload Fleet audit transaction screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fleet-audit-transactions-shard-${{ matrix.shard }}
+          path: artifacts/ui-acceptance/fleet-audit-transactions-*
+          if-no-files-found: ignore
+
   platform:
     name: platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

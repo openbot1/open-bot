@@ -68,6 +68,24 @@ test('isolation: đọc/ghi đúng workspace được, đọc chéo bằng ../ b
   assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, '/etc'), /phải nằm trong thư mục gốc của fleet/);
 });
 
+test('isolation: missing workspace descendants resolve symlinked existing ancestors', () => {
+  if (process.platform === 'win32') return; // symlink creation may require Developer Mode/privileges.
+  const fleetRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-root-path-'));
+  const outsideRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-outside-path-'));
+  try {
+    fs.symlinkSync(outsideRoot, path.join(fleetRoot, 'linked-workspaces'), 'dir');
+    const notYetCreated = path.join(fleetRoot, 'linked-workspaces', 'new-workspace');
+    assert.throws(
+      () => assertWorkspaceRootInsideFleet(fleetRoot, notYetCreated),
+      /phải nằm trong thư mục gốc của fleet/,
+      'a missing final directory must not hide that its existing parent resolves outside Fleet',
+    );
+  } finally {
+    fs.rmSync(fleetRoot, { recursive: true, force: true });
+    fs.rmSync(outsideRoot, { recursive: true, force: true });
+  }
+});
+
 test('isolation: symlink trong workspace trỏ ra ngoài bị chặn', () => {
   if (process.platform === 'win32') return; // symlink trên Windows cần quyền đặc biệt.
   const { rootA, rootB } = setup();

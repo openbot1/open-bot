@@ -137,10 +137,18 @@ export function resolveFleetWorkspacePath(workspace: FleetWorkspace, relPath: st
 }
 
 function realpathExisting(p: string): string {
+  const resolved = path.resolve(p);
   try {
-    return fs.realpathSync(p);
-  } catch {
-    return path.resolve(p);
+    return fs.realpathSync(resolved);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') throw error;
+    const parent = path.dirname(resolved);
+    if (parent === resolved) throw error;
+    // Resolve the nearest existing ancestor before appending the missing
+    // suffix. A lexical fallback would let a symlinked parent escape a Fleet
+    // root when the final workspace directory has not been created yet.
+    return path.join(realpathExisting(parent), path.basename(resolved));
   }
 }
 

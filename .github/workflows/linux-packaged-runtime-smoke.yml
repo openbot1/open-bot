@@ -1,0 +1,111 @@
+name: Cross-platform packaged Electron runtime smoke
+
+# This workflow packages and launches the unpacked app only. It never signs,
+# notarizes, uploads or publishes release artifacts.
+on:
+  push:
+    branches:
+      - ui/fleet-console-professional-surface-20261218
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/ci/verify-linux-packaged-electron.mjs"
+      - "scripts/ci/read-devtools-active-port.mjs"
+      - ".github/workflows/linux-packaged-runtime-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaged-runtime-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packaged-runtime:
+    name: build and launch unpacked ${{ matrix.label }} desktop package
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux
+            runner: ubuntu-latest
+            platform: linux
+          - label: Windows
+            runner: windows-latest
+            platform: win32
+          - label: macOS
+            runner: macos-latest
+            platform: darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify workspace manifests match the npm lockfile
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+
+          const root = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const desktop = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+
+          assert.equal(lock.lockfileVersion, 3, 'npm lockfile v3 is required');
+          assert.equal(lock.packages[''].version, root.version, 'root version must match the lockfile');
+          assert.equal(lock.packages['apps/desktop'].version, desktop.version, 'desktop version must match the lockfile');
+          assert.deepEqual(lock.packages[''].dependencies ?? {}, root.dependencies ?? {}, 'root dependencies must match the lockfile');
+          assert.deepEqual(lock.packages[''].devDependencies ?? {}, root.devDependencies ?? {}, 'root devDependencies must match the lockfile');
+          assert.deepEqual(lock.packages['apps/desktop'].dependencies ?? {}, desktop.dependencies ?? {}, 'desktop dependencies must match the lockfile');
+          assert.deepEqual(lock.packages['apps/desktop'].devDependencies ?? {}, desktop.devDependencies ?? {}, 'desktop devDependencies must match the lockfile');
+
+          const electronVersion = desktop.devDependencies?.electron;
+          assert.equal(typeof electronVersion, 'string', 'desktop must pin an Electron version');
+          assert.equal(lock.packages['node_modules/electron']?.version, electronVersion, 'resolved Electron must match the desktop manifest');
+          console.log('Workspace manifests and exact Electron package version match package-lock.json.');
+          NODE
+
+      - name: Install Linux packaging and display dependencies
+        if: matrix.platform == 'linux'
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Build all workspace packages
+        run: npm run build
+
+      - name: Build unpacked Linux desktop package (no signing or upload)
+        if: matrix.platform == 'linux'
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir --publish never
+
+      - name: Build unpacked Windows desktop package (no signing or upload)
+        if: matrix.platform == 'win32'
+        run: npm run dist:win --workspace=@open-bot/desktop -- --dir --publish never --config.win.forceCodeSigning=false
+
+      - name: Build unpacked macOS desktop package (no signing or notarization)
+        if: matrix.platform == 'darwin'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:mac --workspace=@open-bot/desktop -- --dir --publish never --config.mac.forceCodeSigning=false --config.mac.notarize=false --config.mac.hardenedRuntime=false
+
+      - name: Launch packaged Linux app and verify renderer / preload bridge
+        if: matrix.platform == 'linux'
+        run: xvfb-run -a node scripts/ci/verify-linux-packaged-electron.mjs
+
+      - name: Launch packaged desktop app and verify renderer / preload bridge
+        if: matrix.platform != 'linux'
+        run: node scripts/ci/verify-linux-packaged-electron.mjs
