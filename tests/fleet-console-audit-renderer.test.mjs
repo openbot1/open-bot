@@ -30,7 +30,7 @@ function sleep(ms) {
 function readDevToolsPort(directory) {
   try {
     const contents = fs.readFileSync(path.join(directory, 'DevToolsActivePort'), 'utf8');
-    const port = Number.parseInt(contents.split(/\\r?\\n/, 1)[0] ?? '', 10);
+    const port = Number.parseInt(contents.split(/\r?\n/, 1)[0] ?? '', 10);
     return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
   } catch {
     return null;
