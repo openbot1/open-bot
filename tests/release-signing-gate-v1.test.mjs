@@ -121,6 +121,14 @@ test('Linux AppImage signing is skipped unless main has branch protection or a r
   assert.match(job, /^      contents: write\n      id-token: write$/m);
 });
 
+
+test('release guide keeps public toolchain pins separate from environment secrets', () => {
+  assert.match(GUIDE, /Node\.js `24\.24\.0` and npm `11\.21\.3`/);
+  assert.match(GUIDE, /public toolchain-version pins verified by CI, \*\*not secrets\*\*/);
+  assert.match(GUIDE, /store only the credentials below as GitHub Environment-scoped secrets/);
+  assert.doesNotMatch(GUIDE, /Store these values as \*\*environment secrets\*\*/);
+});
+
 test('native draft-release grants write access only to the three release target jobs', () => {
   const topLevel = RELEASE_WORKFLOW.slice(0, RELEASE_WORKFLOW.indexOf('jobs:'));
   assert.match(topLevel, /^permissions:\s*\n\s+contents: read$/m);
