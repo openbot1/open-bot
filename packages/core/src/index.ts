@@ -5377,6 +5377,7 @@ export {
   getUsagePath,
   isRunningPrivileged,
   listFleetAuditEvents,
+  projectFleetAuditRendererEvent,
   listFleetDecisions,
   loadBotQuotas,
   loadFleetConsoleUsers,
