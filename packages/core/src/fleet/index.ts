@@ -22,6 +22,7 @@ export {
   getFleetAuditPath,
   getFleetDecisionsPath,
   listFleetAuditEvents,
+  projectFleetAuditRendererEvent,
   listFleetDecisions,
   readFleetAuditEvents,
   readFleetDecisions,
