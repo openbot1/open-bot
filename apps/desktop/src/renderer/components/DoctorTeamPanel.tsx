@@ -17,7 +17,7 @@
  *   drivers (entries with a `detectedKind`) plus Ollama; picking a
  *   driver + model for a bot saves it with `bots:update`.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -33,6 +33,7 @@ import {
   runDoctorChecks,
   type DoctorCheckResult,
 } from './doctorChecks';
+import './DoctorTeamPanel.css';
 
 interface Props {
   bots: BotConfigLike[];
@@ -63,21 +64,53 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
 
   // ---- Doctor ----
+  const activeBotId = activeBot?.id ?? null;
+  const activeBotIdRef = useRef(activeBotId);
+  activeBotIdRef.current = activeBotId;
+  const doctorRunSeqRef = useRef(0);
   const [checks, setChecks] = useState<DoctorCheckResult[] | null>(null);
+  const [checksBotId, setChecksBotId] = useState<string | null>(null);
   const [doctorRunning, setDoctorRunning] = useState(false);
   const [doctorError, setDoctorError] = useState('');
 
+  // Results belong to one bot. Switching bots invalidates an in-flight
+  // diagnosis and prevents the previous bot's checks flashing as current.
+  useEffect(() => {
+    doctorRunSeqRef.current += 1;
+    setChecks(null);
+    setChecksBotId(null);
+    setDoctorError('');
+    setDoctorRunning(false);
+  }, [activeBotId]);
+
   const runDoctor = async () => {
+    const targetBotId = activeBotId;
+    const runSeq = ++doctorRunSeqRef.current;
     setDoctorRunning(true);
     setDoctorError('');
     try {
-      setChecks(await runDoctorChecks(window.openBot, activeBot?.id ?? null));
+      const result = await runDoctorChecks(window.openBot, targetBotId);
+      if (doctorRunSeqRef.current !== runSeq || activeBotIdRef.current !== targetBotId) return;
+      setChecks(result);
+      setChecksBotId(targetBotId);
     } catch (e) {
+      if (doctorRunSeqRef.current !== runSeq || activeBotIdRef.current !== targetBotId) return;
       setDoctorError(e instanceof Error ? e.message : t('doctorTeam.loadError'));
     } finally {
-      setDoctorRunning(false);
+      if (doctorRunSeqRef.current === runSeq && activeBotIdRef.current === targetBotId) {
+        setDoctorRunning(false);
+      }
     }
   };
+
+  const visibleChecks = checksBotId === activeBotId ? checks : null;
+  const checkCounts = visibleChecks?.reduce(
+    (counts, check) => {
+      counts[check.status] += 1;
+      return counts;
+    },
+    { pass: 0, warn: 0, fail: 0 },
+  );
 
   // ---- Team ----
   const [team, setTeam] = useState<TeamConfigLike | null>(null);
@@ -261,229 +294,204 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
   };
 
   return (
-    <div className="panel" data-testid="doctor-team-panel">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2>{t('doctorTeam.title')}</h2>
-        <button className="btn secondary" onClick={onBack}>
-          {t('mcp.back')}
-        </button>
-      </div>
-      <p className="hint">{t('doctorTeam.intro')}</p>
+    <div className="panel doctor-team-panel" data-testid="doctor-team-panel">
+      <header className="doctor-team-header">
+        <div>
+          <p className="doctor-team-eyebrow">{t('doctorTeam.doctorTitle')} · {t('doctorTeam.teamTitle')}</p>
+          <h2>{t('doctorTeam.title')}</h2>
+          <p className="hint">{t('doctorTeam.intro')}</p>
+        </div>
+        <button className="btn secondary" onClick={onBack}>{t('mcp.back')}</button>
+      </header>
 
-      <h3>{t('doctorTeam.doctorTitle')}</h3>
-      <div className="row">
-        <button
-          type="button"
-          onClick={() => void runDoctor()}
-          disabled={doctorRunning}
-          data-testid="doctor-team-run"
-        >
-          {doctorRunning ? t('doctorTeam.running') : t('doctorTeam.runDoctor')}
-        </button>
-      </div>
-      {doctorError !== '' && <p className="error">{doctorError}</p>}
-      {checks === null ? (
-        <p className="hint" data-testid="doctor-team-not-run">
-          {t('doctorTeam.notRunYet')}
-        </p>
-      ) : (
-        <ul data-testid="doctor-team-checks">
-          {checks.map((check) => (
-            <li key={check.id} data-testid={`doctor-team-check-${check.id}`}>
-              <span className={`badge ${check.status}`}>{t(STATUS_KEYS[check.status])}</span>{' '}
-              <strong>{t(DOCTOR_CHECK_LABEL_KEYS[check.id])}</strong>{' '}
-              <span style={{ color: 'var(--text-dim)' }}>{t(check.detailKey, check.vars)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h3>{t('doctorTeam.teamTitle')}</h3>
-      {teamLoading ? (
-        <p className="hint">{t('team.loading')}</p>
-      ) : teamError ? (
-        <p className="error" data-testid="doctor-team-error">
-          {teamError}
-        </p>
-      ) : team ? (
-        <>
-          <p data-testid="doctor-team-name">
-            {t('doctorTeam.teamName', { name: team.name })} ·{' '}
-            {t('doctorTeam.teamId', { id: team.id })}
-          </p>
-          <h4>{t('team.membersTitle')}</h4>
-          {team.members.length === 0 ? (
-            <p className="hint">{t('team.emptyMembers')}</p>
-          ) : (
-            <ul data-testid="doctor-team-members">
-              {team.members.map((m) => (
-                <li key={m.userId}>
-                  {m.name} ({m.userId}) · {m.role}
+      <section className="doctor-team-section" aria-labelledby="doctor-team-doctor-heading" aria-busy={doctorRunning}>
+        <div className="doctor-team-section-head">
+          <div>
+            <h3 id="doctor-team-doctor-heading">{t('doctorTeam.doctorTitle')}</h3>
+            <p className="doctor-team-section-caption">{t('doctorTeam.intro')}</p>
+          </div>
+          <button type="button" className="btn" onClick={() => void runDoctor()} disabled={doctorRunning} data-testid="doctor-team-run">
+            {doctorRunning ? t('doctorTeam.running') : t('doctorTeam.runDoctor')}
+          </button>
+        </div>
+        {doctorError !== '' && <p className="error doctor-team-error" role="alert">{doctorError}</p>}
+        {visibleChecks === null ? (
+          <p className="hint doctor-team-state" role="status" data-testid="doctor-team-not-run">{t('doctorTeam.notRunYet')}</p>
+        ) : (
+          <>
+            <div className="doctor-team-check-summary" role="status" aria-label={t('doctorTeam.doctorTitle')} data-testid="doctor-team-summary">
+              <span className="doctor-team-count doctor-team-count--pass" data-testid="doctor-team-summary-pass">
+                <strong>{checkCounts?.pass ?? 0}</strong><span>{t('doctorTeam.status.pass')}</span>
+              </span>
+              <span className="doctor-team-count doctor-team-count--warn" data-testid="doctor-team-summary-warn">
+                <strong>{checkCounts?.warn ?? 0}</strong><span>{t('doctorTeam.status.warn')}</span>
+              </span>
+              <span className="doctor-team-count doctor-team-count--fail" data-testid="doctor-team-summary-fail">
+                <strong>{checkCounts?.fail ?? 0}</strong><span>{t('doctorTeam.status.fail')}</span>
+              </span>
+            </div>
+            <ul className="doctor-team-checks" data-testid="doctor-team-checks">
+              {visibleChecks.map((check) => (
+                <li key={check.id} className={`doctor-team-check doctor-team-check--${check.status}`} data-testid={`doctor-team-check-${check.id}`}>
+                  <span className={`badge ${check.status} doctor-team-status`}>{t(STATUS_KEYS[check.status])}</span>
+                  <strong>{t(DOCTOR_CHECK_LABEL_KEYS[check.id])}</strong>
+                  <span className="doctor-team-check-detail">{t(check.detailKey, check.vars)}</span>
                 </li>
               ))}
             </ul>
-          )}
-          <h4>{t('team.botsTitle')}</h4>
-          {sharedBotIds.length === 0 ? (
-            <p className="hint">{t('team.emptyBots')}</p>
-          ) : (
-            <ul data-testid="doctor-team-shared-bots">
-              {sharedBotIds.map((id) => (
-                <li key={id}>{bots.find((b) => b.id === id)?.name ?? id}</li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : (
-        <p className="hint">{t('doctorTeam.noTeam')}</p>
-      )}
-      <div className="row">
-        <button
-          type="button"
-          className="btn secondary"
-          onClick={() => void doExportTeam()}
-          disabled={teamBusy !== null}
-          data-testid="doctor-team-export"
-        >
-          {t('team.exportTeam')}
-        </button>
-        <button
-          type="button"
-          className="btn secondary"
-          onClick={() => void doImportTeam()}
-          disabled={teamBusy !== null}
-          data-testid="doctor-team-import"
-        >
-          {t('team.importTeam')}
-        </button>
-      </div>
-      {teamNotice !== '' && <p className="hint" data-testid="doctor-team-notice">{teamNotice}</p>}
-      {importPending && (
-        <div className="card" data-testid="doctor-team-import-pending">
-          <strong>{t('team.importConflictsTitle')}</strong>
-          <p>
-            {t('team.importSummary', {
-              name: importPending.summary.teamName,
-              bots: String(importPending.summary.bots),
-              automations: String(importPending.summary.automations),
-              skills: String(importPending.summary.skills),
-            })}
-          </p>
-          <ul>
-            {importPending.conflicts.map((c) => (
-              <li key={`${c.kind}:${c.id}`}>
-                {c.kind}: {c.id} — {c.detail}
-              </li>
-            ))}
-          </ul>
-          <div className="row">
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => void applyImport(importPending.bundle, false)}
-              disabled={teamBusy !== null}
-            >
-              {t('team.importKeepExisting')}
-            </button>
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => void applyImport(importPending.bundle, true)}
-              disabled={teamBusy !== null}
-            >
-              {t('team.importOverwrite')}
-            </button>
+          </>
+        )}
+      </section>
+
+      <section className="doctor-team-section" aria-labelledby="doctor-team-team-heading" aria-busy={teamLoading || teamBusy !== null}>
+        <div className="doctor-team-section-head">
+          <div>
+            <h3 id="doctor-team-team-heading">{t('doctorTeam.teamTitle')}</h3>
+            <p className="doctor-team-section-caption">{t('team.membersTitle')} · {t('team.botsTitle')}</p>
           </div>
         </div>
-      )}
+        {teamLoading ? (
+          <p className="hint doctor-team-state" role="status">{t('team.loading')}</p>
+        ) : teamError ? (
+          <p className="error doctor-team-error" role="alert" data-testid="doctor-team-error">{teamError}</p>
+        ) : team ? (
+          <>
+            <p className="doctor-team-team-name" data-testid="doctor-team-name">
+              {t('doctorTeam.teamName', { name: team.name })} · {t('doctorTeam.teamId', { id: team.id })}
+            </p>
+            <div className="doctor-team-data-grid">
+              <div className="doctor-team-data-card">
+                <h4>{t('team.membersTitle')}</h4>
+                {team.members.length === 0 ? (
+                  <p className="hint">{t('team.emptyMembers')}</p>
+                ) : (
+                  <ul className="doctor-team-list" data-testid="doctor-team-members">
+                    {team.members.map((m) => (
+                      <li key={m.userId}>
+                        <span className="doctor-team-list-primary">{m.name}</span>
+                        <span className="doctor-team-list-secondary">{m.userId} · {m.role}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="doctor-team-data-card">
+                <h4>{t('team.botsTitle')}</h4>
+                {sharedBotIds.length === 0 ? (
+                  <p className="hint">{t('team.emptyBots')}</p>
+                ) : (
+                  <ul className="doctor-team-list" data-testid="doctor-team-shared-bots">
+                    {sharedBotIds.map((id) => (
+                      <li key={id}><span className="doctor-team-list-primary">{bots.find((b) => b.id === id)?.name ?? id}</span></li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="hint doctor-team-state" role="status">{t('doctorTeam.noTeam')}</p>
+        )}
+        <div className="row doctor-team-actions">
+          <button type="button" className="btn secondary" onClick={() => void doExportTeam()} disabled={teamBusy !== null || teamLoading} data-testid="doctor-team-export">
+            {t('team.exportTeam')}
+          </button>
+          <button type="button" className="btn secondary" onClick={() => void doImportTeam()} disabled={teamBusy !== null || teamLoading} data-testid="doctor-team-import">
+            {t('team.importTeam')}
+          </button>
+        </div>
+        {teamNotice !== '' && <p className="hint doctor-team-notice" role="status" aria-live="polite" data-testid="doctor-team-notice">{teamNotice}</p>}
+        {importPending && (
+          <div className="card doctor-team-conflicts" role="group" aria-labelledby="doctor-team-import-conflicts-heading" data-testid="doctor-team-import-pending">
+            <strong id="doctor-team-import-conflicts-heading">{t('team.importConflictsTitle')}</strong>
+            <p>
+              {t('team.importSummary', {
+                name: importPending.summary.teamName,
+                bots: String(importPending.summary.bots),
+                automations: String(importPending.summary.automations),
+                skills: String(importPending.summary.skills),
+              })}
+            </p>
+            <ul>
+              {importPending.conflicts.map((c) => <li key={`${c.kind}:${c.id}`}>{c.kind}: {c.id} — {c.detail}</li>)}
+            </ul>
+            <div className="row doctor-team-actions">
+              <button type="button" className="btn secondary" onClick={() => void applyImport(importPending.bundle, false)} disabled={teamBusy !== null}>
+                {t('team.importKeepExisting')}
+              </button>
+              <button type="button" className="btn secondary" onClick={() => void applyImport(importPending.bundle, true)} disabled={teamBusy !== null}>
+                {t('team.importOverwrite')}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
-      <h3>{t('doctorTeam.engineTitle')}</h3>
-      <p className="hint">{t('doctorTeam.engineIntro')}</p>
-      {railError !== '' && <p className="error">{railError}</p>}
-      {engineError !== '' && <p className="error">{engineError}</p>}
-      {engineNotice !== '' && <p className="hint" data-testid="doctor-team-engine-notice">{engineNotice}</p>}
-      {!activeBot ? (
-        <p className="hint">{t('doctorTeam.noBots')}</p>
-      ) : entries.length === 0 ? (
-        <p className="hint" data-testid="doctor-team-no-engines">
-          {t('doctorTeam.noEngines')}
-        </p>
-      ) : (
-        <>
-          <p className="hint" data-testid="doctor-team-current-engine">
-            {t('doctorTeam.currentEngine', { provider: activeBot.providerId, model: activeBot.model })}
-          </p>
-          <div className="row">
-            <label>
-              {t('doctorTeam.bot')}
-              <select
-                value={activeBot.id}
-                onChange={(e) => onSelectBot(e.target.value)}
-                data-testid="doctor-team-bot-select"
-              >
-                {bots.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('doctorTeam.engine')}
-              <select
-                value={pickedProviderId}
-                onChange={(e) => {
-                  const entry = entries.find((x) => x.providerId === e.target.value) ?? null;
-                  setPickedProviderId(e.target.value);
-                  if (entry) setPickedModel(entry.defaultModel);
-                }}
-                data-testid="doctor-team-engine-select"
-              >
-                {entries.map((e) => (
-                  <option key={e.providerId} value={e.providerId}>
-                    {e.label}
-                    {e.status !== 'usable' ? ` (${t('doctorTeam.unavailable')})` : ''}
-                    {e.accountLabel ? ` — ${e.accountLabel}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('doctorTeam.model')}
-              <select
-                value={pickedModel}
-                onChange={(e) => setPickedModel(e.target.value)}
-                data-testid="doctor-team-model-select"
-              >
-                {modelOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
+      <section className="doctor-team-section" aria-labelledby="doctor-team-engine-heading" aria-busy={redetecting || savingEngine}>
+        <div className="doctor-team-section-head">
+          <div>
+            <h3 id="doctor-team-engine-heading">{t('doctorTeam.engineTitle')}</h3>
+            <p className="doctor-team-section-caption">{t('doctorTeam.engineIntro')}</p>
           </div>
-          <div className="row">
-            <button
-              type="button"
-              onClick={() => void saveEngine()}
-              disabled={!engineChanged || savingEngine}
-              data-testid="doctor-team-save-engine"
-            >
-              {savingEngine ? t('doctorTeam.saving') : t('doctorTeam.saveEngine')}
-            </button>
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => void redetect()}
-              disabled={redetecting}
-              data-testid="doctor-team-redetect"
-            >
-              {redetecting ? t('settings.enginesRedetecting') : t('settings.enginesRedetect')}
-            </button>
-          </div>
-        </>
-      )}
+        </div>
+        {railError !== '' && <p className="error doctor-team-error" role="alert">{railError}</p>}
+        {engineError !== '' && <p className="error doctor-team-error" role="alert">{engineError}</p>}
+        {engineNotice !== '' && <p className="hint doctor-team-notice" role="status" aria-live="polite" data-testid="doctor-team-engine-notice">{engineNotice}</p>}
+        {!activeBot ? (
+          <p className="hint doctor-team-state" role="status">{t('doctorTeam.noBots')}</p>
+        ) : entries.length === 0 ? (
+          <p className="hint doctor-team-state" role="status" data-testid="doctor-team-no-engines">{t('doctorTeam.noEngines')}</p>
+        ) : (
+          <>
+            <p className="hint doctor-team-current-engine" data-testid="doctor-team-current-engine">
+              {t('doctorTeam.currentEngine', { provider: activeBot.providerId, model: activeBot.model })}
+            </p>
+            <div className="doctor-team-engine-grid">
+              <label className="doctor-team-field">
+                {t('doctorTeam.bot')}
+                <select value={activeBot.id} onChange={(e) => onSelectBot(e.target.value)} disabled={savingEngine || redetecting} data-testid="doctor-team-bot-select">
+                  {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </label>
+              <label className="doctor-team-field">
+                {t('doctorTeam.engine')}
+                <select
+                  value={pickedProviderId}
+                  onChange={(e) => {
+                    const entry = entries.find((x) => x.providerId === e.target.value) ?? null;
+                    setPickedProviderId(e.target.value);
+                    if (entry) setPickedModel(entry.defaultModel);
+                  }}
+                  disabled={savingEngine || redetecting}
+                  data-testid="doctor-team-engine-select"
+                >
+                  {entries.map((e) => (
+                    <option key={e.providerId} value={e.providerId}>
+                      {e.label}
+                      {e.status !== 'usable' ? ` (${t('doctorTeam.unavailable')})` : ''}
+                      {e.accountLabel ? ` — ${e.accountLabel}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="doctor-team-field">
+                {t('doctorTeam.model')}
+                <select value={pickedModel} onChange={(e) => setPickedModel(e.target.value)} disabled={savingEngine || redetecting} data-testid="doctor-team-model-select">
+                  {modelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="row doctor-team-actions">
+              <button type="button" className="btn" onClick={() => void saveEngine()} disabled={!engineChanged || savingEngine || redetecting} data-testid="doctor-team-save-engine">
+                {savingEngine ? t('doctorTeam.saving') : t('doctorTeam.saveEngine')}
+              </button>
+              <button type="button" className="btn secondary" onClick={() => void redetect()} disabled={redetecting || savingEngine} data-testid="doctor-team-redetect">
+                {redetecting ? t('settings.enginesRedetecting') : t('settings.enginesRedetect')}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }
