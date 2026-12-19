@@ -118,6 +118,7 @@ async function launchHarness() {
   ];
   child = spawn(ELECTRON, [tmpDir, ...args], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
@@ -207,6 +208,7 @@ test('Eval Harness renderer mounts real component, runs recorded suite and rende
   assert.equal(await evalJsStrict(bodyHas('No recorded errors')), true);
   assert.equal(await evalJsStrict('document.querySelectorAll(".eval-harness__stat").length'), 4);
   assert.equal(await evalJsStrict('window.__evalHarnessReportCalls().length'), 1);
+  assert.equal(await evalJsStrict('window.__evalHarnessReportCalls()[0]?.runsByCaseId?.["case-smoke"]'), 'run-smoke-001', 'the selected recorded run ID is sent to the deterministic scorer');
 });
 
 test('Eval Harness renderer has no horizontal overflow at desktop, tablet or phone widths', { skip: !hasDisplay }, async () => {
