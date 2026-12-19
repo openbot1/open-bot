@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - ui/fleet-console-professional-surface-20261218
       - ui/onboarding-professional-first-run-20261219
       - ui/eval-harness-packaged-smoke-20261219
     paths:
