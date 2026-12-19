@@ -15,6 +15,8 @@ test('Browser native egress ADR remains explicitly proposed and fail-closed', ()
 test('Browser native egress ADR covers each OS candidate and dual-stack denial', () => {
   for (const term of [
     'Windows Filtering Platform (WFP)',
+    'parent-process lineage',
+    'unrestricted executable',
     'macOS — Network Extension content filter',
     'Linux — cgroup v2 + eBPF',
     'connect4',
