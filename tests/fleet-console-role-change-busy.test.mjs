@@ -68,6 +68,6 @@ test('Fleet Console serializes reads and writes with synchronous ref-backed lock
   const quotaEnabled = view.match(/<input type="checkbox" checked=\{quotaEnabled\}[\s\S]*?\/>/)?.[0] ?? '';
   assert.match(quotaEnabled, /disabled=\{busy\}/, 'the quota enabled flag must not change during a mutation');
   assert.match(view, /onClick=\{onBack\} disabled=\{busy\}/, 'Back must not unmount the view during a pending mutation');
-  assert.match(view, /onClick=\{\(\) => void setConfirmRemoveUserId\(null\)\} disabled=\{busy\}/, 'the removal confirmation cannot be dismissed mid-request');
+  assert.match(view, /onClick=\{\(\) => setConfirmRemoveUserId\(null\)\} disabled=\{busy\}/, 'the removal confirmation cannot be dismissed mid-request');
   assert.match(view, /onClick=\{\(\) => void load\(\)\} disabled=\{loading \|\| busy\}/, 'Refresh must remain disabled while loading or mutating');
 });
