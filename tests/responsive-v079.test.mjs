@@ -35,6 +35,7 @@ test('responsive: styles.css has breakpoints + collapsed + stacking rules', () =
   assert.match(css, /\.sidebar\.collapsed\s*\{[^}]*width:\s*64px/);
   assert.ok(css.includes('.sidebar.collapsed .bot-item .name'), 'collapsed phải ẩn tên bot');
   assert.ok(css.includes('.sidebar.collapsed .sidebar-note'), 'collapsed phải ẩn ghi chú local-first');
+  assert.ok(css.includes('.sidebar.collapsed .empty'), 'collapsed rail phải ẩn empty-state copy');
   assert.match(css, /\.sidebar\.collapsed \.sidebar-nav-dropdown\s*\{[^}]*width:\s*220px/);
   // Group columns + tray stack at 720px.
   assert.ok(css.includes('.group-layout { flex: 1; display: flex;'), 'group-layout class');
