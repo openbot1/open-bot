@@ -427,24 +427,32 @@ export default function EvalHarnessView({ onBack }: Props) {
                     </div>
                     <span className="eval-harness__count eval-harness__count--report">{Math.round(report.passRate * 100)}%</span>
                   </div>
-                  <div className="eval-harness__report-stats">
+                  <div
+                    className="eval-harness__report-stats"
+                    aria-label={t('evalHarness.reportSummary', {
+                      passed: report.passed,
+                      failed: report.failed,
+                      skipped: report.skipped.length,
+                      rate: Math.round(report.passRate * 100),
+                    })}
+                  >
                     <div className="eval-harness__stat eval-harness__stat--pass">
-                      <strong>{report.passed}</strong><span>{t('evalHarness.reportPassed')}</span>
+                      <strong>{report.passed}</strong><span>PASS</span>
                     </div>
                     <div className="eval-harness__stat eval-harness__stat--fail">
-                      <strong>{report.failed}</strong><span>{t('evalHarness.reportFailed')}</span>
+                      <strong>{report.failed}</strong><span>FAIL</span>
                     </div>
                     <div className="eval-harness__stat">
-                      <strong>{report.skipped.length}</strong><span>{t('evalHarness.reportSkipped')}</span>
+                      <strong>{report.skipped.length}</strong><span>SKIP</span>
                     </div>
                     <div className="eval-harness__stat eval-harness__stat--rate">
-                      <strong>{Math.round(report.passRate * 100)}%</strong><span>{t('evalHarness.reportPassRate')}</span>
+                      <strong>{Math.round(report.passRate * 100)}%</strong><span>{t('evalHarness.v2.passRate')}</span>
                     </div>
                   </div>
                   <div
                     className="eval-harness__progress"
                     role="progressbar"
-                    aria-label={t('evalHarness.reportPassRate')}
+                    aria-label={t('evalHarness.v2.passRate')}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.max(0, Math.min(100, Math.round(report.passRate * 100)))}
