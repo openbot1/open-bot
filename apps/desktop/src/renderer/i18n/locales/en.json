@@ -1925,6 +1925,7 @@
   "evalHarness.noSuites": "No eval suites yet.",
   "evalHarness.passed": "Passed",
   "evalHarness.report": "Report",
+  "evalHarness.reportSkipped": "Skipped",
   "evalHarness.reportSummary": "{passed} passed · {failed} failed · {skipped} skipped · {rate}% pass rate",
   "evalHarness.runError": "Could not run this suite.",
   "evalHarness.runForCase": "Run",
