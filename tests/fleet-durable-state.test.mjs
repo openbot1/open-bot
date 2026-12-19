@@ -80,3 +80,12 @@ test('Fleet reaper lease is owner-recorded and released by token, not an anonymo
   assert.match(docsSource, /Khôi phục lock còn sót sau crash/);
   assert.match(docsSource, /không có auto-reaper/);
 });
+
+test('Fleet lock owner parsing requires an explicit non-empty hostname before stale-owner checks', () => {
+  const lockSource = readSource(new URL('../packages/core/src/fleet/fileLock.ts', import.meta.url), 'utf8');
+
+  assert.match(lockSource, /typeof parsed\.hostname !== 'string'/);
+  assert.match(lockSource, /parsed\.hostname\.trim\(\)\.length === 0/);
+  assert.match(lockSource, /hostname: parsed\.hostname,/);
+  assert.doesNotMatch(lockSource, /typeof parsed\.hostname === 'string' \? parsed\.hostname : HOSTNAME/);
+});
