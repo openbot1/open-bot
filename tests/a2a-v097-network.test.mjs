@@ -120,6 +120,30 @@ test('network policy blocks a loopback Agent Card redirect to an external host',
   assert.equal(requests, 1, 'redirect target must be rejected before a second request is sent');
 });
 
+test('network policy blocks an opted-in external Agent Card redirect into loopback', async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests += 1;
+    return new Response(null, {
+      status: 302,
+      headers: { location: 'http://127.0.0.1:7777/admin' },
+    });
+  };
+  try {
+    await assert.rejects(
+      () => fetchAgentCard('https://agent.example.test/', {
+        networkPolicy: { allowExternal: true, warningAcknowledged: true },
+        timeoutMs: 1000,
+      }),
+      /external endpoint redirect to loopback/i,
+    );
+    assert.equal(requests, 1, 'the loopback redirect target must never be requested');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('network policy rejects an Agent Card RPC URL outside loopback before task send', async () => {
   let rpcRequests = 0;
   const cardServer = http.createServer((req, res) => {
