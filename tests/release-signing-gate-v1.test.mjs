@@ -138,3 +138,38 @@ test('native draft-release grants write access only to the three release target 
     assert.match(block, /^    permissions:\s*\n      contents: write$/m, `${job} must own the release upload permission`);
   }
 });
+
+test('AppImage signing revalidates exact release asset identity before OIDC, before upload and after upload', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.ok(job.includes('echo "asset_id=$asset_id"'), 'download step must export the immutable GitHub asset id');
+  assert.ok(job.includes('echo "asset_size=$asset_size"'), 'download step must export the GitHub asset size');
+  assert.ok(job.includes('echo "asset_digest=$asset_digest"'), 'download step must export the GitHub asset digest');
+  assert.ok(job.includes('APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}'));
+  assert.ok(job.includes('APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}'));
+  assert.ok(job.includes('APPIMAGE_ASSET_DIGEST: ${{ steps.artifact.outputs.asset_digest }}'));
+
+  const preSign = job.indexOf('Re-verify release tag immediately before requesting a signing identity');
+  const sign = job.indexOf('cosign sign-blob --yes');
+  const preUpload = job.indexOf('Re-verify tag and draft target immediately before bundle upload');
+  const upload = job.indexOf('gh release upload "$RELEASE_TAG"');
+  const postUpload = job.indexOf('release_after="$RUNNER_TEMP/open-bot-appimage/release-after.json"');
+  const beforeSignFailure = job.indexOf('AppImage release asset changed after download; refusing to sign.');
+  const beforeUploadFailure = job.indexOf('AppImage release asset changed during signing; refusing to upload its bundle.');
+  const afterUploadFailure = job.indexOf('AppImage asset identity or Sigstore bundle changed before post-upload confirmation.');
+  assert.ok(preSign >= 0 && beforeSignFailure > preSign && beforeSignFailure < sign,
+    'the asset id/size/digest must be revalidated before requesting the OIDC signing identity');
+  assert.ok(preUpload > sign && beforeUploadFailure > preUpload && beforeUploadFailure < upload,
+    'the exact AppImage asset must be revalidated after signing and before bundle upload');
+  assert.ok(afterUploadFailure > upload && postUpload > upload,
+    'the same AppImage asset must still be present when the uploaded bundle is confirmed');
+  assert.equal(job.split('([.assets[]? | select(.name == $name)] | length == 1)').length - 1, 3,
+    'each signing boundary must require exactly one asset with the requested filename');
+  assert.equal(job.split('(.id | tostring) == $asset_id').length - 1, 3,
+    'each signing boundary must match the original asset id');
+  assert.equal(job.split('(.size | tostring) == $asset_size').length - 1, 3,
+    'each signing boundary must match the original asset size');
+  assert.equal(job.split('.digest == $asset_digest').length - 1, 3,
+    'each signing boundary must match the original API digest');
+});
