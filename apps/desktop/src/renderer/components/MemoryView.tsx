@@ -537,6 +537,8 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
               {editingId === entry.id ? (
                 <>
                   <textarea
+                    autoFocus
+                    aria-label={`${t('memory.edit')}: ${entry.key}`}
                     value={editValue}
                     data-testid={`memory-edit-value-${entry.id}`}
                     onChange={(e) => setEditValue(e.target.value)}
