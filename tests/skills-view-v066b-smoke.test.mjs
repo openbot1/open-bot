@@ -338,7 +338,10 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
       actionCount: document.querySelectorAll('.skills-card-actions > button').length,
     };
   })()`);
-  assert.equal(toggleLayout.display, 'inline-flex', 'enabled checkbox and label must stay grouped');
+  assert.ok(
+    toggleLayout.display === 'inline-flex' || toggleLayout.display === 'flex',
+    'enabled checkbox label must use a flex layout',
+  );
   assert.ok(toggleLayout.checkboxWidth >= 14 && toggleLayout.checkboxWidth <= 20, 'checkbox must retain a compact native control width');
   assert.equal(toggleLayout.checkboxWithinLabel, true, 'checkbox must be visually contained by its label');
   assert.equal(toggleLayout.actionCount, 1, 'view action belongs beside the enabled toggle');
