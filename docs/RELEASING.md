@@ -195,7 +195,7 @@ Before enabling it, create a GitHub Environment named `release` and configure re
 - Do not configure bypass users/teams for this Environment unless the repository owner explicitly approves that exception. Confirm the required reviewer and branch restriction are visible in Settings before the first dispatch.
 - Keep all release credentials as Environment-scoped secrets; do not copy them into repository-wide secrets or files.
 
-The CI and native-release workflows pin Node.js `24.24.0` and npm `11.21.3`; the root `package.json` declares `packageManager: npm@11.21.3`. Store these values as **environment secrets**, never repository files:
+The CI and native-release workflows pin Node.js `24.24.0` and npm `11.21.3`; the root `package.json` declares `packageManager: npm@11.21.3`. These are public toolchain-version pins verified by CI, **not secrets**. Keep version declarations in the workflow and package manifest; store only the credentials below as GitHub Environment-scoped secrets:
 
 - All targets: `GH_TOKEN` with permission to create/update draft releases in `openbot1/open-bot`.
 - macOS: `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
