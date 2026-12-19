@@ -297,6 +297,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .sidebar.collapsed .bot-item .icon-btn,
 .sidebar.collapsed .bot-item .badge,
 .sidebar.collapsed .sidebar-note { display: none; }
+.sidebar.collapsed .empty { display: none; }
 .sidebar.collapsed .bot-item { justify-content: center; padding: 6px 4px; }
 .sidebar.collapsed .sidebar-nav-dropdown { width: 220px; }
 @media (max-width: 1100px) {
