@@ -33,7 +33,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from './cdp-active-port.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -45,8 +45,9 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v068a-smoke-xdg-'));
-const electronUserDataDir = path.join(xdgDir, 'electron-user-data');
+const cdpUserDataDir = path.join(xdgDir, 'open-bot');
 let child = null;
+let childStderr = '';
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -136,14 +137,6 @@ function seedRegistry(httpPort) {
       'utf8',
     );
   }
-  // Match the app userData path selected by the isolated Electron profile.
-  const isolatedMarketplaceDir = path.join(electronUserDataDir, 'marketplace');
-  fs.mkdirSync(isolatedMarketplaceDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(isolatedMarketplaceDir, 'mcp-servers.json'),
-    JSON.stringify(registryJson(httpPort), null, 2),
-    'utf8',
-  );
 }
 
 function evalJs(expression) {
@@ -188,28 +181,35 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let cdpPort = null;
   while (Date.now() < deadline) {
-    try {
-      cdpPort = await readDevToolsPort(electronUserDataDir);
-      if (cdpPort !== null) {
-        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      const exitReason = child.exitCode !== null ? `code ${child.exitCode}` : `signal ${child.signalCode}`;
+      throw new Error(`Electron exited before exposing its DevTools page (${exitReason}).\\n${childStderr}`);
+    }
+
+    // Ask Chromium for an OS-assigned port. A process-id-derived fixed port can
+    // collide with another Electron smoke running in parallel on the same runner.
+    const port = readDevToolsPort(cdpUserDataDir);
+    if (port !== null) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
         if (response.ok) {
           const list = await response.json();
           const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
+      } catch {
+        // Chromium may publish DevToolsActivePort before its page target is ready.
       }
-    } catch {
-      // The Chromium profile/DevTools endpoint is not ready yet.
     }
-    await sleep(500);
+    await sleep(250);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s.\\n${childStderr}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   await waitForMount();
@@ -226,14 +226,15 @@ async function waitForMount() {
 }
 
 async function launchApp() {
-  fs.mkdirSync(electronUserDataDir, { recursive: true });
-  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  childStderr = '';
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${cdpUserDataDir}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { childStderr = (childStderr + chunk).slice(-8000); });
   await connectCdp();
 }
 
