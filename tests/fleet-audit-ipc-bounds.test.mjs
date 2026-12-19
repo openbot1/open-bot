@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import {
+  appendFleetAuditEvent,
+  listFleetAuditEvents,
+  projectFleetAuditRendererEvent,
+} from '../packages/core/dist/fleet/index.js';
+
+test('Fleet audit renderer query returns a bounded newest tail and projection excludes raw detail', () => {
+  const root = mkdtempSync(join(tmpdir(), 'fleet-audit-ipc-bounds-'));
+  try {
+    for (let index = 0; index < 107; index += 1) {
+      appendFleetAuditEvent(root, {
+        actor: 'operator',
+        action: index === 106 ? 'workspace.rename.requested' : 'workspace.rename',
+        target: 'workspace:alpha',
+        detail: {
+          phase: index === 106 ? 'requested' : 'applied',
+          transactionId: index === 106 ? 'fleet-tx-01234567-89ab-cdef-0123-456789abcdef' : undefined,
+          secret: 'MUST_NOT_CROSS_IPC',
+          path: '/private/fleet/workspaces/alpha',
+          oversizedContext: 'x'.repeat(4096),
+        },
+      });
+    }
+
+    const records = listFleetAuditEvents(root, { limit: 100 });
+    assert.equal(records.length, 100);
+    assert.equal(records[0].seq, 8);
+    assert.equal(records.at(-1).seq, 107);
+
+    const projected = records.map(projectFleetAuditRendererEvent);
+    const last = projected.at(-1);
+    assert.equal(last?.phase, 'requested');
+    assert.equal(last?.transactionId, 'fleet-tx-01234567-89ab-cdef-0123-456789abcdef');
+    assert.deepEqual(
+      Object.keys(last ?? {}).sort(),
+      ['action', 'actor', 'at', 'id', 'phase', 'seq', 'target', 'transactionId'].sort(),
+    );
+    const serialized = JSON.stringify(projected);
+    assert.ok(serialized.length < 80_000, 'bounded projection must not include oversized detail blobs');
+    assert.equal(serialized.includes('MUST_NOT_CROSS_IPC'), false);
+    assert.equal(serialized.includes('/private/fleet/workspaces/alpha'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Fleet audit list clamps caller-supplied limits', () => {
+  const root = mkdtempSync(join(tmpdir(), 'fleet-audit-limit-'));
+  try {
+    for (let index = 0; index < 4; index += 1) {
+      appendFleetAuditEvent(root, {
+        actor: 'operator',
+        action: 'workspace.rename',
+        target: `workspace:${index}`,
+      });
+    }
+    assert.equal(listFleetAuditEvents(root, { limit: 0 }).length, 1);
+    assert.equal(listFleetAuditEvents(root, { limit: 99_999 }).length, 4);
+    assert.equal(listFleetAuditEvents(root).length, 4);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
