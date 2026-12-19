@@ -430,9 +430,9 @@ export class FleetManager {
     }
     if (opts.deleteData === true) assertWorkspaceRootInsideFleet(this.rootDir, ws.rootDir);
 
-    // Remove the registry row first so no other process can start this workspace
-    // while optional data cleanup is pending. The cleanup has its own audit
-    // transaction because the directory deletion cannot be rolled back.
+    // Keep registry removal and optional data deletion under one audit lease.
+    // A separate cleanup transaction would leave a gap where another process
+    // could recreate the same workspace ID/root before the old cleanup runs.
     withFleetAuditTransaction(this.rootDir, {
       actor: who,
       action: 'workspace.remove',
@@ -443,22 +443,28 @@ export class FleetManager {
       if (this.services.isRunning(id) || latest.pid !== undefined || latest.serviceState !== 'stopped') {
         throw new Error(`Service của workspace "${latest.name}" đang chạy hoặc chưa xác nhận dừng — dừng service trước khi xoá.`);
       }
+
+      if (opts.deleteData === true) {
+        // Keep the ID reserved and the service unavailable until recursive
+        // cleanup is complete. If rmSync fails part-way, the suspended row
+        // prevents another writer from reusing a partially deleted data root.
+        assertWorkspaceRootInsideFleet(this.rootDir, latest.rootDir);
+        saveFleetWorkspaces(
+          this.rootDir,
+          setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended'),
+        );
+        try {
+          fs.rmSync(latest.rootDir, { recursive: true, force: true });
+        } catch (error) {
+          throw new Error(
+            `Workspace "${latest.name}" data cleanup failed; its registry entry remains suspended for manual recovery.`,
+            { cause: error },
+          );
+        }
+      }
+
       saveFleetWorkspaces(this.rootDir, removeFleetWorkspace(this.listWorkspaces(), id));
     });
-
-    if (opts.deleteData === true) {
-      withFleetAuditTransaction(this.rootDir, {
-        actor: who,
-        action: 'workspace.data-remove',
-        target: `workspace:${id}`,
-        detail: { rootDir: ws.rootDir, registryRemoved: true },
-      }, () => {
-        // The registry row is already removed. Revalidate immediately before
-        // cleanup in case the workspace path or an ancestor was replaced.
-        assertWorkspaceRootInsideFleet(this.rootDir, ws.rootDir);
-        fs.rmSync(ws.rootDir, { recursive: true, force: true });
-      });
-    }
   }
 
   /** Tạm dừng workspace (đồng thời dừng service nếu đang chạy). */
