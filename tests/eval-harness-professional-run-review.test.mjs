@@ -48,7 +48,7 @@ test('Eval Harness route remains connected and reports only recorded-run results
   const app = read(APP_PATH);
   assert.ok(app.includes("import EvalHarnessView from './components/EvalHarnessView'"));
   assert.ok(app.includes("view === 'eval-harness'"));
-  assert.ok(source.includes('deterministic, no live runs'));
+  assert.ok(source.includes('deterministic and free, never a live run'));
   assert.ok(source.includes("callOpenBot<EvalSuiteReportView>('evals:run-suite'"));
 });
 
