@@ -214,7 +214,11 @@ export default function EvalHarnessView({ onBack }: Props) {
   }
 
   return (
-    <main className="eval-harness" aria-labelledby="eval-harness-title" aria-busy={loading || busy}>
+    <>
+      <span className="eval-harness__live-status" role="status" aria-live="polite" aria-atomic="true">
+        {loading || busy ? t('marketplace.loading') : ''}
+      </span>
+      <main className="eval-harness" aria-labelledby="eval-harness-title" aria-busy={loading || busy}>
       <header className="eval-harness__header">
         <div className="eval-harness__heading">
           <p className="eval-harness__eyebrow">{t('evalHarness.title')}</p>
@@ -233,7 +237,7 @@ export default function EvalHarnessView({ onBack }: Props) {
 
       {error && <p className="eval-harness__message eval-harness__message--error" role="alert">{error}</p>}
       {notice && <p className="eval-harness__message eval-harness__message--notice" role="status" aria-live="polite">{notice}</p>}
-      {loading && <p className="eval-harness__loading" role="status">{t('marketplace.loading')}</p>}
+      {loading && <p className="eval-harness__loading" aria-hidden="true">{t('marketplace.loading')}</p>}
 
       {!loading && (
         <>
@@ -515,5 +519,6 @@ export default function EvalHarnessView({ onBack }: Props) {
         </>
       )}
     </main>
+    </>
   );
 }
