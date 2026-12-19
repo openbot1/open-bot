@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import './A2aTaskBoardV29Panel.css';
 import { useT } from '../i18n/useT';
 
 /**
@@ -10,14 +11,10 @@ import { useT } from '../i18n/useT';
  * waiting for user input are surfaced first — an `input-required`
  * task cannot finish until the user answers.
  *
- * Data comes via props (host builds the view-model from core
- * `buildFleetV29BoardPanel` via IPC); with no host wiring yet it
- * uses an internal demo store — the component never guesses real
- * numbers, and the demo is clearly labelled in code. When the board
- * runs in local-simulation mode (no A2A transport wired — Team T1's
- * A2A v11 client not connected yet) the panel says so up front and
- * marks simulated tasks; it never presents a simulated task as a
- * task that reached a real peer.
+ * Data must come from the host via the `panel` prop. If host wiring is absent, the
+ * component renders an explicit unavailable state and no sample
+ * records. When the host reports local-simulation mode, each task is
+ * marked simulated; simulated tasks are never presented as live peer work.
  */
 
 export type A2aTaskBoardV29State =
@@ -40,7 +37,7 @@ export interface A2aTaskBoardV29TaskView {
   progress: number | null;
   partialText: string;
   progressEvents: number;
-  costUsd: number;
+  costUsd: number | null;
   lastLatencyMs: number | null;
   awaitingInput: boolean;
   inputQuestion: string | null;
@@ -61,77 +58,6 @@ export interface A2aTaskBoardV29PanelView {
   nextCursor: string | null;
 }
 
-export function demoA2aTaskBoardV29Panel(): A2aTaskBoardV29PanelView {
-  return {
-    summary: 'Demo A2A task board (no host wiring yet).',
-    transportWired: false,
-    totalTasks: 3,
-    activeTasks: 2,
-    awaitingInput: 1,
-    countsByState: { working: 1, 'input-required': 1, completed: 1 },
-    tasks: [
-      {
-        taskId: 'task-demo-1',
-        contextId: 'ctx-demo-1',
-        peerId: 'peer-research',
-        delegatedBy: 'bot-main',
-        title: 'Research competitor pricing',
-        state: 'working',
-        progress: 0.45,
-        partialText: 'Found 3 of 5 competitors…',
-        progressEvents: 12,
-        costUsd: 0.0234,
-        lastLatencyMs: 812,
-        awaitingInput: false,
-        inputQuestion: null,
-        createdAt: '2026-11-19T00:00:00.000Z',
-        updatedAt: '2026-11-19T00:05:00.000Z',
-        simulated: true,
-        costCapBreached: false,
-      },
-      {
-        taskId: 'task-demo-2',
-        contextId: 'ctx-demo-2',
-        peerId: 'peer-writer',
-        delegatedBy: 'bot-main',
-        title: 'Draft release notes',
-        state: 'input-required',
-        progress: null,
-        partialText: '',
-        progressEvents: 4,
-        costUsd: 0.011,
-        lastLatencyMs: 640,
-        awaitingInput: true,
-        inputQuestion: 'Which version number should the notes target?',
-        createdAt: '2026-11-19T00:01:00.000Z',
-        updatedAt: '2026-11-19T00:06:00.000Z',
-        simulated: true,
-        costCapBreached: false,
-      },
-      {
-        taskId: 'task-demo-3',
-        contextId: 'ctx-demo-3',
-        peerId: 'peer-research',
-        delegatedBy: 'bot-main',
-        title: 'Summarise survey results',
-        state: 'completed',
-        progress: 1,
-        partialText: 'Done — 4 findings.',
-        progressEvents: 9,
-        costUsd: 0.0312,
-        lastLatencyMs: 905,
-        awaitingInput: false,
-        inputQuestion: null,
-        createdAt: '2026-11-18T23:00:00.000Z',
-        updatedAt: '2026-11-18T23:04:00.000Z',
-        simulated: true,
-        costCapBreached: false,
-      },
-    ],
-    nextCursor: null,
-  };
-}
-
 const STATE_ORDER: A2aTaskBoardV29State[] = [
   'submitted',
   'working',
@@ -143,12 +69,9 @@ const STATE_ORDER: A2aTaskBoardV29State[] = [
   'rejected',
 ];
 
-function stateColor(state: A2aTaskBoardV29State): string {
-  if (state === 'completed') return '#16a34a';
-  if (state === 'failed' || state === 'rejected') return '#c0392b';
-  if (state === 'cancelled') return '#6b7280';
-  if (state === 'input-required' || state === 'auth-required') return '#d97706';
-  return '#2563eb';
+function progressPercent(fraction: number): number {
+  if (!Number.isFinite(fraction)) return 0;
+  return Math.max(0, Math.min(100, Math.round(fraction * 100)));
 }
 
 export interface A2aTaskBoardV29PanelProps {
@@ -166,42 +89,90 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
   const [stateFilter, setStateFilter] = useState<string>('all');
   const [peerFilter, setPeerFilter] = useState<string>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [answer, setAnswer] = useState('');
-  const view = panel ?? demoA2aTaskBoardV29Panel();
-  const peers = useMemo(() => [...new Set(view.tasks.map((task) => task.peerId))].sort(), [view.tasks]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const peers = useMemo(() => (panel ? [...new Set(panel.tasks.map((task) => task.peerId))].sort() : []), [panel?.tasks]);
+  if (!panel) {
+    return (
+      <section className="a2a-task-board" aria-label={t('fleet.v29.boardTitle')}>
+        <header className="a2a-task-board__header">
+          <div className="a2a-task-board__intro">
+            <h2 className="a2a-task-board__title">{t('fleet.v29.boardTitle')}</h2>
+            <p className="a2a-task-board__summary">
+              {t('fleet.v29.hostNotConnectedDetail')}
+            </p>
+          </div>
+          <span className="a2a-task-board__mode" data-mode="simulation">
+            {t('fleet.v29.hostNotConnected')}
+          </span>
+        </header>
+        <div className="a2a-task-board__empty" role="status">
+          <strong>{t('fleet.v29.noTasks')}</strong>
+        </div>
+      </section>
+    );
+  }
+  const view = panel;
   const filtered = view.tasks.filter((task) => {
     if (stateFilter !== 'all' && task.state !== stateFilter) return false;
     if (peerFilter !== 'all' && task.peerId !== peerFilter) return false;
     return true;
   });
   const awaiting = view.tasks.filter((task) => task.awaitingInput);
-  const totalCost = view.tasks.reduce((sum, task) => sum + task.costUsd, 0);
+  const totalCost = view.tasks.length > 0 && view.tasks.every((task) => task.costUsd !== null && Number.isFinite(task.costUsd))
+    ? view.tasks.reduce((sum, task) => sum + (task.costUsd as number), 0)
+    : null;
+
   return (
-    <section aria-label={t('fleet.v29.boardTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2 style={{ margin: 0 }}>{t('fleet.v29.boardTitle')}</h2>
-      <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{view.summary}</p>
-      <p style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>
-        {view.transportWired ? t('fleet.v29.liveMode') : t('fleet.v29.simulationMode')}
-      </p>
-      <p style={{ margin: 0, fontSize: 13 }}>
-        {t('fleet.v29.activeTasks')}: {view.activeTasks} · {t('fleet.v29.totalTasks')}: {view.totalTasks} ·{' '}
-        {t('fleet.v29.awaitingInput')}: {view.awaitingInput} · {t('fleet.v29.totalCost')}: ${totalCost.toFixed(4)}
-      </p>
+    <section className="a2a-task-board" aria-label={t('fleet.v29.boardTitle')}>
+      <header className="a2a-task-board__header">
+        <div className="a2a-task-board__intro">
+          <h2 className="a2a-task-board__title">{t('fleet.v29.boardTitle')}</h2>
+          <p className="a2a-task-board__summary">{view.summary}</p>
+        </div>
+        <span className="a2a-task-board__mode" data-mode={view.transportWired ? 'live' : 'simulation'}>
+          {view.transportWired ? t('fleet.v29.liveMode') : t('fleet.v29.simulationMode')}
+        </span>
+      </header>
+
+      <dl className="a2a-task-board__metrics" aria-label={t('fleet.v29.boardTitle')}>
+        <div className="a2a-task-board__metric">
+          <dt>{t('fleet.v29.activeTasks')}</dt>
+          <dd>{view.activeTasks}</dd>
+        </div>
+        <div className="a2a-task-board__metric">
+          <dt>{t('fleet.v29.totalTasks')}</dt>
+          <dd>{view.totalTasks}</dd>
+        </div>
+        <div className="a2a-task-board__metric">
+          <dt>{t('fleet.v29.awaitingInput')}</dt>
+          <dd>{view.awaitingInput}</dd>
+        </div>
+        <div className="a2a-task-board__metric">
+          <dt>{t('fleet.v29.totalCost')}</dt>
+          <dd>{totalCost === null ? '—' : '$' + totalCost.toFixed(4)}</dd>
+        </div>
+      </dl>
+
       {awaiting.length > 0 && (
-        <div style={{ border: '1px solid #d97706', borderRadius: 6, padding: 8 }}>
-          <strong style={{ fontSize: 13 }}>{t('fleet.v29.awaitingInput')} ({awaiting.length})</strong>
-          <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 13 }}>
+        <section className="a2a-task-board__attention" aria-labelledby="a2a-task-board-attention-title">
+          <div className="a2a-task-board__attention-heading">
+            <h3 id="a2a-task-board-attention-title">{t('fleet.v29.awaitingInput')}</h3>
+            <span className="a2a-task-board__attention-count">{awaiting.length}</span>
+          </div>
+          <ul>
             {awaiting.map((task) => (
               <li key={task.taskId}>
-                <strong>{task.title}</strong> — {task.inputQuestion ?? ''}
+                <strong>{task.title}</strong>
+                {task.inputQuestion && <span> — {task.inputQuestion}</span>}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+
+      <div className="a2a-task-board__filters">
         <label>
-          {t('fleet.v29.filterByState')}{' '}
+          <span>{t('fleet.v29.filterByState')}</span>
           <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
             <option value="all">{t('fleet.v29.allStates')}</option>
             {STATE_ORDER.map((state) => (
@@ -212,7 +183,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
           </select>
         </label>
         <label>
-          {t('fleet.v29.filterByPeer')}{' '}
+          <span>{t('fleet.v29.filterByPeer')}</span>
           <select value={peerFilter} onChange={(e) => setPeerFilter(e.target.value)}>
             <option value="all">{t('fleet.v29.allPeers')}</option>
             {peers.map((peerId) => (
@@ -222,82 +193,118 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
             ))}
           </select>
         </label>
+        <p className="a2a-task-board__result-count">{filtered.length} / {view.tasks.length}</p>
       </div>
+
       {filtered.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{t('fleet.v29.noTasks')}</p>
+        <div className="a2a-task-board__empty" role="status">
+          <strong>{t('fleet.v29.noTasks')}</strong>
+        </div>
       ) : (
-        <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <ul className="a2a-task-board__list">
           {filtered.map((task) => {
             const isOpen = expanded === task.taskId;
             const isTerminal = ['completed', 'failed', 'cancelled', 'rejected'].includes(task.state);
+            const taskAnswer = answers[task.taskId] ?? '';
+            const detailsId = 'a2a-task-details-' + encodeURIComponent(task.taskId);
+            const progress = task.progress === null ? null : progressPercent(task.progress);
+
             return (
-              <li key={task.taskId}>
+              <li key={task.taskId} className="a2a-task-board__task" data-state={task.state}>
                 <button
+                  className="a2a-task-board__toggle"
                   type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={detailsId}
                   onClick={() => setExpanded(isOpen ? null : task.taskId)}
-                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
-                  <strong>{task.title}</strong> —{' '}
-                  <span style={{ color: stateColor(task.state) }}>{t(`fleet.v29.state.${task.state}`)}</span>
-                  {task.simulated ? ` (${t('fleet.v29.simulated')})` : ''}
-                  {task.costCapBreached ? ` (${t('fleet.v29.costCapBreached')})` : ''}
+                  <span className="a2a-task-board__task-title">{task.title}</span>
+                  <span className="a2a-task-board__status" data-state={task.state}>
+                    {t(`fleet.v29.state.${task.state}`)}
+                  </span>
+                  {task.simulated && <span className="a2a-task-board__tag">{t('fleet.v29.simulated')}</span>}
+                  {task.costCapBreached && <span className="a2a-task-board__tag a2a-task-board__tag--warning">{t('fleet.v29.costCapBreached')}</span>}
+                  <span className="a2a-task-board__chevron" aria-hidden="true">{isOpen ? '−' : '+'}</span>
                 </button>
-                {task.progress !== null && task.state === 'working' && (
-                  <div role="meter" aria-valuenow={Math.round(task.progress * 100)} aria-valuemin={0} aria-valuemax={100} style={{ height: 8, borderRadius: 4, background: '#8883', overflow: 'hidden', marginTop: 4, maxWidth: 320 }}>
-                    <div style={{ width: `${Math.round(task.progress * 100)}%`, height: '100%', background: '#2563eb' }} />
+
+                {progress !== null && task.state === 'working' && (
+                  <div className="a2a-task-board__progress">
+                    <div className="a2a-task-board__progress-label">
+                      <span>{t('fleet.v29.progressEvents')}: {task.progressEvents}</span>
+                      <span>{progress}%</span>
+                    </div>
+                    <div
+                      className="a2a-task-board__progress-track"
+                      role="meter"
+                      aria-label={task.title + ' progress'}
+                      aria-valuenow={progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuetext={progress + '%'}
+                    >
+                      <div className="a2a-task-board__progress-fill" style={{ width: progress + '%' }} />
+                    </div>
                   </div>
                 )}
-                {isOpen && (
-                  <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
-                    <dt>{t('fleet.v29.taskId')}</dt><dd style={{ margin: 0 }}>{task.taskId}</dd>
-                    <dt>{t('fleet.v29.peer')}</dt><dd style={{ margin: 0 }}>{task.peerId}</dd>
-                    <dt>{t('fleet.v29.delegatedBy')}</dt><dd style={{ margin: 0 }}>{task.delegatedBy}</dd>
-                    <dt>{t('fleet.v29.cost')}</dt><dd style={{ margin: 0 }}>${task.costUsd.toFixed(4)}</dd>
-                    <dt>{t('fleet.v29.latency')}</dt><dd style={{ margin: 0 }}>{task.lastLatencyMs === null ? '—' : `${task.lastLatencyMs} ms`}</dd>
-                    <dt>{t('fleet.v29.progressEvents')}</dt><dd style={{ margin: 0 }}>{task.progressEvents}</dd>
-                    {task.partialText && (<><dt>{t('fleet.v29.partialText')}</dt><dd style={{ margin: 0 }}>{task.partialText}</dd></>)}
-                    {task.inputQuestion && (<><dt>{t('fleet.v29.inputQuestion')}</dt><dd style={{ margin: 0 }}>{task.inputQuestion}</dd></>)}
+
+                <div id={detailsId} className="a2a-task-board__details" hidden={!isOpen}>
+                  <dl>
+                    <dt>{t('fleet.v29.taskId')}</dt><dd>{task.taskId}</dd>
+                    <dt>{t('fleet.v29.peer')}</dt><dd>{task.peerId}</dd>
+                    <dt>{t('fleet.v29.delegatedBy')}</dt><dd>{task.delegatedBy}</dd>
+                    <dt>{t('fleet.v29.cost')}</dt><dd>{task.costUsd === null ? '—' : '$' + task.costUsd.toFixed(4)}</dd>
+                    <dt>{t('fleet.v29.latency')}</dt><dd>{task.lastLatencyMs === null ? '—' : task.lastLatencyMs + ' ms'}</dd>
+                    <dt>{t('fleet.v29.progressEvents')}</dt><dd>{task.progressEvents}</dd>
+                    {task.partialText && <><dt>{t('fleet.v29.partialText')}</dt><dd>{task.partialText}</dd></>}
+                    {task.inputQuestion && <><dt>{t('fleet.v29.inputQuestion')}</dt><dd>{task.inputQuestion}</dd></>}
                   </dl>
-                )}
+                </div>
+
                 {task.awaitingInput && onProvideInput && (
-                  <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <div className="a2a-task-board__answer">
                     <input
                       type="text"
-                      value={expanded === task.taskId ? answer : ''}
-                      onChange={(e) => {
-                        setExpanded(task.taskId);
-                        setAnswer(e.target.value);
-                      }}
+                      value={taskAnswer}
+                      onChange={(e) => setAnswers((previous) => ({ ...previous, [task.taskId]: e.target.value }))}
                       placeholder={t('fleet.v29.answerPlaceholder')}
                       aria-label={t('fleet.v29.inputQuestion')}
-                      style={{ fontSize: 13, flex: 1, minWidth: 120 }}
                     />
                     <button
+                      className="a2a-task-board__action a2a-task-board__action--primary"
                       type="button"
+                      disabled={!taskAnswer.trim()}
                       onClick={() => {
-                        if (answer.trim()) {
-                          onProvideInput(task.taskId, answer.trim());
-                          setAnswer('');
+                        const trimmed = taskAnswer.trim();
+                        if (trimmed) {
+                          onProvideInput(task.taskId, trimmed);
+                          setAnswers((previous) => {
+                            const next = { ...previous };
+                            delete next[task.taskId];
+                            return next;
+                          });
                         }
                       }}
-                      style={{ fontSize: 13, cursor: 'pointer' }}
                     >
                       {t('fleet.v29.submitInput')}
                     </button>
                   </div>
                 )}
+
                 {!isTerminal && onCancelTask && (
-                  <button type="button" onClick={() => onCancelTask(task.taskId)} style={{ fontSize: 13, cursor: 'pointer', marginTop: 4 }}>
-                    {t('fleet.v29.cancel')}
-                  </button>
+                  <div className="a2a-task-board__task-actions">
+                    <button className="a2a-task-board__action" type="button" onClick={() => onCancelTask(task.taskId)}>
+                      {t('fleet.v29.cancel')}
+                    </button>
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
       )}
+
       {view.nextCursor && onNextPage && (
-        <button type="button" onClick={() => onNextPage(view.nextCursor as string)} style={{ fontSize: 13, cursor: 'pointer', alignSelf: 'flex-start' }}>
+        <button className="a2a-task-board__next" type="button" onClick={() => onNextPage(view.nextCursor as string)}>
           {t('fleet.v29.nextPage')}
         </button>
       )}

@@ -8114,6 +8114,87 @@ function registerIpc(): void {
     };
   });
 
+  // Read-only live task inventory from user-trusted A2A peers. Each outbound
+  // request is policy-bound, bounded, and failure-isolated; no agent token is
+  // persisted or forwarded by this task-board query.
+  registerMainWindowIpcHandler('a2a:tasks-board-list', async () => {
+    const trusted = readTrustedA2aAgents();
+    const policy = readA2aNetworkPolicy();
+    const selected = trusted.slice(0, 12);
+    type ListedTask = Awaited<ReturnType<A2aClient['listTasks']>>['tasks'][number];
+    const snapshots: Array<{ agent: TrustedA2aAgentRecord; tasks: ListedTask[]; available: boolean }> =
+      selected.map((agent) => ({ agent, tasks: [], available: false }));
+    let nextIndex = 0;
+    const workers = Array.from({ length: Math.min(3, selected.length) }, async () => {
+      for (;;) {
+        const index = nextIndex++;
+        const snapshot = snapshots[index];
+        if (!snapshot) return;
+        try {
+          const client = new A2aClient({ baseUrl: snapshot.agent.baseUrl, timeoutMs: 10_000, networkPolicy: policy });
+          const listed = await client.listTasks({ limit: 50, timeoutMs: 10_000 });
+          snapshot.tasks = listed.tasks;
+          snapshot.available = true;
+        } catch {
+          // Keep per-peer network/HTTP details out of renderer errors.
+          snapshot.available = false;
+        }
+      }
+    });
+    await Promise.all(workers);
+
+    const tasks = snapshots.flatMap(({ agent, tasks: remoteTasks }) => {
+      const host = new URL(agent.baseUrl).host;
+      return remoteTasks.map((task) => {
+        const state = task.status.state;
+        const statusText = partsToText(task.status.message?.parts ?? []);
+        const updatedAt = task.updatedAt ?? task.status.timestamp ?? task.createdAt ?? '';
+        return {
+          taskId: `${host}:${task.id}`,
+          contextId: task.contextId ?? '',
+          peerId: agent.name,
+          delegatedBy: 'Remote A2A peer',
+          title: `Task ${task.id.slice(0, 8)}`,
+          state,
+          progress: null,
+          partialText: statusText.slice(0, 4_000),
+          progressEvents: task.transitions?.length ?? task.history?.length ?? 0,
+          costUsd: null,
+          lastLatencyMs: null,
+          awaitingInput: state === 'input-required',
+          inputQuestion: state === 'input-required' ? (statusText.slice(0, 500) || 'The remote peer requested input.') : null,
+          createdAt: task.createdAt ?? updatedAt,
+          updatedAt,
+          simulated: false,
+          costCapBreached: false,
+        };
+      });
+    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    const countsByState: Record<string, number> = {};
+    for (const task of tasks) countsByState[task.state] = (countsByState[task.state] ?? 0) + 1;
+    const unavailablePeers = snapshots.filter((snapshot) => !snapshot.available).length;
+    const omittedPeers = Math.max(0, trusted.length - selected.length);
+    const summary = trusted.length === 0
+      ? 'No trusted A2A peers are configured. Trust an agent above to view its remote tasks.'
+      : `Read-only remote task inventory from ${selected.length} trusted peer(s). Cost is not supplied by A2A tasks/list. ${unavailablePeers} peer(s) unavailable; ${omittedPeers} peer(s) beyond the query limit.`;
+    return {
+      summary,
+      transportWired: true,
+      totalTasks: tasks.length,
+      activeTasks: tasks.filter((task) => !isA2aTerminalState(task.state)).length,
+      awaitingInput: tasks.filter((task) => task.awaitingInput).length,
+      countsByState,
+      tasks,
+      nextCursor: null,
+      peersQueried: selected.length,
+      peersUnavailable: unavailablePeers,
+      peersOmitted: omittedPeers,
+      readOnly: true,
+      sampledAt: new Date().toISOString(),
+    };
+  });
+
   // v0.97 (Đội T2 — A2A 1.0): policy mạng A2A (loopback mặc định).
   // Đọc/ghi file userData/a2a-network-policy.json. Bật expose ngoài
   // chỉ có hiệu lực cho push webhook + client/delegation; Local API
