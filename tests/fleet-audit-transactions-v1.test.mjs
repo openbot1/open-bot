@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -95,7 +95,7 @@ test('fleet audit transaction: asynchronous success holds the write protocol thr
     assert.equal(verifyFleetAuditLog(rootDir).ok, true);
   });
 });
-test('fleet audit transaction: a competing OS process cannot append while an async writer owns the audit lock', async () => {
+test('fleet audit transaction: competing OS process waits for an async writer and then appends in sequence', async () => {
   await withTempRoot(async (rootDir) => {
     const auditModuleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
     const childSource = `
@@ -114,6 +114,13 @@ test('fleet audit transaction: a competing OS process cannot append while an asy
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stderr = '';
+    const childExit = new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code, signal) => {
+        if (code === 0) resolve({ code, signal });
+        else reject(new Error(`child transaction failed (code=${code}, signal=${signal}): ${stderr}`));
+      });
+    });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk) => { stderr += chunk; });
 
@@ -142,30 +149,17 @@ test('fleet audit transaction: a competing OS process cannot append while an asy
       });
     });
 
-    assert.throws(
-      () => appendFleetAuditEvent(rootDir, {
-        actor: 'parent-process',
-        action: 'workspace.rename',
-        target: 'workspace:parent',
-      }),
-      /locked by another writer/,
-      'a different OS process must observe the exclusive audit lock',
-    );
-
-    const exit = await new Promise((resolve, reject) => {
-      child.once('error', reject);
-      child.once('exit', (code, signal) => {
-        if (code === 0) resolve({ code, signal });
-        else reject(new Error(`child transaction failed (code=${code}, signal=${signal}): ${stderr}`));
-      });
-    });
-    assert.equal(exit.code, 0);
-
+    const waitingStartedAt = Date.now();
     appendFleetAuditEvent(rootDir, {
       actor: 'parent-process',
       action: 'workspace.rename',
       target: 'workspace:parent',
     });
+    const waitedMs = Date.now() - waitingStartedAt;
+    assert.ok(waitedMs >= 150, `parent writer should wait for the child lock, waited only ${waitedMs}ms`);
+
+    const exit = await childExit;
+    assert.equal(exit.code, 0);
     const events = readFleetAuditEvents(rootDir);
     assert.deepEqual(events.map((event) => event.seq), [1, 2, 3]);
     assert.deepEqual(events.map((event) => event.action), [
@@ -173,6 +167,28 @@ test('fleet audit transaction: a competing OS process cannot append while an asy
       'workspace.create.applied',
       'workspace.rename',
     ]);
+    assert.equal(verifyFleetAuditLog(rootDir).ok, true);
+  });
+});
+
+test('fleet audit transaction: a dead local lock owner is reclaimed before mutation', () => {
+  withTempRoot((rootDir) => {
+    const lockPath = join(rootDir, 'fleet.jsonl.lock');
+    writeFileSync(lockPath, JSON.stringify({
+      pid: 999999999,
+      hostname: hostname(),
+      token: 'dead-process-owner-token-00000001',
+      acquiredAt: new Date(0).toISOString(),
+    }) + '\n', 'utf8');
+
+    appendFleetAuditEvent(rootDir, {
+      actor: 'recovered-writer',
+      action: 'workspace.rename',
+      target: 'workspace:recovered',
+    });
+
+    assert.equal(existsSync(lockPath), false, 'the dead-owner lock is removed after recovery');
+    assert.deepEqual(readFleetAuditEvents(rootDir).map((event) => event.action), ['workspace.rename']);
     assert.equal(verifyFleetAuditLog(rootDir).ok, true);
   });
 });
