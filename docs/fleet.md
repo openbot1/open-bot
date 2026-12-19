@@ -43,8 +43,8 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   CPU ≥ 0.5, RAM ≥ 128 MB, đĩa ≥ 1 GB), `pickFreePort` (18000–18999).
 - **`audit.ts`** — chuỗi hash SHA-256 tái dùng từ `team/audit`: mỗi event
   có `seq`, `prevHash`, `hash` trên canonical JSON. `decision`/`reason`
-  nằm TRONG `detail` để chuỗi hash bao phủ chúng. Sự kiện `quota.set` và
-  `quota.remove` là write-ahead intent: ghi + fsync audit trước khi thay thế
+  nằm TRONG `detail` để chuỗi hash bao phủ chúng. Sự kiện `quota.set.requested` và
+  `quota.remove.requested` là write-ahead intent: ghi + fsync audit trước khi thay thế
   snapshot quota bằng atomic rename; `detail.phase = "intent"` cùng
   `transactionId` phân biệt yêu cầu đã ghi với trạng thái quota được lưu sau đó.
   Nếu ghi snapshot thất bại, audit giữ lại intent chưa hoàn tất, còn quota cũ
