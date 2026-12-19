@@ -2951,6 +2951,7 @@
   "fleetConsole.auditTarget": "対象",
   "fleetConsole.auditTitle": "Fleet 監査履歴",
   "fleetConsole.auditTransaction": "トランザクション",
+  "fleetConsole.auditUnresolvedSummary": "表示中の履歴に未解決の監査トランザクションが {count} 件あります。",
   "fleetConsole.auditVerified": "ハッシュチェーンを検証しました",
   "fleetConsole.auditVerify": "整合性を検証",
   "fleetConsole.auditVerifyError": "Fleet の監査履歴を検証できませんでした。",
