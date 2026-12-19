@@ -168,6 +168,7 @@ app.whenReady().then(() => {
 `, 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UI planning v0.96 harness</title>
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./DashboardView.css">
@@ -445,7 +446,7 @@ test('renderer: Planner workspace adapts at desktop, tablet and phone widths', {
     };
   })()`);
   assert.equal(phone.workspaceColumns.trim().split(/\s+/).length, 1, 'phone uses one workspace column');
-  assert.equal(phone.sidebarColumns.trim().split(/\s+/).length, 1, 'phone stacks authoring panels');
+  assert.equal(phone.sidebarColumns.trim().split(/\s+/).length, 1, 'phone stacks authoring panels; layout=' + JSON.stringify(phone));
   assert.ok(phone.documentWidth <= phone.viewportWidth + 1, 'phone layout has no horizontal page overflow');
   assert.equal(phone.selected, 'true', 'selected plan remains exposed to assistive technology');
   assert.equal(phone.progressName, 'plan-progress-summary', 'progress bar remains named by its visible summary');
