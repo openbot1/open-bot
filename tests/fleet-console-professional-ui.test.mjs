@@ -84,3 +84,11 @@ test('Fleet Console uses a scoped responsive workbench without changing IPC cont
   assert.ok(styles.includes('.fleet-console-candidate-card'));
   assert.ok(styles.includes('.fleet-console-table-wrap'));
 });
+
+
+test('Fleet Console add-user controls expose localized accessible names', () => {
+  const view = read('apps/desktop/src/renderer/components/FleetConsoleView.tsx');
+  assert.ok(view.includes("aria-label={t('fleetConsole.userIdPlaceholder')}"), 'user id input has a persistent accessible name');
+  assert.ok(view.includes("aria-label={t('fleetConsole.displayNamePlaceholder')}"), 'display name input has a persistent accessible name');
+  assert.ok(view.includes("aria-label={t('fleetConsole.role')} value={newRole}"), 'new-user role select has a localized accessible name');
+});
