@@ -36,6 +36,9 @@ test('packaged Electron runtime smoke is PR-only, read-only and covers all deskt
   assert.ok(launcher.includes('window.openBot'));
   assert.ok(launcher.includes('rootMounted'));
   assert.ok(launcher.includes('signalPackagedApp'));
+  assert.ok(launcher.includes("execFileSync('taskkill'"), 'Windows cleanup must terminate the Electron process tree');
+  assert.ok(launcher.includes("'/T'") && launcher.includes("'/F'"), 'Windows cleanup must use taskkill tree/force flags');
+  assert.ok(launcher.includes('maxRetries: 8') && launcher.includes('retryDelay: 250'), 'temporary profile cleanup must retry transient Windows file locks');
   assert.ok(portHelper.includes('DevToolsActivePort'));
   assert.ok(portHelper.includes('EBUSY'));
 });
