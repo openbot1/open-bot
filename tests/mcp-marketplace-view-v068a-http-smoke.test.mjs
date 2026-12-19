@@ -45,7 +45,7 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v068a-smoke-xdg-'));
-const cdpUserDataDir = path.join(xdgDir, 'open-bot');
+const electronUserDataDir = path.join(xdgDir, 'open-bot');
 let child = null;
 let childStderr = '';
 let ws = null;
@@ -128,8 +128,11 @@ function registryJson(httpPort) {
 }
 
 function seedRegistry(httpPort) {
-  for (const appDir of ['@open-bot/desktop', 'open-bot']) {
-    const dir = path.join(xdgDir, appDir, 'marketplace');
+  const registryDirectories = [
+    path.join(xdgDir, '@open-bot', 'desktop', 'marketplace'),
+    path.join(electronUserDataDir, 'marketplace'),
+  ];
+  for (const dir of registryDirectories) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'mcp-servers.json'),
@@ -191,7 +194,7 @@ async function connectCdp() {
 
     // Ask Chromium for an OS-assigned port. A process-id-derived fixed port can
     // collide with another Electron smoke running in parallel on the same runner.
-    const port = readDevToolsPort(cdpUserDataDir);
+    const port = readDevToolsPort(electronUserDataDir);
     if (port !== null) {
       try {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`);
@@ -226,9 +229,9 @@ async function waitForMount() {
 }
 
 async function launchApp() {
-  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
   childStderr = '';
-  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${cdpUserDataDir}`], {
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
