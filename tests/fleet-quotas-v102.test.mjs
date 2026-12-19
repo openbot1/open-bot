@@ -108,6 +108,11 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(auditEvents[2].target, 'bot:bot-1');
   assert.equal(auditEvents[2].detail?.phase, 'intent');
   assert.equal(typeof auditEvents[2].detail?.transactionId, 'string');
+  assert.equal(auditEvents[2].detail?.cpuCoresMax, 2);
+  assert.equal(auditEvents[2].detail?.ramBytesMax, 2 * GB);
+  assert.equal(auditEvents[2].detail?.diskBytesMax, 20 * GB);
+  assert.equal(auditEvents[2].detail?.warnPercent, 0.5);
+  assert.equal(auditEvents[2].detail?.enabled, true);
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
   assert.throws(
     () => setBotQuota(dir, { botId: 'bot-2', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, '  '),
@@ -149,6 +154,9 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   events = readFleetAuditEvents(dir);
   assert.deepEqual(events.map((event) => event.action), ['quota.set.requested', 'quota.set.requested', 'quota.remove.requested']);
   assert.ok(events.every((event) => event.detail?.phase === 'intent'));
+  assert.equal(typeof events[2].detail?.cpuCoresMax, 'number');
+  assert.equal(typeof events[2].detail?.ramBytesMax, 'number');
+  assert.equal(typeof events[2].detail?.diskBytesMax, 'number');
   assert.equal(new Set(events.map((event) => event.detail?.transactionId)).size, 3);
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
 });
