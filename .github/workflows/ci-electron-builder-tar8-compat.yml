@@ -102,3 +102,31 @@ jobs:
           path: ${{ runner.temp }}/npm-audit.json
           if-no-files-found: error
           retention-days: 30
+
+  glob-windows-native:
+    name: glob 7 absolute-ignore regression (native Windows paths)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pinned Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Verify exact Node.js and npm toolchain
+        shell: pwsh
+        run: |
+          if ((node --version) -ne "v24.24.0") { throw "Unexpected Node.js version" }
+          if ((npm --version) -ne "11.21.3") { throw "Unexpected npm version" }
+
+      - name: Install exact npm-generated lockfile
+        run: npm ci
+
+      - name: Verify absolute-ignore behavior with native drive-qualified paths
+        run: node --test tests/electron-builder-glob-absolute-ignore.test.mjs
