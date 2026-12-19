@@ -18,7 +18,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { createBrowserSession, createBrowserSessionForTesting, createBrowserTools } from '../packages/tools/dist/browserAutomation.js';
+import { createBrowserSession, createBrowserTools } from '../packages/tools/dist/browserAutomation.js';
+import { createBrowserSessionForTesting } from './fixtures/browser-test-adapter.mjs';
 
 const tmpDirs = [];
 function makeTempWorkspace() {
