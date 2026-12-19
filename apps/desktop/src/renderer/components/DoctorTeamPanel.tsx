@@ -308,7 +308,6 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
         <div className="doctor-team-section-head">
           <div>
             <h3 id="doctor-team-doctor-heading">{t('doctorTeam.doctorTitle')}</h3>
-            <p className="doctor-team-section-caption">{t('doctorTeam.intro')}</p>
           </div>
           <button type="button" className="btn" onClick={() => void runDoctor()} disabled={doctorRunning} data-testid="doctor-team-run">
             {doctorRunning ? t('doctorTeam.running') : t('doctorTeam.runDoctor')}
