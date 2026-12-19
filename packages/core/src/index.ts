@@ -5398,7 +5398,6 @@ export {
   renameFleetWorkspace,
   resolveIsolationLevel,
   resolveFleetWorkspacePath,
-  saveBotQuotas,
   saveFleetConsoleUsers,
   saveFleetWorkspaces,
   setBotQuota,
