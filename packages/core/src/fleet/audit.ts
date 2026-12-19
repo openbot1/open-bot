@@ -87,7 +87,7 @@ function withAuditFileLock<T>(filePath: string, operation: () => T): T {
   try {
     fs.writeFileSync(
       lockFd,
-      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\\n`,
+      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
       'utf8',
     );
     fs.fsyncSync(lockFd);
