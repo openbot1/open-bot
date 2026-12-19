@@ -5,7 +5,7 @@
  */
 export const REDACTED_DISPLAY_VALUE = '<redacted>';
 
-const SECRET_KEY_RE = /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
+const SECRET_KEY_RE = /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|authorization|(?:^|[-_])auth(?:$|[-_])|^auth(?:token|header|key|credential|secret)$|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
 const TOKEN_COUNT_KEYS = new Set(['inputTokens', 'outputTokens']);
 const ARRAY_LIMIT = 50;
 const DEPTH_LIMIT = 4;
