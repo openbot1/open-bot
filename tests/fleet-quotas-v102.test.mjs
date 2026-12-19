@@ -60,7 +60,7 @@ function sample(botId, at, cpuSeconds, rssBytes, diskBytes) {
 test('Fleet and Core public APIs do not expose the low-level quota snapshot writer', () => {
   assert.equal(fleetApi.saveBotQuotas, undefined);
   const coreIndex = fs.readFileSync(new URL('../packages/core/src/index.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(coreIndex, /^\\s*saveBotQuotas,\\s*$/m);
+  assert.equal(coreIndex.split('\n').some((line) => line.trim() === 'saveBotQuotas,'), false);
 });
 
 // --- validation + CRUD -----------------------------------------------------
