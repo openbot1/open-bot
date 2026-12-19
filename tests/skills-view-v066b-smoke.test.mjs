@@ -21,7 +21,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawnProcessTree, terminateProcessTree } from './electron-process-tree.mjs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -122,7 +122,7 @@ async function connectCdp() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  child = spawnProcessTree(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -137,9 +137,7 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  await terminateProcessTree(proc);
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -195,8 +193,11 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(xdgDir, { recursive: true, force: true });
+  try {
+    await quitApp();
+  } finally {
+    fs.rmSync(xdgDir, { recursive: true, force: true });
+  }
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 

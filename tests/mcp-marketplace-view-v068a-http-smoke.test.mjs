@@ -33,6 +33,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { spawnProcessTree, terminateProcessTree } from './electron-process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -210,7 +211,7 @@ async function waitForMount() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  child = spawnProcessTree(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -225,9 +226,7 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  await terminateProcessTree(proc);
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -286,11 +285,14 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  while (fakeServers.length > 0) {
-    await stopServer(fakeServers.pop());
+  try {
+    await quitApp();
+  } finally {
+    while (fakeServers.length > 0) {
+      await stopServer(fakeServers.pop());
+    }
+    fs.rmSync(xdgDir, { recursive: true, force: true });
   }
-  fs.rmSync(xdgDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
