@@ -890,7 +890,7 @@ export class FleetManager {
   }
 }
 
-/** PID còn sống không (kill(pid, 0) — false khi không có quyền/không tồn tại). */
+/** PID còn sống: EPERM nghĩa là còn tồn tại nhưng thiếu quyền; chỉ ESRCH mới là đã thoát. */
 function isPidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
