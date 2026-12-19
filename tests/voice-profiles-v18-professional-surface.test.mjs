@@ -41,3 +41,22 @@ test('Voice Profiles v18 layout adapts to narrow viewports and forced-colors', (
   assert.match(styles, /\.voice-v18-budget-level--ok/);
   assert.match(styles, /\.voice-v18-profile-card__footer/);
 });
+
+test('Voice Profiles v18 labels each fallback dataset as sample data', () => {
+  assert.match(component, /const profilesAreSample = profilesProp == null/);
+  assert.match(component, /const budgetIsSample = budgetProp == null/);
+  assert.match(component, /profilesAreSample \? \([\s\S]*?data-testid="voice-v18-profiles-sample"/);
+  assert.match(component, /budgetIsSample \? \([\s\S]*?data-testid="voice-v18-budget-sample"/);
+  assert.equal((component.match(/t\('voice\.realtime\.v18\.sampleData'\)/g) ?? []).length, 2);
+});
+
+test('Voice Profiles v18 sample-data label is translated in all shipped locales', () => {
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const dictionary = JSON.parse(readFileSync(
+      new URL('../apps/desktop/src/renderer/i18n/locales/' + locale + '.json', import.meta.url),
+      'utf8',
+    ));
+    assert.equal(typeof dictionary['voice.realtime.v18.sampleData'], 'string', locale + ' sample label');
+    assert.ok(dictionary['voice.realtime.v18.sampleData'].trim().length > 0, locale + ' non-empty sample label');
+  }
+});
