@@ -50,8 +50,9 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   Intent remove giữ snapshot các giới hạn vừa bị yêu cầu xóa để vẫn điều tra được
   sau khi row quota biến mất. Mỗi lần append đều xác minh chuỗi hiện tại; nếu
   log hỏng, set/remove bị chặn và không tự động sửa log. Lock `.lock` dùng `open(wx)` để tuần tự hóa verify/append hash chain giữa các
-  process; quota set/remove dùng thêm `.mutation.lock` bao trọn read → intent →
-  rename. Lock cũ không tự dọn, chỉ được xóa thủ công sau khi xác nhận không còn writer. Nếu ghi snapshot thất bại,
+  process và reader cũng lấy cùng lock trước khi đọc snapshot; quota set/remove dùng thêm
+  `.mutation.lock` bao trọn read → intent → rename. Lock cũ không tự dọn, chỉ được
+  xóa thủ công sau khi xác nhận không còn writer. Nếu ghi snapshot thất bại,
   audit giữ lại intent chưa hoàn tất, còn quota cũ vẫn nguyên vẹn. `verifyFleetAuditLog` / `verifyFleetDecisionLog` trả
   `{ ok, checked }` hoặc `{ ok: false, badLine, reason }`.
 - **`capacity.ts`** — tái dùng `probeMachine` + `resolvePlannerPolicy` +
