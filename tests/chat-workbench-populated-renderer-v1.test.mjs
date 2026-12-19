@@ -376,8 +376,20 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   assert.ok(!expandedText.includes('sk-inline-tool-result-secret'));
   await captureScreenshot('tool-card-expanded-light');
 
+  const lightCodeSurface = await evalJsStrict(`getComputedStyle(document.querySelector('.md-code')).backgroundColor`);
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'dark')`);
   assert.equal(await evalJsStrict(`document.documentElement.getAttribute('data-theme')`), 'dark');
+  await waitFor(
+    `(() => {
+      const code = document.querySelector('.md-code');
+      return Boolean(code && getComputedStyle(code).backgroundColor !== ${JSON.stringify(lightCodeSurface)});
+    })()`,
+    5_000,
+    'dark code palette to apply before desktop screenshot',
+  );
+  await evalJsStrict(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  const darkCodeSurface = await evalJsStrict(`getComputedStyle(document.querySelector('.md-code')).backgroundColor`);
+  assert.notEqual(darkCodeSurface, lightCodeSurface, 'dark screenshot must use the dark code palette before capture');
   await captureScreenshot('populated-chat-dark');
 
   await cdpCall('Emulation.setDeviceMetricsOverride', {
