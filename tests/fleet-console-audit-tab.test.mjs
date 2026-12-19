@@ -12,7 +12,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(view.includes("aria-pressed={tab === 'audit'}"));
   assert.ok(view.includes("callOpenBot<FleetAuditEventView[]>('fleet:audit', 'listFleetAudit', {})"));
   assert.ok(view.includes("callOpenBot<FleetAuditVerificationView>('fleet:audit-verify', 'verifyFleetAudit')"));
-  assert.ok(view.includes('events.slice(-50).reverse()'));
+  assert.ok(view.includes('mapped).slice(-50).reverse()'), 'the correlated history is limited only after unresolved transactions are detected');
   assert.ok(view.includes('new Date(event.at).toLocaleString(getLocale())'));
   assert.ok(view.includes("role={auditVerification.ok ? 'status' : 'alert'}"));
   assert.ok(view.includes("t('fleetConsole.auditLoadError')"));
