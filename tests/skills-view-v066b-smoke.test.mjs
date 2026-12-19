@@ -94,6 +94,22 @@ function attachWs(pageUrl) {
   });
 }
 
+async function sendCdp(method, params = {}) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result);
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
 async function connectCdp() {
   // v0.85: 60s, not 30s — a cold Electron under full-suite load
   // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
@@ -201,8 +217,69 @@ test.after(async () => {
 });
 
 test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay }, async () => {
-  // Fresh profile → onboarding → one-click sample bot.
-  await waitFor(`!!document.querySelector('.onboarding')`, 30_000, 'onboarding on a fresh profile');
+  // Fresh profile → inspect the real first-run screen before creating the sample bot.
+  await waitFor(`!!document.querySelector('.onboarding-screen')`, 30_000, 'professional onboarding on a fresh profile');
+  const onboardingState = await evalJs(`(() => {
+    const screen = document.querySelector('.onboarding-screen');
+    const title = screen?.querySelector('#onboarding-title');
+    const intro = screen?.querySelector('#onboarding-intro');
+    const steps = [...(screen?.querySelectorAll('.onboarding-steps > li') ?? [])];
+    const modelPaths = [...(screen?.querySelectorAll('[data-model-path]') ?? [])];
+    return {
+      labelled: screen?.getAttribute('aria-labelledby') === title?.id,
+      described: screen?.getAttribute('aria-describedby') === intro?.id,
+      busy: screen?.getAttribute('aria-busy'),
+      title: title?.textContent?.trim() ?? '',
+      intro: intro?.textContent?.trim() ?? '',
+      steps: steps.length,
+      completeSteps: steps.every((step) => Boolean(step.querySelector('h2')?.textContent?.trim() && step.querySelector('p')?.textContent?.trim())),
+      modelPaths: modelPaths.length,
+      actions: screen?.querySelectorAll('footer button').length ?? 0,
+      sampleButtonEnabled: screen?.querySelector('.onboarding-create-sample')?.disabled === false,
+    };
+  })()`);
+  assert.ok(onboardingState, 'the fresh-profile onboarding section is mounted');
+  assert.equal(onboardingState.labelled, true, 'the onboarding section must reference its visible heading');
+  assert.equal(onboardingState.described, true, 'the onboarding section must reference its introduction');
+  assert.equal(onboardingState.busy, 'false', 'fresh onboarding must not announce a busy state');
+  assert.ok(onboardingState.title.length > 0 && onboardingState.intro.length > 0, 'heading and introduction must render');
+  assert.equal(onboardingState.steps, 3, 'all three setup steps must render');
+  assert.equal(onboardingState.completeSteps, true, 'every setup step must include a heading and explanation');
+  assert.ok(onboardingState.modelPaths >= 1, 'local-first model paths must render');
+  assert.equal(onboardingState.actions, 3, 'sample, custom-bot and dismiss actions must render');
+  assert.equal(onboardingState.sampleButtonEnabled, true, 'sample creation must be available on a fresh profile');
+
+  // Exercise the actual renderer at desktop, tablet and narrow mobile widths.
+  try {
+    for (const width of [1280, 800, 390]) {
+      await sendCdp('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const layout = await evalJs(`(() => {
+        const shell = document.querySelector('.onboarding-shell');
+        const content = document.querySelector('.onboarding-content');
+        const bounds = shell?.getBoundingClientRect();
+        return {
+          viewport: window.innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          shellLeft: bounds?.left ?? -1,
+          shellRight: bounds?.right ?? Infinity,
+          columns: content ? getComputedStyle(content).gridTemplateColumns.split(' ').length : 0,
+        };
+      })()`);
+      assert.equal(layout.viewport, width, `renderer viewport should be ${width}px`);
+      assert.ok(layout.documentWidth <= width && layout.bodyWidth <= width, `onboarding must not overflow horizontally at ${width}px`);
+      assert.ok(layout.shellLeft >= -1 && layout.shellRight <= width + 1, `onboarding shell must fit the ${width}px viewport`);
+      assert.equal(layout.columns, width <= 760 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
+    }
+  } finally {
+    await sendCdp('Emulation.clearDeviceMetricsOverride');
+  }
+
   assert.equal(await clickButtonByText('Tạo bot mẫu'), true, 'clicking the sample-bot button');
   await waitFor(
     `!document.querySelector('.onboarding') && !!document.querySelector('.chat-input textarea')`,
