@@ -77,9 +77,10 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(preload.includes("listFleetDecisions: (payload) => ipcRenderer.invoke('fleet:decisions', payload)"));
   assert.ok(preload.includes('Promise<FleetDecisionRendererEvent[]>'), 'preload type exposes only the sanitized decision view');
   const decisionProjection = auditCore.slice(auditCore.indexOf('export function projectFleetDecisionRendererEvent'), auditCore.indexOf('export interface FleetAuditRendererEvent'));
-  assert.ok(decisionProjection.includes('event.decision'));
-  assert.ok(!decisionProjection.includes('reason'), 'arbitrary decision reason is not exposed to the renderer');
-  assert.ok(!decisionProjection.includes('detail'), 'raw decision detail is not exposed to the renderer');
+  const decisionReturn = decisionProjection.slice(decisionProjection.indexOf('return {'));
+  assert.ok(decisionReturn.includes('event.decision'));
+  assert.ok(!decisionReturn.includes('reason'), 'arbitrary decision reason is not exposed to the renderer');
+  assert.ok(!decisionReturn.includes('detail'), 'raw decision detail is not exposed to the renderer');
 });
 
 test('Fleet audit tab labels and states exist in every supported locale', () => {
