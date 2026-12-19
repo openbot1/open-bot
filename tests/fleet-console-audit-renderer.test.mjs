@@ -6,7 +6,6 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
-import { readDevToolsPort } from './cdp-active-port.mjs';
 import { createCdpHarness } from './cdp-wait.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +25,16 @@ let cdp = null;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function readDevToolsPort(directory) {
+  try {
+    const contents = fs.readFileSync(path.join(directory, 'DevToolsActivePort'), 'utf8');
+    const port = Number.parseInt(contents.split(/\\r?\\n/, 1)[0] ?? '', 10);
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
+  } catch {
+    return null;
+  }
 }
 
 async function waitForPort() {
