@@ -28,7 +28,10 @@ import {
   WEBVOYAGER_DATASET,
   BrowserV2Session,
 } from '../packages/tools/dist/browserV2/index.js';
-import { createBrowserV2SessionForTesting } from './fixtures/browser-test-adapter.mjs';
+import {
+  createBrowserV2SessionForTesting,
+  rewriteBrowserV2DriverImport,
+} from './fixtures/browser-test-adapter.mjs';
 
 // Keep the synthetic fixture hostname offline and deterministic. Any other
 // DNS lookup is a test failure rather than an external network dependency.
@@ -36,6 +39,22 @@ const fixtureLookup = async (hostname) => {
   assert.equal(hostname, WEBVOYAGER_FIXTURE_HOST);
   return [{ address: '8.8.8.8' }];
 };
+
+test('test-only fixture adapter rewrites both Node16 driver require spellings', () => {
+  const replacement = './browserV2/driverV2.test-adapter.cjs';
+  assert.equal(
+    rewriteBrowserV2DriverImport('const driver = require("./browserV2/driverV2.js");', replacement),
+    'const driver = require("./browserV2/driverV2.test-adapter.cjs");',
+  );
+  assert.equal(
+    rewriteBrowserV2DriverImport("const driver = require('./browserV2/driverV2');", replacement),
+    "const driver = require('./browserV2/driverV2.test-adapter.cjs');",
+  );
+  assert.throws(
+    () => rewriteBrowserV2DriverImport('const other = require("./not-the-driver");', replacement),
+    /supported driverV2 require/,
+  );
+});
 
 test('eval: 8 task mẫu, id duy nhất, startUrl đều trên fixture host', () => {
   assert.equal(WEBVOYAGER_TASKS.length, 8);

@@ -49,16 +49,19 @@ createAdapter(
   'exports.createBrowserV2SessionForTesting = createBrowserV2SessionForTestingInternal;',
 );
 
-const driverRequire = 'require("./browserV2/driverV2.js")';
+const driverRequirePattern = /require\((["'])\.\/browserV2\/driverV2(?:\.js)?\1\)/;
+export function rewriteBrowserV2DriverImport(source, replacementPath) {
+  if (!driverRequirePattern.test(source)) {
+    throw new Error('Compiled BrowserV2Tools module no longer has a supported driverV2 require; update the test adapter.');
+  }
+  const globalPattern = new RegExp(driverRequirePattern.source, 'g');
+  return source.replace(globalPattern, (_match, quote) => `require(${quote}${replacementPath}${quote})`);
+}
+
 createAdapter(
   v2ToolsSource,
   v2ToolsAdapter,
-  (source) => {
-    if (!source.includes(driverRequire)) {
-      throw new Error('Compiled BrowserV2Tools module no longer has the expected driver import; update the test adapter.');
-    }
-    return source.replaceAll(driverRequire, `require("./browserV2/driverV2.${suffix}.cjs")`);
-  },
+  (source) => rewriteBrowserV2DriverImport(source, `./browserV2/driverV2.${suffix}.cjs`),
   [
     'const browserV2TestDriver = require("./browserV2/driverV2.' + suffix + '.cjs");',
     'exports.createBrowserV2ToolsSessionForTesting = (opts, launcher) => {',
