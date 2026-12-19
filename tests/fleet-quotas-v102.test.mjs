@@ -88,7 +88,7 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(getBotQuota(dir, 'bot-1')?.warnPercent, 0.5);
   assert.deepEqual(
     readFleetAuditEvents(dir).map((event) => event.action),
-    ['quota.set', 'quota.set'],
+    ['quota.set.requested', 'quota.set.requested'],
   );
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 2 });
   assert.equal(readFleetAuditEvents(dir)[0].actor, 'admin');
