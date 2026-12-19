@@ -76,6 +76,12 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
     throw new Error('fleet log cần target không rỗng.');
   }
   const filePath = logPath(rootDir, file);
+  const integrity = verifyChainedLog(rootDir, file);
+  if (!integrity.ok) {
+    throw new Error(
+      `${file} cannot be appended because its existing hash chain failed verification at line ${integrity.badLine}.`,
+    );
+  }
   const existing = readChainedEvents(rootDir, file);
   const last = existing.length > 0 ? existing[existing.length - 1] : undefined;
   const event: AuditEvent = {
