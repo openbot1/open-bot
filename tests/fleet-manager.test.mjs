@@ -76,7 +76,12 @@ test('manager: a locked supplemental decision log cannot reverse an applied Flee
   try {
     // Simulate another decision-log writer. fleet.jsonl is still writable,
     // so the primary requested/applied transaction can complete.
-    fs.writeFileSync(decisionLock, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
+    fs.writeFileSync(decisionLock, JSON.stringify({
+      pid: process.pid,
+      hostname: os.hostname(),
+      token: 'live-decision-log-lock-token-0001',
+      acquiredAt: new Date().toISOString(),
+    }) + '\n', 'utf8');
     const created = await manager.createWorkspace({ name: 'decision-lock', osUser: 'decision-lock' }, 'root');
     assert.equal(manager.getWorkspace(created.id).id, created.id, 'the workspace create is committed');
     const started = await manager.startService(created.id, 'root');
@@ -167,11 +172,22 @@ test('manager: xoá workspace khi service đang chạy → throw; suspend serial
     ]);
     assert.equal(suspendResult.status, 'suspended');
     assert.equal(manager.getStatus(created.id).service.state, 'stopped');
+    const concurrentAudit = manager.listAudit().slice(beforeSuspend);
     assert.deepEqual(
-      manager.listAudit().slice(beforeSuspend).map((event) => event.action),
-      ['workspace.suspend.requested', 'workspace.suspend.applied'],
-      'service shutdown and suspended state belong to one audited transaction',
+      concurrentAudit.map((event) => event.action),
+      [
+        'workspace.suspend.requested',
+        'workspace.suspend.applied',
+        'service.start.requested',
+        'service.start.failed',
+      ],
+      'suspend is one transaction; the concurrent start is separately recorded as refused',
     );
+    const suspendEvents = concurrentAudit.filter((event) => event.action.startsWith('workspace.suspend.'));
+    const startEvents = concurrentAudit.filter((event) => event.action.startsWith('service.start.'));
+    assert.equal(suspendEvents[0].detail?.transactionId, suspendEvents[1].detail?.transactionId);
+    assert.equal(startEvents[0].detail?.transactionId, startEvents[1].detail?.transactionId);
+    assert.notEqual(suspendEvents[0].detail?.transactionId, startEvents[0].detail?.transactionId);
     await assert.rejects(() => manager.startService(created.id, 'root'), /đang tạm dừng/);
     await assert.rejects(() => manager.restartService(created.id, 'root'), /suspended; service restart was refused/);
     assert.equal(manager.getStatus(created.id).service.state, 'stopped', 'restart must not bypass suspended status');
