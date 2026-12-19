@@ -29,6 +29,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Tool, ToolContext } from '@open-bot/core';
 import {
+  A2A_DEFAULT_NETWORK_POLICY,
   A2aAgentRegistry,
   A2aClient,
   A2aDelegator,
@@ -90,8 +91,9 @@ export interface A2aToolOptions {
   /** Timeout mặc định mỗi request HTTP (ms). */
   timeoutMs?: number;
   /**
-   * v0.97: policy mạng A2A — khi truyền vào, client/delegation chặn
-   * URL ngoài loopback nếu policy chưa cho phép expose ngoài.
+   * v0.97: policy mạng A2A. Bỏ trống = loopback-only; host phải truyền
+   * rõ policy đã đọc từ Settings khi user bật external AND xác nhận
+   * cảnh báo (cả hai flag true). Renderer/model không được tự đặt policy.
    */
   networkPolicy?: A2aNetworkPolicy;
   /**
@@ -338,6 +340,7 @@ function summarizeTask(task: A2aTask): Record<string, unknown> {
 }
 
 export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
+  const networkPolicy = opts.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
   const store: TrustedA2aAgentStore =
     opts.store ??
     (opts.trustedAgentsFile
@@ -349,7 +352,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
   // chỉ gọi agent user đã trust ở màn hình A2A Agents.
   const registry: A2aAgentRegistry =
     opts.registry ??
-    new A2aAgentRegistry(opts.registryFile ? { filePath: opts.registryFile } : {});
+    new A2aAgentRegistry({ ...(opts.registryFile ? { filePath: opts.registryFile } : {}), networkPolicy });
 
   async function resolveTrustedAgent(ref: string): Promise<TrustedA2aAgent> {
     const agents = await store.list();
@@ -376,7 +379,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
   }
 
   function clientFor(agent: TrustedA2aAgent, timeoutMs: number): A2aClient {
-    return new A2aClient({ baseUrl: agent.baseUrl, timeoutMs });
+    return new A2aClient({ baseUrl: agent.baseUrl, timeoutMs, networkPolicy: networkPolicy });
   }
 
   const discover: Tool = {
@@ -394,7 +397,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
       try {
         const url = normalizeBaseUrl(getStringArg(args, 'url'));
         const token = getOptionalStringArg(args, 'token');
-        const card = await fetchAgentCard(url, { timeoutMs: defaultTimeoutMs, token });
+        const card = await fetchAgentCard(url, { timeoutMs: defaultTimeoutMs, token, networkPolicy: networkPolicy });
         return JSON.stringify(
           {
             name: card.name,
@@ -597,7 +600,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
         const contextId = getOptionalStringArg(args, 'contextId');
         const delegator =
           opts.delegator ??
-          createA2aDelegator(opts.localBots ?? [], { networkPolicy: opts.networkPolicy });
+          createA2aDelegator(opts.localBots ?? [], { networkPolicy: networkPolicy });
         // v0.97: bot đích chưa đăng ký nội bộ → thử agent ngoài mà user
         // đã tin tưởng (a2a_list_agents): đăng ký tạm thời với baseUrl
         // của nó (không token — token của agent ngoài không lưu).
@@ -656,7 +659,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
         const checked = await fetchCheckedAgentCard(url, {
           timeoutMs: defaultTimeoutMs,
           token,
-          networkPolicy: opts.networkPolicy,
+          networkPolicy: networkPolicy,
         });
         const trust = verifyAgentCardTrust(
           checked.card as unknown as Record<string, unknown>,
@@ -875,7 +878,7 @@ export function createA2aTools(opts: A2aToolOptions = {}): Tool[] {
         const card = await fetchAgentCard(url, {
           timeoutMs: defaultTimeoutMs,
           token,
-          networkPolicy: opts.networkPolicy,
+          networkPolicy: networkPolicy,
         });
         const result = verifyCardForConnect(card, {
           policy: {

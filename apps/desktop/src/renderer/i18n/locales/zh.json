@@ -1,4 +1,5 @@
 {
+  "a2a.actionError": "无法完成 A2A 操作。请检查代理并重试。",
   "a2a.back": "← 返回聊天",
   "a2a.empty": "暂无受信任的 A2A 智能体。",
   "a2a.emptyResult": "（空）",
@@ -38,6 +39,7 @@
   "a2a.v097.networkLoadError": "无法加载 A2A 网络策略。",
   "a2a.v097.networkLoopbackNote": "注意：内置 Local API 仍仅监听本机——该策略适用于推送 webhook 和对外 A2A 调用。",
   "a2a.v097.networkSave": "保存网络策略",
+  "a2a.v097.networkSaveError": "无法保存 A2A 网络策略。",
   "a2a.v097.networkSaved": "网络策略已保存。",
   "a2a.v097.networkSaving": "保存中…",
   "a2a.v097.networkTitle": "A2A 网络（默认仅本机）",

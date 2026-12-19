@@ -29,9 +29,11 @@ import { isA2aTerminalState } from './types';
 
 export type { A2aPushNotificationConfig };
 import {
+  A2A_DEFAULT_NETWORK_POLICY,
   checkA2aUrlAllowed,
   type A2aNetworkPolicy,
 } from './network';
+import { fetchWithA2aNetworkPolicy } from './client';
 
 /** Store config push — tối giản, đồng bộ như `A2aTaskStore`. */
 export interface A2aPushConfigStore {
@@ -115,8 +117,10 @@ export async function deliverPushNotification(
     maxAttempts?: number;
     initialDelayMs?: number;
     sleep?: (ms: number) => Promise<void>;
+    networkPolicy?: A2aNetworkPolicy;
   } = {},
 ): Promise<A2aPushDeliveryResult> {
+  const networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
   const timeoutMs = options.timeoutMs ?? A2A_PUSH_TIMEOUT_MS;
   const maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? A2A_PUSH_MAX_ATTEMPTS));
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
@@ -128,7 +132,7 @@ export async function deliverPushNotification(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     timer.unref?.();
     try {
-      const res = await fetch(config.url, {
+      const res = await fetchWithA2aNetworkPolicy(config.url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -136,7 +140,7 @@ export async function deliverPushNotification(
         },
         body: JSON.stringify(buildPushPayload(task)),
         signal: controller.signal,
-      });
+      }, networkPolicy);
       lastStatus = res.status;
       if (res.ok) return { ok: true, attempts: attempt, status: res.status };
       lastError = `Webhook trả HTTP ${res.status}.`;
@@ -162,7 +166,7 @@ export async function deliverPushNotification(
 export class A2aPushNotifier {
   private readonly configs = new Map<string, A2aPushNotificationConfig>();
   private readonly store?: A2aPushConfigStore;
-  private readonly networkPolicy?: A2aNetworkPolicy;
+  private readonly networkPolicy: A2aNetworkPolicy;
   private readonly deliver: typeof deliverPushNotification;
   /** Lịch sử gửi gần nhất theo taskId (để debug/UI đọc). */
   private readonly lastResults = new Map<string, A2aPushDeliveryResult>();
@@ -175,13 +179,15 @@ export class A2aPushNotifier {
     } = {},
   ) {
     this.store = options.store;
-    this.networkPolicy = options.networkPolicy;
+    this.networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
     this.deliver = options.deliver ?? deliverPushNotification;
     if (this.store) {
       try {
         for (const c of this.store.load()) {
           const v = validatePushConfig(c);
-          if (v.ok) this.configs.set(v.config.taskId, v.config);
+          if (!v.ok) continue;
+          const allowed = checkA2aUrlAllowed(v.config.url, this.networkPolicy);
+          if (allowed.allowed) this.configs.set(v.config.taskId, v.config);
         }
       } catch {
         // Store hỏng → bắt đầu rỗng, không crash server.
@@ -246,7 +252,7 @@ export class A2aPushNotifier {
     this.persist();
     let result: A2aPushDeliveryResult;
     try {
-      result = await this.deliver(config, task);
+      result = await this.deliver(config, task, { networkPolicy: this.networkPolicy });
     } catch (err) {
       result = {
         ok: false,
