@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const workflow = readFileSync(new URL('../.github/workflows/ui-onboarding-visual-evidence.yml', import.meta.url), 'utf8');
+
+test('UI screenshot evidence workflow is read-only and uses immutable action pins', () => {
+  assert.ok(workflow.includes('permissions:\n  contents: read'));
+  assert.ok(workflow.includes('persist-credentials: false'));
+  assert.ok(workflow.includes('actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803'));
+  assert.ok(workflow.includes('actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38'));
+  assert.ok(workflow.includes('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'));
+  assert.ok(workflow.includes('npm run build'));
+  assert.ok(workflow.includes('xvfb-run -a node --test tests/skills-view-v066b-smoke.test.mjs'));
+  assert.ok(workflow.includes('artifacts/ui-acceptance/*.png'));
+  assert.ok(workflow.includes('retention-days: 14'));
+});
+
+test('UI screenshot workflow does not sign, release, publish, or request repository write access', () => {
+  for (const forbidden of ['contents: write', 'secrets.', 'CSC_LINK', 'notarize', 'gh release', 'npm publish']) {
+    assert.equal(workflow.includes(forbidden), false, `visual evidence workflow must not contain ${forbidden}`);
+  }
+  assert.ok(workflow.includes('if: always()'), 'screenshots are retained even when the UI test fails');
+});

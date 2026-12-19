@@ -33,6 +33,7 @@ const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron')
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const CDP_PORT = 9700 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
+const UI_ARTIFACT_DIR = path.join(REPO, 'artifacts', 'ui-acceptance');
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -92,6 +93,36 @@ function attachWs(pageUrl) {
       }
     };
   });
+}
+
+async function sendCdp(method, params = {}) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result);
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function saveUiScreenshot(name) {
+  const result = await sendCdp('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+    captureBeyondViewport: true,
+  });
+  assert.ok(result?.data, 'Chromium must return a PNG screenshot for the UI evidence artifact');
+  fs.mkdirSync(UI_ARTIFACT_DIR, { recursive: true });
+  const filePath = path.join(UI_ARTIFACT_DIR, name);
+  fs.writeFileSync(filePath, Buffer.from(result.data, 'base64'));
+  assert.ok(fs.statSync(filePath).size > 0, 'the saved UI evidence screenshot must not be empty');
+  return filePath;
 }
 
 async function connectCdp() {
@@ -201,8 +232,70 @@ test.after(async () => {
 });
 
 test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay }, async () => {
-  // Fresh profile → onboarding → one-click sample bot.
-  await waitFor(`!!document.querySelector('.onboarding')`, 30_000, 'onboarding on a fresh profile');
+  // Fresh profile → inspect the real first-run screen before creating the sample bot.
+  await waitFor(`!!document.querySelector('.onboarding-screen')`, 30_000, 'professional onboarding on a fresh profile');
+  const onboardingState = await evalJs(`(() => {
+    const screen = document.querySelector('.onboarding-screen');
+    const title = screen?.querySelector('#onboarding-title');
+    const intro = screen?.querySelector('#onboarding-intro');
+    const steps = [...(screen?.querySelectorAll('.onboarding-steps > li') ?? [])];
+    const modelPaths = [...(screen?.querySelectorAll('[data-model-path]') ?? [])];
+    return {
+      labelled: screen?.getAttribute('aria-labelledby') === title?.id,
+      described: screen?.getAttribute('aria-describedby') === intro?.id,
+      busy: screen?.getAttribute('aria-busy'),
+      title: title?.textContent?.trim() ?? '',
+      intro: intro?.textContent?.trim() ?? '',
+      steps: steps.length,
+      completeSteps: steps.every((step) => Boolean(step.querySelector('h2')?.textContent?.trim() && step.querySelector('p')?.textContent?.trim())),
+      modelPaths: modelPaths.length,
+      actions: screen?.querySelectorAll('footer button').length ?? 0,
+      sampleButtonEnabled: screen?.querySelector('.onboarding-create-sample')?.disabled === false,
+    };
+  })()`);
+  assert.ok(onboardingState, 'the fresh-profile onboarding section is mounted');
+  assert.equal(onboardingState.labelled, true, 'the onboarding section must reference its visible heading');
+  assert.equal(onboardingState.described, true, 'the onboarding section must reference its introduction');
+  assert.equal(onboardingState.busy, 'false', 'fresh onboarding must not announce a busy state');
+  assert.ok(onboardingState.title.length > 0 && onboardingState.intro.length > 0, 'heading and introduction must render');
+  assert.equal(onboardingState.steps, 3, 'all three setup steps must render');
+  assert.equal(onboardingState.completeSteps, true, 'every setup step must include a heading and explanation');
+  assert.ok(onboardingState.modelPaths >= 1, 'local-first model paths must render');
+  assert.equal(onboardingState.actions, 3, 'sample, custom-bot and dismiss actions must render');
+  assert.equal(onboardingState.sampleButtonEnabled, true, 'sample creation must be available on a fresh profile');
+
+  // Exercise the actual renderer at desktop, tablet and narrow mobile widths.
+  try {
+    for (const width of [1280, 800, 390]) {
+      await sendCdp('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const layout = await evalJs(`(() => {
+        const shell = document.querySelector('.onboarding-shell');
+        const content = document.querySelector('.onboarding-content');
+        const bounds = shell?.getBoundingClientRect();
+        return {
+          viewport: window.innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          shellLeft: bounds?.left ?? -1,
+          shellRight: bounds?.right ?? Infinity,
+          columns: content ? getComputedStyle(content).gridTemplateColumns.split(' ').length : 0,
+        };
+      })()`);
+      assert.equal(layout.viewport, width, `renderer viewport should be ${width}px`);
+      assert.ok(layout.documentWidth <= width && layout.bodyWidth <= width, `onboarding must not overflow horizontally at ${width}px`);
+      assert.ok(layout.shellLeft >= -1 && layout.shellRight <= width + 1, `onboarding shell must fit the ${width}px viewport`);
+      assert.equal(layout.columns, width <= 760 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
+      await saveUiScreenshot(`onboarding-${width}.png`);
+    }
+  } finally {
+    await sendCdp('Emulation.clearDeviceMetricsOverride');
+  }
+
   assert.equal(await clickButtonByText('Tạo bot mẫu'), true, 'clicking the sample-bot button');
   await waitFor(
     `!document.querySelector('.onboarding') && !!document.querySelector('.chat-input textarea')`,
@@ -219,6 +312,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'picking Skills in the menu',
   );
   await waitFor(`document.body.textContent.includes('code-review')`, 15_000, 'builtin skills to list');
+  await saveUiScreenshot('skills-list.png');
 
   // View the full SKILL.md of a builtin skill.
   assert.equal(await clickTestId('skill-view-code-review'), true, 'clicking view content on code-review');
@@ -228,8 +322,29 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'SKILL.md panel to show the code-review body',
   );
   const content = await evalJs(`document.querySelector('[data-testid="skill-content"]').textContent`);
+  await saveUiScreenshot('skills-code-review-detail.png');
   assert.ok(content.includes('name: code-review'), 'panel shows the frontmatter');
   assert.ok(content.includes('description: Review code changes'), 'panel shows the description');
+  const toggleLayout = await evalJs(`(() => {
+    const label = document.querySelector('.skills-enabled-toggle');
+    const checkbox = label?.querySelector('input[type="checkbox"]');
+    const labelRect = label?.getBoundingClientRect();
+    const inputRect = checkbox?.getBoundingClientRect();
+    return {
+      display: label ? getComputedStyle(label).display : '',
+      labelWidth: labelRect?.width ?? 0,
+      checkboxWidth: inputRect?.width ?? 0,
+      checkboxWithinLabel: Boolean(labelRect && inputRect && inputRect.left >= labelRect.left && inputRect.right <= labelRect.right),
+      actionCount: document.querySelector('.skills-card .skills-card-actions')?.querySelectorAll(':scope > button').length ?? 0,
+    };
+  })()`);
+  assert.ok(
+    toggleLayout.display === 'inline-flex' || toggleLayout.display === 'flex',
+    'enabled checkbox label must use a flex layout',
+  );
+  assert.ok(toggleLayout.checkboxWidth >= 14 && toggleLayout.checkboxWidth <= 20, 'checkbox must retain a compact native control width');
+  assert.equal(toggleLayout.checkboxWithinLabel, true, 'checkbox must be visually contained by its label');
+  assert.equal(toggleLayout.actionCount, 1, 'view action belongs beside the enabled toggle');
 
   // Install a new skill through the form.
   assert.equal(await typeInto('#skill-install-name', 'ghi-chep-nhanh'), true, 'typing the new skill name');
