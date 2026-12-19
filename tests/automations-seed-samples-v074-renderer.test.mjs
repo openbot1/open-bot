@@ -31,7 +31,6 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const USER_DATA_DIR = path.join(tmpDir, 'electron-user-data');
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -39,6 +38,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-auto-seed-v074-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const USER_DATA_DIR = path.join(tmpDir, 'electron-user-data');
 
 let child = null;
 let childExit = null;
@@ -97,8 +97,8 @@ function readDevToolsPort() {
     if (error?.code === 'ENOENT' || error?.code === 'EBUSY') return null;
     throw error;
   }
-  const [portLine, webSocketPath] = raw.split(/\\r?\\n/);
-  if (!/^\\d+$/.test(portLine ?? '') || !webSocketPath?.startsWith('/devtools/browser/')) {
+  const [portLine, webSocketPath] = raw.split(/\r?\n/);
+  if (!/^[0-9]+$/.test(portLine ?? '') || !webSocketPath?.startsWith('/devtools/browser/')) {
     throw new Error('Electron wrote an invalid DevToolsActivePort file.');
   }
   const port = Number(portLine);
@@ -116,7 +116,7 @@ async function connectCdp() {
   let pageUrl = null;
   while (Date.now() < deadline) {
     if (childExit) {
-      throw new Error(`Electron exited before publishing DevToolsActivePort: ${JSON.stringify(childExit)}\\n${childStderr}`);
+      throw new Error(`Electron exited before publishing DevToolsActivePort: ${JSON.stringify(childExit)}\n${childStderr}`);
     }
     const port = readDevToolsPort();
     if (port !== null) {
