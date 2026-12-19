@@ -23,7 +23,7 @@ test('Fleet audit renderer query returns a bounded newest tail and projection ex
         target: 'workspace:alpha',
         detail: {
           phase: index === 106 ? 'requested' : 'applied',
-          transactionId: index === 106 ? 'fleet-tx-01234567-89ab-cdef-0123-456789abcdef' : undefined,
+          ...(index === 106 ? { transactionId: 'fleet-tx-01234567-89ab-cdef-0123-456789abcdef' } : {}),
           secret: 'MUST_NOT_CROSS_IPC',
           path: '/private/fleet/workspaces/alpha',
           oversizedContext: 'x'.repeat(4096),
