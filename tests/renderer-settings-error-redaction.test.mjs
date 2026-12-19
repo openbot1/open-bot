@@ -22,7 +22,7 @@ const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toS
 const { redactDisplayValue, REDACTED_DISPLAY_VALUE } = await import(helperUrl);
 
 test('SettingsView routes every caught exception through display-only credential redaction', () => {
-  assert.ok(source.includes("import { redactDisplayValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("import { redactDisplayValue } from './displayValueRedaction';"));
   assert.match(source, /function safeErrorMessage\(value: unknown, fallback: string\): string/);
   assert.match(source, /const safeMessage = redactDisplayValue\(message\)/);
   const guarded = source.match(/safeErrorMessage\(e, t\('settings\.[^']+'\)\)/g) ?? [];
