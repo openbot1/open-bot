@@ -23,6 +23,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { withFleetFileLock } from './fileLock';
 import { withFleetAuditTransaction } from './audit';
 import type { FleetUsageSample } from './types';
 
@@ -162,37 +163,8 @@ function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
 }
 
 function withQuotaMutationLock<T>(rootDir: string, operation: () => T): T {
-  const filePath = getFleetQuotasPath(rootDir);
-  const directory = path.dirname(filePath);
-  fs.mkdirSync(directory, { recursive: true });
-  const lockPath = `${filePath}.mutation.lock`;
-  let lockFd: number;
-  try {
-    lockFd = fs.openSync(lockPath, 'wx', 0o600);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(
-        `Fleet quota state is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
-      );
-    }
-    throw err;
-  }
-
-  try {
-    fs.writeFileSync(
-      lockFd,
-      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
-      'utf8',
-    );
-    fs.fsyncSync(lockFd);
-    return operation();
-  } finally {
-    try {
-      fs.closeSync(lockFd);
-    } finally {
-      fs.unlinkSync(lockPath);
-    }
-  }
+  const filePath = `${getFleetQuotasPath(rootDir)}.mutation.lock`;
+  return withFleetFileLock(filePath, operation);
 }
 
 export interface SetBotQuotaInput {
