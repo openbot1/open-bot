@@ -31,6 +31,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -137,15 +138,6 @@ function attachWs(pageUrl) {
   });
 }
 
-function readDevToolsPort() {
-  try {
-    const contents = fs.readFileSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), 'utf8');
-    const port = Number.parseInt(contents.split(/\\r?\\n/, 1)[0] ?? '', 10);
-    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
-  } catch {
-    return null;
-  }
-}
 
 async function connectCdp() {
   // Ask Chromium for an OS-assigned port and discover it from the isolated
