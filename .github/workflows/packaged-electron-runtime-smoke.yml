@@ -1,0 +1,81 @@
+name: Packaged Electron runtime smoke
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/**"
+      - "packages/tools/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/ci/verify-packaged-electron.mjs"
+      - ".github/workflows/packaged-electron-runtime-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaged-electron-runtime-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packaged-runtime:
+    name: build and launch unpacked ${{ matrix.label }} desktop package
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux
+            runner: ubuntu-latest
+            platform: linux
+          - label: Windows
+            runner: windows-latest
+            platform: win32
+          - label: macOS
+            runner: macos-latest
+            platform: darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Linux packaging and display dependencies
+        if: matrix.platform == 'linux'
+        run: bash .github/scripts/install-linux-test-deps.sh
+
+      - name: Build all workspace packages
+        run: npm run build
+
+      - name: Build unpacked Linux desktop package (no signing or upload)
+        if: matrix.platform == 'linux'
+        run: npm run dist:linux --workspace=@open-bot/desktop -- --dir --publish never
+
+      - name: Build unpacked Windows desktop package (no signing or upload)
+        if: matrix.platform == 'win32'
+        run: npm run dist:win --workspace=@open-bot/desktop -- --dir --publish never --config.win.forceCodeSigning=false
+
+      - name: Build unpacked macOS desktop package (no signing or notarization)
+        if: matrix.platform == 'darwin'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:mac --workspace=@open-bot/desktop -- --dir --publish never --config.mac.forceCodeSigning=false --config.mac.notarize=false --config.mac.hardenedRuntime=false
+
+      - name: Launch packaged Linux app and verify renderer / preload bridge
+        if: matrix.platform == 'linux'
+        run: xvfb-run -a node scripts/ci/verify-packaged-electron.mjs
+
+      - name: Launch packaged desktop app and verify renderer / preload bridge
+        if: matrix.platform != 'linux'
+        run: node scripts/ci/verify-packaged-electron.mjs

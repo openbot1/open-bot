@@ -31,6 +31,7 @@ export type SettingsSectionId =
   | 'apps'
   | 'update'
   | 'vault'
+  | 'browserEgress'
   | 'dream'
   | 'perf'
   | 'models'
@@ -78,7 +79,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
   {
     id: 'security',
     labelKey: 'settings.tab.security',
-    sections: ['auth', 'vault', 'onePassword', 'crashReports', 'risk'],
+    sections: ['auth', 'browserEgress', 'vault', 'onePassword', 'crashReports', 'risk'],
   },
   {
     id: 'advanced',
@@ -118,6 +119,7 @@ export const SECTION_KEYWORDS: Record<SettingsSectionId, string[]> = {
   apps: ['connected apps', 'app đã kết nối', 'app', 'apps', 'composio', 'gmail', 'slack', 'notion', 'github'],
   update: ['update', 'cập nhật', 'version', 'phiên bản', 'track', 'stable', 'nightly'],
   vault: ['vault', 'khóa', 'secret', 'bí mật', 'no_storage', 'no-storage', 'không lưu', 'bảo mật'],
+  browserEgress: ['browser', 'chromium', 'trình duyệt', 'native egress', 'process egress', 'mạng browser', 'browser security'],
   dream: ['dream', 'mơ', 'idle', 'tự động chạy', 'automation'],
   perf: ['performance', 'hiệu năng', 'cache', 'worker', 'bộ nhớ đệm', 'perf'],
   models: ['model', 'mô hình', 'registry', 'ollama', 'feature', 'flag', 'fallback', 'default model'],
