@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -7,11 +6,9 @@ import { useT } from '../i18n/useT';
  * pins, usage counts) + voice budget meters (voice minutes,
  * TTS/STT tokens, thresholds, auto-degrade).
  *
- * Data comes via props (host builds the view-model from core
- * `buildVoiceProfilesV18PanelView` + `VoiceBudgetMeterV18.stats`
- * via IPC); when there is no host wiring yet it uses an internal
- * demo store — the component never guesses real numbers; the demo
- * is clearly labelled in code.
+ * This is a read-only view over the host snapshot. Keep the render
+ * derived from props so refreshed IPC snapshots are reflected on the
+ * next render; the demo data is used only when a snapshot is absent.
  */
 
 export interface VoiceProfilesV18RowView {
@@ -77,6 +74,21 @@ export function demoVoiceBudgetV18Panel(): VoiceBudgetV18PanelView {
   };
 }
 
+function budgetLevelLabel(t: (key: string) => string, level: string): string {
+  switch (level) {
+    case 'ok':
+      return t('voice.realtime.v18.budget.title');
+    case 'warn':
+      return t('voice.realtime.v18.budget.warn');
+    case 'critical':
+      return t('voice.realtime.v18.budget.critical');
+    case 'exceeded':
+      return t('voice.realtime.v18.budget.exceeded');
+    default:
+      return level;
+  }
+}
+
 export default function VoiceProfilesV18Panel({
   profiles: profilesProp,
   budget: budgetProp,
@@ -85,42 +97,128 @@ export default function VoiceProfilesV18Panel({
   budget?: VoiceBudgetV18PanelView | null;
 }) {
   const t = useT();
-  const [profiles] = useState<VoiceProfilesV18PanelView>(() => profilesProp ?? demoVoiceProfilesV18Panel());
-  const [budget] = useState<VoiceBudgetV18PanelView>(() => budgetProp ?? demoVoiceBudgetV18Panel());
+  const profiles = profilesProp ?? demoVoiceProfilesV18Panel();
+  const budget = budgetProp ?? demoVoiceBudgetV18Panel();
 
   return (
-    <div>
-      <h3>{t('voice.realtime.v18.profiles.title')}</h3>
-      <p>{profiles.summary}</p>
-      {profiles.rows.length === 0 ? (
-        <p>{t('voice.realtime.v18.profiles.create')}</p>
-      ) : (
-        <ul>
-          {profiles.rows.map((row) => (
-            <li key={row.id}>
-              {row.displayName} ({row.language}, {t('voice.realtime.v18.tts.quality')}: {row.rate}x / {row.pitch})
-              {row.context ? ` — ${row.context}` : ''}
-              {row.activeForBots.length > 0 ? ` — ${t('voice.realtime.v18.profiles.active')}: ${row.activeForBots.join(', ')}` : ''}
-              {` — ${t('voice.realtime.v18.profiles.usage')}: ${row.usageTurns}`}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p>
-        {t('voice.realtime.v18.profiles.active')}: {profiles.activeBots} / {profiles.totalProfiles}
-      </p>
-      <h4>{t('voice.realtime.v18.budget.title')}</h4>
-      <p>{budget.summary}</p>
-      <p>
-        {t('voice.realtime.v18.budget.voiceMinutes')}: {budget.dayVoiceMinutes.toFixed(1)} —{' '}
-        {t('voice.realtime.v18.budget.ttsTokens')}: {budget.dayTtsTokens} —{' '}
-        {t('voice.realtime.v18.budget.sttTokens')}: {budget.daySttTokens} —{' '}
-        {t('voice.realtime.v18.budget.session')}: {budget.dayKey} ({budget.level})
-      </p>
-      <p>
-        {t('voice.realtime.v18.budget.degraded')}: {budget.degradedTurns} —{' '}
-        {t('voice.realtime.v18.budget.blocked')}: {budget.blockedTurns}
-      </p>
+    <div className="voice-v18-panel" data-testid="voice-profiles-v18-panel">
+      <section className="voice-v18-overview" aria-labelledby="voice-v18-profiles-heading">
+        <div className="voice-v18-overview__copy">
+          <h3 id="voice-v18-profiles-heading">{t('voice.realtime.v18.profiles.title')}</h3>
+          <p className="voice-v18-summary">{profiles.summary}</p>
+        </div>
+        <dl className="voice-v18-overview__stats">
+          <div className="voice-v18-stat">
+            <dt>{t('voice.realtime.v18.profiles.title')}</dt>
+            <dd data-testid="voice-v18-total-profiles">{profiles.totalProfiles}</dd>
+          </div>
+          <div className="voice-v18-stat">
+            <dt>{t('voice.realtime.v18.profiles.active')}</dt>
+            <dd data-testid="voice-v18-active-bots">
+              {profiles.activeBots} / {profiles.totalProfiles}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="voice-v18-section" aria-labelledby="voice-v18-list-heading">
+        <div className="voice-v18-section__heading">
+          <div>
+            <h4 id="voice-v18-list-heading">{t('voice.realtime.v18.profiles.title')}</h4>
+            <p className="voice-v18-section__hint">
+              {profiles.rows.length} / {profiles.totalProfiles}
+            </p>
+          </div>
+        </div>
+        {profiles.rows.length === 0 ? (
+          <p className="voice-v18-empty" data-testid="voice-v18-empty">
+            {t('voice.realtime.v18.profiles.create')}
+          </p>
+        ) : (
+          <ul className="voice-v18-profile-grid" data-testid="voice-v18-profile-list">
+            {profiles.rows.map((row) => (
+              <li className="voice-v18-profile-card" key={row.id} data-testid="voice-v18-profile-card">
+                <div className="voice-v18-profile-card__header">
+                  <div className="voice-v18-profile-card__identity">
+                    <h5>{row.displayName}</h5>
+                    <p>{row.id}</p>
+                  </div>
+                  {row.activeForBots.length > 0 ? (
+                    <span className="badge done voice-v18-active-badge" role="status">
+                      {t('voice.realtime.v18.profiles.active')}
+                    </span>
+                  ) : null}
+                </div>
+
+                <dl className="voice-v18-profile-details">
+                  <div>
+                    <dt>{t('voice.realtime.v18.budget.session')}</dt>
+                    <dd>{row.language}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('voice.realtime.v18.tts.quality')}</dt>
+                    <dd>{row.rate.toFixed(2)}× / {row.pitch}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('voice.realtime.v18.profiles.usage')}</dt>
+                    <dd>{row.usageTurns.toLocaleString()}</dd>
+                  </div>
+                  {row.context ? (
+                    <div className="voice-v18-profile-details__context">
+                      <dt>{t('voice.realtime.v18.profiles.alertOverride')}</dt>
+                      <dd>{row.context}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+
+                {row.activeForBots.length > 0 ? (
+                  <p className="voice-v18-profile-card__active-for">
+                    {t('voice.realtime.v18.profiles.active')}: {row.activeForBots.join(', ')}
+                  </p>
+                ) : (
+                  <p className="voice-v18-profile-card__owner">{row.botId}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="voice-v18-budget" aria-labelledby="voice-v18-budget-heading">
+        <div className="voice-v18-section__heading">
+          <div>
+            <h4 id="voice-v18-budget-heading">{t('voice.realtime.v18.budget.title')}</h4>
+            <p className="voice-v18-section__hint">{budget.dayKey}</p>
+          </div>
+          <span className={'badge voice-v18-budget-level voice-v18-budget-level--' + budget.level}>
+            {budgetLevelLabel(t, budget.level)}
+          </span>
+        </div>
+
+        <dl className="voice-v18-budget-grid" data-testid="voice-v18-budget-metrics">
+          <div className="voice-v18-budget-card">
+            <dt>{t('voice.realtime.v18.budget.voiceMinutes')}</dt>
+            <dd data-testid="voice-v18-minutes">{budget.dayVoiceMinutes.toFixed(1)}</dd>
+          </div>
+          <div className="voice-v18-budget-card">
+            <dt>{t('voice.realtime.v18.budget.ttsTokens')}</dt>
+            <dd data-testid="voice-v18-tts-tokens">{budget.dayTtsTokens.toLocaleString()}</dd>
+          </div>
+          <div className="voice-v18-budget-card">
+            <dt>{t('voice.realtime.v18.budget.sttTokens')}</dt>
+            <dd data-testid="voice-v18-stt-tokens">{budget.daySttTokens.toLocaleString()}</dd>
+          </div>
+          <div className="voice-v18-budget-card">
+            <dt>{t('voice.realtime.v18.budget.degraded')}</dt>
+            <dd data-testid="voice-v18-degraded-turns">{budget.degradedTurns.toLocaleString()}</dd>
+          </div>
+          <div className="voice-v18-budget-card">
+            <dt>{t('voice.realtime.v18.budget.blocked')}</dt>
+            <dd data-testid="voice-v18-blocked-turns">{budget.blockedTurns.toLocaleString()}</dd>
+          </div>
+        </dl>
+        <p className="voice-v18-budget__summary">{budget.summary}</p>
+      </section>
     </div>
   );
 }
