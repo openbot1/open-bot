@@ -335,7 +335,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
       labelWidth: labelRect?.width ?? 0,
       checkboxWidth: inputRect?.width ?? 0,
       checkboxWithinLabel: Boolean(labelRect && inputRect && inputRect.left >= labelRect.left && inputRect.right <= labelRect.right),
-      actionCount: document.querySelectorAll('.skills-card-actions > button').length,
+      actionCount: document.querySelector('.skills-card .skills-card-actions')?.querySelectorAll(':scope > button').length ?? 0,
     };
   })()`);
   assert.ok(
