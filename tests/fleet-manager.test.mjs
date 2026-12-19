@@ -154,7 +154,7 @@ test('manager source keeps deleteData suspended and inside the same registry-rem
   assert.ok(start >= 0 && end > start, 'removeWorkspace source must be locatable');
   const method = source.slice(start, end);
   assert.equal(
-    (method.match(/withFleetAuditTransaction\\(/g) ?? []).length,
+    (method.split('withFleetAuditTransaction(').length - 1),
     1,
     'registry removal and data cleanup must share exactly one audit lock/transaction',
   );
@@ -164,7 +164,7 @@ test('manager source keeps deleteData suspended and inside the same registry-rem
   assert.ok(suspend >= 0 && suspend < cleanup, 'the registry must become unavailable before data cleanup');
   assert.ok(cleanup > suspend && cleanup < remove, 'the data root must be deleted before releasing its registry ID');
   assert.match(method, /data cleanup failed; its registry entry remains suspended for manual recovery/);
-  assert.doesNotMatch(method, /workspace\\.data-remove/, 'no second cleanup transaction may create a reuse window');
+  assert.equal(method.includes('workspace.data-remove'), false, 'no second cleanup transaction may create a reuse window');
 });
 
 test('manager: hết RAM → tạo workspace throw + ghi decision deny, không tạo gì', async () => {
