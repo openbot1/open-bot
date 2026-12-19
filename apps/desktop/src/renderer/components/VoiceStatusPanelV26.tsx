@@ -47,7 +47,8 @@ function stateTone(state: VoiceV26StatusSnapshot['state']): 'ok' | 'warn' | 'bad
 
 /** Core defines audio levels in the 0..1 range; clamp before CSS and ARIA. */
 function levelPercent(value: number): number {
-  return Math.round(Math.max(0, Math.min(1, value)) * 100);
+  const finite = Number.isFinite(value) ? value : 0;
+  return Math.round(Math.max(0, Math.min(1, finite)) * 100);
 }
 
 export default function VoiceStatusPanelV26({
