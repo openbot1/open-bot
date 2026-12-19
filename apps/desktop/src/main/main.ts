@@ -11396,7 +11396,7 @@ function registerIpc(): void {
   });
 
   registerMainWindowIpcHandler('fleet:quotas-remove', (_event: unknown, payload: unknown) => {
-    const removed = removeBotQuota(fleetRootDir(), asStringParam(payload));
+    const removed = removeBotQuota(fleetRootDir(), asStringParam(payload), fleetActor());
     return { removed };
   });
 
