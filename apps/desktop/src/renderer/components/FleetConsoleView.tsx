@@ -135,7 +135,8 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [auditVerification, setAuditVerification] = useState<FleetAuditVerificationView | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditVerifying, setAuditVerifying] = useState(false);
-  const [auditError, setAuditError] = useState<string | null>(null);
+  const [auditLoadError, setAuditLoadError] = useState<string | null>(null);
+  const [auditVerifyError, setAuditVerifyError] = useState<string | null>(null);
   const auditLoadedRef = useRef(false);
 
   const load = useCallback(async (allowDuringMutation = false) => {
@@ -170,13 +171,13 @@ export default function FleetConsoleView({ onBack }: Props) {
     setAuditLoading(true);
     setAuditEvents(null);
     setAuditVerification(null);
-    setAuditError(null);
+    setAuditLoadError(null);
     try {
       const events = await callOpenBot<FleetAuditEventView[]>('fleet:audit', 'listFleetAudit', {});
       if (!events) throw new Error('Fleet audit history unavailable');
       setAuditEvents(events.slice(-50).reverse());
     } catch {
-      setAuditError(t('fleetConsole.auditLoadError'));
+      setAuditLoadError(t('fleetConsole.auditLoadError'));
     } finally {
       setAuditLoading(false);
     }
@@ -185,13 +186,13 @@ export default function FleetConsoleView({ onBack }: Props) {
   const verifyAudit = useCallback(async () => {
     setAuditVerifying(true);
     setAuditVerification(null);
-    setAuditError(null);
+    setAuditVerifyError(null);
     try {
       const result = await callOpenBot<FleetAuditVerificationView>('fleet:audit-verify', 'verifyFleetAudit');
       if (!result) throw new Error('Fleet audit verification unavailable');
       setAuditVerification(result);
     } catch {
-      setAuditError(t('fleetConsole.auditLoadError'));
+      setAuditVerifyError(t('fleetConsole.auditVerifyError'));
     } finally {
       setAuditVerifying(false);
     }
@@ -610,7 +611,8 @@ export default function FleetConsoleView({ onBack }: Props) {
                 {auditVerification.badLine !== undefined ? ` · ${t('fleetConsole.auditBadLine', { line: auditVerification.badLine })}` : ''}
               </p>
             )}
-            {auditError && <p className="fleet-console-state fleet-console-state--error" role="alert">{auditError}</p>}
+            {auditLoadError && <p className="fleet-console-state fleet-console-state--error" role="alert">{auditLoadError}</p>}
+            {auditVerifyError && <p className="fleet-console-state fleet-console-state--error" role="alert">{auditVerifyError}</p>}
             {auditLoading && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
             {!auditLoading && auditEvents?.length === 0 && <p className="fleet-console-empty">{t('fleetConsole.noAuditEvents')}</p>}
             {!auditLoading && auditEvents && auditEvents.length > 0 && (
