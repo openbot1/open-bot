@@ -205,7 +205,7 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
   // without a committed state; it can never be an unrecorded quota mutation.
   appendFleetAuditEvent(rootDir, {
     actor: updatedBy.trim(),
-    action: 'quota.set',
+    action: 'quota.set.requested',
     target: `bot:${validated.botId}`,
     detail: {
       phase: 'intent',
@@ -237,7 +237,7 @@ export function removeBotQuota(rootDir: string, botId: string, removedBy: string
   // Record the intended removal durably before the quota snapshot changes.
   appendFleetAuditEvent(rootDir, {
     actor: removedBy.trim(),
-    action: 'quota.remove',
+    action: 'quota.remove.requested',
     target: `bot:${botId}`,
     detail: { phase: 'intent', transactionId: randomUUID() },
   });
