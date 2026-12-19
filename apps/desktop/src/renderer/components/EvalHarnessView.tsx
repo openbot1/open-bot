@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   EvalCaseResultView,
   EvalCheckView,
@@ -7,6 +7,7 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import './EvalHarnessView.css';
 
 /**
  * Eval harness UI (v1.03) — score recorded runs against expectations.
@@ -32,6 +33,16 @@ interface Props {
 
 const CHECK_KINDS = ['tool-used', 'tool-not-used', 'no-errors', 'tokens-under', 'duration-under', 'file-changed', 'text-contains'] as const;
 
+const CHECK_KIND_LABEL_KEYS: Record<(typeof CHECK_KINDS)[number], string> = {
+  'tool-used': 'evalHarness.checkKind.toolUsed',
+  'tool-not-used': 'evalHarness.checkKind.toolNotUsed',
+  'no-errors': 'evalHarness.checkKind.noErrors',
+  'tokens-under': 'evalHarness.checkKind.tokensUnder',
+  'duration-under': 'evalHarness.checkKind.durationUnder',
+  'file-changed': 'evalHarness.checkKind.fileChanged',
+  'text-contains': 'evalHarness.checkKind.textContains',
+};
+
 export default function EvalHarnessView({ onBack }: Props) {
   const t = useT();
   const [suites, setSuites] = useState<EvalSuiteView[]>([]);
@@ -49,8 +60,14 @@ export default function EvalHarnessView({ onBack }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const loadSequenceRef = useRef(0);
+  const selectedSuiteIdRef = useRef(selectedSuiteId);
+  selectedSuiteIdRef.current = selectedSuiteId;
 
+  // Ignore stale refreshes and keep the selected suite stable when a
+  // newer snapshot arrives. Selection changes never trigger another load.
   const load = useCallback(async () => {
+    const sequence = ++loadSequenceRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -58,20 +75,33 @@ export default function EvalHarnessView({ onBack }: Props) {
         callOpenBot<EvalSuiteView[]>('evals:list', 'listEvalSuites'),
         callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs'),
       ]);
+      if (sequence !== loadSequenceRef.current) return;
       if (list) {
         setSuites(list);
-        if (!selectedSuiteId && list.length > 0) setSelectedSuiteId(list[0].id);
+        const previousId = selectedSuiteIdRef.current;
+        const nextId = previousId && list.some((item) => item.id === previousId)
+          ? previousId
+          : (list[0]?.id ?? '');
+        if (nextId !== previousId) {
+          selectedSuiteIdRef.current = nextId;
+          setSelectedSuiteId(nextId);
+          setReport(null);
+        }
       }
       if (runList) setRuns(runList);
     } catch (err) {
+      if (sequence !== loadSequenceRef.current) return;
       setError((err as Error).message || t('evalHarness.loadError'));
     } finally {
-      setLoading(false);
+      if (sequence === loadSequenceRef.current) setLoading(false);
     }
-  }, [t, selectedSuiteId]);
+  }, [t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      loadSequenceRef.current += 1;
+    };
   }, [load]);
 
   const suite = suites.find((s) => s.id === selectedSuiteId) ?? null;
@@ -87,7 +117,9 @@ export default function EvalHarnessView({ onBack }: Props) {
       });
       if (!created) throw new Error(t('evalHarness.createError'));
       setSuites((prev) => [...prev, created]);
+      selectedSuiteIdRef.current = created.id;
       setSelectedSuiteId(created.id);
+      setReport(null);
       setNewSuiteName('');
       setNotice(t('evalHarness.suiteCreated'));
     } catch (err) {
@@ -139,6 +171,7 @@ export default function EvalHarnessView({ onBack }: Props) {
       });
       if (!created) throw new Error(t('evalHarness.createError'));
       setSuites((prev) => prev.map((s) => (s.id === suite.id ? { ...s, cases: [...s.cases, created] } : s)));
+      setReport(null);
       setNewCaseName('');
       setNewCasePrompt('');
       setChecks([]);
@@ -156,12 +189,13 @@ export default function EvalHarnessView({ onBack }: Props) {
     setNotice(null);
     setBusy(true);
     try {
+      const targetSuiteId = suite.id;
       const result = await callOpenBot<EvalSuiteReportView>('evals:run-suite', 'runEvalSuite', {
-        suiteId: suite.id,
+        suiteId: targetSuiteId,
         runsByCaseId: runsByCase,
       });
       if (!result) throw new Error(t('evalHarness.runError'));
-      setReport(result);
+      if (selectedSuiteIdRef.current === targetSuiteId) setReport(result);
     } catch (err) {
       setError((err as Error).message || t('evalHarness.runError'));
     } finally {
@@ -180,175 +214,306 @@ export default function EvalHarnessView({ onBack }: Props) {
   }
 
   return (
-    <div>
-      <div className="row" style={{ alignItems: 'center', gap: 8 }}>
-        <button className="btn secondary" onClick={onBack}>
-          {t('marketplace.back')}
-        </button>
-        <h2 style={{ margin: 0, flex: 1 }}>{t('evalHarness.title')}</h2>
-        <button className="btn secondary" onClick={() => void load()} disabled={loading}>
-          {t('fleet.refresh')}
-        </button>
-      </div>
-      <p style={{ color: '#666', marginTop: 4 }}>{t('evalHarness.subtitle')}</p>
+    <main className="eval-harness" aria-labelledby="eval-harness-title" aria-busy={loading || busy}>
+      <header className="eval-harness__header">
+        <div className="eval-harness__heading">
+          <p className="eval-harness__eyebrow">{t('evalHarness.title')}</p>
+          <h2 id="eval-harness-title">{t('evalHarness.title')}</h2>
+          <p className="eval-harness__subtitle">{t('evalHarness.subtitle')}</p>
+        </div>
+        <div className="eval-harness__header-actions">
+          <button type="button" className="btn secondary" onClick={onBack}>
+            {t('marketplace.back')}
+          </button>
+          <button type="button" className="btn secondary" onClick={() => void load()} disabled={loading || busy}>
+            {t('fleet.refresh')}
+          </button>
+        </div>
+      </header>
 
-      {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
+      {error && <p className="eval-harness__message eval-harness__message--error" role="alert">{error}</p>}
+      {notice && <p className="eval-harness__message eval-harness__message--notice" role="status" aria-live="polite">{notice}</p>}
+      {loading && <p className="eval-harness__loading" role="status">{t('marketplace.loading')}</p>}
 
-      {!loading && !error && (
-        <div>
-          <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-            <label>
-              {t('evalHarness.suite')}{' '}
-              <select value={selectedSuiteId} onChange={(e) => { setSelectedSuiteId(e.target.value); setReport(null); }}>
-                {suites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.cases.length})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <input
-              value={newSuiteName}
-              onChange={(e) => setNewSuiteName(e.target.value)}
-              placeholder={t('evalHarness.newSuitePlaceholder')}
-            />
-            <button className="btn secondary" disabled={busy || !newSuiteName.trim()} onClick={() => void handleCreateSuite()}>
-              {t('evalHarness.createSuite')}
-            </button>
-          </div>
-
-          {suites.length === 0 && <p>{t('evalHarness.noSuites')}</p>}
-
-          {suite && (
-            <div>
-              <h3 style={{ margin: '8px 0' }}>{suite.name}</h3>
-              {suite.cases.length === 0 && <p>{t('evalHarness.noCases')}</p>}
-              {suite.cases.map((c) => (
-                <div key={c.id} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-                  <strong>{c.name}</strong>
-                  <div style={{ color: '#666', fontSize: 13, marginTop: 4 }}>
-                    {c.checks.map((ch) => checkLabel(ch)).join(' · ')}
-                  </div>
-                  <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <label style={{ fontSize: 13 }}>
-                      {t('evalHarness.runForCase')}{' '}
-                      <select
-                        value={runsByCase[c.id] ?? ''}
-                        onChange={(e) => setRunsByCase((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                      >
-                        <option value="">{t('evalHarness.noRun')}</option>
-                        {runs.map((r) => (
-                          <option key={r.runId} value={r.runId}>
-                            {(r.title ?? r.runId.slice(0, 8))} · {r.status}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {report && (
-                      <span style={{ fontSize: 13 }}>
-                        {(() => {
-                          const result: EvalCaseResultView | undefined = report.results.find((r) => r.caseId === c.id);
-                          if (!result) return t('evalHarness.skipped');
-                          return result.passed
-                            ? t('evalHarness.passed')
-                            : t('evalHarness.failed', { score: Math.round(result.score * 100) });
-                        })()}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-
-              <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginTop: 12 }}>
-                <strong>{t('evalHarness.addCase')}</strong>
-                <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                  <input
-                    value={newCaseName}
-                    onChange={(e) => setNewCaseName(e.target.value)}
-                    placeholder={t('evalHarness.caseNamePlaceholder')}
-                    style={{ flex: 1, minWidth: 140 }}
-                  />
-                  <input
-                    value={newCasePrompt}
-                    onChange={(e) => setNewCasePrompt(e.target.value)}
-                    placeholder={t('evalHarness.casePromptPlaceholder')}
-                    style={{ flex: 1, minWidth: 180 }}
-                  />
-                </div>
-                <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <select value={checkKind} onChange={(e) => setCheckKind(e.target.value as (typeof CHECK_KINDS)[number])}>
-                    {CHECK_KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
+      {!loading && (
+        <>
+          <section className="eval-harness__section" aria-labelledby="eval-harness-suite-heading">
+            <div className="eval-harness__section-heading">
+              <div>
+                <h3 id="eval-harness-suite-heading">{t('evalHarness.suite')}</h3>
+                <p>{t('evalHarness.subtitle')}</p>
+              </div>
+              <span className="eval-harness__count">{suites.length}</span>
+            </div>
+            <div className="eval-harness__suite-controls">
+              {suites.length > 0 ? (
+                <label className="eval-harness__field eval-harness__field--suite">
+                  <span>{t('evalHarness.suite')}</span>
+                  <select
+                    value={selectedSuiteId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      selectedSuiteIdRef.current = nextId;
+                      setSelectedSuiteId(nextId);
+                      setReport(null);
+                    }}
+                    disabled={busy}
+                    data-testid="eval-harness-suite-select"
+                  >
+                    {suites.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name} ({item.cases.length})
                       </option>
                     ))}
                   </select>
-                  {checkKind !== 'no-errors' && (
+                </label>
+              ) : (
+                <p className="eval-harness__empty">{t('evalHarness.noSuites')}</p>
+              )}
+              <label className="eval-harness__field eval-harness__field--new-suite">
+                <span>{t('evalHarness.newSuitePlaceholder')}</span>
+                <input
+                  value={newSuiteName}
+                  onChange={(e) => setNewSuiteName(e.target.value)}
+                  placeholder={t('evalHarness.newSuitePlaceholder')}
+                  disabled={busy}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busy || !newSuiteName.trim()}
+                onClick={() => void handleCreateSuite()}
+              >
+                {t('evalHarness.createSuite')}
+              </button>
+            </div>
+          </section>
+
+          {suite && (
+            <section className="eval-harness__section" aria-labelledby="eval-harness-cases-heading">
+              <div className="eval-harness__section-heading">
+                <div>
+                  <p className="eval-harness__eyebrow">{t('evalHarness.suite')}</p>
+                  <h3 id="eval-harness-cases-heading">{suite.name}</h3>
+                  {suite.description ? <p>{suite.description}</p> : null}
+                </div>
+                <span className="eval-harness__count">{suite.cases.length}</span>
+              </div>
+
+              {suite.cases.length === 0 ? (
+                <p className="eval-harness__empty">{t('evalHarness.noCases')}</p>
+              ) : (
+                <div className="eval-harness__case-grid">
+                  {suite.cases.map((item) => {
+                    const caseResult = report?.suiteId === suite.id
+                      ? report.results.find((result) => result.caseId === item.id)
+                      : undefined;
+                    return (
+                      <article className="eval-harness__case" key={item.id}>
+                        <div className="eval-harness__case-heading">
+                          <div>
+                            <h4>{item.name}</h4>
+                            <p>{item.checks.map((check) => checkLabel(check)).join(' · ')}</p>
+                          </div>
+                          {caseResult ? (
+                            <span className={caseResult.passed ? 'eval-harness__status eval-harness__status--pass' : 'eval-harness__status eval-harness__status--fail'} role="status">
+                              {caseResult.passed ? t('evalHarness.passed') : t('evalHarness.failed', { score: Math.round(caseResult.score * 100) })}
+                            </span>
+                          ) : null}
+                        </div>
+                        <label className="eval-harness__field">
+                          <span>{t('evalHarness.runForCase')}</span>
+                          <select
+                            id={'eval-harness-run-' + item.id}
+                            value={runsByCase[item.id] ?? ''}
+                            onChange={(e) => setRunsByCase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                            disabled={busy}
+                          >
+                            <option value="">{t('evalHarness.noRun')}</option>
+                            {runs.map((run) => (
+                              <option key={run.runId} value={run.runId}>
+                                {(run.title ?? run.runId.slice(0, 8))} · {run.status}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              <section className="eval-harness__builder" aria-labelledby="eval-harness-add-case-heading">
+                <div className="eval-harness__section-heading">
+                  <div>
+                    <h3 id="eval-harness-add-case-heading">{t('evalHarness.addCase')}</h3>
+                    <p>{t('evalHarness.casePromptPlaceholder')}</p>
+                  </div>
+                </div>
+                <div className="eval-harness__builder-fields">
+                  <label className="eval-harness__field">
+                    <span>{t('evalHarness.caseNamePlaceholder')}</span>
                     <input
-                      value={checkValue}
-                      onChange={(e) => setCheckValue(e.target.value)}
-                      placeholder={t('evalHarness.checkValuePlaceholder')}
-                      style={{ flex: 1, minWidth: 140 }}
+                      value={newCaseName}
+                      onChange={(e) => setNewCaseName(e.target.value)}
+                      placeholder={t('evalHarness.caseNamePlaceholder')}
+                      disabled={busy}
                     />
-                  )}
-                  <button className="btn secondary" onClick={handleAddCheck}>
+                  </label>
+                  <label className="eval-harness__field">
+                    <span>{t('evalHarness.casePromptPlaceholder')}</span>
+                    <input
+                      value={newCasePrompt}
+                      onChange={(e) => setNewCasePrompt(e.target.value)}
+                      placeholder={t('evalHarness.casePromptPlaceholder')}
+                      disabled={busy}
+                    />
+                  </label>
+                </div>
+                <div className="eval-harness__check-builder">
+                  <label className="eval-harness__field">
+                    <span>{t('evalHarness.addCheck')}</span>
+                    <select value={checkKind} onChange={(e) => setCheckKind(e.target.value as (typeof CHECK_KINDS)[number])} disabled={busy}>
+                      {CHECK_KINDS.map((kind) => (
+                        <option key={kind} value={kind}>{t(CHECK_KIND_LABEL_KEYS[kind])}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {checkKind !== 'no-errors' ? (
+                    <label className="eval-harness__field eval-harness__field--grow">
+                      <span>{t('evalHarness.checkValuePlaceholder')}</span>
+                      <input
+                        value={checkValue}
+                        onChange={(e) => setCheckValue(e.target.value)}
+                        placeholder={t('evalHarness.checkValuePlaceholder')}
+                        disabled={busy}
+                      />
+                    </label>
+                  ) : null}
+                  <button type="button" className="btn secondary" onClick={handleAddCheck} disabled={busy}>
                     {t('evalHarness.addCheck')}
                   </button>
                 </div>
                 {checks.length > 0 && (
-                  <div style={{ marginTop: 8, fontSize: 13 }}>
-                    {checks.map((ch, i) => (
-                      <div key={i}>· {checkLabel(ch)}</div>
+                  <ul className="eval-harness__draft-checks" aria-label={t('evalHarness.addCheck')}>
+                    {checks.map((check, index) => (
+                      <li key={index}>{checkLabel(check)}</li>
                     ))}
-                  </div>
+                  </ul>
                 )}
-                <div className="row" style={{ gap: 8, marginTop: 8 }}>
-                  <button className="btn" disabled={busy || !newCaseName.trim() || checks.length === 0} onClick={() => void handleAddCase()}>
+                <div className="eval-harness__actions">
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    disabled={busy || !newCaseName.trim() || checks.length === 0 || !suite}
+                    onClick={() => void handleAddCase()}
+                  >
                     {t('evalHarness.addCase')}
                   </button>
-                  <button className="btn" disabled={busy || suite.cases.length === 0} onClick={() => void handleRunSuite()}>
-                    {t('evalHarness.runSuite')}
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy || suite.cases.length === 0}
+                    onClick={() => void handleRunSuite()}
+                  >
+                    {busy ? t('marketplace.loading') : t('evalHarness.runSuite')}
                   </button>
                 </div>
-              </div>
+              </section>
 
-              {report && (
-                <div style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 12 }}>
-                  <strong>{t('evalHarness.report')}</strong>
-                  <div style={{ marginTop: 6 }}>
-                    {t('evalHarness.reportSummary', {
+              {report && report.suiteId === suite.id && (
+                <section className="eval-harness__report" aria-labelledby="eval-harness-report-heading" aria-live="polite">
+                  <div className="eval-harness__section-heading">
+                    <div>
+                      <p className="eval-harness__eyebrow">{t('evalHarness.report')}</p>
+                      <h3 id="eval-harness-report-heading">{report.suiteName}</h3>
+                      <p>{t('evalHarness.reportSummary', {
+                        passed: report.passed,
+                        failed: report.failed,
+                        skipped: report.skipped.length,
+                        rate: Math.round(report.passRate * 100),
+                      })}</p>
+                    </div>
+                    <span className="eval-harness__count eval-harness__count--report">{Math.round(report.passRate * 100)}%</span>
+                  </div>
+                  <div
+                    className="eval-harness__report-stats"
+                    aria-label={t('evalHarness.reportSummary', {
                       passed: report.passed,
                       failed: report.failed,
                       skipped: report.skipped.length,
                       rate: Math.round(report.passRate * 100),
                     })}
-                  </div>
-                  <div style={{ color: '#666', fontSize: 13, marginTop: 4 }}>
-                    {t('evalHarness.totalTokens', { count: report.totalTokens })}
-                    {report.slowestMs !== null ? ` · ${t('evalHarness.slowest', { ms: report.slowestMs })}` : ''}
-                  </div>
-                  {report.results.map((r) => (
-                    <div key={r.caseId} style={{ marginTop: 8, fontSize: 14 }}>
-                      <strong style={{ color: r.passed ? '#080' : '#c00' }}>
-                        {r.passed ? '✓' : '✗'} {r.caseName}
-                      </strong>
-                      {r.checks
-                        .filter((ch) => !ch.passed)
-                        .map((ch, i) => (
-                          <div key={i} style={{ color: '#c00', fontSize: 13 }}>
-                            {ch.detail}
-                          </div>
-                        ))}
+                  >
+                    <div className="eval-harness__stat eval-harness__stat--pass">
+                      <strong>{report.passed}</strong><span>{t('evalHarness.reportStatus.passed')}</span>
                     </div>
-                  ))}
-                </div>
+                    <div className="eval-harness__stat eval-harness__stat--fail">
+                      <strong>{report.failed}</strong><span>{t('evalHarness.reportStatus.failed')}</span>
+                    </div>
+                    <div className="eval-harness__stat">
+                      <strong>{report.skipped.length}</strong><span>{t('evalHarness.reportStatus.skipped')}</span>
+                    </div>
+                    <div className="eval-harness__stat eval-harness__stat--rate">
+                      <strong>{Math.round(report.passRate * 100)}%</strong><span>{t('evalHarness.v2.passRate')}</span>
+                    </div>
+                  </div>
+                  <div
+                    className="eval-harness__progress"
+                    role="progressbar"
+                    aria-label={t('evalHarness.v2.passRate')}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.max(0, Math.min(100, Math.round(report.passRate * 100)))}
+                  >
+                    <span style={{ width: String(Math.max(0, Math.min(100, report.passRate * 100))) + '%' }} />
+                  </div>
+                  <p className="eval-harness__report-meta">
+                    {t('evalHarness.totalTokens', { count: report.totalTokens })}
+                    {report.slowestMs !== null ? ' · ' + t('evalHarness.slowest', { ms: report.slowestMs }) : ''}
+                  </p>
+                  {report.results.length > 0 ? (
+                    <div className="eval-harness__results-list">
+                      {report.results.map((result) => (
+                        <article className="eval-harness__result" key={result.caseId}>
+                          <header>
+                            <div>
+                              <h4>{result.caseName}</h4>
+                              <p>{result.runId}</p>
+                            </div>
+                            <span className={result.passed ? 'eval-harness__status eval-harness__status--pass' : 'eval-harness__status eval-harness__status--fail'}>
+                              {result.passed ? t('evalHarness.passed') : t('evalHarness.failed', { score: Math.round(result.score * 100) })}
+                            </span>
+                          </header>
+                          <ul>
+                            {result.checks.map((check, index) => (
+                              <li
+                              className={check.passed ? 'eval-harness__check eval-harness__check--pass' : 'eval-harness__check eval-harness__check--fail'}
+                              aria-label={(check.passed ? t('evalHarness.passed') : t('evalHarness.failed', { score: Math.round(result.score * 100) })) + ': ' + check.detail}
+                              key={index}
+                            >
+                              <span className="eval-harness__check-indicator" aria-hidden="true" />
+                              <span>{check.detail}</span>
+                            </li>
+                            ))}
+                          </ul>
+                        </article>
+                      ))}
+                    </div>
+                  ) : null}
+                  {report.skipped.length > 0 ? (
+                    <div className="eval-harness__skipped">
+                      <h4>{t('evalHarness.reportSkipped')}</h4>
+                      <ul>{report.skipped.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                    </div>
+                  ) : null}
+                </section>
               )}
-            </div>
+            </section>
           )}
-        </div>
+        </>
       )}
-    </div>
+    </main>
   );
 }
