@@ -891,10 +891,10 @@ export function createBrowserSession(opts: BrowserAutomationOptions = {}): Brows
 }
 
 /**
- * Internal fixture-only launcher injection. Not re-exported from the package
- * root; production BrowserAutomationOptions intentionally has no launcher.
+ * Internal fixture-only launcher injection. Kept module-private in production
+ * output; tests expose it only through an ephemeral test adapter.
  */
-export function createBrowserSessionForTesting(
+function createBrowserSessionForTestingInternal(
   opts: BrowserAutomationOptions,
   launcher: BrowserLauncher,
 ): BrowserSession {
