@@ -8707,6 +8707,7 @@
   "voice.realtime.v18.profiles.active": "Voix active",
   "voice.realtime.v18.profiles.alertOverride": "Les alertes sont prioritaires",
   "voice.realtime.v18.profiles.create": "Créer un profil",
+  "voice.realtime.v18.sampleData": "Données d’exemple",
   "voice.realtime.v18.profiles.duplicate": "Dupliquer",
   "voice.realtime.v18.profiles.fallback": "Voix de secours",
   "voice.realtime.v18.profiles.languagePin": "Langue épinglée",
