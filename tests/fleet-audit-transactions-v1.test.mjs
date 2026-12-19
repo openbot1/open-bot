@@ -327,3 +327,127 @@ test('fleet audit transaction async: a failed terminal append is surfaced as out
     );
   });
 });
+
+
+test('a killed OS process owner is reclaimed safely by simultaneous stale-lock reclaimers', async () => {
+  await withTempRoot(async (rootDir) => {
+    const lockPath = join(rootDir, 'fleet.jsonl.lock');
+    const auditModuleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
+    const holderSource = `
+      import { withFleetAuditTransactionAsync } from ${JSON.stringify(auditModuleUrl)};
+      await withFleetAuditTransactionAsync(
+        ${JSON.stringify(rootDir)},
+        { actor: 'killed-holder', action: 'workspace.create', target: 'workspace:holder' },
+        async () => {
+          process.stdout.write('CONCURRENT_RECLAIMER_HOLDER_READY\\\\n');
+          await new Promise((resolve) => setTimeout(resolve, 60_000));
+        },
+      );
+    `;
+    const holder = spawn(process.execPath, ['--input-type=module', '-e', holderSource], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let holderStderr = '';
+    let holderOutput = '';
+    holder.stdout.setEncoding('utf8');
+    holder.stdout.on('data', (chunk) => { holderOutput += chunk; });
+    holder.stderr.setEncoding('utf8');
+    holder.stderr.on('data', (chunk) => { holderStderr += chunk; });
+    const holderExit = new Promise((resolve) => {
+      holder.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+
+    const contenders = 4;
+    const children = [];
+    try {
+      const holderDeadline = Date.now() + 5_000;
+      while (!holderOutput.includes('CONCURRENT_RECLAIMER_HOLDER_READY\\n') && Date.now() < holderDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(
+        holderOutput.includes('CONCURRENT_RECLAIMER_HOLDER_READY\\n'),
+        'one child must hold the audit lock before the concurrent reclaimers start: ' + holderStderr,
+      );
+      const owner = JSON.parse(readFileSync(lockPath, 'utf8'));
+      assert.equal(owner.pid, holder.pid);
+      assert.equal(owner.hostname, hostname());
+      assert.equal(typeof owner.token, 'string');
+      assert.equal(holder.kill(), true, 'the lock-owning process must be terminable');
+      const killed = await holderExit;
+      assert.ok(killed.code !== 0 || killed.signal, 'the lock owner must exit before reclaim begins');
+
+      const goPath = join(rootDir, 'concurrent-reclaimers.go');
+      const readyPaths = Array.from({ length: contenders }, (_, index) =>
+        join(rootDir, `concurrent-reclaimer-${index}.ready`),
+      );
+
+      for (let index = 0; index < contenders; index += 1) {
+        const readyPath = readyPaths[index];
+        const childSource = `
+          import { appendFleetAuditEvent } from ${JSON.stringify(auditModuleUrl)};
+          import { existsSync, writeFileSync } from 'node:fs';
+          const rootDir = ${JSON.stringify(rootDir)};
+          const readyPath = ${JSON.stringify(readyPath)};
+          const goPath = ${JSON.stringify(goPath)};
+          writeFileSync(readyPath, 'ready');
+          const deadline = Date.now() + 10_000;
+          while (!existsSync(goPath)) {
+            if (Date.now() >= deadline) throw new Error('concurrent-reclaimer barrier timed out');
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+          appendFleetAuditEvent(rootDir, {
+            actor: ${JSON.stringify(`concurrent-reclaimer-${index}`)},
+            action: 'workspace.rename',
+            target: ${JSON.stringify(`workspace:contender-${index}`)},
+          });
+        `;
+        const child = spawn(process.execPath, ['--input-type=module', '-e', childSource], {
+          stdio: ['ignore', 'ignore', 'pipe'],
+        });
+        let stderr = '';
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (chunk) => { stderr += chunk; });
+        const exit = new Promise((resolve, reject) => {
+          child.once('error', reject);
+          child.once('exit', (code, signal) => {
+            if (code === 0) resolve({ code, signal });
+            else reject(new Error(
+              `concurrent reclaimer ${index} failed (code=${code}, signal=${signal}): ${stderr}`,
+            ));
+          });
+        });
+        children.push({ child, exit });
+      }
+
+      const readyDeadline = Date.now() + 10_000;
+      while (!readyPaths.every((readyPath) => existsSync(readyPath)) && Date.now() < readyDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.equal(
+        readyPaths.every((readyPath) => existsSync(readyPath)),
+        true,
+        'all independent writers must reach the barrier before stale-lock reclamation starts',
+      );
+
+      writeFileSync(goPath, 'go');
+      await Promise.all(children.map((entry) => entry.exit));
+
+      assert.equal(existsSync(lockPath), false, 'the primary lock must be released');
+      assert.equal(existsSync(`${lockPath}.reaper`), false, 'the reaper lease must be released');
+      const events = readFleetAuditEvents(rootDir);
+      assert.deepEqual(events.map((event) => event.seq), [1, 2, 3, 4, 5]);
+      assert.equal(events[0].action, 'workspace.create.requested', 'the killed transaction intent remains visible');
+      assert.deepEqual(
+        new Set(events.slice(1).map((event) => event.target)),
+        new Set(Array.from({ length: contenders }, (_, index) => `workspace:contender-${index}`)),
+        'each simultaneous contender must append exactly one audit event',
+      );
+      assert.equal(verifyFleetAuditLog(rootDir).ok, true, 'the recovered log must retain a valid hash chain');
+    } finally {
+      for (const entry of children) {
+        if (entry.child.exitCode === null && entry.child.signalCode === null) entry.child.kill();
+      }
+      if (holder.exitCode === null && holder.signalCode === null) holder.kill();
+    }
+  });
+});
