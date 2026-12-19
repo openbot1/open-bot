@@ -1925,6 +1925,7 @@
   "evalHarness.noSuites": "Aucune suite d'évaluation pour l'instant.",
   "evalHarness.passed": "Réussi",
   "evalHarness.report": "Rapport",
+  "evalHarness.reportSkipped": "Ignorés",
   "evalHarness.reportSummary": "{passed} réussis · {failed} échoués · {skipped} ignorés · taux de réussite {rate} %",
   "evalHarness.runError": "Impossible d'exécuter cette suite.",
   "evalHarness.runForCase": "Exécution",
