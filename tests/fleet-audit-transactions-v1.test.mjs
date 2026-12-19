@@ -339,7 +339,7 @@ test('a killed OS process owner is reclaimed safely by simultaneous stale-lock r
         ${JSON.stringify(rootDir)},
         { actor: 'killed-holder', action: 'workspace.create', target: 'workspace:holder' },
         async () => {
-          process.stdout.write('CONCURRENT_RECLAIMER_HOLDER_READY\\n');
+          process.stdout.write('CONCURRENT_RECLAIMER_HOLDER_READY');
           await new Promise((resolve) => setTimeout(resolve, 60_000));
         },
       );
@@ -361,11 +361,11 @@ test('a killed OS process owner is reclaimed safely by simultaneous stale-lock r
     const children = [];
     try {
       const holderDeadline = Date.now() + 5_000;
-      while (!holderOutput.includes('CONCURRENT_RECLAIMER_HOLDER_READY\\n') && Date.now() < holderDeadline) {
+      while (!holderOutput.includes('CONCURRENT_RECLAIMER_HOLDER_READY') && Date.now() < holderDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       assert.ok(
-        holderOutput.includes('CONCURRENT_RECLAIMER_HOLDER_READY\\n'),
+        holderOutput.includes('CONCURRENT_RECLAIMER_HOLDER_READY'),
         'one child must hold the audit lock before the concurrent reclaimers start: ' + holderStderr,
       );
       const owner = JSON.parse(readFileSync(lockPath, 'utf8'));
