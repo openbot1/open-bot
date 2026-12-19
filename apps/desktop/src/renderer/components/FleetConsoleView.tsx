@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './FleetConsoleView.css';
 import type { ReactNode } from 'react';
 import type {
@@ -103,6 +103,8 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mutationLockRef = useRef(false);
+  const loadInFlightRef = useRef(false);
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(null);
   const [newUserId, setNewUserId] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
@@ -114,7 +116,9 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [quotaWarn, setQuotaWarn] = useState('80');
   const [quotaEnabled, setQuotaEnabled] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (allowDuringMutation = false) => {
+    if (loadInFlightRef.current || (mutationLockRef.current && !allowDuringMutation)) return;
+    loadInFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -131,6 +135,7 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setError(t('fleetConsole.loadError'));
     } finally {
+      loadInFlightRef.current = false;
       setLoading(false);
     }
   }, [t]);
@@ -163,11 +168,22 @@ export default function FleetConsoleView({ onBack }: Props) {
     }
   }, [selectedQuotaBotId, selectedQuota]);
 
+  function beginMutation(): boolean {
+    if (mutationLockRef.current || loadInFlightRef.current) return false;
+    mutationLockRef.current = true;
+    setBusy(true);
+    return true;
+  }
+
+  function endMutation(): void {
+    mutationLockRef.current = false;
+    setBusy(false);
+  }
+
   async function handleAddUser() {
-    if (!newUserId.trim()) return;
+    if (!newUserId.trim() || !beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const user = await callOpenBot<FleetConsoleUserView>('fleet:console-add-user', 'addFleetConsoleUser', {
         userId: newUserId.trim(),
@@ -182,11 +198,12 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
   async function handleSetRole(userId: string, role: FleetConsoleRoleView) {
+    if (!beginMutation()) return;
     setActionError(null);
     setNotice(null);
     try {
@@ -198,13 +215,15 @@ export default function FleetConsoleView({ onBack }: Props) {
       setUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
     } catch {
       setActionError(t('fleetConsole.actionError'));
+    } finally {
+      endMutation();
     }
   }
 
   async function handleRemoveUser(userId: string) {
+    if (!beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const result = await callOpenBot<{ removed: boolean }>(
         'fleet:console-remove-user',
@@ -217,7 +236,7 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
@@ -233,7 +252,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setActionError(t('fleetConsole.quotaError'));
       return;
     }
-    setBusy(true);
+    if (!beginMutation()) return;
     try {
       const saved = await callOpenBot<BotQuotaView>('fleet:quotas-set', 'setBotQuota', {
         botId: selectedQuotaBotId,
@@ -245,27 +264,27 @@ export default function FleetConsoleView({ onBack }: Props) {
       });
       if (!saved) throw new Error(t('fleetConsole.quotaError'));
       setNotice(t('fleetConsole.quotaSaved'));
-      await load();
+      await load(true);
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
   async function handleRemoveQuota(botId: string) {
+    if (!beginMutation()) return;
     setActionError(null);
     setNotice(null);
-    setBusy(true);
     try {
       const removed = await callOpenBot<{ removed: boolean }>('fleet:quotas-remove', 'removeBotQuota', botId);
       if (!removed?.removed) throw new Error(t('fleetConsole.actionError'));
       setNotice(t('fleetConsole.quotaRemoved'));
-      await load();
+      await load(true);
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
-      setBusy(false);
+      endMutation();
     }
   }
 
@@ -281,10 +300,10 @@ export default function FleetConsoleView({ onBack }: Props) {
           <h2 className="fleet-console-title">{t('fleetConsole.title')}</h2>
         </div>
         <div className="fleet-console-header-actions">
-          <button className="fleet-console-button" type="button" onClick={onBack}>
+          <button type="button" className="fleet-console-button" onClick={onBack}>
             {t('fleet.back')}
           </button>
-          <button className="fleet-console-button fleet-console-button--primary" type="button" onClick={() => void load()} disabled={loading}>
+          <button type="button" className="fleet-console-button fleet-console-button--primary" onClick={() => void load()} disabled={loading || busy}>
             {t('fleet.refresh')}
           </button>
         </div>
@@ -331,7 +350,7 @@ export default function FleetConsoleView({ onBack }: Props) {
               <div className="fleet-console-meta">
                 {t('fleet.uptime')}: {formatUptime(bot.uptimeMs)} · {t('fleet.osUser')}: {bot.osUser} · {t('fleet.cpu')}: {bot.cpuCores} · {t('fleet.members')}: {bot.members.length}
               </div>
-              <div style={{ marginTop: 8 }}>
+              <div className="fleet-console-resource-block">
                 <div>
                   {t('fleet.ram')}:{' '}
                   {bot.ramUsedBytes === null
@@ -340,7 +359,7 @@ export default function FleetConsoleView({ onBack }: Props) {
                 </div>
                 {usageBar(bot.ramUsedPercent, t('fleet.ram'))}
               </div>
-              <div style={{ marginTop: 8 }}>
+              <div className="fleet-console-resource-block">
                 <div>
                   {t('fleet.disk')}:{' '}
                   {bot.diskUsedBytes === null
@@ -362,9 +381,9 @@ export default function FleetConsoleView({ onBack }: Props) {
               <div className="fleet-console-user-card-head">
                 <div>
                   <strong>{user.displayName}</strong>{' '}
-                  <span style={{ color: '#666' }}>({user.userId})</span>
+                  <span className="fleet-console-id">({user.userId})</span>
                 </div>
-                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <div className="fleet-console-user-actions">
                   <label>
                     {t('fleetConsole.role')}{' '}
                     <select
@@ -379,28 +398,28 @@ export default function FleetConsoleView({ onBack }: Props) {
                   </label>
                   {confirmRemoveUserId === user.userId ? (
                     <>
-                      <button className="btn" disabled={busy} onClick={() => void handleRemoveUser(user.userId)}>
+                      <button type="button" className="fleet-console-button fleet-console-button--danger" disabled={busy} onClick={() => void handleRemoveUser(user.userId)}>
                         {t('fleet.remove')}
                       </button>
-                      <button className="btn secondary" onClick={() => setConfirmRemoveUserId(null)}>
+                      <button type="button" className="fleet-console-button" onClick={() => setConfirmRemoveUserId(null)}>
                         {t('fleet.cancel')}
                       </button>
                     </>
                   ) : (
-                    <button className="btn secondary" disabled={busy} onClick={() => setConfirmRemoveUserId(user.userId)}>
+                    <button type="button" className="fleet-console-button" disabled={busy} onClick={() => setConfirmRemoveUserId(user.userId)}>
                       {t('fleet.remove')}
                     </button>
                   )}
                 </div>
               </div>
-              <div style={{ color: '#666', fontSize: 13, marginTop: 4 }}>
+              <div className="fleet-console-meta fleet-console-user-workspaces">
                 {t('fleetConsole.workspaces')}: {user.workspaceIds.length > 0 ? user.workspaceIds.join(', ') : '—'}
               </div>
             </article>
           ))}
           <div className="fleet-console-card fleet-console-add-user">
             <strong>{t('fleetConsole.addUser')}</strong>
-            <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+            <div className="fleet-console-form-row fleet-console-add-user-row">
               <input
                 value={newUserId}
                 onChange={(e) => setNewUserId(e.target.value)}
@@ -418,7 +437,7 @@ export default function FleetConsoleView({ onBack }: Props) {
                 <option value="operator">{t('fleetConsole.roleOperator')}</option>
                 <option value="viewer">{t('fleetConsole.roleViewer')}</option>
               </select>
-              <button className="btn" disabled={busy || !newUserId.trim()} onClick={() => void handleAddUser()}>
+              <button type="button" className="fleet-console-button fleet-console-button--primary" disabled={busy || !newUserId.trim()} onClick={() => void handleAddUser()}>
                 {t('fleetConsole.addUser')}
               </button>
             </div>
@@ -428,10 +447,10 @@ export default function FleetConsoleView({ onBack }: Props) {
 
       {!loading && !error && tab === 'quotas' && (
         <section className="fleet-console-quotas">
-          <h3 style={{ marginTop: 0 }}>{t('fleetConsole.alerts')}</h3>
-          {alerts.length === 0 && <p>{t('fleetConsole.noAlerts')}</p>}
+          <h3 className="fleet-console-section-title">{t('fleetConsole.alerts')}</h3>
+          {alerts.length === 0 && <p className="fleet-console-empty">{t('fleetConsole.noAlerts')}</p>}
           {alerts.map((alert, i) => (
-            <p key={`${alert.botId}:${alert.resource}:${i}`} style={{ color: alert.level === 'breach' ? '#c00' : '#c80' }}>
+            <p key={`${alert.botId}:${alert.resource}:${i}`} className="fleet-console-alert" data-level={alert.level}>
               <strong>{botName(alert.botId)}</strong> · {resourceLabel(t, alert.resource)} ·{' '}
               {alert.level === 'breach' ? t('fleetConsole.alertBreach') : t('fleetConsole.alertWarning')} ·{' '}
               {t('fleetConsole.usedOf', { used: formatBytes(alert.used), limit: formatBytes(alert.limit) })} (
@@ -439,11 +458,11 @@ export default function FleetConsoleView({ onBack }: Props) {
             </p>
           ))}
 
-          <h3>{t('fleetConsole.tabQuotas')}</h3>
+          <h3 className="fleet-console-section-title">{t('fleetConsole.tabQuotas')}</h3>
           {bots.length === 0 && <p>{t('fleetConsole.noBots')}</p>}
           {bots.length > 0 && (
             <div className="fleet-console-card fleet-console-quota-card">
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="fleet-console-form-row">
                 <label>
                   {t('fleetConsole.selectBot')}{' '}
                   <select value={selectedQuotaBotId} onChange={(e) => setQuotaBotId(e.target.value)}>
@@ -459,38 +478,38 @@ export default function FleetConsoleView({ onBack }: Props) {
                   {t('fleetConsole.quotaEnabled')}
                 </label>
               </div>
-              <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <div className="fleet-console-form-row fleet-console-quota-inputs">
                 <label>
                   {t('fleetConsole.quotaCpu')}{' '}
-                  <input value={quotaCpu} onChange={(e) => setQuotaCpu(e.target.value)} style={{ width: 70 }} disabled={busy} />
+                  <input className="fleet-console-input--cpu" value={quotaCpu} onChange={(e) => setQuotaCpu(e.target.value)} disabled={busy} />
                 </label>
                 <label>
                   {t('fleetConsole.quotaRam')}{' '}
-                  <input value={quotaRamMb} onChange={(e) => setQuotaRamMb(e.target.value)} style={{ width: 90 }} disabled={busy} />
+                  <input className="fleet-console-input--ram" value={quotaRamMb} onChange={(e) => setQuotaRamMb(e.target.value)} disabled={busy} />
                 </label>
                 <label>
                   {t('fleetConsole.quotaDisk')}{' '}
-                  <input value={quotaDiskGb} onChange={(e) => setQuotaDiskGb(e.target.value)} style={{ width: 70 }} disabled={busy} />
+                  <input className="fleet-console-input--disk" value={quotaDiskGb} onChange={(e) => setQuotaDiskGb(e.target.value)} disabled={busy} />
                 </label>
                 <label>
                   {t('fleetConsole.quotaWarn')}{' '}
-                  <input value={quotaWarn} onChange={(e) => setQuotaWarn(e.target.value)} style={{ width: 60 }} disabled={busy} />
+                  <input className="fleet-console-input--warning" value={quotaWarn} onChange={(e) => setQuotaWarn(e.target.value)} disabled={busy} />
                 </label>
               </div>
-              <div className="row" style={{ gap: 8, marginTop: 8 }}>
-                <button className="btn" disabled={busy || !selectedQuotaBotId} onClick={() => void handleSaveQuota()}>
+              <div className="fleet-console-form-row fleet-console-quota-actions">
+                <button type="button" className="fleet-console-button fleet-console-button--primary" disabled={busy || !selectedQuotaBotId} onClick={() => void handleSaveQuota()}>
                   {t('fleetConsole.saveQuota')}
                 </button>
                 {selectedQuota && (
-                  <button className="btn secondary" disabled={busy} onClick={() => void handleRemoveQuota(selectedQuota.botId)}>
+                  <button type="button" className="fleet-console-button fleet-console-button--danger" disabled={busy} onClick={() => void handleRemoveQuota(selectedQuota.botId)}>
                     {t('fleetConsole.removeQuota')}
                   </button>
                 )}
               </div>
               {quotas.length > 0 && (
-                <div style={{ marginTop: 12 }}>
+                <div className="fleet-console-quota-summary">
                   {quotas.map((q) => (
-                    <div key={q.botId} style={{ fontSize: 13, color: '#555' }}>
+                    <div key={q.botId} className="fleet-console-meta fleet-console-quota-summary-row">
                       {t('fleetConsole.quotaFor', { name: botName(q.botId) })}: {q.cpuCoresMax} CPU ·{' '}
                       {formatBytes(q.ramBytesMax)} RAM · {formatBytes(q.diskBytesMax)} {t('fleet.disk')} ·{' '}
                       {t('fleetConsole.quotaWarn')} {Math.round(q.warnPercent * 100)}% ·{' '}
@@ -499,7 +518,7 @@ export default function FleetConsoleView({ onBack }: Props) {
                   ))}
                 </div>
               )}
-              {quotas.length === 0 && <p style={{ marginBottom: 0 }}>{t('fleetConsole.noQuotas')}</p>}
+              {quotas.length === 0 && <p className="fleet-console-empty">{t('fleetConsole.noQuotas')}</p>}
             </div>
           )}
         </section>
