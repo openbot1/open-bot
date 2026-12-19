@@ -16,6 +16,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import * as fleetApi from '../packages/core/dist/fleet/index.js';
+
 import {
   checkBotQuotas,
   cpuRateFromSamples,
@@ -54,6 +56,10 @@ function makeQuota(overrides = {}) {
 function sample(botId, at, cpuSeconds, rssBytes, diskBytes) {
   return { workspaceId: botId, at, cpuSeconds, rssBytes, diskBytes, servicePid: 100 };
 }
+
+test('Fleet public API does not expose the low-level quota snapshot writer', () => {
+  assert.equal(fleetApi.saveBotQuotas, undefined);
+});
 
 // --- validation + CRUD -----------------------------------------------------
 
