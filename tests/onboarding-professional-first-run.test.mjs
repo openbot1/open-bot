@@ -52,6 +52,9 @@ test('creation actions preserve callback wiring and announce busy or error state
     'sample creation progress must be announced in a live region outside the disabled button',
   );
   assert.doesNotMatch(source, /<span aria-live="polite"/, 'disabled button label is not the live region');
+  const busySectionEnd = source.indexOf('</section>');
+  const statusRegionStart = source.indexOf('<span className="onboarding-status"');
+  assert.ok(statusRegionStart > busySectionEnd, 'the live status must be outside the aria-busy section so progress is not deferred');
   assert.match(css, /\.onboarding-status \{[\s\S]*?position: absolute;[\s\S]*?clip: rect\(0, 0, 0, 0\);/);
   assert.match(source, /role="alert"/);
 });
