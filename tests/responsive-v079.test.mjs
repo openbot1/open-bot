@@ -66,6 +66,11 @@ test('responsive: Sidebar collapse prop + App owns the state', () => {
   const app = read('apps/desktop/src/renderer/App.tsx');
   assert.ok(app.includes('sidebarCollapsed'), 'App có state sidebarCollapsed');
   assert.ok(app.includes('window.innerWidth < 760'), 'cửa sổ hẹp (< 760px) bắt đầu ở trạng thái gập');
+  assert.ok(app.includes('sidebarUserChoiceRef = useRef(false)'), 'App tracks an explicit user choice');
+  assert.ok(app.includes("window.addEventListener('resize', syncResponsiveSidebar)"), 'viewport resizing synchronizes the responsive rail');
+  assert.ok(app.includes("window.removeEventListener('resize', syncResponsiveSidebar)"), 'resize listener is cleaned up');
+  assert.ok(app.includes('if (sidebarUserChoiceRef.current) return'), 'automatic collapse never overrides an explicit toggle');
+  assert.ok(app.includes('sidebarUserChoiceRef.current = true'), 'manual toggle opts out of automatic changes');
   assert.ok(app.includes('collapsed={sidebarCollapsed}'), 'App truyền collapsed xuống Sidebar');
   assert.ok(app.includes('className="app-body"'), 'app body có class cho breakpoint 720px');
 });
