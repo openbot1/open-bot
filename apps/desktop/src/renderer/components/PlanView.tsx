@@ -553,7 +553,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           )}
         </aside>
 
-        <section className="plan-detail-shell" aria-label={t('planner.listTitle')}>
+        <section className="plan-detail-shell" aria-label={t('planner.title')}>
           {selectedPlan && progress && (
             <div className="plan-detail-card" data-testid="plan-detail" data-plan-id={selectedPlan.id}>
               <div className="plan-detail-header">
