@@ -43,8 +43,15 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   CPU ≥ 0.5, RAM ≥ 128 MB, đĩa ≥ 1 GB), `pickFreePort` (18000–18999).
 - **`audit.ts`** — chuỗi hash SHA-256 tái dùng từ `team/audit`: mỗi event
   có `seq`, `prevHash`, `hash` trên canonical JSON. `decision`/`reason`
-  nằm TRONG `detail` để chuỗi hash bao phủ chúng. `verifyFleetAuditLog` /
-  `verifyFleetDecisionLog` trả `{ ok, checked }` hoặc `{ ok: false, badLine, reason }`.
+  nằm TRONG `detail` để chuỗi hash bao phủ chúng. Sự kiện `quota.set.requested` và
+  `quota.remove.requested` là write-ahead intent: ghi + fsync audit trước khi thay thế
+  snapshot quota bằng atomic rename; `detail.phase = "intent"` cùng
+  `transactionId` phân biệt yêu cầu đã ghi với trạng thái quota được lưu sau đó.
+  Intent remove giữ snapshot các giới hạn vừa bị yêu cầu xóa để vẫn điều tra được
+  sau khi row quota biến mất. Mỗi lần append đều xác minh chuỗi hiện tại; nếu
+  log hỏng, set/remove bị chặn và không tự động sửa log. Nếu ghi snapshot thất bại,
+  audit giữ lại intent chưa hoàn tất, còn quota cũ vẫn nguyên vẹn. `verifyFleetAuditLog` / `verifyFleetDecisionLog` trả
+  `{ ok, checked }` hoặc `{ ok: false, badLine, reason }`.
 - **`capacity.ts`** — tái dùng `probeMachine` + `resolvePlannerPolicy` +
   `isHostBusy` của `compute`: cùng công thức reserve với `planComputers`
   (CPU chừa `min(max(total-1,0), max(2, ceil(total*0.25)))` core; RAM chừa
