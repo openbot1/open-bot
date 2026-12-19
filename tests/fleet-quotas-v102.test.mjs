@@ -16,14 +16,19 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import * as fleetApi from '../packages/core/dist/fleet/index.js';
+
 import {
   checkBotQuotas,
   cpuRateFromSamples,
   evaluateBotQuota,
   getBotQuota,
+  getFleetQuotasPath,
   loadBotQuotas,
+  readFleetAuditEvents,
   removeBotQuota,
   setBotQuota,
+  verifyFleetAuditLog,
   summarizeBotUsage,
   validateBotQuota,
 } from '../packages/core/dist/fleet/index.js';
@@ -51,6 +56,12 @@ function makeQuota(overrides = {}) {
 function sample(botId, at, cpuSeconds, rssBytes, diskBytes) {
   return { workspaceId: botId, at, cpuSeconds, rssBytes, diskBytes, servicePid: 100 };
 }
+
+test('Fleet and Core public APIs do not expose the low-level quota snapshot writer', () => {
+  assert.equal(fleetApi.saveBotQuotas, undefined);
+  const coreIndex = fs.readFileSync(new URL('../packages/core/src/index.ts', import.meta.url), 'utf8');
+  assert.equal(coreIndex.split('\n').some((line) => line.trim() === 'saveBotQuotas,'), false);
+});
 
 // --- validation + CRUD -----------------------------------------------------
 
@@ -83,13 +94,141 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(loadBotQuotas(dir).length, 1);
   assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 2);
   assert.equal(getBotQuota(dir, 'bot-1')?.warnPercent, 0.5);
-  assert.equal(removeBotQuota(dir, 'bot-1'), true);
-  assert.equal(removeBotQuota(dir, 'bot-1'), false);
+  assert.deepEqual(
+    readFleetAuditEvents(dir).map((event) => event.action),
+    ['quota.set.requested', 'quota.set.requested'],
+  );
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 2 });
+  assert.equal(readFleetAuditEvents(dir)[0].actor, 'admin');
+  assert.equal(readFleetAuditEvents(dir)[0].target, 'bot:bot-1');
+  assert.equal(readFleetAuditEvents(dir)[0].detail?.cpuCoresMax, 1);
+  assert.equal(readFleetAuditEvents(dir)[0].detail?.phase, 'intent');
+  assert.equal(typeof readFleetAuditEvents(dir)[0].detail?.transactionId, 'string');
+  assert.throws(() => removeBotQuota(dir, 'bot-1', '  '), /removedBy/);
+  assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 2, 'blank actor must not remove the stored quota');
+  assert.equal(readFleetAuditEvents(dir).length, 2, 'rejected removal must not append an audit event');
+  assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), true);
+  assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), false);
   assert.equal(getBotQuota(dir, 'bot-1'), undefined);
+  const auditEvents = readFleetAuditEvents(dir);
+  assert.deepEqual(auditEvents.map((event) => event.action), ['quota.set.requested', 'quota.set.requested', 'quota.remove.requested']);
+  assert.equal(auditEvents[2].actor, 'admin');
+  assert.equal(auditEvents[2].target, 'bot:bot-1');
+  assert.equal(auditEvents[2].detail?.phase, 'intent');
+  assert.equal(typeof auditEvents[2].detail?.transactionId, 'string');
+  assert.equal(auditEvents[2].detail?.cpuCoresMax, 2);
+  assert.equal(auditEvents[2].detail?.ramBytesMax, 2 * GB);
+  assert.equal(auditEvents[2].detail?.diskBytesMax, 20 * GB);
+  assert.equal(auditEvents[2].detail?.warnPercent, 0.5);
+  assert.equal(auditEvents[2].detail?.enabled, true);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
   assert.throws(
     () => setBotQuota(dir, { botId: 'bot-2', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, '  '),
     /updatedBy/,
   );
+});
+
+test('quotas: write-ahead audit survives a failed atomic quota write', () => {
+  const dir = tmpDir();
+  const tempPath = `${getFleetQuotasPath(dir)}.tmp-${process.pid}`;
+  const isFsFailure = (error) =>
+    ['EACCES', 'EEXIST', 'EISDIR', 'EPERM'].includes(error?.code);
+
+  // Force the atomic temp-file creation to fail after the audit intent has
+  // been written. The quota state must remain unchanged, but the attempt is
+  // recorded explicitly as an intent rather than a completed mutation.
+  fs.mkdirSync(tempPath);
+  assert.throws(
+    () => setBotQuota(dir, { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, 'admin'),
+    isFsFailure,
+  );
+  assert.deepEqual(loadBotQuotas(dir), []);
+  let events = readFleetAuditEvents(dir);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set.requested']);
+  assert.equal(events[0].detail?.phase, 'intent');
+  assert.equal(typeof events[0].detail?.transactionId, 'string');
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 1 });
+
+  // A failed removal is equally visible while the prior quota remains intact.
+  fs.rmSync(tempPath, { recursive: true, force: true });
+  const saved = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  fs.mkdirSync(tempPath);
+  assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), isFsFailure);
+  assert.deepEqual(loadBotQuotas(dir), [saved]);
+  events = readFleetAuditEvents(dir);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set.requested', 'quota.set.requested', 'quota.remove.requested']);
+  assert.ok(events.every((event) => event.detail?.phase === 'intent'));
+  assert.equal(typeof events[2].detail?.cpuCoresMax, 'number');
+  assert.equal(typeof events[2].detail?.ramBytesMax, 'number');
+  assert.equal(typeof events[2].detail?.diskBytesMax, 'number');
+  assert.equal(new Set(events.map((event) => event.detail?.transactionId)).size, 3);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
+});
+
+test('quotas: corrupt audit chain blocks set and remove before state changes', () => {
+  const dir = tmpDir();
+  const original = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  const auditPath = path.join(dir, 'fleet.jsonl');
+  const originalLine = fs.readFileSync(auditPath, 'utf8').trim();
+  const corrupted = JSON.parse(originalLine);
+  corrupted.actor = 'tampered-actor';
+  fs.writeFileSync(auditPath, JSON.stringify(corrupted) + '\n', 'utf8');
+
+  assert.equal(verifyFleetAuditLog(dir).ok, false, 'fixture must contain a broken hash chain');
+  assert.throws(
+    () => setBotQuota(
+      dir,
+      { botId: 'bot-1', cpuCoresMax: 2, ramBytesMax: 2 * GB, diskBytesMax: 20 * GB },
+      'admin',
+    ),
+    /existing hash chain failed verification/,
+  );
+  assert.deepEqual(loadBotQuotas(dir), [original], 'a corrupt audit chain must block quota replacement');
+  assert.throws(
+    () => removeBotQuota(dir, 'bot-1', 'admin'),
+    /existing hash chain failed verification/,
+  );
+  assert.deepEqual(loadBotQuotas(dir), [original], 'a corrupt audit chain must block quota removal');
+  assert.equal(fs.readFileSync(auditPath, 'utf8').trim(), JSON.stringify(corrupted), 'rejected writes must not append');
+});
+
+test('quotas: audit append permission failure blocks set and remove before state changes', () => {
+  const dir = tmpDir();
+  const auditPath = path.join(dir, 'fleet.jsonl');
+  const original = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  const auditMode = 0o600;
+  fs.chmodSync(auditPath, 0o444);
+  try {
+    const isPermissionFailure = (error) => ['EACCES', 'EPERM'].includes(error?.code);
+    assert.throws(
+      () => setBotQuota(
+        dir,
+        { botId: 'bot-1', cpuCoresMax: 2, ramBytesMax: 2 * GB, diskBytesMax: 20 * GB },
+        'admin',
+      ),
+      isPermissionFailure,
+    );
+    assert.deepEqual(loadBotQuotas(dir), [original], 'failed audit append must block quota replacement');
+    assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), isPermissionFailure);
+    assert.deepEqual(loadBotQuotas(dir), [original], 'failed audit append must block quota removal');
+  } finally {
+    fs.chmodSync(auditPath, auditMode);
+  }
+  const events = readFleetAuditEvents(dir);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set.requested']);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 1 });
 });
 
 // --- evaluation ------------------------------------------------------------
