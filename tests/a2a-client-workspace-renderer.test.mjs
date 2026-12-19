@@ -402,6 +402,11 @@ test('A2A client route renders accessible trust/verification/task/network contro
     'copy action must copy exactly the task response displayed to the user',
   );
 
+  await setViewport(1280, 850);
+  await evalJs('document.querySelector(".a2a-client-task-result")?.scrollIntoView({ block: "center" })');
+  await sleep(200);
+  await captureScreenshot('a2a-client-task-result-copied-desktop.png', 1280, 850);
+
   const fallbackFocusBefore = await evalJs('(() => { window.__a2aExecCommandCalls = 0; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("clipboard permission denied"); } } }); document.execCommand = () => { window.__a2aExecCommandCalls += 1; return true; }; const button = document.querySelector("[data-testid=a2a-copy-task-result]"); button.focus(); button.click(); return document.activeElement === button; })()');
   assert.equal(fallbackFocusBefore, true, 'copy control should own focus before the fallback starts');
   await waitFor(
