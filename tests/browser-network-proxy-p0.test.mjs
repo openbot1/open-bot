@@ -16,6 +16,14 @@ async function listen(server) {
   return address.port;
 }
 
+// TCP peers deliberately reset by disconnect/timeout fixtures report ECONNRESET.
+// Keep that expected peer-side event handled without masking any other socket error.
+function observeExpectedPeerReset(socket) {
+  socket.on('error', (error) => {
+    assert.equal(error?.code, 'ECONNRESET', 'controlled peer should only observe the expected TCP reset');
+  });
+}
+
 async function closeServer(server) {
   if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
   if (server.listening) await new Promise((resolve) => server.close(resolve));
@@ -104,7 +112,10 @@ function rawProxyRequest(proxyUrl, requestText, timeoutMs = 10_000) {
 }
 
 test('raw proxy test helper rejects a stalled response instead of waiting forever', { timeout: 3000 }, async (t) => {
-  const silentServer = net.createServer((socket) => socket.on('data', () => {}));
+  const silentServer = net.createServer((socket) => {
+    observeExpectedPeerReset(socket);
+    socket.on('data', () => {});
+  });
   const port = await listen(silentServer);
   t.after(() => closeServer(silentServer));
 
@@ -361,6 +372,7 @@ test('browser SSRF proxy preserves explicit localhost opt-in', async (t) => {
 test('browser SSRF proxy pins the HTTPS CONNECT endpoint before opening the tunnel', async (t) => {
   let targetConnections = 0;
   const target = net.createServer((socket) => {
+    observeExpectedPeerReset(socket);
     targetConnections += 1;
     socket.pipe(socket);
   });
@@ -662,6 +674,7 @@ test('browser proxy destroys an established HTTPS CONNECT upstream when the clie
   let outboundSocket;
   let clientSocket;
   const upstreamServer = net.createServer({ allowHalfOpen: true }, (socket) => {
+    observeExpectedPeerReset(socket);
     upstreamPeer = socket;
     // Keep the peer open after a half-close so the proxy must destroy it.
     socket.on('end', () => {});
@@ -707,6 +720,7 @@ test('browser proxy destroys an established WebSocket upstream when the client d
   let outboundSocket;
   let clientSocket;
   const upstreamServer = net.createServer({ allowHalfOpen: true }, (socket) => {
+    observeExpectedPeerReset(socket);
     upstreamPeer = socket;
     socket.on('data', () => {
       socket.write(
