@@ -21,6 +21,24 @@ async function closeServer(server) {
   if (server.listening) await new Promise((resolve) => server.close(resolve));
 }
 
+function waitForSocketClose(socket, timeoutMs = 1000) {
+  if (!socket || socket.destroyed) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer;
+    const finish = (closed) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.off('close', onClose);
+      resolve(closed);
+    };
+    const onClose = () => finish(true);
+    timer = setTimeout(() => finish(false), timeoutMs);
+    socket.once('close', onClose);
+  });
+}
+
 function proxiedRequest(proxyUrl, targetUrl, method = 'GET') {
   const proxy = new URL(proxyUrl);
   const target = new URL(targetUrl);
@@ -626,8 +644,10 @@ test('browser proxy validates the raw socket connect timeout before binding', as
   }
 });
 
-test('browser proxy destroys an established HTTPS CONNECT upstream when the client disconnects', { timeout: 3000 }, async (t) => {
+test('browser proxy destroys an established HTTPS CONNECT upstream when the client disconnects', { timeout: 5000 }, async (t) => {
   let upstreamPeer;
+  let outboundSocket;
+  let clientSocket;
   const upstreamServer = net.createServer({ allowHalfOpen: true }, (socket) => {
     upstreamPeer = socket;
     // Keep the peer open after a half-close so the proxy must destroy it.
@@ -636,11 +656,14 @@ test('browser proxy destroys an established HTTPS CONNECT upstream when the clie
   const upstreamPort = await listen(upstreamServer);
   let proxy;
   t.after(async () => {
+    // The assertion runs before cleanup; force-close fixtures only after it fails.
+    clientSocket?.destroy();
+    outboundSocket?.destroy();
+    upstreamPeer?.destroy();
     if (proxy) await proxy.close();
     await closeServer(upstreamServer);
-  });
+  }, { timeout: 3000 });
 
-  let outboundSocket;
   proxy = await startBrowserEgressProxy({
     socketConnectTimeoutMs: 1000,
     lookupFn: async () => [{ address: '93.184.216.34' }],
@@ -652,29 +675,30 @@ test('browser proxy destroys an established HTTPS CONNECT upstream when the clie
 
   const response = await rawProxyRequest(
     proxy.server,
-    'CONNECT established-close.test:443 HTTP/1.1\r\n' +
-      'Host: established-close.test:443\r\n\r\n',
+    'CONNECT established-close.test:443 HTTP/1.1\\r\\n' +
+      'Host: established-close.test:443\\r\\n\\r\\n',
   );
-  assert.match(response.headers, /^HTTP\/1\.1 200 Connection Established/);
+  clientSocket = response.socket;
+  assert.match(response.headers, /^HTTP\\/1.1 200 Connection Established/);
   assert.ok(upstreamPeer, 'the controlled upstream must have accepted the tunnel');
 
-  const upstreamClosed = new Promise((resolve) => {
-    if (upstreamPeer.destroyed) resolve();
-    else upstreamPeer.once('close', resolve);
-  });
-  response.socket.destroy();
-  await upstreamClosed;
+  clientSocket.destroy();
+  const closed = await waitForSocketClose(upstreamPeer, 1000);
+  assert.equal(closed, true, 'proxy must close the remote upstream peer promptly after client disconnect');
   assert.ok(outboundSocket?.destroyed, 'the proxy-side upstream must be destroyed after client close');
 });
 
-test('browser proxy destroys an established WebSocket upstream when the client disconnects', { timeout: 3000 }, async (t) => {
+
+test('browser proxy destroys an established WebSocket upstream when the client disconnects', { timeout: 5000 }, async (t) => {
   let upstreamPeer;
+  let outboundSocket;
+  let clientSocket;
   const upstreamServer = net.createServer({ allowHalfOpen: true }, (socket) => {
     upstreamPeer = socket;
     socket.on('data', () => {
       socket.write(
-        'HTTP/1.1 101 Switching Protocols\r\n' +
-        'Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+        'HTTP/1.1 101 Switching Protocols\\r\\n' +
+        'Connection: Upgrade\\r\\nUpgrade: websocket\\r\\n\\r\\n',
       );
     });
     // Keep the peer open after a half-close so the proxy must destroy it.
@@ -683,11 +707,13 @@ test('browser proxy destroys an established WebSocket upstream when the client d
   const upstreamPort = await listen(upstreamServer);
   let proxy;
   t.after(async () => {
+    clientSocket?.destroy();
+    outboundSocket?.destroy();
+    upstreamPeer?.destroy();
     if (proxy) await proxy.close();
     await closeServer(upstreamServer);
-  });
+  }, { timeout: 3000 });
 
-  let outboundSocket;
   proxy = await startBrowserEgressProxy({
     socketConnectTimeoutMs: 1000,
     lookupFn: async () => [{ address: '93.184.216.34' }],
@@ -699,19 +725,16 @@ test('browser proxy destroys an established WebSocket upstream when the client d
 
   const response = await rawProxyRequest(
     proxy.server,
-    'GET ws://established-close.test/socket HTTP/1.1\r\n' +
-      'Host: established-close.test\r\n' +
-      'Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+    'GET ws://established-close.test/socket HTTP/1.1\\r\\n' +
+      'Host: established-close.test\\r\\n' +
+      'Connection: Upgrade\\r\\nUpgrade: websocket\\r\\n\\r\\n',
   );
-  assert.match(response.headers, /^HTTP\/1\.1 101 Switching Protocols/);
+  clientSocket = response.socket;
+  assert.match(response.headers, /^HTTP\\/1.1 101 Switching Protocols/);
   assert.ok(upstreamPeer, 'the controlled upstream must have accepted the WebSocket');
 
-  const upstreamClosed = new Promise((resolve) => {
-    if (upstreamPeer.destroyed) resolve();
-    else upstreamPeer.once('close', resolve);
-  });
-  response.socket.destroy();
-  await upstreamClosed;
+  clientSocket.destroy();
+  const closed = await waitForSocketClose(upstreamPeer, 1000);
+  assert.equal(closed, true, 'proxy must close the remote WebSocket peer promptly after client disconnect');
   assert.ok(outboundSocket?.destroyed, 'the proxy-side WebSocket upstream must be destroyed after client close');
 });
-
