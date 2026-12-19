@@ -35,7 +35,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(view.includes("{tab === 'audit' && ("), 'audit remains available during overview loading failures');
   assert.ok(view.includes("const metadata = record['detail'] ?? {};"), 'only whitelisted transaction metadata is read from event details');
   assert.ok(view.includes('resolvedTransactions'), 'all returned transaction phases are correlated before limiting the displayed history');
-  assert.match(view, /record\\.action\\.match\\(\/\\\\\\.\(requested\\|applied\\|failed\)\$\/\)/, 'phase suffix parser must match an ordinary dot separator');
+  assert.ok(view.includes(String.raw`record.action.match(/\.(requested|applied|failed)$/)`), 'phase suffix parser must match an ordinary dot separator');
   assert.ok(view.includes('className="fleet-console-audit-phase"'), 'transaction phases have a dedicated status element');
   const auditStyles = read('apps/desktop/src/renderer/components/FleetConsoleView.css');
   assert.ok(auditStyles.includes('.fleet-console-audit-event {'), 'audit transaction events have dedicated layout styles');
