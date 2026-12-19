@@ -37,6 +37,7 @@ import {
 import type { AuditEvent, AuditVerifyResult } from '../team/audit';
 import { checkFleetCapacity } from './capacity';
 import {
+  assertWorkspaceRootInsideFleet,
   resolveFleetWorkspaceRootInsideFleet,
   currentOsUser,
   getOsUserUid,
