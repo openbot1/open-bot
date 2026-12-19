@@ -830,7 +830,7 @@ export class FleetManager {
     return verifyFleetDecisionLog(this.rootDir);
   }
 
-  listAudit(filter: { actor?: string; action?: string; target?: string; since?: number; until?: number } = {}): AuditEvent[] {
+  listAudit(filter: { actor?: string; action?: string; target?: string; since?: number; until?: number; limit?: number } = {}): AuditEvent[] {
     return listFleetAuditEvents(this.rootDir, filter);
   }
 
