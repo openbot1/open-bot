@@ -181,7 +181,7 @@ export function assertWorkspaceRootInsideFleet(fleetRoot: string, rootDir: strin
   // directory itself. Equality would let workspace operations overwrite or
   // recursively delete fleet.json, audit logs, quotas and console users.
   if (dirReal === fleetReal || !dirReal.startsWith(`${fleetReal}${path.sep}`)) {
-    throw new Error('Thư mục workspace phải là thư mục con riêng biệt bên trong thư mục gốc của fleet (không được trùng root fleet).');
+    throw new Error('Thư mục workspace phải nằm trong thư mục gốc của fleet và phải là thư mục con riêng biệt (không được trùng root fleet).');
   }
 }
 
