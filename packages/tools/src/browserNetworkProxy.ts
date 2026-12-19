@@ -21,6 +21,7 @@ import { DEFAULT_DNS_LOOKUP_TIMEOUT_MS, isPrivateIp, withDnsLookupTimeout } from
 
 export type BrowserProxyLookupFn = (
   hostname: string,
+  options?: { signal?: AbortSignal },
 ) => Promise<Array<{ address: string }>>;
 
 export type BrowserProxyConnectFn = (options: {
@@ -155,7 +156,9 @@ async function resolveEndpoint(
   hostname: string,
   port: number,
   options: BrowserEgressProxyOptions,
+  signal?: AbortSignal,
 ): Promise<ResolvedEndpoint> {
+  if (signal?.aborted) throw new Error('Client disconnected during DNS resolution.');
   const host = normalizeHost(hostname);
   if (!host || host.includes('%')) throw new Error('Invalid destination hostname.');
 
@@ -169,10 +172,11 @@ async function resolveEndpoint(
   if (family !== 0) {
     addresses = [{ address: host }];
   } else {
-    const lookup = options.lookupFn ?? (async (name: string) =>
+    const lookup: BrowserProxyLookupFn = options.lookupFn ?? (async (name: string) =>
       dnsLookup(name, { all: true, verbatim: true }));
     try {
-      addresses = await withDnsLookupTimeout(lookup(host), options.dnsTimeoutMs);
+      addresses = await withDnsLookupTimeout(lookup(host, signal ? { signal } : undefined), options.dnsTimeoutMs);
+      if (signal?.aborted) throw new Error('Client disconnected during DNS resolution.');
     } catch (err) {
       if (err instanceof Error && err.name === 'TimeoutError') {
         throw new Error(`Destination DNS resolution timed out after ${options.dnsTimeoutMs ?? DEFAULT_DNS_LOOKUP_TIMEOUT_MS} ms.`);
@@ -395,10 +399,12 @@ export async function startBrowserEgressProxy(
     // Subscribe before DNS starts: an IncomingMessage may not be marked
     // aborted when its already-parsed request socket disappears.
     let clientDisconnected = req.socket.destroyed || req.destroyed || res.destroyed;
+    const lookupAbort = new AbortController();
     let activeUpstream: ClientRequest | undefined;
     let clearActiveUpstreamTimer = () => {};
     const markClientDisconnected = () => {
       clientDisconnected = true;
+      lookupAbort.abort();
       clearActiveUpstreamTimer();
       activeUpstream?.destroy();
     };
@@ -418,7 +424,7 @@ export async function startBrowserEgressProxy(
     }
 
     const port = url.port ? parsePort(url.port) : 80;
-    void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
+    void resolveEndpoint(url.hostname, port, policyOptions, lookupAbort.signal).then((endpoint) => {
       // An ordinary HTTP client may disappear while DNS is still pending.
       // Do not create a late upstream request for a response nobody can receive.
       if (clientDisconnected || req.aborted || req.destroyed || req.socket.destroyed || res.destroyed) return;
@@ -517,10 +523,12 @@ export async function startBrowserEgressProxy(
 
   server.on('connect', (req, clientSocket, head) => {
     let clientDisconnected = clientSocket.destroyed || clientSocket.readableEnded;
+    const lookupAbort = new AbortController();
     let activeUpstream: Socket | undefined;
     let clearActiveConnectTimer = () => {};
     const markClientDisconnected = () => {
       clientDisconnected = true;
+      lookupAbort.abort();
       clearActiveConnectTimer();
       if (activeUpstream) resetTcpSocket(activeUpstream);
     };
@@ -540,7 +548,7 @@ export async function startBrowserEgressProxy(
       return;
     }
 
-    void resolveEndpoint(target.hostname, target.port, policyOptions).then((endpoint) => {
+    void resolveEndpoint(target.hostname, target.port, policyOptions, lookupAbort.signal).then((endpoint) => {
       // The client may disconnect while DNS is resolving; do not create a
       // late outbound socket after the request has already gone away.
       if (clientDisconnected || clientSocket.destroyed || clientSocket.readableEnded) return;
@@ -588,10 +596,12 @@ export async function startBrowserEgressProxy(
   });
   server.on('upgrade', (req, clientSocket, head) => {
     let clientDisconnected = clientSocket.destroyed || clientSocket.readableEnded;
+    const lookupAbort = new AbortController();
     let activeUpstream: Socket | undefined;
     let clearActiveConnectTimer = () => {};
     const markClientDisconnected = () => {
       clientDisconnected = true;
+      lookupAbort.abort();
       clearActiveConnectTimer();
       if (activeUpstream) resetTcpSocket(activeUpstream);
     };
@@ -612,7 +622,7 @@ export async function startBrowserEgressProxy(
     }
 
     const port = url.port ? parsePort(url.port) : 80;
-    void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
+    void resolveEndpoint(url.hostname, port, policyOptions, lookupAbort.signal).then((endpoint) => {
       // Avoid opening an upstream socket when the browser has already
       // abandoned this WebSocket upgrade while DNS was resolving.
       if (clientDisconnected || clientSocket.destroyed || clientSocket.readableEnded) return;

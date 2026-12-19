@@ -564,15 +564,29 @@ test('browser proxy bounds a stalled WebSocket upgrade socket and closes the ups
   assert.ok(upstreamSocket?.destroyed, 'timed-out WebSocket upstream socket must be destroyed');
 });
 
-test('browser proxy does not create an HTTP upstream after the client disconnects during DNS resolution', async (t) => {
+test('browser proxy aborts pending DNS and does not create an HTTP upstream after client RST', { timeout: 5000 }, async (t) => {
   let releaseLookup;
   let markLookupStarted;
+  let markClientAbort;
   const lookupGate = new Promise((resolve) => { releaseLookup = resolve; });
   const lookupStarted = new Promise((resolve) => { markLookupStarted = resolve; });
+  const clientAbort = new Promise((resolve) => { markClientAbort = resolve; });
   let outboundCalls = 0;
   const proxy = await startBrowserEgressProxy({
-    lookupFn: async () => {
+    lookupFn: async (_hostname, lookupOptions) => {
       markLookupStarted();
+      const signal = lookupOptions?.signal;
+      await new Promise((resolve) => {
+        if (signal?.aborted) {
+          markClientAbort();
+          resolve(undefined);
+          return;
+        }
+        signal?.addEventListener('abort', () => {
+          markClientAbort();
+          resolve(undefined);
+        }, { once: true });
+      });
       await lookupGate;
       return [{ address: '93.184.216.34' }];
     },
@@ -593,17 +607,14 @@ test('browser proxy does not create an HTTP upstream after the client disconnect
       'Host: abandoned-http-dns.test\r\nConnection: close\r\n\r\n',
   );
   await lookupStarted;
-  // Simulate an abrupt client abort (RST), not a valid HTTP half-close
-  // that may still be waiting to receive its response.
+  // Simulate an abrupt client abort (RST), not a valid HTTP half-close.
   socket.resetAndDestroy();
-  // Allow the server-side IncomingMessage to observe the reset before DNS completes.
-  await new Promise((resolve) => setImmediate(resolve));
+  await clientAbort;
 
   releaseLookup();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(outboundCalls, 0, 'an abandoned HTTP client must not create a late upstream request');
+  assert.equal(outboundCalls, 0, 'an aborted DNS lookup must not create a late upstream request');
 });
-
 test('browser proxy does not open an upstream after the client disconnects during DNS resolution', async (t) => {
   let releaseLookup;
   const lookupGate = new Promise((resolve) => { releaseLookup = resolve; });
