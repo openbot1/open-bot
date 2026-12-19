@@ -217,6 +217,8 @@ test('quotas: an active audit writer lock blocks set and remove before state cha
   assert.deepEqual(loadBotQuotas(dir), []);
   assert.equal(fs.existsSync(auditPath), false, 'a rejected writer must not create the audit log');
   assert.equal(fs.existsSync(lockPath), true, 'a busy/stale lock is never removed automatically');
+  assert.throws(() => readFleetAuditEvents(dir), /locked by another writer/);
+  assert.throws(() => verifyFleetAuditLog(dir), /locked by another writer/);
 
   fs.unlinkSync(lockPath);
   const original = setBotQuota(
@@ -227,6 +229,8 @@ test('quotas: an active audit writer lock blocks set and remove before state cha
   fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\\n', 'utf8');
   assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), /locked by another writer/);
   assert.deepEqual(loadBotQuotas(dir), [original]);
+  assert.throws(() => readFleetAuditEvents(dir), /locked by another writer/);
+  assert.throws(() => verifyFleetAuditLog(dir), /locked by another writer/);
   assert.equal(verifyFleetAuditLog(dir).ok, true);
 });
 
