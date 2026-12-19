@@ -2944,6 +2944,7 @@
   "fleetConsole.auditLoadError": "No se pudo cargar el historial de auditoría de Fleet.",
   "fleetConsole.auditPhaseApplied": "Aplicado",
   "fleetConsole.auditPhaseFailed": "Fallido",
+  "fleetConsole.auditPhaseIntent": "Intención registrada",
   "fleetConsole.auditPhaseRequested": "Solicitado",
   "fleetConsole.auditPhaseUnresolved": "Resultado sin resolver",
   "fleetConsole.auditRefresh": "Actualizar historial",
