@@ -133,21 +133,23 @@ test('console: duplicate userId and bad role throw', () => {
   assert.throws(() => fleetConsole.addUser({ userId: 'dave', role: 'viewer' }, '  '), /non-empty actor/);
 });
 
-test('console: audit lock contention blocks a user mutation before state changes', () => {
+test('console: dead audit lock owner is recovered before user mutation', () => {
   const dir = tmpDir();
   const fleetConsole = new FleetConsole(dir);
   const lockPath = path.join(dir, 'fleet.jsonl.lock');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\\n', 'utf8');
-  assert.throws(
-    () => fleetConsole.addUser({ userId: 'blocked', role: 'viewer' }, 'admin'),
-    /locked by another writer/,
-  );
-  assert.deepEqual(fleetConsole.listUsers(), []);
-  assert.equal(fs.existsSync(path.join(dir, 'fleet-users.json')), false);
-  assert.equal(fs.existsSync(lockPath), true);
+  fs.writeFileSync(lockPath, JSON.stringify({
+    pid: 2_147_483_647,
+    hostname: os.hostname(),
+    token: 'dead-console-owner-token-0000001',
+    acquiredAt: new Date(0).toISOString(),
+  }) + '\n', 'utf8');
+  const created = fleetConsole.addUser({ userId: 'recovered', role: 'viewer' }, 'admin');
+  assert.equal(created.userId, 'recovered');
+  assert.equal(fleetConsole.listUsers().length, 1);
+  assert.equal(fs.existsSync(lockPath), false, 'dead owner lock is reclaimed');
 });
-
+ 
 test('console: last admin cannot be demoted or removed', () => {
   const dir = tmpDir();
   const fleetConsole = new FleetConsole(dir);
