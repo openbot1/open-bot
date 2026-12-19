@@ -61,9 +61,15 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
 
 test('Fleet audit tab labels and states exist in every supported locale', () => {
   const locales = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
-  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
+  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.auditUnresolvedSummary","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
+  let expectedKeyCount;
   for (const locale of locales) {
     const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
+    const keys = Object.keys(messages);
+    assert.deepEqual(keys, [...keys].sort(), locale + ' keys must remain globally sorted');
+    expectedKeyCount ??= keys.length;
+    assert.equal(keys.length, expectedKeyCount, locale + ' must retain the shared locale key count');
     for (const key of required) assert.equal(typeof messages[key], 'string', locale + ' is missing ' + key);
+    assert.ok(messages['fleetConsole.auditUnresolvedSummary'].includes('{count}'), locale + ' must retain the count placeholder');
   }
 });
