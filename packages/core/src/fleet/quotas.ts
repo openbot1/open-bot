@@ -23,6 +23,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { appendFleetAuditEvent } from './audit';
 import type { FleetUsageSample } from './types';
 
 /** One bot's resource quota (bot id = fleet workspace id). */
@@ -181,6 +182,18 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
     ? quotas.map((q) => (q.botId === validated.botId ? validated : q))
     : [...quotas, validated];
   saveBotQuotas(rootDir, next);
+  appendFleetAuditEvent(rootDir, {
+    actor: updatedBy.trim(),
+    action: 'quota.set',
+    target: `bot:${validated.botId}`,
+    detail: {
+      cpuCoresMax: validated.cpuCoresMax,
+      ramBytesMax: validated.ramBytesMax,
+      diskBytesMax: validated.diskBytesMax,
+      warnPercent: validated.warnPercent,
+      enabled: validated.enabled,
+    },
+  });
   return validated;
 }
 
@@ -190,11 +203,19 @@ export function getBotQuota(rootDir: string, botId: string): BotQuota | undefine
 }
 
 /** Remove a bot's quota. Returns true when a quota was removed. */
-export function removeBotQuota(rootDir: string, botId: string): boolean {
+export function removeBotQuota(rootDir: string, botId: string, removedBy: string): boolean {
+  if (typeof removedBy !== 'string' || removedBy.trim().length === 0) {
+    throw new Error('removeBotQuota needs a non-empty removedBy actor.');
+  }
   const quotas = loadBotQuotas(rootDir);
   const next = quotas.filter((q) => q.botId !== botId);
   if (next.length === quotas.length) return false;
   saveBotQuotas(rootDir, next);
+  appendFleetAuditEvent(rootDir, {
+    actor: removedBy.trim(),
+    action: 'quota.remove',
+    target: `bot:${botId}`,
+  });
   return true;
 }
 
