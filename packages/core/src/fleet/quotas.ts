@@ -23,6 +23,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { appendFleetAuditEvent } from './audit';
 import type { FleetUsageSample } from './types';
 
 /** One bot's resource quota (bot id = fleet workspace id). */
@@ -128,18 +130,36 @@ export function loadBotQuotas(rootDir: string): BotQuota[] {
 }
 
 /** Save all quotas (atomic tmp + rename, mode 0600). */
-export function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
+function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
   const valid = quotas.map((q) => validateBotQuota(q));
   const filePath = getFleetQuotasPath(rootDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+    // The audit intent is fsynced before this atomic state replacement.
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
   try {
     fs.chmodSync(tmp, 0o600);
   } catch {
     // chmod is best-effort on platforms without POSIX modes.
   }
   fs.renameSync(tmp, filePath);
+  // Persist the rename where directory fsync is supported; Windows may reject
+  // opening a directory handle, so this final durability step is best-effort.
+  let directoryFd: number | undefined;
+  try {
+    directoryFd = fs.openSync(path.dirname(filePath), fs.constants.O_RDONLY);
+    fs.fsyncSync(directoryFd);
+  } catch {
+    // The quota temp file itself was fsynced before the rename.
+  } finally {
+    if (directoryFd !== undefined) fs.closeSync(directoryFd);
+  }
 }
 
 export interface SetBotQuotaInput {
@@ -180,6 +200,23 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
   const next = quotas.some((q) => q.botId === validated.botId)
     ? quotas.map((q) => (q.botId === validated.botId ? validated : q))
     : [...quotas, validated];
+  // Write-ahead audit: the durable intent must exist before the quota file
+  // can change. A crash between the intent and rename is visibly an intent
+  // without a committed state; it can never be an unrecorded quota mutation.
+  appendFleetAuditEvent(rootDir, {
+    actor: updatedBy.trim(),
+    action: 'quota.set.requested',
+    target: `bot:${validated.botId}`,
+    detail: {
+      phase: 'intent',
+      transactionId: randomUUID(),
+      cpuCoresMax: validated.cpuCoresMax,
+      ramBytesMax: validated.ramBytesMax,
+      diskBytesMax: validated.diskBytesMax,
+      warnPercent: validated.warnPercent,
+      enabled: validated.enabled,
+    },
+  });
   saveBotQuotas(rootDir, next);
   return validated;
 }
@@ -190,10 +227,30 @@ export function getBotQuota(rootDir: string, botId: string): BotQuota | undefine
 }
 
 /** Remove a bot's quota. Returns true when a quota was removed. */
-export function removeBotQuota(rootDir: string, botId: string): boolean {
+export function removeBotQuota(rootDir: string, botId: string, removedBy: string): boolean {
+  if (typeof removedBy !== 'string' || removedBy.trim().length === 0) {
+    throw new Error('removeBotQuota needs a non-empty removedBy actor.');
+  }
   const quotas = loadBotQuotas(rootDir);
-  const next = quotas.filter((q) => q.botId !== botId);
-  if (next.length === quotas.length) return false;
+  const existing = quotas.find((quota) => quota.botId === botId);
+  if (!existing) return false;
+  const next = quotas.filter((quota) => quota.botId !== botId);
+  // Record the previous limits with the intended removal before the state
+  // snapshot changes, so the event remains useful after the row is deleted.
+  appendFleetAuditEvent(rootDir, {
+    actor: removedBy.trim(),
+    action: 'quota.remove.requested',
+    target: `bot:${botId}`,
+    detail: {
+      phase: 'intent',
+      transactionId: randomUUID(),
+      cpuCoresMax: existing.cpuCoresMax,
+      ramBytesMax: existing.ramBytesMax,
+      diskBytesMax: existing.diskBytesMax,
+      warnPercent: existing.warnPercent,
+      enabled: existing.enabled,
+    },
+  });
   saveBotQuotas(rootDir, next);
   return true;
 }
