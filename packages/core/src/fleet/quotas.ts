@@ -130,7 +130,7 @@ export function loadBotQuotas(rootDir: string): BotQuota[] {
 }
 
 /** Save all quotas (atomic tmp + rename, mode 0600). */
-export function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
+function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
   const valid = quotas.map((q) => validateBotQuota(q));
   const filePath = getFleetQuotasPath(rootDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
