@@ -415,7 +415,7 @@ test('renderer: Planner workspace adapts at desktop, tablet and phone widths', {
   const desktopColumns = await evalJs(
     `getComputedStyle(document.querySelector('.plan-workspace')).gridTemplateColumns`,
   );
-  assert.equal(desktopColumns.trim().split(/\\s+/).length, 2, 'desktop shows authoring and detail columns');
+  assert.equal(desktopColumns.trim().split(/\s+/).length, 2, 'desktop shows authoring and detail columns');
 
   await sendCdp('Emulation.setDeviceMetricsOverride', {
     width: 800, height: 900, deviceScaleFactor: 1, mobile: false,
@@ -424,8 +424,8 @@ test('renderer: Planner workspace adapts at desktop, tablet and phone widths', {
     workspace: getComputedStyle(document.querySelector('.plan-workspace')).gridTemplateColumns,
     sidebar: getComputedStyle(document.querySelector('.plan-sidebar')).gridTemplateColumns,
   }))()`);
-  assert.equal(tablet.workspace.trim().split(/\\s+/).length, 1, 'tablet stacks authoring above detail');
-  assert.equal(tablet.sidebar.trim().split(/\\s+/).length, 2, 'tablet keeps compact authoring panels side by side');
+  assert.equal(tablet.workspace.trim().split(/\s+/).length, 1, 'tablet stacks authoring above detail');
+  assert.equal(tablet.sidebar.trim().split(/\s+/).length, 2, 'tablet keeps compact authoring panels side by side');
 
   await sendCdp('Emulation.setDeviceMetricsOverride', {
     width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
@@ -444,8 +444,8 @@ test('renderer: Planner workspace adapts at desktop, tablet and phone widths', {
       progressName: progress?.getAttribute('aria-labelledby'),
     };
   })()`);
-  assert.equal(phone.workspaceColumns.trim().split(/\\s+/).length, 1, 'phone uses one workspace column');
-  assert.equal(phone.sidebarColumns.trim().split(/\\s+/).length, 1, 'phone stacks authoring panels');
+  assert.equal(phone.workspaceColumns.trim().split(/\s+/).length, 1, 'phone uses one workspace column');
+  assert.equal(phone.sidebarColumns.trim().split(/\s+/).length, 1, 'phone stacks authoring panels');
   assert.ok(phone.documentWidth <= phone.viewportWidth + 1, 'phone layout has no horizontal page overflow');
   assert.equal(phone.selected, 'true', 'selected plan remains exposed to assistive technology');
   assert.equal(phone.progressName, 'plan-progress-summary', 'progress bar remains named by its visible summary');
