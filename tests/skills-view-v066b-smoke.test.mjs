@@ -266,7 +266,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
 
   // Exercise the actual renderer at desktop, tablet and narrow mobile widths.
   try {
-    for (const width of [1280, 800, 390]) {
+    for (const width of [1280, 960, 800, 390]) {
       await sendCdp('Emulation.setDeviceMetricsOverride', {
         width,
         height: 900,
@@ -289,7 +289,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
       assert.equal(layout.viewport, width, `renderer viewport should be ${width}px`);
       assert.ok(layout.documentWidth <= width && layout.bodyWidth <= width, `onboarding must not overflow horizontally at ${width}px`);
       assert.ok(layout.shellLeft >= -1 && layout.shellRight <= width + 1, `onboarding shell must fit the ${width}px viewport`);
-      assert.equal(layout.columns, width <= 760 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
+      assert.equal(layout.columns, width <= 960 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
       await saveUiScreenshot(`onboarding-${width}.png`);
     }
   } finally {
