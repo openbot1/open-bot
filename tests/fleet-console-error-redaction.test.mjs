@@ -23,7 +23,8 @@ test('Fleet Console exception alerts never expose raw IPC error messages', () =>
   );
   assert.match(files.console, /outcomeUnconfirmed/);
   assert.match(files.console, /outcomeUnconfirmedNoId/);
-  assert.match(files.console, /Do not retry/);
+  assert.ok(files.console.includes("t('fleetConsole.outcomeUnconfirmed'"));
+  assert.ok(files.console.includes("t('fleetConsole.outcomeUnconfirmedNoId'"));
   assert.match(files.console, /fleet-tx-/);
 
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
@@ -31,6 +32,7 @@ test('Fleet Console exception alerts never expose raw IPC error messages', () =>
     assert.ok(translations['fleetConsole.actionError'], locale + ' missing sanitized Fleet action error');
     assert.ok(translations['fleetConsole.outcomeUnconfirmed'], locale + ' missing outcome-unconfirmed action copy');
     assert.ok(translations['fleetConsole.outcomeUnconfirmedNoId'], locale + ' missing outcome-unconfirmed fallback copy');
+    if (locale === 'en') assert.ok(translations['fleetConsole.outcomeUnconfirmed'].includes('Do not retry.'), 'English outcome guidance must explicitly prevent duplicate retries');
   }
 
   assert.match(files.overview, /catch \{\s*setError\(t\('fleetOverview\.loadError'\)\);/s);
@@ -45,7 +47,7 @@ test('Fleet Console exception alerts never expose raw IPC error messages', () =>
 
   assert.match(files.v6, /catch \{\s*setError\(t\('fleetV6\.loadError'\)\);/s);
   const catchCount = Object.values(files).reduce(
-    (count, source) => count + (source.match(/catch \{/g) ?? []).length,
+    (count, source) => count + (source.match(/catch(?:\s*\([^)]*\))?\s*\{/g) ?? []).length,
     0,
   );
   // Fleet Console now has two additional sanitized Fleet Audit read/verify handlers.
