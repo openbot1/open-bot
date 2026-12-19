@@ -98,6 +98,8 @@ export default function VoiceProfilesV18Panel({
   budget?: VoiceBudgetV18PanelView | null;
 }) {
   const t = useT();
+  const profilesAreSample = profilesProp == null;
+  const budgetIsSample = budgetProp == null;
   const profiles = profilesProp ?? demoVoiceProfilesV18Panel();
   const budget = budgetProp ?? demoVoiceBudgetV18Panel();
 
@@ -106,6 +108,11 @@ export default function VoiceProfilesV18Panel({
       <section className="voice-v18-overview" aria-labelledby="voice-v18-profiles-heading">
         <div className="voice-v18-overview__copy">
           <h3 id="voice-v18-profiles-heading">{t('voice.realtime.v18.profiles.title')}</h3>
+          {profilesAreSample ? (
+            <span className="voice-v18-demo-label" role="status" data-testid="voice-v18-profiles-sample">
+              {t('voice.realtime.v18.sampleData')}
+            </span>
+          ) : null}
           <p className="voice-v18-summary">{profiles.summary}</p>
         </div>
         <dl className="voice-v18-overview__stats">
@@ -185,6 +192,11 @@ export default function VoiceProfilesV18Panel({
           <div>
             <h4 id="voice-v18-budget-heading">{t('voice.realtime.v18.budget.title')}</h4>
             <p className="voice-v18-section__hint">{budget.dayKey}</p>
+            {budgetIsSample ? (
+              <span className="voice-v18-demo-label" role="status" data-testid="voice-v18-budget-sample">
+                {t('voice.realtime.v18.sampleData')}
+              </span>
+            ) : null}
           </div>
           <span className={'badge voice-v18-budget-level voice-v18-budget-level--' + (['ok', 'warn', 'critical', 'exceeded'].includes(budget.level) ? budget.level : 'unknown')} role="status">
             {budgetLevelLabel(t, budget.level)}
