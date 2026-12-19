@@ -13,7 +13,7 @@ test('minimatch v26 security override is scoped only to the vulnerable 10.x edge
   assert.deepEqual(rootPackage.overrides, {
     'minimatch@^10.2.5': '^11.0.1',
     'minimatch@^9.0.3': '^11.0.1',
-    'app-builder-lib': { tar: '^8.1.9' },
+    'app-builder-lib': { tar: '^8.1.9', semver: '^7.8.6' },
     '@electron/rebuild': { 'node-gyp': '^13.2.0' },
   });
   const minimatchEntries = Object.entries(lock.packages ?? {}).filter(([path]) => path === 'node_modules/minimatch' || path.endsWith('/node_modules/minimatch'));
