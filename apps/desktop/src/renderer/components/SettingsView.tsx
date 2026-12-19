@@ -18,7 +18,7 @@ import type {
 } from '../types';
 import { setLocale } from '../i18n';
 import { useLocale, useT } from '../i18n/useT';
-import { redactToolEventValue } from './toolEventRedaction';
+import { redactDisplayValue } from './displayValueRedaction';
 import { clearStoresForNoStorage } from '../store/persistedStore';
 import SettingsTabBar from './SettingsTabBar';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -144,7 +144,7 @@ interface Props {
 
 function safeErrorMessage(value: unknown, fallback: string): string {
   const message = value instanceof Error ? value.message : typeof value === 'string' ? value : fallback;
-  const safeMessage = redactToolEventValue(message);
+  const safeMessage = redactDisplayValue(message);
   return typeof safeMessage === 'string' ? safeMessage : fallback;
 }
 
