@@ -228,13 +228,15 @@ function armSocketConnectDeadline(
     completed = true;
     clearTimer();
   });
-  clientSocket.once('close', () => {
+  const destroyOnClientDisconnect = () => {
     clearTimer();
-    // Once the browser socket is closed, no CONNECT/WebSocket tunnel can be
-    // useful any longer. Destroy the upstream even after its connect event;
-    // pipe() alone only propagates half-close and can leave a peer open.
+    // A tunnel is no longer useful once the browser half-closes or closes.
+    // Destroy rather than rely on pipe() propagating only a FIN to the peer.
     if (!upstream.destroyed) upstream.destroy();
-  });
+  };
+  clientSocket.once('end', destroyOnClientDisconnect);
+  clientSocket.once('close', destroyOnClientDisconnect);
+  clientSocket.once('error', destroyOnClientDisconnect);
 
   timer = setTimeout(() => {
     if (completed || clientSocket.destroyed) {
@@ -377,6 +379,22 @@ export async function startBrowserEgressProxy(
   };
 
   const server = createServer((req, res) => {
+    // Subscribe before DNS starts: an IncomingMessage may not be marked
+    // aborted when its already-parsed request socket disappears.
+    let clientDisconnected = req.socket.destroyed || req.destroyed || res.destroyed;
+    let activeUpstream: ClientRequest | undefined;
+    let clearActiveUpstreamTimer = () => {};
+    const markClientDisconnected = () => {
+      clientDisconnected = true;
+      clearActiveUpstreamTimer();
+      activeUpstream?.destroy();
+    };
+    req.socket.once('close', markClientDisconnected);
+    req.once('aborted', markClientDisconnected);
+    res.once('close', () => {
+      if (!res.writableEnded) markClientDisconnected();
+    });
+
     let url: URL;
     try {
       url = parseHttpTarget(req.url ?? '');
@@ -389,7 +407,7 @@ export async function startBrowserEgressProxy(
     void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
       // An ordinary HTTP client may disappear while DNS is still pending.
       // Do not create a late upstream request for a response nobody can receive.
-      if (req.aborted || req.destroyed || req.socket.destroyed || res.destroyed) return;
+      if (clientDisconnected || req.aborted || req.destroyed || req.socket.destroyed || res.destroyed) return;
       const upstream = request({
         hostname: endpoint.address,
         family: endpoint.family,
@@ -400,6 +418,7 @@ export async function startBrowserEgressProxy(
         agent: false,
       });
 
+      activeUpstream = upstream;
       upstream.on('socket', trackSocket);
       const destroyUpstream = () => upstream.destroy();
       let upstreamTimer: ReturnType<typeof setTimeout> | undefined;
@@ -409,6 +428,7 @@ export async function startBrowserEgressProxy(
         if (upstreamTimer) clearTimeout(upstreamTimer);
         upstreamTimer = undefined;
       };
+      clearActiveUpstreamTimer = clearUpstreamTimer;
       const armUpstreamTimer = () => {
         clearUpstreamTimer();
         upstreamTimer = setTimeout(() => {
@@ -439,16 +459,7 @@ export async function startBrowserEgressProxy(
       req.on('data', () => {
         if (socketConnected) armUpstreamTimer();
       });
-      req.once('aborted', () => {
-        clearUpstreamTimer();
-        destroyUpstream();
-      });
-      res.once('close', () => {
-        clearUpstreamTimer();
-        if (!res.writableEnded) upstream.destroy();
-      });
-
-      upstream.once('response', (upstreamRes) => {
+remove late http listeners      upstream.once('response', (upstreamRes) => {
         upstreamResponseStarted = true;
         armUpstreamTimer();
         res.writeHead(
@@ -485,10 +496,28 @@ export async function startBrowserEgressProxy(
         if (!upstreamResponseStarted) clearUpstreamTimer();
       });
       req.pipe(upstream);
-    }).catch(() => deniedResponse(res));
+    }).catch(() => {
+      if (!clientDisconnected && !res.destroyed) deniedResponse(res);
+    });
   });
 
   server.on('connect', (req, clientSocket, head) => {
+    let clientDisconnected = clientSocket.destroyed || clientSocket.readableEnded;
+    let activeUpstream: Socket | undefined;
+    let clearActiveConnectTimer = () => {};
+    const markClientDisconnected = () => {
+      clientDisconnected = true;
+      clearActiveConnectTimer();
+      activeUpstream?.destroy();
+    };
+    clientSocket.once('end', markClientDisconnected);
+    clientSocket.once('close', markClientDisconnected);
+    clientSocket.once('error', markClientDisconnected);
+    if (clientDisconnected) {
+      markClientDisconnected();
+      return;
+    }
+
     let target: { hostname: string; port: number };
     try {
       target = parseConnectAuthority(req.url ?? '');
@@ -500,13 +529,15 @@ export async function startBrowserEgressProxy(
     void resolveEndpoint(target.hostname, target.port, policyOptions).then((endpoint) => {
       // The client may disconnect while DNS is resolving; do not create a
       // late outbound socket after the request has already gone away.
-      if (clientSocket.destroyed) return;
+      if (clientDisconnected || clientSocket.destroyed || clientSocket.readableEnded) return;
       const upstream = connectSocket({
         host: endpoint.address,
         port: endpoint.port,
         family: endpoint.family,
         purpose: 'connect',
       });
+      activeUpstream = upstream;
+      activeUpstream = upstream;
       trackSocket(clientSocket);
       trackSocket(upstream);
 
@@ -514,6 +545,7 @@ export async function startBrowserEgressProxy(
         writeSocketStatus(clientSocket, 504, 'Gateway Timeout');
         upstream.destroy();
       });
+      clearActiveConnectTimer = clearConnectTimer;
       const failBeforeConnect = () => {
         clearConnectTimer();
         writeSocketStatus(clientSocket, 502, 'Bad Gateway');
@@ -541,6 +573,22 @@ export async function startBrowserEgressProxy(
   });
 
   server.on('upgrade', (req, clientSocket, head) => {
+    let clientDisconnected = clientSocket.destroyed || clientSocket.readableEnded;
+    let activeUpstream: Socket | undefined;
+    let clearActiveConnectTimer = () => {};
+    const markClientDisconnected = () => {
+      clientDisconnected = true;
+      clearActiveConnectTimer();
+      activeUpstream?.destroy();
+    };
+    clientSocket.once('end', markClientDisconnected);
+    clientSocket.once('close', markClientDisconnected);
+    clientSocket.once('error', markClientDisconnected);
+    if (clientDisconnected) {
+      markClientDisconnected();
+      return;
+    }
+
     let url: URL;
     try {
       url = parseUpgradeTarget(req.url ?? '');
@@ -553,7 +601,7 @@ export async function startBrowserEgressProxy(
     void resolveEndpoint(url.hostname, port, policyOptions).then((endpoint) => {
       // Avoid opening an upstream socket when the browser has already
       // abandoned this WebSocket upgrade while DNS was resolving.
-      if (clientSocket.destroyed) return;
+      if (clientDisconnected || clientSocket.destroyed || clientSocket.readableEnded) return;
       const upstream = connectSocket({
         host: endpoint.address,
         port: endpoint.port,
@@ -567,6 +615,7 @@ export async function startBrowserEgressProxy(
         writeSocketStatus(clientSocket, 504, 'Gateway Timeout');
         upstream.destroy();
       });
+      clearActiveConnectTimer = clearConnectTimer;
       const failBeforeConnect = () => {
         clearConnectTimer();
         writeSocketStatus(clientSocket, 502, 'Bad Gateway');
