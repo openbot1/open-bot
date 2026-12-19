@@ -71,6 +71,7 @@ function readChainedEvents(rootDir: string, file: string): AuditEvent[] {
  * operator must confirm that no writer is alive before manual recovery.
  */
 function withAuditFileLock<T>(filePath: string, operation: () => T): T {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const lockPath = `${filePath}.lock`;
   let lockFd: number;
   try {
@@ -211,7 +212,8 @@ export function getFleetAuditPath(rootDir: string): string {
 }
 
 export function readFleetAuditEvents(rootDir: string): AuditEvent[] {
-  return readChainedEvents(rootDir, FLEET_AUDIT_FILE);
+  const filePath = logPath(rootDir, FLEET_AUDIT_FILE);
+  return withAuditFileLock(filePath, () => readChainedEvents(rootDir, FLEET_AUDIT_FILE));
 }
 
 /** Ghi một event audit fleet. Không bao giờ ghi secret vào detail. */
@@ -220,7 +222,8 @@ export function appendFleetAuditEvent(rootDir: string, input: NewAuditEventInput
 }
 
 export function verifyFleetAuditLog(rootDir: string): AuditVerifyResult {
-  return verifyChainedLog(rootDir, FLEET_AUDIT_FILE);
+  const filePath = logPath(rootDir, FLEET_AUDIT_FILE);
+  return withAuditFileLock(filePath, () => verifyChainedLog(rootDir, FLEET_AUDIT_FILE));
 }
 
 export function listFleetAuditEvents(
@@ -263,7 +266,7 @@ function validateFleetDecision(raw: unknown): FleetDecision {
   };
 }
 
-export function readFleetDecisions(rootDir: string): FleetDecision[] {
+function readFleetDecisionsUnlocked(rootDir: string): FleetDecision[] {
   const filePath = logPath(rootDir, FLEET_DECISIONS_FILE);
   if (!fs.existsSync(filePath)) return [];
   const text = fs.readFileSync(filePath, 'utf8');
@@ -285,6 +288,11 @@ export function readFleetDecisions(rootDir: string): FleetDecision[] {
     }
   }
   return decisions;
+}
+
+export function readFleetDecisions(rootDir: string): FleetDecision[] {
+  const filePath = logPath(rootDir, FLEET_DECISIONS_FILE);
+  return withAuditFileLock(filePath, () => readFleetDecisionsUnlocked(rootDir));
 }
 
 /** Ghi một quyết định (allow/deny) vào decision log. */
@@ -319,7 +327,8 @@ export function appendFleetDecision(rootDir: string, input: NewFleetDecisionInpu
 }
 
 export function verifyFleetDecisionLog(rootDir: string): AuditVerifyResult {
-  return verifyChainedLog(rootDir, FLEET_DECISIONS_FILE);
+  const filePath = logPath(rootDir, FLEET_DECISIONS_FILE);
+  return withAuditFileLock(filePath, () => verifyChainedLog(rootDir, FLEET_DECISIONS_FILE));
 }
 
 export function listFleetDecisions(
