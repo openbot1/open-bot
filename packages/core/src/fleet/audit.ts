@@ -69,7 +69,9 @@ function readChainedEvents(rootDir: string, file: string): AuditEvent[] {
 
 /** Serialize cooperative writers and recover locks whose local owner process exited. */
 function withAuditFileLock<T>(filePath: string, operation: () => T): T {
-  return withFleetFileLock(filePath, operation);
+  // The lock implementation owns the exact path it receives. Keep the
+  // lease file separate from the JSONL audit data it protects.
+  return withFleetFileLock(`${filePath}.lock`, operation);
 }
 
 function appendChainedEventUnlocked(rootDir: string, file: string, input: NewAuditEventInput): AuditEvent {
@@ -137,7 +139,7 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
 }
 
 async function withAuditFileLockAsync<T>(filePath: string, operation: () => Promise<T>): Promise<T> {
-  return withFleetFileLockAsync(filePath, operation);
+  return withFleetFileLockAsync(`${filePath}.lock`, operation);
 }
 
 function mutationAuditInput(input: NewAuditEventInput, phase: 'requested' | 'applied' | 'failed', transactionId: string): NewAuditEventInput {

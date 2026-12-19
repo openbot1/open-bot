@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,9 +35,18 @@ test('fleet audit transaction: synchronous success records requested then applie
     const result = withFleetAuditTransaction(
       rootDir,
       { actor: 'operator', action: 'workspace.rename', target: 'workspace:one', detail: { name: 'renamed' } },
-      () => 'done',
+      () => {
+        const lockPath = join(rootDir, 'fleet.jsonl.lock');
+        assert.equal(existsSync(lockPath), true, 'the lease uses a separate .lock file');
+        const firstLine = readFileSync(join(rootDir, 'fleet.jsonl'), 'utf8').trim().split('\\n')[0];
+        const event = JSON.parse(firstLine);
+        assert.match(event.id, /^audit-/);
+        assert.equal(event.action, 'workspace.rename.requested');
+        return 'done';
+      },
     );
     assert.equal(result, 'done');
+    assert.equal(existsSync(join(rootDir, 'fleet.jsonl.lock')), false, 'the lease is released after the transaction');
     const events = readFleetAuditEvents(rootDir);
     assert.deepEqual(events.map((event) => event.action), [
       'workspace.rename.requested',
