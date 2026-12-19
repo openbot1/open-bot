@@ -30,6 +30,10 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const PLAN_VIEW_CSS = fs.readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/PlanView.css'),
+  'utf8',
+);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -167,6 +171,8 @@ app.whenReady().then(() => {
 <title>UI planning v0.96 harness</title>
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./DashboardView.css">
+<style id="plan-view-styles">${PLAN_VIEW_CSS}</style>
+<style>#root { display: flex; width: 100vw; height: 100vh; min-width: 0; }</style>
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -396,4 +402,51 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
   );
   await waitFor(bodyHas('1/3'), 10_000, 'progress moves to 1/3');
   assert.ok(await evalJs(bodyHas('xong')), 'completed step shows the done status');
+});
+
+test('renderer: Planner workspace adapts at desktop, tablet and phone widths', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSeededPlan()`), true, 'mounting seeded PlanView');
+  await waitFor(bodyHas('Seeded plan'), 10_000, 'seeded plan to mount');
+  await waitFor(`!!document.querySelector('.plan-workspace')`, 10_000, 'Planner workspace to mount');
+
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 1200, height: 800, deviceScaleFactor: 1, mobile: false,
+  });
+  const desktopColumns = await evalJs(
+    `getComputedStyle(document.querySelector('.plan-workspace')).gridTemplateColumns`,
+  );
+  assert.equal(desktopColumns.trim().split(/\\s+/).length, 2, 'desktop shows authoring and detail columns');
+
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 800, height: 900, deviceScaleFactor: 1, mobile: false,
+  });
+  const tablet = await evalJs(`(() => ({
+    workspace: getComputedStyle(document.querySelector('.plan-workspace')).gridTemplateColumns,
+    sidebar: getComputedStyle(document.querySelector('.plan-sidebar')).gridTemplateColumns,
+  }))()`);
+  assert.equal(tablet.workspace.trim().split(/\\s+/).length, 1, 'tablet stacks authoring above detail');
+  assert.equal(tablet.sidebar.trim().split(/\\s+/).length, 2, 'tablet keeps compact authoring panels side by side');
+
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+  });
+  const phone = await evalJs(`(() => {
+    const workspace = document.querySelector('.plan-workspace');
+    const sidebar = document.querySelector('.plan-sidebar');
+    const selected = document.querySelector('[data-testid="plan-row"]');
+    const progress = document.querySelector('[role="progressbar"]');
+    return {
+      workspaceColumns: getComputedStyle(workspace).gridTemplateColumns,
+      sidebarColumns: getComputedStyle(sidebar).gridTemplateColumns,
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      selected: selected?.getAttribute('aria-pressed'),
+      progressName: progress?.getAttribute('aria-labelledby'),
+    };
+  })()`);
+  assert.equal(phone.workspaceColumns.trim().split(/\\s+/).length, 1, 'phone uses one workspace column');
+  assert.equal(phone.sidebarColumns.trim().split(/\\s+/).length, 1, 'phone stacks authoring panels');
+  assert.ok(phone.documentWidth <= phone.viewportWidth + 1, 'phone layout has no horizontal page overflow');
+  assert.equal(phone.selected, 'true', 'selected plan remains exposed to assistive technology');
+  assert.equal(phone.progressName, 'plan-progress-summary', 'progress bar remains named by its visible summary');
 });
