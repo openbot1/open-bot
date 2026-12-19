@@ -11,6 +11,8 @@ test('packaged Electron runtime smoke is PR-only, read-only and covers all deskt
   const builder = read('apps/desktop/electron-builder.yml');
 
   assert.ok(workflow.includes('pull_request:'));
+  assert.ok(workflow.includes('push:'));
+  assert.ok(workflow.includes('ui/onboarding-professional-first-run-20261219'));
   assert.ok(workflow.includes('permissions:\n  contents: read'));
   assert.ok(workflow.includes('persist-credentials: false'));
   assert.ok(workflow.includes('cancel-in-progress: true'));

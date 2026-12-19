@@ -3,6 +3,16 @@ name: Packaged Electron runtime smoke
 # Build and launch the unpacked app on each supported desktop OS.
 # This is validation only: no signing, notarization, uploads or releases.
 on:
+  push:
+    branches:
+      - ui/onboarding-professional-first-run-20261219
+    paths:
+      - "apps/desktop/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/ci/verify-linux-packaged-electron.mjs"
+      - "scripts/ci/read-devtools-active-port.mjs"
+      - ".github/workflows/linux-packaged-runtime-smoke.yml"
   pull_request:
     branches: ["**"]
     paths:
