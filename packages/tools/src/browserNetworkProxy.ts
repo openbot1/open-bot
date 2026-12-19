@@ -459,7 +459,7 @@ export async function startBrowserEgressProxy(
       req.on('data', () => {
         if (socketConnected) armUpstreamTimer();
       });
-remove late http listeners      upstream.once('response', (upstreamRes) => {
+      upstream.once('response', (upstreamRes) => {
         upstreamResponseStarted = true;
         armUpstreamTimer();
         res.writeHead(
