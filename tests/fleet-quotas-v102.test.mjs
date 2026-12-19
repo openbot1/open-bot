@@ -103,7 +103,7 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), false);
   assert.equal(getBotQuota(dir, 'bot-1'), undefined);
   const auditEvents = readFleetAuditEvents(dir);
-  assert.deepEqual(auditEvents.map((event) => event.action), ['quota.set', 'quota.set', 'quota.remove']);
+  assert.deepEqual(auditEvents.map((event) => event.action), ['quota.set.requested', 'quota.set.requested', 'quota.remove.requested']);
   assert.equal(auditEvents[2].actor, 'admin');
   assert.equal(auditEvents[2].target, 'bot:bot-1');
   assert.equal(auditEvents[2].detail?.phase, 'intent');
@@ -131,7 +131,7 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   );
   assert.deepEqual(loadBotQuotas(dir), []);
   let events = readFleetAuditEvents(dir);
-  assert.deepEqual(events.map((event) => event.action), ['quota.set']);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set.requested']);
   assert.equal(events[0].detail?.phase, 'intent');
   assert.equal(typeof events[0].detail?.transactionId, 'string');
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 1 });
@@ -147,7 +147,7 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), isFsFailure);
   assert.deepEqual(loadBotQuotas(dir), [saved]);
   events = readFleetAuditEvents(dir);
-  assert.deepEqual(events.map((event) => event.action), ['quota.set', 'quota.set', 'quota.remove']);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set.requested', 'quota.set.requested', 'quota.remove.requested']);
   assert.ok(events.every((event) => event.detail?.phase === 'intent'));
   assert.equal(new Set(events.map((event) => event.detail?.transactionId)).size, 3);
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
