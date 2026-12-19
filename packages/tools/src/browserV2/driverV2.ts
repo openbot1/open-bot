@@ -529,8 +529,8 @@ export function createBrowserV2Session(opts: BrowserV2Options = {}): BrowserV2Se
   return new BrowserV2Session(opts);
 }
 
-/** Fixture/test-only injection; not re-exported from the public package root. */
-export function createBrowserV2SessionForTesting(
+/** Fixture/test-only injection. Kept module-private in production output. */
+function createBrowserV2SessionForTestingInternal(
   opts: BrowserV2Options,
   launcher: BrowserV2Launcher,
 ): BrowserV2Session {
