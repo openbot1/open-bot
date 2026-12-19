@@ -55,17 +55,17 @@ test('Fleet lock publishes complete owner metadata atomically before exposing th
 
   assert.match(
     lockSource,
-    /fs\\.writeFileSync\\(fd,[\\s\\S]*?fs\\.fsyncSync\\(fd\\)[\\s\\S]*?fs\\.closeSync\\(fd\\)[\\s\\S]*?fs\\.linkSync\\(claimPath, lockPath\\)/,
+    /fs\.writeFileSync\(fd,[\s\S]*?fs\.fsyncSync\(fd\)[\s\S]*?fs\.closeSync\(fd\)[\s\S]*?fs\.linkSync\(claimPath, lockPath\)/,
     'the complete owner record must be fsynced before atomic no-overwrite publication',
   );
   assert.doesNotMatch(
     lockSource,
-    /fs\\.openSync\\(lockPath,\\s*'wx'/,
+    /fs\.openSync\(lockPath,\s*'wx'/,
     'the public lock path must never be created empty before owner metadata exists',
   );
   assert.match(
     lockSource,
-    /if \\(!owner\\)[\\s\\S]*?return false;/,
+    /if \(!owner\)[\s\S]*?return false;/,
     'an ownerless or malformed lock must fail closed rather than be reclaimed by age',
   );
 });
