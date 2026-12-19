@@ -1,0 +1,233 @@
+import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+const HOSTNAME = os.hostname();
+const POLL_MS = 25;
+const SYNC_WAIT_TIMEOUT_MS = 15_000;
+const ASYNC_WAIT_TIMEOUT_MS = 60_000;
+const INCOMPLETE_LOCK_STALE_MS = 30_000;
+const SYNC_WAIT_CELL = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+
+interface LockOwner {
+  pid: number;
+  hostname: string;
+  token: string;
+  acquiredAt: string;
+}
+
+interface LockLease {
+  fd: number;
+  token: string;
+}
+
+function lockOwnerPath(lockPath: string): string {
+  return `${lockPath}.owner`;
+}
+
+function reaperPath(lockPath: string): string {
+  return `${lockPath}.reaper`;
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EPERM') return true;
+    if (code === 'ESRCH') return false;
+    // Unknown OS errors are not proof that the process is dead.
+    return true;
+  }
+}
+
+function readOwner(lockPath: string): LockOwner | undefined {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as Partial<LockOwner>;
+    if (
+      !Number.isInteger(parsed.pid) ||
+      (parsed.pid ?? 0) <= 0 ||
+      typeof parsed.token !== 'string' ||
+      parsed.token.length < 16
+    ) return undefined;
+    return {
+      pid: parsed.pid as number,
+      hostname: typeof parsed.hostname === 'string' ? parsed.hostname : HOSTNAME,
+      token: parsed.token,
+      acquiredAt: typeof parsed.acquiredAt === 'string' ? parsed.acquiredAt : '',
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function isStaleLock(lockPath: string): boolean {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(lockPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+
+  const owner = readOwner(lockPath);
+  if (!owner) {
+    // A process may die between exclusive creation and writing its owner
+    // record. Only reclaim an incomplete lock after a conservative grace.
+    return Date.now() - stat.mtimeMs > INCOMPLETE_LOCK_STALE_MS;
+  }
+  if (owner.hostname !== HOSTNAME) return false;
+  return !isProcessAlive(owner.pid);
+}
+
+function tryReclaimStaleLock(lockPath: string): boolean {
+  const reaper = reaperPath(lockPath);
+  try {
+    fs.mkdirSync(reaper, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  }
+
+  try {
+    // Recheck while holding the short-lived reaper directory. This prevents
+    // two contenders from deleting a newly acquired live lock after both
+    // observed the same stale owner.
+    if (!isStaleLock(lockPath)) return false;
+    const quarantine = `${lockPath}.stale-${process.pid}-${randomUUID()}`;
+    try {
+      fs.renameSync(lockPath, quarantine);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    }
+    try {
+      fs.unlinkSync(quarantine);
+    } catch (error) {
+      // Keep the quarantined lock rather than putting an uncertain lock back
+      // into the live path. The next writer will report a timeout clearly.
+      throw error;
+    }
+    return true;
+  } finally {
+    fs.rmSync(reaper, { recursive: true, force: true });
+  }
+}
+
+function createLease(lockPath: string): LockLease | undefined {
+  let fd: number;
+  try {
+    fd = fs.openSync(lockPath, 'wx', 0o600);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined;
+    throw error;
+  }
+
+  const token = randomUUID();
+  try {
+    const owner: LockOwner = {
+      pid: process.pid,
+      hostname: HOSTNAME,
+      token,
+      acquiredAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(fd, `${JSON.stringify(owner)}\n`, 'utf8');
+    fs.fsyncSync(fd);
+    return { fd, token };
+  } catch (error) {
+    try { fs.closeSync(fd); } catch { /* preserve the write error */ }
+    try { fs.unlinkSync(lockPath); } catch { /* preserve the write error */ }
+    throw error;
+  }
+}
+
+function waitSync(ms: number): void {
+  Atomics.wait(SYNC_WAIT_CELL, 0, 0, ms);
+}
+
+function ownerIsCurrentProcess(lockPath: string): boolean {
+  const owner = readOwner(lockPath);
+  return owner?.hostname === HOSTNAME && owner.pid === process.pid;
+}
+
+function lockTimeoutError(lockPath: string, timeoutMs: number): Error {
+  let ownerText = 'owner metadata unavailable';
+  const owner = readOwner(lockPath);
+  if (owner) ownerText = `pid ${owner.pid} on ${owner.hostname}`;
+  return new Error(
+    `Timed out after ${timeoutMs}ms waiting for Fleet lock ${path.basename(lockPath)} (${ownerText}). The write was not started; inspect the owner before manual recovery.`,
+  );
+}
+
+function releaseLease(lockPath: string, lease: LockLease): void {
+  fs.closeSync(lease.fd);
+  const current = readOwner(lockPath);
+  if (!current || current.token !== lease.token || current.pid !== process.pid || current.hostname !== HOSTNAME) {
+    throw new Error(`Fleet lock ownership changed before release: ${path.basename(lockPath)}.`);
+  }
+  fs.unlinkSync(lockPath);
+}
+
+export function withFleetFileLock<T>(filePath: string, operation: () => T): T {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const deadline = Date.now() + SYNC_WAIT_TIMEOUT_MS;
+  for (;;) {
+    if (fs.existsSync(reaperPath(filePath))) {
+      if (Date.now() >= deadline) throw lockTimeoutError(filePath, SYNC_WAIT_TIMEOUT_MS);
+      waitSync(POLL_MS);
+      continue;
+    }
+
+    const lease = createLease(filePath);
+    if (lease) {
+      try {
+        return operation();
+      } finally {
+        releaseLease(filePath, lease);
+      }
+    }
+
+    // Blocking the event loop while an async transaction in this same process
+    // owns the lock would prevent that transaction from ever releasing it.
+    // Fail closed in this one case; external processes are serialized below.
+    if (ownerIsCurrentProcess(filePath)) {
+      throw new Error(
+        `Fleet lock ${path.basename(filePath)} is already held by an async mutation in this process; nested synchronous mutation was refused to avoid deadlock.`,
+      );
+    }
+
+    tryReclaimStaleLock(filePath);
+    if (Date.now() >= deadline) throw lockTimeoutError(filePath, SYNC_WAIT_TIMEOUT_MS);
+    waitSync(POLL_MS);
+  }
+}
+
+export async function withFleetFileLockAsync<T>(
+  filePath: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const deadline = Date.now() + ASYNC_WAIT_TIMEOUT_MS;
+  for (;;) {
+    if (fs.existsSync(reaperPath(filePath))) {
+      if (Date.now() >= deadline) throw lockTimeoutError(filePath, ASYNC_WAIT_TIMEOUT_MS);
+      await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
+      continue;
+    }
+
+    const lease = createLease(filePath);
+    if (lease) {
+      try {
+        return await operation();
+      } finally {
+        releaseLease(filePath, lease);
+      }
+    }
+
+    tryReclaimStaleLock(filePath);
+    if (Date.now() >= deadline) throw lockTimeoutError(filePath, ASYNC_WAIT_TIMEOUT_MS);
+    await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
