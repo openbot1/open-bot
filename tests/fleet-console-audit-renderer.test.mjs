@@ -178,8 +178,9 @@ test('Fleet audit tab renders correlated and unresolved transactions without raw
         .find((element) => /audit/i.test(element.textContent || ''));
       if (!tab) return false;
       tab.click();
-      return tab.getAttribute('aria-pressed') === 'true';
+      return true;
     })()`), true);
+    await cdp.waitFor('Array.from(document.querySelectorAll(".fleet-console-tab")).some((tab) => /audit/i.test(tab.textContent || "") && tab.getAttribute("aria-pressed") === "true")', 5_000, 'Audit tab selection');
     await cdp.waitFor('document.querySelectorAll(".fleet-console-audit-event").length === 3', 15_000, 'three fixture audit events');
     await cdp.waitFor('document.querySelector(".fleet-console-audit-phase[data-phase=unresolved]") !== null', 5_000, 'unresolved transaction phase');
     await cdp.waitFor('document.querySelector("[role=status]")?.textContent?.includes("verified")', 5_000, 'hash-chain verification status');
