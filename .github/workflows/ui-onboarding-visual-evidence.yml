@@ -16,7 +16,6 @@ on:
   push:
     branches:
       - main
-      - ui/onboarding-professional-first-run-20261219
     paths:
       - "apps/desktop/src/renderer/components/OnboardingView.tsx"
       - "apps/desktop/src/renderer/components/OnboardingView.css"
