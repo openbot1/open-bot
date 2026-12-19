@@ -336,6 +336,29 @@ export function listFleetAuditEvents(
   return limit === undefined ? filtered : filtered.slice(-limit);
 }
 
+export interface FleetDecisionRendererEvent {
+  id: string;
+  seq: number;
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  decision: 'allow' | 'deny';
+}
+
+/** IPC-safe decision projection; arbitrary reason/detail text never crosses to the renderer. */
+export function projectFleetDecisionRendererEvent(event: FleetDecision): FleetDecisionRendererEvent {
+  return {
+    id: event.id.slice(0, 96),
+    seq: event.seq,
+    at: event.at,
+    actor: event.actor.slice(0, 128),
+    action: event.action.slice(0, 160),
+    target: event.target.slice(0, 256),
+    decision: event.decision,
+  };
+}
+
 export interface FleetAuditRendererEvent {
   id: string;
   seq: number;
@@ -467,9 +490,12 @@ export function verifyFleetDecisionLog(rootDir: string): AuditVerifyResult {
 
 export function listFleetDecisions(
   rootDir: string,
-  filter: { actor?: string; action?: string; target?: string; decision?: 'allow' | 'deny'; since?: number; until?: number } = {},
+  filter: { actor?: string; action?: string; target?: string; decision?: 'allow' | 'deny'; since?: number; until?: number; limit?: number } = {},
 ): FleetDecision[] {
-  return readFleetDecisions(rootDir).filter((d) => {
+  const limit = typeof filter.limit === 'number' && Number.isFinite(filter.limit)
+    ? Math.max(1, Math.min(500, Math.floor(filter.limit)))
+    : undefined;
+  const filtered = readFleetDecisions(rootDir).filter((d) => {
     if (filter.actor !== undefined && d.actor !== filter.actor) return false;
     if (filter.action !== undefined && d.action !== filter.action) return false;
     if (filter.target !== undefined && d.target !== filter.target) return false;
@@ -478,4 +504,5 @@ export function listFleetDecisions(
     if (filter.until !== undefined && d.at > filter.until) return false;
     return true;
   });
+  return limit === undefined ? filtered : filtered.slice(-limit);
 }
