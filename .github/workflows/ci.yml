@@ -132,6 +132,14 @@ jobs:
       - name: Fleet audit lock serializes service lifecycle
         run: node --test --test-name-pattern="service start waits for audit lock" tests/fleet-manager.test.mjs
 
+      # Multiple independent FleetManager processes update one shared registry.
+      - name: Fleet registry mutations serialize across independent processes
+        run: node --test --test-name-pattern="independent processes serialize Fleet registry mutations" tests/fleet-manager.test.mjs
+
+      # The Console user-directory writer must also fail closed on audit-lock contention.
+      - name: Fleet Console mutation fails closed on held audit lock
+        run: node --test --test-name-pattern="held audit lock refuses role change before user snapshot mutation" tests/fleet-console-v102.test.mjs
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'

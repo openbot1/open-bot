@@ -3,6 +3,7 @@
  * (máy 8 core / 16GB RAM / 300GB trống) + worker thật.
  */
 import test from 'node:test';
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -565,6 +566,102 @@ test('manager: service start waits for audit lock before touching registry or pr
   } finally {
     releaseHolder?.();
     await Promise.allSettled([holderPromise, startPromise].filter(Boolean));
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+
+test('manager: independent processes serialize Fleet registry mutations and preserve audit hash chain', async () => {
+  const { rootDir, manager } = makeManager();
+  const coordinationDir = path.join(rootDir, 'multi-process-coordination');
+  const startFile = path.join(coordinationDir, 'start');
+  const managerModuleUrl = new URL('../packages/core/dist/fleet/manager.js', import.meta.url).href;
+  const names = ['writer-alpha', 'writer-bravo', 'writer-charlie', 'writer-delta'];
+  const children = [];
+
+  try {
+    const created = await manager.createWorkspace({ name: 'multi-process-audit', osUser: 'multi-process-audit' }, 'root');
+    fs.mkdirSync(coordinationDir, { recursive: true });
+
+    const childSource = `
+      import { FleetManager } from ${JSON.stringify(managerModuleUrl)};
+      import { existsSync, writeFileSync } from 'node:fs';
+      const [rootDir, workspaceId, name, actor, readyFile, startFile] = process.argv.slice(1);
+      writeFileSync(readyFile, 'ready');
+      const deadline = Date.now() + 15000;
+      while (!existsSync(startFile)) {
+        if (Date.now() >= deadline) throw new Error('parent did not release the multi-process start barrier');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const manager = new FleetManager({ rootDir });
+      const renamed = manager.renameWorkspace(workspaceId, name, actor);
+      process.stdout.write(renamed.name);
+    `;
+
+    for (let index = 0; index < names.length; index += 1) {
+      const readyFile = path.join(coordinationDir, `ready-${index}`);
+      const child = spawn(process.execPath, [
+        '--input-type=module',
+        '-e',
+        childSource,
+        rootDir,
+        created.id,
+        names[index],
+        `independent-writer-${index}`,
+        readyFile,
+        startFile,
+      ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => { stdout += chunk; });
+      child.stderr.on('data', (chunk) => { stderr += chunk; });
+      const done = new Promise((resolve) => {
+        child.once('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
+        child.once('error', (error) => resolve({ code: null, signal: null, stdout, stderr: String(error) }));
+      });
+      children.push({ child, readyFile, done });
+    }
+
+    const readyDeadline = Date.now() + 15000;
+    while (!children.every(({ readyFile }) => fs.existsSync(readyFile)) && Date.now() < readyDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(
+      children.every(({ readyFile }) => fs.existsSync(readyFile)),
+      'all independent FleetManager processes must reach the barrier before any registry mutation begins',
+    );
+
+    fs.writeFileSync(startFile, 'go');
+    const results = await Promise.all(children.map(({ done }) => done));
+    assert.ok(
+      results.every((result) => result.code === 0),
+      `all independent writers must exit successfully: ${JSON.stringify(results)}`,
+    );
+    assert.ok(names.includes(manager.getWorkspace(created.id).name), 'the final registry snapshot must be one complete writer result');
+
+    const mutationEvents = manager.listAudit().filter((event) =>
+      event.action === 'workspace.rename.requested' || event.action === 'workspace.rename.applied',
+    );
+    const requested = mutationEvents.filter((event) => event.action === 'workspace.rename.requested');
+    const applied = mutationEvents.filter((event) => event.action === 'workspace.rename.applied');
+    assert.equal(requested.length, names.length);
+    assert.equal(applied.length, names.length);
+    const appliedByTransaction = new Map(applied.map((event) => [event.detail?.transactionId, event]));
+    for (const intent of requested) {
+      const resolution = appliedByTransaction.get(intent.detail?.transactionId);
+      assert.ok(resolution, 'every durable registry intent must have its own applied resolution');
+      assert.equal(resolution.seq, intent.seq + 1, 'each transaction pair must remain contiguous under the shared lock');
+    }
+    assert.deepEqual(manager.verifyAudit().ok, true, 'the complete cross-process hash chain must verify');
+  } finally {
+    fs.writeFileSync(startFile, 'release');
+    for (const { child } of children) {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+    }
+    await Promise.allSettled(children.map(({ done }) => done));
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
