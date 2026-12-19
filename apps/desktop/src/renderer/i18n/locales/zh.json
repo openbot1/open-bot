@@ -1,6 +1,9 @@
 {
   "a2a.actionError": "无法完成 A2A 操作。请检查代理并重试。",
   "a2a.back": "← 返回聊天",
+  "a2a.copiedResult": "已复制到剪贴板。",
+  "a2a.copyFailed": "无法复制结果。",
+  "a2a.copyResult": "复制结果",
   "a2a.empty": "暂无受信任的 A2A 智能体。",
   "a2a.emptyResult": "（空）",
   "a2a.intro": "通过 A2A 标准，将工作委派给 open-bot 之外的专业智能体。只有你在此信任的智能体才能被机器人通过 a2a_send 工具调用——机器人绝不能自行信任陌生的智能体。",

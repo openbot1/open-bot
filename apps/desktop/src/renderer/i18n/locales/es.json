@@ -1,6 +1,9 @@
 {
   "a2a.actionError": "No se pudo completar la acción A2A. Comprueba el agente e inténtalo de nuevo.",
   "a2a.back": "← Volver al chat",
+  "a2a.copiedResult": "Copiado al portapapeles.",
+  "a2a.copyFailed": "No se pudo copiar el resultado.",
+  "a2a.copyResult": "Copiar resultado",
   "a2a.empty": "Aún no hay agentes A2A de confianza.",
   "a2a.emptyResult": "(Vacío)",
   "a2a.intro": "Delega trabajo a un agente especialista fuera de open-bot mediante el estándar A2A. Solo los agentes en los que confíes aquí podrán ser llamados por los bots con la herramienta a2a_send: un bot nunca puede confiar por sí mismo en un agente desconocido.",

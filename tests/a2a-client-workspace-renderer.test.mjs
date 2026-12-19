@@ -389,6 +389,50 @@ test('A2A client route renders accessible trust/verification/task/network contro
   assert.equal(await setInputValue('.a2a-client-trial input', 'Summarize this test paragraph.'), true);
   assert.equal(await click('.a2a-client-trial .a2a-client-button--primary'), true);
   await waitFor('document.querySelector(".a2a-client-task-result") !== null', 5_000, 'trial task result');
+  await evalJs('window.__a2aClipboardWrites = []; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value) => { window.__a2aClipboardWrites.push(value); } } }); document.execCommand = () => false;');
+  assert.equal(await click('[data-testid="a2a-copy-task-result"]'), true);
+  await waitFor(
+    'document.querySelector("[data-testid=a2a-copy-task-result-status]")?.textContent?.trim() === "Đã sao chép vào khay nhớ tạm."',
+    5_000,
+    'successful A2A task-result copy announcement',
+  );
+  assert.deepEqual(
+    await evalJs('window.__a2aClipboardWrites'),
+    ['Deterministic A2A test response.'],
+    'copy action must copy exactly the task response displayed to the user',
+  );
+
+  await setViewport(1280, 850);
+  await evalJs('document.querySelector(".a2a-client-task-result")?.scrollIntoView({ block: "center" })');
+  await sleep(200);
+  await captureScreenshot('a2a-client-task-result-copied-desktop.png', 1280, 850);
+
+  const fallbackFocusBefore = await evalJs('(() => { window.__a2aExecCommandCalls = 0; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("clipboard permission denied"); } } }); document.execCommand = () => { window.__a2aExecCommandCalls += 1; return true; }; const button = document.querySelector("[data-testid=a2a-copy-task-result]"); button.focus(); button.click(); return document.activeElement === button; })()');
+  assert.equal(fallbackFocusBefore, true, 'copy control should own focus before the fallback starts');
+  await waitFor(
+    'document.querySelector("[data-testid=a2a-copy-task-result-status]")?.textContent?.trim() === "Đã sao chép vào khay nhớ tạm."',
+    5_000,
+    'successful selection-based clipboard fallback announcement',
+  );
+  assert.equal(
+    await evalJs('window.__a2aExecCommandCalls'),
+    1,
+    'clipboard API rejection should invoke the selection-based copy fallback exactly once',
+  );
+  assert.equal(
+    await evalJs('document.activeElement === document.querySelector("[data-testid=a2a-copy-task-result]")'),
+    true,
+    'selection fallback should restore keyboard focus to the copy control',
+  );
+
+  await evalJs('Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("clipboard permission denied"); } } }); document.execCommand = () => false;');
+  assert.equal(await click('[data-testid="a2a-copy-task-result"]'), true);
+  await waitFor(
+    'document.querySelector("[data-testid=a2a-copy-task-result-status]")?.textContent?.trim() === "Không sao chép được kết quả."',
+    5_000,
+    'honest A2A task-result copy failure announcement',
+  );
+
   await setViewport(1280, 850);
   await evalJs('document.querySelector(".a2a-client-task-result")?.scrollIntoView({ block: "center" })');
   await sleep(200);
@@ -444,4 +488,18 @@ test('A2A trusted-agent load errors are sanitized and retry restores the list', 
   await waitFor('document.querySelector(".a2a-client-agent") !== null', 5_000, 'trusted-agent list after retry');
   const listCalls = (await getCalls()).filter((call) => call.method === 'listTrustedA2aAgents');
   assert.equal(listCalls.length, 2);
+});
+
+
+test('A2A task-result copy labels are localized in every supported desktop locale', () => {
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(fs.readFileSync(
+      path.join(REPO, 'apps/desktop/src/renderer/i18n/locales', locale + '.json'),
+      'utf8',
+    ));
+    for (const key of ['a2a.copyResult', 'a2a.copiedResult', 'a2a.copyFailed']) {
+      assert.equal(typeof messages[key], 'string', locale + ' ' + key);
+      assert.ok(messages[key].length > 0, locale + ' ' + key + ' must not be empty');
+    }
+  }
 });

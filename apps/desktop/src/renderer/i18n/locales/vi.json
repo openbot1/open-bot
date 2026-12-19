@@ -1,6 +1,9 @@
 {
   "a2a.actionError": "Không thể hoàn tất thao tác A2A. Hãy kiểm tra agent và thử lại.",
   "a2a.back": "← Quay lại chat",
+  "a2a.copiedResult": "Đã sao chép vào khay nhớ tạm.",
+  "a2a.copyFailed": "Không sao chép được kết quả.",
+  "a2a.copyResult": "Sao chép kết quả",
   "a2a.empty": "Chưa có agent A2A nào được tin tưởng.",
   "a2a.emptyResult": "(Trống)",
   "a2a.intro": "Giao việc cho agent chuyên biệt bên ngoài qua chuẩn A2A. Chỉ agent bạn tin tưởng ở đây mới được bot gọi qua công cụ a2a_send — bot không tự tin tưởng agent lạ.",
