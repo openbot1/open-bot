@@ -134,8 +134,7 @@ test('fleet audit transaction: competing OS process waits for an async writer an
     child.stderr.on('data', (chunk) => { stderr += chunk; });
 
     let output = '';
-    try {
-      await new Promise((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error('child process did not acquire the Fleet audit lock in time: ' + stderr));
       }, 5_000);
