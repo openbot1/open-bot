@@ -126,7 +126,7 @@ function createLease(lockPath: string): LockLease | undefined {
   let fd: number | undefined;
   try {
     fd = fs.openSync(claimPath, 'wx', 0o600);
-    fs.writeFileSync(fd, `${JSON.stringify(owner)}\\n`, 'utf8');
+    fs.writeFileSync(fd, `${JSON.stringify(owner)}\n`, 'utf8');
     fs.fsyncSync(fd);
     fs.closeSync(fd);
     fd = undefined;
