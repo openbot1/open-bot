@@ -2944,6 +2944,7 @@
   "fleetConsole.auditLoadError": "Could not load Fleet audit history.",
   "fleetConsole.auditPhaseApplied": "Applied",
   "fleetConsole.auditPhaseFailed": "Failed",
+  "fleetConsole.auditPhaseIntent": "Intent recorded",
   "fleetConsole.auditPhaseRequested": "Requested",
   "fleetConsole.auditPhaseUnresolved": "Outcome unresolved",
   "fleetConsole.auditRefresh": "Refresh history",
