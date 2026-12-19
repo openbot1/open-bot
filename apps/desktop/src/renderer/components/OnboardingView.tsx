@@ -48,29 +48,25 @@ export default function OnboardingView({
 
           <div className="onboarding-content">
             <div className="onboarding-steps-column">
-              <div className="onboarding-section-heading">
-                <span className="onboarding-eyebrow">01 — 03</span>
-                <h2>{t('onboarding.step1Title').replace(/^1\.\s*/, '')}</h2>
-              </div>
               <ol className="onboarding-steps">
                 <li className="onboarding-step">
                   <span className="onboarding-step-index" aria-hidden="true">01</span>
                   <div className="onboarding-step-copy">
-                    <h3>{t('onboarding.step1Title').replace(/^1\.\s*/, '')}</h3>
+                    <h3>{t('onboarding.step1Title')}</h3>
                     <p>{t('onboarding.step1Text')}</p>
                   </div>
                 </li>
                 <li className="onboarding-step">
                   <span className="onboarding-step-index" aria-hidden="true">02</span>
                   <div className="onboarding-step-copy">
-                    <h3>{t('onboarding.step2Title').replace(/^2\.\s*/, '')}</h3>
+                    <h3>{t('onboarding.step2Title')}</h3>
                     <p>{t('onboarding.step2Text')}</p>
                   </div>
                 </li>
                 <li className="onboarding-step">
                   <span className="onboarding-step-index" aria-hidden="true">03</span>
                   <div className="onboarding-step-copy">
-                    <h3>{t('onboarding.step3Title').replace(/^3\.\s*/, '')}</h3>
+                    <h3>{t('onboarding.step3Title')}</h3>
                     <p>{t('onboarding.step3Text')}</p>
                   </div>
                 </li>
