@@ -1,0 +1,144 @@
+.automation-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.automation-workspace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.automation-workspace-title {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.automation-workspace-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.automation-workspace-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 0;
+  border-bottom: 1px solid var(--border);
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.automation-workspace-tab {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.automation-workspace-tab:hover {
+  color: var(--text);
+  background: var(--bg-panel);
+}
+
+.automation-workspace-tab.is-selected {
+  border-color: var(--border);
+  border-bottom-color: var(--accent);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.automation-workspace-tab:focus-visible,
+.automation-workspace-panel:focus-visible,
+.automation-run-history-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.automation-workspace-seed {
+  white-space: nowrap;
+}
+
+.automation-workspace-panel {
+  min-width: 0;
+}
+
+.automation-run-history-row {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.automation-run-history-row:hover {
+  border-color: var(--border);
+  background: var(--bg-panel);
+}
+
+@media (max-width: 640px) {
+  .automation-workspace-header {
+    align-items: flex-start;
+  }
+
+  .automation-workspace-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .automation-workspace-tabs {
+    width: 100%;
+  }
+
+  .automation-workspace-tab {
+    flex: 1 0 auto;
+  }
+
+  .automation-workspace-seed {
+    width: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .automation-workspace-tab.is-selected,
+  .automation-run-history-row:hover {
+    border-color: ButtonText;
+  }
+
+  .automation-workspace-tab:focus-visible,
+  .automation-workspace-panel:focus-visible,
+  .automation-run-history-row:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
