@@ -65,6 +65,42 @@ function readChainedEvents(rootDir: string, file: string): AuditEvent[] {
   return events;
 }
 
+/**
+ * Serializes writers across desktop, CLI and other processes sharing one fleet
+ * directory. A stale lock is intentionally not removed automatically: the
+ * operator must confirm that no writer is alive before manual recovery.
+ */
+function withAuditFileLock<T>(filePath: string, operation: () => T): T {
+  const lockPath = `${filePath}.lock`;
+  let lockFd: number;
+  try {
+    lockFd = fs.openSync(lockPath, 'wx', 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(
+        `${path.basename(filePath)} is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
+      );
+    }
+    throw err;
+  }
+
+  try {
+    fs.writeFileSync(
+      lockFd,
+      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\\n`,
+      'utf8',
+    );
+    fs.fsyncSync(lockFd);
+    return operation();
+  } finally {
+    try {
+      fs.closeSync(lockFd);
+    } finally {
+      fs.unlinkSync(lockPath);
+    }
+  }
+}
+
 function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventInput): AuditEvent {
   if (typeof input.actor !== 'string' || input.actor.trim().length === 0) {
     throw new Error('fleet log cần actor không rỗng.');
@@ -75,53 +111,61 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
   if (typeof input.target !== 'string' || input.target.trim().length === 0) {
     throw new Error('fleet log cần target không rỗng.');
   }
+
   const filePath = logPath(rootDir, file);
-  const integrity = verifyChainedLog(rootDir, file);
-  if (!integrity.ok) {
-    throw new Error(
-      `${file} cannot be appended because its existing hash chain failed verification at line ${integrity.badLine}.`,
-    );
-  }
-  const existing = readChainedEvents(rootDir, file);
-  const last = existing.length > 0 ? existing[existing.length - 1] : undefined;
-  const event: AuditEvent = {
-    id: `audit-${randomUUID()}`,
-    seq: (last?.seq ?? 0) + 1,
-    at: Date.now(),
-    actor: input.actor,
-    action: input.action,
-    target: input.target,
-    ...(input.detail !== undefined ? { detail: input.detail } : {}),
-    prevHash: last?.hash ?? AUDIT_GENESIS_PREV_HASH,
-    hash: '',
-  };
-  event.hash = computeAuditHash(event);
   const directory = path.dirname(filePath);
   fs.mkdirSync(directory, { recursive: true });
-  const existed = fs.existsSync(filePath);
-  const fd = fs.openSync(filePath, 'a', 0o600);
-  try {
-    fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, { encoding: 'utf8' });
-    // Quota mutations use this event as a write-ahead intent: make the
-    // audit bytes durable before the quota snapshot is atomically replaced.
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  if (!existed) {
-    // Directory fsync is supported on POSIX; best-effort where directories
-    // cannot be opened as file descriptors (for example Windows).
-    let directoryFd: number | undefined;
-    try {
-      directoryFd = fs.openSync(directory, fs.constants.O_RDONLY);
-      fs.fsyncSync(directoryFd);
-    } catch {
-      // The file itself was fsynced; directory sync is platform-dependent.
-    } finally {
-      if (directoryFd !== undefined) fs.closeSync(directoryFd);
+
+  return withAuditFileLock(filePath, () => {
+    // The inter-process lock must cover read/verify/sequence allocation/write;
+    // otherwise two processes could append the same seq/prevHash concurrently.
+    const integrity = verifyChainedLog(rootDir, file);
+    if (!integrity.ok) {
+      throw new Error(
+        `${file} cannot be appended because its existing hash chain failed verification at line ${integrity.badLine}.`,
+      );
     }
-  }
-  return event;
+    const existing = readChainedEvents(rootDir, file);
+    const last = existing.length > 0 ? existing[existing.length - 1] : undefined;
+    const event: AuditEvent = {
+      id: `audit-${randomUUID()}`,
+      seq: (last?.seq ?? 0) + 1,
+      at: Date.now(),
+      actor: input.actor,
+      action: input.action,
+      target: input.target,
+      ...(input.detail !== undefined ? { detail: input.detail } : {}),
+      prevHash: last?.hash ?? AUDIT_GENESIS_PREV_HASH,
+      hash: '',
+    };
+    event.hash = computeAuditHash(event);
+
+    const existed = fs.existsSync(filePath);
+    const fd = fs.openSync(filePath, 'a', 0o600);
+    try {
+      fs.writeFileSync(fd, `${JSON.stringify(event)}\\n`, { encoding: 'utf8' });
+      // Quota mutations use this event as a write-ahead intent: make the
+      // audit bytes durable before the quota snapshot is atomically replaced.
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    if (!existed) {
+      // Directory fsync is supported on POSIX; best-effort where directories
+      // cannot be opened as file descriptors (for example Windows).
+      let directoryFd: number | undefined;
+      try {
+        directoryFd = fs.openSync(directory, fs.constants.O_RDONLY);
+        fs.fsyncSync(directoryFd);
+      } catch {
+        // The file itself was fsynced; directory sync is platform-dependent.
+      } finally {
+        if (directoryFd !== undefined) fs.closeSync(directoryFd);
+      }
+    }
+    return event;
+  });
 }
 
 function verifyChainedLog(rootDir: string, file: string): AuditVerifyResult {
