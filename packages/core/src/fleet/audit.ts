@@ -17,6 +17,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { withFleetFileLock, withFleetFileLockAsync } from './fileLock';
 import { randomUUID } from 'node:crypto';
 import {
   AUDIT_GENESIS_PREV_HASH,
@@ -66,41 +67,9 @@ function readChainedEvents(rootDir: string, file: string): AuditEvent[] {
   return events;
 }
 
-/**
- * Serializes writers across desktop, CLI and other processes sharing one fleet
- * directory. A stale lock is intentionally not removed automatically: the
- * operator must confirm that no writer is alive before manual recovery.
- */
+/** Serialize cooperative writers and recover locks whose local owner process exited. */
 function withAuditFileLock<T>(filePath: string, operation: () => T): T {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const lockPath = `${filePath}.lock`;
-  let lockFd: number;
-  try {
-    lockFd = fs.openSync(lockPath, 'wx', 0o600);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(
-        `${path.basename(filePath)} is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
-      );
-    }
-    throw err;
-  }
-
-  try {
-    fs.writeFileSync(
-      lockFd,
-      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
-      'utf8',
-    );
-    fs.fsyncSync(lockFd);
-    return operation();
-  } finally {
-    try {
-      fs.closeSync(lockFd);
-    } finally {
-      fs.unlinkSync(lockPath);
-    }
-  }
+  return withFleetFileLock(filePath, operation);
 }
 
 function appendChainedEventUnlocked(rootDir: string, file: string, input: NewAuditEventInput): AuditEvent {
@@ -168,34 +137,7 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
 }
 
 async function withAuditFileLockAsync<T>(filePath: string, operation: () => Promise<T>): Promise<T> {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const lockPath = `${filePath}.lock`;
-  let lockFd: number;
-  try {
-    lockFd = fs.openSync(lockPath, 'wx', 0o600);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(
-        `${path.basename(filePath)} is locked by another writer. If no writer is active, inspect and remove the stale lock ${path.basename(lockPath)} manually before retrying.`,
-      );
-    }
-    throw err;
-  }
-  try {
-    fs.writeFileSync(
-      lockFd,
-      `${JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() })}\n`,
-      'utf8',
-    );
-    fs.fsyncSync(lockFd);
-    return await operation();
-  } finally {
-    try {
-      fs.closeSync(lockFd);
-    } finally {
-      fs.unlinkSync(lockPath);
-    }
-  }
+  return withFleetFileLockAsync(filePath, operation);
 }
 
 function mutationAuditInput(input: NewAuditEventInput, phase: 'requested' | 'applied' | 'failed', transactionId: string): NewAuditEventInput {
