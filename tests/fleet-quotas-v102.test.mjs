@@ -22,8 +22,10 @@ import {
   evaluateBotQuota,
   getBotQuota,
   loadBotQuotas,
+  readFleetAuditEvents,
   removeBotQuota,
   setBotQuota,
+  verifyFleetAuditLog,
   summarizeBotUsage,
   validateBotQuota,
 } from '../packages/core/dist/fleet/index.js';
@@ -83,9 +85,23 @@ test('quotas: set/get/remove/list, replace keeps one row per bot', () => {
   assert.equal(loadBotQuotas(dir).length, 1);
   assert.equal(getBotQuota(dir, 'bot-1')?.cpuCoresMax, 2);
   assert.equal(getBotQuota(dir, 'bot-1')?.warnPercent, 0.5);
-  assert.equal(removeBotQuota(dir, 'bot-1'), true);
-  assert.equal(removeBotQuota(dir, 'bot-1'), false);
+  assert.deepEqual(
+    readFleetAuditEvents(dir).map((event) => event.action),
+    ['quota.set', 'quota.set'],
+  );
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 2 });
+  assert.equal(readFleetAuditEvents(dir)[0].actor, 'admin');
+  assert.equal(readFleetAuditEvents(dir)[0].target, 'bot:bot-1');
+  assert.equal(readFleetAuditEvents(dir)[0].detail?.cpuCoresMax, 1);
+  assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), true);
+  assert.equal(removeBotQuota(dir, 'bot-1', 'admin'), false);
   assert.equal(getBotQuota(dir, 'bot-1'), undefined);
+  const auditEvents = readFleetAuditEvents(dir);
+  assert.deepEqual(auditEvents.map((event) => event.action), ['quota.set', 'quota.set', 'quota.remove']);
+  assert.equal(auditEvents[2].actor, 'admin');
+  assert.equal(auditEvents[2].target, 'bot:bot-1');
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
+  assert.throws(() => removeBotQuota(dir, 'bot-1', '  '), /removedBy/);
   assert.throws(
     () => setBotQuota(dir, { botId: 'bot-2', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB }, '  '),
     /updatedBy/,
