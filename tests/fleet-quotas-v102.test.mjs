@@ -205,7 +205,7 @@ test('quotas: an active audit writer lock blocks set and remove before state cha
   const lockPath = `${auditPath}.lock`;
 
   // Simulate a different process holding the exclusive append lock.
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\\n', 'utf8');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
   assert.throws(
     () => setBotQuota(
       dir,
@@ -226,7 +226,7 @@ test('quotas: an active audit writer lock blocks set and remove before state cha
     { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
     'admin',
   );
-  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\\n', 'utf8');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
   assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), /locked by another writer/);
   assert.deepEqual(loadBotQuotas(dir), [original]);
   assert.throws(() => readFleetAuditEvents(dir), /locked by another writer/);
