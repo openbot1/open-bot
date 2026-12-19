@@ -2944,6 +2944,7 @@
   "fleetConsole.auditLoadError": "Fleet 監査履歴を読み込めませんでした。",
   "fleetConsole.auditPhaseApplied": "適用済み",
   "fleetConsole.auditPhaseFailed": "失敗",
+  "fleetConsole.auditPhaseIntent": "意図を記録済み",
   "fleetConsole.auditPhaseRequested": "要求済み",
   "fleetConsole.auditPhaseUnresolved": "結果未確定",
   "fleetConsole.auditRefresh": "履歴を更新",
