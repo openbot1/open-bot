@@ -48,21 +48,21 @@ export default function OnboardingView({
                 <li className="onboarding-step">
                   <span className="onboarding-step-index" aria-hidden="true">01</span>
                   <div className="onboarding-step-copy">
-                    <h3>{t('onboarding.step1Title')}</h3>
+                    <h2>{t('onboarding.step1Title')}</h2>
                     <p>{t('onboarding.step1Text')}</p>
                   </div>
                 </li>
                 <li className="onboarding-step">
                   <span className="onboarding-step-index" aria-hidden="true">02</span>
                   <div className="onboarding-step-copy">
-                    <h3>{t('onboarding.step2Title')}</h3>
+                    <h2>{t('onboarding.step2Title')}</h2>
                     <p>{t('onboarding.step2Text')}</p>
                   </div>
                 </li>
                 <li className="onboarding-step">
                   <span className="onboarding-step-index" aria-hidden="true">03</span>
                   <div className="onboarding-step-copy">
-                    <h3>{t('onboarding.step3Title')}</h3>
+                    <h2>{t('onboarding.step3Title')}</h2>
                     <p>{t('onboarding.step3Text')}</p>
                   </div>
                 </li>
