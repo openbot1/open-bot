@@ -2951,6 +2951,7 @@
   "fleetConsole.auditTarget": "Destino",
   "fleetConsole.auditTitle": "Historial de auditoría de Fleet",
   "fleetConsole.auditTransaction": "Transacción",
+  "fleetConsole.auditUnresolvedSummary": "{count} transacciones de auditoría sin resolver en el historial mostrado.",
   "fleetConsole.auditVerified": "Cadena de hashes verificada",
   "fleetConsole.auditVerify": "Verificar integridad",
   "fleetConsole.auditVerifyError": "No se pudo verificar el historial de auditoría de Fleet.",
