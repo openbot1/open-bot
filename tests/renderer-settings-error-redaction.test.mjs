@@ -50,6 +50,10 @@ test('credential-like messages are redacted while ordinary settings feedback rem
     'AWS credential AKIAABCDEFGHIJKLMNOP',
     'X-API-Key: INLINE_HEADER_KEY',
     'X-Auth-Token: INLINE_HEADER_TOKEN',
+    'X-OpenAI-API-Key: INLINE_VENDOR_KEY',
+    'X-GitHub-Token: INLINE_GITHUB_TOKEN',
+    'Proxy-Authorization: Basic INLINE_PROXY_SECRET',
+    'Set-Cookie: session=INLINE_COOKIE; Path=/',
     'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_KEY\\n-----END PRIVATE KEY-----',
   ];
   for (const message of messages) {
