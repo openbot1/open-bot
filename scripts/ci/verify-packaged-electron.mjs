@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -190,11 +190,23 @@ function waitForExit(proc, timeoutMs) {
 }
 
 function signalPackagedApp(proc, signal) {
-  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  if (!proc) return;
   if (platform === 'win32') {
-    proc.kill(signal);
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    // Electron starts renderer/GPU/utility descendants. Killing only the
+    // parent leaves those children holding Chromium's profile directory.
+    try {
+      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 10_000,
+        windowsHide: true,
+      });
+    } catch {
+      try { proc.kill(signal); } catch { /* the process may already be gone */ }
+    }
     return;
   }
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
   try { process.kill(-proc.pid, signal); }
   catch { proc.kill(signal); }
 }
