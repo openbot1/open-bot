@@ -695,11 +695,13 @@ export default function FleetConsoleView({ onBack }: Props) {
                           >
                             {event.unresolved
                               ? t('fleetConsole.auditPhaseUnresolved')
-                              : event.phase === 'requested'
-                                ? t('fleetConsole.auditPhaseRequested')
-                                : event.phase === 'applied'
-                                  ? t('fleetConsole.auditPhaseApplied')
-                                  : t('fleetConsole.auditPhaseFailed')}
+                              : event.phase === 'intent'
+                                ? t('fleetConsole.auditPhaseIntent')
+                                : event.phase === 'requested'
+                                  ? t('fleetConsole.auditPhaseRequested')
+                                  : event.phase === 'applied'
+                                    ? t('fleetConsole.auditPhaseApplied')
+                                    : t('fleetConsole.auditPhaseFailed')}
                           </span>
                         )}
                       </div>
