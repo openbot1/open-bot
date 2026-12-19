@@ -173,3 +173,11 @@ test('AppImage signing revalidates exact release asset identity before OIDC, bef
   assert.equal(job.split('.digest == $asset_digest').length - 1, 3,
     'each signing boundary must match the original API digest');
 });
+
+test('AppImage release summary labels the binary and Sigstore bundle separately', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.ok(job.includes('echo "- AppImage: `$APPIMAGE_NAME`"'));
+  assert.ok(job.includes('echo "- Sigstore bundle: `$BUNDLE_NAME`"'));
+});
