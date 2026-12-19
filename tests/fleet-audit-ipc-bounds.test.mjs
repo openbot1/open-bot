@@ -28,6 +28,7 @@ test('Fleet audit renderer query returns a bounded newest tail and projection ex
       });
     }
 
+    assert.equal(listFleetAuditEvents(root).length, 107, 'non-renderer callers retain full audit history by default');
     const records = listFleetAuditEvents(root, { limit: 100 });
     assert.equal(records.length, 100);
     assert.equal(records[0].seq, 8);
