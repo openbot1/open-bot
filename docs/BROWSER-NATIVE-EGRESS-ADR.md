@@ -63,6 +63,8 @@ These are candidates for a native feasibility prototype, not pre-approved implem
 
 **Feasibility questions:** can selected ALE/callout layers deny every relevant TCP, UDP, ICMP and raw-socket path for all Chromium descendants without breaking the exact loopback exception? Can the helper authenticate the packaged binary identity across update/rollback? What happens when provider registration, driver signing, service startup or policy verification fails? The prototype must answer with native evidence.
 
+**Identity limitation that must be resolved:** an ALE application-ID condition identifies a normalized executable path; it does not, by itself, prove parent-process lineage. Matching only the main Chromium image cannot be treated as proof that a child launched through a different helper executable is contained. The prototype must either demonstrate a native app/container/token identity inherited by every descendant, or explicitly mediate and enumerate every permitted child image while proving a compromised Chromium process cannot start an unrestricted executable. If neither can be enforced and verified, Windows is unsupported for Browser.
+
 ### 3.2 macOS — Network Extension content filter
 
 **Candidate:** a signed and properly provisioned Network Extension content-filter provider using flow-level source identity. A separate app-proxy/VPN design is not assumed to be generally deployable for a standalone desktop app.
