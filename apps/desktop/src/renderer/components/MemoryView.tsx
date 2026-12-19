@@ -10,7 +10,7 @@
  * onSelectBot + onBack). Inline edit: value + tags (comma-separated).
  * Delete asks for confirmation in two steps (no window.confirm).
  */
-import { useEffect, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { BotConfigLike, MemoryEntryView } from '../types';
 import MemoryBlocksView from './MemoryBlocksView';
@@ -26,6 +26,13 @@ import MemoryTimelineView from './MemoryTimelineView';
 import MemoryV10View from './MemoryV10View';
 import MemoryV11View from './MemoryV11View';
 import MemoryPanelV11 from './MemoryPanelV11';
+import './MemoryView.css';
+
+const MEMORY_TABS = [
+  'memories', 'blocks', 'blocks-editor', 'v2', 'graph', 'verbatim', 'notes',
+  'v3', 'v5', 'timeline', 'letta', 'v10', 'v11', 'v11-panel',
+] as const;
+type MemoryTab = (typeof MEMORY_TABS)[number];
 
 interface Props {
   bots: BotConfigLike[];
@@ -58,6 +65,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   const [editTags, setEditTags] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [notice, setNotice] = useState('');
+  const loadSequence = useRef(0);
   // v0.96 (Team T1): memory blocks tab — same MemoryView screen.
   // v0.96 (Team T1): memory blocks tab — same MemoryView screen.
   // v0.97 (Team T4): memory v2 tab (graph + hybrid search + sleep agent).
@@ -73,11 +81,37 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   // CoALA + versioned blocks + fused 3-signal retrieval).
   // v1.11 (Doi T1): memory v11 tab (shared supervisor blocks + unified
   // block_history + <memory_blocks> + sleep-time consolidation).
-  const [tab, setTab] = useState<'memories' | 'blocks' | 'blocks-editor' | 'v2' | 'graph' | 'verbatim' | 'notes' | 'v3' | 'v5' | 'timeline' | 'letta' | 'v10' | 'v11' | 'v11-panel'>('memories');
+  const [tab, setTab] = useState<MemoryTab>('memories');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: MemoryTab) => {
+    const currentIndex = MEMORY_TABS.indexOf(current);
+    let nextIndex = currentIndex;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (currentIndex + 1) % MEMORY_TABS.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (currentIndex - 1 + MEMORY_TABS.length) % MEMORY_TABS.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = MEMORY_TABS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const nextTab = MEMORY_TABS[nextIndex];
+    setTab(nextTab);
+    document.getElementById(`memory-tab-${nextTab}`)?.focus();
+  };
+
   const load = async (id: string | null, q: string) => {
+    const requestId = ++loadSequence.current;
     if (!id) {
       setEntries([]);
       setStatus(null);
@@ -85,23 +119,31 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       return;
     }
     setLoading(true);
+    setStatus(null);
     setError('');
     try {
       const [list, st] = await Promise.all([
         window.openBot.listMemories({ botId: id, ...(q.trim() ? { query: q.trim() } : {}) }),
         window.openBot.getMemoryStatus({ botId: id }),
       ]);
+      // A slower search or previous bot must not replace the newest snapshot.
+      if (requestId !== loadSequence.current) return;
       setEntries(list);
       setStatus(st);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.loadError'));
+      if (requestId === loadSequence.current) {
+        setError(e instanceof Error ? e.message : t('memory.loadError'));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadSequence.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load(activeBot?.id ?? null, '');
+    return () => {
+      loadSequence.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
@@ -176,8 +218,8 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
     entry.botId === '' ? t('memory.shared') : (bots.find((b) => b.id === entry.botId)?.name ?? entry.botId);
 
   return (
-    <div className="main">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+    <div className="main memory-workspace">
+      <div className="row memory-workspace-header" style={{ justifyContent: 'space-between' }}>
         <h2>{t('memory.title')}</h2>
         <button className="btn secondary" data-testid="memory-back" onClick={onBack}>
           {t('memory.back')}
@@ -185,120 +227,225 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       </div>
       <p className="hint">{t('memory.intro')}</p>
       <p className="hint">{t('memory.localOnly')}</p>
-      <div className="row" data-testid="memory-tabs">
+      <div className="memory-workspace-tabs" data-testid="memory-tabs" role="tablist" aria-label={t('memory.title')} aria-orientation="horizontal">
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-memories"
+          className="memory-workspace-tab"
           data-testid="memory-tab-memories"
+          data-memory-tab="memories"
+          role="tab"
+          aria-selected={tab === 'memories'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'memories' ? 0 : -1}
           onClick={() => setTab('memories')}
-          disabled={tab === 'memories'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'memories')}
         >
           {t('memory.tabMemories')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-blocks"
+          className="memory-workspace-tab"
           data-testid="memory-tab-blocks"
+          data-memory-tab="blocks"
+          role="tab"
+          aria-selected={tab === 'blocks'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'blocks' ? 0 : -1}
           onClick={() => setTab('blocks')}
-          disabled={tab === 'blocks'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'blocks')}
         >
           {t('memory.tabBlocks')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-blocks-editor"
+          className="memory-workspace-tab"
           data-testid="memory-tab-blocks-editor"
+          data-memory-tab="blocks-editor"
+          role="tab"
+          aria-selected={tab === 'blocks-editor'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'blocks-editor' ? 0 : -1}
           onClick={() => setTab('blocks-editor')}
-          disabled={tab === 'blocks-editor'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'blocks-editor')}
         >
           {t('memory.tabBlocksEditor')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-v2"
+          className="memory-workspace-tab"
           data-testid="memory-tab-v2"
+          data-memory-tab="v2"
+          role="tab"
+          aria-selected={tab === 'v2'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'v2' ? 0 : -1}
           onClick={() => setTab('v2')}
-          disabled={tab === 'v2'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'v2')}
         >
           {t('memory.tabV2')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-graph"
+          className="memory-workspace-tab"
           data-testid="memory-tab-graph"
+          data-memory-tab="graph"
+          role="tab"
+          aria-selected={tab === 'graph'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'graph' ? 0 : -1}
           onClick={() => setTab('graph')}
-          disabled={tab === 'graph'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'graph')}
         >
           {t('memory.tabGraph')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-verbatim"
+          className="memory-workspace-tab"
           data-testid="memory-tab-verbatim"
+          data-memory-tab="verbatim"
+          role="tab"
+          aria-selected={tab === 'verbatim'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'verbatim' ? 0 : -1}
           onClick={() => setTab('verbatim')}
-          disabled={tab === 'verbatim'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'verbatim')}
         >
           {t('memory.tabVerbatim')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-notes"
+          className="memory-workspace-tab"
           data-testid="memory-tab-notes"
+          data-memory-tab="notes"
+          role="tab"
+          aria-selected={tab === 'notes'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'notes' ? 0 : -1}
           onClick={() => setTab('notes')}
-          disabled={tab === 'notes'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'notes')}
         >
           {t('memory.tabNotes')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-v3"
+          className="memory-workspace-tab"
           data-testid="memory-tab-v3"
+          data-memory-tab="v3"
+          role="tab"
+          aria-selected={tab === 'v3'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'v3' ? 0 : -1}
           onClick={() => setTab('v3')}
-          disabled={tab === 'v3'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'v3')}
         >
           {t('memory.tabV3')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-v5"
+          className="memory-workspace-tab"
           data-testid="memory-tab-v5"
+          data-memory-tab="v5"
+          role="tab"
+          aria-selected={tab === 'v5'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'v5' ? 0 : -1}
           onClick={() => setTab('v5')}
-          disabled={tab === 'v5'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'v5')}
         >
           {t('memory.tabV5')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-timeline"
+          className="memory-workspace-tab"
           data-testid="memory-tab-timeline"
+          data-memory-tab="timeline"
+          role="tab"
+          aria-selected={tab === 'timeline'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'timeline' ? 0 : -1}
           onClick={() => setTab('timeline')}
-          disabled={tab === 'timeline'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'timeline')}
         >
           {t('memory.tabTimeline')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-letta"
+          className="memory-workspace-tab"
           data-testid="memory-tab-letta"
+          data-memory-tab="letta"
+          role="tab"
+          aria-selected={tab === 'letta'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'letta' ? 0 : -1}
           onClick={() => setTab('letta')}
-          disabled={tab === 'letta'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'letta')}
         >
           {t('memory.tabLetta')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-v10"
+          className="memory-workspace-tab"
           data-testid="memory-tab-v10"
+          data-memory-tab="v10"
+          role="tab"
+          aria-selected={tab === 'v10'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'v10' ? 0 : -1}
           onClick={() => setTab('v10')}
-          disabled={tab === 'v10'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'v10')}
         >
           {t('memory.tabV10')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-v11"
+          className="memory-workspace-tab"
           data-testid="memory-tab-v11"
+          data-memory-tab="v11"
+          role="tab"
+          aria-selected={tab === 'v11'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'v11' ? 0 : -1}
           onClick={() => setTab('v11')}
-          disabled={tab === 'v11'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'v11')}
         >
           {t('memory.tabV11')}
         </button>
         <button
-          className="btn secondary"
+          type="button"
+          id="memory-tab-v11-panel"
+          className="memory-workspace-tab"
           data-testid="memory-tab-v11-panel"
+          data-memory-tab="v11-panel"
+          role="tab"
+          aria-selected={tab === 'v11-panel'}
+          aria-controls="memory-tab-panel"
+          tabIndex={tab === 'v11-panel' ? 0 : -1}
           onClick={() => setTab('v11-panel')}
-          disabled={tab === 'v11-panel'}
+          onKeyDown={(event) => handleTabKeyDown(event, 'v11-panel')}
         >
           {t('memory.tabV11Panel')}
         </button>
       </div>
+      <div
+        id="memory-tab-panel"
+        className="memory-workspace-panel"
+        role="tabpanel"
+        aria-labelledby={`memory-tab-${tab}`}
+        tabIndex={0}
+      >
       {tab === 'v11-panel' ? (
         <MemoryPanelV11 />
       ) : tab === 'v11' ? (
@@ -337,7 +484,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
           })}
         </p>
       )}
-      <div className="row">
+      <div className="memory-workspace-toolbar">
         <label>
           {t('memory.bot')}
           <select
@@ -372,17 +519,17 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
           {t('memory.export')}
         </button>
       </div>
-      {loading && <p className="hint" data-testid="memory-loading">{t('memory.loading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="hint" data-testid="memory-notice">{notice}</p>}
+      {loading && <p className="hint" role="status" aria-live="polite" data-testid="memory-loading">{t('memory.loading')}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="hint" role="status" aria-live="polite" data-testid="memory-notice">{notice}</p>}
       {!loading && !activeBot && <p className="hint">{t('memory.noBot')}</p>}
       {!loading && activeBot && entries.length === 0 && (
         <p className="hint" data-testid="memory-empty">{t('memory.empty')}</p>
       )}
       {!loading && entries.length > 0 && (
-        <ul data-testid="memory-list">
+        <ul className="memory-workspace-list" data-testid="memory-list">
           {entries.map((entry) => (
-            <li key={entry.id} className="card" data-testid={`memory-row-${entry.id}`}>
+            <li key={entry.id} className="card memory-entry-card" data-testid={`memory-row-${entry.id}`}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>{entry.key}</strong>
                 <span className="hint">{scopeLabel(entry)}</span>
@@ -452,6 +599,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       )}
         </>
       )}
+      </div>
     </div>
   );
 }
