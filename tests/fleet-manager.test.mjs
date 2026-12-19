@@ -9,7 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fakeMachineProfile } from '../packages/core/dist/compute/probe.js';
 import { FleetManager } from '../packages/core/dist/fleet/manager.js';
-import { saveFleetWorkspaces } from '../packages/core/dist/fleet/index.js';
+import { saveFleetWorkspaces, withFleetAuditTransactionAsync } from '../packages/core/dist/fleet/index.js';
 
 const GB = 1024 ** 3;
 
@@ -505,6 +505,66 @@ test('manager: held audit lock and failed audit intent leave registry and servic
     assert.equal(after.workspace.serviceState, 'stopped');
     assert.equal(after.service.state, 'stopped', 'service spawn must not happen before the requested audit event is durable');
   } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+
+test('manager: service start waits for audit lock before touching registry or process', async () => {
+  const { rootDir, manager } = makeManager();
+  let releaseHolder;
+  let signalHolderReady;
+  let holderPromise;
+  let startPromise;
+  const holderReady = new Promise((resolve) => { signalHolderReady = resolve; });
+  const holdRelease = new Promise((resolve) => { releaseHolder = resolve; });
+
+  try {
+    const created = await manager.createWorkspace({ name: 'audit-start-serialization', osUser: 'audit-start-serialization' }, 'root');
+    const auditPath = path.join(rootDir, 'fleet.jsonl');
+    const lockPath = path.join(rootDir, 'fleet.jsonl.lock');
+
+    holderPromise = withFleetAuditTransactionAsync(rootDir, {
+      actor: 'test-lock-holder',
+      action: 'test.lock-holder',
+      target: `workspace:${created.id}`,
+    }, async () => {
+      signalHolderReady();
+      await holdRelease;
+    });
+    await holderReady;
+    assert.equal(fs.existsSync(lockPath), true, 'the holder must own the real Fleet audit lock');
+
+    const auditBeforeStart = fs.readFileSync(auditPath, 'utf8');
+    startPromise = manager.startService(created.id, 'root');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const unchanged = manager.getWorkspace(created.id);
+    assert.equal(unchanged.serviceState, 'stopped', 'the service registry must remain stopped while audit intent is blocked');
+    assert.equal(unchanged.pid, undefined, 'no worker PID may be published before the audit lock is acquired');
+    assert.equal(fs.readFileSync(auditPath, 'utf8'), auditBeforeStart, 'no service intent or result may be appended while another transaction owns the lock');
+    assert.equal(fs.existsSync(lockPath), true, 'the original lock owner must retain its lease');
+
+    releaseHolder();
+    await holderPromise;
+    const started = await startPromise;
+    assert.equal(started.service.state, 'running', 'the queued lifecycle operation proceeds only after it can own the audit lock');
+    assert.equal(manager.getWorkspace(created.id).serviceState, 'running');
+
+    const lifecycle = manager.listAudit().filter((event) =>
+      event.action === 'service.start.requested' || event.action === 'service.start.applied',
+    );
+    assert.deepEqual(lifecycle.map((event) => event.action), [
+      'service.start.requested',
+      'service.start.applied',
+    ]);
+    assert.equal(lifecycle[0].detail?.phase, 'requested');
+    assert.equal(lifecycle[1].detail?.phase, 'applied');
+    assert.equal(lifecycle[0].detail?.transactionId, lifecycle[1].detail?.transactionId);
+  } finally {
+    releaseHolder?.();
+    await Promise.allSettled([holderPromise, startPromise].filter(Boolean));
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
   }

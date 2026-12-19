@@ -127,6 +127,11 @@ jobs:
       - name: Fleet audit lock process-kill recovery
         run: node --test --test-name-pattern="a killed OS process owner is reclaimed|a killed reaper-owner process keeps writes fail-closed" tests/fleet-audit-transactions-v1.test.mjs
 
+      # Exercise an async service lifecycle while another transaction owns the
+      # real audit lock; no registry write or child process may start early.
+      - name: Fleet audit lock serializes service lifecycle
+        run: node --test --test-name-pattern="service start waits for audit lock" tests/fleet-manager.test.mjs
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'
