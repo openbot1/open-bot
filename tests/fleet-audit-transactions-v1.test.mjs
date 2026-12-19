@@ -191,7 +191,7 @@ test('fleet audit transaction: a killed OS process owner is reclaimed without lo
         ${JSON.stringify(rootDir)},
         { actor: 'child-before-crash', action: 'workspace.create', target: 'workspace:child' },
         async () => {
-          process.stdout.write('FLEET_AUDIT_TRANSACTION_HELD\n');
+          process.stdout.write('FLEET_AUDIT_TRANSACTION_HELD\\n');
           await new Promise((resolve) => setTimeout(resolve, 60_000));
         },
       );
