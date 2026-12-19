@@ -29,6 +29,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { BotConfigLike, MemoryBlockView } from '../types';
 import { diffHunks, diffLines, diffSummary, diffSummaryText, type MemoryBlockDiffLine } from './memoryBlocksDiff';
 
@@ -136,7 +137,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
       setBlocks(list);
       if (selectedId === '' && list.length > 0) setSelectedId(list[0]!.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlockEditor.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlockEditor.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -179,7 +180,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
         setCompareB(merged[merged.length - 1]!.version);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlockEditor.historyError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlockEditor.historyError'))));
       setHistory([asVersion(block, 'current', 'user')]);
     } finally {
       setHistoryLoading(false);
@@ -211,7 +212,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
       setSelectedId(created.id);
       setNotice(t('memoryBlockEditor.created'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlockEditor.createError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlockEditor.createError'))));
     }
   };
 
@@ -238,7 +239,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
       setCompareB(updated.version);
       setNotice(t('memoryBlockEditor.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlockEditor.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlockEditor.saveError'))));
     }
   };
 
@@ -258,7 +259,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
         setError(t('memoryBlockEditor.deleteError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlockEditor.deleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlockEditor.deleteError'))));
     } finally {
       setConfirmDeleteId('');
     }
@@ -285,7 +286,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
       setCompareB(updated.version);
       setNotice(t('memoryBlockEditor.restored', { version: String(version.version) }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlockEditor.restoreError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryBlockEditor.restoreError'))));
     }
   };
 
