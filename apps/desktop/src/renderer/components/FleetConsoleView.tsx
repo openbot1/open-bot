@@ -104,6 +104,7 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mutationLockRef = useRef(false);
+  const loadInFlightRef = useRef(false);
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(null);
   const [newUserId, setNewUserId] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
@@ -115,7 +116,9 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [quotaWarn, setQuotaWarn] = useState('80');
   const [quotaEnabled, setQuotaEnabled] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (allowDuringMutation = false) => {
+    if (loadInFlightRef.current || (mutationLockRef.current && !allowDuringMutation)) return;
+    loadInFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -132,6 +135,7 @@ export default function FleetConsoleView({ onBack }: Props) {
     } catch {
       setError(t('fleetConsole.loadError'));
     } finally {
+      loadInFlightRef.current = false;
       setLoading(false);
     }
   }, [t]);
@@ -165,7 +169,7 @@ export default function FleetConsoleView({ onBack }: Props) {
   }, [selectedQuotaBotId, selectedQuota]);
 
   function beginMutation(): boolean {
-    if (mutationLockRef.current) return false;
+    if (mutationLockRef.current || loadInFlightRef.current) return false;
     mutationLockRef.current = true;
     setBusy(true);
     return true;
@@ -260,7 +264,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       });
       if (!saved) throw new Error(t('fleetConsole.quotaError'));
       setNotice(t('fleetConsole.quotaSaved'));
-      await load();
+      await load(true);
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
@@ -276,7 +280,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       const removed = await callOpenBot<{ removed: boolean }>('fleet:quotas-remove', 'removeBotQuota', botId);
       if (!removed?.removed) throw new Error(t('fleetConsole.actionError'));
       setNotice(t('fleetConsole.quotaRemoved'));
-      await load();
+      await load(true);
     } catch {
       setActionError(t('fleetConsole.actionError'));
     } finally {
