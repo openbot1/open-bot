@@ -15,6 +15,7 @@ const BUILDER = fs.readFileSync(path.join(ROOT, 'apps/desktop/electron-builder.y
 const PREFLIGHT = fs.readFileSync(path.join(ROOT, 'scripts/release-preflight.mjs'), 'utf8');
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs/RELEASING.md'), 'utf8');
 const APPIMAGE_SIGNING_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/sign-linux-appimage.yml'), 'utf8');
+const RELEASE_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/native-draft-release.yml'), 'utf8');
 
 function yamlSection(source, name, nextName) {
   const start = source.indexOf(`\n${name}:\n`);
