@@ -77,12 +77,12 @@ export {
   FleetServiceManager,
 } from './service';
 export type { FleetServiceManagerOptions, FleetServiceStatus } from './service';
+export type { FleetDecisionRendererEvent } from './audit';
 export type {
   CreateFleetWorkspaceInput,
   FleetCapacityCheck,
   FleetCapacityPolicy,
   FleetDecision,
-  FleetDecisionRendererEvent,
   FleetIsolationLevel,
   FleetMember,
   FleetRole,
