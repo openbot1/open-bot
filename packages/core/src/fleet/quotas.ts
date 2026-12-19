@@ -232,14 +232,24 @@ export function removeBotQuota(rootDir: string, botId: string, removedBy: string
     throw new Error('removeBotQuota needs a non-empty removedBy actor.');
   }
   const quotas = loadBotQuotas(rootDir);
-  const next = quotas.filter((q) => q.botId !== botId);
-  if (next.length === quotas.length) return false;
-  // Record the intended removal durably before the quota snapshot changes.
+  const existing = quotas.find((quota) => quota.botId === botId);
+  if (!existing) return false;
+  const next = quotas.filter((quota) => quota.botId !== botId);
+  // Record the previous limits with the intended removal before the state
+  // snapshot changes, so the event remains useful after the row is deleted.
   appendFleetAuditEvent(rootDir, {
     actor: removedBy.trim(),
     action: 'quota.remove.requested',
     target: `bot:${botId}`,
-    detail: { phase: 'intent', transactionId: randomUUID() },
+    detail: {
+      phase: 'intent',
+      transactionId: randomUUID(),
+      cpuCoresMax: existing.cpuCoresMax,
+      ramBytesMax: existing.ramBytesMax,
+      diskBytesMax: existing.diskBytesMax,
+      warnPercent: existing.warnPercent,
+      enabled: existing.enabled,
+    },
   });
   saveBotQuotas(rootDir, next);
   return true;
