@@ -56,7 +56,7 @@ test('Voice Profiles v18 sample-data label is translated in all shipped locales'
       new URL('../apps/desktop/src/renderer/i18n/locales/' + locale + '.json', import.meta.url),
       'utf8',
     ));
-    assert.equal(typeof dictionary['voice.realtime.v18.sampleData'], 'string', locale + ' sample label');
-    assert.ok(dictionary['voice.realtime.v18.sampleData'].trim().length > 0, locale + ' non-empty sample label');
+    assert.equal(typeof dictionary['demo.sampleData'], 'string', locale + ' sample label');
+    assert.ok(dictionary['demo.sampleData'].trim().length > 0, locale + ' non-empty sample label');
   }
 });

@@ -110,7 +110,7 @@ export default function VoiceProfilesV18Panel({
           <h3 id="voice-v18-profiles-heading">{t('voice.realtime.v18.profiles.title')}</h3>
           {profilesAreSample ? (
             <span className="voice-v18-demo-label" role="status" data-testid="voice-v18-profiles-sample">
-              {t('voice.realtime.v18.sampleData')}
+              {t('demo.sampleData')}
             </span>
           ) : null}
           <p className="voice-v18-summary">{profiles.summary}</p>
@@ -194,7 +194,7 @@ export default function VoiceProfilesV18Panel({
             <p className="voice-v18-section__hint">{budget.dayKey}</p>
             {budgetIsSample ? (
               <span className="voice-v18-demo-label" role="status" data-testid="voice-v18-budget-sample">
-                {t('voice.realtime.v18.sampleData')}
+                {t('demo.sampleData')}
               </span>
             ) : null}
           </div>
