@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type KeyboardEvent, useEffect, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -11,6 +11,7 @@ import {
   weekdayShortName,
   type CronBuilderFields,
 } from './cronBuilder';
+import './AutomationsView.css';
 
 interface Props {
   bots: BotConfigLike[];
@@ -96,6 +97,27 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // Run-history tab: flat list of all stored runs, newest first.
   const [tab, setTab] = useState<'list' | 'history'>('list');
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let nextTab: 'list' | 'history';
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowLeft':
+        nextTab = tab === 'list' ? 'history' : 'list';
+        break;
+      case 'Home':
+        nextTab = 'list';
+        break;
+      case 'End':
+        nextTab = 'history';
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setTab(nextTab);
+    document.getElementById(`automations-tab-${nextTab}`)?.focus();
+  };
   const [allRuns, setAllRuns] = useState<AutomationRunLike[]>([]);
   const [historyAutomationFilter, setHistoryAutomationFilter] = useState('all');
   const [historyStatusFilter, setHistoryStatusFilter] = useState<HistoryStatusFilter>('all');
@@ -817,26 +839,48 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const selectedBot = bots.find((b) => b.id === botId) ?? null;
 
   return (
-    <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('automations.back')}</button>
-      <h2>{t('automations.title')}</h2>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <button
-          className={tab === 'list' ? 'btn' : 'btn secondary'}
-          data-testid="automations-tab-list"
-          onClick={() => setTab('list')}
+    <div className="panel automation-workspace">
+      <div className="automation-workspace-header">
+        <h2 className="automation-workspace-title">{t('automations.title')}</h2>
+        <button className="btn secondary" onClick={onBack}>{t('automations.back')}</button>
+      </div>
+      <div className="automation-workspace-toolbar">
+        <div
+          className="automation-workspace-tabs"
+          role="tablist"
+          aria-label={t('automations.title')}
         >
-          {t('automations.title')}
-        </button>
+          <button
+            type="button"
+            id="automations-tab-list"
+            role="tab"
+            aria-selected={tab === 'list'}
+            aria-controls="automations-panel-list"
+            tabIndex={tab === 'list' ? 0 : -1}
+            className={`automation-workspace-tab${tab === 'list' ? ' is-selected' : ''}`}
+            data-testid="automations-tab-list"
+            onClick={() => setTab('list')}
+            onKeyDown={handleTabKeyDown}
+          >
+            {t('automations.title')}
+          </button>
+          <button
+            type="button"
+            id="automations-tab-history"
+            role="tab"
+            aria-selected={tab === 'history'}
+            aria-controls="automations-panel-history"
+            tabIndex={tab === 'history' ? 0 : -1}
+            className={`automation-workspace-tab${tab === 'history' ? ' is-selected' : ''}`}
+            data-testid="automations-tab-history"
+            onClick={() => setTab('history')}
+            onKeyDown={handleTabKeyDown}
+          >
+            {t('automations.historyTab')}
+          </button>
+        </div>
         <button
-          className={tab === 'history' ? 'btn' : 'btn secondary'}
-          data-testid="automations-tab-history"
-          onClick={() => setTab('history')}
-        >
-          {t('automations.historyTab')}
-        </button>
-        <button
-          className="btn secondary"
+          className="btn secondary automation-workspace-seed"
           data-testid="automations-seed-samples"
           onClick={() => void seedSamples()}
           disabled={seeding}
@@ -874,10 +918,26 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           </select>
         </div>
       )}
-      {!botId && <p>{t('automations.selectBotFirst')}</p>}
+      {!botId && tab === 'list' && (
+        <div
+          id="automations-panel-list"
+          className="automation-workspace-panel"
+          role="tabpanel"
+          aria-labelledby="automations-tab-list"
+          tabIndex={0}
+        >
+          <p>{t('automations.selectBotFirst')}</p>
+        </div>
+      )}
 
       {tab === 'list' && botId && (
-        <section className="card">
+        <section
+          className="card automation-workspace-panel"
+          id="automations-panel-list"
+          role="tabpanel"
+          aria-labelledby="automations-tab-list"
+          tabIndex={0}
+        >
           <h3>{selectedBot ? selectedBot.name : botId}</h3>
           <div className="field">
             <label htmlFor="automation-name">{t('automations.nameLabel')}</label>
@@ -1402,7 +1462,14 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         </section>
       ))}
       {tab === 'history' && (
-        <section className="card" data-testid="run-history">
+        <section
+          className="card automation-workspace-panel"
+          id="automations-panel-history"
+          role="tabpanel"
+          aria-labelledby="automations-tab-history"
+          tabIndex={0}
+          data-testid="run-history"
+        >
           <h3>{t('automations.historyTab')}</h3>
           <div className="row wrap">
             <label>
@@ -1438,18 +1505,20 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             {visibleHistoryRows.map((row) => {
               const short = (row.error ?? row.output ?? '').slice(0, 200);
               return (
-                <li
-                  key={row.id}
-                  data-testid="run-history-row"
-                  data-run-id={row.id}
-                  data-run-status={row.status}
-                  onClick={() => setSelectedRunId(row.id)}
-                  style={{ cursor: 'pointer' }}
-                  title={row.output ?? row.error ?? ''}
-                >
-                  {automationName(row.automationId)} · {new Date(row.startedAt).toLocaleString()} ·{' '}
-                  {runStatusText(row.status)} · {durationText(row.startedAt, row.finishedAt)}
-                  {short ? ` · ${short}` : ''}
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    className="automation-run-history-row"
+                    data-testid="run-history-row"
+                    data-run-id={row.id}
+                    data-run-status={row.status}
+                    onClick={() => setSelectedRunId(row.id)}
+                    title={row.output ?? row.error ?? ''}
+                  >
+                    {automationName(row.automationId)} · {new Date(row.startedAt).toLocaleString()} ·{' '}
+                    {runStatusText(row.status)} · {durationText(row.startedAt, row.finishedAt)}
+                    {short ? ` · ${short}` : ''}
+                  </button>
                 </li>
               );
             })}
