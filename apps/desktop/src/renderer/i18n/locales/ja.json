@@ -7690,7 +7690,7 @@
   "settings.vaultNoStorageDiscardConfirm": "{count}件の一時シークレットをディスクに保存せずに削除しますか？OK＝削除、キャンセル＝保存。",
   "settings.vaultNoStorageError": "無保存モードを変更できませんでした。",
   "settings.vaultNoStorageFlushConfirm": "無保存モードをオフにすると、{count}件の一時シークレットがディスクに保存されます。続行しますか？",
-  "settings.vaultNoStorageHint": "オンにすると、シークレットは現在のセッション中のみ保持されます。アプリを閉じると破棄され、再度入力する必要があります。",
+  "settings.vaultNoStorageHint": "オンにすると、新しいシークレットとチャットの下書きはこのセッション中のみ保持されます。保存済みのチャット下書きとサイドバーのレイアウト設定はローカルストレージから削除され、アプリを閉じると一時データも失われます。",
   "settings.vaultNoStorageLabel": "無保存モード（NO_STORAGE）",
   "settings.vaultNoStorageLoadError": "無保存モードを読み込めませんでした。",
   "settings.vaultNoStorageLoading": "無保存モードを読み込み中…",

@@ -17,8 +17,8 @@ import type {
   WebhookView,
 } from '../types';
 import { setLocale } from '../i18n';
+import { isVaultNoStorageStatus } from '../store/vaultPolicy';
 import { useLocale, useT } from '../i18n/useT';
-import { clearStoresForNoStorage } from '../store/persistedStore';
 import SettingsTabBar from './SettingsTabBar';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import SettingsGeneralTab from './SettingsGeneralTab';
@@ -139,9 +139,11 @@ interface Props {
   botId?: string | null;
   /** Open the standalone Connected apps view (wired by App). */
   onOpenConnectedApps?: () => void;
+  /** Notify App when the Vault NO_STORAGE policy is loaded or changed. */
+  onNoStorageChange?: (enabled: boolean | null) => void;
 }
 
-export default function SettingsView({ onBack, botId = null, onOpenConnectedApps }: Props) {
+export default function SettingsView({ onBack, botId = null, onOpenConnectedApps, onNoStorageChange }: Props) {
   const t = useT();
   const locale = useLocale();
   const [data, setData] = useState<SettingsData | null>(null);
@@ -263,7 +265,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const dreamLoadedOnce = useRef(false);
   const [dreamError, setDreamError] = useState('');
   const [noStorageLoading, setNoStorageLoading] = useState(true);
-  const noStorageLoadedOnce = useRef(false);
+  const noStorageOperationVersionRef = useRef(0);
   const [noStorageError, setNoStorageError] = useState('');
 
   // v0.8: plugins (enable/disable from Settings).
@@ -659,24 +661,27 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   };
 
   const loadNoStorage = async () => {
-    const showLoading = !noStorageLoadedOnce.current;
-    if (showLoading) {
-      setNoStorageLoading(true);
-      setNoStorageError('');
-    }
+    const operationVersion = ++noStorageOperationVersionRef.current;
+    setNoStorageLoading(true);
+    setNoStorageError('');
     try {
       const res = await callOpenBot<{ enabled: boolean }>('vault:get-nostorage', 'getVaultNoStorage');
-      if (res) {
+      if (operationVersion !== noStorageOperationVersionRef.current) return;
+      if (isVaultNoStorageStatus(res)) {
         setNoStorage(res.enabled);
+        onNoStorageChange?.(res.enabled);
         setNoStorageError('');
-        noStorageLoadedOnce.current = true;
       } else {
+        onNoStorageChange?.(null);
         setNoStorageError(t('settings.vaultNoStorageLoadError'));
       }
     } catch {
-      setNoStorageError(t('settings.vaultNoStorageLoadError'));
+      if (operationVersion === noStorageOperationVersionRef.current) {
+        onNoStorageChange?.(null);
+        setNoStorageError(t('settings.vaultNoStorageLoadError'));
+      }
     } finally {
-      if (showLoading) setNoStorageLoading(false);
+      if (operationVersion === noStorageOperationVersionRef.current) setNoStorageLoading(false);
     }
   };
 
@@ -1466,33 +1471,47 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   };
 
   const changeNoStorage = async (enabled: boolean) => {
+    const operationVersion = ++noStorageOperationVersionRef.current;
     const prev = noStorage;
+    setNoStorageLoading(true);
+    setNoStorageError('');
     // v0.71: turning NO_STORAGE off while temporary secrets exist asks
     // first — turning it off flushes those secrets to disk by default.
-    // The two steps use the shared in-app ConfirmModal (v0.64 replaced
-    // the other window.confirm calls; these last two native dialogs are
-    // gone too): dialog 1 asks whether to turn it off, dialog 2 offers
-    // deleting the temporary secrets instead of saving them. Cancelling
-    // dialog 1 changes nothing; cancelling dialog 2 saves (flushes)
-    // them. With no temporary secrets left, turn it off as before,
-    // without asking. Covered by the real-click test
-    // tests/vault-confirm-l5-click.test.mjs.
     if (!enabled && prev) {
-      let pending = 0;
+      let pending: number;
       try {
-        const status = await callOpenBot<{ enabled: boolean; pendingSecrets?: number }>(
+        const status = await callOpenBot<{ enabled: boolean; pendingSecrets: number }>(
           'vault:get-nostorage',
           'getVaultNoStorage',
         );
-        pending = status?.pendingSecrets ?? 0;
+        if (operationVersion !== noStorageOperationVersionRef.current) return;
+        if (!isVaultNoStorageStatus(status)) {
+          throw new Error('Unable to read the confirmed NO_STORAGE state and pending-secret count.');
+        }
+        if (!status.enabled) {
+          // Another confirmed change already disabled NO_STORAGE; sync the UI
+          // and persistence policy instead of applying a stale toggle.
+          setNoStorage(false);
+          onNoStorageChange?.(false);
+          setNoStorageLoading(false);
+          return;
+        }
+        if (!Number.isInteger(status.pendingSecrets) || (status.pendingSecrets ?? -1) < 0) {
+          throw new Error('The pending temporary-secret count is unavailable.');
+        }
+        pending = status.pendingSecrets as number;
       } catch {
-        // Could not ask how many temporary secrets exist (IPC error):
-        // do not turn it off — report the error instead of turning it
-        // off and flushing silently.
-        setError(t('settings.vaultNoStorageError'));
+        if (operationVersion === noStorageOperationVersionRef.current) {
+          onNoStorageChange?.(null);
+          setNoStorageError(t('settings.vaultNoStorageError'));
+          setError(t('settings.vaultNoStorageError'));
+          setNoStorageLoading(false);
+        }
         return;
       }
+      if (operationVersion !== noStorageOperationVersionRef.current) return;
       if (pending > 0) {
+        setNoStorageLoading(false);
         setPendingConfirm({
           title: t('settings.vaultTitle'),
           message: t('settings.vaultNoStorageFlushConfirm', { count: pending }),
@@ -1511,6 +1530,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         return;
       }
     }
+    if (operationVersion !== noStorageOperationVersionRef.current) return;
     await applyNoStorageChange(enabled, false);
   };
 
@@ -1522,30 +1542,32 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * save them), while the no-questions path calls it directly.
    */
   const applyNoStorageChange = async (enabled: boolean, discardTemporarySecrets: boolean) => {
+    const operationVersion = ++noStorageOperationVersionRef.current;
     const prev = noStorage;
     setNoStorage(enabled);
+    setNoStorageLoading(true);
+    setNoStorageError('');
+    // Enabling NO_STORAGE must stop local persistence before the async Vault
+    // write begins; waiting for its response would leave a write race.
+    if (enabled) onNoStorageChange?.(true);
     try {
-      const res = await callOpenBot<{ enabled: boolean; pendingSecrets?: number }>(
+      const res = await callOpenBot<{ enabled: boolean; pendingSecrets: number }>(
         'vault:set-nostorage',
         'setVaultNoStorage',
         enabled,
         { discardTemporarySecrets },
       );
-      if (res === null) {
+      if (operationVersion !== noStorageOperationVersionRef.current) return;
+      if (!isVaultNoStorageStatus(res)) {
         setNoStorage(prev);
+        onNoStorageChange?.(null);
+        setNoStorageError(t('settings.vaultNoStorageError'));
         setError(t('settings.vaultNoStorageError'));
         return;
       }
       setNoStorage(res.enabled);
-      // v0.54 (P1-10): enabling NO_STORAGE deletes every client-persisted store
-      // of the renderer (chat drafts, UI layout, ...) — no data stays on disk.
-      if (res.enabled) {
-        try {
-          clearStoresForNoStorage();
-        } catch {
-          // A failed store delete (telemetry already reported) still leaves the Vault toggle correct.
-        }
-      }
+      onNoStorageChange?.(res.enabled);
+      setNoStorageError('');
       if (!enabled && discardTemporarySecrets) {
         // Temporary secrets were deleted — refresh the vault list in the UI.
         try {
@@ -1555,8 +1577,14 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         }
       }
     } catch {
-      setNoStorage(prev);
-      setError(t('settings.vaultNoStorageError'));
+      if (operationVersion === noStorageOperationVersionRef.current) {
+        setNoStorage(prev);
+        onNoStorageChange?.(null);
+        setNoStorageError(t('settings.vaultNoStorageError'));
+        setError(t('settings.vaultNoStorageError'));
+      }
+    } finally {
+      if (operationVersion === noStorageOperationVersionRef.current) setNoStorageLoading(false);
     }
   };
 

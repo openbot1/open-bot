@@ -84,6 +84,9 @@ import type { A2aPersistStatusView, AgentTemplateLike, ApprovalRequest, AskUserR
 import { setLocale } from './i18n';
 import { applyThemeMode, readThemeMode } from './components/theme';
 import { useT } from './i18n/useT';
+import { clearStoresForNoStorageWithStatus, setClientPersistenceAllowed, uiLayoutStore } from './store/persistedStore';
+import { resolveSidebarCollapsed, shouldPersistSidebarPreference } from './store/sidebarLayout';
+import { isVaultNoStorageStatus } from './store/vaultPolicy';
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -163,12 +166,121 @@ export default function App() {
   const [approvalTrayOpen, setApprovalTrayOpen] = useState(false);
   const prevPendingTotalRef = useRef(0);
   // v0.79c (UI parity §7, responsive): collapsed sidebar (icon rail).
-  // Narrow windows (< 760px) start collapsed so the chat keeps usable
-  // width; the toggle in the sidebar flips it. No resize listener —
-  // auto-flipping on resize would fight the user's explicit choice.
+  // Respect the user's previous choice; only auto-collapse a narrow window
+  // when no preference has been saved yet.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth < 760,
+    () => resolveSidebarCollapsed(
+      {},
+      typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+    ),
   );
+  const [sidebarPersistenceAllowed, setSidebarPersistenceAllowed] = useState(false);
+  const sidebarTouchedRef = useRef(false);
+  const noStoragePolicyVersionRef = useRef(0);
+  // Remember incomplete NO_STORAGE purges across the later OFF transition.
+  // Do not re-enable client writes until every registered store has cleared.
+  const noStorageClearPendingRef = useRef(false);
+  const toggleSidebarCollapsed = useCallback(() => {
+    sidebarTouchedRef.current = true;
+    setSidebarCollapsed((current) => !current);
+  }, []);
+  const handleNoStorageChange = useCallback((enabled: boolean | null) => {
+    noStoragePolicyVersionRef.current += 1;
+    if (enabled === null) {
+      // An unavailable/malformed policy response may hide a successful
+      // NO_STORAGE enable; stop writes and purge client-persisted state.
+      setSidebarPersistenceAllowed(false);
+      const cleared = clearStoresForNoStorageWithStatus();
+      noStorageClearPendingRef.current = cleared.failed.length > 0;
+      if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
+      return;
+    }
+    if (enabled) {
+      // Enforce the policy before cleanup; a failed removal is visible instead
+      // of being silently reported as a completed NO_STORAGE purge.
+      setSidebarPersistenceAllowed(false);
+      const cleared = clearStoresForNoStorageWithStatus();
+      noStorageClearPendingRef.current = cleared.failed.length > 0;
+      if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
+      return;
+    }
+    if (noStorageClearPendingRef.current) {
+      // Retry failed removals before honoring an OFF transition; otherwise a
+      // stale draft could reappear as soon as persistence is re-enabled.
+      setClientPersistenceAllowed(false);
+      setSidebarPersistenceAllowed(false);
+      const retried = clearStoresForNoStorageWithStatus();
+      noStorageClearPendingRef.current = retried.failed.length > 0;
+      if (retried.failed.length > 0) {
+        setLoadError(t('settings.vaultNoStorageError'));
+        return;
+      }
+    }
+    const saved = uiLayoutStore.loadWithStatus();
+    if (!saved.ok) {
+      // load() would return a default value here and hide the storage failure.
+      // Keep writes disabled until the preference can be read reliably.
+      setClientPersistenceAllowed(false);
+      setSidebarPersistenceAllowed(false);
+      setLoadError(t('settings.vaultNoStorageError'));
+      return;
+    }
+    if (!sidebarTouchedRef.current) {
+      setSidebarCollapsed(resolveSidebarCollapsed(
+        saved.value,
+        typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+      ));
+    }
+    setClientPersistenceAllowed(true);
+    setSidebarPersistenceAllowed(true);
+  }, [t]);
+  useEffect(() => {
+    let active = true;
+    const policyVersion = noStoragePolicyVersionRef.current;
+    void Promise.resolve().then(() => window.openBot.getVaultNoStorage()).then((status) => {
+      if (!active || noStoragePolicyVersionRef.current !== policyVersion) return;
+      if (!isVaultNoStorageStatus(status)) {
+        throw new Error('Vault NO_STORAGE status is unavailable or malformed.');
+      }
+      const { enabled } = status;
+      if (enabled) {
+        const cleared = clearStoresForNoStorageWithStatus();
+        noStorageClearPendingRef.current = cleared.failed.length > 0;
+        if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
+        setSidebarPersistenceAllowed(false);
+        return;
+      }
+      const saved = uiLayoutStore.loadWithStatus();
+      if (!saved.ok) {
+        setLoadError(t('settings.vaultNoStorageError'));
+        setClientPersistenceAllowed(false);
+        setSidebarPersistenceAllowed(false);
+        return;
+      }
+      if (!sidebarTouchedRef.current) {
+        setSidebarCollapsed(resolveSidebarCollapsed(
+          saved.value,
+          typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY,
+        ));
+      }
+      setClientPersistenceAllowed(true);
+      setSidebarPersistenceAllowed(true);
+    }).catch(() => {
+      // Unknown Vault policy must fail closed: do not write client preferences.
+      if (active && noStoragePolicyVersionRef.current === policyVersion) {
+        setSidebarPersistenceAllowed(false);
+        const cleared = clearStoresForNoStorageWithStatus();
+        noStorageClearPendingRef.current = cleared.failed.length > 0;
+        if (cleared.failed.length > 0) setLoadError(t('settings.vaultNoStorageError'));
+      }
+    });
+    return () => { active = false; };
+  }, [t]);
+  useEffect(() => {
+    if (shouldPersistSidebarPreference(sidebarPersistenceAllowed, sidebarTouchedRef.current)) {
+      uiLayoutStore.save({ sidebarCollapsed });
+    }
+  }, [sidebarCollapsed, sidebarPersistenceAllowed]);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
   // when its send() settles (or it is deleted); runs from automations /
@@ -1362,7 +1474,7 @@ export default function App() {
         runningBotIds={runningBotIds}
         pendingCounts={countPendingByBot(approvals, harnessPermissions, interrupts)}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={toggleSidebarCollapsed}
       />
 
       {/* v0.28: A2A persist-failure banner — shown in every view, not
@@ -1414,7 +1526,7 @@ export default function App() {
             />
           ) : view === 'settings' ? (
           <div className="main">
-            <SettingsView botId={selectedBotId} onBack={() => setView('chat')} onOpenConnectedApps={() => setView('connected-apps')} />
+            <SettingsView botId={selectedBotId} onBack={() => setView('chat')} onOpenConnectedApps={() => setView('connected-apps')} onNoStorageChange={handleNoStorageChange} />
           </div>
         ) : view === 'connected-apps' ? (
           <div className="main">

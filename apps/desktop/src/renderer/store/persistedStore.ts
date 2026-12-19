@@ -60,6 +60,16 @@ function isEnvelope(value: unknown): value is StoreEnvelope {
   );
 }
 
+// Renderer client persistence is closed until the Vault policy is verified.
+// This protects every registered client store (not just the sidebar layout)
+// while NO_STORAGE is active or its state is unknown.
+let clientPersistenceAllowed = false;
+
+/** Permit client-store writes only after the Vault policy is verified as disabled. */
+export function setClientPersistenceAllowed(allowed: boolean): void {
+  clientPersistenceAllowed = allowed;
+}
+
 /** Gửi report `client_persistence` về main (guard: preload cũ thì chỉ log). */
 function reportTelemetry(report: ClientPersistenceReport): void {
   try {
@@ -102,42 +112,43 @@ export class PersistedStore<T> {
     this.accountSensitive = def.accountSensitive;
   }
 
-  /** Đọc giá trị đã lưu; lỗi/hỏng/sai version → defaultValue + report. */
-  load(): T {
+  /** Read a stored value and expose whether storage/migration completed reliably. */
+  loadWithStatus(): { value: T; ok: boolean } {
     let raw: string | null;
     try {
       raw = window.localStorage.getItem(this.key);
     } catch (err) {
       this.reportError('load', err);
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
-    if (raw === null) return this.cloneDefault();
+    if (raw === null) return { value: this.cloneDefault(), ok: true };
+
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch (err) {
       this.reportError('load', err);
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
     if (!isEnvelope(parsed)) {
       if (this.def.migrate) {
         try {
-          return this.def.migrate(parsed, 0);
+          return { value: this.def.migrate(parsed, 0), ok: true };
         } catch (err) {
           this.reportError('migrate', err);
-          return this.cloneDefault();
+          return { value: this.cloneDefault(), ok: false };
         }
       }
       this.reportError('load', new Error(`Store "${this.key}": dữ liệu lưu không có envelope version.`));
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
     if (parsed.schemaVersion !== this.schemaVersion) {
       if (this.def.migrate) {
         try {
-          return this.def.migrate(parsed.value, parsed.schemaVersion);
+          return { value: this.def.migrate(parsed.value, parsed.schemaVersion), ok: true };
         } catch (err) {
           this.reportError('migrate', err);
-          return this.cloneDefault();
+          return { value: this.cloneDefault(), ok: false };
         }
       }
       this.reportError(
@@ -146,13 +157,19 @@ export class PersistedStore<T> {
           `Store "${this.key}": schemaVersion lưu (${parsed.schemaVersion}) khác hiện tại (${this.schemaVersion}), không có migrate — dùng giá trị mặc định.`,
         ),
       );
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
-    return parsed.value as T;
+    return { value: parsed.value as T, ok: true };
+  }
+
+  /** Backward-compatible value-only read. */
+  load(): T {
+    return this.loadWithStatus().value;
   }
 
   /** Ghi giá trị (kèm envelope version). Lỗi → false + report. */
   save(value: T): boolean {
+    if (this.scope === 'client-persisted' && !clientPersistenceAllowed) return false;
     const envelope: StoreEnvelope = {
       schemaVersion: this.schemaVersion,
       scope: this.scope,
@@ -168,12 +185,14 @@ export class PersistedStore<T> {
     }
   }
 
-  /** Xoá store khỏi storage. Lỗi → report (không throw). */
-  clear(): void {
+  /** Xoá store khỏi storage. Trả false nếu removeItem ném lỗi. */
+  clear(): boolean {
     try {
       window.localStorage.removeItem(this.key);
+      return true;
     } catch (err) {
       this.reportError('clear', err);
+      return false;
     }
   }
 
@@ -213,16 +232,21 @@ export class PersistedStoreRegistry {
     return cleared;
   }
 
-  /** Xoá mọi store `client-persisted` (bật NO_STORAGE). Trả về key đã xoá. */
-  clearForNoStorage(): string[] {
+  /** Xóa client-persisted stores and report any deletion that failed. */
+  clearForNoStorageWithStatus(): { cleared: string[]; failed: string[] } {
     const cleared: string[] = [];
+    const failed: string[] = [];
     for (const store of this.stores.values()) {
-      if (store.scope === 'client-persisted') {
-        store.clear();
-        cleared.push(store.key);
-      }
+      if (store.scope !== 'client-persisted') continue;
+      if (store.clear()) cleared.push(store.key);
+      else failed.push(store.key);
     }
-    return cleared;
+    return { cleared, failed };
+  }
+
+  /** Backward-compatible list of keys that were actually removed. */
+  clearForNoStorage(): string[] {
+    return this.clearForNoStorageWithStatus().cleared;
   }
 
   keys(): string[] {
@@ -301,7 +325,8 @@ export const composerDraftsStore = new DraftStore<ComposerDraftValue>(composerDr
 
 /** Bố cục UI chung (không gắn tài khoản). */
 export interface UiLayoutValue {
-  sidebarCollapsed: boolean;
+  /** Undefined only before the user has chosen a sidebar layout. */
+  sidebarCollapsed?: boolean;
 }
 
 export const uiLayoutStore = rendererStoreRegistry.register(
@@ -310,7 +335,7 @@ export const uiLayoutStore = rendererStoreRegistry.register(
     schemaVersion: 1,
     scope: 'client-persisted',
     accountSensitive: false,
-    defaultValue: { sidebarCollapsed: false },
+    defaultValue: {},
   }),
 );
 
@@ -321,5 +346,14 @@ export function clearAccountSensitiveStores(): string[] {
 
 /** Xoá mọi store client-persisted — gọi khi bật NO_STORAGE. Trả về key đã xoá. */
 export function clearStoresForNoStorage(): string[] {
+  setClientPersistenceAllowed(false);
   return rendererStoreRegistry.clearForNoStorage();
+}
+
+/** Clear client-persisted keys and expose storage failures to the Vault policy owner. */
+export function clearStoresForNoStorageWithStatus(): { cleared: string[]; failed: string[] } {
+  // Close all client-persisted writes before attempting deletion. Even if a
+  // removeItem call fails, no subsequent draft/layout write may repopulate it.
+  setClientPersistenceAllowed(false);
+  return rendererStoreRegistry.clearForNoStorageWithStatus();
 }

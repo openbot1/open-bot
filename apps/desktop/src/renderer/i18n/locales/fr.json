@@ -7690,7 +7690,7 @@
   "settings.vaultNoStorageDiscardConfirm": "Supprimer les {count} secret(s) temporaire(s) au lieu de les enregistrer sur le disque ? OK = supprimer, Annuler = enregistrer.",
   "settings.vaultNoStorageError": "Impossible de modifier le mode sans stockage.",
   "settings.vaultNoStorageFlushConfirm": "Désactiver le mode sans stockage enregistrera les {count} secret(s) temporaire(s) sur le disque. Continuer ?",
-  "settings.vaultNoStorageHint": "Quand cette option est activée, les secrets ne sont conservés que pour la session en cours — fermer l'app les supprime et vous devrez les saisir de nouveau.",
+  "settings.vaultNoStorageHint": "Une fois activé, les nouveaux secrets et brouillons de chat restent en mémoire pour cette session. Les brouillons enregistrés et la préférence de disposition de la barre latérale sont supprimés du stockage local ; les données temporaires disparaissent à la fermeture de l’application.",
   "settings.vaultNoStorageLabel": "Mode sans stockage (NO_STORAGE)",
   "settings.vaultNoStorageLoadError": "Impossible de charger le mode sans stockage.",
   "settings.vaultNoStorageLoading": "Chargement du mode sans stockage…",

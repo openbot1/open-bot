@@ -7690,7 +7690,7 @@
   "settings.vaultNoStorageDiscardConfirm": "Delete the {count} temporary secret(s) instead of saving them to disk? OK = delete, Cancel = save.",
   "settings.vaultNoStorageError": "Could not change the no-storage mode.",
   "settings.vaultNoStorageFlushConfirm": "Turning off no-storage mode will save {count} temporary secret(s) to disk. Continue?",
-  "settings.vaultNoStorageHint": "When on, secrets are only kept for the current session — closing the app discards them and you will need to enter them again.",
+  "settings.vaultNoStorageHint": "When on, new secrets and chat drafts stay in memory for this session. Previously saved chat drafts and the saved sidebar layout choice are removed from local storage; temporary data is lost when you close the app.",
   "settings.vaultNoStorageLabel": "No-storage mode (NO_STORAGE)",
   "settings.vaultNoStorageLoadError": "Could not load the no-storage mode.",
   "settings.vaultNoStorageLoading": "Loading no-storage mode…",

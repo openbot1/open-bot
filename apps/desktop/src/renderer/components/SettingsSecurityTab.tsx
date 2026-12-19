@@ -210,6 +210,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
             <input
               type="checkbox"
               checked={noStorage}
+              disabled={noStorageLoading || Boolean(noStorageError)}
               onChange={(e) => void changeNoStorage(e.target.checked)}
             />
             {t('settings.vaultNoStorageLabel')}
