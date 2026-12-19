@@ -9,7 +9,7 @@ const source = readFileSync(
 );
 
 const helperSource = readFileSync(
-  new URL('../apps/desktop/src/renderer/components/toolEventRedaction.ts', import.meta.url),
+  new URL('../apps/desktop/src/renderer/components/displayValueRedaction.ts', import.meta.url),
   'utf8',
 );
 const compiledHelper = ts.transpileModule(helperSource, {
@@ -19,15 +19,15 @@ const compiledHelper = ts.transpileModule(helperSource, {
   },
 }).outputText;
 const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
-const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
+const { redactDisplayValue, REDACTED_DISPLAY_VALUE } = await import(helperUrl);
 
 test('ProfileSection load and save failures are announced as atomic alerts', () => {
   assert.match(
     source,
     /\{error && <p className="error" role="alert" aria-atomic="true" data-testid="profile-error">\{error\}<\/p>\}/,
   );
-  assert.match(source, /setError\(String\(redactToolEventValue\(e instanceof Error \? e\.message : t\('profile\.loadError'\)\)\)\)/);
-  assert.match(source, /setError\(String\(redactToolEventValue\(e instanceof Error \? e\.message : t\('profile\.saveError'\)\)\)\)/);
+  assert.match(source, /setError\(String\(redactDisplayValue\(e instanceof Error \? e\.message : t\('profile\.loadError'\)\)\)\)/);
+  assert.match(source, /setError\(String\(redactDisplayValue\(e instanceof Error \? e\.message : t\('profile\.saveError'\)\)\)\)/);
 });
 
 test('ProfileSection successful profile saves are announced as polite atomic status', () => {
@@ -46,9 +46,9 @@ test('ProfileSection keeps the local profile IPC and save lifecycle unchanged', 
 });
 
 test('ProfileSection sanitizes credential-bearing load/save exceptions before display', () => {
-  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("import { redactDisplayValue } from './toolEventRedaction';"));
   assert.equal(
-    (source.match(/setError\(String\(redactToolEventValue\(e instanceof Error/g) ?? []).length,
+    (source.match(/setError\(String\(redactDisplayValue\(e instanceof Error/g) ?? []).length,
     2,
     'both asynchronous profile error paths use display-only redaction',
   );
@@ -61,8 +61,8 @@ test('ProfileSection sanitizes credential-bearing load/save exceptions before di
     'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_PROFILE_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
   ];
   for (const message of messages) {
-    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+    assert.equal(redactDisplayValue(message), REDACTED_DISPLAY_VALUE, message);
   }
   const ordinary = 'The profile could not be saved. Please try again.';
-  assert.equal(redactToolEventValue(ordinary), ordinary);
+  assert.equal(redactDisplayValue(ordinary), ordinary);
 });
