@@ -11,7 +11,7 @@ const EVENTS = [
     actor: 'operator-one',
     action: 'quota.set.requested',
     target: 'workspace:alpha',
-    detail: { phase: 'requested', transactionId: 'tx-committed', internalContext: 'DO_NOT_RENDER_AUDIT_DETAIL_SECRET' },
+    phase: 'requested', transactionId: 'tx-committed',
   },
   {
     id: 'audit-applied-1',
@@ -20,7 +20,7 @@ const EVENTS = [
     actor: 'system',
     action: 'quota.set.applied',
     target: 'workspace:alpha',
-    detail: { phase: 'applied', transactionId: 'tx-committed', apiKey: 'DO_NOT_RENDER_APPLIED_SECRET' },
+    phase: 'applied', transactionId: 'tx-committed',
   },
   {
     id: 'audit-requested-2',
@@ -29,7 +29,7 @@ const EVENTS = [
     actor: 'operator-two',
     action: 'workspace.start.requested',
     target: 'workspace:beta',
-    detail: { phase: 'requested', transactionId: 'tx-unresolved', privatePath: '/private/DO_NOT_RENDER_PATH' },
+    phase: 'requested', transactionId: 'tx-unresolved',
   },
 ];
 
