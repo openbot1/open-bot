@@ -29,7 +29,7 @@ export default function OnboardingView({
   return (
     <div className="panel onboarding-panel">
       <section
-        className="onboarding-screen"
+        className="onboarding onboarding-screen"
         aria-labelledby="onboarding-title"
         aria-describedby="onboarding-intro"
         aria-busy={creatingSample}
