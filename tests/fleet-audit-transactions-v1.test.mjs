@@ -211,7 +211,7 @@ test('fleet file lock: a killed OS process owner is reclaimed without losing the
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', (chunk) => {
         output += chunk;
-        if (output.includes('FLEET_FILE_LOCK_HELD\\n')) {
+        if (output.includes('FLEET_FILE_LOCK_HELD\n')) {
           clearTimeout(timer);
           resolve();
         }
@@ -221,7 +221,7 @@ test('fleet file lock: a killed OS process owner is reclaimed without losing the
         reject(error);
       });
       child.once('exit', (code, signal) => {
-        if (!output.includes('FLEET_FILE_LOCK_HELD\\n')) {
+        if (!output.includes('FLEET_FILE_LOCK_HELD\n')) {
           clearTimeout(timer);
           reject(new Error(`child exited before lock acquisition (code=${code}, signal=${signal}): ${stderr}`));
         }
