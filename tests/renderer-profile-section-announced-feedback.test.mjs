@@ -72,3 +72,22 @@ test('ProfileSection sanitizes credential-bearing load/save exceptions before di
   const ordinary = 'The profile could not be saved. Please try again.';
   assert.equal(redactDisplayValue(ordinary), ordinary);
 });
+
+test('display redaction preserves author metadata but redacts explicit auth credentials', () => {
+  const value = {
+    author: 'local profile author',
+    authorName: 'Open Bot User',
+    authorization: 'Bearer INLINE_AUTHORIZATION',
+    authToken: 'INLINE_AUTH_TOKEN',
+    auth_header: 'INLINE_AUTH_HEADER',
+    token: 'INLINE_GENERIC_TOKEN',
+  };
+  assert.deepEqual(redactDisplayValue(value), {
+    author: 'local profile author',
+    authorName: 'Open Bot User',
+    authorization: REDACTED_DISPLAY_VALUE,
+    authToken: REDACTED_DISPLAY_VALUE,
+    auth_header: REDACTED_DISPLAY_VALUE,
+    token: REDACTED_DISPLAY_VALUE,
+  });
+});
