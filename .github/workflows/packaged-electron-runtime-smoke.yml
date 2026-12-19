@@ -5,6 +5,8 @@ on:
     branches: ["**"]
     paths:
       - "apps/desktop/**"
+      - "packages/core/**"
+      - "packages/tools/**"
       - "package.json"
       - "package-lock.json"
       - "scripts/ci/verify-packaged-electron.mjs"
