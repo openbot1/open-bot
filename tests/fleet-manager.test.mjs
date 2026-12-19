@@ -576,11 +576,9 @@ test('manager: service start waits for audit lock before touching registry or pr
 test('manager: an auto-restart cannot spawn after a cross-process stop wins the audit lock', async () => {
   let spawnAttempts = 0;
   const { rootDir, manager } = makeManager({
-    serviceOptions: {
-      spawnFn: (command, args, options) => {
-        spawnAttempts += 1;
-        return spawn(command, args, options);
-      },
+    spawnFn: (command, args, options) => {
+      spawnAttempts += 1;
+      return spawn(command, args, options);
     },
   });
   let announceLock;
