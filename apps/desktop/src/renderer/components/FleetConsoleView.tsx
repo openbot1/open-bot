@@ -678,7 +678,13 @@ export default function FleetConsoleView({ onBack }: Props) {
                           <span
                             className="fleet-console-audit-phase"
                             data-phase={event.unresolved ? 'unresolved' : event.phase}
-                            role={event.unresolved || event.phase === 'failed' ? 'alert' : 'status'}
+                            aria-label={event.unresolved
+                              ? t('fleetConsole.auditPhaseUnresolved')
+                              : event.phase === 'requested'
+                                ? t('fleetConsole.auditPhaseRequested')
+                                : event.phase === 'applied'
+                                  ? t('fleetConsole.auditPhaseApplied')
+                                  : t('fleetConsole.auditPhaseFailed')}
                           >
                             {event.unresolved
                               ? t('fleetConsole.auditPhaseUnresolved')
