@@ -87,6 +87,18 @@ function usageBar(percent: number | null, label: string): ReactNode {
 
 type Tab = 'bots' | 'users' | 'quotas' | 'overview' | 'schedule' | 'v6' | 'audit';
 
+type FleetAuditPhase = 'requested' | 'applied' | 'failed';
+
+interface FleetAuditEventRecord {
+  id: string;
+  seq: number;
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail?: Record<string, unknown>;
+}
+
 interface FleetAuditEventView {
   id: string;
   seq: number;
@@ -94,6 +106,9 @@ interface FleetAuditEventView {
   actor: string;
   action: string;
   target: string;
+  phase?: FleetAuditPhase;
+  transactionId?: string;
+  unresolved: boolean;
 }
 
 interface FleetAuditVerificationView {
@@ -173,9 +188,46 @@ export default function FleetConsoleView({ onBack }: Props) {
     setAuditVerification(null);
     setAuditLoadError(null);
     try {
-      const events = await callOpenBot<FleetAuditEventView[]>('fleet:audit', 'listFleetAudit', {});
-      if (!events) throw new Error('Fleet audit history unavailable');
-      setAuditEvents(events.slice(-50).reverse());
+      const records = await callOpenBot<FleetAuditEventRecord[]>('fleet:audit', 'listFleetAudit', {});
+      if (!records) throw new Error('Fleet audit history unavailable');
+
+      // Whitelist only the transaction metadata needed by the timeline. Never
+      // pass the raw detail object (which may contain operational context) to
+      // renderer state or display.
+      const mapped = records.map((record): FleetAuditEventView => {
+        const metadata = record['detail'] ?? {};
+        const detailPhase = metadata['phase'];
+        const suffixPhase = record.action.match(/\\.(requested|applied|failed)$/)?.[1] as FleetAuditPhase | undefined;
+        const phase: FleetAuditPhase | undefined =
+          detailPhase === 'requested' || detailPhase === 'applied' || detailPhase === 'failed'
+            ? detailPhase
+            : suffixPhase;
+        const transactionId = typeof metadata['transactionId'] === 'string' && metadata['transactionId'].length > 0
+          ? metadata['transactionId']
+          : undefined;
+        return {
+          id: record.id,
+          seq: record.seq,
+          at: record.at,
+          actor: record.actor,
+          action: phase ? record.action.replace(/\\.(requested|applied|failed)$/, '') : record.action,
+          target: record.target,
+          ...(phase ? { phase } : {}),
+          ...(transactionId ? { transactionId } : {}),
+          unresolved: false,
+        };
+      });
+      const resolvedTransactions = new Set(
+        mapped
+          .filter((event) => event.transactionId && (event.phase === 'applied' || event.phase === 'failed'))
+          .map((event) => event.transactionId as string),
+      );
+      setAuditEvents(
+        mapped.map((event) => ({
+          ...event,
+          unresolved: event.phase === 'requested' && Boolean(event.transactionId) && !resolvedTransactions.has(event.transactionId as string),
+        })).slice(-50).reverse(),
+      );
     } catch {
       setAuditLoadError(t('fleetConsole.auditLoadError'));
     } finally {
@@ -618,15 +670,33 @@ export default function FleetConsoleView({ onBack }: Props) {
             {!auditLoading && auditEvents && auditEvents.length > 0 && (
               <div className="fleet-console-users">
                 {auditEvents.map((event) => (
-                  <article key={event.id} className="fleet-console-card fleet-console-user-card">
-                    <div className="fleet-console-user-card-head">
-                      <div>
-                        <strong>{event.action}</strong>
-                        <div className="fleet-console-meta">{t('fleetConsole.auditTarget')}: {event.target}</div>
+                  <article key={event.id} className="fleet-console-card fleet-console-audit-event">
+                    <div className="fleet-console-audit-event-head">
+                      <div className="fleet-console-audit-event-title">
+                        <strong>{event.action.split('.').map((part) => part.replace(/-/g, ' ')).join(' · ')}</strong>
+                        {event.phase && (
+                          <span
+                            className="fleet-console-audit-phase"
+                            data-phase={event.unresolved ? 'unresolved' : event.phase}
+                            role={event.unresolved || event.phase === 'failed' ? 'alert' : 'status'}
+                          >
+                            {event.unresolved
+                              ? t('fleetConsole.auditPhaseUnresolved')
+                              : event.phase === 'requested'
+                                ? t('fleetConsole.auditPhaseRequested')
+                                : event.phase === 'applied'
+                                  ? t('fleetConsole.auditPhaseApplied')
+                                  : t('fleetConsole.auditPhaseFailed')}
+                          </span>
+                        )}
                       </div>
                       <time className="fleet-console-meta">{new Date(event.at).toLocaleString(getLocale())}</time>
                     </div>
+                    <div className="fleet-console-meta">{t('fleetConsole.auditTarget')}: {event.target}</div>
                     <div className="fleet-console-meta">{t('fleetConsole.auditActor')}: {event.actor} · #{event.seq}</div>
+                    {event.transactionId && (
+                      <div className="fleet-console-meta">{t('fleetConsole.auditTransaction')}: <code>{event.transactionId}</code></div>
+                    )}
                   </article>
                 ))}
               </div>
