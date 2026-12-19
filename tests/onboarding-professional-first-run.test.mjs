@@ -32,7 +32,9 @@ test('first-run onboarding is a labelled, busy-aware setup workspace', () => {
 test('all three setup steps and local-first model paths remain visible', () => {
   assert.match(source, /onboarding\.step1Title/);
   assert.match(source, /onboarding\.step2Title/);
-  assert.match(source, /onboarding\.step3Title/);
+  assert.match(source, /<h2>\{t\('onboarding\.step1Title'\)\}<\/h2>/);
+  assert.match(source, /<h2>\{t\('onboarding\.step2Title'\)\}<\/h2>/);
+  assert.match(source, /<h2>\{t\('onboarding\.step3Title'\)\}<\/h2>/);
   assert.match(source, /onboardingModelPaths\(\)\.map\(\(p\) =>/);
   assert.match(source, /data-model-path=\{p\.id\}/);
   assert.match(css, /\.onboarding-screen\.onboarding \{\s*max-width: 1080px;/);
