@@ -144,7 +144,7 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
     const existed = fs.existsSync(filePath);
     const fd = fs.openSync(filePath, 'a', 0o600);
     try {
-      fs.writeFileSync(fd, `${JSON.stringify(event)}\\n`, { encoding: 'utf8' });
+      fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, { encoding: 'utf8' });
       // Quota mutations use this event as a write-ahead intent: make the
       // audit bytes durable before the quota snapshot is atomically replaced.
       fs.fsyncSync(fd);
