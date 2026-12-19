@@ -49,8 +49,9 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   thành công hoặc thử ghi `.failed` nếu callback ném lỗi. Intent remove giữ snapshot
   các giới hạn vừa bị yêu cầu xóa để vẫn điều tra được sau khi row quota biến mất.
   Mỗi lần append đều xác minh chuỗi hiện tại; nếu log hỏng, set/remove bị chặn và
-  không tự động sửa log. Lock `.lock` dùng `open(wx)` để tuần tự hóa verify/append
-  hash chain giữa các process và reader cũng lấy cùng lock trước khi đọc snapshot;
+  không tự động sửa log. Lock `.lock` ghi owner metadata vào claim file cùng thư mục,
+  fsync rồi hard-link nguyên tử sang lock path; contender chỉ thấy lock hoàn chỉnh hoặc
+  chưa có lock. Reaper marker cũng dùng owner claim atomic và lưu PID/hostname/token;
   quota set/remove dùng thêm `.mutation.lock` bao trọn read → transaction → rename.
   Nếu không ghi được pha kết thúc sau khi snapshot đã lưu, caller nhận
   outcome-unconfirmed và phải đối soát transactionId trước khi retry. Registry/member và Fleet Console
@@ -60,8 +61,9 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   external side-effect đã rollback; với service process/OS action phải kiểm tra trạng thái
   runtime trước khi retry. Nếu không ghi được pha kết thúc, caller nhận trạng thái
   outcome-unconfirmed và intent còn lại để điều tra. Workspace data deletion và registry
-  removal là hai giao dịch riêng để ghi nhận partial completion. Lock cũ không tự dọn,
-  chỉ được xóa thủ công sau khi xác nhận không còn writer. Nếu ghi snapshot thất bại,
+  removal là hai giao dịch riêng để ghi nhận partial completion. Lock/reaper còn sót không
+  được tự xóa theo tuổi hoặc tự thu hồi khi metadata mơ hồ; chỉ được xử lý thủ công sau
+  khi dừng mọi Desktop/CLI writer dùng cùng Fleet root và xác nhận owner process đã chết. Nếu ghi snapshot thất bại,
   audit giữ lại intent chưa hoàn tất, còn quota cũ vẫn nguyên vẹn. `verifyFleetAuditLog` / `verifyFleetDecisionLog` trả
   `{ ok, checked }` hoặc `{ ok: false, badLine, reason }`.
 - **`capacity.ts`** — tái dùng `probeMachine` + `resolvePlannerPolicy` +
@@ -162,6 +164,20 @@ chưa có event kết thúc:
 
 Quy trình này là hướng dẫn điều tra thủ công, không phải crash-recovery protocol
 tự động. Một transaction chưa có terminal event vẫn phải được báo là unresolved.
+
+
+### Khôi phục lock còn sót sau crash
+
+Các phiên bản hiện tại ghi owner JSON gồm `pid`, `hostname`, `token` và `acquiredAt` vào cả `fleet.jsonl.lock` lẫn `fleet.jsonl.lock.reaper`. File lock chỉ xuất hiện sau khi metadata đã được fsync và hard-link nguyên tử. Nếu process chết giữa lúc giữ reaper lease, writer mới sẽ fail-closed và timeout; không có auto-reaper theo PID/tuổi vì hai contender có thể xóa nhầm lease mới.
+
+1. Dừng tất cả Open Bot Desktop và CLI process đang dùng cùng Fleet root trên máy đó; không chỉ đóng UI nếu CLI/service worker còn sống.
+2. Đọc JSON trong `fleet.jsonl.lock.reaper` (nếu tồn tại) và `fleet.jsonl.lock`; xác minh `hostname` là host hiện tại. Xác minh PID tương ứng không còn tồn tại: POSIX dùng `kill -0 <pid>` (permission-denied nghĩa là process vẫn sống); Windows dùng `Get-Process -Id <pid>` và chỉ coi PID vắng mặt khi lệnh xác nhận không tìm thấy process. Nếu host khác, process tồn tại, metadata lỗi hoặc không chắc chắn, không xóa file và chuyển maintainer xử lý.
+3. Chỉ sau khi mọi writer đã dừng và owner PID được xác minh đã chết, xóa reaper marker còn sót; nếu lock file owner cũng đã chết thì xóa đúng lock file đó. Không xóa `.claim-*` trừ khi mọi writer đã dừng; claim file không phải lock đang hoạt động.
+4. Kiểm tra các file `.stale-*` để bảo toàn bằng chứng trước khi dọn, sau đó chạy verify audit/decision chain. Nếu chain không hợp lệ hoặc transaction còn unresolved, giữ nguyên log và đối soát theo quy trình phía trên trước khi bật lại writer.
+
+Marker dạng **directory** là di sản của phiên bản lock cũ; nó không có owner metadata. Với legacy marker, chỉ có thể xử lý sau khi dừng và xác minh không còn bất kỳ writer nào trên Fleet root; không suy luận owner từ mtime.
+
+Quy trình này là manual crash recovery, không phải tự động. Khi còn bất kỳ nghi ngờ nào, giữ lock và fail-closed.
 
 ## Dùng qua UI
 
