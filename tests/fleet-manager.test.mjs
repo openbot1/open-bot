@@ -475,3 +475,37 @@ test('manager: EPERM while probing a persisted PID blocks duplicate service star
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('manager: held audit lock and failed audit intent leave registry and service unchanged', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const created = await manager.createWorkspace({ name: 'audit-lock-guard', osUser: 'audit-lock-guard' }, 'root');
+    const lockPath = path.join(rootDir, 'fleet.jsonl.lock');
+    fs.writeFileSync(lockPath, JSON.stringify({
+      pid: process.pid,
+      hostname: os.hostname(),
+      token: 'manager-held-audit-lock-token-01',
+      acquiredAt: new Date().toISOString(),
+    }) + '\n', 'utf8');
+
+    assert.throws(
+      () => manager.renameWorkspace(created.id, 'must-not-rename', 'root'),
+      /already held by an async mutation in this process/,
+    );
+    assert.equal(manager.getWorkspace(created.id).name, 'audit-lock-guard');
+
+    fs.unlinkSync(lockPath);
+    fs.writeFileSync(path.join(rootDir, 'fleet.jsonl'), '{invalid-json}\n', 'utf8');
+    await assert.rejects(
+      () => manager.startService(created.id, 'root'),
+      /fleet.jsonl hỏng ở dòng 1/,
+    );
+    const after = manager.getStatus(created.id);
+    assert.equal(after.workspace.serviceState, 'stopped');
+    assert.equal(after.service.state, 'stopped', 'service spawn must not happen before the requested audit event is durable');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
