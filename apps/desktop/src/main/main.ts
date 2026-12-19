@@ -357,6 +357,7 @@ import {
   // v0.94c: nhịp kiểm tra digest project tới hạn (15 phút).
   PROJECT_UPDATES_CHECK_MS,
 } from '@open-bot/core';
+import { projectFleetAuditRendererEvent } from '@open-bot/core';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
 import { TeamService, TeamsV109Store } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
@@ -11246,30 +11247,9 @@ function registerIpc(): void {
       ...(typeof rec.target === 'string' ? { target: rec.target.slice(0, 256) } : {}),
       ...(typeof rec.since === 'number' && Number.isFinite(rec.since) ? { since: rec.since } : {}),
       ...(typeof rec.until === 'number' && Number.isFinite(rec.until) ? { until: rec.until } : {}),
-      // The renderer needs the tail of the log to correlate transaction phases;
-      // never serialize unbounded history or raw operational detail over IPC.
       limit: 100,
     });
-    return records.map((event) => {
-      const detail = event.detail ?? {};
-      const phase = ['intent', 'requested', 'applied', 'failed'].includes(String(detail.phase))
-        ? detail.phase as 'intent' | 'requested' | 'applied' | 'failed'
-        : undefined;
-      const transactionId = typeof detail.transactionId === 'string' &&
-        detail.transactionId.length > 0 && detail.transactionId.length <= 96
-        ? detail.transactionId
-        : undefined;
-      return {
-        id: event.id.slice(0, 96),
-        seq: event.seq,
-        at: event.at,
-        actor: event.actor.slice(0, 128),
-        action: event.action.slice(0, 160),
-        target: event.target.slice(0, 256),
-        ...(phase ? { phase } : {}),
-        ...(transactionId ? { transactionId } : {}),
-      };
-    });
+    return records.map(projectFleetAuditRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:audit-verify', () => getFleetManager().verifyAudit());
