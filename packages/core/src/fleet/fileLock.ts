@@ -7,7 +7,6 @@ const HOSTNAME = os.hostname();
 const POLL_MS = 25;
 const SYNC_WAIT_TIMEOUT_MS = 15_000;
 const ASYNC_WAIT_TIMEOUT_MS = 60_000;
-const INCOMPLETE_LOCK_STALE_MS = 30_000;
 const SYNC_WAIT_CELL = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
 
 interface LockOwner {
@@ -18,7 +17,6 @@ interface LockOwner {
 }
 
 interface LockLease {
-  fd: number;
   token: string;
 }
 
@@ -60,9 +58,8 @@ function readOwner(lockPath: string): LockOwner | undefined {
 }
 
 function isStaleLock(lockPath: string): boolean {
-  let stat: fs.Stats;
   try {
-    stat = fs.statSync(lockPath);
+    fs.statSync(lockPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
@@ -70,9 +67,10 @@ function isStaleLock(lockPath: string): boolean {
 
   const owner = readOwner(lockPath);
   if (!owner) {
-    // A process may die between exclusive creation and writing its owner
-    // record. Only reclaim an incomplete lock after a conservative grace.
-    return Date.now() - stat.mtimeMs > INCOMPLETE_LOCK_STALE_MS;
+    // The lock path is published only after a complete owner record has been
+    // fsynced and atomically linked into place. An ownerless/corrupt lock is
+    // ambiguous, not proof of a dead creator; fail closed for manual recovery.
+    return false;
   }
   if (owner.hostname !== HOSTNAME) return false;
   return !isProcessAlive(owner.pid);
@@ -113,29 +111,40 @@ function tryReclaimStaleLock(lockPath: string): boolean {
 }
 
 function createLease(lockPath: string): LockLease | undefined {
-  let fd: number;
-  try {
-    fd = fs.openSync(lockPath, 'wx', 0o600);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined;
-    throw error;
-  }
-
   const token = randomUUID();
+  const owner: LockOwner = {
+    pid: process.pid,
+    hostname: HOSTNAME,
+    token,
+    acquiredAt: new Date().toISOString(),
+  };
+  // Write and fsync the full owner record before publishing the lock path.
+  // A hard link in the same directory is an atomic no-overwrite publication:
+  // contenders see either no lock or a complete owner record, never an
+  // ownerless lock held open by a paused creator.
+  const claimPath = `${lockPath}.claim-${process.pid}-${token}`;
+  let fd: number | undefined;
   try {
-    const owner: LockOwner = {
-      pid: process.pid,
-      hostname: HOSTNAME,
-      token,
-      acquiredAt: new Date().toISOString(),
-    };
-    fs.writeFileSync(fd, `${JSON.stringify(owner)}\n`, 'utf8');
+    fd = fs.openSync(claimPath, 'wx', 0o600);
+    fs.writeFileSync(fd, `${JSON.stringify(owner)}\\n`, 'utf8');
     fs.fsyncSync(fd);
-    return { fd, token };
-  } catch (error) {
-    try { fs.closeSync(fd); } catch { /* preserve the write error */ }
-    try { fs.unlinkSync(lockPath); } catch { /* preserve the write error */ }
-    throw error;
+    fs.closeSync(fd);
+    fd = undefined;
+
+    try {
+      fs.linkSync(claimPath, lockPath);
+      return { token };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined;
+      // If the filesystem cannot provide an atomic hard-link claim, refuse the
+      // mutation rather than falling back to a partially published lock.
+      throw error;
+    }
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* preserve the primary result */ }
+    }
+    try { fs.unlinkSync(claimPath); } catch { /* an orphan claim is harmless */ }
   }
 }
 
@@ -158,7 +167,6 @@ function lockTimeoutError(lockPath: string, timeoutMs: number): Error {
 }
 
 function releaseLease(lockPath: string, lease: LockLease): void {
-  fs.closeSync(lease.fd);
   const current = readOwner(lockPath);
   if (!current || current.token !== lease.token || current.pid !== process.pid || current.hostname !== HOSTNAME) {
     throw new Error(`Fleet lock ownership changed before release: ${path.basename(lockPath)}.`);
