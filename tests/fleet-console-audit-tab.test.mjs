@@ -33,7 +33,13 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   assert.ok(!view.includes('auditError'), 'history and verification do not share one error state');
   assert.ok(view.includes("error && tab !== 'audit'"), 'overview errors do not hide the independent audit tab');
   assert.ok(view.includes("{tab === 'audit' && ("), 'audit remains available during overview loading failures');
-  assert.ok(!view.includes('event.detail'), 'potentially sensitive detail is not rendered');
+  assert.ok(view.includes("const metadata = record['detail'] ?? {};"), 'only whitelisted transaction metadata is read from event details');
+  assert.ok(view.includes('resolvedTransactions'), 'all returned transaction phases are correlated before limiting the displayed history');
+  assert.ok(view.includes("event.phase === 'requested'"), 'requested transactions without a terminal event are identified as unresolved');
+  assert.ok(view.includes("t('fleetConsole.auditPhaseUnresolved')"), 'unresolved outcome has a localized label');
+  assert.ok(view.includes("t('fleetConsole.auditTransaction')"), 'transaction ID is available for support/reconciliation');
+  assert.ok(!view.includes('event.detail'), 'raw operational detail is never rendered or copied into view state');
+  assert.ok(!view.includes('...record'), 'raw audit records are not spread into renderer state');
   assert.ok(main.includes("registerMainWindowIpcHandler('fleet:audit'"));
   assert.ok(main.includes("registerMainWindowIpcHandler('fleet:audit-verify'"));
   assert.ok(preload.includes("'fleet:audit': (payload) => ipcRenderer.invoke('fleet:audit', payload)"));
@@ -44,7 +50,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
 
 test('Fleet audit tab labels and states exist in every supported locale', () => {
   const locales = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
-  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
+  const required = ["fleetConsole.tabAudit","fleetConsole.auditDisclaimer","fleetConsole.auditTitle","fleetConsole.auditSubtitle","fleetConsole.auditRefresh","fleetConsole.auditVerify","fleetConsole.auditVerified","fleetConsole.auditInvalid","fleetConsole.auditChecked","fleetConsole.auditBadLine","fleetConsole.auditLoadError","fleetConsole.auditVerifyError","fleetConsole.auditPhaseRequested","fleetConsole.auditPhaseApplied","fleetConsole.auditPhaseFailed","fleetConsole.auditPhaseUnresolved","fleetConsole.auditTransaction","fleetConsole.noAuditEvents","fleetConsole.auditActor","fleetConsole.auditTarget"];
   for (const locale of locales) {
     const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
     for (const key of required) assert.equal(typeof messages[key], 'string', locale + ' is missing ' + key);
