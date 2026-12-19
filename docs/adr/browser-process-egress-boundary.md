@@ -347,3 +347,69 @@ The implementation must exercise termination during namespace creation, policy i
 - The evidence packet must include injected provider/supervisor crashes at each transition, process and namespace inventories before/after cleanup, proxy capability revocation, established-flow termination, policy readback and listener/capture counter deltas. A timeout is never a substitute for proving that an existing flow ended.
 
 Until these macOS and Linux teardown requirements are implemented and independently verified alongside the Windows crash-ordering requirements in section 12, those platforms remain **UNSUPPORTED / fail-closed**. This ADR remains PROPOSED and #147 remains OPEN / P0 / HOLD.
+
+## 14. Race-free process enrollment before the first network flow
+
+This section answers the process-enrollment question raised during review. It defines candidate synchronization points and a common acceptance contract; it does **not** select an implemented provider or claim that any current platform build meets it.
+
+### Common invariant
+
+The deny policy must be installed and read back before the browser-runner is allowed to execute. Process discovery is not the enforcement mechanism. A child that is not yet enrolled must remain unable to create any network flow; discovering it later must never retroactively authorize traffic that was already possible.
+
+- Create a fresh, unguessable session identity and install the platform's deny-by-default policy before starting the first browser process.
+- Establish process membership using an OS-enforced identity or a synchronous execution barrier. Do not authorize from a polling snapshot, a PID-only list, parent PID, executable path, bundle identifier or renderer-supplied value.
+- At the network enforcement point, an absent, stale, ambiguous or not-yet-enrolled identity is **DENY**. The exact proxy exception is evaluated only after the process is tied to the active session.
+- The enrollment record is bound to a non-reusable process identity (including a kernel/audit start identity where applicable), the exact session and the exact policy instance. PID reuse, reparenting, detach/daemonize, crash/restart and concurrent sessions must not transfer authority.
+- The supervisor may publish READY only after policy readback and a native race test demonstrate that a child attempting direct TCP/UDP at its earliest possible instruction is blocked until enrollment completes. If the OS cannot provide this ordering, the platform is UNSUPPORTED and browser launch remains denied.
+
+### Windows — per-session AppContainer identity as the first spike
+
+Preferred first spike: create a unique AppContainer profile/SID for each browser session and start the dedicated browser-runner with that AppContainer token using the supported process-creation security-capabilities mechanism. Install WFP filters scoped to that exact AppContainer SID using `FWPM_CONDITION_ALE_PACKAGE_ID` at the required IPv4 and IPv6 ALE layers. The filter set remains default-deny for TCP/UDP, with only the reserved proxy endpoint permitted.
+
+Microsoft documents that an unpackaged process running in an AppContainer that calls `CreateProcess` typically gives its child the parent's token, including AppContainer information. WFP documents `FWPM_CONDITION_ALE_PACKAGE_ID` as the SID of an AppContainer. These facts make the SID a candidate inherited identity; they do **not** prove that every Chromium helper in the supported Electron package inherits it or that every network path is covered.
+
+The native spike must therefore:
+
+1. Create the per-session AppContainer identity and read back its SID before browser-runner launch; prove the Electron main process and proxy are outside it.
+2. Create the runner with the intended token and prove, before any child executes, that its effective token carries the exact session AppContainer SID.
+3. Enumerate every Chromium renderer, network-service, GPU, utility, crash-handler, relaunch and helper process. Prove each inherits the same SID before it can create a socket; test alternate process-creation paths, token replacement, breakaway, brokered launch and helper binaries.
+4. Read back WFP ALE filters for that SID, both address families and both transports. Verify the exact proxy exception and deny non-proxy loopback, public, private, link-local, metadata and direct DNS paths. Confirm the chosen WFP conditions are available at the selected layers on the minimum supported Windows version.
+5. Attempt immediate IPv4/IPv6 TCP/UDP traffic from a newly spawned child before any user-mode observer could register it. The same reachable canary must observe zero direct packets while the approved proxy still works.
+
+If a helper does not inherit the SID, a broker can start a child with a different token, the package-ID condition is unavailable at a required layer, or a network path is unfiltered, deny the session. Do not replace AppContainer with an asynchronous PID watcher. A PID-aware WFP callout remains a separately reviewed alternative only if the callout itself denies every unknown process identity at ALE authorization until an authenticated session membership entry exists; a user-mode watcher alone is never that boundary.
+
+References: [Microsoft — AppContainer for legacy applications](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-for-legacy-applications) (child token inheritance is described as typical, not universal); [Microsoft — WFP filtering condition identifiers](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-condition-identifiers) (`FWPM_CONDITION_ALE_PACKAGE_ID`).
+
+### macOS — synchronous Endpoint Security exec authorization candidate
+
+The first native spike must test an Endpoint Security client subscribing to `ES_EVENT_TYPE_AUTH_EXEC`. For an authorization message, inspect `message.event.exec.target`, validate its executable/signing identity and parent/session relationship, and bind the target process's audit identity to the active browser session before responding. An AUTH event is not a fire-and-forget notification: the client must answer with `es_respond_auth_result` before the message deadline. Only a verified target receives ALLOW; all unknown, malformed, late or unclassifiable targets receive DENY. Per-session grants must not be reused or restored after provider/client restart.
+
+The Network Extension flow provider must independently require a registered `sourceProcessAuditToken` and the exact active session/proxy grant. Apple's documentation distinguishes the process that created a flow from the source application; system processes can create connections on behalf of an app, so missing or mismatched process identity is not an allow condition.
+
+The spike must answer a critical limitation rather than assume it away: `AUTH_EXEC` gates image execution, but a forked child that can execute code and open a socket without a subsequent exec would not be enrolled by that event. Prove that every network-capable Chromium child path crosses the synchronous authorization barrier before it can execute socket-creating code, or prove another OS-enforced deny boundary covers the gap. Exercise posix_spawn, fork/exec, helper relaunch, crash handlers, system-mediated connections, message queue pressure, deadline expiry, ES-client disconnect and cache behavior. Do not use cached authorization to revive a session grant.
+
+If the Endpoint Security entitlement/TCC approval is unavailable, the authorization client misses an event, a response deadline expires, the target audit token cannot be correlated with the Network Extension flow identity, or a fork-only path can reach a socket before a gate, deny launch and mark macOS Browser UNSUPPORTED. A NOTIFY_FORK observer that runs after the fork is not a substitute for a synchronous deny gate.
+
+References: [Apple — ES_EVENT_TYPE_AUTH_EXEC](https://developer.apple.com/documentation/endpointsecurity/es_event_type_auth_exec); [Apple — es_event_exec_t.target](https://developer.apple.com/documentation/endpointsecurity/es_event_exec_t/target); [Apple — es_respond_auth_result](https://developer.apple.com/documentation/endpointsecurity/es_respond_auth_result(_:_:_:_:)); [Apple — Endpoint Security message authorization and deadlines](https://developer.apple.com/documentation/endpointsecurity/message); [Apple — NEFilterFlow.sourceProcessAuditToken](https://developer.apple.com/documentation/networkextension/nefilterflow/sourceprocessaudittoken).
+
+### Linux — establish the network namespace before the first process
+
+The primary Linux strategy does not need a post-start descendant watcher to establish network isolation: create the dedicated network namespace, private veth and namespace-scoped nftables deny policy before starting the browser-runner. Start the runner inside that namespace. Processes forked/cloned from it remain in that network namespace unless they explicitly create or join another namespace; remove the capabilities and namespace handles that would permit such escape. Keep cgroup v2 for lifecycle accounting and teardown readback, not as a substitute for the network filter.
+
+The native spike must prove that the browser-runner has no `CAP_SYS_ADMIN` / `CAP_NET_ADMIN`, cannot use `setns` or create a less-restricted network namespace, cannot alter routes/rules, and cannot access a host network namespace descriptor. Verify that the namespace has no physical interface/default route and that its only usable endpoint is the session proxy. Test fork, clone, exec, helper relaunch, crash handler and attempted namespace escape while immediate dual-stack TCP/UDP canaries are active.
+
+If the supported kernel/user-namespace configuration cannot create and read back the isolation before the runner starts, or the runner can escape/join an unconfined namespace, Browser is UNSUPPORTED. There is no fallback to cgroup membership alone or to a watcher that enrolls descendants after they have run.
+
+Reference: [Linux man-pages — network_namespaces(7)](https://man7.org/linux/man-pages/man7/network_namespaces.7.html) describes the isolated network devices, IPv4/IPv6 stacks, routes, firewall rules and sockets; [Linux kernel — cgroup v2 process model](https://docs.kernel.org/admin-guide/cgroup-v2.html) remains relevant to the separate lifecycle readback.
+
+### Required race test and disposition
+
+For every supported OS, the evidence packet must include:
+
+- A same-target positive-control process outside the boundary reaches each controlled IPv4/IPv6 TCP/UDP canary immediately before the contained test.
+- A newly spawned Chromium child and grandchild attempt direct connections at their earliest possible instruction, before any user-space watcher can observe/enroll them. The canary records zero direct packets/accepts until the per-session identity is verified; after enrollment, only the exact proxy path succeeds.
+- Unknown identity, token/SID mismatch, missing audit token, stale session, PID reuse, concurrent session cross-talk, spawn/exec race, policy-readback failure, watcher/provider disconnect and supervisor crash all remain deny.
+- Proxy HTTP, HTTPS CONNECT and WebSocket positive controls still pass, and all other destinations remain blocked.
+- Test output includes exact package/helper identities, kernel/OS build, source SHA, policy readback, process/audit inventory, listener and packet-capture counters, and crash/cleanup results.
+
+A passing static contract test or CI mock does not satisfy this requirement. Until this native race test and the complete section 6 matrix pass independently on the packaged build, every platform remains **UNSUPPORTED / fail-closed**, the ADR remains PROPOSED, and issue #147 remains OPEN / P0 / HOLD.
