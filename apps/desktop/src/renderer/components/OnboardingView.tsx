@@ -105,14 +105,15 @@ export default function OnboardingView({
                 disabled={creatingSample}
                 onClick={onCreateSample}
               >
-                <span aria-live="polite" aria-atomic="true">
-                  {creatingSample ? t('onboarding.creatingSample') : t('onboarding.createSample')}
-                </span>
+                {creatingSample ? t('onboarding.creatingSample') : t('onboarding.createSample')}
               </button>
               <button type="button" className="btn secondary onboarding-create-own" onClick={onCreateBot}>
                 {t('onboarding.createOwn')}
               </button>
             </div>
+            <span className="onboarding-status" role="status" aria-live="polite" aria-atomic="true">
+              {creatingSample ? t('onboarding.creatingSample') : ''}
+            </span>
             <button type="button" className="onboarding-dismiss" onClick={onDismiss}>
               {t('onboarding.dismiss')}
             </button>
