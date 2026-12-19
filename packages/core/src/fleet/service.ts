@@ -50,11 +50,29 @@ export interface FleetServiceManagerOptions {
   /** Thời hạn chờ /health; cho phép test lỗi khởi động mà không chờ 10 giây. */
   readyTimeoutMs?: number;
   /** Persist the spawned PID before waiting for /health. */
-  onSpawn?: (workspaceId: string, pid: number | undefined, restartCount: number, previousPid: number | undefined) => void | Promise<void>;
+  onSpawn?: (
+    workspaceId: string,
+    pid: number | undefined,
+    restartCount: number,
+    previousPid: number | undefined,
+    transactionHeld?: boolean,
+  ) => void | Promise<void>;
   /** Consult authoritative persisted state before auto-restarting a worker. */
   shouldRestart?: (workspaceId: string, previousPid: number | undefined) => boolean | Promise<boolean>;
+  /** Serialize validation, spawn, PID persistence, health and final state in one audit transaction. */
+  withAutoRestartTransaction?: (
+    workspaceId: string,
+    previousPid: number | undefined,
+    restartCount: number,
+    operation: () => Promise<FleetServiceStatus>,
+  ) => Promise<FleetServiceStatus>;
   /** Persist the ready replacement PID before an automatic restart is considered complete. */
-  onRestart?: (workspaceId: string, previousPid: number | undefined, next: FleetServiceStatus) => void | Promise<void>;
+  onRestart?: (
+    workspaceId: string,
+    previousPid: number | undefined,
+    next: FleetServiceStatus,
+    transactionHeld?: boolean,
+  ) => void | Promise<void>;
 }
 
 interface TrackedService {
@@ -188,6 +206,7 @@ export class FleetServiceManager {
   private readonly readyTimeoutMs: number;
   private readonly onSpawn?: FleetServiceManagerOptions['onSpawn'];
   private readonly shouldRestart?: FleetServiceManagerOptions['shouldRestart'];
+  private readonly withAutoRestartTransaction?: FleetServiceManagerOptions['withAutoRestartTransaction'];
   private readonly onRestart?: FleetServiceManagerOptions['onRestart'];
   private readonly services = new Map<string, TrackedService>();
 
@@ -197,6 +216,7 @@ export class FleetServiceManager {
     this.readyTimeoutMs = options.readyTimeoutMs ?? FLEET_SERVICE_READY_TIMEOUT_MS;
     this.onSpawn = options.onSpawn;
     this.shouldRestart = options.shouldRestart;
+    this.withAutoRestartTransaction = options.withAutoRestartTransaction;
     this.onRestart = options.onRestart;
     if (!Number.isFinite(this.readyTimeoutMs) || this.readyTimeoutMs <= 0 || this.readyTimeoutMs > FLEET_SERVICE_READY_TIMEOUT_MS) {
       throw new Error(`readyTimeoutMs must be between 1 and ${FLEET_SERVICE_READY_TIMEOUT_MS}.`);
@@ -267,6 +287,7 @@ export class FleetServiceManager {
     opts: { uid?: number },
     priorRestarts: number,
     previousPid?: number,
+    autoRestartTransactionHeld = false,
   ): Promise<FleetServiceStatus> {
     const existing = this.services.get(workspace.id);
     if (existing && isChildProcessAlive(existing.child)) {
@@ -333,6 +354,7 @@ export class FleetServiceManager {
           tracked.pid >= 0 ? tracked.pid : undefined,
           tracked.restarts,
           previousPid,
+          autoRestartTransactionHeld,
         );
       } catch (error) {
         tracked.state = 'error';
@@ -401,22 +423,44 @@ export class FleetServiceManager {
         return;
       }
       const restartOptions = tracked.uid !== undefined ? { uid: tracked.uid } : {};
-      const restarted = await this.startInternal(workspace, restartOptions, tracked.restarts + 1, tracked.pid);
-      if (this.onRestart) {
-        try {
-          await this.onRestart(workspace.id, tracked.pid, restarted);
-        } catch (error) {
-          // The replacement process must not outlive a rejected/stale registry
-          // update. Terminate it before exposing the failed restart result.
-          const replacement = this.services.get(workspace.id);
-          if (replacement && replacement !== tracked) {
-            replacement.disposed = true;
-            const stopped = await this.terminateChildProcess(replacement.child);
-            replacement.state = stopped ? 'stopped' : 'error';
-            replacement.lastError = `automatic restart registry update failed: ${(error as Error).message}`;
+      const runRestart = async (transactionHeld: boolean): Promise<FleetServiceStatus> => {
+        const restarted = await this.startInternal(
+          workspace,
+          restartOptions,
+          tracked.restarts + 1,
+          tracked.pid,
+          transactionHeld,
+        );
+        if (this.onRestart) {
+          try {
+            await this.onRestart(workspace.id, tracked.pid, restarted, transactionHeld);
+          } catch (error) {
+            // The replacement process must not outlive a rejected/stale registry
+            // update. Terminate it before exposing the failed restart result.
+            const replacement = this.services.get(workspace.id);
+            if (replacement && replacement !== tracked) {
+              replacement.disposed = true;
+              const stopped = await this.terminateChildProcess(replacement.child);
+              replacement.state = stopped ? 'stopped' : 'error';
+              replacement.lastError = `automatic restart registry update failed: ${(error as Error).message}`;
+            }
+            throw error;
           }
-          throw error;
         }
+        return restarted;
+      };
+      if (this.withAutoRestartTransaction) {
+        // The caller must acquire the durable audit lock before this callback
+        // is entered; it remains held through spawn, PID persistence, health
+        // verification and the final running-state update.
+        await this.withAutoRestartTransaction(
+          workspace.id,
+          tracked.pid,
+          tracked.restarts + 1,
+          () => runRestart(true),
+        );
+      } else {
+        await runRestart(false);
       }
     } catch (err) {
       // Restart thất bại — giữ state 'error' để caller thấy rõ.

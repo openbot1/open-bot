@@ -14,11 +14,12 @@ import { saveFleetWorkspaces, withFleetAuditTransactionAsync } from '../packages
 
 const GB = 1024 ** 3;
 
-function makeManager() {
+function makeManager(serviceOptions = {}) {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-mgr-'));
   const manager = new FleetManager({
     rootDir,
     probeFn: async () => fakeMachineProfile(),
+    serviceOptions,
   });
   return { rootDir, manager };
 }
@@ -571,6 +572,86 @@ test('manager: service start waits for audit lock before touching registry or pr
   }
 });
 
+
+test('manager: an auto-restart cannot spawn after a cross-process stop wins the audit lock', async () => {
+  let spawnAttempts = 0;
+  const { rootDir, manager } = makeManager({
+    serviceOptions: {
+      spawnFn: (command, args, options) => {
+        spawnAttempts += 1;
+        return spawn(command, args, options);
+      },
+    },
+  });
+  let announceLock;
+  const lockAcquired = new Promise((resolve) => { announceLock = resolve; });
+  let releaseLock;
+  const waitForRelease = new Promise((resolve) => { releaseLock = resolve; });
+  let lockTransaction;
+
+  try {
+    const created = await manager.createWorkspace({ name: 'auto-restart-lock-race', osUser: 'root' }, 'root');
+    const started = await manager.startService(created.id, 'root');
+    assert.equal(started.service.state, 'running');
+    assert.equal(spawnAttempts, 1, 'the initial service is the only process before the failure');
+
+    // Hold the same cross-process audit lock a stop operation must acquire.
+    // The old worker is killed while the registry still records it as owner;
+    // auto-restart observes that owner, but must wait for the lock before
+    // spawning a replacement.
+    lockTransaction = withFleetAuditTransactionAsync(rootDir, {
+      actor: 'operator',
+      action: 'service.stop',
+      target: `workspace:${created.id}`,
+      detail: { stopIntent: 'cross-process race regression' },
+    }, async () => {
+      announceLock();
+      await waitForRelease;
+      saveFleetWorkspaces(rootDir, manager.listWorkspaces().map((workspace) => (
+        workspace.id === created.id
+          ? {
+              ...workspace,
+              serviceState: 'error',
+              lastError: 'cross-process stop requested',
+            }
+          : workspace
+      )));
+    });
+    await lockAcquired;
+    process.kill(started.service.pid, 'SIGKILL');
+
+    const exitDeadline = Date.now() + 5000;
+    while (manager.getStatus(created.id).service.state !== 'error' && Date.now() < exitDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(manager.getStatus(created.id).service.state, 'error', 'the original child must exit before restart arbitration');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    assert.equal(
+      spawnAttempts,
+      1,
+      'automatic replacement spawn must wait for the audit lock instead of briefly starting after stop intent',
+    );
+
+    releaseLock();
+    await lockTransaction;
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    assert.equal(spawnAttempts, 1, 'after stop commits, the lock owner recheck must refuse a replacement worker');
+    assert.equal(manager.getWorkspace(created.id).serviceState, 'error');
+    assert.equal(manager.getStatus(created.id).service.state, 'error');
+    assert.ok(
+      manager.listAudit().some((event) =>
+        event.action === 'service.auto-restart.failed' &&
+        event.target === `workspace:${created.id}`,
+      ),
+      'the cancelled auto-restart must have a durable failed audit phase',
+    );
+  } finally {
+    releaseLock();
+    if (lockTransaction) await lockTransaction.catch(() => undefined);
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
 
 test('manager: independent processes serialize Fleet registry mutations and preserve audit hash chain', async () => {
   const { rootDir, manager } = makeManager();

@@ -125,10 +125,10 @@ export class FleetManager {
     this.probeFn = options.probeFn ?? probeMachine;
     this.services = new FleetServiceManager({
       ...options.serviceOptions,
-      // Every spawned PID is written before /health polling starts. Initial
-      // start/restart already owns the audit transaction, so only the
-      // auto-restart path acquires a new one here.
-      onSpawn: async (workspaceId, pid, restartCount, previousPid) => {
+      // Initial start is called inside startService's transaction. Automatic
+      // restarts acquire one transaction before spawn and keep it through
+      // PID persistence, health and the final running-state transition.
+      onSpawn: async (workspaceId, pid, restartCount, previousPid, transactionHeld) => {
         if (pid === undefined || pid <= 0) {
           throw new Error('Fleet service spawn did not return a valid PID.');
         }
@@ -149,9 +149,11 @@ export class FleetManager {
             }),
           );
         };
-        if (restartCount === 0) {
+        if (restartCount === 0 || transactionHeld) {
           persistStarting();
         } else {
+          // Keep compatibility for standalone service-manager integrations
+          // which provide onSpawn but do not provide a restart transaction.
           await withFleetAuditTransactionAsync(this.rootDir, {
             actor: 'system',
             action: 'service.auto-restart.starting',
@@ -159,6 +161,29 @@ export class FleetManager {
             detail: { previousPid, nextPid: pid, restartCount },
           }, async () => persistStarting());
         }
+      },
+      // Reserve the shared audit lock before an automatic replacement process
+      // can be spawned. Recheck the exact old PID owner while holding it so a
+      // stop transaction that won the lock cannot be followed by a late spawn.
+      withAutoRestartTransaction: (workspaceId, previousPid, restartCount, operation) => {
+        const detail: { previousPid: number | undefined; restartCount: number; nextPid?: number } = {
+          previousPid,
+          restartCount,
+        };
+        return withFleetAuditTransactionAsync(this.rootDir, {
+          actor: 'system',
+          action: 'service.auto-restart',
+          target: `workspace:${workspaceId}`,
+          detail,
+        }, async () => {
+          const latest = this.getWorkspace(workspaceId);
+          if (latest.serviceState !== 'running' || latest.pid !== previousPid) {
+            throw new Error('automatic restart cancelled because the registry owner changed before spawn');
+          }
+          const next = await operation();
+          detail.nextPid = next.pid;
+          return next;
+        });
       },
       // Auto-restart is allowed only while the shared registry still records
       // this exact PID as the running service owner. Cross-process stop marks
@@ -173,13 +198,8 @@ export class FleetManager {
       },
       // After health succeeds, transition starting(new PID) to running under
       // the audit lock. A concurrent stop wins by changing the registry first.
-      onRestart: async (workspaceId, previousPid, next) => {
-        await withFleetAuditTransactionAsync(this.rootDir, {
-          actor: 'system',
-          action: 'service.auto-restart',
-          target: `workspace:${workspaceId}`,
-          detail: { previousPid, nextPid: next.pid },
-        }, async () => {
+      onRestart: async (workspaceId, previousPid, next, transactionHeld) => {
+        const persistRunning = () => {
           const latest = this.getWorkspace(workspaceId);
           if (latest.serviceState !== 'starting' || latest.pid !== next.pid) {
             throw new Error('automatic restart cancelled because the registry owner changed');
@@ -195,7 +215,17 @@ export class FleetManager {
               lastError: undefined,
             }),
           );
-        });
+        };
+        if (transactionHeld) {
+          persistRunning();
+        } else {
+          await withFleetAuditTransactionAsync(this.rootDir, {
+            actor: 'system',
+            action: 'service.auto-restart',
+            target: `workspace:${workspaceId}`,
+            detail: { previousPid, nextPid: next.pid },
+          }, async () => persistRunning());
+        }
       },
     });
     this.capacityPolicy = options.capacityPolicy;
