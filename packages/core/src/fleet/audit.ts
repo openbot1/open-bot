@@ -335,6 +335,44 @@ export function listFleetAuditEvents(
     .slice(-limit);
 }
 
+export interface FleetAuditRendererEvent {
+  id: string;
+  seq: number;
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  phase?: 'intent' | 'requested' | 'applied' | 'failed';
+  transactionId?: string;
+}
+
+/**
+ * Narrow, bounded projection for the desktop renderer. Operational detail,
+ * arbitrary error strings, paths and secrets never cross the IPC boundary.
+ */
+export function projectFleetAuditRendererEvent(event: AuditEvent): FleetAuditRendererEvent {
+  const detail = event.detail ?? {};
+  const allowedPhases = ['intent', 'requested', 'applied', 'failed'] as const;
+  const detailPhase = allowedPhases.find((phase) => detail.phase === phase);
+  const suffixPhase = event.action.match(/\\.(requested|applied|failed)$/)?.[1] as
+    | 'requested' | 'applied' | 'failed' | undefined;
+  const phase = detailPhase ?? suffixPhase;
+  const transactionId = typeof detail.transactionId === 'string' &&
+    detail.transactionId.length > 0 && detail.transactionId.length <= 96
+    ? detail.transactionId
+    : undefined;
+  return {
+    id: event.id.slice(0, 96),
+    seq: event.seq,
+    at: event.at,
+    actor: event.actor.slice(0, 128),
+    action: event.action.slice(0, 160),
+    target: event.target.slice(0, 256),
+    ...(phase ? { phase } : {}),
+    ...(transactionId ? { transactionId } : {}),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Decision log (decisions.jsonl) — cùng chuỗi hash, thêm decision/reason
 // ---------------------------------------------------------------------------
