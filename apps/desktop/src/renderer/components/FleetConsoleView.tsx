@@ -125,6 +125,17 @@ interface Props {
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
+function fleetOutcomeUnconfirmed(error: unknown): { matched: boolean; transactionId?: string } {
+  const message = typeof error === 'string'
+    ? error
+    : error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+      ? error.message
+      : '';
+  const matched = /outcome is unconfirmed|outcome-unconfirmed|already applied; audit lock cleanup failed/i.test(message);
+  const transactionId = message.match(/fleet-tx-[a-f0-9-]{16,80}/i)?.[0];
+  return { matched, ...(transactionId ? { transactionId } : {}) };
+}
+
 export default function FleetConsoleView({ onBack }: Props) {
   const t = useT();
   const [tab, setTab] = useState<Tab>('bots');
@@ -294,6 +305,17 @@ export default function FleetConsoleView({ onBack }: Props) {
     setBusy(false);
   }
 
+  function reportMutationError(error: unknown): void {
+    const outcome = fleetOutcomeUnconfirmed(error);
+    if (outcome.matched) {
+      setActionError(outcome.transactionId
+        ? t('fleetConsole.outcomeUnconfirmed', { transactionId: outcome.transactionId })
+        : t('fleetConsole.outcomeUnconfirmedNoId'));
+      return;
+    }
+    setActionError(t('fleetConsole.actionError'));
+  }
+
   async function handleAddUser() {
     if (!newUserId.trim() || !beginMutation()) return;
     setActionError(null);
@@ -309,8 +331,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       setNewUserId('');
       setNewDisplayName('');
       setNewRole('viewer');
-    } catch {
-      setActionError(t('fleetConsole.actionError'));
+    } catch (error) {
+      reportMutationError(error);
     } finally {
       endMutation();
     }
@@ -327,8 +349,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       });
       if (!updated) throw new Error(t('fleetConsole.addUserError'));
       setUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
-    } catch {
-      setActionError(t('fleetConsole.actionError'));
+    } catch (error) {
+      reportMutationError(error);
     } finally {
       endMutation();
     }
@@ -347,8 +369,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       if (!result?.removed) throw new Error(t('fleetConsole.addUserError'));
       setUsers((prev) => prev.filter((u) => u.userId !== userId));
       setConfirmRemoveUserId(null);
-    } catch {
-      setActionError(t('fleetConsole.actionError'));
+    } catch (error) {
+      reportMutationError(error);
     } finally {
       endMutation();
     }
@@ -379,8 +401,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       if (!saved) throw new Error(t('fleetConsole.quotaError'));
       setNotice(t('fleetConsole.quotaSaved'));
       await load(true);
-    } catch {
-      setActionError(t('fleetConsole.actionError'));
+    } catch (error) {
+      reportMutationError(error);
     } finally {
       endMutation();
     }
@@ -395,8 +417,8 @@ export default function FleetConsoleView({ onBack }: Props) {
       if (!removed?.removed) throw new Error(t('fleetConsole.actionError'));
       setNotice(t('fleetConsole.quotaRemoved'));
       await load(true);
-    } catch {
-      setActionError(t('fleetConsole.actionError'));
+    } catch (error) {
+      reportMutationError(error);
     } finally {
       endMutation();
     }
