@@ -65,6 +65,7 @@ export default function EngineStatusView({
             <input
               type="checkbox"
               checked={engine.enabled}
+              aria-label={`${t('settings.enginesEnabled')}: ${engine.label}`}
               onChange={(e) => onToggle(engine.kind, e.target.checked)}
             />
             {t('settings.enginesEnabled')}
@@ -106,6 +107,7 @@ export default function EngineStatusView({
           {' '}
           <button
             className="btn secondary"
+            aria-label={`${t('settings.enginesRedetectOne')}: ${engine.label}`}
             onClick={() => onRedetectOne(engine.kind)}
             disabled={redetectingKind === engine.kind}
           >
@@ -116,10 +118,18 @@ export default function EngineStatusView({
           {engine.kind.startsWith('custom-acp:') && (
             <>
               {' '}
-              <button className="btn secondary" onClick={() => onEditCustom(engine)}>
+              <button
+                className="btn secondary"
+                aria-label={`${t('settings.customCliEdit')}: ${engine.label}`}
+                onClick={() => onEditCustom(engine)}
+              >
                 {t('settings.customCliEdit')}
               </button>{' '}
-              <button className="btn secondary" onClick={() => onRemoveCustom(engine)}>
+              <button
+                className="btn secondary"
+                aria-label={`${t('settings.customCliRemove')}: ${engine.label}`}
+                onClick={() => onRemoveCustom(engine)}
+              >
                 {t('settings.customCliRemove')}
               </button>
             </>
