@@ -14,6 +14,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type { UserProfileView } from '../types';
 
 function parseList(text: string): string[] {
@@ -59,7 +60,7 @@ export default function ProfileSection() {
         setFacts(joinList(p?.facts));
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : t('profile.loadError'));
+        if (!cancelled) setError(String(redactToolEventValue(e instanceof Error ? e.message : t('profile.loadError'))));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -84,7 +85,7 @@ export default function ProfileSection() {
       setProfile(next);
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('profile.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('profile.saveError'))));
     } finally {
       setSaving(false);
     }
@@ -96,8 +97,8 @@ export default function ProfileSection() {
       <p className="hint">{t('profile.intro')}</p>
       <p className="hint">{t('profile.localOnly')}</p>
       {loading && <p className="hint" data-testid="profile-loading">{t('profile.loading')}</p>}
-      {error && <p className="error">{error}</p>}
-      {saved && <p className="hint" data-testid="profile-saved">{t('profile.saved')}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="profile-error">{error}</p>}
+      {saved && <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="profile-saved">{t('profile.saved')}</p>}
       {!loading && (
         <>
           <label>
