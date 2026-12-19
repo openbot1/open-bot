@@ -338,5 +338,5 @@ try {
     signalPackagedApp(child, 'SIGKILL');
     await waitForExit(child, 5_000);
   }
-  rmSync(userDataDir, { recursive: true, force: true });
+  rmSync(userDataDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }
