@@ -69,3 +69,14 @@ test('Fleet lock publishes complete owner metadata atomically before exposing th
     'an ownerless or malformed lock must fail closed rather than be reclaimed by age',
   );
 });
+
+test('Fleet reaper lease is owner-recorded and released by token, not an anonymous directory', () => {
+  const lockSource = readSource(new URL('../packages/core/src/fleet/fileLock.ts', import.meta.url), 'utf8');
+  const docsSource = readSource(new URL('../docs/fleet.md', import.meta.url), 'utf8');
+
+  assert.match(lockSource, /const reaperLease = createLease\\(reaperLockPath\\)/);
+  assert.match(lockSource, /releaseLease\\(reaperLockPath, reaperLease\\)/);
+  assert.ok(lockSource.includes('reaper pid ${reaperOwner.pid} on ${reaperOwner.hostname}'));
+  assert.match(docsSource, /Khôi phục lock còn sót sau crash/);
+  assert.match(docsSource, /không có auto-reaper/);
+});
