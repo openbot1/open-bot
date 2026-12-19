@@ -8,6 +8,7 @@ import type {
   FleetConsoleRoleView,
   FleetConsoleUserView,
 } from '../types';
+import { getLocale } from '../i18n';
 import { useT } from '../i18n/useT';
 // v1.03 (Team T6): overview + scheduling tabs live in their own files.
 import FleetOverviewTab from './FleetOverviewTab';
@@ -84,7 +85,22 @@ function usageBar(percent: number | null, label: string): ReactNode {
   );
 }
 
-type Tab = 'bots' | 'users' | 'quotas' | 'overview' | 'schedule' | 'v6';
+type Tab = 'bots' | 'users' | 'quotas' | 'overview' | 'schedule' | 'v6' | 'audit';
+
+interface FleetAuditEventView {
+  id: string;
+  seq: number;
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+}
+
+interface FleetAuditVerificationView {
+  ok: boolean;
+  checked: number;
+  badLine?: number;
+}
 
 interface Props {
   onBack: () => void;
@@ -115,6 +131,12 @@ export default function FleetConsoleView({ onBack }: Props) {
   const [quotaDiskGb, setQuotaDiskGb] = useState('10');
   const [quotaWarn, setQuotaWarn] = useState('80');
   const [quotaEnabled, setQuotaEnabled] = useState(true);
+  const [auditEvents, setAuditEvents] = useState<FleetAuditEventView[] | null>(null);
+  const [auditVerification, setAuditVerification] = useState<FleetAuditVerificationView | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditVerifying, setAuditVerifying] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const auditLoadedRef = useRef(false);
 
   const load = useCallback(async (allowDuringMutation = false) => {
     if (loadInFlightRef.current || (mutationLockRef.current && !allowDuringMutation)) return;
@@ -143,6 +165,46 @@ export default function FleetConsoleView({ onBack }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadAudit = useCallback(async () => {
+    setAuditLoading(true);
+    setAuditEvents(null);
+    setAuditVerification(null);
+    setAuditError(null);
+    try {
+      const events = await callOpenBot<FleetAuditEventView[]>('fleet:audit', 'listFleetAudit', {});
+      if (!events) throw new Error('Fleet audit history unavailable');
+      setAuditEvents(events.slice(-50).reverse());
+    } catch {
+      setAuditError(t('fleetConsole.auditLoadError'));
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [t]);
+
+  const verifyAudit = useCallback(async () => {
+    setAuditVerifying(true);
+    setAuditVerification(null);
+    setAuditError(null);
+    try {
+      const result = await callOpenBot<FleetAuditVerificationView>('fleet:audit-verify', 'verifyFleetAudit');
+      if (!result) throw new Error('Fleet audit verification unavailable');
+      setAuditVerification(result);
+    } catch {
+      setAuditError(t('fleetConsole.auditLoadError'));
+    } finally {
+      setAuditVerifying(false);
+    }
+  }, [t]);
+
+  const refreshAudit = useCallback(async () => {
+    auditLoadedRef.current = true;
+    await Promise.all([loadAudit(), verifyAudit()]);
+  }, [loadAudit, verifyAudit]);
+
+  useEffect(() => {
+    if (tab === 'audit' && !auditLoadedRef.current) void refreshAudit();
+  }, [tab, refreshAudit]);
 
   const bots = overview?.bots ?? [];
   const alerts = overview?.alerts ?? [];
@@ -329,10 +391,13 @@ export default function FleetConsoleView({ onBack }: Props) {
         <button className={tab === 'v6' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'v6'} onClick={() => setTab('v6')}>
           {t('fleetConsole.tabV6')}
         </button>
+        <button className={tab === 'audit' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>
+          {t('fleetConsole.tabAudit')}
+        </button>
       </nav>
 
-      {loading && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
-      {error && <p className="fleet-console-state fleet-console-state--error" role="alert">{error}</p>}
+      {loading && tab !== 'audit' && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
+      {error && tab !== 'audit' && <p className="fleet-console-state fleet-console-state--error" role="alert">{error}</p>}
       {notice && <p className="fleet-console-state fleet-console-state--success" role="status">{notice}</p>}
       {actionError && <p className="fleet-console-state fleet-console-state--error" role="alert">{actionError}</p>}
 
@@ -521,6 +586,50 @@ export default function FleetConsoleView({ onBack }: Props) {
               {quotas.length === 0 && <p className="fleet-console-empty">{t('fleetConsole.noQuotas')}</p>}
             </div>
           )}
+        </section>
+      )}
+
+      {tab === 'audit' && (
+        <section className="fleet-console-users" aria-label={t('fleetConsole.tabAudit')}>
+          <div className="fleet-console-card">
+            <div className="fleet-console-bot-card-head">
+              <div>
+                <h3 className="fleet-console-section-title">{t('fleetConsole.auditTitle')}</h3>
+                <p className="fleet-console-meta">{t('fleetConsole.auditSubtitle')}</p>
+                <p className="fleet-console-meta">{t('fleetConsole.auditDisclaimer')}</p>
+              </div>
+              <div className="fleet-console-user-actions">
+                <button type="button" className="fleet-console-button" onClick={() => void loadAudit()} disabled={auditLoading}>{t('fleetConsole.auditRefresh')}</button>
+                <button type="button" className="fleet-console-button fleet-console-button--primary" onClick={() => void verifyAudit()} disabled={auditVerifying}>{t('fleetConsole.auditVerify')}</button>
+              </div>
+            </div>
+            {auditVerification && (
+              <p className="fleet-console-meta" role={auditVerification.ok ? 'status' : 'alert'}>
+                {auditVerification.ok ? t('fleetConsole.auditVerified') : t('fleetConsole.auditInvalid')}
+                {' · '}{t('fleetConsole.auditChecked', { count: auditVerification.checked })}
+                {auditVerification.badLine !== undefined ? ` · ${t('fleetConsole.auditBadLine', { line: auditVerification.badLine })}` : ''}
+              </p>
+            )}
+            {auditError && <p className="fleet-console-state fleet-console-state--error" role="alert">{auditError}</p>}
+            {auditLoading && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
+            {!auditLoading && auditEvents?.length === 0 && <p className="fleet-console-empty">{t('fleetConsole.noAuditEvents')}</p>}
+            {!auditLoading && auditEvents && auditEvents.length > 0 && (
+              <div className="fleet-console-users">
+                {auditEvents.map((event) => (
+                  <article key={event.id} className="fleet-console-card fleet-console-user-card">
+                    <div className="fleet-console-user-card-head">
+                      <div>
+                        <strong>{event.action}</strong>
+                        <div className="fleet-console-meta">{t('fleetConsole.auditTarget')}: {event.target}</div>
+                      </div>
+                      <time className="fleet-console-meta">{new Date(event.at).toLocaleString(getLocale())}</time>
+                    </div>
+                    <div className="fleet-console-meta">{t('fleetConsole.auditActor')}: {event.actor} · #{event.seq}</div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       )}
 

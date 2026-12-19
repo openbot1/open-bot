@@ -41,7 +41,8 @@ test('Fleet Console exception alerts never expose raw IPC error messages', () =>
     (count, source) => count + (source.match(/catch \{/g) ?? []).length,
     0,
   );
-  assert.equal(catchCount, 13);
+  // Fleet Console now has two additional sanitized Fleet Audit read/verify handlers.
+  assert.equal(catchCount, 15);
 
   for (const source of [files.console, files.overview, files.schedule, files.v6]) {
     assert.ok(source.includes('role="alert"'), 'localized error alerts remain accessible');
