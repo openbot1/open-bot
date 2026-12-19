@@ -169,6 +169,37 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
 });
 
+test('quotas: corrupt audit chain blocks set and remove before state changes', () => {
+  const dir = tmpDir();
+  const original = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  const auditPath = path.join(dir, 'fleet.jsonl');
+  const originalLine = fs.readFileSync(auditPath, 'utf8').trim();
+  const corrupted = JSON.parse(originalLine);
+  corrupted.actor = 'tampered-actor';
+  fs.writeFileSync(auditPath, JSON.stringify(corrupted) + '\n', 'utf8');
+
+  assert.equal(verifyFleetAuditLog(dir).ok, false, 'fixture must contain a broken hash chain');
+  assert.throws(
+    () => setBotQuota(
+      dir,
+      { botId: 'bot-1', cpuCoresMax: 2, ramBytesMax: 2 * GB, diskBytesMax: 20 * GB },
+      'admin',
+    ),
+    /existing hash chain failed verification/,
+  );
+  assert.deepEqual(loadBotQuotas(dir), [original], 'a corrupt audit chain must block quota replacement');
+  assert.throws(
+    () => removeBotQuota(dir, 'bot-1', 'admin'),
+    /existing hash chain failed verification/,
+  );
+  assert.deepEqual(loadBotQuotas(dir), [original], 'a corrupt audit chain must block quota removal');
+  assert.equal(fs.readFileSync(auditPath, 'utf8').trim(), JSON.stringify(corrupted), 'rejected writes must not append');
+});
+
 test('quotas: audit append permission failure blocks set and remove before state changes', () => {
   const dir = tmpDir();
   const auditPath = path.join(dir, 'fleet.jsonl');
