@@ -162,7 +162,6 @@ export {
   getFleetQuotasPath,
   loadBotQuotas,
   removeBotQuota,
-  saveBotQuotas,
   setBotQuota,
   summarizeBotUsage,
   validateBotQuota,
