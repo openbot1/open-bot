@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import './SkillsView.css';
 
 interface SkillRow {
   name: string;
@@ -112,37 +113,43 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="panel">
+    <div className="panel skills-view">
       <button className="btn secondary" onClick={onBack}>{t('skills.back')}</button>
       <h2>{t('skills.title')}</h2>
       <p>{t('skills.intro')}</p>
       {loading && <p data-testid="skills-loading">{t('skills.loading')}</p>}
       {error && <p className="error">{error}</p>}
       {skills.map((s) => (
-        <section key={s.name} className="card">
+        <section key={s.name} className="card skills-card">
           <h3>{s.name} <span className="badge">v{s.version}</span> {s.source === 'builtin' && <span>{t('skills.builtin')}</span>}</h3>
           <p>{s.description}</p>
           {s.whenToUse && <p><em>{t('skills.whenToUse')}: {s.whenToUse}</em></p>}
           {s.tools.length > 0 && <p>{t('skills.tools')}: {s.tools.join(', ')}</p>}
           {s.pluginId && <p>{t('skills.fromPlugin')}: {s.pluginId}</p>}
-          <label>
-            <input type="checkbox" checked={s.enabled} onChange={(e) => void toggle(s.name, e.target.checked)} />
-            {t('skills.enabled')}
-          </label>
-          <button
-            className="btn secondary"
-            data-testid={`skill-view-${s.name}`}
-            onClick={() => void viewSkill(s.name)}
-          >
-            {viewing === s.name ? t('skills.hideContent') : t('skills.viewContent')}
-          </button>
+          <div className="skills-card-actions">
+            <label className="skills-enabled-toggle">
+              <input
+                type="checkbox"
+                checked={s.enabled}
+                onChange={(e) => void toggle(s.name, e.target.checked)}
+              />
+              <span>{t('skills.enabled')}</span>
+            </label>
+            <button
+              className="btn secondary"
+              data-testid={`skill-view-${s.name}`}
+              onClick={() => void viewSkill(s.name)}
+            >
+              {viewing === s.name ? t('skills.hideContent') : t('skills.viewContent')}
+            </button>
+          </div>
           {viewing === s.name && (
             <div>
               {viewLoading && <p>{t('skills.contentLoading')}</p>}
               {!viewLoading && viewContent && (
                 <pre
                   data-testid="skill-content"
-                  style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '60vh', overflow: 'auto' }}
+                  className="skills-skill-content"
                 >
                   {viewContent}
                 </pre>
@@ -162,13 +169,13 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           already doubles as the retry after a load error. */}
       {skills.length === 0 && !loading && !error && <p>{t('skills.empty')}</p>}
       <button className="btn secondary" onClick={() => void reload()}>{t('skills.reload')}</button>
-      <section className="card">
+      <section className="card skills-install-card">
         <h3>{t('skills.installTitle')}</h3>
         <p>{t('skills.installIntro')}</p>
         {installError && <p className="error">{installError}</p>}
         {installSuccess && <p>{installSuccess}</p>}
-        <label>
-          {t('skills.installName')}
+        <label className="skills-install-field">
+          <span>{t('skills.installName')}</span>
           <input
             id="skill-install-name"
             type="text"
@@ -177,8 +184,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
             onChange={(e) => setInstallName(e.target.value)}
           />
         </label>
-        <label>
-          {t('skills.installContent')}
+        <label className="skills-install-field">
+          <span>{t('skills.installContent')}</span>
           <textarea
             id="skill-install-content"
             value={installContent}

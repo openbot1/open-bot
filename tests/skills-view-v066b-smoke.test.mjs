@@ -325,6 +325,23 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
   await saveUiScreenshot('skills-code-review-detail.png');
   assert.ok(content.includes('name: code-review'), 'panel shows the frontmatter');
   assert.ok(content.includes('description: Review code changes'), 'panel shows the description');
+  const toggleLayout = await evalJs(`(() => {
+    const label = document.querySelector('.skills-enabled-toggle');
+    const checkbox = label?.querySelector('input[type="checkbox"]');
+    const labelRect = label?.getBoundingClientRect();
+    const inputRect = checkbox?.getBoundingClientRect();
+    return {
+      display: label ? getComputedStyle(label).display : '',
+      labelWidth: labelRect?.width ?? 0,
+      checkboxWidth: inputRect?.width ?? 0,
+      checkboxWithinLabel: Boolean(labelRect && inputRect && inputRect.left >= labelRect.left && inputRect.right <= labelRect.right),
+      actionCount: document.querySelectorAll('.skills-card-actions > button').length,
+    };
+  })()`);
+  assert.equal(toggleLayout.display, 'inline-flex', 'enabled checkbox and label must stay grouped');
+  assert.ok(toggleLayout.checkboxWidth >= 14 && toggleLayout.checkboxWidth <= 20, 'checkbox must retain a compact native control width');
+  assert.equal(toggleLayout.checkboxWithinLabel, true, 'checkbox must be visually contained by its label');
+  assert.equal(toggleLayout.actionCount, 1, 'view action belongs beside the enabled toggle');
 
   // Install a new skill through the form.
   assert.equal(await typeInto('#skill-install-name', 'ghi-chep-nhanh'), true, 'typing the new skill name');
