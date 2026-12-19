@@ -49,3 +49,23 @@ test('registry and console snapshot APIs round-trip after durable replacement', 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Fleet lock publishes complete owner metadata atomically before exposing the lock path', () => {
+  const lockSource = readSource(new URL('../packages/core/src/fleet/fileLock.ts', import.meta.url), 'utf8');
+
+  assert.match(
+    lockSource,
+    /fs\\.writeFileSync\\(fd,[\\s\\S]*?fs\\.fsyncSync\\(fd\\)[\\s\\S]*?fs\\.closeSync\\(fd\\)[\\s\\S]*?fs\\.linkSync\\(claimPath, lockPath\\)/,
+    'the complete owner record must be fsynced before atomic no-overwrite publication',
+  );
+  assert.doesNotMatch(
+    lockSource,
+    /fs\\.openSync\\(lockPath,\\s*'wx'/,
+    'the public lock path must never be created empty before owner metadata exists',
+  );
+  assert.match(
+    lockSource,
+    /if \\(!owner\\)[\\s\\S]*?return false;/,
+    'an ownerless or malformed lock must fail closed rather than be reclaimed by age',
+  );
+});
