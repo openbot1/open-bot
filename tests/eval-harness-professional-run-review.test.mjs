@@ -37,6 +37,8 @@ test('Eval Harness presents suite builder and per-check report semantics', () =>
     'role="progressbar"',
     'report.results.map',
     'result.checks.map',
+    'eval-harness__check-indicator',
+    "className={check.passed ? 'eval-harness__check eval-harness__check--pass' : 'eval-harness__check eval-harness__check--fail'}",
     'report.skipped.map',
   ]) {
     assert.ok(source.includes(fragment), 'missing expected UI fragment: ' + fragment);
