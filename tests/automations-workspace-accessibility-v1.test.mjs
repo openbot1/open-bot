@@ -13,12 +13,13 @@ const css = readFileSync(
 
 test('Automations workspace exposes keyboard-operable tabs and labelled panels', () => {
   assert.match(source, /role="tablist"/);
+  assert.match(source, /aria-orientation="horizontal"/);
   assert.match(source, /role="tab"/);
   assert.match(source, /aria-selected=\{tab === 'list'\}/);
   assert.match(source, /aria-selected=\{tab === 'history'\}/);
-  assert.match(source, /aria-controls="automations-panel-list"/);
-  assert.match(source, /aria-controls="automations-panel-history"/);
   assert.match(source, /role="tabpanel"/);
+  assert.match(source, /id="automations-panel-list"/);
+  assert.match(source, /id="automations-panel-history"/);
   assert.match(source, /aria-labelledby="automations-tab-list"/);
   assert.match(source, /aria-labelledby="automations-tab-history"/);
   assert.match(source, /case 'ArrowRight'/);
@@ -28,16 +29,17 @@ test('Automations workspace exposes keyboard-operable tabs and labelled panels',
   assert.match(source, /document\.getElementById[\s\S]*nextTab[\s\S]*\.focus\(\)/);
 });
 
-test('Automation run-history rows are native keyboard-operable buttons', () => {
-  assert.match(
-    source,
-    /<li key=\{row\.id\}>\s*<button\s+type="button"\s+className="automation-run-history-row"/,
-  );
-  assert.match(source, /data-testid="run-history-row"/);
-  assert.doesNotMatch(
-    source,
-    /<li[\s\S]{0,300}data-testid="run-history-row"[\s\S]{0,300}onClick=/,
-  );
+test('Automation run-history rows use a native button inside list items', () => {
+  const rowStart = source.indexOf('<li key={row.id}>');
+  const rowEnd = source.indexOf('</li>', rowStart);
+  assert.ok(rowStart >= 0 && rowEnd > rowStart, 'run-history row list item exists');
+  const rowMarkup = source.slice(rowStart, rowEnd);
+  const itemOpenEnd = rowMarkup.indexOf('>');
+  const itemOpenTag = rowMarkup.slice(0, itemOpenEnd + 1);
+  assert.doesNotMatch(itemOpenTag, /onClick=/, 'the list item itself is not an interactive control');
+  assert.match(rowMarkup, /<button\s+type="button"\s+className="automation-run-history-row"/);
+  assert.match(rowMarkup, /data-testid="run-history-row"/);
+  assert.match(rowMarkup, /onClick=\{\(\) => setSelectedRunId\(row\.id\)\}/);
 });
 
 test('Automation workspace navigation stays responsive and visibly focused', () => {
