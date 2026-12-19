@@ -125,7 +125,7 @@ jobs:
       # Exercise the real OS-process kill/reclaim path on Windows, macOS and Linux.
       # This complements the Linux full-suite shard and packaged-app launch smoke.
       - name: Fleet audit lock process-kill recovery
-        run: node --test --test-name-pattern="a killed OS process owner is reclaimed" tests/fleet-audit-transactions-v1.test.mjs
+        run: node --test --test-name-pattern="a killed OS process owner is reclaimed|a killed reaper-owner process keeps writes fail-closed" tests/fleet-audit-transactions-v1.test.mjs
 
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
