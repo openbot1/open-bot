@@ -25,7 +25,7 @@ test('Browser native egress ADR covers each OS candidate and dual-stack denial',
     'sourceProcessAuditToken',
     'filterSockets',
     'cgroup_skb/egress',
-    'IPv4 and IPv6 TCP/UDP',
+    'IPv4 and IPv6 TCP and UDP',
     'zero packets',
   ]) {
     assert.ok(adr.includes(term), 'ADR is missing: ' + term);
