@@ -10,6 +10,7 @@ import type {
   A2aSendResultView,
   AgentTemplateLike,
   ApiStatusView,
+  BrowserEgressStatusView,
   ApprovalRequest,
   BudgetAlertView,
   AskUserRequest,
@@ -277,6 +278,8 @@ export interface OpenBotApi {
   // v0.28: trạng thái lưu task A2A (cảnh báo UI khi lưu lỗi).
   getA2aPersistStatus(): Promise<A2aPersistStatusView>;
   onA2aPersistStatus(cb: (payload: A2aPersistStatusView) => void): () => void;
+  /** Read-only Browser native-egress posture for Settings → Security. */
+  getBrowserEgressStatus(): Promise<BrowserEgressStatusView>;
   // v0.31 (P1-2): A2A client — agent ngoài đã tin tưởng.
   listTrustedA2aAgents(): Promise<TrustedA2aAgentView[]>;
   addTrustedA2aAgent(url: string, token?: string): Promise<TrustedA2aAgentView>;

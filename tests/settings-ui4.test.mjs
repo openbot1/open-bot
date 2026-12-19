@@ -88,8 +88,8 @@ test('tabs: 5 tabs, every section in exactly one tab, no tab empty', () => {
   // + the v0.87c notifications section + the v0.95 mediaKeys section
   // + the v0.95d4 profile section + the v0.96 repoMap section
   // + the v0.96 router section + the v1.01 risk section
-  // + the v1.05 doctor section.
-  assert.equal(SETTINGS_SECTIONS.length, 29);
+  // + the v1.05 doctor section + the read-only Browser egress status section.
+  assert.equal(SETTINGS_SECTIONS.length, 30);
 });
 
 test('no section lost: all pre-UI-4 section titles still render somewhere', () => {
@@ -106,6 +106,7 @@ test('no section lost: all pre-UI-4 section titles still render somewhere', () =
     'settings.appsTitle',
     'settings.updateTitle',
     'settings.vaultTitle',
+    'settings.browserEgressTitle',
     'settings.dreamTitle',
     'perf.title',
     'settings.modelsTitle',
@@ -135,9 +136,9 @@ test('no section lost: all pre-UI-4 section titles still render somewhere', () =
   }
 });
 
-test('no section lost: data-section markers — 41 sections, none duplicated', () => {
+test('no section lost: data-section markers — 42 sections, none duplicated', () => {
   const found = dataSections();
-  // Literal markers (28). The 13 provider cards share one template
+  // Literal markers (29). The 13 provider cards share one template
   // marker, `data-section={`provider-${meta.id}`}`, checked below.
   const expectedLiteral = [
     // General tab (8)
@@ -146,8 +147,8 @@ test('no section lost: data-section markers — 41 sections, none duplicated', (
     'smallModelGuard', 'repoMap', 'autoApprove', 'models', 'engines', 'mediaKeys',
     // Connections tab (1)
     'connectors',
-    // Security tab (5)
-    'auth', 'vault', 'onePassword', 'crashReports', 'risk',
+    // Security tab (6)
+    'auth', 'browserEgress', 'vault', 'onePassword', 'crashReports', 'risk',
     // Advanced tab (6)
     'dream', 'perf', 'plugins', 'hooks', 'api', 'doctor',
     // Connected apps view (2)
@@ -168,10 +169,12 @@ test('no section lost: data-section markers — 41 sections, none duplicated', (
     const line = SETTINGS_VIEW.split('\n').find((l) => l.includes(`id: '${id}'`) && l.includes('PROVIDER_META') === false && l.includes('labelKey'));
     assert.ok(line && !line.includes('cliKind'), `PROVIDER_META must list non-CLI provider ${id}`);
   }
-  assert.equal(found.length + nonCliProviders.length, 41, 'total sections must be 41 (28 literal + 13 provider cards)');
+  assert.equal(found.length + nonCliProviders.length, 42, 'total sections must be 42 (29 literal + 13 provider cards)');
 });
 
 test('search: filterSections finds the right section', () => {
+  assert.deepEqual(filterSections('browser'), ['browserEgress']);
+  assert.deepEqual(filterSections('chromium'), ['browserEgress']);
   // "vault" also matches 1Password (a password vault) — both are right.
   assert.deepEqual(filterSections('vault'), ['vault', 'onePassword']);
   assert.deepEqual(filterSections('webhook'), ['api']);
@@ -262,6 +265,50 @@ test('new i18n keys exist in both locales', () => {
   for (const key of keys) {
     assert.ok(key in vi && vi[key].trim().length > 0, `missing/empty in vi.json: ${key}`);
     assert.ok(key in en && en[key].trim().length > 0, `missing/empty in en.json: ${key}`);
+  }
+});
+
+test('Browser egress status is read-only, main-process owned and visible in Security Settings', () => {
+  const main = readFileSync(join(repo, 'apps/desktop/src/main/main.ts'), 'utf-8');
+  const preload = readFileSync(join(repo, 'apps/desktop/src/main/preload.ts'), 'utf-8');
+  const shared = src('settings/settingsShared.ts');
+  const security = src('SettingsSecurityTab.tsx');
+  const toolsIndex = readFileSync(join(repo, 'packages/tools/src/index.ts'), 'utf-8');
+  const packagedSmoke = readFileSync(join(repo, 'scripts/ci/verify-packaged-electron.mjs'), 'utf-8');
+  assert.ok(main.includes('getBrowserProcessEgressBoundaryStatus'), 'main must read the shared Browser gate');
+  assert.ok(toolsIndex.includes("export { getBrowserProcessEgressBoundaryStatus } from './browserProcessEgressBoundary'"), 'public tools package root must export the read-only Browser readiness getter');
+  assert.ok(packagedSmoke.includes("window.openBot.getBrowserEgressStatus()"), 'packaged Electron smoke must exercise the real Browser status IPC');
+  assert.ok(packagedSmoke.includes("[data-nav-key=\"settings\"]"), 'packaged smoke must navigate to the Settings view');
+  assert.ok(packagedSmoke.includes("[data-tab=\"security\"]"), 'packaged smoke must open the Security tab');
+  assert.ok(packagedSmoke.includes("[data-testid=\"browser-egress-section\"]"), 'packaged smoke must find the rendered Browser status card');
+  assert.ok(packagedSmoke.includes("[data-testid=\"browser-egress-disabled\"]"), 'packaged smoke must verify the rendered disabled state');
+  assert.ok(packagedSmoke.includes("status.getAttribute('role')"), 'packaged smoke must assert the accessible status role');
+  assert.ok(packagedSmoke.includes("section.querySelectorAll('button').length"), 'packaged smoke must reject an accidental enable/bypass control');
+  assert.ok(main.includes("registerMainWindowIpcHandler('browser:egress-status'"), 'main must expose a read-only status IPC');
+  assert.ok(preload.includes('getBrowserEgressStatus: () => ipcRenderer.invoke(\'browser:egress-status\')'), 'preload must expose the narrow status method');
+  assert.ok(shared.includes('browserEgressStatus: BrowserEgressStatusView | null'), 'status must live in parent-owned SettingsShared state');
+  assert.ok(SETTINGS_VIEW.includes('window.openBot.getBrowserEgressStatus()'), 'SettingsView must load readiness through preload');
+  assert.ok(SETTINGS_VIEW.includes("setBrowserEgressStatus(null)"), 'IPC failure must not leave a stale/false-ready status');
+  assert.ok(security.includes('data-testid="browser-egress-section"'), 'Security Settings must render the Browser status card');
+  assert.ok(security.includes("t('settings.browserEgressDisabled')"), 'disabled posture must be localized');
+  assert.ok(!/browserEgress.*(?:enable|allow|override)/i.test(security), 'Security Settings must not offer an enable/bypass control');
+});
+
+test('Browser egress Settings copy is present in all six desktop locales', () => {
+  const keys = [
+    'settings.browserEgressTitle',
+    'settings.browserEgressIntro',
+    'settings.browserEgressLoading',
+    'settings.browserEgressDisabled',
+    'settings.browserEgressAvailable',
+    'settings.browserEgressLoadError',
+  ];
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(join(localesDir, locale + '.json'), 'utf-8'));
+    for (const key of keys) {
+      assert.equal(typeof messages[key], 'string', locale + ' missing ' + key);
+      assert.ok(messages[key].trim().length > 0, locale + ' empty ' + key);
+    }
   }
 });
 

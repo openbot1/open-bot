@@ -11,6 +11,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   ApiStatusView,
+  BrowserEgressStatusView,
   DetectedEnginesView,
   HookCommandView,
   HookLogView,
@@ -166,6 +167,12 @@ export interface SettingsShared {
   updateStatusLoading: boolean;
   /** v0.68c: re-run the update-status load (retry button after a load error). */
   reloadUpdateStatus: () => Promise<void>;
+
+  // Browser egress (security tab, read-only; never grants an enable override).
+  browserEgressStatus: BrowserEgressStatusView | null;
+  browserEgressLoading: boolean;
+  browserEgressError: string;
+  reloadBrowserEgress: () => Promise<void>;
 
   // Vault (security tab).
   vaultStorageStatus: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null;
