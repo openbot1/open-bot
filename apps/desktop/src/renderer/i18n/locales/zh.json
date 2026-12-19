@@ -1925,6 +1925,7 @@
   "evalHarness.noSuites": "暂无评估套件。",
   "evalHarness.passed": "通过",
   "evalHarness.report": "报告",
+  "evalHarness.reportSkipped": "跳过",
   "evalHarness.reportSummary": "{passed} 通过 · {failed} 未通过 · {skipped} 跳过 · 通过率 {rate}%",
   "evalHarness.runError": "无法运行该套件。",
   "evalHarness.runForCase": "运行",
