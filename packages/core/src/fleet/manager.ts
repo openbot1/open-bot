@@ -37,7 +37,7 @@ import {
 import type { AuditEvent, AuditVerifyResult } from '../team/audit';
 import { checkFleetCapacity } from './capacity';
 import {
-  assertWorkspaceRootInsideFleet,
+  resolveFleetWorkspaceRootInsideFleet,
   currentOsUser,
   getOsUserUid,
   isRunningPrivileged,
@@ -98,6 +98,16 @@ async function isPortFree(port: number): Promise<boolean> {
       server.close(() => resolve(true));
     });
   });
+}
+
+function isSameOrAncestorPath(parent: string, candidate: string): boolean {
+  const relative = path.relative(parent, candidate);
+  return relative === ''
+    || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function workspaceRootPathsOverlap(left: string, right: string): boolean {
+  return isSameOrAncestorPath(left, right) || isSameOrAncestorPath(right, left);
 }
 
 export class FleetManager {
@@ -218,8 +228,10 @@ export class FleetManager {
   async createWorkspace(input: CreateFleetWorkspaceInput, actor?: string): Promise<FleetWorkspace> {
     const who = (actor ?? currentOsUser()).trim() || 'system';
     const id = input.id !== undefined && input.id.trim() !== '' ? input.id.trim() : `fw-${randomUUID()}`;
-    const rootDir = input.rootDir !== undefined ? path.resolve(input.rootDir) : path.join(this.rootDir, 'workspaces', id);
-    assertWorkspaceRootInsideFleet(this.rootDir, rootDir);
+    const rootDir = resolveFleetWorkspaceRootInsideFleet(
+      this.rootDir,
+      input.rootDir !== undefined ? input.rootDir : path.join(this.rootDir, 'workspaces', id),
+    );
     const cpuCores = input.cpuCores ?? 1;
     const ramBytes = input.ramBytes ?? 512 * 1024 ** 2;
     const diskBytes = input.diskBytes ?? 10 * 1024 ** 3;
@@ -285,11 +297,21 @@ export class FleetManager {
       if (!(await isPortFree(selectedPort))) {
         throw new Error(`Port ${selectedPort} đã bị chiếm trước khi commit workspace.`);
       }
+      // Resolve every existing root again under the shared mutation lock.
+      // Lexical path equality alone misses symlink aliases and parent/child
+      // overlaps that would let two workspaces share the same data tree.
+      const canonicalRootDir = resolveFleetWorkspaceRootInsideFleet(this.rootDir, rootDir);
+      for (const existing of currentList) {
+        const existingRootDir = resolveFleetWorkspaceRootInsideFleet(this.rootDir, existing.rootDir);
+        if (workspaceRootPathsOverlap(canonicalRootDir, existingRootDir)) {
+          throw new Error('Workspace root overlaps an existing workspace root; workspaces must have separate directories.');
+        }
+      }
       const { list: next, workspace } = createFleetWorkspace(currentList, {
         ...input,
         id,
         port: selectedPort,
-        rootDir,
+        rootDir: canonicalRootDir,
         cpuCores,
         ramBytes,
         diskBytes,
@@ -304,7 +326,10 @@ export class FleetManager {
       try {
         // Re-resolve the real ancestor under the mutation lock so a symlinked
         // parent cannot redirect a not-yet-created workspace outside Fleet.
-        assertWorkspaceRootInsideFleet(this.rootDir, finalWorkspace.rootDir);
+        const verifiedRootDir = resolveFleetWorkspaceRootInsideFleet(this.rootDir, finalWorkspace.rootDir);
+        if (verifiedRootDir !== finalWorkspace.rootDir) {
+          throw new Error('Workspace root changed while it was being created; refusing to write outside its canonical path.');
+        }
         if (!fs.existsSync(finalWorkspace.rootDir)) {
           fs.mkdirSync(finalWorkspace.rootDir, { recursive: true, mode: 0o700 });
           createdRoot = true;
