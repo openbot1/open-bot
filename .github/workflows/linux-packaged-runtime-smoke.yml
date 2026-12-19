@@ -14,6 +14,8 @@ on:
       - "package-lock.json"
       - "scripts/ci/verify-linux-packaged-electron.mjs"
       - "scripts/ci/read-devtools-active-port.mjs"
+      - "tests/eval-harness-professional-renderer.test.mjs"
+      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
       - ".github/workflows/linux-packaged-runtime-smoke.yml"
   pull_request:
     branches: ["**"]
@@ -23,6 +25,8 @@ on:
       - "package-lock.json"
       - "scripts/ci/verify-linux-packaged-electron.mjs"
       - "scripts/ci/read-devtools-active-port.mjs"
+      - "tests/eval-harness-professional-renderer.test.mjs"
+      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
       - ".github/workflows/linux-packaged-runtime-smoke.yml"
 
 permissions:
