@@ -293,6 +293,45 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
   assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 1, 'blob URL created for download');
 });
 
+test('renderer: MemoryView tabs — ArrowLeft/ArrowRight/Home/End keep focus and ARIA state synchronized', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-tabs"]')?.getAttribute('role')`), 'tablist');
+  assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="memory-tab-"]').length`), 14, 'all 14 existing destinations remain available');
+  assert.equal(await evalJs(`document.getElementById('memory-tab-panel')?.getAttribute('aria-labelledby')`), 'memory-tab-memories');
+
+  const press = (tabId, key) => evalJs(`(() => {
+    const tab = document.getElementById('${tabId}');
+    if (!tab) return false;
+    tab.focus();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }));
+    return true;
+  })()`);
+  const selected = (tabId) => `document.activeElement?.id === '${tabId}' &&
+    document.getElementById('${tabId}')?.getAttribute('aria-selected') === 'true' &&
+    document.getElementById('${tabId}')?.tabIndex === 0 &&
+    document.querySelectorAll('[role="tab"][aria-selected="true"]').length === 1`;
+
+  assert.equal(await press('memory-tab-memories', 'ArrowRight'), true);
+  await waitFor(selected('memory-tab-blocks'), 5_000, 'ArrowRight selects and focuses the next tab');
+  assert.equal(await evalJs(`document.getElementById('memory-tab-panel')?.getAttribute('aria-labelledby')`), 'memory-tab-blocks');
+
+  assert.equal(await press('memory-tab-blocks', 'ArrowLeft'), true);
+  await waitFor(selected('memory-tab-memories'), 5_000, 'ArrowLeft returns to the previous tab');
+
+  assert.equal(await press('memory-tab-notes', 'Home'), true);
+  await waitFor(selected('memory-tab-memories'), 5_000, 'Home moves to the first tab');
+
+  assert.equal(await press('memory-tab-memories', 'End'), true);
+  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'End moves to the final tab');
+
+  assert.equal(await press('memory-tab-v11-panel', 'ArrowRight'), true);
+  await waitFor(selected('memory-tab-memories'), 5_000, 'ArrowRight wraps from last to first');
+
+  assert.equal(await press('memory-tab-memories', 'ArrowLeft'), true);
+  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'ArrowLeft wraps from first to last');
+});
+
 test('renderer: ProfileSection — tải hồ sơ, đổi cách xưng hô, lưu xong báo đã lưu', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountProfile()`), true, 'mounting ProfileSection ok');
   await waitFor(bodyHas('Hồ sơ của bạn'), 10_000, 'ProfileSection title');
