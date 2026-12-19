@@ -48,11 +48,11 @@ test('creation actions preserve callback wiring and announce busy or error state
   assert.match(source, /onClick=\{onDismiss\}/);
   assert.match(
     source,
-    /<span className="onboarding-status" role="status" aria-live="polite" aria-atomic="true">\\s*\\{creatingSample \\? t\\('onboarding\\.creatingSample'\\) : ''\\}\\s*<\\/span>/,
+    /<span className="onboarding-status" role="status" aria-live="polite" aria-atomic="true">\s*\{creatingSample \? t\('onboarding\.creatingSample'\) : ''\}\s*<\/span>/,
     'sample creation progress must be announced in a live region outside the disabled button',
   );
   assert.doesNotMatch(source, /<span aria-live="polite"/, 'disabled button label is not the live region');
-  assert.match(css, /\\.onboarding-status \\{[\\s\\S]*?position: absolute;[\\s\\S]*?clip: rect\\(0, 0, 0, 0\\);/);
+  assert.match(css, /\.onboarding-status \{[\s\S]*?position: absolute;[\s\S]*?clip: rect\(0, 0, 0, 0\);/);
   assert.match(source, /role="alert"/);
 });
 
