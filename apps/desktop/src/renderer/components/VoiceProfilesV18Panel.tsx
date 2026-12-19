@@ -1,4 +1,5 @@
 import { useT } from '../i18n/useT';
+import './VoiceProfilesV18Panel.css';
 
 /**
  * Voice profiles v18 panel (v1.20, Team T5) — multi-voice
@@ -77,7 +78,7 @@ export function demoVoiceBudgetV18Panel(): VoiceBudgetV18PanelView {
 function budgetLevelLabel(t: (key: string) => string, level: string): string {
   switch (level) {
     case 'ok':
-      return t('voice.realtime.v18.budget.title');
+      return t('voice.v26.panel.withinBudget');
     case 'warn':
       return t('voice.realtime.v18.budget.warn');
     case 'critical':
@@ -114,9 +115,7 @@ export default function VoiceProfilesV18Panel({
           </div>
           <div className="voice-v18-stat">
             <dt>{t('voice.realtime.v18.profiles.active')}</dt>
-            <dd data-testid="voice-v18-active-bots">
-              {profiles.activeBots} / {profiles.totalProfiles}
-            </dd>
+            <dd data-testid="voice-v18-active-bots">{profiles.activeBots}</dd>
           </div>
         </dl>
       </section>
@@ -152,7 +151,7 @@ export default function VoiceProfilesV18Panel({
 
                 <dl className="voice-v18-profile-details">
                   <div>
-                    <dt>{t('voice.realtime.v18.budget.session')}</dt>
+                    <dt>{t('voice.realtime.v18.profiles.languagePin')}</dt>
                     <dd>{row.language}</dd>
                   </div>
                   <div>
@@ -163,21 +162,18 @@ export default function VoiceProfilesV18Panel({
                     <dt>{t('voice.realtime.v18.profiles.usage')}</dt>
                     <dd>{row.usageTurns.toLocaleString()}</dd>
                   </div>
-                  {row.context ? (
-                    <div className="voice-v18-profile-details__context">
-                      <dt>{t('voice.realtime.v18.profiles.alertOverride')}</dt>
-                      <dd>{row.context}</dd>
-                    </div>
-                  ) : null}
+
                 </dl>
 
-                {row.activeForBots.length > 0 ? (
-                  <p className="voice-v18-profile-card__active-for">
-                    {t('voice.realtime.v18.profiles.active')}: {row.activeForBots.join(', ')}
-                  </p>
-                ) : (
-                  <p className="voice-v18-profile-card__owner">{row.botId}</p>
-                )}
+                <div className="voice-v18-profile-card__footer">
+                  {row.context ? <span className="voice-v18-context-tag">{row.context}</span> : null}
+                  <span className="voice-v18-profile-card__owner">{row.botId}</span>
+                  {row.activeForBots.length > 0 ? (
+                    <span className="voice-v18-profile-card__active-for">
+                      {t('voice.realtime.v18.profiles.active')}: {row.activeForBots.join(', ')}
+                    </span>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
@@ -190,7 +186,7 @@ export default function VoiceProfilesV18Panel({
             <h4 id="voice-v18-budget-heading">{t('voice.realtime.v18.budget.title')}</h4>
             <p className="voice-v18-section__hint">{budget.dayKey}</p>
           </div>
-          <span className={'badge voice-v18-budget-level voice-v18-budget-level--' + budget.level}>
+          <span className={'badge voice-v18-budget-level voice-v18-budget-level--' + (['ok', 'warn', 'critical', 'exceeded'].includes(budget.level) ? budget.level : 'unknown')} role="status">
             {budgetLevelLabel(t, budget.level)}
           </span>
         </div>
