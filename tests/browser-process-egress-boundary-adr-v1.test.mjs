@@ -118,3 +118,36 @@ test('ADR binds proxy capability revocation to complete cross-platform teardown'
   assert.match(adr, /Keep the platform's default-deny policy effective until all browser descendants and their established network flows are gone/i);
   assert.match(adr, /Ambiguity means retain the deny boundary and refuse Browser launch/i);
 });
+
+test('ADR defines race-free Windows child enrollment with an inherited AppContainer identity', () => {
+  assert.match(adr, /unique AppContainer profile\/SID for each browser session/i);
+  assert.match(adr, /FWPM_CONDITION_ALE_PACKAGE_ID/);
+  assert.match(adr, /child the parent's token, including AppContainer information/i);
+  assert.match(adr, /do not replace AppContainer with an asynchronous PID watcher/i);
+  assert.match(adr, /newly spawned child before any user-mode observer could register it/i);
+});
+
+test('ADR defines synchronous macOS exec authorization and rejects fork-only gaps', () => {
+  assert.match(adr, /ES_EVENT_TYPE_AUTH_EXEC/);
+  assert.match(adr, /message\.event\.exec\.target/);
+  assert.match(adr, /es_respond_auth_result/);
+  assert.match(adr, /before the message deadline/i);
+  assert.match(adr, /forked child that can execute code and open a socket without a subsequent exec/i);
+  assert.match(adr, /NOTIFY_FORK observer.*not a substitute for a synchronous deny gate/i);
+  assert.match(adr, /sourceProcessAuditToken/);
+});
+
+test('ADR requires Linux network namespace isolation before the first browser process', () => {
+  assert.match(adr, /create the dedicated network namespace, private veth and namespace-scoped nftables deny policy before starting the browser-runner/i);
+  assert.match(adr, /cannot use \x60setns\x60 or create a less-restricted network namespace/i);
+  assert.match(adr, /fork, clone, exec, helper relaunch, crash handler and attempted namespace escape/i);
+  assert.match(adr, /cgroup v2 for lifecycle accounting and teardown readback, not as a substitute for the network filter/i);
+});
+
+test('ADR requires earliest-instruction child race tests and keeps unknown identities denied', () => {
+  assert.match(adr, /newly spawned Chromium child and grandchild attempt direct connections at their earliest possible instruction/i);
+  assert.match(adr, /before any user-space watcher can observe\/enroll them/i);
+  assert.match(adr, /Unknown identity, token\/SID mismatch, missing audit token, stale session, PID reuse/i);
+  assert.match(adr, /same-target positive-control process outside the boundary reaches each controlled IPv4\/IPv6 TCP\/UDP canary/i);
+  assert.match(adr, /every platform remains \*\*UNSUPPORTED \/ fail-closed\*\*/i);
+});
