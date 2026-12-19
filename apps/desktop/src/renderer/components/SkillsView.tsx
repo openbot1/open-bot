@@ -114,11 +114,19 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="panel skills-view">
+      <span
+        className="skills-view-status"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {installing ? t('skills.installing') : ''}
+      </span>
       <button className="btn secondary" onClick={onBack}>{t('skills.back')}</button>
       <h2>{t('skills.title')}</h2>
       <p>{t('skills.intro')}</p>
-      {loading && <p data-testid="skills-loading">{t('skills.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {loading && <p data-testid="skills-loading" role="status" aria-live="polite">{t('skills.loading')}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {skills.map((s) => (
         <section key={s.name} className="card skills-card">
           <h3>{s.name} <span className="badge">v{s.version}</span> {s.source === 'builtin' && <span>{t('skills.builtin')}</span>}</h3>
@@ -145,7 +153,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           </div>
           {viewing === s.name && (
             <div>
-              {viewLoading && <p>{t('skills.contentLoading')}</p>}
+              {viewLoading && <p role="status" aria-live="polite">{t('skills.contentLoading')}</p>}
               {!viewLoading && viewContent && (
                 <pre
                   data-testid="skill-content"
@@ -172,8 +180,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       <section className="card skills-install-card">
         <h3>{t('skills.installTitle')}</h3>
         <p>{t('skills.installIntro')}</p>
-        {installError && <p className="error">{installError}</p>}
-        {installSuccess && <p>{installSuccess}</p>}
+        {installError && <p className="error" role="alert">{installError}</p>}
+        {installSuccess && <p role="status" aria-live="polite">{installSuccess}</p>}
         <label className="skills-install-field">
           <span>{t('skills.installName')}</span>
           <input
