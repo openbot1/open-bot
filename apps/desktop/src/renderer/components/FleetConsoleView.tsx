@@ -197,7 +197,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       const mapped = records.map((record): FleetAuditEventView => {
         const metadata = record['detail'] ?? {};
         const detailPhase = metadata['phase'];
-        const suffixPhase = record.action.match(/\\.(requested|applied|failed)$/)?.[1] as FleetAuditPhase | undefined;
+        const suffixPhase = record.action.match(/\.(requested|applied|failed)$/)?.[1] as FleetAuditPhase | undefined;
         const phase: FleetAuditPhase | undefined =
           detailPhase === 'requested' || detailPhase === 'applied' || detailPhase === 'failed'
             ? detailPhase
@@ -210,7 +210,7 @@ export default function FleetConsoleView({ onBack }: Props) {
           seq: record.seq,
           at: record.at,
           actor: record.actor,
-          action: phase ? record.action.replace(/\\.(requested|applied|failed)$/, '') : record.action,
+          action: phase ? record.action.replace(/\.(requested|applied|failed)$/, '') : record.action,
           target: record.target,
           ...(phase ? { phase } : {}),
           ...(transactionId ? { transactionId } : {}),
