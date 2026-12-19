@@ -537,7 +537,6 @@ remove late http listeners      upstream.once('response', (upstreamRes) => {
         purpose: 'connect',
       });
       activeUpstream = upstream;
-      activeUpstream = upstream;
       trackSocket(clientSocket);
       trackSocket(upstream);
 
@@ -569,7 +568,9 @@ remove late http listeners      upstream.once('response', (upstreamRes) => {
         clientSocket.pipe(upstream);
         upstream.pipe(clientSocket);
       });
-    }).catch(() => writeSocketStatus(clientSocket, 403, 'Forbidden'));
+    }).catch(() => {
+      if (!clientDisconnected && !clientSocket.destroyed) writeSocketStatus(clientSocket, 403, 'Forbidden');
+    });
   });
 
   server.on('upgrade', (req, clientSocket, head) => {
@@ -608,6 +609,7 @@ remove late http listeners      upstream.once('response', (upstreamRes) => {
         family: endpoint.family,
         purpose: 'websocket',
       });
+      activeUpstream = upstream;
       trackSocket(clientSocket);
       trackSocket(upstream);
 
@@ -653,7 +655,9 @@ remove late http listeners      upstream.once('response', (upstreamRes) => {
         clientSocket.pipe(upstream);
         upstream.pipe(clientSocket);
       });
-    }).catch(() => writeSocketStatus(clientSocket, 403, 'Forbidden'));
+    }).catch(() => {
+      if (!clientDisconnected && !clientSocket.destroyed) writeSocketStatus(clientSocket, 403, 'Forbidden');
+    });
   });
 
   server.on('connection', trackSocket);
