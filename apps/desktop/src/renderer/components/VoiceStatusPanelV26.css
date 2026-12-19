@@ -167,3 +167,9 @@
   .voice-v26-audio__peak { background: CanvasText; }
   .voice-v26-panel :is(button, a):focus-visible { outline-color: Highlight; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-v26-audio__fill {
+    transition: none;
+  }
+}
