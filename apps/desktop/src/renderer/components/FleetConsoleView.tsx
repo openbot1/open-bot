@@ -96,7 +96,8 @@ interface FleetAuditEventRecord {
   actor: string;
   action: string;
   target: string;
-  detail?: Record<string, unknown>;
+  phase?: FleetAuditPhase;
+  transactionId?: string;
 }
 
 interface FleetAuditEventView {
@@ -191,19 +192,17 @@ export default function FleetConsoleView({ onBack }: Props) {
       const records = await callOpenBot<FleetAuditEventRecord[]>('fleet:audit', 'listFleetAudit', {});
       if (!records) throw new Error('Fleet audit history unavailable');
 
-      // Whitelist only the transaction metadata needed by the timeline. Never
-      // pass the raw detail object (which may contain operational context) to
-      // renderer state or display.
+      // The main-process IPC has already bounded history and projected only
+      // phase/transactionId metadata. Raw audit detail never crosses IPC.
       const mapped = records.map((record): FleetAuditEventView => {
-        const metadata = record['detail'] ?? {};
-        const detailPhase = metadata['phase'];
+        const detailPhase = record.phase;
         const suffixPhase = record.action.match(/\.(requested|applied|failed)$/)?.[1] as FleetAuditPhase | undefined;
         const phase: FleetAuditPhase | undefined =
           detailPhase === 'intent' || detailPhase === 'requested' || detailPhase === 'applied' || detailPhase === 'failed'
             ? detailPhase
             : suffixPhase;
-        const transactionId = typeof metadata['transactionId'] === 'string' && metadata['transactionId'].length > 0
-          ? metadata['transactionId']
+        const transactionId = typeof record.transactionId === 'string' && record.transactionId.length > 0
+          ? record.transactionId
           : undefined;
         return {
           id: record.id,
