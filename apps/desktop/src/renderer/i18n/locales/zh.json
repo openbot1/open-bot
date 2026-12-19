@@ -23,6 +23,7 @@
   "a2a.sending": "正在发送，等待智能体响应（最多 2 分钟）…",
   "a2a.skills": "技能：{skills}",
   "a2a.streaming": "支持流式传输",
+  "a2a.taskBoardRefresh": "刷新远程任务",
   "a2a.title": "外部 A2A 智能体",
   "a2a.tokenLabel": "Bearer <redacted>（可选，不保存）",
   "a2a.trustButton": "发现并信任",

@@ -23,6 +23,7 @@
   "a2a.sending": "Envoi en cours, en attente de l'agent (jusqu'à 2 minutes)…",
   "a2a.skills": "Compétences : {skills}",
   "a2a.streaming": "streaming pris en charge",
+  "a2a.taskBoardRefresh": "Actualiser les tâches distantes",
   "a2a.title": "Agents A2A externes",
   "a2a.tokenLabel": "Jeton Bearer (facultatif, non enregistré)",
   "a2a.trustButton": "Découvrir et faire confiance",

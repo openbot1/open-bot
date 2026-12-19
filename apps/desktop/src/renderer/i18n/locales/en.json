@@ -23,6 +23,7 @@
   "a2a.sending": "Sending, waiting for the agent (up to 2 minutes)…",
   "a2a.skills": "Skills: {skills}",
   "a2a.streaming": "streaming supported",
+  "a2a.taskBoardRefresh": "Refresh remote tasks",
   "a2a.title": "External A2A agents",
   "a2a.tokenLabel": "Bearer token (optional, not stored)",
   "a2a.trustButton": "Discover & trust",

@@ -57,3 +57,23 @@ test('unwired task board fails closed instead of fabricating sample tasks', () =
   assert.ok(!source.includes('task-demo-1'));
   assert.ok(source.includes('const peers = useMemo(() => (panel ?'));
 });
+
+
+test('trusted A2A client view loads and refreshes the live remote task board', () => {
+  const client = read('apps/desktop/src/renderer/components/A2aClientView.tsx');
+
+  assert.ok(client.includes("window.openBot.listA2aRemoteTasks()"));
+  assert.ok(client.includes("import A2aTaskBoardV29Panel from './A2aTaskBoardV29Panel'"));
+  assert.ok(client.includes('panel={remoteTaskBoard}'));
+  assert.ok(client.includes('data-testid="a2a-task-board-refresh"'));
+  assert.ok(client.includes('role="status"'));
+  assert.ok(client.includes('role="alert"'));
+});
+
+test('remote task board does not misreport unavailable cost as zero', () => {
+  const source = read('apps/desktop/src/renderer/components/A2aTaskBoardV29Panel.tsx');
+
+  assert.ok(source.includes('costUsd: number | null;'));
+  assert.ok(source.includes("totalCost === null ? '—'"));
+  assert.ok(source.includes("task.costUsd === null ? '—'"));
+});

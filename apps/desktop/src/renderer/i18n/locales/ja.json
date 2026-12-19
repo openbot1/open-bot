@@ -23,6 +23,7 @@
   "a2a.sending": "送信中、エージェントの応答を待っています（最大2分）…",
   "a2a.skills": "スキル：{skills}",
   "a2a.streaming": "ストリーミング対応",
+  "a2a.taskBoardRefresh": "リモートタスクを更新",
   "a2a.title": "外部A2Aエージェント",
   "a2a.tokenLabel": "Bearer <redacted>（任意、保存されません）",
   "a2a.trustButton": "検出して信頼する",
