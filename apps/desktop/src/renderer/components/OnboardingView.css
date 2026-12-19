@@ -133,7 +133,7 @@
   min-width: 0;
 }
 
-.onboarding-step-copy h3,
+.onboarding-step-copy h2,
 .onboarding-path-copy h3 {
   margin: 1px 0 5px;
   color: var(--text);
