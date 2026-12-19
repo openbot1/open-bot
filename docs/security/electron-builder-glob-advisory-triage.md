@@ -29,7 +29,8 @@ The implementation is adapted to glob 7's actual `common.js`/ `makeAbs` semantic
 `tests/electron-builder-glob-absolute-ignore.test.mjs`:
 - asserts the installed locked version remains `7.2.3`, the CJS callable/`.sync` API is present, and the install hook applied the backport;
 - reproduces the advisory with both brace and bracket characters in the temporary root, `cwd` and `root`, plus an absolute ignore `/skip.log`;
-- verifies absolute `/ignored-dir/**` pruning and preserves relative-ignore behavior.
+- verifies root-relative absolute `/ignored-dir/**` pruning and preserves relative-ignore behavior;
+- verifies fully qualified filesystem absolute file and globstar ignores via `path.join(root, ...)`, so Windows drive-root handling is exercised on the native Windows test runner.
 
 This test is included in the existing full Node test matrix, which runs on Linux, Windows and macOS. The current branch must complete that matrix before this mitigation is considered validated.
 
