@@ -26,9 +26,9 @@ import {
   BROWSER_TOOLS,
   createBrowserTools,
   createBrowserSession,
-  createBrowserSessionForTesting,
   validateNavigateUrl,
 } from '../packages/tools/dist/browserAutomation.js';
+import { createBrowserSessionForTesting } from './fixtures/browser-test-adapter.mjs';
 
 const CTX = (workspaceDir) => ({ workspaceDir, botId: 'test-bot' });
 const tool = (name, tools = BROWSER_TOOLS) => tools.find((t) => t.definition.name === name);
