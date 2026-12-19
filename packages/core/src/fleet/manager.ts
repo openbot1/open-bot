@@ -841,6 +841,7 @@ export class FleetManager {
     decision?: 'allow' | 'deny';
     since?: number;
     until?: number;
+    limit?: number;
   } = {}): FleetDecision[] {
     return listFleetDecisions(this.rootDir, filter);
   }
