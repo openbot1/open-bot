@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const componentPath = path.join(
+  root,
+  'apps',
+  'desktop',
+  'src',
+  'renderer',
+  'components',
+  'OnboardingView.tsx',
+);
+const source = fs.readFileSync(componentPath, 'utf8');
+const css = fs.readFileSync(
+  path.join(path.dirname(componentPath), 'OnboardingView.css'),
+  'utf8',
+);
+
+test('first-run onboarding is a labelled, busy-aware setup workspace', () => {
+  assert.match(source, /aria-labelledby="onboarding-title"/);
+  assert.match(source, /aria-describedby="onboarding-intro"/);
+  assert.match(source, /aria-busy=\{creatingSample\}/);
+  assert.match(source, /<h1 id="onboarding-title">/);
+});
+
+test('all three setup steps and local-first model paths remain visible', () => {
+  assert.match(source, /onboarding\.step1Title/);
+  assert.match(source, /onboarding\.step2Title/);
+  assert.match(source, /onboarding\.step3Title/);
+  assert.match(source, /onboardingModelPaths\(\)\.map/);
+  assert.match(source, /data-model-path=\{path\.id\}/);
+});
+
+test('creation actions preserve callback wiring and announce busy or error states', () => {
+  assert.match(source, /disabled=\{creatingSample\}/);
+  assert.match(source, /onClick=\{onCreateSample\}/);
+  assert.match(source, /onClick=\{onCreateBot\}/);
+  assert.match(source, /onClick=\{onDismiss\}/);
+  assert.match(source, /aria-live="polite"/);
+  assert.match(source, /role="alert"/);
+});
+
+test('onboarding presentation is responsive and supports reduced motion and forced colors', () => {
+  assert.match(source, /OnboardingView\.css/);
+  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(max-width: 420px\)/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(css, /forced-colors: active/);
+  assert.match(css, /:focus-visible/);
+});
