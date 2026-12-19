@@ -111,7 +111,7 @@ export default function VoiceStatusPanelV26({
           : resume.strategy === 'drop-remainder'
             ? 'voice.v26.bargeIn.dropRemainder'
             : 'voice.v26.bargeIn.askClarify';
-  const stateLabelKey = PANEL_STATE_LABELS[String(snapshot.state)]?.labelKey ?? 'voice.v26.panel.state';
+  const stateLabelKey = (PANEL_STATE_LABELS[String(snapshot.state)] ?? { labelKey: 'voice.v26.panel.state' }).labelKey;
   const degradedLevelLabelKey =
     DEGRADED_LEVEL_LABELS[String(snapshot.degradedLevel)]?.labelKey ?? 'voice.v26.panel.off';
   const degradedPolicyLabelKey =
