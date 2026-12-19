@@ -45,6 +45,26 @@ function stateTone(state: VoiceV26StatusSnapshot['state']): 'ok' | 'warn' | 'bad
   return 'ok';
 }
 
+// Keep dynamic host states mapped to complete, statically discoverable locale keys.
+// Unknown future enum values fall back to a neutral label rather than a partial key.
+const PANEL_STATE_LABELS: Record<string, { labelKey: string }> = {
+  idle: { labelKey: 'voice.v26.panel.idle' },
+  noSession: { labelKey: 'voice.v26.panel.noSession' },
+  'no-session': { labelKey: 'voice.v26.panel.noSession' },
+  listening: { labelKey: 'voice.v26.panel.listening' },
+  thinking: { labelKey: 'voice.v26.panel.thinking' },
+  speaking: { labelKey: 'voice.v26.panel.speaking' },
+  interrupted: { labelKey: 'voice.v26.panel.interrupted' },
+  degraded: { labelKey: 'voice.v26.panel.degraded' },
+  error: { labelKey: 'voice.v26.panel.error' },
+};
+
+const DEGRADED_LEVEL_LABELS: Record<string, { labelKey: string }> = {
+  off: { labelKey: 'voice.v26.panel.off' },
+  light: { labelKey: 'voice.v26.panel.light' },
+  heavy: { labelKey: 'voice.v26.panel.heavy' },
+};
+
 /** Core defines audio levels in the 0..1 range; clamp before CSS and ARIA. */
 function levelPercent(value: number): number {
   const finite = Number.isFinite(value) ? value : 0;
@@ -91,6 +111,11 @@ export default function VoiceStatusPanelV26({
           : resume.strategy === 'drop-remainder'
             ? 'voice.v26.bargeIn.dropRemainder'
             : 'voice.v26.bargeIn.askClarify';
+  const stateLabelKey = PANEL_STATE_LABELS[String(snapshot.state)]?.labelKey ?? 'voice.v26.panel.state';
+  const degradedLevelLabelKey =
+    DEGRADED_LEVEL_LABELS[String(snapshot.degradedLevel)]?.labelKey ?? 'voice.v26.panel.off';
+  const degradedPolicyLabelKey =
+    DEGRADED_LEVEL_LABELS[String(degradedPolicy?.level ?? 'off')]?.labelKey ?? 'voice.v26.panel.off';
 
   return (
     <div className="voice-v26-panel" data-testid="voice-status-panel-v26">
@@ -100,7 +125,7 @@ export default function VoiceStatusPanelV26({
           {isDemo ? <p className="voice-v26-demo">{t('voice.v26.panel.demo')}</p> : null}
         </div>
         <span className={'badge voice-v26-state voice-v26-state--' + stateTone(snapshot.state)} role="status">
-          {t('voice.v26.panel.' + snapshot.state)}
+          {t(stateLabelKey)}
         </span>
       </header>
 
@@ -147,7 +172,7 @@ export default function VoiceStatusPanelV26({
           <span className="voice-v26-metric__label">{t('voice.v26.panel.provider')}</span>
           <strong className="voice-v26-provider">{snapshot.providerName ?? snapshot.providerId ?? '—'}</strong>
           <span className="voice-v26-metric__hint">
-            {t('voice.v26.panel.degraded')}: {t('voice.v26.panel.' + snapshot.degradedLevel)}
+            {t('voice.v26.panel.degraded')}: {t(degradedLevelLabelKey)}
           </span>
         </article>
       </section>
@@ -176,7 +201,7 @@ export default function VoiceStatusPanelV26({
         <section className="voice-v26-callout" aria-labelledby="voice-v26-degraded-heading">
           <h4 id="voice-v26-degraded-heading">{t('voice.v26.panel.degraded')}</h4>
           <p>
-            {t('voice.v26.panel.' + degradedPolicy.level)}
+            {t(degradedPolicyLabelKey)}
             {degradedPolicy.maxReplyChars !== null ? ' · max ' + degradedPolicy.maxReplyChars + ' chars' : ''}
             {degradedPolicy.fastVoice ? ' · fast voice' : ''}
             {degradedPolicy.skipProsody ? ' · no prosody' : ''}
