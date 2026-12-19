@@ -59,6 +59,20 @@ test('Eval Harness presents suite builder and per-check report semantics', () =>
   }
 });
 
+
+test('Eval Harness announces loading outside its aria-busy main region', () => {
+  const source = read(COMPONENT_PATH);
+  const styles = read(STYLE_PATH);
+  const liveRegion = source.indexOf('className="eval-harness__live-status"');
+  const busyMain = source.indexOf('<main className="eval-harness"');
+  assert.ok(liveRegion >= 0 && liveRegion < busyMain, 'live region must precede the busy main');
+  assert.ok(source.includes('role="status" aria-live="polite" aria-atomic="true"'));
+  assert.ok(source.includes("{loading || busy ? t('marketplace.loading') : ''}"));
+  assert.ok(source.includes('<p className="eval-harness__loading" aria-hidden="true">'), 'visible loading copy must not duplicate the live announcement');
+  assert.ok(styles.includes('.eval-harness__live-status {'));
+  assert.ok(styles.includes('clip: rect(0, 0, 0, 0);'));
+});
+
 test('Eval Harness route remains connected and reports only recorded-run results', () => {
   const source = read(COMPONENT_PATH);
   const app = read(APP_PATH);
