@@ -2951,6 +2951,7 @@
   "fleetConsole.auditTarget": "Target",
   "fleetConsole.auditTitle": "Fleet audit history",
   "fleetConsole.auditTransaction": "Transaction",
+  "fleetConsole.auditUnresolvedSummary": "{count} unresolved audit transactions in the displayed history.",
   "fleetConsole.auditVerified": "Hash chain verified",
   "fleetConsole.auditVerify": "Verify integrity",
   "fleetConsole.auditVerifyError": "Could not verify the Fleet audit history.",
