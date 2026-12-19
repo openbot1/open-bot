@@ -1,11 +1,23 @@
-name: Cross-platform packaged Electron runtime smoke
+name: Packaged Electron runtime smoke
 
-# This workflow packages and launches the unpacked app only. It never signs,
-# notarizes, uploads or publishes release artifacts.
+# Build and launch the unpacked app on each supported desktop OS.
+# This is validation only: no signing, notarization, uploads or releases.
 on:
   push:
     branches:
+      - main
       - ui/fleet-console-professional-surface-20261218
+      - ui/onboarding-professional-first-run-20261219
+      - ui/eval-harness-packaged-smoke-20261219
+    paths:
+      - "apps/desktop/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/ci/verify-linux-packaged-electron.mjs"
+      - "scripts/ci/read-devtools-active-port.mjs"
+      - "tests/eval-harness-professional-renderer.test.mjs"
+      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
+      - ".github/workflows/linux-packaged-runtime-smoke.yml"
   pull_request:
     branches: ["**"]
     paths:
@@ -14,13 +26,15 @@ on:
       - "package-lock.json"
       - "scripts/ci/verify-linux-packaged-electron.mjs"
       - "scripts/ci/read-devtools-active-port.mjs"
+      - "tests/eval-harness-professional-renderer.test.mjs"
+      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
       - ".github/workflows/linux-packaged-runtime-smoke.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: packaged-runtime-smoke-${{ github.ref }}
+  group: packaged-electron-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
