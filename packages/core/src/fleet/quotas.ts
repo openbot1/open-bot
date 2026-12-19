@@ -23,6 +23,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { appendFleetAuditEvent } from './audit';
 import type { FleetUsageSample } from './types';
 
@@ -134,13 +135,31 @@ export function saveBotQuotas(rootDir: string, quotas: BotQuota[]): void {
   const filePath = getFleetQuotasPath(rootDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+    // The audit intent is fsynced before this atomic state replacement.
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
   try {
     fs.chmodSync(tmp, 0o600);
   } catch {
     // chmod is best-effort on platforms without POSIX modes.
   }
   fs.renameSync(tmp, filePath);
+  // Persist the rename where directory fsync is supported; Windows may reject
+  // opening a directory handle, so this final durability step is best-effort.
+  let directoryFd: number | undefined;
+  try {
+    directoryFd = fs.openSync(path.dirname(filePath), fs.constants.O_RDONLY);
+    fs.fsyncSync(directoryFd);
+  } catch {
+    // The quota temp file itself was fsynced before the rename.
+  } finally {
+    if (directoryFd !== undefined) fs.closeSync(directoryFd);
+  }
 }
 
 export interface SetBotQuotaInput {
@@ -181,12 +200,16 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
   const next = quotas.some((q) => q.botId === validated.botId)
     ? quotas.map((q) => (q.botId === validated.botId ? validated : q))
     : [...quotas, validated];
-  saveBotQuotas(rootDir, next);
+  // Write-ahead audit: the durable intent must exist before the quota file
+  // can change. A crash between the intent and rename is visibly an intent
+  // without a committed state; it can never be an unrecorded quota mutation.
   appendFleetAuditEvent(rootDir, {
     actor: updatedBy.trim(),
     action: 'quota.set',
     target: `bot:${validated.botId}`,
     detail: {
+      phase: 'intent',
+      transactionId: randomUUID(),
       cpuCoresMax: validated.cpuCoresMax,
       ramBytesMax: validated.ramBytesMax,
       diskBytesMax: validated.diskBytesMax,
@@ -194,6 +217,7 @@ export function setBotQuota(rootDir: string, input: SetBotQuotaInput, updatedBy:
       enabled: validated.enabled,
     },
   });
+  saveBotQuotas(rootDir, next);
   return validated;
 }
 
@@ -210,12 +234,14 @@ export function removeBotQuota(rootDir: string, botId: string, removedBy: string
   const quotas = loadBotQuotas(rootDir);
   const next = quotas.filter((q) => q.botId !== botId);
   if (next.length === quotas.length) return false;
-  saveBotQuotas(rootDir, next);
+  // Record the intended removal durably before the quota snapshot changes.
   appendFleetAuditEvent(rootDir, {
     actor: removedBy.trim(),
     action: 'quota.remove',
     target: `bot:${botId}`,
+    detail: { phase: 'intent', transactionId: randomUUID() },
   });
+  saveBotQuotas(rootDir, next);
   return true;
 }
 
