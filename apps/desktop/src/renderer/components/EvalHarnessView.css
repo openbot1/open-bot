@@ -336,14 +336,54 @@
   overflow-wrap: anywhere;
 }
 
-.eval-harness__check--pass > span:first-child {
-  color: var(--ok);
-  font-weight: 800;
+.eval-harness__check-indicator {
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
 }
 
-.eval-harness__check--fail > span:first-child {
+.eval-harness__check--pass .eval-harness__check-indicator {
+  color: var(--ok);
+}
+
+.eval-harness__check--pass .eval-harness__check-indicator::before {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  width: 4px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.eval-harness__check--fail .eval-harness__check-indicator {
   color: var(--danger);
-  font-weight: 800;
+}
+
+.eval-harness__check--fail .eval-harness__check-indicator::before,
+.eval-harness__check--fail .eval-harness__check-indicator::after {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  width: 2px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+  content: '';
+}
+
+.eval-harness__check--fail .eval-harness__check-indicator::before {
+  transform: rotate(45deg);
+}
+
+.eval-harness__check--fail .eval-harness__check-indicator::after {
+  transform: rotate(-45deg);
 }
 
 .eval-harness__skipped {
