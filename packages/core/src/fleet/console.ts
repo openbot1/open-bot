@@ -25,6 +25,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { writeFleetFileAtomically } from './atomicFile';
 import { withFleetAuditTransaction } from './audit';
 import type { FleetStatusView } from './types';
 
@@ -188,19 +189,11 @@ export function loadFleetConsoleUsers(rootDir: string): FleetConsoleUser[] {
   });
 }
 
-/** Save the console user directory (atomic tmp + rename, mode 0600). */
+/** Save the console user directory with file + directory fsync (mode 0600). */
 export function saveFleetConsoleUsers(rootDir: string, users: FleetConsoleUser[]): void {
   const valid = users.map((u) => validateFleetConsoleUser(u));
   const filePath = getFleetConsoleUsersPath(rootDir);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
-  try {
-    fs.chmodSync(tmp, 0o600);
-  } catch {
-    // chmod is best-effort on platforms without POSIX modes.
-  }
-  fs.renameSync(tmp, filePath);
+  writeFleetFileAtomically(filePath, `${JSON.stringify(valid, null, 2)}\n`, 0o600);
 }
 
 export interface AddFleetConsoleUserInput {
