@@ -48,8 +48,9 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   snapshot quota bằng atomic rename; `detail.phase = "intent"` cùng
   `transactionId` phân biệt yêu cầu đã ghi với trạng thái quota được lưu sau đó.
   Intent remove giữ snapshot các giới hạn vừa bị yêu cầu xóa để vẫn điều tra được
-  sau khi row quota biến mất. Nếu ghi snapshot thất bại, audit giữ lại intent
-  chưa hoàn tất, còn quota cũ vẫn nguyên vẹn. `verifyFleetAuditLog` / `verifyFleetDecisionLog` trả
+  sau khi row quota biến mất. Mỗi lần append đều xác minh chuỗi hiện tại; nếu
+  log hỏng, set/remove bị chặn và không tự động sửa log. Nếu ghi snapshot thất bại,
+  audit giữ lại intent chưa hoàn tất, còn quota cũ vẫn nguyên vẹn. `verifyFleetAuditLog` / `verifyFleetDecisionLog` trả
   `{ ok, checked }` hoặc `{ ok: false, badLine, reason }`.
 - **`capacity.ts`** — tái dùng `probeMachine` + `resolvePlannerPolicy` +
   `isHostBusy` của `compute`: cùng công thức reserve với `planComputers`
