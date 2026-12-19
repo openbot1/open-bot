@@ -43,7 +43,8 @@ Fleet root mặc định: `<userData>/fleet` (desktop) hoặc `<dataDir>/fleet`
   CPU ≥ 0.5, RAM ≥ 128 MB, đĩa ≥ 1 GB), `pickFreePort` (18000–18999).
 - **`audit.ts`** — chuỗi hash SHA-256 tái dùng từ `team/audit`: mỗi event
   có `seq`, `prevHash`, `hash` trên canonical JSON. `decision`/`reason`
-  nằm TRONG `detail` để chuỗi hash bao phủ chúng. `verifyFleetAuditLog` /
+  nằm TRONG `detail` để chuỗi hash bao phủ chúng. `quota.set` và `quota.remove`
+  cũng ghi actor/action/target vào audit chain. `verifyFleetAuditLog` /
   `verifyFleetDecisionLog` trả `{ ok, checked }` hoặc `{ ok: false, badLine, reason }`.
 - **`capacity.ts`** — tái dùng `probeMachine` + `resolvePlannerPolicy` +
   `isHostBusy` của `compute`: cùng công thức reserve với `planComputers`
