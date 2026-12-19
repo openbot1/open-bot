@@ -20,6 +20,10 @@ test('packaged Electron runtime smoke is PR-only, read-only and covers all deskt
   assert.ok(workflow.includes('github.ref'));
   assert.ok(workflow.includes('permissions:\n  contents: read'));
   assert.ok(workflow.includes('persist-credentials: false'));
+  assert.ok(workflow.includes('actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803'));
+  assert.ok(workflow.includes('actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38'));
+  assert.ok(workflow.includes('node-version: "24.24.0"'));
+  assert.ok(workflow.includes('npm --version') && workflow.includes('11.21.3'), 'packaged smoke must pin the exact Node/npm toolchain');
   assert.ok(workflow.includes('cancel-in-progress: true'));
   for (const platform of ['Linux', 'Windows', 'macOS']) assert.ok(workflow.includes('label: ' + platform));
   assert.ok(workflow.includes('npm run dist:linux'));
