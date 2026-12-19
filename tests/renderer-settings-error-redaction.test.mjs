@@ -8,7 +8,7 @@ const source = readFileSync(
   'utf8',
 );
 const helperSource = readFileSync(
-  new URL('../apps/desktop/src/renderer/components/toolEventRedaction.ts', import.meta.url),
+  new URL('../apps/desktop/src/renderer/components/displayValueRedaction.ts', import.meta.url),
   'utf8',
 );
 
@@ -19,12 +19,12 @@ const compiledHelper = ts.transpileModule(helperSource, {
   },
 }).outputText;
 const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
-const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(helperUrl);
+const { redactDisplayValue, REDACTED_DISPLAY_VALUE } = await import(helperUrl);
 
 test('SettingsView routes every caught exception through display-only credential redaction', () => {
-  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("import { redactDisplayValue } from './toolEventRedaction';"));
   assert.match(source, /function safeErrorMessage\(value: unknown, fallback: string\): string/);
-  assert.match(source, /const safeMessage = redactToolEventValue\(message\)/);
+  assert.match(source, /const safeMessage = redactDisplayValue\(message\)/);
   const guarded = source.match(/safeErrorMessage\(e, t\('settings\.[^']+'\)\)/g) ?? [];
   assert.equal(guarded.length, 25, 'all 25 SettingsView exception display paths are guarded');
   assert.doesNotMatch(source, /e instanceof Error \? e\.message : t\('settings\./);
@@ -51,8 +51,8 @@ test('credential-like messages are redacted while ordinary settings feedback rem
     'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_KEY\\n-----END PRIVATE KEY-----',
   ];
   for (const message of messages) {
-    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+    assert.equal(redactDisplayValue(message), REDACTED_DISPLAY_VALUE, message);
   }
   const ordinary = 'The settings could not be saved. Please try again.';
-  assert.equal(redactToolEventValue(ordinary), ordinary);
+  assert.equal(redactDisplayValue(ordinary), ordinary);
 });
