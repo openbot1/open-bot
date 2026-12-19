@@ -28,7 +28,7 @@ import {
   WEBVOYAGER_DATASET,
   BrowserV2Session,
 } from '../packages/tools/dist/browserV2/index.js';
-import { createBrowserV2SessionForTesting } from '../packages/tools/dist/browserV2/driverV2.js';
+import { createBrowserV2SessionForTesting } from './fixtures/browser-test-adapter.mjs';
 
 // Keep the synthetic fixture hostname offline and deterministic. Any other
 // DNS lookup is a test failure rather than an external network dependency.
