@@ -36,10 +36,6 @@ export default function OnboardingView({
       >
         <div className="onboarding-shell">
           <header className="onboarding-hero">
-            <div className="onboarding-kicker">
-              <span className="onboarding-kicker-dot" aria-hidden="true" />
-              <span>OPEN BOT / FIRST RUN</span>
-            </div>
             <div className="onboarding-hero-copy">
               <h1 id="onboarding-title">{t('onboarding.title')}</h1>
               <p id="onboarding-intro">{t('onboarding.intro')}</p>
@@ -75,11 +71,7 @@ export default function OnboardingView({
 
             <aside className="onboarding-model-card" aria-labelledby="onboarding-model-title">
               <div className="onboarding-model-heading">
-                <span className="onboarding-model-mark" aria-hidden="true">AI</span>
-                <div>
-                  <span className="onboarding-eyebrow">MODEL OPTIONS</span>
-                  <h2 id="onboarding-model-title">{t('onboarding.keylessTitle')}</h2>
-                </div>
+                <h2 id="onboarding-model-title">{t('onboarding.keylessTitle')}</h2>
               </div>
               <ul className="onboarding-paths">
                 {onboardingModelPaths().map((path, index) => (
@@ -115,7 +107,6 @@ export default function OnboardingView({
                 <span aria-live="polite" aria-atomic="true">
                   {creatingSample ? t('onboarding.creatingSample') : t('onboarding.createSample')}
                 </span>
-                <span className="onboarding-action-arrow" aria-hidden="true">→</span>
               </button>
               <button type="button" className="btn secondary onboarding-create-own" onClick={onCreateBot}>
                 {t('onboarding.createOwn')}
