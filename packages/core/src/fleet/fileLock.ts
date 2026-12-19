@@ -22,10 +22,6 @@ interface LockLease {
   token: string;
 }
 
-function lockOwnerPath(lockPath: string): string {
-  return `${lockPath}.owner`;
-}
-
 function reaperPath(lockPath: string): string {
   return `${lockPath}.reaper`;
 }
