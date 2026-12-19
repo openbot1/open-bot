@@ -43,12 +43,14 @@ function readOwner(lockPath: string): LockOwner | undefined {
     if (
       !Number.isInteger(parsed.pid) ||
       (parsed.pid ?? 0) <= 0 ||
+      typeof parsed.hostname !== 'string' ||
+      parsed.hostname.trim().length === 0 ||
       typeof parsed.token !== 'string' ||
       parsed.token.length < 16
     ) return undefined;
     return {
       pid: parsed.pid as number,
-      hostname: typeof parsed.hostname === 'string' ? parsed.hostname : HOSTNAME,
+      hostname: parsed.hostname,
       token: parsed.token,
       acquiredAt: typeof parsed.acquiredAt === 'string' ? parsed.acquiredAt : '',
     };
