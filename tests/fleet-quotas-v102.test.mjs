@@ -153,6 +153,37 @@ test('quotas: write-ahead audit survives a failed atomic quota write', () => {
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 3 });
 });
 
+test('quotas: audit append permission failure blocks set and remove before state changes', () => {
+  const dir = tmpDir();
+  const auditPath = path.join(dir, 'fleet.jsonl');
+  const original = setBotQuota(
+    dir,
+    { botId: 'bot-1', cpuCoresMax: 1, ramBytesMax: GB, diskBytesMax: 10 * GB },
+    'admin',
+  );
+  const auditMode = 0o600;
+  fs.chmodSync(auditPath, 0o444);
+  try {
+    const isPermissionFailure = (error) => ['EACCES', 'EPERM'].includes(error?.code);
+    assert.throws(
+      () => setBotQuota(
+        dir,
+        { botId: 'bot-1', cpuCoresMax: 2, ramBytesMax: 2 * GB, diskBytesMax: 20 * GB },
+        'admin',
+      ),
+      isPermissionFailure,
+    );
+    assert.deepEqual(loadBotQuotas(dir), [original], 'failed audit append must block quota replacement');
+    assert.throws(() => removeBotQuota(dir, 'bot-1', 'admin'), isPermissionFailure);
+    assert.deepEqual(loadBotQuotas(dir), [original], 'failed audit append must block quota removal');
+  } finally {
+    fs.chmodSync(auditPath, auditMode);
+  }
+  const events = readFleetAuditEvents(dir);
+  assert.deepEqual(events.map((event) => event.action), ['quota.set.requested']);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: 1 });
+});
+
 // --- evaluation ------------------------------------------------------------
 
 test('quotas: evaluation reports ok / warning / breach per resource', () => {
