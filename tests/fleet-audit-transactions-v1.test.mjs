@@ -339,7 +339,7 @@ test('a killed OS process owner is reclaimed safely by simultaneous stale-lock r
         ${JSON.stringify(rootDir)},
         { actor: 'killed-holder', action: 'workspace.create', target: 'workspace:holder' },
         async () => {
-          process.stdout.write('CONCURRENT_RECLAIMER_HOLDER_READY\\\\n');
+          process.stdout.write('CONCURRENT_RECLAIMER_HOLDER_READY\\n');
           await new Promise((resolve) => setTimeout(resolve, 60_000));
         },
       );
