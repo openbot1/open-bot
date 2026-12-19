@@ -48,6 +48,8 @@ test('credential-like messages are redacted while ordinary settings feedback rem
     'Provider returned api_key=INLINE_PROVIDER_KEY',
     'https://user:INLINE_PASSWORD@identity.example/callback',
     'AWS credential AKIAABCDEFGHIJKLMNOP',
+    'X-API-Key: INLINE_HEADER_KEY',
+    'X-Auth-Token: INLINE_HEADER_TOKEN',
     'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_KEY\\n-----END PRIVATE KEY-----',
   ];
   for (const message of messages) {
