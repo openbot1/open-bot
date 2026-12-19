@@ -560,18 +560,22 @@ export default function FleetConsoleView({ onBack }: Props) {
             <strong>{t('fleetConsole.addUser')}</strong>
             <div className="fleet-console-form-row fleet-console-add-user-row">
               <input
+                type="text"
+                aria-label={t('fleetConsole.userIdPlaceholder')}
                 value={newUserId}
                 onChange={(e) => setNewUserId(e.target.value)}
                 placeholder={t('fleetConsole.userIdPlaceholder')}
                 disabled={busy}
               />
               <input
+                type="text"
+                aria-label={t('fleetConsole.displayNamePlaceholder')}
                 value={newDisplayName}
                 onChange={(e) => setNewDisplayName(e.target.value)}
                 placeholder={t('fleetConsole.displayNamePlaceholder')}
                 disabled={busy}
               />
-              <select value={newRole} disabled={busy} onChange={(e) => setNewRole(e.target.value as FleetConsoleRoleView)}>
+              <select aria-label={t('fleetConsole.role')} value={newRole} disabled={busy} onChange={(e) => setNewRole(e.target.value as FleetConsoleRoleView)}>
                 <option value="admin">{t('fleetConsole.roleAdmin')}</option>
                 <option value="operator">{t('fleetConsole.roleOperator')}</option>
                 <option value="viewer">{t('fleetConsole.roleViewer')}</option>
