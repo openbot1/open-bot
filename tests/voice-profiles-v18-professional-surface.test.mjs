@@ -47,7 +47,7 @@ test('Voice Profiles v18 labels each fallback dataset as sample data', () => {
   assert.match(component, /const budgetIsSample = budgetProp == null/);
   assert.match(component, /profilesAreSample \? \([\s\S]*?data-testid="voice-v18-profiles-sample"/);
   assert.match(component, /budgetIsSample \? \([\s\S]*?data-testid="voice-v18-budget-sample"/);
-  assert.equal((component.match(/t\('voice\.realtime\.v18\.sampleData'\)/g) ?? []).length, 2);
+  assert.equal((component.match(/t\('demo\.sampleData'\)/g) ?? []).length, 2);
 });
 
 test('Voice Profiles v18 sample-data label is translated in all shipped locales', () => {
