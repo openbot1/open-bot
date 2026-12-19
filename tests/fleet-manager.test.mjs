@@ -97,18 +97,22 @@ test('manager: a locked supplemental decision log cannot reverse an applied Flee
   }
 });
 
-test('manager: audit lock contention blocks registry and service mutations before state changes', async () => {
+test('manager: dead audit lock owner is recovered before registry mutation', async () => {
   const { rootDir, manager } = makeManager();
   try {
     const created = await manager.createWorkspace({ name: 'alice', osUser: 'alice' }, 'root');
     const auditLock = path.join(rootDir, 'fleet.jsonl.lock');
-    fs.writeFileSync(auditLock, JSON.stringify({ pid: 999999, acquiredAt: new Date().toISOString() }) + '\n', 'utf8');
+    fs.writeFileSync(auditLock, JSON.stringify({
+      pid: 2_147_483_647,
+      hostname: os.hostname(),
+      token: 'dead-manager-owner-token-0000001',
+      acquiredAt: new Date(0).toISOString(),
+    }) + '\n', 'utf8');
 
-    assert.throws(() => manager.renameWorkspace(created.id, 'alice-renamed', 'root'), /locked by another writer/);
-    assert.equal(manager.getWorkspace(created.id).name, 'alice');
-    await assert.rejects(() => manager.startService(created.id, 'root'), /locked by another writer/);
-    assert.equal(manager.getWorkspace(created.id).serviceState, 'stopped');
-    assert.equal(fs.existsSync(auditLock), true, 'the simulated held lock must not be reclaimed');
+    const renamed = manager.renameWorkspace(created.id, 'alice-renamed', 'root');
+    assert.equal(renamed.name, 'alice-renamed');
+    assert.equal(fs.existsSync(auditLock), false, 'dead owner lock is reclaimed before registry state changes');
+    assert.equal(manager.getWorkspace(created.id).name, 'alice-renamed');
   } finally {
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
@@ -320,8 +324,8 @@ setTimeout(() => server.listen(Number(process.argv[3]), '127.0.0.1'), 700);
     assert.equal(remoteStatus.service.pid, observed.pid);
     await assert.rejects(
       () => managerB.startService(created.id, 'root'),
-      /locked by another writer/,
-      'another process must not race a duplicate start during the first start transaction',
+      /already has a live service PID/,
+      'the second manager waits for the write lock, then refuses the already-running PID',
     );
 
     const started = await starting;
