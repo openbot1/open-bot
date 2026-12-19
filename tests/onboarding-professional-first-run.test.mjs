@@ -39,6 +39,7 @@ test('all three setup steps and local-first model paths remain visible', () => {
   assert.match(source, /onboardingModelPaths\(\)\.map\(\(p\) =>/);
   assert.match(source, /data-model-path=\{p\.id\}/);
   assert.match(css, /\.onboarding-screen\.onboarding \{\s*max-width: 1080px;/);
+  assert.ok(css.includes('grid-template-columns: minmax(180px, 1.05fr) minmax(220px, 0.95fr)'), 'tablet widths must not leave either onboarding column below its readable minimum');
 });
 
 test('creation actions preserve callback wiring and announce busy or error states', () => {
