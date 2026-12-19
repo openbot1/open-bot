@@ -28,7 +28,7 @@ test('Fleet Console serializes every mutation with a synchronous ref-backed lock
     ['handleSetRole', 'handleRemoveUser'],
     ['handleRemoveUser', 'handleSaveQuota'],
     ['handleSaveQuota', 'handleRemoveQuota'],
-    ['handleRemoveQuota', 'function botName'],
+    ['handleRemoveQuota', 'botName'],
   ];
 
   for (const [name, next] of mutations) {
