@@ -21,6 +21,8 @@ const css = fs.readFileSync(
 );
 
 test('first-run onboarding is a labelled, busy-aware setup workspace', () => {
+  // SkillsView smoke uses this stable selector to detect fresh-profile onboarding.
+  assert.match(source, /className="onboarding onboarding-screen"/);
   assert.match(source, /aria-labelledby="onboarding-title"/);
   assert.match(source, /aria-describedby="onboarding-intro"/);
   assert.match(source, /aria-busy=\{creatingSample\}/);
