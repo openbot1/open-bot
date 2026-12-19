@@ -1925,6 +1925,7 @@
   "evalHarness.noSuites": "Aún no hay suites de evaluación.",
   "evalHarness.passed": "Aprobado",
   "evalHarness.report": "Informe",
+  "evalHarness.reportSkipped": "Omitidos",
   "evalHarness.reportSummary": "{passed} aprobados · {failed} fallidos · {skipped} omitidos · {rate}% de aprobación",
   "evalHarness.runError": "No se pudo ejecutar esta suite.",
   "evalHarness.runForCase": "Ejecución",
