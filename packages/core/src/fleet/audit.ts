@@ -90,8 +90,31 @@ function appendChainedEvent(rootDir: string, file: string, input: NewAuditEventI
     hash: '',
   };
   event.hash = computeAuditHash(event);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.appendFileSync(filePath, `${JSON.stringify(event)}\n`, 'utf8');
+  const directory = path.dirname(filePath);
+  fs.mkdirSync(directory, { recursive: true });
+  const existed = fs.existsSync(filePath);
+  const fd = fs.openSync(filePath, 'a', 0o600);
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(event)}\\n`, { encoding: 'utf8' });
+    // Quota mutations use this event as a write-ahead intent: make the
+    // audit bytes durable before the quota snapshot is atomically replaced.
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (!existed) {
+    // Directory fsync is supported on POSIX; best-effort where directories
+    // cannot be opened as file descriptors (for example Windows).
+    let directoryFd: number | undefined;
+    try {
+      directoryFd = fs.openSync(directory, fs.constants.O_RDONLY);
+      fs.fsyncSync(directoryFd);
+    } catch {
+      // The file itself was fsynced; directory sync is platform-dependent.
+    } finally {
+      if (directoryFd !== undefined) fs.closeSync(directoryFd);
+    }
+  }
   return event;
 }
 
