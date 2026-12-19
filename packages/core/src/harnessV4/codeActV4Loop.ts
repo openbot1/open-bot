@@ -54,12 +54,53 @@ export const HARNESS_V4_ERROR_PATTERNS: ReadonlyArray<{ pattern: RegExp; kind: H
  * mẫu stderr → runtime (exit khác 0 mà không khớp mẫu nào) →
  * undefined (thành công).
  */
+/**
+ * Python's final traceback exception belongs to the command being run.
+ * A documented sandbox fallback can leave an earlier bwrap setup diagnostic
+ * (for example, UID-map Permission denied) in stderr at the same time.
+ * Preserve that raw stderr, but do not let the earlier setup message mask the
+ * actual command exception when classifying a CodeAct observation.
+ */
+function classifyPythonTraceback(combined: string): HarnessV4ErrorKind | undefined {
+  const lines = combined.split(/\r?\n/);
+  let tracebackStart = -1;
+  for (let index = 0; index < lines.length; index++) {
+    if (lines[index].trim() === 'Traceback (most recent call last):') {
+      tracebackStart = index;
+    }
+  }
+  if (tracebackStart < 0) return undefined;
+
+  const tail = lines.slice(tracebackStart + 1).map((line) => line.trim()).filter(Boolean);
+  const finalLine = tail.at(-1) ?? '';
+  const match = /^([A-Za-z_][A-Za-z0-9_.]*)(?::\s*(.*))?$/.exec(finalLine);
+  if (!match) return 'runtime';
+
+  const exceptionName = (match[1].split('.').at(-1) ?? match[1]);
+  const detail = match[2] ?? '';
+  if (
+    exceptionName === 'PermissionError' ||
+    ((exceptionName === 'OSError' || exceptionName === 'IOError') &&
+      /\b(?:EACCES|EPERM|permission denied|operation not permitted)\b/i.test(detail))
+  ) return 'permission';
+  if (
+    exceptionName === 'ModuleNotFoundError' ||
+    exceptionName === 'ImportError' ||
+    exceptionName === 'FileNotFoundError' ||
+    exceptionName === 'NotADirectoryError'
+  ) return 'not_found';
+  if (exceptionName === 'SyntaxError' || exceptionName === 'IndentationError') return 'syntax';
+  return 'runtime';
+}
+
 export function classifyHarnessV4Error(result: CodeActResult): HarnessV4ErrorKind | undefined {
   const o = result.observation;
   if (o.timedOut) return 'timeout';
   if (o.exitCode === 0 && !o.writeCapExceeded) return undefined;
   const combined = `${o.stderr}\n${o.stdout}`;
   if (/lệnh bị chặn|blocked/i.test(combined)) return 'blocked';
+  const pythonTracebackKind = classifyPythonTraceback(combined);
+  if (pythonTracebackKind) return pythonTracebackKind;
   for (const { pattern, kind } of HARNESS_V4_ERROR_PATTERNS) {
     if (pattern.test(combined)) return kind;
   }

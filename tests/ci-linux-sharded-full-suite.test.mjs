@@ -83,7 +83,7 @@ function createAptRestoreHarness(options = {}) {
 }
 
 test('authoritative full suite uses eight Linux-only file shards with a 330-minute cap', () => {
-  assert.match(fullSuite, /runs-on: ubuntu-latest/);
+  assert.ok(fullSuite.includes('runs-on: ubuntu-24.04'));
   assert.match(fullSuite, /shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
   assert.match(fullSuite, /timeout-minutes: 330/);
   assert.match(fullSuite, /fail-fast: false/);

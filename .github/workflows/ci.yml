@@ -27,8 +27,8 @@ on:
 
 jobs:
   build-test:
-    name: build + typecheck + test (ubuntu-latest, shard ${{ matrix.shard }}/8)
-    runs-on: ubuntu-latest
+    name: build + typecheck + test (ubuntu-24.04, shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-24.04
     timeout-minutes: 330
     strategy:
       # A failed shard must not hide the result of any other shard.
@@ -37,18 +37,23 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Verify synchronized versions before build
         run: npm run version:check
@@ -63,7 +68,7 @@ jobs:
         run: bash .github/scripts/install-linux-test-deps.sh
 
       - name: Set up Python for Linux office fixtures
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
@@ -92,18 +97,23 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
 
       - name: Verify synchronized versions before build
         run: npm run version:check
@@ -118,3 +128,39 @@ jobs:
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'
         run: node --test --test-name-pattern="explicit darwin platform override" tests/connectors-v07.test.mjs
+
+  browser-ssrf:
+    name: browser SSRF Chromium boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+
+      - name: Verify synchronized versions before build
+        run: npm run version:check
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify Chromium cannot bypass browser egress policy
+        run: node --test scripts/ci/browser-ssrf-chromium.mjs
