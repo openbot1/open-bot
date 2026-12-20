@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: ["**"]
     paths:
+      - "apps/desktop/src/renderer/App.tsx"
       - "apps/desktop/src/renderer/components/OnboardingView.tsx"
       - "apps/desktop/src/renderer/components/OnboardingView.css"
       - "apps/desktop/src/renderer/components/SkillsView.tsx"
@@ -19,6 +20,7 @@ on:
     branches:
       - main
     paths:
+      - "apps/desktop/src/renderer/App.tsx"
       - "apps/desktop/src/renderer/components/OnboardingView.tsx"
       - "apps/desktop/src/renderer/components/OnboardingView.css"
       - "apps/desktop/src/renderer/components/SkillsView.tsx"

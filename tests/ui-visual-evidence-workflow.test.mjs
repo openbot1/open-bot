@@ -15,6 +15,8 @@ test('UI screenshot evidence workflow is read-only and uses immutable action pin
   assert.ok(workflow.includes('artifacts/ui-acceptance/*.png'));
   assert.ok(workflow.includes('retention-days: 14'));
   assert.ok(workflow.includes('if-no-files-found: error'), 'missing visual evidence must fail the workflow');
+  const pullRequestSection = workflow.split(/\n  pull_request:\n/)[1]?.split(/\n  push:\n/)[0] ?? '';
+  assert.ok(pullRequestSection.includes('apps/desktop/src/renderer/App.tsx'), 'renderer shell/sidebar changes must trigger PR visual evidence');
   assert.ok(workflow.includes('apps/desktop/src/renderer/styles.css'), 'global responsive CSS changes must trigger visual evidence');
   assert.ok(workflow.includes('tests/responsive-v079.test.mjs'), 'responsive contract changes must trigger visual evidence');
   assert.ok(workflow.includes('Verify the complete visual evidence matrix'));
@@ -23,6 +25,7 @@ test('UI screenshot evidence workflow is read-only and uses immutable action pin
   }
   const pushSection = workflow.split(/\n  push:\n/)[1]?.split(/\n\npermissions:/)[0] ?? '';
   assert.ok(pushSection.includes('      - main'), 'push validation is retained for main');
+  assert.ok(pushSection.includes('apps/desktop/src/renderer/App.tsx'), 'main renderer shell/sidebar changes must capture visual evidence');
   assert.ok(pushSection.includes('apps/desktop/src/renderer/styles.css'), 'main pushes that change global responsive CSS must capture visual evidence');
   assert.ok(pushSection.includes('tests/responsive-v079.test.mjs'), 'main pushes that change responsive contracts must capture visual evidence');
   assert.equal(pushSection.includes('ui/onboarding-professional-first-run-20261219'), false, 'PR branches must not start a duplicate push capture alongside pull_request');
