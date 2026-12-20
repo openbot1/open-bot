@@ -159,6 +159,10 @@ jobs:
       - name: Fleet Console mutation fails closed on held audit lock
         run: node --test --test-name-pattern="held audit lock refuses role change before user snapshot mutation" tests/fleet-console-v102.test.mjs
 
+      # Exercise legacy directory symlink/junction cleanup on all three OSes.
+      - name: Fleet legacy symlink root cleanup
+        run: node --test --test-name-pattern="deleteData removes the canonical target behind a legacy symlink root" tests/fleet-manager.test.mjs
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'
