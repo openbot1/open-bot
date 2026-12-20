@@ -12,7 +12,12 @@ const styles = readFileSync(
 );
 
 test('Voice v26 panel always renders the current host snapshot and resource props', () => {
-  assert.ok(component.includes('snapshotProp ?? uiResourceProp?.snapshot ?? demoVoiceV26StatusSnapshot()'));
+  assert.ok(component.includes('resolveVoiceV26PanelSnapshot(snapshotProp, uiResourceProp, demoPreview)'));
+  assert.ok(component.includes('demoPreview = false'));
+  assert.ok(component.includes('return { snapshot: null, isDemo: false }'));
+  assert.ok(component.includes('t(\'voice.v26.panel.noSession\')'));
+  assert.ok(component.includes('if (demoPreview) return { snapshot: demoVoiceV26StatusSnapshot(), isDemo: true }'));
+  assert.ok(!component.includes('snapshotProp ?? uiResourceProp?.snapshot ?? demoVoiceV26StatusSnapshot()'));
   assert.ok(component.includes('const resource = uiResourceProp ?? null'));
   assert.ok(!component.includes('useState'));
   assert.ok(component.includes('data-testid="voice-status-panel-v26"'));
@@ -125,6 +130,8 @@ test('Voice v26 status and budget updates expose semantic status to assistive te
   assert.ok(styles.includes('var(--voice-v26-status-ok)'));
   assert.ok(styles.includes('var(--voice-v26-status-warn)'));
   assert.ok(styles.includes('var(--voice-v26-status-bad)'));
+  assert.ok(styles.includes('.voice-v26-empty'));
+  assert.ok(component.includes('role="status"') && component.includes('voice.v26.panel.noSession'));
 });
 
 test('Voice v26 labels resolve in every shipped locale', () => {

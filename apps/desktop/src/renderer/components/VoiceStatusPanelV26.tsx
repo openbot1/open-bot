@@ -39,6 +39,18 @@ export function demoVoiceV26UiResource(): VoiceV26UiResource {
   };
 }
 
+/** Resolve current host data; preview fixtures are opt-in and never mask an empty session. */
+export function resolveVoiceV26PanelSnapshot(
+  snapshot: VoiceV26StatusSnapshot | null | undefined,
+  uiResource: VoiceV26UiResource | null | undefined,
+  demoPreview = false,
+): { snapshot: VoiceV26StatusSnapshot | null; isDemo: boolean } {
+  const current = snapshot ?? uiResource?.snapshot ?? null;
+  if (current) return { snapshot: current, isDemo: false };
+  if (demoPreview) return { snapshot: demoVoiceV26StatusSnapshot(), isDemo: true };
+  return { snapshot: null, isDemo: false };
+}
+
 function stateTone(state: VoiceV26StatusSnapshot['state']): 'ok' | 'warn' | 'bad' {
   if (state === 'interrupted' || state === 'error') return 'bad';
   if (state === 'degraded') return 'warn';
@@ -78,6 +90,7 @@ export default function VoiceStatusPanelV26({
   resume: resumeProp,
   onOpenResource,
   onResume,
+  demoPreview = false,
 }: {
   snapshot?: VoiceV26StatusSnapshot | null;
   uiResource?: VoiceV26UiResource | null;
@@ -85,11 +98,22 @@ export default function VoiceStatusPanelV26({
   resume?: VoiceV26ResumeContext | null;
   onOpenResource?: (uri: string) => void;
   onResume?: (resume: VoiceV26ResumeContext) => void;
+  /** Show the deterministic preview fixture only when explicitly requested. */
+  demoPreview?: boolean;
 }) {
   const t = useT();
-  const snapshot = snapshotProp ?? uiResourceProp?.snapshot ?? demoVoiceV26StatusSnapshot();
+  const { snapshot, isDemo } = resolveVoiceV26PanelSnapshot(snapshotProp, uiResourceProp, demoPreview);
   const resource = uiResourceProp ?? null;
-  const isDemo = !snapshotProp && !uiResourceProp;
+  if (!snapshot) {
+    return (
+      <div className="voice-v26-panel" data-testid="voice-status-panel-v26">
+        <header className="voice-v26-header">
+          <h3>{t('voice.v26.panel.title')}</h3>
+        </header>
+        <p className="voice-v26-empty" role="status">{t('voice.v26.panel.noSession')}</p>
+      </div>
+    );
+  }
   const level = snapshot.level;
   const smoothPercent = level ? levelPercent(level.smoothed) : null;
   const peakPercent = level ? levelPercent(level.peak) : null;

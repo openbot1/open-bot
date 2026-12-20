@@ -48,6 +48,16 @@
   color: var(--voice-v26-muted);
   font-size: 12px;
 }
+.voice-v26-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-chat);
+  color: var(--voice-v26-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .voice-v26-state { flex-shrink: 0; }
 .voice-v26-state--ok { color: var(--voice-v26-status-ok); }
 .voice-v26-state--warn { color: var(--voice-v26-status-warn); }
