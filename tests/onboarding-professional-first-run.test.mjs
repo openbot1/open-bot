@@ -15,6 +15,7 @@ const componentPath = path.join(
   'OnboardingView.tsx',
 );
 const source = fs.readFileSync(componentPath, 'utf8');
+const appSource = fs.readFileSync(path.join(root, 'apps', 'desktop', 'src', 'renderer', 'App.tsx'), 'utf8');
 const appStyles = fs.readFileSync(path.join(root, 'apps', 'desktop', 'src', 'renderer', 'styles.css'), 'utf8');
 const css = fs.readFileSync(
   path.join(path.dirname(componentPath), 'OnboardingView.css'),
@@ -65,6 +66,25 @@ test('creation actions preserve callback wiring and announce busy or error state
   assert.ok(statusRegionStart > busySectionEnd, 'the live status must be outside the aria-busy section so progress is not deferred');
   assert.match(css, /\.onboarding-status \{[\s\S]*?position: absolute;[\s\S]*?clip: rect\(0, 0, 0, 0\);/);
   assert.match(source, /role="alert"/);
+});
+
+test('sample bot creation is single-flight and always clears its synchronous guard', () => {
+  assert.match(appSource, /const sampleCreatingRef = useRef\\(false\\);/);
+  const start = appSource.indexOf('const createSampleBot = async () => {');
+  const end = appSource.indexOf('\\n  /** v0.62 (UI-13): delete starts', start);
+  assert.ok(start >= 0 && end > start, 'sample creation handler must remain discoverable');
+  const handler = appSource.slice(start, end);
+  assert.match(handler, /if \\(sampleCreatingRef\\.current\\) return;/);
+  assert.match(handler, /sampleCreatingRef\\.current = true;/);
+  assert.ok(
+    handler.indexOf('sampleCreatingRef.current = true;') < handler.indexOf('setSampleCreating(true);'),
+    'the synchronous guard must engage before the React busy-state update',
+  );
+  assert.match(
+    handler,
+    /finally \\{\\s*sampleCreatingRef\\.current = false;\\s*setSampleCreating\\(false\\);\\s*\\}/,
+    'the guard and busy state must be released after both success and failure',
+  );
 });
 
 test('the app shell stays viewport-bounded so onboarding has one vertical scroll owner', () => {
