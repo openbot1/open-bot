@@ -3,6 +3,7 @@
  * (máy 8 core / 16GB RAM / 300GB trống) + worker thật.
  */
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -811,4 +812,81 @@ test('manager: rejects overlapping or symlink-aliased workspace roots', async ()
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
+});
+
+
+test('manager: deleteData waits for in-flight workspace file writes', async () => {
+  const { rootDir, manager } = makeManager();
+  let child;
+  try {
+    const workspace = await manager.createWorkspace({ name: 'remove-race', osUser: 'remove-race' }, 'root');
+    const lockKey = createHash('sha256').update(workspace.id).digest('hex');
+    const accessLock = path.join(rootDir, `.workspace-access-${lockKey}.lock`);
+    const lockModule = new URL('../packages/core/dist/fleet/fileLock.js', import.meta.url).href;
+    const isolationModule = new URL('../packages/core/dist/fleet/isolation.js', import.meta.url).href;
+    const script = `
+      import { withFleetFileLock } from ${JSON.stringify(lockModule)};
+      import { writeWorkspaceFile } from ${JSON.stringify(isolationModule)};
+      const workspace = ${JSON.stringify(workspace)};
+      withFleetFileLock(${JSON.stringify(accessLock)}, () => {
+        process.stdout.write('LOCKED\\n');
+        // Model a file write that already resolved the workspace snapshot.
+        // Removal must wait for this lease, then delete the completed write.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 350);
+        writeWorkspaceFile(workspace, 'in-flight.txt', 'must be removed');
+      });
+    `;
+    child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: process.cwd(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let childStderr = '';
+    child.stderr.on('data', (chunk) => { childStderr += chunk.toString(); });
+    const exited = new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+    await new Promise((resolve, reject) => {
+      let output = '';
+      const timeout = setTimeout(() => {
+        child.kill();
+        reject(new Error(`Timed out waiting for child workspace lock. Output: ${output} ${childStderr}`));
+      }, 10000);
+      child.stdout.on('data', (chunk) => {
+        output += chunk.toString();
+        if (output.includes('LOCKED')) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+      child.once('error', (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      });
+    });
+
+    manager.removeWorkspace(workspace.id, 'root', { deleteData: true });
+    const childResult = await exited;
+    assert.equal(childResult.code, 0, `child failed: ${childStderr}`);
+    assert.equal(fs.existsSync(workspace.rootDir), false, 'deleteData must run after the in-flight writer releases its access lease');
+    assert.equal(manager.listWorkspaces().some((entry) => entry.id === workspace.id), false);
+  } finally {
+    if (child && child.exitCode === null) child.kill();
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('manager source keeps file reads/writes and removal on the same workspace access lease', () => {
+  const source = fs.readFileSync(new URL('../packages/core/src/fleet/manager.ts', import.meta.url), 'utf8');
+  const removalStart = source.indexOf('  removeWorkspace(id: string');
+  const removalEnd = source.indexOf('  /** Tạm dừng workspace', removalStart);
+  const readStart = source.indexOf('  readWorkspaceFile(workspaceId: string');
+  const writeStart = source.indexOf('  writeWorkspaceFile(workspaceId: string');
+  const fileEnd = source.indexOf('  /** Đọc mẫu mức dùng', writeStart);
+  assert.ok(removalStart >= 0 && removalEnd > removalStart);
+  assert.ok(readStart >= 0 && writeStart > readStart && fileEnd > writeStart);
+  assert.match(source.slice(removalStart, removalEnd), /withFleetWorkspaceAccessLock\(this\.rootDir, id/);
+  assert.match(source.slice(readStart, writeStart), /withFleetWorkspaceAccessLock\(this\.rootDir, workspaceId/);
+  assert.match(source.slice(writeStart, fileEnd), /withFleetWorkspaceAccessLock\(this\.rootDir, workspaceId/);
 });
