@@ -10,7 +10,7 @@
  * onSelectBot + onBack). Inline edit: value + tags (comma-separated).
  * Delete asks for confirmation in two steps (no window.confirm).
  */
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { BotConfigLike, MemoryEntryView } from '../types';
 import MemoryBlocksView from './MemoryBlocksView';
@@ -88,7 +88,6 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   // the bot that initiated them so a late response cannot alter another bot's
   // entries, editor state or announcements.
   const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
-  activeBotIdRef.current = activeBot?.id ?? null;
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: MemoryTab) => {
     const currentIndex = MEMORY_TABS.indexOf(current);
@@ -144,7 +143,10 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
     }
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Update the committed bot identity and hide the previous bot's snapshot
+    // before paint. This prevents a one-frame cross-bot memory/status flash.
+    activeBotIdRef.current = activeBot?.id ?? null;
     setQuery('');
     setEditingId('');
     setEditValue('');
