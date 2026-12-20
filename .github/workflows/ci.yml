@@ -141,6 +141,11 @@ jobs:
       - name: Platform tests
         run: node --test tests/platform.test.mjs
 
+      # The new exclusive temp-file writer regression must run on every OS,
+      # not only whichever Linux full-suite shard owns fleet-isolation.test.mjs.
+      - name: Fleet workspace write temp-alias containment
+        run: node --test --test-name-pattern="workspace writes never follow a pre-created temporary-file alias outside the workspace" tests/fleet-isolation.test.mjs
+
       # Exercise the real OS-process kill/reclaim path on Windows, macOS and Linux.
       # This complements the Linux full-suite shard and packaged-app launch smoke.
       - name: Fleet audit lock process-kill recovery
