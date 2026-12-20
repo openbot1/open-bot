@@ -212,9 +212,7 @@ test('manager: deleteData refuses a legacy registry with overlapping workspace r
   }
 });
 
-test('manager: deleteData removes the canonical target behind a legacy symlink root', {
-  skip: process.platform === 'win32' ? 'symlink creation requires elevated/developer-mode Windows privileges' : false,
-}, async () => {
+test('manager: deleteData removes the canonical target behind a legacy symlink root', async () => {
   const { rootDir, manager } = makeManager();
   try {
     const workspace = await manager.createWorkspace({ name: 'legacy-symlink', osUser: 'legacy-symlink' }, 'root');
@@ -222,7 +220,10 @@ test('manager: deleteData removes the canonical target behind a legacy symlink r
 
     const canonicalRoot = workspace.rootDir;
     const symlinkRoot = path.join(rootDir, 'legacy-workspace-alias');
-    fs.symlinkSync(canonicalRoot, symlinkRoot, 'dir');
+    // A Windows junction does not require Developer Mode/admin privileges;
+    // POSIX runners use a normal directory symlink.
+    const symlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    fs.symlinkSync(canonicalRoot, symlinkRoot, symlinkType);
     saveFleetWorkspaces(rootDir, manager.listWorkspaces().map((current) => (
       current.id === workspace.id ? { ...current, rootDir: symlinkRoot } : current
     )));
