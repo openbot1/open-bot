@@ -148,6 +148,35 @@ test('manager: deleteData cleanup and registry removal share one audit transacti
   }
 });
 
+test('manager: removal without deleteData never lets another workspace adopt the retained data root', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const previous = await manager.createWorkspace({ name: 'retained-owner', osUser: 'retained-owner' }, 'root');
+    manager.writeWorkspaceFile(previous.id, 'private.txt', 'retained workspace data');
+    manager.removeWorkspace(previous.id, 'root');
+
+    const retainedFile = path.join(previous.rootDir, 'private.txt');
+    assert.equal(fs.readFileSync(retainedFile, 'utf8'), 'retained workspace data');
+    assert.throws(() => manager.getWorkspace(previous.id), /Không có workspace fleet/);
+
+    await assert.rejects(
+      () => manager.createWorkspace({
+        name: 'new-owner',
+        osUser: 'new-owner',
+        rootDir: previous.rootDir,
+      }, 'root'),
+      /already contains data and is not registered; refusing to adopt/,
+    );
+
+    assert.equal(fs.readFileSync(retainedFile, 'utf8'), 'retained workspace data', 'a refused adoption must not alter retained files');
+    assert.equal(manager.listWorkspaces().length, 0, 'the refused new workspace must not enter the registry');
+    assert.deepEqual(manager.verifyAudit().ok, true, 'the failed create must leave the audit chain valid');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('manager source keeps deleteData suspended and inside the same registry-removal lease', () => {
   const source = fs.readFileSync(new URL('../packages/core/src/fleet/manager.ts', import.meta.url), 'utf8');
   const start = source.indexOf('  removeWorkspace(id: string');
