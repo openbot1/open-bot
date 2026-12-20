@@ -315,7 +315,7 @@ test('renderer: late Memory mutations from bot A cannot overwrite bot B after sw
   assert.equal(await evalJs(`window.__resolvePendingMemoryUpdate()`), true, 'resolve the old bot A request');
   await waitFor(`window.__memoryCalls.pendingUpdateResolutions === 1`, 5_000, 'deferred bot A host response completed');
   await waitFor(`document.querySelector('[data-testid="memory-row-mem-3"]') !== null`, 3_000, 'bot B row remains mounted after stale response');
-  assert.equal(await evalJs(bodyHas('dữ liệu riêng bot B')), true, 'bot B content remains visible');
+  assert.equal(await evalJs(bodyHas('nội dung riêng bot B')), true, 'bot B content remains visible');
   assert.equal(await evalJs(bodyHas('updated only by bot A')), false, 'bot A result does not leak into bot B');
   assert.equal(await evalJs(bodyHas('Đã cập nhật memory.')), false, 'stale bot A success is not announced in bot B');
   assert.equal(await evalJs(bodyHas('Không tìm thấy memory.')), false, 'stale bot A error is not shown in bot B');
