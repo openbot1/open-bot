@@ -127,6 +127,17 @@ test('ADR defines race-free Windows child enrollment with an inherited AppContai
   assert.match(adr, /newly spawned child before any user-mode observer could register it/i);
 });
 
+
+test('ADR treats AppContainer loopback isolation as separate from WFP and rejects debug exemptions', () => {
+  assert.ok(adr.includes('AppContainer loopback is a separate policy gate'));
+  assert.match(adr, /AppContainer loopback is blocked by default/i);
+  assert.match(adr, /WFP ALE permit.*does not override AppContainer's own loopback isolation/i);
+  assert.match(adr, /Do not use.*CheckNetIsolation\.exe LoopbackExempt.*NetworkIsolationSetAppContainerConfig.*production/i);
+  assert.match(adr, /LoopbackAccessRules.*TCP-only/i);
+  assert.match(adr, /clean supported Windows installation/i);
+  assert.ok(adr.includes('mark Windows Browser **UNSUPPORTED / fail-closed**'));
+});
+
 test('ADR defines synchronous macOS exec authorization and rejects fork-only gaps', () => {
   assert.match(adr, /ES_EVENT_TYPE_AUTH_EXEC/);
   assert.match(adr, /message\.event\.exec\.target/);
