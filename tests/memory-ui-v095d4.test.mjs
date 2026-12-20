@@ -307,7 +307,7 @@ test('renderer: late Memory mutations from bot A cannot overwrite bot B after sw
   await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'bot A save request reached the host');
   assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates[0].botId`), 'bot-a');
 
-  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B while bot A save is pending');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B and hide bot A rows/status before paint');
   await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B memory row loaded');
   await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`, 5_000, 'bot A row is not shown in bot B');
   assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-2"]') === null`), true, 'bot A editor is cleared on switch');
