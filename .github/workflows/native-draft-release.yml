@@ -272,6 +272,9 @@ jobs:
   release-linux:
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     name: Build and upload unsigned Linux draft artifacts
     if: inputs.target == 'linux'
     needs: validate-release-ref
@@ -323,6 +326,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: npm run release:linux
+
+      - name: Select the single AppImage built for this release
+        id: appimage
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          appimages=(apps/desktop/release/*.AppImage)
+          if [[ "${#appimages[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one x64 AppImage in apps/desktop/release; found ${#appimages[@]}."
+            exit 1
+          fi
+          echo "path=${appimages[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest AppImage build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.appimage.outputs.path }}
 
       - name: Confirm GitHub kept the Release as a draft and uploaded AppImage assets
         env:
