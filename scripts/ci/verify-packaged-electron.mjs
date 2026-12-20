@@ -474,7 +474,10 @@ try {
     })()`);
     assert.equal(focusStart.focusedFirst, true, 'mobile acceptance starts from the first Memory tab');
     assert.equal(focusStart.selectedFirst, true, 'first Memory tab is selected before the real key input');
-    assert.equal(focusStart.tabRailScrollLeft, 0, 'test starts at the beginning of the horizontal tab rail');
+    assert.ok(
+      focusStart.tabRailScrollLeft <= 4,
+      'test starts at the beginning of the horizontal tab rail (allowing a small border-rounding offset): ' + JSON.stringify(focusStart),
+    );
     await dispatchCdpCommand('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: 'End',
@@ -502,8 +505,8 @@ try {
     assert.equal(mobileFocus.focusedLast, true, 'End key must focus the final Memory tab at 390px');
     assert.equal(mobileFocus.selectedLast, true, 'End key must select the final Memory tab at 390px');
     assert.ok(
-      mobileFocus.tabRailScrollLeft > 0,
-      'keyboard focus must reveal the final tab inside the horizontal rail at 390px: ' + JSON.stringify(mobileFocus),
+      mobileFocus.tabRailScrollLeft > focusStart.tabRailScrollLeft + 50,
+      'End key must scroll the rail substantially to reveal the final tab at 390px: ' + JSON.stringify({ focusStart, mobileFocus }),
     );
     assert.ok(mobileFocus.pageWidth <= 391, 'keyboard navigation must not cause page-level horizontal overflow');
     console.log(`Packaged ${platform} Memory mobile acceptance: `+JSON.stringify({layout:mobileLayout,focus:mobileFocus}));
