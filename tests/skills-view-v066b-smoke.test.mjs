@@ -315,8 +315,11 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
             viewportHeight: window.innerHeight,
             documentClientHeight: document.documentElement.clientHeight,
             documentScrollHeight: document.documentElement.scrollHeight,
+            documentOverflowY: getComputedStyle(document.documentElement).overflowY,
             bodyClientHeight: document.body.clientHeight,
             bodyScrollHeight: document.body.scrollHeight,
+            bodyOverflowY: getComputedStyle(document.body).overflowY,
+            root: metrics(document.getElementById('root')),
             documentScrollTop: document.scrollingElement?.scrollTop ?? window.scrollY,
             app: metrics(app),
             appBody: metrics(appBody),
@@ -331,7 +334,9 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
         assert.ok(mobileScroll, 'the onboarding scroll container and final actions must render');
         assert.equal(mobileScroll.viewportHeight, 900, 'the mobile viewport height must remain the requested size');
         console.log('ONBOARDING_SCROLL_METRICS', JSON.stringify(mobileScroll));
-        assert.ok(mobileScroll.documentScrollHeight <= 901 && mobileScroll.bodyScrollHeight <= 901, 'the document and body must not create a second vertical scroll region: ' + JSON.stringify(mobileScroll));
+        assert.equal(mobileScroll.documentOverflowY, 'hidden', 'the document root must not expose a second vertical scroll region');
+        assert.equal(mobileScroll.bodyOverflowY, 'hidden', 'the body must not expose a second vertical scroll region');
+        assert.equal(mobileScroll.root.overflowY, 'hidden', 'the React root must clip the app shell to the viewport');
         assert.equal(mobileScroll.documentScrollTop, 0, 'the document itself must remain fixed while the onboarding panel scrolls');
         assert.ok(mobileScroll.panelScrollTop > 0, 'the onboarding panel owns the narrow-screen vertical scroll');
         assert.ok(mobileScroll.panelScrollHeight > mobileScroll.panelClientHeight, 'narrow onboarding must scroll within its panel when content exceeds the viewport');
