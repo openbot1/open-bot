@@ -296,6 +296,15 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
 test('renderer: ProfileSection — tải hồ sơ, đổi cách xưng hô, lưu xong báo đã lưu', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountProfile()`), true, 'mounting ProfileSection ok');
   await waitFor(bodyHas('Hồ sơ của bạn'), 10_000, 'ProfileSection title');
+  await waitFor(
+    `(() => {
+      const displayName = document.querySelector('[data-testid="profile-display-name"]');
+      const addressForm = document.querySelector('[data-testid="profile-address-form"]');
+      return displayName?.value === 'Huy' && addressForm?.value === 'bạn';
+    })()`,
+    10_000,
+    'ProfileSection fields loaded',
+  );
   assert.equal(await evalJs(`document.querySelector('[data-testid="profile-display-name"]').value`), 'Huy', 'display name loaded');
   assert.equal(await evalJs(`document.querySelector('[data-testid="profile-address-form"]').value`), 'bạn', 'address form loaded');
   assert.equal(await evalJs(bodyHas('Chỉ lưu trên máy này')), true, 'local-only note shown');
