@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const fleetStyles = read('apps/desktop/src/renderer/components/FleetConsoleView.css');
 
 test('Fleet subviews keep recoverable errors, truthful queue states and accessible actions', () => {
   const overview = read('apps/desktop/src/renderer/components/FleetOverviewTab.tsx');
@@ -103,12 +104,12 @@ test('Fleet Console add-user controls expose localized accessible names', () => 
 });
 
 function fleetCssRule(selector) {
-  const start = styles.indexOf(selector);
+  const start = fleetStyles.indexOf(selector);
   assert.notEqual(start, -1, `missing Fleet Console theme rule: ${selector}`);
-  const open = styles.indexOf('{', start);
-  const close = styles.indexOf('}', open);
+  const open = fleetStyles.indexOf('{', start);
+  const close = fleetStyles.indexOf('}', open);
   assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
-  return styles.slice(open + 1, close);
+  return fleetStyles.slice(open + 1, close);
 }
 
 function fleetRelativeLuminance(hex) {
@@ -143,6 +144,6 @@ test('Fleet Console muted and status text meet WCAG AA in all app themes', () =>
     }
   }
   for (const token of ['--fleet-console-muted', '--fleet-console-status-ok', '--fleet-console-status-warn', '--fleet-console-status-danger']) {
-    assert.ok(styles.includes(`var(${token})`) || styles.includes(token), `Fleet Console does not consume ${token}`);
+    assert.ok(fleetStyles.includes(`var(${token})`) || fleetStyles.includes(token), `Fleet Console does not consume ${token}`);
   }
 });
