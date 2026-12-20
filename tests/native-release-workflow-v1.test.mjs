@@ -112,10 +112,10 @@ test('post-upload checks require draft state, uploaded assets, positive size and
 });
 
 test('Linux AppImage build receives pinned SLSA provenance before its asset can be signed', () => {
-  const jobStart = WORKFLOW.indexOf('  release-linux:\\n');
+  const jobStart = WORKFLOW.indexOf('  release-linux:');
   assert.ok(jobStart >= 0, 'Linux release job must remain present');
   const job = WORKFLOW.slice(jobStart);
-  assert.match(job, /^    permissions:\\n      contents: write\\n      id-token: write\\n      attestations: write\\n      artifact-metadata: write$/m);
+  assert.ok(job.includes('    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      artifact-metadata: write'));
   assert.ok(job.includes('appimages=(apps/desktop/release/*.AppImage)'));
   assert.ok(job.includes('Expected exactly one x64 AppImage in apps/desktop/release'));
   const select = job.indexOf('Select the single AppImage built for this release');
@@ -127,7 +127,6 @@ test('Linux AppImage build receives pinned SLSA provenance before its asset can 
   assert.ok(job.includes('uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2'));
   assert.ok(job.includes('subject-path: ${{ steps.appimage.outputs.path }}'));
 });
-
 test('release guide documents protected-main dispatch, the pinned toolchain and manual draft targets', () => {
   assert.ok(GUIDE.includes('Native draft release workflow'));
   assert.ok(GUIDE.includes('Environment named `release`'));
