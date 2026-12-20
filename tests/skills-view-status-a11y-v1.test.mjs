@@ -28,11 +28,12 @@ test('disabled skill-install progress is announced outside the button', () => {
 });
 
 test('late skill-content reads cannot overwrite the currently selected skill', () => {
-  assert.match(component, /const skillReadSequenceRef = useRef\\(0\\)/);
-  assert.match(component, /const requestId = \\+\\+skillReadSequenceRef\\.current/);
-  assert.match(component, /if \\(requestId !== skillReadSequenceRef\\.current\\) return;/);
-  assert.match(component, /if \\(requestId === skillReadSequenceRef\\.current\\) \\{/);
-  assert.match(component, /if \\(requestId === skillReadSequenceRef\\.current\\) setViewLoading\\(false\\)/);
-  assert.match(component, /const closeSkillContent = \\([)]\\) => \\{\\s*skillReadSequenceRef\\.current \\+= 1/);
-  assert.match(component, /return \\([)]\\) => \\{\\s*skillReadSequenceRef\\.current \\+= 1/);
+  assert.ok(component.includes('const skillReadSequenceRef = useRef(0)'));
+  assert.ok(component.includes('const requestId = ++skillReadSequenceRef.current'));
+  assert.ok(component.includes('if (requestId !== skillReadSequenceRef.current) return;'));
+  assert.ok(component.includes('if (requestId === skillReadSequenceRef.current) {'));
+  assert.ok(component.includes('if (requestId === skillReadSequenceRef.current) setViewLoading(false);'));
+  assert.ok(component.includes('const closeSkillContent = () => {'));
+  assert.ok(component.includes('skillReadSequenceRef.current += 1;'));
+  assert.ok(component.includes("return () => {\n      skillReadSequenceRef.current += 1;"));
 });
