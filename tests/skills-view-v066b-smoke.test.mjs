@@ -115,7 +115,7 @@ async function saveUiScreenshot(name) {
   const result = await sendCdp('Page.captureScreenshot', {
     format: 'png',
     fromSurface: true,
-    captureBeyondViewport: true,
+    captureBeyondViewport: false,
   });
   assert.ok(result?.data, 'Chromium must return a PNG screenshot for the UI evidence artifact');
   fs.mkdirSync(UI_ARTIFACT_DIR, { recursive: true });
@@ -291,6 +291,28 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
       assert.ok(layout.shellLeft >= -1 && layout.shellRight <= width + 1, `onboarding shell must fit the ${width}px viewport`);
       assert.equal(layout.columns, width <= 960 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
       await saveUiScreenshot(`onboarding-${width}.png`);
+      if (width === 390) {
+        const mobileScroll = await evalJs(`(() => {
+          const panel = document.querySelector('.onboarding-panel');
+          const actions = document.querySelector('.onboarding-actions');
+          if (!panel || !actions) return null;
+          panel.scrollTop = panel.scrollHeight;
+          const panelBounds = panel.getBoundingClientRect();
+          const actionBounds = actions.getBoundingClientRect();
+          return {
+            viewportHeight: window.innerHeight,
+            panelClientHeight: panel.clientHeight,
+            panelScrollHeight: panel.scrollHeight,
+            actionsReachable: actionBounds.top >= panelBounds.top - 1 && actionBounds.bottom <= panelBounds.bottom + 1,
+          };
+        })()`);
+        assert.ok(mobileScroll, 'the onboarding scroll container and final actions must render');
+        assert.equal(mobileScroll.viewportHeight, 900, 'the mobile viewport height must remain the requested size');
+        assert.ok(mobileScroll.panelScrollHeight > mobileScroll.panelClientHeight, 'narrow onboarding must scroll within its panel when content exceeds the viewport');
+        assert.equal(mobileScroll.actionsReachable, true, 'scrolling to the end must reveal all first-run actions inside the panel');
+        await saveUiScreenshot('onboarding-390-actions.png');
+        await evalJs(`document.querySelector('.onboarding-panel').scrollTop = 0`);
+      }
     }
   } finally {
     await sendCdp('Emulation.clearDeviceMetricsOverride');
