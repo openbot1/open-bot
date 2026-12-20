@@ -67,6 +67,8 @@
 :root[data-theme="paper"] .badge.running { background: #f3e5c3; color: #6b4d1f; }
 :root[data-theme="paper"] .badge.failed { background: #f7d9d4; color: #8c1d18; }
 :root[data-theme="paper"] .badge.approval { background: #f3e5c3; color: #6b4d1f; }
+html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
 button { font: inherit; cursor: pointer; }
