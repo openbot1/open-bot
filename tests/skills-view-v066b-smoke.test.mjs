@@ -301,13 +301,20 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
           const actionBounds = actions.getBoundingClientRect();
           return {
             viewportHeight: window.innerHeight,
+            documentScrollHeight: document.documentElement.scrollHeight,
+            bodyScrollHeight: document.body.scrollHeight,
+            documentScrollTop: document.scrollingElement?.scrollTop ?? window.scrollY,
             panelClientHeight: panel.clientHeight,
             panelScrollHeight: panel.scrollHeight,
+            panelScrollTop: panel.scrollTop,
             actionsReachable: actionBounds.top >= panelBounds.top - 1 && actionBounds.bottom <= panelBounds.bottom + 1,
           };
         })()`);
         assert.ok(mobileScroll, 'the onboarding scroll container and final actions must render');
         assert.equal(mobileScroll.viewportHeight, 900, 'the mobile viewport height must remain the requested size');
+        assert.ok(mobileScroll.documentScrollHeight <= 901 && mobileScroll.bodyScrollHeight <= 901, 'the document and body must not create a second vertical scroll region');
+        assert.equal(mobileScroll.documentScrollTop, 0, 'the document itself must remain fixed while the onboarding panel scrolls');
+        assert.ok(mobileScroll.panelScrollTop > 0, 'the onboarding panel owns the narrow-screen vertical scroll');
         assert.ok(mobileScroll.panelScrollHeight > mobileScroll.panelClientHeight, 'narrow onboarding must scroll within its panel when content exceeds the viewport');
         assert.equal(mobileScroll.actionsReachable, true, 'scrolling to the end must reveal all first-run actions inside the panel');
         await saveUiScreenshot('onboarding-390-actions.png');
