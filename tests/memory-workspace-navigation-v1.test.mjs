@@ -55,6 +55,11 @@ test('packaged Electron smoke verifies the real Memory route at a 390px mobile v
   assert.match(packagedVerifier, /width: 390/);
   assert.match(packagedVerifier, /documentWidth <= 391/);
   assert.match(packagedVerifier, /tabOverflowX, 'auto'/);
+  assert.match(packagedVerifier, /firstTabId/);
+  assert.match(packagedVerifier, /focusStart\.focusedFirst/);
+  assert.match(packagedVerifier, /Input\.dispatchKeyEvent/);
+  assert.match(packagedVerifier, /keyDown/);
+  assert.match(packagedVerifier, /keyUp/);
   assert.match(packagedVerifier, /focusedLast/);
   assert.match(packagedVerifier, /Emulation\.clearDeviceMetricsOverride/);
 });

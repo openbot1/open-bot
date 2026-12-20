@@ -440,6 +440,7 @@ try {
         tabClientWidth: tabs.clientWidth,
         tabScrollWidth: tabs.scrollWidth,
         tabOverflowX: getComputedStyle(tabs).overflowX,
+        firstTabId: tabs.querySelector('[data-memory-tab="memories"]')?.id ?? '',
         lastTabId: tabs.querySelector('[data-memory-tab="v11-panel"]')?.id ?? '',
       };
     })()`);
@@ -458,15 +459,36 @@ try {
       mobileLayout.tabScrollWidth > mobileLayout.tabClientWidth,
       'Memory tab rail must expose horizontal scrolling for all 14 destinations: ' + JSON.stringify(mobileLayout),
     );
-    assert.ok(mobileLayout.lastTabId, 'last Memory tab must remain addressable at narrow width');
-    await evaluate(`(() => {
-      const tab = document.getElementById(${JSON.stringify(mobileLayout.lastTabId)});
-      if (!tab) throw new Error('Last Memory tab disappeared at mobile viewport');
-      const tablist = tab.closest('[role="tablist"]');
+    assert.ok(mobileLayout.firstTabId && mobileLayout.lastTabId, 'first and last Memory tabs must remain addressable at narrow width');
+    const focusStart = await evaluate(`(() => {
+      const tab = document.getElementById(${JSON.stringify(mobileLayout.firstTabId)});
+      const tablist = tab?.closest('[role="tablist"]');
+      if (!tab || !tablist) throw new Error('First Memory tab disappeared at mobile viewport');
       tab.focus();
-      tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-      return true;
+      tab.scrollIntoView({ block: 'nearest', inline: 'start' });
+      return {
+        focusedFirst: document.activeElement === tab,
+        selectedFirst: tab.getAttribute('aria-selected') === 'true',
+        tabRailScrollLeft: tablist.scrollLeft,
+      };
     })()`);
+    assert.equal(focusStart.focusedFirst, true, 'mobile acceptance starts from the first Memory tab');
+    assert.equal(focusStart.selectedFirst, true, 'first Memory tab is selected before the real key input');
+    assert.equal(focusStart.tabRailScrollLeft, 0, 'test starts at the beginning of the horizontal tab rail');
+    await dispatchCdpCommand('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'End',
+      code: 'End',
+      windowsVirtualKeyCode: 35,
+      nativeVirtualKeyCode: 35,
+    });
+    await dispatchCdpCommand('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'End',
+      code: 'End',
+      windowsVirtualKeyCode: 35,
+      nativeVirtualKeyCode: 35,
+    });
     const mobileFocus = await evaluate(`(() => {
       const tablist = document.querySelector('.memory-workspace-tabs[role="tablist"]');
       const last = document.querySelector('.memory-workspace-tabs [data-memory-tab="v11-panel"]');
