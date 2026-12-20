@@ -72,7 +72,7 @@ function cssRule(selector) {
 }
 
 function cssColor(rule, token) {
-  const match = rule.match(new RegExp(`--voice-v26-status-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
+  const match = rule.match(new RegExp(`--voice-v26-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
   assert.ok(match, `missing status color token ${token}`);
   return match[1];
 }
@@ -100,7 +100,14 @@ test('Voice v26 status text meets WCAG AA contrast in light, dark and paper them
   ];
   for (const palette of palettes) {
     const rule = cssRule(palette.selector);
-    for (const token of ['ok', 'warn', 'bad']) {
+    const muted = cssColor(rule, 'muted');
+    for (const background of palette.backgrounds) {
+      assert.ok(
+        contrastRatio(muted, background) >= 4.5,
+        `${palette.name} muted text is below 4.5:1 on ${background}`,
+      );
+    }
+    for (const token of ['status-ok', 'status-warn', 'status-bad']) {
       const foreground = cssColor(rule, token);
       for (const background of palette.backgrounds) {
         assert.ok(
