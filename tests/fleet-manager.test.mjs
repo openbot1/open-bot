@@ -399,6 +399,39 @@ test('manager: an existing cleanup quarantine blocks retry before canonical dele
   );
 });
 
+test('manager: existing real quarantine marker preserves canonical data on retry', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-quarantine-retry-'));
+  const canonicalRoot = path.join(root, 'workspaces', 'workspace-1');
+  const legacyRoot = path.join(root, 'legacy-alias');
+  const quarantineDir = path.join(
+    path.dirname(legacyRoot),
+    `.fleet-cleanup-${createHash('sha256').update(path.resolve(legacyRoot)).digest('hex').slice(0, 24)}`,
+  );
+  try {
+    fs.mkdirSync(canonicalRoot, { recursive: true });
+    fs.writeFileSync(path.join(canonicalRoot, 'private.txt'), 'keep until operator recovery');
+    fs.mkdirSync(quarantineDir);
+    fs.writeFileSync(path.join(quarantineDir, 'alias'), 'operator recovery marker');
+
+    assert.throws(
+      () => removeCanonicalFleetWorkspaceRoot(canonicalRoot, legacyRoot),
+      /A prior Fleet cleanup quarantine remains/,
+    );
+    assert.equal(
+      fs.readFileSync(path.join(canonicalRoot, 'private.txt'), 'utf8'),
+      'keep until operator recovery',
+      'retry must stop before deleting the canonical workspace data root',
+    );
+    assert.equal(
+      fs.readFileSync(path.join(quarantineDir, 'alias'), 'utf8'),
+      'operator recovery marker',
+      'the prior quarantine artifact must remain available for manual recovery',
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('manager source keeps deleteData suspended and inside the same registry-removal lease', () => {
   const source = fs.readFileSync(new URL('../packages/core/src/fleet/manager.ts', import.meta.url), 'utf8');
   const start = source.indexOf('  removeWorkspace(id: string');
