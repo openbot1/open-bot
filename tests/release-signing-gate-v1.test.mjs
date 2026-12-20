@@ -190,3 +190,22 @@ test('AppImage release summary labels the binary and Sigstore bundle separately'
   assert.ok(job.includes('echo "- AppImage: `$APPIMAGE_NAME`"'));
   assert.ok(job.includes('echo "- Sigstore bundle: `$BUNDLE_NAME`"'));
 });
+
+
+test('Cosign refuses AppImages without exact protected-main build provenance', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.match(job, /^      attestations: read$/m, 'signing job must explicitly read repository build attestations');
+  const verify = job.indexOf('Verify the exact AppImage build provenance before signing');
+  const cosign = job.indexOf('cosign sign-blob --yes');
+  assert.ok(verify >= 0 && cosign > verify, 'provenance verification must precede Cosign identity/signing');
+  const block = job.slice(verify, cosign);
+  assert.ok(block.includes('gh attestation verify "$APPIMAGE_PATH"'));
+  assert.ok(block.includes('--repo "$GITHUB_REPOSITORY"'));
+  assert.ok(block.includes('--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/native-draft-release.yml"'));
+  assert.ok(block.includes('--source-ref "refs/heads/main"'));
+  assert.ok(block.includes('--source-digest "$GITHUB_SHA"'));
+  assert.ok(block.includes('--deny-self-hosted-runners'));
+  assert.ok(block.includes('GH_TOKEN: ${{ github.token }}'));
+});
