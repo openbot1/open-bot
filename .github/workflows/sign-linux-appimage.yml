@@ -28,7 +28,7 @@ jobs:
       id-token: write
       attestations: read
     concurrency:
-      group: linux-appimage-cosign-${{ inputs.release_tag }}
+      group: native-draft-release-${{ inputs.release_tag }}
       cancel-in-progress: false
 
     steps:
