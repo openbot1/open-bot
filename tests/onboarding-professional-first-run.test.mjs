@@ -15,6 +15,7 @@ const componentPath = path.join(
   'OnboardingView.tsx',
 );
 const source = fs.readFileSync(componentPath, 'utf8');
+const appStyles = fs.readFileSync(path.join(root, 'apps', 'desktop', 'src', 'renderer', 'styles.css'), 'utf8');
 const css = fs.readFileSync(
   path.join(path.dirname(componentPath), 'OnboardingView.css'),
   'utf8',
@@ -58,6 +59,10 @@ test('creation actions preserve callback wiring and announce busy or error state
   assert.ok(statusRegionStart > busySectionEnd, 'the live status must be outside the aria-busy section so progress is not deferred');
   assert.match(css, /\.onboarding-status \{[\s\S]*?position: absolute;[\s\S]*?clip: rect\(0, 0, 0, 0\);/);
   assert.match(source, /role="alert"/);
+});
+
+test('the app main pane stays viewport-bounded so onboarding has one vertical scroll owner', () => {
+  assert.match(appStyles, /\.main \{[^}]*min-height: 0;/);
 });
 
 test('onboarding presentation is responsive and supports reduced motion and forced colors', () => {
