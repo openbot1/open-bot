@@ -141,3 +141,36 @@ test('isolation: probeOsUser/isRunningPrivileged/getOsUserUid phản ánh hệ t
   assert.equal(getOsUserUid(current), uid);
   assert.equal(getOsUserUid('chắc-chắn-không-có-user-này-xyz'), null);
 });
+
+
+test('isolation: workspace writes never follow a pre-created temporary-file alias outside the workspace', () => {
+  const { fleetRoot, rootA, rootB } = setup();
+  const alice = ws(rootA);
+  const protectedFile = path.join(rootB, 'must-not-change.txt');
+  const target = path.join(rootA, 'new-file.txt');
+  const legacyTempAlias = `${target}.tmp-${process.pid}`;
+  const symlinkTempAlias = `${target}.tmp-symlink-${process.pid}`;
+  fs.writeFileSync(protectedFile, 'outside sentinel', 'utf8');
+
+  try {
+    // Hard links are supported on the same test volume on all three CI OSes.
+    // The old predictable temp path would truncate this outside file before
+    // rename. Exclusive, random temp creation must leave it untouched.
+    fs.linkSync(protectedFile, legacyTempAlias);
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(protectedFile, symlinkTempAlias);
+    }
+
+    writeWorkspaceFile(alice, 'new-file.txt', 'workspace content');
+
+    assert.equal(fs.readFileSync(protectedFile, 'utf8'), 'outside sentinel');
+    assert.equal(fs.readFileSync(target, 'utf8'), 'workspace content');
+    assert.equal(fs.lstatSync(legacyTempAlias).isFile(), true);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.lstatSync(symlinkTempAlias).isSymbolicLink(), true);
+      assert.equal(fs.readFileSync(symlinkTempAlias, 'utf8'), 'outside sentinel');
+    }
+  } finally {
+    fs.rmSync(fleetRoot, { recursive: true, force: true });
+  }
+});
