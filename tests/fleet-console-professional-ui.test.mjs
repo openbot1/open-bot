@@ -101,3 +101,48 @@ test('Fleet Console add-user controls expose localized accessible names', () => 
   assert.ok(view.includes("aria-label={t('fleetConsole.displayNamePlaceholder')}"), 'display name input has a persistent accessible name');
   assert.ok(view.includes("aria-label={t('fleetConsole.role')} value={newRole}"), 'new-user role select has a localized accessible name');
 });
+
+function fleetCssRule(selector) {
+  const start = styles.indexOf(selector);
+  assert.notEqual(start, -1, `missing Fleet Console theme rule: ${selector}`);
+  const open = styles.indexOf('{', start);
+  const close = styles.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
+  return styles.slice(open + 1, close);
+}
+
+function fleetRelativeLuminance(hex) {
+  const channels = hex.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16) / 255);
+  const linear = channels.map((value) => (
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+test('Fleet Console muted and status text meet WCAG AA in all app themes', () => {
+  const palettes = [
+    { name: 'light', selector: '.fleet-console-workspace {', backgrounds: ['#ffffff', '#fbfcfd'] },
+    { name: 'manual dark', selector: ':root[data-theme="dark"] .fleet-console-workspace {', backgrounds: ['#1a1d21', '#16181c'] },
+    { name: 'system dark', selector: ':root:not([data-theme]) .fleet-console-workspace {', backgrounds: ['#1a1d21', '#16181c'] },
+    { name: 'paper', selector: ':root[data-theme="paper"] .fleet-console-workspace {', backgrounds: ['#fffdf6', '#fbf8ef'] },
+  ];
+  for (const palette of palettes) {
+    const rule = fleetCssRule(palette.selector);
+    for (const token of ['muted', 'status-ok', 'status-warn', 'status-danger']) {
+      const match = rule.match(new RegExp(`--fleet-console-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
+      assert.ok(match, `${palette.name} missing ${token} foreground`);
+      const foreground = fleetRelativeLuminance(match[1]);
+      for (const backgroundColor of palette.backgrounds) {
+        const background = fleetRelativeLuminance(backgroundColor);
+        const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        assert.ok(
+          contrast >= 4.5,
+          `${palette.name} ${token} contrast is ${contrast.toFixed(2)}:1 on ${backgroundColor}`,
+        );
+      }
+    }
+  }
+  for (const token of ['--fleet-console-muted', '--fleet-console-status-ok', '--fleet-console-status-warn', '--fleet-console-status-danger']) {
+    assert.ok(styles.includes(`var(${token})`) || styles.includes(token), `Fleet Console does not consume ${token}`);
+  }
+});
