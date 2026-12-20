@@ -26,3 +26,13 @@ test('disabled skill-install progress is announced outside the button', () => {
   assert.ok(css.includes('clip: rect(0, 0, 0, 0);'));
   assert.ok(component.includes('disabled={installing || installName.trim() === \'\' || installContent.trim() === \'\'}'));
 });
+
+test('late skill-content reads cannot overwrite the currently selected skill', () => {
+  assert.match(component, /const skillReadSequenceRef = useRef\\(0\\)/);
+  assert.match(component, /const requestId = \\+\\+skillReadSequenceRef\\.current/);
+  assert.match(component, /if \\(requestId !== skillReadSequenceRef\\.current\\) return;/);
+  assert.match(component, /if \\(requestId === skillReadSequenceRef\\.current\\) \\{/);
+  assert.match(component, /if \\(requestId === skillReadSequenceRef\\.current\\) setViewLoading\\(false\\)/);
+  assert.match(component, /const closeSkillContent = \\([)]\\) => \\{\\s*skillReadSequenceRef\\.current \\+= 1/);
+  assert.match(component, /return \\([)]\\) => \\{\\s*skillReadSequenceRef\\.current \\+= 1/);
+});
