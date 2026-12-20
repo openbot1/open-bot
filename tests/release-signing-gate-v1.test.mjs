@@ -183,7 +183,7 @@ test('AppImage signing revalidates exact release asset and uploaded bundle ident
     'the AppImage asset must be revalidated after signing and before bundle upload');
   assert.ok(localBundleHash > preUpload && localBundleHash < upload,
     'the local verified bundle bytes must be rechecked immediately before upload');
-  assert.ok(job.includes('current_bundle_size == "$BUNDLE_SIZE"') && job.includes('current_bundle_sha256 == "$BUNDLE_SHA256"'),
+  assert.ok(job.includes('"$current_bundle_size" == "$BUNDLE_SIZE"') && job.includes('"$current_bundle_sha256" == "$BUNDLE_SHA256"'),
     'the exact local bundle bytes must still match their verified digest and size before upload');
   assert.ok(afterUploadFailure > upload && postUpload > upload,
     'the same AppImage and Sigstore bundle assets must be confirmed after upload');
