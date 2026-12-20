@@ -163,6 +163,10 @@ jobs:
       - name: Fleet legacy symlink root cleanup
         run: node --test --test-name-pattern="deleteData removes the canonical target behind a legacy symlink root" tests/fleet-manager.test.mjs
 
+      # Verify an interrupted cleanup marker blocks destructive retry on every OS.
+      - name: Fleet stale quarantine marker blocks retry
+        run: node --test --test-name-pattern="existing real quarantine marker preserves canonical data on retry" tests/fleet-manager.test.mjs
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'
