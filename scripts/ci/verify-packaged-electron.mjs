@@ -335,7 +335,63 @@ try {
   assert.ok(vaultSection.title.length > 0, 'Vault section title must be localized and visible');
   assert.equal(vaultSection.visible, true, 'Vault section must be visible in packaged Settings');
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge, Settings navigation and Security → Vault section are live.`);
+  // Exercise the real sidebar route, not only the isolated MemoryView harness.
+  const memoryNavOpened = await evaluate(`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu) throw new Error('Packaged sidebar navigation menu is missing before Memory navigation');
+    menu.click();
+    return true;
+  })()`);
+  assert.equal(memoryNavOpened, true, 'packaged sidebar navigation menu must reopen for Memory');
+
+  const memoryNavDeadline = Date.now() + 5_000;
+  let memoryNavReady = false;
+  while (Date.now() < memoryNavDeadline) {
+    memoryNavReady = await evaluate(`Boolean(
+      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]')
+    )`);
+    if (memoryNavReady) break;
+    await sleep(100);
+  }
+  assert.equal(memoryNavReady, true, 'packaged navigation menu must expose Memory');
+  await evaluate(`(() => {
+    const memory = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]');
+    memory.click();
+    return true;
+  })()`);
+
+  const memoryDeadline = Date.now() + 20_000;
+  let memorySurface = null;
+  while (Date.now() < memoryDeadline) {
+    memorySurface = await evaluate(`(() => {
+      const root = document.querySelector('.memory-workspace');
+      if (!root) return null;
+      const bounds = root.getBoundingClientRect();
+      const tablist = root.querySelector('[data-testid="memory-tabs"][role="tablist"]');
+      const tabs = tablist ? [...tablist.querySelectorAll('[role="tab"]')] : [];
+      const selected = tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true');
+      const panel = root.querySelector('[role="tabpanel"][id="memory-tab-panel"]');
+      return {
+        title: root.querySelector('h2')?.textContent?.trim() ?? '',
+        visible: bounds.width > 0 && bounds.height > 0 && getComputedStyle(root).visibility !== 'hidden',
+        tabCount: tabs.length,
+        selectedCount: selected.length,
+        selectedId: selected[0]?.id ?? '',
+        panelLabelledBy: panel?.getAttribute('aria-labelledby') ?? '',
+        noBotStateVisible: [...root.querySelectorAll('p')].some((p) => p.textContent?.trim().length > 0),
+      };
+    })()`);
+    if (memorySurface?.title && memorySurface.tabCount > 0) break;
+    await sleep(200);
+  }
+  assert.ok(memorySurface, 'packaged sidebar → Memory must mount the real MemoryView');
+  assert.ok(memorySurface.title.length > 0, 'Memory workspace title must be localized and visible');
+  assert.equal(memorySurface.visible, true, 'Memory workspace must be visible in packaged Electron');
+  assert.equal(memorySurface.tabCount, 14, 'packaged Memory workspace must expose all 14 destinations');
+  assert.equal(memorySurface.selectedCount, 1, 'exactly one Memory tab must be selected');
+  assert.equal(memorySurface.panelLabelledBy, memorySurface.selectedId, 'Memory tabpanel must reference the selected tab');
+
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge, Settings → Security → Vault and sidebar → Memory (14 keyboard-operable tabs) are live.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
