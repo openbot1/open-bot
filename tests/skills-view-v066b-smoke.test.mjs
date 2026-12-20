@@ -295,15 +295,33 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
         const mobileScroll = await evalJs(`(() => {
           const panel = document.querySelector('.onboarding-panel');
           const actions = document.querySelector('.onboarding-actions');
-          if (!panel || !actions) return null;
+          const app = document.querySelector('.app');
+          const appBody = document.querySelector('.app-body');
+          const main = document.querySelector('.main');
+          if (!panel || !actions || !app || !appBody || !main) return null;
           panel.scrollTop = panel.scrollHeight;
           const panelBounds = panel.getBoundingClientRect();
           const actionBounds = actions.getBoundingClientRect();
+          const metrics = (element) => ({
+            top: Math.round(element.getBoundingClientRect().top),
+            bottom: Math.round(element.getBoundingClientRect().bottom),
+            clientHeight: element.clientHeight,
+            scrollHeight: element.scrollHeight,
+            scrollTop: element.scrollTop,
+            overflowY: getComputedStyle(element).overflowY,
+            minHeight: getComputedStyle(element).minHeight,
+          });
           return {
             viewportHeight: window.innerHeight,
+            documentClientHeight: document.documentElement.clientHeight,
             documentScrollHeight: document.documentElement.scrollHeight,
+            bodyClientHeight: document.body.clientHeight,
             bodyScrollHeight: document.body.scrollHeight,
             documentScrollTop: document.scrollingElement?.scrollTop ?? window.scrollY,
+            app: metrics(app),
+            appBody: metrics(appBody),
+            main: metrics(main),
+            panel: metrics(panel),
             panelClientHeight: panel.clientHeight,
             panelScrollHeight: panel.scrollHeight,
             panelScrollTop: panel.scrollTop,
@@ -312,7 +330,8 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
         })()`);
         assert.ok(mobileScroll, 'the onboarding scroll container and final actions must render');
         assert.equal(mobileScroll.viewportHeight, 900, 'the mobile viewport height must remain the requested size');
-        assert.ok(mobileScroll.documentScrollHeight <= 901 && mobileScroll.bodyScrollHeight <= 901, 'the document and body must not create a second vertical scroll region');
+        console.log('ONBOARDING_SCROLL_METRICS', JSON.stringify(mobileScroll));
+        assert.ok(mobileScroll.documentScrollHeight <= 901 && mobileScroll.bodyScrollHeight <= 901, 'the document and body must not create a second vertical scroll region: ' + JSON.stringify(mobileScroll));
         assert.equal(mobileScroll.documentScrollTop, 0, 'the document itself must remain fixed while the onboarding panel scrolls');
         assert.ok(mobileScroll.panelScrollTop > 0, 'the onboarding panel owns the narrow-screen vertical scroll');
         assert.ok(mobileScroll.panelScrollHeight > mobileScroll.panelClientHeight, 'narrow onboarding must scroll within its panel when content exceeds the viewport');
