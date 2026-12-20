@@ -294,6 +294,33 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
   assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 1, 'blob URL created for download');
 });
 
+test('renderer: late Memory mutations from bot A cannot overwrite bot B after switching', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryUpdate()`), undefined, 'defer next update response');
+  assert.equal(await evalJs(clickTestId('memory-edit-mem-2')), true, 'start editing bot A row');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-2'", 3_000, 'bot A editor receives focus');
+  assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-2"]', 'updated only by bot A')), true);
+  assert.equal(await evalJs(clickTestId('memory-save-mem-2')), true, 'start async save on bot A');
+  await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'bot A save request reached the host');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates[0].botId`), 'bot-a');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B while bot A save is pending');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B memory row loaded');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`, 5_000, 'bot A row is not shown in bot B');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-2"]') === null`), true, 'bot A editor is cleared on switch');
+
+  assert.equal(await evalJs(`window.__resolvePendingMemoryUpdate()`), true, 'resolve the old bot A request');
+  await waitFor(`window.__memoryCalls.pendingUpdateResolutions === 1`, 5_000, 'deferred bot A host response completed');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-3"]') !== null`, 3_000, 'bot B row remains mounted after stale response');
+  assert.equal(await evalJs(bodyHas('dữ liệu riêng bot B')), true, 'bot B content remains visible');
+  assert.equal(await evalJs(bodyHas('updated only by bot A')), false, 'bot A result does not leak into bot B');
+  assert.equal(await evalJs(bodyHas('Đã cập nhật memory.')), false, 'stale bot A success is not announced in bot B');
+  assert.equal(await evalJs(bodyHas('Không tìm thấy memory.')), false, 'stale bot A error is not shown in bot B');
+});
+
 test('renderer: MemoryView tabs — ArrowLeft/ArrowRight/Home/End keep focus and ARIA state synchronized', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
   await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
