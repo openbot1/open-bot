@@ -1,4 +1,30 @@
 /* v1.44: responsive Voice v26 live status workspace. */
+/* Component-scoped status foregrounds meet WCAG AA in every app theme.
+ * Do not use the shared semantic tokens here: their foreground contrast
+ * varies by theme and falls below 4.5:1 in Light and Dark modes.
+ */
+.voice-v26-panel {
+  --voice-v26-status-ok: #166534;
+  --voice-v26-status-warn: #92400e;
+  --voice-v26-status-bad: #b91c1c;
+}
+:root[data-theme="dark"] .voice-v26-panel {
+  --voice-v26-status-ok: #4ade80;
+  --voice-v26-status-warn: #fbbf24;
+  --voice-v26-status-bad: #fca5a5;
+}
+:root[data-theme="paper"] .voice-v26-panel {
+  --voice-v26-status-ok: #2e5b2e;
+  --voice-v26-status-warn: #6b4d1f;
+  --voice-v26-status-bad: #8c1d18;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .voice-v26-panel {
+    --voice-v26-status-ok: #4ade80;
+    --voice-v26-status-warn: #fbbf24;
+    --voice-v26-status-bad: #fca5a5;
+  }
+}
 .voice-v26-panel {
   display: flex;
   flex-direction: column;
@@ -19,9 +45,9 @@
   font-size: 12px;
 }
 .voice-v26-state { flex-shrink: 0; }
-.voice-v26-state--ok { color: var(--ok); }
-.voice-v26-state--warn { color: var(--warn); }
-.voice-v26-state--bad { color: var(--danger); }
+.voice-v26-state--ok { color: var(--voice-v26-status-ok); }
+.voice-v26-state--warn { color: var(--voice-v26-status-warn); }
+.voice-v26-state--bad { color: var(--voice-v26-status-bad); }
 .voice-v26-overview {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
@@ -84,8 +110,8 @@
   font-size: 12px;
   font-weight: 600;
 }
-.voice-v26-budget-state.is-over { color: var(--danger); }
-.voice-v26-budget-state.is-within { color: var(--ok); }
+.voice-v26-budget-state.is-over { color: var(--voice-v26-status-bad); }
+.voice-v26-budget-state.is-within { color: var(--voice-v26-status-ok); }
 .voice-v26-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));

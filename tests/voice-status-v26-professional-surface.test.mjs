@@ -61,3 +61,84 @@ test('Voice v26 dynamic status labels use complete locale keys', () => {
   assert.ok(component.includes('t(degradedPolicyLabelKey)'));
   assert.ok(!component.includes("t('voice.v26.panel.' +"));
 });
+
+function cssRule(selector) {
+  const start = styles.indexOf(selector);
+  assert.notEqual(start, -1, `missing theme palette rule: ${selector}`);
+  const open = styles.indexOf('{', start);
+  const close = styles.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
+  return styles.slice(open + 1, close);
+}
+
+function cssColor(rule, token) {
+  const match = rule.match(new RegExp(`--voice-v26-status-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
+  assert.ok(match, `missing status color token ${token}`);
+  return match[1];
+}
+
+function relativeLuminance(hex) {
+  const channels = hex.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16) / 255);
+  const linear = channels.map((value) => (
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(foreground, background) {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test('Voice v26 status text meets WCAG AA contrast in light, dark and paper themes', () => {
+  const palettes = [
+    { name: 'light', selector: '.voice-v26-panel {', backgrounds: ['#ffffff', '#fbfcfd'] },
+    { name: 'manual dark', selector: ':root[data-theme="dark"] .voice-v26-panel {', backgrounds: ['#1a1d21', '#16181c'] },
+    { name: 'system dark', selector: ':root:not([data-theme]) .voice-v26-panel {', backgrounds: ['#1a1d21', '#16181c'] },
+    { name: 'paper', selector: ':root[data-theme="paper"] .voice-v26-panel {', backgrounds: ['#fffdf6', '#fbf8ef'] },
+  ];
+  for (const palette of palettes) {
+    const rule = cssRule(palette.selector);
+    for (const token of ['ok', 'warn', 'bad']) {
+      const foreground = cssColor(rule, token);
+      for (const background of palette.backgrounds) {
+        assert.ok(
+          contrastRatio(foreground, background) >= 4.5,
+          `${palette.name} ${token} text is below 4.5:1 on ${background}`,
+        );
+      }
+    }
+  }
+});
+
+test('Voice v26 status and budget updates expose semantic status to assistive technology', () => {
+  assert.match(component, /className=\{['"]badge voice-v26-state/);
+  assert.match(component, /role="status"/);
+  assert.ok(styles.includes('var(--voice-v26-status-ok)'));
+  assert.ok(styles.includes('var(--voice-v26-status-warn)'));
+  assert.ok(styles.includes('var(--voice-v26-status-bad)'));
+});
+
+test('Voice v26 labels resolve in every shipped locale', () => {
+  const localeNames = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
+  const keys = new Set([
+    ...[...component.matchAll(/t\('([^']+)'\)/g)].map((match) => match[1]),
+    ...[...component.matchAll(/labelKey: '([^']+)'/g)].map((match) => match[1]),
+    'voice.v26.bargeIn.resumeRemaining',
+    'voice.v26.bargeIn.summariseRemainder',
+    'voice.v26.bargeIn.dropRemainder',
+    'voice.v26.bargeIn.askClarify',
+  ]);
+  for (const locale of localeNames) {
+    const dictionary = JSON.parse(readFileSync(
+      new URL(`../apps/desktop/src/renderer/i18n/locales/${locale}.json`, import.meta.url),
+      'utf8',
+    ));
+    for (const key of keys) {
+      assert.equal(typeof dictionary[key], 'string', `${locale} missing translation: ${key}`);
+      assert.ok(dictionary[key].trim().length > 0, `${locale} has blank translation: ${key}`);
+      assert.notEqual(dictionary[key], key, `${locale} falls back to raw locale key: ${key}`);
+    }
+  }
+});
