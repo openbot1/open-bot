@@ -386,6 +386,63 @@ test('renderer: late Memory mutations from bot A cannot overwrite bot B after sw
   assert.equal(await evalJs(bodyHas('Không tìm thấy memory.')), false, 'stale bot A error is not shown in bot B');
 });
 
+test('renderer: late bot-A save does not close a new editor after A → B → A', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryUpdate()`), undefined, 'defer bot A save');
+  assert.equal(await evalJs(clickTestId('memory-edit-mem-2')), true, 'edit bot A memory');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-2'", 3_000, 'bot A editor focused');
+  assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-2"]', 'late save from bot A')), true);
+  assert.equal(await evalJs(clickTestId('memory-save-mem-2')), true, 'start pending save');
+  await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'pending save reached host');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch A → B');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B loaded');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-a')`), true, 'switch B → A');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') !== null`, 5_000, 'bot A loaded again');
+
+  assert.equal(await evalJs(clickTestId('memory-edit-mem-1')), true, 'start editing a different shared memory');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-1'", 3_000, 'new editor focused');
+  assert.equal(await evalJs(`window.__resolvePendingMemoryUpdate()`), true, 'settle the old bot A save');
+  await waitFor(bodyHas('late save from bot A'), 5_000, 'saved bot A row refreshes');
+
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-1"]') !== null`),
+    true,
+    'late save for mem-2 must not close the new mem-1 editor',
+  );
+});
+
+test('renderer: late bot-A delete does not close a new confirmation after A → B → A', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryDelete()`), undefined, 'defer bot A delete');
+  assert.equal(await evalJs(clickTestId('memory-delete-mem-2')), true, 'open bot A delete confirmation');
+  await waitFor(bodyHas('Xoá thật?'), 5_000, 'bot A delete confirmation');
+  assert.equal(await evalJs(clickTestId('memory-delete-confirm-mem-2')), true, 'start pending delete');
+  await waitFor(`window.__memoryCalls.memoryDeletes.length === 1`, 5_000, 'pending delete reached host');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch A → B');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B loaded');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-a')`), true, 'switch B → A');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') !== null`, 5_000, 'bot A loaded again');
+
+  assert.equal(await evalJs(clickTestId('memory-delete-mem-1')), true, 'open confirmation for a different shared memory');
+  await waitFor(`document.querySelector('[data-testid="memory-delete-confirm-mem-1"]') !== null`, 5_000, 'new delete confirmation is visible');
+  assert.equal(await evalJs(`window.__resolvePendingMemoryDelete()`), true, 'settle the old bot A delete');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`, 5_000, 'old delete completes for mem-2');
+
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="memory-delete-confirm-mem-1"]') !== null`),
+    true,
+    'late delete for mem-2 must not dismiss the new mem-1 confirmation',
+  );
+});
+
 test('renderer: a failed bot-B load never re-exposes bot-A memory', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
   await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');

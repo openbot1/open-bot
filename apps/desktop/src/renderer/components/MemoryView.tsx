@@ -208,7 +208,9 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       });
       if (activeBotIdRef.current !== operationBotId) return;
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? updated : e)));
-      setEditingId('');
+      // A save may settle after leaving and returning to this bot. Do not close
+      // a different entry that the operator has started editing in the meantime.
+      setEditingId((current) => (current === entry.id ? '' : current));
       setNotice(t('memory.updated'));
     } catch (e) {
       if (activeBotIdRef.current === operationBotId) {
@@ -239,7 +241,10 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
         setError(e instanceof Error ? e.message : t('memory.deleteError'));
       }
     } finally {
-      if (activeBotIdRef.current === operationBotId) setConfirmDeleteId('');
+      if (activeBotIdRef.current === operationBotId) {
+        // A late delete must not dismiss a confirmation for another memory.
+        setConfirmDeleteId((current) => (current === entry.id ? '' : current));
+      }
       releaseMemoryMutation(mutationKey);
     }
   };
