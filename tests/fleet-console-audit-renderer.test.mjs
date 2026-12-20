@@ -181,6 +181,26 @@ test('Fleet audit tab renders correlated and unresolved transactions without raw
     await launchHarness();
     assert.equal(await cdp.evalJsStrict('window.__mountFleetAudit()'), true);
     await cdp.waitFor('document.querySelectorAll(".fleet-console-tab").length === 7', 10_000, 'Fleet Console tabs');
+    assert.equal(await cdp.evalJsStrict(`(() => {
+      const first = document.getElementById('fleet-console-tab-bots');
+      if (!first || first.getAttribute('role') !== 'tab' || first.getAttribute('aria-selected') !== 'true' || first.tabIndex !== 0) return false;
+      const panel = document.getElementById('fleet-console-tab-panel');
+      return Boolean(panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === first.id && first.getAttribute('aria-controls') === panel.id);
+    })()`), true, 'Fleet tabs and the selected panel must have reciprocal ARIA relationships');
+
+    await cdp.evalJsStrict(`(() => {
+      const first = document.getElementById('fleet-console-tab-bots');
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      return true;
+    })()`);
+    await cdp.waitFor('document.activeElement?.id === "fleet-console-tab-audit" && document.getElementById("fleet-console-tab-audit")?.getAttribute("aria-selected") === "true"', 5_000, 'End moves focus and selection to Audit');
+    await cdp.evalJsStrict(`(() => {
+      const last = document.getElementById('fleet-console-tab-audit');
+      last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      return true;
+    })()`);
+    await cdp.waitFor('document.activeElement?.id === "fleet-console-tab-bots" && document.getElementById("fleet-console-tab-bots")?.getAttribute("aria-selected") === "true"', 5_000, 'Home moves focus and selection to Bots');
 
     assert.equal(await cdp.evalJsStrict(`(() => {
       const tab = Array.from(document.querySelectorAll('.fleet-console-tab'))
@@ -189,7 +209,7 @@ test('Fleet audit tab renders correlated and unresolved transactions without raw
       tab.click();
       return true;
     })()`), true);
-    await cdp.waitFor('Array.from(document.querySelectorAll(".fleet-console-tab")).some((tab) => /audit/i.test(tab.textContent || "") && tab.getAttribute("aria-pressed") === "true")', 5_000, 'Audit tab selection');
+    await cdp.waitFor('Array.from(document.querySelectorAll(".fleet-console-tab")).some((tab) => /audit/i.test(tab.textContent || "") && tab.getAttribute("aria-selected") === "true")', 5_000, 'Audit tab selection');
     await cdp.waitFor('document.querySelectorAll(".fleet-console-audit-event").length === 3', 15_000, 'three fixture audit events');
     await cdp.waitFor('document.querySelector(".fleet-console-audit-phase[data-phase=unresolved]") !== null', 5_000, 'unresolved transaction phase');
     await cdp.waitFor('document.querySelector("[role=status]")?.textContent?.includes("verified")', 5_000, 'hash-chain verification status');
