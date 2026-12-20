@@ -5,6 +5,24 @@
 }
 
 .onboarding-screen {
+  --onboarding-muted: #6b7280;
+  --onboarding-danger: #b91c1c;
+}
+:root[data-theme="dark"] .onboarding-screen {
+  --onboarding-muted: #9aa0a6;
+  --onboarding-danger: #fca5a5;
+}
+:root[data-theme="paper"] .onboarding-screen {
+  --onboarding-muted: #75634d;
+  --onboarding-danger: #8c1d18;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .onboarding-screen {
+    --onboarding-muted: #9aa0a6;
+    --onboarding-danger: #fca5a5;
+  }
+}
+.onboarding-screen {
   width: min(100%, 1080px);
   margin: 0 auto;
   padding: clamp(14px, 2.8vw, 32px) 0;
@@ -48,7 +66,7 @@
 .onboarding-hero-copy > p {
   max-width: 680px;
   margin: 14px 0 0;
-  color: var(--text-dim);
+  color: var(--onboarding-muted);
   font-size: clamp(14px, 1.35vw, 16px);
   line-height: 1.65;
 }
@@ -74,7 +92,7 @@
 }
 
 .onboarding-eyebrow {
-  color: var(--text-dim);
+  color: var(--onboarding-muted);
   font-size: 10px;
   font-weight: 750;
   letter-spacing: 0.12em;
@@ -122,7 +140,7 @@
   border: 1px solid var(--border);
   border-radius: 11px;
   background: var(--bg-chat);
-  color: var(--text-dim);
+  color: var(--onboarding-muted);
   font-size: 11px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
@@ -145,7 +163,7 @@
 .onboarding-step-copy p,
 .onboarding-path-copy p {
   margin: 0;
-  color: var(--text-dim);
+  color: var(--onboarding-muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -205,7 +223,7 @@
   margin: 14px 0 0;
   padding-top: 13px;
   border-top: 1px solid var(--border);
-  color: var(--text-dim);
+  color: var(--onboarding-muted);
   font-size: 11px;
   line-height: 1.55;
 }
@@ -216,7 +234,7 @@
   border: 1px solid var(--danger);
   border-radius: 10px;
   background: var(--bg-panel);
-  color: var(--danger);
+  color: var(--onboarding-danger);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -289,7 +307,7 @@
   padding: 8px 3px;
   border: 0;
   background: transparent;
-  color: var(--text-dim);
+  color: var(--onboarding-muted);
   font: inherit;
   font-size: 12px;
   cursor: pointer;

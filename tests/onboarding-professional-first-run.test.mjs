@@ -74,3 +74,45 @@ test('onboarding presentation is responsive and supports reduced motion and forc
   assert.match(css, /forced-colors: active/);
   assert.match(css, /:focus-visible/);
 });
+
+function onboardingCssRule(selector) {
+  const start = styles.indexOf(selector);
+  assert.notEqual(start, -1, `missing onboarding theme rule: ${selector}`);
+  const open = styles.indexOf('{', start);
+  const close = styles.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
+  return styles.slice(open + 1, close);
+}
+
+function onboardingLuminance(hex) {
+  const channels = hex.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16) / 255);
+  const linear = channels.map((value) => (
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+test('Onboarding muted and error text meet WCAG AA in every app theme', () => {
+  const palettes = [
+    { name: 'light', selector: '.onboarding-screen {', backgrounds: ['#ffffff', '#fbfcfd'] },
+    { name: 'manual dark', selector: ':root[data-theme="dark"] .onboarding-screen {', backgrounds: ['#1a1d21', '#16181c'] },
+    { name: 'system dark', selector: ':root:not([data-theme]) .onboarding-screen {', backgrounds: ['#1a1d21', '#16181c'] },
+    { name: 'paper', selector: ':root[data-theme="paper"] .onboarding-screen {', backgrounds: ['#fffdf6', '#fbf8ef'] },
+  ];
+  for (const palette of palettes) {
+    const rule = onboardingCssRule(palette.selector);
+    for (const token of ['muted', 'danger']) {
+      const match = rule.match(new RegExp(`--onboarding-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
+      assert.ok(match, `${palette.name} missing ${token} foreground`);
+      const foreground = onboardingLuminance(match[1]);
+      for (const backgroundColor of palette.backgrounds) {
+        const background = onboardingLuminance(backgroundColor);
+        const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        assert.ok(
+          contrast >= 4.5,
+          `${palette.name} ${token} contrast is ${contrast.toFixed(2)}:1 on ${backgroundColor}`,
+        );
+      }
+    }
+  }
+});
