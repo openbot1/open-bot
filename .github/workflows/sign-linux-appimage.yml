@@ -223,9 +223,15 @@ jobs:
         env:
           APPIMAGE_PATH: ${{ steps.artifact.outputs.appimage_path }}
           BUNDLE_PATH: ${{ steps.artifact.outputs.bundle_path }}
+          EXPECTED_SHA256: ${{ steps.artifact.outputs.sha256 }}
         shell: bash
         run: |
           set -euo pipefail
+          actual_sha256="$(sha256sum "$APPIMAGE_PATH" | cut -d ' ' -f1)"
+          if [[ "$actual_sha256" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::The verified AppImage bytes changed before Cosign signing."
+            exit 1
+          fi
           expected_identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/sign-linux-appimage.yml@refs/heads/main"
           cosign sign-blob --yes --bundle "$BUNDLE_PATH" "$APPIMAGE_PATH"
           cosign verify-blob "$APPIMAGE_PATH" \
