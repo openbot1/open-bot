@@ -10,7 +10,7 @@ test('Fleet Console exposes a localized, read-only hash-verified audit timeline'
   const auditCore = read('packages/core/src/fleet/audit.ts');
   const preload = read('apps/desktop/src/main/preload.ts');
   assert.ok(view.includes("tab === 'audit'"));
-  assert.ok(view.includes("aria-pressed={tab === 'audit'}"));
+  assert.ok(view.includes("aria-selected={tab === item}"), "Audit uses the same selected-tab semantics as other Fleet views");
   assert.ok(view.includes("callOpenBot<FleetAuditEventRecord[]>('fleet:audit', 'listFleetAudit', {})"));
   assert.ok(view.includes("callOpenBot<FleetAuditVerificationView>('fleet:audit-verify', 'verifyFleetAudit')"));
   assert.ok(view.includes('.slice(-50).reverse(),'), 'the correlated history is limited only after unresolved transactions are detected');
