@@ -52,3 +52,38 @@ test('Automation workspace navigation stays responsive and visibly focused', () 
   assert.match(css, /var\(--bg-panel\)/);
   assert.match(css, /var\(--text-dim\)/);
 });
+
+function automationCssRule(selector) {
+  const start = css.indexOf(selector);
+  assert.notEqual(start, -1, `missing theme rule: ${selector}`);
+  const open = css.indexOf('{', start);
+  const close = css.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
+  return css.slice(open + 1, close);
+}
+
+function automationLinearLuminance(hex) {
+  const values = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
+  const linear = values.map((value) => (
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+test('unselected Automation tabs meet WCAG AA contrast in all app themes', () => {
+  const palettes = [
+    { name: 'light', selector: '.automation-workspace {', background: '#fbfcfd' },
+    { name: 'manual dark', selector: ':root[data-theme="dark"] .automation-workspace {', background: '#16181c' },
+    { name: 'system dark', selector: ':root:not([data-theme]) .automation-workspace {', background: '#16181c' },
+    { name: 'paper', selector: ':root[data-theme="paper"] .automation-workspace {', background: '#fbf8ef' },
+  ];
+  for (const palette of palettes) {
+    const rule = automationCssRule(palette.selector);
+    const match = rule.match(/--automation-tab-muted:\s*(#[0-9a-fA-F]{6})\s*;/);
+    assert.ok(match, `${palette.name} tab foreground is defined`);
+    const foreground = automationLinearLuminance(match[1]);
+    const background = automationLinearLuminance(palette.background);
+    const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    assert.ok(contrast >= 4.5, `${palette.name} unselected tab contrast is ${contrast.toFixed(2)}:1`);
+  }
+});

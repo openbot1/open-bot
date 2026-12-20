@@ -1,8 +1,21 @@
 .automation-workspace {
+  --automation-tab-muted: #6b7280;
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+
+:root[data-theme="dark"] .automation-workspace {
+  --automation-tab-muted: #9aa0a6;
+}
+:root[data-theme="paper"] .automation-workspace {
+  --automation-tab-muted: #75634d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .automation-workspace {
+    --automation-tab-muted: #9aa0a6;
+  }
 }
 
 .automation-workspace-header {
@@ -50,7 +63,7 @@
   border-bottom: 2px solid transparent;
   border-radius: 8px 8px 0 0;
   background: transparent;
-  color: var(--text-dim);
+  color: var(--automation-tab-muted);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
