@@ -58,10 +58,19 @@ test('Fleet Console uses a scoped responsive workbench without changing IPC cont
   assert.ok(!fleetV6.includes('style={{'));
   assert.ok(view.includes('className="fleet-console-workspace"'));
   assert.ok(view.includes('className="fleet-console-header"'));
-  assert.ok(view.includes('className="fleet-console-tabs"'));
-  for (const tab of ['bots', 'users', 'quotas', 'overview', 'schedule', 'v6']) {
-    assert.ok(view.includes("aria-pressed={tab === '" + tab + "'}"), tab + ' tab exposes its selected state');
+  assert.ok(view.includes('role="tablist"'));
+  assert.ok(view.includes('aria-orientation="horizontal"'));
+  assert.ok(view.includes('role="tab"'));
+  assert.ok(view.includes("aria-selected={tab === item}"));
+  assert.ok(view.includes('aria-controls="fleet-console-tab-panel"'));
+  assert.ok(view.includes('tabIndex={tab === item ? 0 : -1}'));
+  assert.ok(view.includes('onKeyDown={handleTabKeyDown}'));
+  for (const key of ["'ArrowRight'", "'ArrowLeft'", "'Home'", "'End'"]) {
+    assert.ok(view.includes('case ' + key + ':'), 'Fleet tabs support ' + key);
   }
+  assert.ok(view.includes("document.getElementById('fleet-console-tab-' + nextTab)?.focus()"));
+  assert.ok(view.includes('role="tabpanel"'));
+  assert.ok(view.includes("aria-labelledby={'fleet-console-tab-' + tab}"));
   assert.ok(view.includes('className="fleet-console-bot-grid"'));
   assert.ok(view.includes('className="fleet-console-card fleet-console-bot-card"'));
   assert.ok(view.includes('className="fleet-console-usage-track"'));
