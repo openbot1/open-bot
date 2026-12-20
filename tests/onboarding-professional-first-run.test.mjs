@@ -48,6 +48,12 @@ test('creation actions preserve callback wiring and announce busy or error state
   assert.match(source, /onClick=\{onCreateSample\}/);
   assert.match(source, /onClick=\{onCreateBot\}/);
   assert.match(source, /onClick=\{onDismiss\}/);
+  const createOwnStart = source.indexOf('className="btn secondary onboarding-create-own"');
+  const createOwnEnd = source.indexOf('>', createOwnStart);
+  assert.ok(source.slice(createOwnStart, createOwnEnd).includes('disabled={creatingSample}'), 'creating a sample must prevent starting a second bot-creation flow');
+  const dismissStart = source.indexOf('className="onboarding-dismiss"');
+  const dismissEnd = source.indexOf('>', dismissStart);
+  assert.ok(source.slice(dismissStart, dismissEnd).includes('disabled={creatingSample}'), 'creating a sample must prevent dismissal before the transaction finishes');
   assert.match(
     source,
     /<span className="onboarding-status" role="status" aria-live="polite" aria-atomic="true">\s*\{creatingSample \? t\('onboarding\.creatingSample'\) : ''\}\s*<\/span>/,

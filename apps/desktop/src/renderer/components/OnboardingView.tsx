@@ -107,11 +107,11 @@ export default function OnboardingView({
               >
                 {creatingSample ? t('onboarding.creatingSample') : t('onboarding.createSample')}
               </button>
-              <button type="button" className="btn secondary onboarding-create-own" onClick={onCreateBot}>
+              <button type="button" className="btn secondary onboarding-create-own" disabled={creatingSample} onClick={onCreateBot}>
                 {t('onboarding.createOwn')}
               </button>
             </div>
-            <button type="button" className="onboarding-dismiss" onClick={onDismiss}>
+            <button type="button" className="onboarding-dismiss" disabled={creatingSample} onClick={onDismiss}>
               {t('onboarding.dismiss')}
             </button>
           </footer>
