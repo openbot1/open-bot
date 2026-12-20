@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fakeMachineProfile } from '../packages/core/dist/compute/probe.js';
-import { FleetManager } from '../packages/core/dist/fleet/manager.js';
+import { FleetManager, removeCanonicalFleetWorkspaceRoot } from '../packages/core/dist/fleet/manager.js';
 import { saveFleetWorkspaces, withFleetAuditTransactionAsync } from '../packages/core/dist/fleet/index.js';
 
 const GB = 1024 ** 3;
@@ -243,6 +243,41 @@ test('manager: deleteData removes the canonical target behind a legacy symlink r
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
+});
+
+test('manager: cleanup fails closed if a legacy alias is replaced by a regular path', () => {
+  const calls = [];
+  const fileSystem = {
+    rmSync(target, options) {
+      calls.push(['rmSync', target, options]);
+    },
+    lstatSync(target) {
+      calls.push(['lstatSync', target]);
+      // Simulate a non-cooperating writer replacing the old alias with an
+      // ordinary directory after the canonical target has been removed.
+      return { isSymbolicLink: () => false };
+    },
+    rmdirSync(target) {
+      calls.push(['rmdirSync', target]);
+    },
+    unlinkSync(target) {
+      calls.push(['unlinkSync', target]);
+    },
+    existsSync(target) {
+      calls.push(['existsSync', target]);
+      return false;
+    },
+  };
+
+  assert.throws(
+    () => removeCanonicalFleetWorkspaceRoot('/fleet/workspaces/canonical', '/fleet/legacy-alias', 'linux', fileSystem),
+    /Legacy workspace path changed during cleanup; refusing to release its suspended registry row/,
+  );
+  assert.deepEqual(
+    calls.map(([operation]) => operation),
+    ['rmSync', 'lstatSync'],
+    'replacement must fail closed before unlink/rmdir and before the caller can release the registry row',
+  );
 });
 
 test('manager source keeps deleteData suspended and inside the same registry-removal lease', () => {
