@@ -292,14 +292,15 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
       assert.equal(layout.columns, width <= 960 ? 1 : 2, `onboarding content should use the appropriate grid at ${width}px`);
       await saveUiScreenshot(`onboarding-${width}.png`);
       if (width === 390) {
-        const mobileScroll = await evalJs(`(() => {
+        const mobileScroll = await evalJs(`(async () => {
           const panel = document.querySelector('.onboarding-panel');
           const actions = document.querySelector('.onboarding-actions');
           const app = document.querySelector('.app');
           const appBody = document.querySelector('.app-body');
           const main = document.querySelector('.main');
           if (!panel || !actions || !app || !appBody || !main) return null;
-          panel.scrollTop = panel.scrollHeight;
+          panel.scrollTo({ top: panel.scrollHeight, behavior: 'instant' });
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const panelBounds = panel.getBoundingClientRect();
           const actionBounds = actions.getBoundingClientRect();
           const metrics = (element) => ({
@@ -328,7 +329,12 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
             panelClientHeight: panel.clientHeight,
             panelScrollHeight: panel.scrollHeight,
             panelScrollTop: panel.scrollTop,
+            panelBoundsTop: Math.round(panelBounds.top),
+            panelBoundsBottom: Math.round(panelBounds.bottom),
+            actionsTop: Math.round(actionBounds.top),
+            actionsBottom: Math.round(actionBounds.bottom),
             actionsReachable: actionBounds.top >= panelBounds.top - 1 && actionBounds.bottom <= panelBounds.bottom + 1,
+            actionsVisibleInViewport: actionBounds.top >= 0 && actionBounds.bottom <= window.innerHeight,
           };
         })()`);
         assert.ok(mobileScroll, 'the onboarding scroll container and final actions must render');
@@ -341,6 +347,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
         assert.ok(mobileScroll.panelScrollTop > 0, 'the onboarding panel owns the narrow-screen vertical scroll');
         assert.ok(mobileScroll.panelScrollHeight > mobileScroll.panelClientHeight, 'narrow onboarding must scroll within its panel when content exceeds the viewport');
         assert.equal(mobileScroll.actionsReachable, true, 'scrolling to the end must reveal all first-run actions inside the panel');
+        assert.equal(mobileScroll.actionsVisibleInViewport, true, `all first-run actions must be visible in the 390px viewport: ${JSON.stringify(mobileScroll)}`);
         await saveUiScreenshot('onboarding-390-actions.png');
         await evalJs(`document.querySelector('.onboarding-panel').scrollTop = 0`);
       }
