@@ -125,12 +125,13 @@ function workspaceRootPathsOverlap(left: string, right: string): boolean {
 
 type WorkspaceCleanupFileSystem = Pick<
   typeof fs,
-  'rmSync' | 'lstatSync' | 'rmdirSync' | 'unlinkSync' | 'existsSync'
+  'rmSync' | 'renameSync' | 'lstatSync' | 'rmdirSync' | 'unlinkSync' | 'existsSync'
 >;
 
 /**
  * Remove the canonical workspace data root and then its legacy path alias.
- * Kept as a small adapter so replacement races can be tested deterministically.
+ * The alias is atomically moved to a random sibling before inspection, so a
+ * replacement at the original path is never mistaken for the entry we checked.
  */
 export function removeCanonicalFleetWorkspaceRoot(
   canonicalRoot: string,
@@ -140,15 +141,43 @@ export function removeCanonicalFleetWorkspaceRoot(
 ): void {
   fileSystem.rmSync(canonicalRoot, { recursive: true, force: true });
   if (legacyRoot !== canonicalRoot) {
+    const quarantineRoot = path.join(
+      path.dirname(legacyRoot),
+      `.fleet-legacy-cleanup-${randomUUID()}`,
+    );
+    let movedAlias = false;
     try {
-      const aliasEntry = fileSystem.lstatSync(legacyRoot);
-      if (!aliasEntry.isSymbolicLink()) {
-        throw new Error('Legacy workspace path changed during cleanup; refusing to release its suspended registry row.');
+      fileSystem.renameSync(legacyRoot, quarantineRoot);
+      movedAlias = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+
+    if (movedAlias) {
+      let aliasEntry: ReturnType<typeof fs.lstatSync> | null = null;
+      try {
+        aliasEntry = fileSystem.lstatSync(quarantineRoot);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
-      // Windows directory junctions must be removed with rmdir;
-      // POSIX directory symlinks are unlinked as filesystem entries.
-      if (platform === 'win32') fileSystem.rmdirSync(legacyRoot);
-      else fileSystem.unlinkSync(legacyRoot);
+      if (aliasEntry) {
+        if (!aliasEntry.isSymbolicLink()) {
+          throw new Error(
+            `Legacy workspace path was not a symlink/junction; preserved at "${quarantineRoot}". Refusing to release its suspended registry row.`,
+          );
+        }
+        // Windows directory junctions must be removed with rmdir;
+        // POSIX directory symlinks are unlinked as filesystem entries.
+        if (platform === 'win32') fileSystem.rmdirSync(quarantineRoot);
+        else fileSystem.unlinkSync(quarantineRoot);
+      }
+    }
+
+    // A concurrent writer may have recreated the old path after the atomic
+    // rename. Preserve it and keep the registry row suspended for recovery.
+    try {
+      fileSystem.lstatSync(legacyRoot);
+      throw new Error('Legacy workspace path was recreated during cleanup; refusing to release its suspended registry row.');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
