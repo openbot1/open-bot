@@ -212,6 +212,38 @@ test('manager: deleteData refuses a legacy registry with overlapping workspace r
   }
 });
 
+test('manager: deleteData removes the canonical target behind a legacy symlink root', {
+  skip: process.platform === 'win32' ? 'symlink creation requires elevated/developer-mode Windows privileges' : false,
+}, async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const workspace = await manager.createWorkspace({ name: 'legacy-symlink', osUser: 'legacy-symlink' }, 'root');
+    manager.writeWorkspaceFile(workspace.id, 'private.txt', 'workspace data');
+
+    const canonicalRoot = workspace.rootDir;
+    const symlinkRoot = path.join(rootDir, 'legacy-workspace-alias');
+    fs.symlinkSync(canonicalRoot, symlinkRoot, 'dir');
+    saveFleetWorkspaces(rootDir, manager.listWorkspaces().map((current) => (
+      current.id === workspace.id ? { ...current, rootDir: symlinkRoot } : current
+    )));
+
+    assert.equal(fs.readFileSync(path.join(canonicalRoot, 'private.txt'), 'utf8'), 'workspace data');
+    manager.removeWorkspace(workspace.id, 'root', { deleteData: true });
+
+    assert.equal(fs.existsSync(canonicalRoot), false, 'recursive cleanup must remove the canonical data root');
+    assert.throws(
+      () => fs.lstatSync(symlinkRoot),
+      (error) => error?.code === 'ENOENT',
+      'the legacy symlink entry must not remain dangling',
+    );
+    assert.equal(manager.listWorkspaces().length, 0, 'the registry row is removed only after canonical cleanup');
+    assert.deepEqual(manager.verifyAudit().ok, true, 'canonical symlink cleanup must retain a valid audit chain');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('manager source keeps deleteData suspended and inside the same registry-removal lease', () => {
   const source = fs.readFileSync(new URL('../packages/core/src/fleet/manager.ts', import.meta.url), 'utf8');
   const start = source.indexOf('  removeWorkspace(id: string');
