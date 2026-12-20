@@ -26,6 +26,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: read
     concurrency:
       group: linux-appimage-cosign-${{ inputs.release_tag }}
       cancel-in-progress: false
@@ -150,6 +151,21 @@ jobs:
             echo "asset_size=$asset_size"
             echo "asset_digest=$asset_digest"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Verify the exact AppImage build provenance before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPIMAGE_PATH: ${{ steps.artifact.outputs.appimage_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh attestation verify "$APPIMAGE_PATH" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/native-draft-release.yml" \
+            --source-ref "refs/heads/main" \
+            --source-digest "$GITHUB_SHA" \
+            --deny-self-hosted-runners
+          echo "Verified SLSA build provenance from native-draft-release.yml at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
       # Pin both the installer action and the Cosign binary version.
       - name: Install Cosign 3.1.4
