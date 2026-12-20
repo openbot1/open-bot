@@ -15,6 +15,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { writeFleetFileAtomically } from './atomicFile';
 import { execFileSync } from 'node:child_process';
 import type { FleetIsolationLevel, FleetWorkspace } from './types';
 
@@ -167,10 +168,11 @@ export function readWorkspaceFile(workspace: FleetWorkspace, relPath: string): s
  */
 export function writeWorkspaceFile(workspace: FleetWorkspace, relPath: string, content: string): void {
   const target = resolveFleetWorkspacePath(workspace, relPath);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  const tmp = `${target}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, content, 'utf8');
-  fs.renameSync(tmp, target);
+  // Use the shared exclusive, random-name, same-directory writer. A
+  // workspace peer can pre-create the old predictable `.tmp-<pid>` path as
+  // a symlink or hard link; opening it with writeFileSync would follow that
+  // alias and mutate data outside this workspace before the rename.
+  writeFleetFileAtomically(target, content, 0o600);
 }
 
 /** Thư mục gốc của fleet (để kiểm tra rootDir workspace nằm trong đó). */
