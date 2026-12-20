@@ -50,6 +50,8 @@ test('packaged Electron smoke mounts the real Memory route and verifies all 14 t
 
 test('packaged Electron smoke verifies the real Memory route at a 390px mobile viewport', () => {
   assert.match(packagedVerifier, /Emulation\.setDeviceMetricsOverride/);
+  assert.match(packagedVerifier, /sidebar-collapse-toggle/);
+  assert.match(packagedVerifier, /sidebarCollapsed, true/);
   assert.match(packagedVerifier, /width: 390/);
   assert.match(packagedVerifier, /documentWidth <= 391/);
   assert.match(packagedVerifier, /tabOverflowX, 'auto'/);

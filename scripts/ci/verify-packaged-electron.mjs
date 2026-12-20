@@ -406,12 +406,33 @@ try {
     mobile: true,
   });
   try {
+    // The packaged app was launched at desktop width for the shared smoke.
+    // Recreate the icon-rail state that App initializes when first opened
+    // below 760px; the product intentionally does not auto-toggle on resize.
+    await evaluate(`(() => {
+      const sidebar = document.querySelector('[data-testid="sidebar"]');
+      const toggle = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!sidebar || !toggle) throw new Error('Responsive sidebar or collapse control is missing');
+      if (!sidebar.classList.contains('collapsed')) toggle.click();
+      return true;
+    })()`);
+    const sidebarDeadline = Date.now() + 3_000;
+    let sidebarCollapsed = false;
+    while (Date.now() < sidebarDeadline) {
+      sidebarCollapsed = await evaluate(`document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed') === true`);
+      if (sidebarCollapsed) break;
+      await sleep(50);
+    }
+    assert.equal(sidebarCollapsed, true, '390px Memory acceptance must use the compact sidebar icon rail');
     const mobileLayout = await evaluate(`(() => {
+      const sidebar = document.querySelector('[data-testid="sidebar"]');
       const root = document.querySelector('.memory-workspace');
       const tabs = root?.querySelector('[data-testid="memory-tabs"]');
-      if (!root || !tabs) return null;
+      if (!sidebar || !root || !tabs) return null;
       return {
         viewportWidth: window.innerWidth,
+        sidebarCollapsed: sidebar.classList.contains('collapsed'),
+        sidebarWidth: sidebar.getBoundingClientRect().width,
         documentWidth: document.documentElement.scrollWidth,
         bodyWidth: document.body.scrollWidth,
         workspaceWidth: root.clientWidth,
