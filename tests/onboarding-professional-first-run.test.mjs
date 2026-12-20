@@ -69,20 +69,19 @@ test('creation actions preserve callback wiring and announce busy or error state
 });
 
 test('sample bot creation is single-flight and always clears its synchronous guard', () => {
-  assert.match(appSource, /const sampleCreatingRef = useRef\\(false\\);/);
+  assert.ok(appSource.includes('const sampleCreatingRef = useRef(false);'));
   const start = appSource.indexOf('const createSampleBot = async () => {');
-  const end = appSource.indexOf('\\n  /** v0.62 (UI-13): delete starts', start);
+  const end = appSource.indexOf('\n  /** v0.62 (UI-13): delete starts', start);
   assert.ok(start >= 0 && end > start, 'sample creation handler must remain discoverable');
   const handler = appSource.slice(start, end);
-  assert.match(handler, /if \\(sampleCreatingRef\\.current\\) return;/);
-  assert.match(handler, /sampleCreatingRef\\.current = true;/);
+  assert.ok(handler.includes('if (sampleCreatingRef.current) return;'));
+  assert.ok(handler.includes('sampleCreatingRef.current = true;'));
   assert.ok(
     handler.indexOf('sampleCreatingRef.current = true;') < handler.indexOf('setSampleCreating(true);'),
     'the synchronous guard must engage before the React busy-state update',
   );
-  assert.match(
-    handler,
-    /finally \\{\\s*sampleCreatingRef\\.current = false;\\s*setSampleCreating\\(false\\);\\s*\\}/,
+  assert.ok(
+    handler.includes('} finally {\n      sampleCreatingRef.current = false;\n      setSampleCreating(false);\n    }'),
     'the guard and busy state must be released after both success and failure',
   );
 });
