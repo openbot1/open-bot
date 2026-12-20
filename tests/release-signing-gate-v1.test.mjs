@@ -208,4 +208,10 @@ test('Cosign refuses AppImages without exact protected-main build provenance', (
   assert.ok(block.includes('--source-digest "$GITHUB_SHA"'));
   assert.ok(block.includes('--deny-self-hosted-runners'));
   assert.ok(block.includes('GH_TOKEN: ${{ github.token }}'));
+
+  const signStep = job.slice(job.indexOf('Sign and locally verify the AppImage bundle'), cosign);
+  assert.ok(signStep.includes('EXPECTED_SHA256: ${{ steps.artifact.outputs.sha256 }}'));
+  assert.ok(signStep.indexOf('sha256sum "$APPIMAGE_PATH"') < signStep.indexOf('cosign sign-blob --yes'),
+    'downloaded bytes must be rehashed immediately before Cosign');
+  assert.ok(signStep.includes('The verified AppImage bytes changed before Cosign signing.'));
 });
