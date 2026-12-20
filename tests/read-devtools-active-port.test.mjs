@@ -79,3 +79,19 @@ test('Tasks badge and marketplace renderer smoke uses the shared OS-assigned CDP
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 200'), false);
 });
+
+
+test('SkillsView real Electron smoke uses the shared OS-assigned CDP port helper', () => {
+  const source = readFileSync(
+    new URL('./skills-view-v066b-smoke.test.mjs', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
+  assert.ok(source.includes('childSpawnError'));
+  assert.ok(source.includes('childStderr'));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 300'), false);
+});
