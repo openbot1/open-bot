@@ -15,6 +15,8 @@ test('Automations workspace exposes keyboard-operable tabs and labelled panels',
   assert.match(source, /role="tablist"/);
   assert.match(source, /aria-orientation="horizontal"/);
   assert.match(source, /role="tab"/);
+  assert.match(source, /id="automations-tab-list"\s+role="tab"\s+aria-controls="automations-panel-list"/);
+  assert.match(source, /id="automations-tab-history"\s+role="tab"\s+aria-controls="automations-panel-history"/);
   assert.match(source, /aria-selected=\{tab === 'list'\}/);
   assert.match(source, /aria-selected=\{tab === 'history'\}/);
   assert.match(source, /role="tabpanel"/);
