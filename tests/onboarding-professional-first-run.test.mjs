@@ -76,12 +76,12 @@ test('onboarding presentation is responsive and supports reduced motion and forc
 });
 
 function onboardingCssRule(selector) {
-  const start = styles.indexOf(selector);
+  const start = css.indexOf(selector);
   assert.notEqual(start, -1, `missing onboarding theme rule: ${selector}`);
-  const open = styles.indexOf('{', start);
-  const close = styles.indexOf('}', open);
+  const open = css.indexOf('{', start);
+  const close = css.indexOf('}', open);
   assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
-  return styles.slice(open + 1, close);
+  return css.slice(open + 1, close);
 }
 
 function onboardingLuminance(hex) {
