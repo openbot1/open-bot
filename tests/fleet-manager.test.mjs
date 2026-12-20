@@ -247,63 +247,28 @@ test('manager: deleteData removes the canonical target behind a legacy symlink r
 
 test('manager: cleanup quarantines and preserves a regular legacy alias replacement', () => {
   const calls = [];
-  let quarantineRoot;
-  const fileSystem = {
-    rmSync(target, options) {
-      calls.push(['rmSync', target, options]);
-    },
-    renameSync(source, destination) {
-      calls.push(['renameSync', source, destination]);
-      quarantineRoot = destination;
-    },
-    lstatSync(target) {
-      calls.push(['lstatSync', target]);
-      assert.equal(target, quarantineRoot, 'only the atomically moved alias is inspected');
-      // Simulate a regular file/directory that replaced the old alias before
-      // the atomic rename. It is now preserved at the random quarantine path.
-      return { isSymbolicLink: () => false };
-    },
-    rmdirSync(target) {
-      calls.push(['rmdirSync', target]);
-    },
-    unlinkSync(target) {
-      calls.push(['unlinkSync', target]);
-    },
-    existsSync(target) {
-      calls.push(['existsSync', target]);
-      return false;
-    },
-  };
-
-  assert.throws(
-    () => removeCanonicalFleetWorkspaceRoot('/fleet/workspaces/canonical', '/fleet/legacy-alias', 'linux', fileSystem),
-    /Legacy workspace path was not a symlink\/junction; preserved at/,
-  );
-  assert.match(quarantineRoot, /\.fleet-legacy-cleanup-/);
-  assert.deepEqual(
-    calls.map(([operation]) => operation),
-    ['rmSync', 'renameSync', 'lstatSync'],
-    'a regular replacement is preserved in quarantine; cleanup never unlinks/rmdirs it',
-  );
-});
-
-test('manager: cleanup refuses a new legacy path recreated after alias quarantine', () => {
-  const calls = [];
-  let quarantineRoot;
   const legacyRoot = '/fleet/legacy-alias';
+  const quarantineDir = path.join(
+    path.dirname(legacyRoot),
+    `.fleet-cleanup-${createHash('sha256').update(path.resolve(legacyRoot)).digest('hex').slice(0, 24)}`,
+  );
+  const quarantineEntry = path.join(quarantineDir, 'alias');
   const fileSystem = {
+    lstatSync(target) {
+      calls.push(['lstatSync', target]);
+      if (target === quarantineDir) throw Object.assign(new Error('missing marker'), { code: 'ENOENT' });
+      if (target === legacyRoot) return { isSymbolicLink: () => false };
+      if (target === quarantineEntry) return { isSymbolicLink: () => false };
+      throw Object.assign(new Error('unexpected path'), { code: 'ENOENT' });
+    },
     rmSync(target, options) {
       calls.push(['rmSync', target, options]);
     },
+    mkdirSync(target, options) {
+      calls.push(['mkdirSync', target, options]);
+    },
     renameSync(source, destination) {
       calls.push(['renameSync', source, destination]);
-      quarantineRoot = destination;
-    },
-    lstatSync(target) {
-      calls.push(['lstatSync', target]);
-      if (target === quarantineRoot) return { isSymbolicLink: () => true };
-      if (target === legacyRoot) return { isSymbolicLink: () => false };
-      throw Object.assign(new Error('unexpected path'), { code: 'ENOENT' });
     },
     rmdirSync(target) {
       calls.push(['rmdirSync', target]);
@@ -319,12 +284,118 @@ test('manager: cleanup refuses a new legacy path recreated after alias quarantin
 
   assert.throws(
     () => removeCanonicalFleetWorkspaceRoot('/fleet/workspaces/canonical', legacyRoot, 'linux', fileSystem),
+    /Legacy workspace path was not a symlink\/junction; preserved at/,
+  );
+  assert.deepEqual(
+    calls.map(([operation]) => operation),
+    ['lstatSync', 'rmSync', 'lstatSync', 'mkdirSync', 'renameSync', 'lstatSync'],
+    'a regular replacement is retained inside the stable quarantine marker; cleanup never unlinks/rmdirs it',
+  );
+});
+
+test('manager: cleanup refuses a new legacy path recreated after alias quarantine', () => {
+  const calls = [];
+  const legacyRoot = '/fleet/legacy-alias';
+  const quarantineDir = path.join(
+    path.dirname(legacyRoot),
+    `.fleet-cleanup-${createHash('sha256').update(path.resolve(legacyRoot)).digest('hex').slice(0, 24)}`,
+  );
+  const quarantineEntry = path.join(quarantineDir, 'alias');
+  const fileSystem = {
+    lstatSync(target) {
+      calls.push(['lstatSync', target]);
+      if (target === quarantineDir) throw Object.assign(new Error('missing marker'), { code: 'ENOENT' });
+      if (target === legacyRoot) return { isSymbolicLink: () => false };
+      if (target === quarantineEntry) return { isSymbolicLink: () => true };
+      throw Object.assign(new Error('unexpected path'), { code: 'ENOENT' });
+    },
+    rmSync(target, options) {
+      calls.push(['rmSync', target, options]);
+    },
+    mkdirSync(target, options) {
+      calls.push(['mkdirSync', target, options]);
+    },
+    renameSync(source, destination) {
+      calls.push(['renameSync', source, destination]);
+    },
+    rmdirSync(target) {
+      calls.push(['rmdirSync', target]);
+    },
+    unlinkSync(target) {
+      calls.push(['unlinkSync', target]);
+    },
+    existsSync(target) {
+      calls.push(['existsSync', target]);
+      return false;
+    },
+  };
+
+  // lstat of the legacyRoot is called once before rename and again afterwards.
+  let legacyLookups = 0;
+  const originalLstat = fileSystem.lstatSync;
+  fileSystem.lstatSync = (target) => {
+    if (target === legacyRoot) {
+      legacyLookups += 1;
+      if (legacyLookups === 2) {
+        calls.push(['lstatSync', target]);
+        return { isSymbolicLink: () => false };
+      }
+    }
+    return originalLstat(target);
+  };
+
+  assert.throws(
+    () => removeCanonicalFleetWorkspaceRoot('/fleet/workspaces/canonical', legacyRoot, 'linux', fileSystem),
     /Legacy workspace path was recreated during cleanup; refusing to release its suspended registry row/,
   );
   assert.deepEqual(
     calls.map(([operation]) => operation),
-    ['rmSync', 'renameSync', 'lstatSync', 'unlinkSync', 'lstatSync'],
+    ['lstatSync', 'rmSync', 'lstatSync', 'mkdirSync', 'renameSync', 'lstatSync', 'unlinkSync', 'rmdirSync', 'lstatSync'],
     'a new path at the legacy alias is detected after removing only the quarantined symlink',
+  );
+});
+
+test('manager: an existing cleanup quarantine blocks retry before canonical deletion', () => {
+  const calls = [];
+  const legacyRoot = '/fleet/legacy-alias';
+  const quarantineDir = path.join(
+    path.dirname(legacyRoot),
+    `.fleet-cleanup-${createHash('sha256').update(path.resolve(legacyRoot)).digest('hex').slice(0, 24)}`,
+  );
+  const fileSystem = {
+    lstatSync(target) {
+      calls.push(['lstatSync', target]);
+      return { isSymbolicLink: () => false };
+    },
+    rmSync(target, options) {
+      calls.push(['rmSync', target, options]);
+    },
+    mkdirSync(target, options) {
+      calls.push(['mkdirSync', target, options]);
+    },
+    renameSync(source, destination) {
+      calls.push(['renameSync', source, destination]);
+    },
+    rmdirSync(target) {
+      calls.push(['rmdirSync', target]);
+    },
+    unlinkSync(target) {
+      calls.push(['unlinkSync', target]);
+    },
+    existsSync(target) {
+      calls.push(['existsSync', target]);
+      return false;
+    },
+  };
+
+  assert.throws(
+    () => removeCanonicalFleetWorkspaceRoot('/fleet/workspaces/canonical', legacyRoot, 'linux', fileSystem),
+    /A prior Fleet cleanup quarantine remains/,
+  );
+  assert.deepEqual(
+    calls.map(([operation]) => operation),
+    ['lstatSync'],
+    'an interrupted quarantine is detected before the canonical data root is touched',
   );
 });
 
