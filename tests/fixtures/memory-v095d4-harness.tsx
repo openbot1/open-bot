@@ -53,10 +53,13 @@ const calls = {
   exports: [] as string[],
   blobUrls: [] as string[],
   pendingUpdateResolutions: 0,
+  pendingDeleteResolutions: 0,
 };
 let deferNextMemoryUpdate = false;
+let deferNextMemoryDelete = false;
 let failNextMemoryListBotId: string | null = null;
 let resolvePendingMemoryUpdate: (() => void) | null = null;
+let resolvePendingMemoryDelete: (() => void) | null = null;
 let selectMemoryBot: ((id: string) => boolean) | null = null;
 
 function installMock(): void {
@@ -71,9 +74,12 @@ function installMock(): void {
   calls.exports = [];
   calls.blobUrls = [];
   calls.pendingUpdateResolutions = 0;
+  calls.pendingDeleteResolutions = 0;
   deferNextMemoryUpdate = false;
+  deferNextMemoryDelete = false;
   failNextMemoryListBotId = null;
   resolvePendingMemoryUpdate = null;
+  resolvePendingMemoryDelete = null;
   selectMemoryBot = null;
   // Export downloads a Blob — in the harness, capture the URL instead
   // of letting Electron open a download dialog.
@@ -137,8 +143,21 @@ function installMock(): void {
     },
     deleteMemory: (payload: { botId: string; id: string }) => {
       calls.memoryDeletes.push(payload.id);
-      memories = memories.filter((m) => m.id !== payload.id);
-      return Promise.resolve({ deleted: true });
+      const applyDelete = () => {
+        const before = memories.length;
+        memories = memories.filter((m) => m.id !== payload.id);
+        return { deleted: memories.length < before };
+      };
+      if (deferNextMemoryDelete) {
+        deferNextMemoryDelete = false;
+        return new Promise<{ deleted: boolean }>((resolve) => {
+          resolvePendingMemoryDelete = () => {
+            resolve(applyDelete());
+            calls.pendingDeleteResolutions += 1;
+          };
+        });
+      }
+      return Promise.resolve(applyDelete());
     },
     exportMemories: (payload: { botId: string }) => {
       calls.exports.push(payload.botId);
@@ -225,6 +244,16 @@ function mountProfile(): boolean {
 }).__selectMemoryBot = (id: string) => {
   if (!selectMemoryBot) return false;
   selectMemoryBot(id);
+  return true;
+};
+(window as unknown as { __deferNextMemoryDelete: () => void }).__deferNextMemoryDelete = () => {
+  deferNextMemoryDelete = true;
+};
+(window as unknown as { __resolvePendingMemoryDelete: () => boolean }).__resolvePendingMemoryDelete = () => {
+  const resolve = resolvePendingMemoryDelete;
+  resolvePendingMemoryDelete = null;
+  if (!resolve) return false;
+  resolve();
   return true;
 };
 (window as unknown as { __failNextMemoryList: () => void }).__failNextMemoryList = () => {

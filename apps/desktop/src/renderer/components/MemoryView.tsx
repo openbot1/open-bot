@@ -65,6 +65,11 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   const [editTags, setEditTags] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [notice, setNotice] = useState('');
+  // Prevent double-submit of save/delete for the same bot+memory while the
+  // host mutation is in flight. Keep the ref as the synchronous single-flight
+  // guard; state drives the accessible disabled/busy UI.
+  const pendingMemoryMutationKeysRef = useRef(new Set<string>());
+  const [pendingMemoryMutationKeys, setPendingMemoryMutationKeys] = useState<Set<string>>(new Set());
   const loadSequence = useRef(0);
   // v0.96 (Team T1): memory blocks tab — same MemoryView screen.
   // v0.96 (Team T1): memory blocks tab — same MemoryView screen.
@@ -88,6 +93,18 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   // the bot that initiated them so a late response cannot alter another bot's
   // entries, editor state or announcements.
   const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  const memoryMutationKey = (operationBotId: string, memoryId: string) =>
+    JSON.stringify([operationBotId, memoryId]);
+  const reserveMemoryMutation = (key: string): boolean => {
+    if (pendingMemoryMutationKeysRef.current.has(key)) return false;
+    pendingMemoryMutationKeysRef.current.add(key);
+    setPendingMemoryMutationKeys(new Set(pendingMemoryMutationKeysRef.current));
+    return true;
+  };
+  const releaseMemoryMutation = (key: string): void => {
+    pendingMemoryMutationKeysRef.current.delete(key);
+    setPendingMemoryMutationKeys(new Set(pendingMemoryMutationKeysRef.current));
+  };
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: MemoryTab) => {
     const currentIndex = MEMORY_TABS.indexOf(current);
@@ -179,6 +196,8 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   const saveEdit = async (entry: MemoryEntryView) => {
     if (!activeBot) return;
     const operationBotId = activeBot.id;
+    const mutationKey = memoryMutationKey(operationBotId, entry.id);
+    if (!reserveMemoryMutation(mutationKey)) return;
     setError('');
     try {
       const updated = await window.openBot.updateMemory({
@@ -195,12 +214,16 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       if (activeBotIdRef.current === operationBotId) {
         setError(e instanceof Error ? e.message : t('memory.saveError'));
       }
+    } finally {
+      releaseMemoryMutation(mutationKey);
     }
   };
 
   const remove = async (entry: MemoryEntryView) => {
     if (!activeBot) return;
     const operationBotId = activeBot.id;
+    const mutationKey = memoryMutationKey(operationBotId, entry.id);
+    if (!reserveMemoryMutation(mutationKey)) return;
     setError('');
     try {
       const res = await window.openBot.deleteMemory({ botId: operationBotId, id: entry.id });
@@ -217,6 +240,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       }
     } finally {
       if (activeBotIdRef.current === operationBotId) setConfirmDeleteId('');
+      releaseMemoryMutation(mutationKey);
     }
   };
 
@@ -555,8 +579,16 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       )}
       {!loading && entries.length > 0 && (
         <ul className="memory-workspace-list" data-testid="memory-list">
-          {entries.map((entry) => (
-            <li key={entry.id} className="card memory-entry-card" data-testid={`memory-row-${entry.id}`}>
+          {entries.map((entry) => {
+            const mutationKey = activeBot ? memoryMutationKey(activeBot.id, entry.id) : '';
+            const mutationPending = mutationKey !== '' && pendingMemoryMutationKeys.has(mutationKey);
+            return (
+            <li
+              key={entry.id}
+              className="card memory-entry-card"
+              data-testid={`memory-row-${entry.id}`}
+              aria-busy={mutationPending || undefined}
+            >
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>{entry.key}</strong>
                 <span className="hint">{scopeLabel(entry)}</span>
@@ -582,10 +614,10 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                     />
                   </label>
                   <div className="row">
-                    <button className="btn" data-testid={`memory-save-${entry.id}`} onClick={() => void saveEdit(entry)}>
+                    <button className="btn" data-testid={`memory-save-${entry.id}`} onClick={() => void saveEdit(entry)} disabled={mutationPending} aria-busy={mutationPending || undefined}>
                       {t('memory.save')}
                     </button>
-                    <button className="btn secondary" onClick={() => setEditingId('')}>
+                    <button className="btn secondary" onClick={() => setEditingId('')} disabled={mutationPending}>
                       {t('memory.cancel')}
                     </button>
                   </div>
@@ -598,15 +630,15 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                     {t('memory.confidence')}: {entry.confidence.toFixed(2)}
                   </p>
                   <div className="row">
-                    <button className="btn secondary" data-testid={`memory-edit-${entry.id}`} onClick={() => startEdit(entry)}>
+                    <button className="btn secondary" data-testid={`memory-edit-${entry.id}`} onClick={() => startEdit(entry)} disabled={mutationPending}>
                       {t('memory.edit')}
                     </button>
                     {confirmDeleteId === entry.id ? (
                       <>
-                        <button className="btn" data-testid={`memory-delete-confirm-${entry.id}`} onClick={() => void remove(entry)}>
+                        <button className="btn" data-testid={`memory-delete-confirm-${entry.id}`} onClick={() => void remove(entry)} disabled={mutationPending} aria-busy={mutationPending || undefined}>
                           {t('memory.deleteConfirm')}
                         </button>
-                        <button className="btn secondary" onClick={() => setConfirmDeleteId('')}>
+                        <button className="btn secondary" onClick={() => setConfirmDeleteId('')} disabled={mutationPending}>
                           {t('memory.cancel')}
                         </button>
                       </>
@@ -615,6 +647,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                         className="btn secondary"
                         data-testid={`memory-delete-${entry.id}`}
                         onClick={() => setConfirmDeleteId(entry.id)}
+                        disabled={mutationPending}
                       >
                         {t('memory.delete')}
                       </button>
@@ -623,7 +656,8 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                 </>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
         </>

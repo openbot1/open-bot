@@ -334,6 +334,27 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
   assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 1, 'blob URL created for download');
 });
 
+test('renderer: a pending delete is single-flight and disables confirmation until the host settles', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryDelete()`), undefined, 'defer the next delete response');
+  assert.equal(await evalJs(clickTestId('memory-delete-mem-2')), true, 'open delete confirmation');
+  await waitFor(bodyHas('Xoá thật?'), 5_000, 'delete confirmation');
+  assert.equal(await evalJs(clickTestId('memory-delete-confirm-mem-2')), true, 'submit delete');
+  await waitFor(`window.__memoryCalls.memoryDeletes.length === 1`, 5_000, 'host delete request starts');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-delete-confirm-mem-2"]')?.disabled`), true, 'confirmation is disabled while delete is pending');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-row-mem-2"]')?.getAttribute('aria-busy')`), 'true', 'the row exposes its pending state');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryDeletes.length`), 1, 'only one host delete was sent');
+
+  assert.equal(await evalJs(`window.__resolvePendingMemoryDelete()`), true, 'resolve the host delete');
+  await waitFor(bodyHas('Đã xoá memory.'), 5_000, 'delete success notice');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`), true, 'deleted row is removed');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryDeletes.length`), 1, 'delete remains single-flight through completion');
+  assert.equal(await evalJs(`window.__memoryCalls.pendingDeleteResolutions`), 1, 'one host delete response resolved');
+});
+
 test('renderer: late Memory mutations from bot A cannot overwrite bot B after switching', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
   await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
@@ -345,6 +366,8 @@ test('renderer: late Memory mutations from bot A cannot overwrite bot B after sw
   assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-2"]', 'updated only by bot A')), true);
   assert.equal(await evalJs(clickTestId('memory-save-mem-2')), true, 'start async save on bot A');
   await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'bot A save request reached the host');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-save-mem-2"]')?.disabled`), true, 'save button is disabled while the host mutation is pending');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates.length`), 1, 'a pending save is not submitted twice');
   assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates[0].botId`), 'bot-a');
 
   assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B and hide bot A rows/status before paint');
