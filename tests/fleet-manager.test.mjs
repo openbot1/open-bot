@@ -292,16 +292,22 @@ test('manager source keeps deleteData suspended and inside the same registry-rem
     'registry removal and data cleanup must share exactly one audit lock/transaction',
   );
   const suspend = method.indexOf("setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended')");
-  const cleanup = method.indexOf('fs.rmSync(removalRoot');
+  const cleanup = method.indexOf('removeCanonicalFleetWorkspaceRoot(removalRoot, latest.rootDir)');
   const remove = method.indexOf('removeFleetWorkspace(this.listWorkspaces(), id)');
   assert.ok(suspend >= 0 && suspend < cleanup, 'the registry must become unavailable before data cleanup');
-  assert.ok(cleanup > suspend && cleanup < remove, 'the canonical data root must be deleted before releasing its registry ID');
-  assert.match(method, /fs\.lstatSync\(latest\.rootDir\)/, 'a final legacy symlink entry must be removed after canonical data cleanup');
-  assert.match(method, /if \(!aliasEntry\.isSymbolicLink\(\)\)/, 'a replaced non-symlink alias must fail closed and retain the suspended registry row');
-  assert.match(method, /fs\.existsSync\(removalRoot\)/, 'the canonical root must be confirmed absent before releasing its registry ID');
-  assert.match(method, /process\.platform === 'win32'\) fs\.rmdirSync\(latest\.rootDir\)/, 'Windows directory junctions must be removed with rmdir');
-  assert.match(method, /else fs\.unlinkSync\(latest\.rootDir\)/, 'POSIX directory symlinks must be unlinked without following the target');
+  assert.ok(cleanup > suspend && cleanup < remove, 'canonical cleanup must complete before releasing its registry ID');
   assert.match(method, /data cleanup failed; its registry entry remains suspended for manual recovery/);
+
+  const helperStart = source.indexOf('export function removeCanonicalFleetWorkspaceRoot(');
+  const helperEnd = source.indexOf('\nexport class FleetManager', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, 'canonical cleanup helper must be locatable');
+  const cleanupHelper = source.slice(helperStart, helperEnd);
+  assert.match(cleanupHelper, /fileSystem\.rmSync\(canonicalRoot/);
+  assert.match(cleanupHelper, /fileSystem\.lstatSync\(legacyRoot\)/);
+  assert.match(cleanupHelper, /if \(!aliasEntry\.isSymbolicLink\(\)\)/, 'a replaced non-symlink alias must fail closed');
+  assert.match(cleanupHelper, /platform === 'win32'\) fileSystem\.rmdirSync\(legacyRoot\)/, 'Windows directory junctions must be removed with rmdir');
+  assert.match(cleanupHelper, /else fileSystem\.unlinkSync\(legacyRoot\)/, 'POSIX directory symlinks must be unlinked without following the target');
+  assert.match(cleanupHelper, /fileSystem\.existsSync\(canonicalRoot\)/, 'the canonical root must be confirmed absent before releasing its registry ID');
   assert.equal(method.includes('workspace.data-remove'), false, 'no second cleanup transaction may create a reuse window');
 });
 
