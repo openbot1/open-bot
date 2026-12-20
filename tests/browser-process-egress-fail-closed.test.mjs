@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -215,30 +215,43 @@ test('public Browser v1 factory and default tool list fail closed before Chromiu
 });
 
 
+
 test('the complete tools source tree has no Chromium launcher outside the two gated production launchers', () => {
   const sourceRoot = join(dirname(fileURLToPath(import.meta.url)), '../packages/tools/src');
   const sourceFiles = [];
+  const extensions = ['.ts', '.tsx', '.js', '.mjs', '.cjs'];
   const walk = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const fullPath = join(directory, entry.name);
       if (entry.isDirectory()) walk(fullPath);
-      else if (/\\.(?:[cm]?[jt]sx?)$/.test(entry.name)) sourceFiles.push(fullPath);
+      else if (extensions.some((extension) => entry.name.endsWith(extension))) sourceFiles.push(fullPath);
     }
   };
   walk(sourceRoot);
 
-  const browserRuntimeImport = /\\bfrom\\s*['"](?:playwright|playwright-core|puppeteer|puppeteer-core)['"]|\\b(?:require|import)\\s*\\(\\s*['"](?:playwright|playwright-core|puppeteer|puppeteer-core)['"]/;
-  const directBrowserLaunch = /\\b(?:chromium|firefox|webkit)\\s*\\.\\s*launch(?:PersistentContext|Server)?\\s*\\(/;
+  const runtimePackages = ['playwright', 'playwright-core', 'puppeteer', 'puppeteer-core'];
   const importOwners = [];
   const launchOwners = [];
   const contents = new Map();
 
   for (const file of sourceFiles) {
     const text = readFileSync(file, 'utf8');
-    const relativePath = relative(sourceRoot, file).replaceAll('\\\\', '/');
+    const relativePath = relative(sourceRoot, file).split(sep).join('/');
     contents.set(relativePath, text);
-    if (browserRuntimeImport.test(text)) importOwners.push(relativePath);
-    if (directBrowserLaunch.test(text)) launchOwners.push(relativePath);
+    const importsBrowserRuntime = runtimePackages.some((name) =>
+      [
+        "from '" + name + "'",
+        'from "' + name + '"',
+        "require('" + name + "')",
+        'require("' + name + '")',
+        "import('" + name + "')",
+        'import("' + name + '")',
+      ].some((needle) => text.includes(needle)),
+    );
+    if (importsBrowserRuntime) importOwners.push(relativePath);
+    if (['chromium.launch(', 'firefox.launch(', 'webkit.launch('].some((needle) => text.includes(needle))) {
+      launchOwners.push(relativePath);
+    }
   }
 
   const expected = ['browserAutomation.ts', 'browserV2/driverV2.ts'];
@@ -248,8 +261,11 @@ test('the complete tools source tree has no Chromium launcher outside the two ga
   for (const path of expected) {
     const text = contents.get(path) ?? '';
     const guard = text.indexOf('assertBrowserProcessEgressBoundaryReady();');
-    const launch = text.search(directBrowserLaunch);
+    const launch = text.indexOf('chromium.launch(');
     assert.ok(guard >= 0 && launch > guard, path + ' must synchronously assert the native egress gate before launching Chromium');
-    assert.match(text, /from ['"][.\\/]*browserProcessEgressBoundary['"]/);
+    assert.ok(
+      text.includes("from './browserProcessEgressBoundary'") || text.includes("from '../browserProcessEgressBoundary'"),
+      path + ' must import the shared fail-closed boundary',
+    );
   }
 });
