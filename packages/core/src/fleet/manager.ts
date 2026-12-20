@@ -123,6 +123,41 @@ function workspaceRootPathsOverlap(left: string, right: string): boolean {
   return isSameOrAncestorPath(left, right) || isSameOrAncestorPath(right, left);
 }
 
+type WorkspaceCleanupFileSystem = Pick<
+  typeof fs,
+  'rmSync' | 'lstatSync' | 'rmdirSync' | 'unlinkSync' | 'existsSync'
+>;
+
+/**
+ * Remove the canonical workspace data root and then its legacy path alias.
+ * Kept as a small adapter so replacement races can be tested deterministically.
+ */
+export function removeCanonicalFleetWorkspaceRoot(
+  canonicalRoot: string,
+  legacyRoot: string,
+  platform: NodeJS.Platform = process.platform,
+  fileSystem: WorkspaceCleanupFileSystem = fs,
+): void {
+  fileSystem.rmSync(canonicalRoot, { recursive: true, force: true });
+  if (legacyRoot !== canonicalRoot) {
+    try {
+      const aliasEntry = fileSystem.lstatSync(legacyRoot);
+      if (!aliasEntry.isSymbolicLink()) {
+        throw new Error('Legacy workspace path changed during cleanup; refusing to release its suspended registry row.');
+      }
+      // Windows directory junctions must be removed with rmdir;
+      // POSIX directory symlinks are unlinked as filesystem entries.
+      if (platform === 'win32') fileSystem.rmdirSync(legacyRoot);
+      else fileSystem.unlinkSync(legacyRoot);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  if (fileSystem.existsSync(canonicalRoot)) {
+    throw new Error('Canonical workspace data root still exists after recursive cleanup.');
+  }
+}
+
 export class FleetManager {
   readonly rootDir: string;
   private readonly probeFn: (deps?: ProbeDeps) => Promise<MachineProfile>;
@@ -485,30 +520,9 @@ export class FleetManager {
           setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended'),
         );
         try {
-          // Delete the canonical target we checked above, not a legacy
-          // symlink spelling that would only unlink the link and orphan data.
-          fs.rmSync(removalRoot, { recursive: true, force: true });
-          if (latest.rootDir !== removalRoot) {
-            try {
-              const aliasEntry = fs.lstatSync(latest.rootDir);
-              if (!aliasEntry.isSymbolicLink()) {
-                // A concurrent actor replaced the legacy alias with a real
-                // file/directory after the canonical target was removed.
-                // Keep the registry row suspended for manual recovery rather
-                // than releasing an ID while an unowned path still exists.
-                throw new Error('Legacy workspace path changed during cleanup; refusing to release its suspended registry row.');
-              }
-              // Windows directory junctions must be removed with rmdir;
-              // POSIX directory symlinks are unlinked as filesystem entries.
-              if (process.platform === 'win32') fs.rmdirSync(latest.rootDir);
-              else fs.unlinkSync(latest.rootDir);
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            }
-          }
-          if (fs.existsSync(removalRoot)) {
-            throw new Error('Canonical workspace data root still exists after recursive cleanup.');
-          }
+          // Delete the canonical target checked above, then remove only a
+          // final legacy symlink/junction; any replacement path fails closed.
+          removeCanonicalFleetWorkspaceRoot(removalRoot, latest.rootDir);
         } catch (error) {
           throw new Error(
             `Workspace "${latest.name}" data cleanup failed; its registry entry remains suspended for manual recovery.`,
