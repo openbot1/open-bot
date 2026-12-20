@@ -464,6 +464,18 @@ export class FleetManager {
       }
 
       if (opts.deleteData === true) {
+        // A legacy registry may predate canonical root-overlap validation.
+        // Deleting one such root recursively could erase another registered
+        // workspace's nested data, so verify every other root under the same
+        // mutation lock before making the current row unavailable.
+        const removalRoot = resolveFleetWorkspaceRootInsideFleet(this.rootDir, latest.rootDir);
+        for (const other of this.listWorkspaces()) {
+          if (other.id === id) continue;
+          const otherRoot = resolveFleetWorkspaceRootInsideFleet(this.rootDir, other.rootDir);
+          if (workspaceRootPathsOverlap(removalRoot, otherRoot)) {
+            throw new Error(`Workspace "${latest.name}" root overlaps registered workspace "${other.name}"; refusing recursive data deletion.`);
+          }
+        }
         // Keep the ID reserved and the service unavailable until recursive
         // cleanup is complete. If rmSync fails part-way, the suspended row
         // prevents another writer from reusing a partially deleted data root.
