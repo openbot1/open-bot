@@ -50,7 +50,7 @@ const report = {
   passed: 1,
   failed: 0,
   skipped: [],
-  passRate: 0.75,
+  passRate: 1,
   totalTokens: 123,
   slowestMs: 250,
 };
