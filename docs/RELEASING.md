@@ -87,7 +87,14 @@ Run on a Linux host with `GH_TOKEN`. The current configuration creates an AppIma
 npm run release:linux
 ```
 
-The Linux AppImage is **not GPG-signed** by this configuration. Do not describe it as a signed release artifact.
+The Linux AppImage is **not GPG-signed** by electron-builder. The protected-main native draft workflow generates a GitHub SLSA build-provenance attestation for the exact AppImage emitted under `apps/desktop/release`. The separate Sigstore signing workflow downloads the exact uploaded asset and refuses to Cosign-sign it until `gh attestation verify` succeeds for:
+
+- repository `openbot1/open-bot`;
+- signer workflow `openbot1/open-bot/.github/workflows/native-draft-release.yml`;
+- source ref `refs/heads/main`;
+- source digest equal to the protected-main dispatch commit SHA.
+
+The resulting detached Sigstore bundle signs the verified AppImage bytes and is uploaded to the same draft Release. The two proofs serve different purposes: the build attestation binds bytes to the build workflow/source; the Cosign bundle records the signing workflow identity. A checksum or a Cosign signature without the build attestation is not accepted by this signing workflow. This procedure does not publish the Release.
 
 ## Verify the exact release artifacts before publishing
 
