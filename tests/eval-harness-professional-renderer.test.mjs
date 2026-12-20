@@ -203,7 +203,7 @@ test('Eval Harness renderer mounts real component, runs recorded suite and rende
     return true;
   })()`), true, 'run the deterministic recorded suite');
   await waitFor('!!document.querySelector(".eval-harness__report")', 10_000, 'report rendering');
-  assert.equal(await evalJsStrict('document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")'), '75');
+  assert.equal(await evalJsStrict('document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")'), '100');
   assert.equal(await evalJsStrict('document.querySelector(".eval-harness__report-stats")?.getAttribute("aria-label")?.length > 0'), true);
   assert.equal(await evalJsStrict(bodyHas('No recorded errors')), true);
   assert.equal(await evalJsStrict('document.querySelectorAll(".eval-harness__stat").length'), 4);
