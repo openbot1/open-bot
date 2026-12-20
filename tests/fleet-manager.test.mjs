@@ -263,6 +263,8 @@ test('manager source keeps deleteData suspended and inside the same registry-rem
   assert.ok(cleanup > suspend && cleanup < remove, 'the canonical data root must be deleted before releasing its registry ID');
   assert.match(method, /fs\.lstatSync\(latest\.rootDir\)/, 'a final legacy symlink entry must be removed after canonical data cleanup');
   assert.match(method, /fs\.existsSync\(removalRoot\)/, 'the canonical root must be confirmed absent before releasing its registry ID');
+  assert.match(method, /process\.platform === 'win32'\) fs\.rmdirSync\(latest\.rootDir\)/, 'Windows directory junctions must be removed with rmdir');
+  assert.match(method, /else fs\.unlinkSync\(latest\.rootDir\)/, 'POSIX directory symlinks must be unlinked without following the target');
   assert.match(method, /data cleanup failed; its registry entry remains suspended for manual recovery/);
   assert.equal(method.includes('workspace.data-remove'), false, 'no second cleanup transaction may create a reuse window');
 });
