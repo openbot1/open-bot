@@ -177,6 +177,41 @@ test('manager: removal without deleteData never lets another workspace adopt the
   }
 });
 
+test('manager: deleteData refuses a legacy registry with overlapping workspace roots', async () => {
+  const { rootDir, manager } = makeManager();
+  try {
+    const parent = await manager.createWorkspace({ name: 'legacy-parent', osUser: 'legacy-parent' }, 'root');
+    const nestedRoot = path.join(parent.rootDir, 'legacy-child');
+    fs.mkdirSync(nestedRoot, { recursive: true });
+    const sentinel = path.join(nestedRoot, 'must-survive.txt');
+    fs.writeFileSync(sentinel, 'nested workspace data');
+
+    // Simulate a registry written before createWorkspace began enforcing
+    // canonical parent/child and symlink-overlap checks.
+    const legacyChild = {
+      ...parent,
+      id: 'fw-legacy-child',
+      name: 'legacy-child',
+      osUser: 'legacy-child',
+      serviceName: 'open-bot-legacy-child',
+      port: parent.port === 18999 ? 18000 : parent.port + 1,
+      rootDir: nestedRoot,
+    };
+    saveFleetWorkspaces(rootDir, [...manager.listWorkspaces(), legacyChild]);
+
+    assert.throws(
+      () => manager.removeWorkspace(parent.id, 'root', { deleteData: true }),
+      /root overlaps registered workspace "legacy-child"; refusing recursive data deletion/,
+    );
+    assert.equal(fs.readFileSync(sentinel, 'utf8'), 'nested workspace data', 'overlap must not delete another workspace data');
+    assert.equal(manager.listWorkspaces().length, 2, 'both registry rows remain available for manual migration');
+    assert.equal(manager.getWorkspace(parent.id).status, 'active', 'refused removal must not suspend the parent');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('manager source keeps deleteData suspended and inside the same registry-removal lease', () => {
   const source = fs.readFileSync(new URL('../packages/core/src/fleet/manager.ts', import.meta.url), 'utf8');
   const start = source.indexOf('  removeWorkspace(id: string');
