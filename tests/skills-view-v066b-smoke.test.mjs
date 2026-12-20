@@ -349,6 +349,59 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     await sendCdp('Emulation.clearDeviceMetricsOverride');
   }
 
+  // Verify keyboard order and visible focus in the actual Electron renderer.
+  const keyboardFocus = await evalJs(`(() => {
+    const sample = document.querySelector('.onboarding-create-sample');
+    if (!sample) return false;
+    sample.focus();
+    return document.activeElement === sample;
+  })()`);
+  assert.equal(keyboardFocus, true, 'the sample action must be programmatically focusable');
+
+  const pressTabAndReadFocus = async () => {
+    await sendCdp('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    });
+    await sendCdp('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    });
+    return evalJs(`(() => {
+      const active = document.activeElement;
+      const style = active ? getComputedStyle(active) : null;
+      const bounds = active?.getBoundingClientRect();
+      return {
+        className: typeof active?.className === 'string' ? active.className : '',
+        text: active?.textContent?.trim() ?? '',
+        focusVisible: active?.matches(':focus-visible') ?? false,
+        outlineStyle: style?.outlineStyle ?? '',
+        outlineWidth: style?.outlineWidth ?? '',
+        outlineOffset: style?.outlineOffset ?? '',
+        visible: Boolean(bounds && bounds.width > 0 && bounds.height > 0),
+      };
+    })()`);
+  };
+
+  const ownFocus = await pressTabAndReadFocus();
+  assert.ok(ownFocus.className.includes('onboarding-create-own'), 'Tab from sample must focus Create your own bot');
+  assert.equal(ownFocus.focusVisible, true, 'keyboard-focused Create your own bot must match :focus-visible');
+  assert.equal(ownFocus.outlineStyle, 'solid', 'keyboard focus must have a visible outline');
+  assert.equal(ownFocus.outlineWidth, '2px', 'keyboard focus outline must remain at least 2px wide');
+  assert.equal(ownFocus.outlineOffset, '3px', 'keyboard focus outline must be offset from the control');
+  assert.equal(ownFocus.visible, true, 'keyboard focus target must be visible');
+
+  const dismissFocus = await pressTabAndReadFocus();
+  assert.ok(dismissFocus.className.includes('onboarding-dismiss'), 'next Tab must focus Skip for now');
+  assert.equal(dismissFocus.focusVisible, true, 'keyboard-focused Skip for now must match :focus-visible');
+  assert.equal(dismissFocus.outlineStyle, 'solid', 'Skip for now must retain a visible keyboard outline');
+  assert.equal(dismissFocus.outlineWidth, '2px', 'Skip for now focus outline must remain at least 2px wide');
+  assert.equal(dismissFocus.visible, true, 'Skip for now focus target must be visible');
+
   assert.equal(await clickButtonByText('Tạo bot mẫu'), true, 'clicking the sample-bot button');
   await waitFor(
     `!document.querySelector('.onboarding') && !!document.querySelector('.chat-input textarea')`,
