@@ -151,26 +151,31 @@ function attachDebugger(url) {
       pending.delete(message.id);
       clearTimeout(item.timer);
       if (message.error) item.reject(new Error(message.error.message ?? 'CDP request failed'));
-      else if (message.result?.exceptionDetails) item.reject(new Error('Packaged renderer evaluation threw'));
-      else item.resolve(message.result?.result?.value);
+      else item.resolve(message.result);
     });
   });
 }
 
-function evaluate(expression) {
+function dispatchCdpCommand(method, params = {}) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('Timed out waiting for packaged renderer evaluation'));
+      reject(new Error(`Timed out waiting for packaged CDP command: ${method}`));
     }, 5_000);
     pending.set(id, { resolve, reject, timer });
-    ws.send(JSON.stringify({
-      id,
-      method: 'Runtime.evaluate',
-      params: { expression, returnByValue: true, awaitPromise: true },
-    }));
+    ws.send(JSON.stringify({ id, method, params }));
   });
+}
+
+async function evaluate(expression) {
+  const result = await dispatchCdpCommand('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (result?.exceptionDetails) throw new Error('Packaged renderer evaluation threw');
+  return result?.result?.value;
 }
 
 function waitForExit(proc, timeoutMs) {
@@ -391,7 +396,79 @@ try {
   assert.equal(memorySurface.selectedCount, 1, 'exactly one Memory tab must be selected');
   assert.equal(memorySurface.panelLabelledBy, memorySurface.selectedId, 'Memory tabpanel must reference the selected tab');
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge, Settings → Security → Vault and sidebar → Memory (14 keyboard-operable tabs) are live.`);
+  // Validate the real packaged route at a narrow mobile viewport. The 14-tab
+  // rail is intentionally the horizontal scroll owner; the page itself must
+  // not acquire horizontal overflow, and keyboard focus must reveal the last tab.
+  await dispatchCdpCommand('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  try {
+    const mobileLayout = await evaluate(`(() => {
+      const root = document.querySelector('.memory-workspace');
+      const tabs = root?.querySelector('[data-testid="memory-tabs"]');
+      if (!root || !tabs) return null;
+      return {
+        viewportWidth: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        workspaceWidth: root.clientWidth,
+        workspaceScrollWidth: root.scrollWidth,
+        tabClientWidth: tabs.clientWidth,
+        tabScrollWidth: tabs.scrollWidth,
+        tabOverflowX: getComputedStyle(tabs).overflowX,
+        lastTabId: tabs.querySelector('[data-memory-tab="v11-panel"]')?.id ?? '',
+      };
+    })()`);
+    assert.ok(mobileLayout, 'packaged Memory route must remain mounted at 390px');
+    assert.equal(mobileLayout.viewportWidth, 390, 'packaged renderer must apply the 390px viewport');
+    assert.ok(
+      mobileLayout.documentWidth <= 391 && mobileLayout.bodyWidth <= 391,
+      'Memory route must not introduce page-level horizontal overflow at 390px: ' + JSON.stringify(mobileLayout),
+    );
+    assert.ok(
+      mobileLayout.workspaceScrollWidth <= mobileLayout.workspaceWidth + 1,
+      'Memory workspace must fit its viewport without horizontal overflow: ' + JSON.stringify(mobileLayout),
+    );
+    assert.equal(mobileLayout.tabOverflowX, 'auto', '14-tab navigation rail must own horizontal scrolling');
+    assert.ok(
+      mobileLayout.tabScrollWidth > mobileLayout.tabClientWidth,
+      'Memory tab rail must expose horizontal scrolling for all 14 destinations: ' + JSON.stringify(mobileLayout),
+    );
+    assert.ok(mobileLayout.lastTabId, 'last Memory tab must remain addressable at narrow width');
+    await evaluate(`(() => {
+      const tab = document.getElementById(${JSON.stringify(mobileLayout.lastTabId)});
+      if (!tab) throw new Error('Last Memory tab disappeared at mobile viewport');
+      const tablist = tab.closest('[role="tablist"]');
+      tab.focus();
+      tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      return true;
+    })()`);
+    const mobileFocus = await evaluate(`(() => {
+      const tablist = document.querySelector('.memory-workspace-tabs[role="tablist"]');
+      const last = document.querySelector('.memory-workspace-tabs [data-memory-tab="v11-panel"]');
+      return {
+        focusedLast: document.activeElement === last,
+        selectedLast: last?.getAttribute('aria-selected') === 'true',
+        tabRailScrollLeft: tablist?.scrollLeft ?? 0,
+        pageWidth: document.documentElement.scrollWidth,
+      };
+    })()`);
+    assert.equal(mobileFocus.focusedLast, true, 'End key must focus the final Memory tab at 390px');
+    assert.equal(mobileFocus.selectedLast, true, 'End key must select the final Memory tab at 390px');
+    assert.ok(
+      mobileFocus.tabRailScrollLeft > 0,
+      'keyboard focus must reveal the final tab inside the horizontal rail at 390px: ' + JSON.stringify(mobileFocus),
+    );
+    assert.ok(mobileFocus.pageWidth <= 391, 'keyboard navigation must not cause page-level horizontal overflow');
+    console.log(`Packaged ${platform} Memory mobile acceptance: `+JSON.stringify({layout:mobileLayout,focus:mobileFocus}));
+  } finally {
+    await dispatchCdpCommand('Emulation.clearDeviceMetricsOverride', {});
+  }
+
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge, Settings → Security → Vault and sidebar → Memory (14 keyboard-operable tabs; 390px responsive/focus acceptance) are live.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
