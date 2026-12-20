@@ -21,7 +21,7 @@
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { probeMachine, type ProbeDeps } from '../compute/probe';
 import type { MachineProfile, PlannerPolicy } from '../compute/types';
 import {
@@ -62,6 +62,7 @@ import {
 } from './registry';
 import { FleetServiceManager } from './service';
 import type { FleetServiceManagerOptions } from './service';
+import { withFleetFileLock } from './fileLock';
 import {
   measureWorkspaceUsage,
   readUsageSamplesFor,
@@ -78,6 +79,17 @@ import type {
   FleetUsageSummary,
   FleetWorkspace,
 } from './types';
+
+/**
+ * Serialize workspace file access with registry removal across Desktop/CLI
+ * processes. The lock lives beside the Fleet registry, not inside the data
+ * root that deleteData cleanup removes. Hashing the ID keeps the lock path
+ * independent of user-supplied workspace identifiers.
+ */
+function withFleetWorkspaceAccessLock<T>(rootDir: string, workspaceId: string, operation: () => T): T {
+  const key = createHash('sha256').update(workspaceId).digest('hex');
+  return withFleetFileLock(path.join(rootDir, `.workspace-access-${key}.lock`), operation);
+}
 
 export interface FleetManagerOptions {
   /** Thư mục gốc của fleet (vd <userData>/fleet). */
@@ -438,7 +450,7 @@ export class FleetManager {
       action: 'workspace.remove',
       target: `workspace:${id}`,
       detail: { deleteData: opts.deleteData === true },
-    }, () => {
+    }, () => withFleetWorkspaceAccessLock(this.rootDir, id, () => {
       const latest = this.getWorkspace(id);
       if (this.services.isRunning(id) || latest.pid !== undefined || latest.serviceState !== 'stopped') {
         throw new Error(`Service của workspace "${latest.name}" đang chạy hoặc chưa xác nhận dừng — dừng service trước khi xoá.`);
@@ -464,7 +476,7 @@ export class FleetManager {
       }
 
       saveFleetWorkspaces(this.rootDir, removeFleetWorkspace(this.listWorkspaces(), id));
-    });
+    }));
   }
 
   /** Tạm dừng workspace (đồng thời dừng service nếu đang chạy). */
@@ -910,9 +922,12 @@ export class FleetManager {
 
   /** Đọc file trong workspace (fail-closed khi nằm ngoài workspace). */
   readWorkspaceFile(workspaceId: string, relPath: string): string {
-    const ws = this.getWorkspace(workspaceId);
     try {
-      return readWorkspaceFile(ws, relPath);
+      return withFleetWorkspaceAccessLock(this.rootDir, workspaceId, () => {
+        // Re-read the registry only after acquiring the same lease as removal.
+        const ws = this.getWorkspace(workspaceId);
+        return readWorkspaceFile(ws, relPath);
+      });
     } catch (err) {
       appendFleetAuditEvent(this.rootDir, {
         actor: currentOsUser(),
@@ -927,9 +942,13 @@ export class FleetManager {
   /** Ghi file trong workspace (fail-closed khi nằm ngoài workspace). */
   writeWorkspaceFile(workspaceId: string, relPath: string, content: string, actor?: string): void {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
     try {
-      writeWorkspaceFile(ws, relPath, content);
+      withFleetWorkspaceAccessLock(this.rootDir, workspaceId, () => {
+        // Re-read the registry only after acquiring the same lease as removal;
+        // never recreate a data root from a stale workspace snapshot.
+        const ws = this.getWorkspace(workspaceId);
+        writeWorkspaceFile(ws, relPath, content);
+      });
     } catch (err) {
       appendFleetAuditEvent(this.rootDir, {
         actor: who,
