@@ -6,6 +6,11 @@
   padding: 20px;
 }
 
+/* Paper's muted ink needs a little more contrast on the warm surfaces. */
+:root[data-theme="paper"] .memory-workspace {
+  --text-dim: #6d6252;
+}
+
 .memory-workspace-header {
   align-items: center;
   gap: 12px;

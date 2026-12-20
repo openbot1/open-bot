@@ -242,6 +242,46 @@ test('wiring: preload expose đủ 7 API profile/memory, main đăng ký đủ 7
 });
 
 // ---------------------------------------------------------------------------
+// Part A.5: Memory-specific theme contrast contract (no display needed)
+// ---------------------------------------------------------------------------
+
+test('a11y: Memory workspace Paper secondary text meets WCAG AA on app surfaces', () => {
+  const memoryCss = fs.readFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/components/MemoryView.css'),
+    'utf-8',
+  );
+  const globalCss = fs.readFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
+    'utf-8',
+  );
+  const workspaceRule = memoryCss.match(
+    /:root\[data-theme="paper"\]\s+\.memory-workspace\s*\{([^}]*)\}/,
+  );
+  assert.ok(workspaceRule, 'Memory workspace overrides Paper secondary text');
+  const foreground = workspaceRule[1].match(/--text-dim\s*:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(foreground, 'Paper workspace rule declares its muted text color');
+
+  const paperTheme = globalCss.match(/:root\[data-theme="paper"\]\s*\{([^}]*)\}/);
+  assert.ok(paperTheme, 'Paper theme tokens exist');
+  const luminance = (hex) => {
+    const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045
+      ? value / 12.92
+      : ((value + 0.055) / 1.055) ** 2.4);
+    return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+  };
+  const foregroundLuminance = luminance(foreground);
+  for (const surface of ['--bg', '--bg-chat', '--bg-panel']) {
+    const background = paperTheme[1].match(new RegExp(`${surface}\\s*:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+    assert.ok(background, `Paper theme declares ${surface}`);
+    const backgroundLuminance = luminance(background);
+    const ratio = (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
+      / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+    assert.ok(ratio >= 4.5, `Paper Memory secondary text contrast on ${surface} is ${ratio.toFixed(2)}:1`);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Part B: real renderer (needs DISPLAY)
 // ---------------------------------------------------------------------------
 
