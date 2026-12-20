@@ -485,7 +485,21 @@ export class FleetManager {
           setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended'),
         );
         try {
-          fs.rmSync(latest.rootDir, { recursive: true, force: true });
+          // Delete the canonical target we checked above, not a legacy
+          // symlink spelling that would only unlink the link and orphan data.
+          fs.rmSync(removalRoot, { recursive: true, force: true });
+          if (latest.rootDir !== removalRoot) {
+            try {
+              if (fs.lstatSync(latest.rootDir).isSymbolicLink()) {
+                fs.unlinkSync(latest.rootDir);
+              }
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            }
+          }
+          if (fs.existsSync(removalRoot)) {
+            throw new Error('Canonical workspace data root still exists after recursive cleanup.');
+          }
         } catch (error) {
           throw new Error(
             `Workspace "${latest.name}" data cleanup failed; its registry entry remains suspended for manual recovery.`,
