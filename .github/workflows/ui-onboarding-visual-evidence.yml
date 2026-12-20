@@ -23,6 +23,8 @@ on:
       - "apps/desktop/src/renderer/components/OnboardingView.css"
       - "apps/desktop/src/renderer/components/SkillsView.tsx"
       - "apps/desktop/src/renderer/components/SkillsView.css"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/responsive-v079.test.mjs"
       - "tests/skills-view-v066b-smoke.test.mjs"
       - "tests/fixtures/**skills*"
       - ".github/workflows/ui-onboarding-visual-evidence.yml"
