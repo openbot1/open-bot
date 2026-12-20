@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './FleetConsoleView.css';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import type {
   BotQuotaView,
   FleetBotOverviewView,
@@ -87,6 +87,17 @@ function usageBar(percent: number | null, label: string): ReactNode {
 
 type Tab = 'bots' | 'users' | 'quotas' | 'overview' | 'schedule' | 'v6' | 'audit';
 
+const FLEET_TABS: Tab[] = ['bots', 'users', 'quotas', 'overview', 'schedule', 'v6', 'audit'];
+const FLEET_TAB_LABELS: Record<Tab, string> = {
+  bots: 'fleetConsole.tabBots',
+  users: 'fleetConsole.tabUsers',
+  quotas: 'fleetConsole.tabQuotas',
+  overview: 'fleetConsole.tabOverview',
+  schedule: 'fleetConsole.tabSchedule',
+  v6: 'fleetConsole.tabV6',
+  audit: 'fleetConsole.tabAudit',
+};
+
 type FleetAuditPhase = 'intent' | 'requested' | 'applied' | 'failed';
 
 interface FleetAuditEventRecord {
@@ -139,6 +150,31 @@ function fleetOutcomeUnconfirmed(error: unknown): { matched: boolean; transactio
 export default function FleetConsoleView({ onBack }: Props) {
   const t = useT();
   const [tab, setTab] = useState<Tab>('bots');
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const currentIndex = FLEET_TABS.indexOf(tab);
+    let nextIndex = currentIndex;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (currentIndex + 1) % FLEET_TABS.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (currentIndex - 1 + FLEET_TABS.length) % FLEET_TABS.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = FLEET_TABS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const nextTab = FLEET_TABS[nextIndex];
+    setTab(nextTab);
+    document.getElementById('fleet-console-tab-' + nextTab)?.focus();
+  };
   const [overview, setOverview] = useState<FleetConsoleOverviewView | null>(null);
   const [users, setUsers] = useState<FleetConsoleUserView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -445,31 +481,33 @@ export default function FleetConsoleView({ onBack }: Props) {
         </div>
       </header>
 
-      <nav className="fleet-console-tabs" aria-label={t('fleetConsole.title')}>
-        <button className={tab === 'bots' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'bots'} onClick={() => setTab('bots')}>
-          {t('fleetConsole.tabBots')}
-        </button>
-        <button className={tab === 'users' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'users'} onClick={() => setTab('users')}>
-          {t('fleetConsole.tabUsers')}
-        </button>
-        <button className={tab === 'quotas' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'quotas'} onClick={() => setTab('quotas')}>
-          {t('fleetConsole.tabQuotas')}
-          {alerts.length > 0 ? ` (${alerts.length})` : ''}
-        </button>
-        <button className={tab === 'overview' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'overview'} onClick={() => setTab('overview')}>
-          {t('fleetConsole.tabOverview')}
-        </button>
-        <button className={tab === 'schedule' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>
-          {t('fleetConsole.tabSchedule')}
-        </button>
-        <button className={tab === 'v6' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'v6'} onClick={() => setTab('v6')}>
-          {t('fleetConsole.tabV6')}
-        </button>
-        <button className={tab === 'audit' ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'} type="button" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>
-          {t('fleetConsole.tabAudit')}
-        </button>
+      <nav className="fleet-console-tabs" role="tablist" aria-label={t('fleetConsole.title')} aria-orientation="horizontal">
+        {FLEET_TABS.map((item) => (
+          <button
+            key={item}
+            id={'fleet-console-tab-' + item}
+            className={tab === item ? 'fleet-console-tab fleet-console-tab--active' : 'fleet-console-tab'}
+            type="button"
+            role="tab"
+            aria-selected={tab === item}
+            aria-controls="fleet-console-tab-panel"
+            tabIndex={tab === item ? 0 : -1}
+            onClick={() => setTab(item)}
+            onKeyDown={handleTabKeyDown}
+          >
+            {t(FLEET_TAB_LABELS[item])}
+            {item === 'quotas' && alerts.length > 0 ? ` (${alerts.length})` : ''}
+          </button>
+        ))}
       </nav>
 
+      <section
+        id="fleet-console-tab-panel"
+        className="fleet-console-tab-panel"
+        role="tabpanel"
+        aria-labelledby={'fleet-console-tab-' + tab}
+        tabIndex={0}
+      >
       {loading && tab !== 'audit' && <p className="fleet-console-state" role="status">{t('marketplace.loading')}</p>}
       {error && tab !== 'audit' && <p className="fleet-console-state fleet-console-state--error" role="alert">{error}</p>}
       {notice && <p className="fleet-console-state fleet-console-state--success" role="status">{notice}</p>}
@@ -750,6 +788,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       {!loading && !error && tab === 'schedule' && <FleetScheduleTab />}
 
       {!loading && !error && tab === 'v6' && <FleetV6View />}
+      </section>
     </main>
   );
 }
