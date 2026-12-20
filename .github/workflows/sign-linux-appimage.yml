@@ -360,7 +360,7 @@ jobs:
                (.size | tostring) == $asset_size and .digest == $asset_digest and .state == "uploaded")] | length == 1) and
              ([.assets[]? | select(.name == $bundle)] | length == 1) and
              ([.assets[]? | select(.name == $bundle and .state == "uploaded" and
-               (.size | tostring) == $bundle_size and .digest == $bundle_digest)] | length == 1)
+               (.size | tostring) == $bundle_size and .digest == $bundle_digest)] | length == 1)\' \\
             "$release_after" >/dev/null \
             || {
               echo "::error::AppImage asset identity or Sigstore bundle changed before post-upload confirmation."
