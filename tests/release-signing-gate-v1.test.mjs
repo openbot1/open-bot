@@ -237,3 +237,13 @@ test('Cosign refuses AppImages without exact protected-main build provenance', (
   assert.ok(signStep.includes('EXPECTED_SHA256: ${{ steps.artifact.outputs.sha256 }}'));
   assert.ok(signStep.includes('The verified AppImage bytes changed before Cosign signing.'));
 });
+
+test('native draft packaging and AppImage signing serialize asset mutations per release tag', () => {
+  const sharedGroup = 'native-draft-release-${{ inputs.release_tag }}';
+  assert.ok(RELEASE_WORKFLOW.includes('group: ' + sharedGroup),
+    'native platform uploads must share one per-tag release mutation lock');
+  assert.ok(APPIMAGE_SIGNING_WORKFLOW.includes('group: ' + sharedGroup),
+    'AppImage signing must serialize with native platform uploads for the same draft tag');
+  assert.ok(RELEASE_WORKFLOW.includes('cancel-in-progress: false'));
+  assert.ok(APPIMAGE_SIGNING_WORKFLOW.includes('cancel-in-progress: false'));
+});
