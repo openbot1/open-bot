@@ -373,6 +373,13 @@ export class FleetManager {
         if (verifiedRootDir !== finalWorkspace.rootDir) {
           throw new Error('Workspace root changed while it was being created; refusing to write outside its canonical path.');
         }
+        // A removed workspace may intentionally retain its directory when
+        // deleteData is false. Never attach that orphaned, non-empty tree to a
+        // different workspace ID: it can still contain the previous owner's
+        // files or secrets even though its registry row is gone.
+        if (fs.existsSync(finalWorkspace.rootDir) && fs.readdirSync(finalWorkspace.rootDir).length > 0) {
+          throw new Error('Workspace root already contains data and is not registered; refusing to adopt its contents.');
+        }
         if (!fs.existsSync(finalWorkspace.rootDir)) {
           fs.mkdirSync(finalWorkspace.rootDir, { recursive: true, mode: 0o700 });
           createdRoot = true;
