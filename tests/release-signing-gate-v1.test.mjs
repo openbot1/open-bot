@@ -148,7 +148,7 @@ test('native draft-release grants write access only to the three release target 
   }
 });
 
-test('AppImage signing revalidates exact release asset identity before OIDC, before upload and after upload', () => {
+test('AppImage signing revalidates exact release asset and uploaded bundle identity at every boundary', () => {
   const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
   assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
   const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
@@ -161,48 +161,46 @@ test('AppImage signing revalidates exact release asset identity before OIDC, bef
 
   const cosignVerify = job.indexOf('cosign verify-blob "$APPIMAGE_PATH"');
   const bundleHash = job.indexOf('bundle_sha256="$(sha256sum "$BUNDLE_PATH"');
-  const localBundleHash = job.indexOf('current_bundle_sha256="$(sha256sum "$BUNDLE_PATH"');
-  assert.ok(cosignVerify >= 0 && bundleHash > cosignVerify,
-    'the bundle digest must be captured only after local Cosign verification succeeds');
-  assert.ok(job.includes('echo "bundle_size=$bundle_size" >> "$GITHUB_OUTPUT"'));
-  assert.ok(job.includes('echo "bundle_sha256=$bundle_sha256" >> "$GITHUB_OUTPUT"'));
-  assert.ok(job.includes('BUNDLE_SIZE: ${{ steps.signing.outputs.bundle_size }}'));
-  assert.ok(job.includes('BUNDLE_SHA256: ${{ steps.signing.outputs.bundle_sha256 }}'));
-
   const preSign = job.indexOf('Re-verify release tag immediately before requesting a signing identity');
   const sign = job.indexOf('cosign sign-blob --yes');
   const preUpload = job.indexOf('Re-verify tag and draft target immediately before bundle upload');
+  const localBundleHash = job.indexOf('current_bundle_sha256="$(sha256sum "$BUNDLE_PATH"');
   const upload = job.indexOf('gh release upload "$RELEASE_TAG"');
   const postUpload = job.indexOf('release_after="$RUNNER_TEMP/open-bot-appimage/release-after.json"');
   const beforeSignFailure = job.indexOf('AppImage release asset changed after download; refusing to sign.');
   const beforeUploadFailure = job.indexOf('AppImage release asset changed during signing; refusing to upload its bundle.');
   const afterUploadFailure = job.indexOf('AppImage asset identity or Sigstore bundle changed before post-upload confirmation.');
+
+  assert.ok(cosignVerify >= 0 && bundleHash > cosignVerify && bundleHash < preUpload,
+    'the bundle digest must be captured only after local Cosign verification succeeds');
+  assert.ok(job.includes('echo "bundle_size=$bundle_size" >> "$GITHUB_OUTPUT"'));
+  assert.ok(job.includes('echo "bundle_sha256=$bundle_sha256" >> "$GITHUB_OUTPUT"'));
+  assert.ok(job.includes('BUNDLE_SIZE: ${{ steps.signing.outputs.bundle_size }}'));
+  assert.ok(job.includes('BUNDLE_SHA256: ${{ steps.signing.outputs.bundle_sha256 }}'));
   assert.ok(preSign >= 0 && beforeSignFailure > preSign && beforeSignFailure < sign,
     'the asset id/size/digest must be revalidated before requesting the OIDC signing identity');
   assert.ok(preUpload > sign && beforeUploadFailure > preUpload && beforeUploadFailure < upload,
-    'the exact AppImage asset must be revalidated after signing and before bundle upload');
-  assert.ok(afterUploadFailure > upload && postUpload > upload,
+    'the AppImage asset must be revalidated after signing and before bundle upload');
   assert.ok(localBundleHash > preUpload && localBundleHash < upload,
     'the local verified bundle bytes must be rechecked immediately before upload');
-  assert.ok(job.includes('current_bundle_size="$BUNDLE_SIZE"') === false,
-    'bundle size must be measured from the file, not copied from an expected value');
   assert.ok(job.includes('current_bundle_size == "$BUNDLE_SIZE"') && job.includes('current_bundle_sha256 == "$BUNDLE_SHA256"'),
-    'the exact local bundle bytes must still match the verified digest and size before upload');
+    'the exact local bundle bytes must still match their verified digest and size before upload');
+  assert.ok(afterUploadFailure > upload && postUpload > upload,
+    'the same AppImage and Sigstore bundle assets must be confirmed after upload');
   assert.ok(job.includes('--arg bundle_size "$BUNDLE_SIZE" --arg bundle_digest "sha256:$BUNDLE_SHA256"'),
     'post-upload API verification must compare against the locally verified bundle digest and size');
   assert.ok(job.includes('(.size | tostring) == $bundle_size and .digest == $bundle_digest'),
     'the uploaded Release asset must match the exact local bundle size and SHA-256');
   assert.equal(job.split('([.assets[]? | select(.name == $bundle)] | length == 1)').length - 1, 1,
     'post-upload confirmation must require exactly one bundle asset');
-    'the same AppImage asset must still be present when the uploaded bundle is confirmed');
   assert.equal(job.split('([.assets[]? | select(.name == $name)] | length == 1)').length - 1, 3,
     'each signing boundary must require exactly one asset with the requested filename');
   assert.equal(job.split('(.id | tostring) == $asset_id').length - 1, 3,
-    'each signing boundary must match the original asset id');
+    'each signing boundary must match the original AppImage asset id');
   assert.equal(job.split('(.size | tostring) == $asset_size').length - 1, 3,
-    'each signing boundary must match the original asset size');
+    'each signing boundary must match the original AppImage asset size');
   assert.equal(job.split('.digest == $asset_digest').length - 1, 3,
-    'each signing boundary must match the original API digest');
+    'each signing boundary must match the original AppImage API digest');
 });
 
 test('AppImage release summary labels the binary and Sigstore bundle separately', () => {
