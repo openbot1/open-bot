@@ -490,12 +490,18 @@ export class FleetManager {
           fs.rmSync(removalRoot, { recursive: true, force: true });
           if (latest.rootDir !== removalRoot) {
             try {
-              if (fs.lstatSync(latest.rootDir).isSymbolicLink()) {
-                // Windows directory junctions must be removed with rmdir;
-                // POSIX directory symlinks are unlinked as filesystem entries.
-                if (process.platform === 'win32') fs.rmdirSync(latest.rootDir);
-                else fs.unlinkSync(latest.rootDir);
+              const aliasEntry = fs.lstatSync(latest.rootDir);
+              if (!aliasEntry.isSymbolicLink()) {
+                // A concurrent actor replaced the legacy alias with a real
+                // file/directory after the canonical target was removed.
+                // Keep the registry row suspended for manual recovery rather
+                // than releasing an ID while an unowned path still exists.
+                throw new Error('Legacy workspace path changed during cleanup; refusing to release its suspended registry row.');
               }
+              // Windows directory junctions must be removed with rmdir;
+              // POSIX directory symlinks are unlinked as filesystem entries.
+              if (process.platform === 'win32') fs.rmdirSync(latest.rootDir);
+              else fs.unlinkSync(latest.rootDir);
             } catch (error) {
               if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
             }
