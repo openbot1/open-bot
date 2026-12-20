@@ -33,11 +33,14 @@ test('CDP helper treats missing or transiently locked files as retryable', async
   }
 });
 
-test('CDP helper fails closed on permanent IO errors and malformed file contents', async (t) => {
+test('CDP helper retries partial files but fails closed on permanent IO errors and malformed contents', async (t) => {
   const dir = await withProfile(t);
   const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
   assert.throws(() => readDevToolsPort(dir, () => { throw denied; }), (error) => error === denied);
-  for (const raw of ['', 'not-a-port\n/devtools/browser/id', '43127\n/not-browser', '0\n/devtools/browser/id', '65536\n/devtools/browser/id']) {
+  for (const partial of ['', '43127\\n']) {
+    assert.equal(readDevToolsPort(dir, () => partial), null, 'a file still being written is retryable');
+  }
+  for (const raw of ['not-a-port\\n/devtools/browser/id', '43127\\n/not-browser', '0\\n/devtools/browser/id', '65536\\n/devtools/browser/id']) {
     assert.throws(() => readDevToolsPort(dir, () => raw), /invalid|non-numeric/i);
   }
 });
