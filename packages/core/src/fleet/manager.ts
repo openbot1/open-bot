@@ -491,7 +491,10 @@ export class FleetManager {
           if (latest.rootDir !== removalRoot) {
             try {
               if (fs.lstatSync(latest.rootDir).isSymbolicLink()) {
-                fs.unlinkSync(latest.rootDir);
+                // Windows directory junctions must be removed with rmdir;
+                // POSIX directory symlinks are unlinked as filesystem entries.
+                if (process.platform === 'win32') fs.rmdirSync(latest.rootDir);
+                else fs.unlinkSync(latest.rootDir);
               }
             } catch (error) {
               if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
