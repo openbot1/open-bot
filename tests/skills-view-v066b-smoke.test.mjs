@@ -365,7 +365,39 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'picking Skills in the menu',
   );
   await waitFor(`document.body.textContent.includes('code-review')`, 15_000, 'builtin skills to list');
+
+  // A long-standing desktop regression hid behind the empty onboarding screenshot:
+  // a bot row can overflow the sidebar once pin/hide/copy/edit actions are present.
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  const sidebarLayout = await evalJs(`(() => {
+    const sidebar = document.querySelector('.sidebar');
+    const row = sidebar?.querySelector('[data-testid="bot-row"]');
+    const nameButton = row?.querySelector(':scope > .bot-item');
+    return {
+      viewport: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      sidebarClientWidth: sidebar?.clientWidth ?? 0,
+      sidebarScrollWidth: sidebar?.scrollWidth ?? Infinity,
+      rowClientWidth: row?.clientWidth ?? 0,
+      rowScrollWidth: row?.scrollWidth ?? Infinity,
+      nameButtonRight: nameButton?.getBoundingClientRect().right ?? Infinity,
+      rowRight: row?.getBoundingClientRect().right ?? 0,
+    };
+  })()`);
+  assert.equal(sidebarLayout.viewport, 1280, 'Skills evidence must use a deterministic desktop viewport');
+  assert.ok(sidebarLayout.sidebarClientWidth > 0, 'the desktop sidebar must be mounted');
+  assert.ok(sidebarLayout.rowClientWidth > 0, 'the seeded sample bot row must be mounted');
+  assert.ok(sidebarLayout.documentWidth <= sidebarLayout.viewport, `the desktop document must not overflow: ${JSON.stringify(sidebarLayout)}`);
+  assert.ok(sidebarLayout.sidebarScrollWidth <= sidebarLayout.sidebarClientWidth, `the sidebar must not scroll horizontally: ${JSON.stringify(sidebarLayout)}`);
+  assert.ok(sidebarLayout.rowScrollWidth <= sidebarLayout.rowClientWidth, `bot actions must fit within their row: ${JSON.stringify(sidebarLayout)}`);
+  assert.ok(sidebarLayout.nameButtonRight <= sidebarLayout.rowRight + 1, 'the bot name button must stay within the action row');
   await saveUiScreenshot('skills-list.png');
+  await sendCdp('Emulation.clearDeviceMetricsOverride');
 
   // View the full SKILL.md of a builtin skill.
   assert.equal(await clickTestId('skill-view-code-review'), true, 'clicking view content on code-review');
