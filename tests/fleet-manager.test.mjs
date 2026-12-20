@@ -351,10 +351,13 @@ test('manager source keeps deleteData suspended and inside the same registry-rem
   assert.ok(helperStart >= 0 && helperEnd > helperStart, 'canonical cleanup helper must be locatable');
   const cleanupHelper = source.slice(helperStart, helperEnd);
   assert.match(cleanupHelper, /fileSystem\.rmSync\(canonicalRoot/);
-  assert.match(cleanupHelper, /fileSystem\.lstatSync\(legacyRoot\)/);
-  assert.match(cleanupHelper, /if \(!aliasEntry\.isSymbolicLink\(\)\)/, 'a replaced non-symlink alias must fail closed');
-  assert.match(cleanupHelper, /platform === 'win32'\) fileSystem\.rmdirSync\(legacyRoot\)/, 'Windows directory junctions must be removed with rmdir');
-  assert.match(cleanupHelper, /else fileSystem\.unlinkSync\(legacyRoot\)/, 'POSIX directory symlinks must be unlinked without following the target');
+  assert.match(cleanupHelper, /fileSystem\.renameSync\(legacyRoot, quarantineRoot\)/, 'the legacy entry must be atomically quarantined before inspection');
+  assert.match(cleanupHelper, /fileSystem\.lstatSync\(quarantineRoot\)/, 'only the quarantined entry is inspected before deletion');
+  assert.match(cleanupHelper, /if \(!aliasEntry\.isSymbolicLink\(\)\)/, 'a quarantined non-symlink alias must fail closed and be preserved');
+  assert.match(cleanupHelper, /platform === 'win32'\) fileSystem\.rmdirSync\(quarantineRoot\)/, 'Windows directory junctions must be removed with rmdir');
+  assert.match(cleanupHelper, /else fileSystem\.unlinkSync\(quarantineRoot\)/, 'POSIX directory symlinks must be unlinked without following the target');
+  assert.match(cleanupHelper, /fileSystem\.lstatSync\(legacyRoot\)/, 'a newly recreated legacy path must be detected after quarantine cleanup');
+  assert.match(cleanupHelper, /Legacy workspace path was recreated during cleanup/);
   assert.match(cleanupHelper, /fileSystem\.existsSync\(canonicalRoot\)/, 'the canonical root must be confirmed absent before releasing its registry ID');
   assert.equal(method.includes('workspace.data-remove'), false, 'no second cleanup transaction may create a reuse window');
 });
