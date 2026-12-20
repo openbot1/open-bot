@@ -321,6 +321,21 @@ test('renderer: late Memory mutations from bot A cannot overwrite bot B after sw
   assert.equal(await evalJs(bodyHas('Không tìm thấy memory.')), false, 'stale bot A error is not shown in bot B');
 });
 
+test('renderer: a failed bot-B load never re-exposes bot-A memory', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__failNextMemoryList()`), undefined, 'inject bot B list failure');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B');
+  await waitFor(bodyHas('Bot B memory load failed.'), 5_000, 'bot B load failure');
+
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`), true, 'bot A row stays hidden after bot B load fails');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-list"]') === null`), true, 'stale memory list is not rendered');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-status"]') === null`), true, 'stale bot A status is not rendered');
+  assert.equal(await evalJs(bodyHas('đang làm open-bot')), false, 'bot A memory content is not shown in bot B');
+});
+
 test('renderer: MemoryView tabs — ArrowLeft/ArrowRight/Home/End keep focus and ARIA state synchronized', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
   await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');

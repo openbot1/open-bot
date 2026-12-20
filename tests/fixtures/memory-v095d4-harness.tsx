@@ -55,6 +55,7 @@ const calls = {
   pendingUpdateResolutions: 0,
 };
 let deferNextMemoryUpdate = false;
+let failNextMemoryListBotId: string | null = null;
 let resolvePendingMemoryUpdate: (() => void) | null = null;
 let selectMemoryBot: ((id: string) => boolean) | null = null;
 
@@ -71,6 +72,7 @@ function installMock(): void {
   calls.blobUrls = [];
   calls.pendingUpdateResolutions = 0;
   deferNextMemoryUpdate = false;
+  failNextMemoryListBotId = null;
   resolvePendingMemoryUpdate = null;
   selectMemoryBot = null;
   // Export downloads a Blob — in the harness, capture the URL instead
@@ -93,6 +95,10 @@ function installMock(): void {
       return Promise.resolve({ ...profile });
     },
     listMemories: (payload: { botId: string; query?: string }) => {
+      if (failNextMemoryListBotId === payload.botId) {
+        failNextMemoryListBotId = null;
+        return Promise.reject(new Error('Bot B memory load failed.'));
+      }
       const q = (payload.query ?? '').toLowerCase();
       const rows = memories.filter(
         (m) => (m.botId === '' || m.botId === payload.botId) &&
@@ -220,4 +226,7 @@ function mountProfile(): boolean {
   if (!selectMemoryBot) return false;
   selectMemoryBot(id);
   return true;
+};
+(window as unknown as { __failNextMemoryList: () => void }).__failNextMemoryList = () => {
+  failNextMemoryListBotId = 'bot-b';
 };

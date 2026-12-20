@@ -147,6 +147,8 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
     // Update the committed bot identity and hide the previous bot's snapshot
     // before paint. This prevents a one-frame cross-bot memory/status flash.
     activeBotIdRef.current = activeBot?.id ?? null;
+    // Never keep the previous bot's rows available if the new bot load fails.
+    setEntries([]);
     setQuery('');
     setEditingId('');
     setEditValue('');
