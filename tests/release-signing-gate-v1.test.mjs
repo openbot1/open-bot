@@ -209,30 +209,3 @@ test('Cosign refuses AppImages without exact protected-main build provenance', (
   assert.ok(block.includes('--deny-self-hosted-runners'));
   assert.ok(block.includes('GH_TOKEN: ${{ github.token }}'));
 });
-
-
-test('Linux AppImage signer verifies protected-main SLSA provenance before Cosign', () => {
-  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
-  assert.ok(jobStart >= 0, 'Linux AppImage signer job must remain present');
-  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
-  assert.ok(job.includes('      contents: write\\n      id-token: write\\n      attestations: read'),
-    'signer may request OIDC and read provenance but must not mint attestations');
-
-  const asset = job.indexOf('Validate the draft release and download the exact asset');
-  const verify = job.indexOf('Verify the exact AppImage build provenance before signing');
-  const cosign = job.indexOf('cosign sign-blob --yes');
-  assert.ok(asset >= 0 && verify > asset && cosign > verify,
-    'provenance verification must happen after exact-asset download and before Cosign');
-  const block = job.slice(verify, cosign);
-  for (const requirement of [
-    'gh attestation verify "$APPIMAGE_PATH"',
-    '--repo "$GITHUB_REPOSITORY"',
-    '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/native-draft-release.yml"',
-    '--source-ref "refs/heads/main"',
-    '--source-digest "$GITHUB_SHA"',
-    '--deny-self-hosted-runners',
-    'set -euo pipefail',
-  ]) {
-    assert.ok(block.includes(requirement), 'SLSA verification is missing binding: ' + requirement);
-  }
-});
