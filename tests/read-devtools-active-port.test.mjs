@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const USER_DATA_DIR = path.join('/tmp', 'open-bot-electron-profile');
@@ -61,4 +62,20 @@ test('rejects port numbers outside the TCP port range', () => {
       `expected invalid port to fail closed: ${JSON.stringify(raw)}`,
     );
   }
+});
+
+
+test('Tasks badge and marketplace renderer smoke uses the shared OS-assigned CDP port helper', () => {
+  const source = readFileSync(
+    new URL('./tasks-badge-marketplace-preview-v077-renderer.test.mjs', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
+  assert.ok(source.includes('childSpawnError'));
+  assert.ok(source.includes('childStderr'));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 200'), false);
 });
