@@ -125,13 +125,13 @@ function workspaceRootPathsOverlap(left: string, right: string): boolean {
 
 type WorkspaceCleanupFileSystem = Pick<
   typeof fs,
-  'rmSync' | 'renameSync' | 'lstatSync' | 'rmdirSync' | 'unlinkSync' | 'existsSync'
+  'rmSync' | 'mkdirSync' | 'renameSync' | 'lstatSync' | 'rmdirSync' | 'unlinkSync' | 'existsSync'
 >;
 
 /**
  * Remove the canonical workspace data root and then its legacy path alias.
- * The alias is atomically moved to a random sibling before inspection, so a
- * replacement at the original path is never mistaken for the entry we checked.
+ * A deterministic, no-overwrite quarantine directory makes interrupted cleanup
+ * visible to retries; an existing marker always fails closed for manual recovery.
  */
 export function removeCanonicalFleetWorkspaceRoot(
   canonicalRoot: string,
@@ -139,42 +139,83 @@ export function removeCanonicalFleetWorkspaceRoot(
   platform: NodeJS.Platform = process.platform,
   fileSystem: WorkspaceCleanupFileSystem = fs,
 ): void {
-  fileSystem.rmSync(canonicalRoot, { recursive: true, force: true });
-  if (legacyRoot !== canonicalRoot) {
-    const quarantineRoot = path.join(
+  const quarantineDir = legacyRoot === canonicalRoot
+    ? undefined
+    : path.join(
       path.dirname(legacyRoot),
-      `.fleet-legacy-cleanup-${randomUUID()}`,
+      `.fleet-cleanup-${createHash('sha256').update(path.resolve(legacyRoot)).digest('hex').slice(0, 24)}`,
     );
-    let movedAlias = false;
+  const quarantineEntry = quarantineDir ? path.join(quarantineDir, 'alias') : undefined;
+
+  if (quarantineDir) {
     try {
-      fileSystem.renameSync(legacyRoot, quarantineRoot);
-      movedAlias = true;
+      fileSystem.lstatSync(quarantineDir);
+      throw new Error(
+        `A prior Fleet cleanup quarantine remains at "${quarantineDir}"; inspect/remove it manually before retrying.`,
+      );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
+  }
 
-    if (movedAlias) {
-      let aliasEntry: ReturnType<typeof fs.lstatSync> | null = null;
+  // Do not delete the canonical root until we know no earlier cleanup left a
+  // quarantine artifact that still needs operator inspection.
+  fileSystem.rmSync(canonicalRoot, { recursive: true, force: true });
+
+  if (quarantineDir && quarantineEntry) {
+    let legacyEntryPresent = true;
+    try {
+      fileSystem.lstatSync(legacyRoot);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') legacyEntryPresent = false;
+      else throw error;
+    }
+
+    if (legacyEntryPresent) {
+      // mkdir is an atomic no-overwrite reservation. A crash leaves a stable
+      // marker that the next retry detects before deleting any more data.
+      fileSystem.mkdirSync(quarantineDir, { mode: 0o700 });
+      let movedAlias = false;
       try {
-        aliasEntry = fileSystem.lstatSync(quarantineRoot);
+        fileSystem.renameSync(legacyRoot, quarantineEntry);
+        movedAlias = true;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw new Error(
+            `Could not move the legacy workspace alias into quarantine "${quarantineDir}"; the suspended row requires manual recovery.`,
+            { cause: error },
+          );
+        }
+        // The alias disappeared before rename. Remove our empty reservation;
+        // the final lstat below still detects any path recreated afterwards.
+        fileSystem.rmdirSync(quarantineDir);
       }
-      if (aliasEntry) {
+
+      if (movedAlias) {
+        let aliasEntry: ReturnType<typeof fs.lstatSync>;
+        try {
+          aliasEntry = fileSystem.lstatSync(quarantineEntry);
+        } catch (error) {
+          throw new Error(
+            `Quarantined workspace alias is unavailable at "${quarantineEntry}"; keep the registry row suspended for manual recovery.`,
+            { cause: error },
+          );
+        }
         if (!aliasEntry.isSymbolicLink()) {
           throw new Error(
-            `Legacy workspace path was not a symlink/junction; preserved at "${quarantineRoot}". Refusing to release its suspended registry row.`,
+            `Legacy workspace path was not a symlink/junction; preserved at "${quarantineEntry}". Refusing to release its suspended registry row.`,
           );
         }
         // Windows directory junctions must be removed with rmdir;
         // POSIX directory symlinks are unlinked as filesystem entries.
-        if (platform === 'win32') fileSystem.rmdirSync(quarantineRoot);
-        else fileSystem.unlinkSync(quarantineRoot);
+        if (platform === 'win32') fileSystem.rmdirSync(quarantineEntry);
+        else fileSystem.unlinkSync(quarantineEntry);
+        fileSystem.rmdirSync(quarantineDir);
       }
     }
 
-    // A concurrent writer may have recreated the old path after the atomic
-    // rename. Preserve it and keep the registry row suspended for recovery.
+    // A concurrent writer may have recreated the old path after quarantine.
+    // Preserve it and keep the registry row suspended for recovery.
     try {
       fileSystem.lstatSync(legacyRoot);
       throw new Error('Legacy workspace path was recreated during cleanup; refusing to release its suspended registry row.');
@@ -182,11 +223,11 @@ export function removeCanonicalFleetWorkspaceRoot(
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
+
   if (fileSystem.existsSync(canonicalRoot)) {
     throw new Error('Canonical workspace data root still exists after recursive cleanup.');
   }
 }
-
 export class FleetManager {
   readonly rootDir: string;
   private readonly probeFn: (deps?: ProbeDeps) => Promise<MachineProfile>;
