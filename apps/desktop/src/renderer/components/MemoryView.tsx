@@ -84,6 +84,11 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   const [tab, setTab] = useState<MemoryTab>('memories');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  // Async mutations may outlive a bot switch. Keep their UI effects scoped to
+  // the bot that initiated them so a late response cannot alter another bot's
+  // entries, editor state or announcements.
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  activeBotIdRef.current = activeBot?.id ?? null;
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: MemoryTab) => {
     const currentIndex = MEMORY_TABS.indexOf(current);
@@ -140,6 +145,13 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   };
 
   useEffect(() => {
+    setQuery('');
+    setEditingId('');
+    setEditValue('');
+    setEditTags('');
+    setConfirmDeleteId('');
+    setError('');
+    setNotice('');
     void load(activeBot?.id ?? null, '');
     return () => {
       loadSequence.current += 1;
@@ -162,27 +174,33 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
 
   const saveEdit = async (entry: MemoryEntryView) => {
     if (!activeBot) return;
+    const operationBotId = activeBot.id;
     setError('');
     try {
       const updated = await window.openBot.updateMemory({
-        botId: activeBot.id,
+        botId: operationBotId,
         id: entry.id,
         value: editValue,
         tags: parseTags(editTags),
       });
+      if (activeBotIdRef.current !== operationBotId) return;
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? updated : e)));
       setEditingId('');
       setNotice(t('memory.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.saveError'));
+      if (activeBotIdRef.current === operationBotId) {
+        setError(e instanceof Error ? e.message : t('memory.saveError'));
+      }
     }
   };
 
   const remove = async (entry: MemoryEntryView) => {
     if (!activeBot) return;
+    const operationBotId = activeBot.id;
     setError('');
     try {
-      const res = await window.openBot.deleteMemory({ botId: activeBot.id, id: entry.id });
+      const res = await window.openBot.deleteMemory({ botId: operationBotId, id: entry.id });
+      if (activeBotIdRef.current !== operationBotId) return;
       if (res.deleted) {
         setEntries((prev) => prev.filter((e) => e.id !== entry.id));
         setNotice(t('memory.deleted'));
@@ -190,27 +208,32 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
         setError(t('memory.deleteError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.deleteError'));
+      if (activeBotIdRef.current === operationBotId) {
+        setError(e instanceof Error ? e.message : t('memory.deleteError'));
+      }
     } finally {
-      setConfirmDeleteId('');
+      if (activeBotIdRef.current === operationBotId) setConfirmDeleteId('');
     }
   };
 
   const exportAll = async () => {
     if (!activeBot) return;
+    const operationBotId = activeBot.id;
     setError('');
     try {
-      const json = await window.openBot.exportMemories({ botId: activeBot.id });
+      const json = await window.openBot.exportMemories({ botId: operationBotId });
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `open-bot-memories-${activeBot.id}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `open-bot-memories-${operationBotId}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setNotice(t('memory.exported'));
+      if (activeBotIdRef.current === operationBotId) setNotice(t('memory.exported'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.exportError'));
+      if (activeBotIdRef.current === operationBotId) {
+        setError(e instanceof Error ? e.message : t('memory.exportError'));
+      }
     }
   };
 
