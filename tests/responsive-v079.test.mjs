@@ -37,6 +37,12 @@ test('responsive: styles.css has breakpoints + collapsed + stacking rules', () =
   assert.ok(css.includes('.sidebar.collapsed .sidebar-note'), 'collapsed phải ẩn ghi chú local-first');
   assert.ok(css.includes('.sidebar.collapsed .empty'), 'collapsed rail phải ẩn empty-state copy');
   assert.match(css, /\.sidebar\.collapsed \.sidebar-nav-dropdown\s*\{[^}]*width:\s*220px/);
+  // Nested name buttons share the row with pin/hide/copy/edit actions;
+  // they must shrink into remaining space instead of forcing sidebar overflow.
+  assert.match(css, /\.bot-item > \.bot-item\\s*\\{[^}]*width:\\s*auto/);
+  assert.match(css, /\.bot-item > \.bot-item\\s*\\{[^}]*min-width:\\s*0/);
+  assert.match(css, /\.bot-item > \.bot-item\\s*\\{[^}]*flex:\\s*1 1 0/);
+  assert.match(css, /\.bot-item > \.bot-item \.name\\s*\\{[^}]*min-width:\\s*0/);
   // Group columns + tray stack at 720px.
   assert.ok(css.includes('.group-layout { flex: 1; display: flex;'), 'group-layout class');
   assert.ok(css.includes('.group-side { width: 260px;'), 'group-side class');
