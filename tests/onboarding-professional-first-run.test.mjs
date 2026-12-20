@@ -61,7 +61,8 @@ test('creation actions preserve callback wiring and announce busy or error state
   assert.match(source, /role="alert"/);
 });
 
-test('the app main pane stays viewport-bounded so onboarding has one vertical scroll owner', () => {
+test('the app shell stays viewport-bounded so onboarding has one vertical scroll owner', () => {
+  assert.match(appStyles, /html, body, #root \{[^}]*height: 100%;[^}]*overflow: hidden;/);
   assert.match(appStyles, /\.main \{[^}]*min-height: 0;/);
 });
 
