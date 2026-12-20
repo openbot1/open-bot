@@ -111,6 +111,23 @@ test('post-upload checks require draft state, uploaded assets, positive size and
   assert.equal(WORKFLOW.split('/^sha256:[a-f0-9]{64}$/i').length - 1, 3);
 });
 
+test('Linux AppImage build receives pinned SLSA provenance before its asset can be signed', () => {
+  const jobStart = WORKFLOW.indexOf('  release-linux:\\n');
+  assert.ok(jobStart >= 0, 'Linux release job must remain present');
+  const job = WORKFLOW.slice(jobStart);
+  assert.match(job, /^    permissions:\\n      contents: write\\n      id-token: write\\n      attestations: write\\n      artifact-metadata: write$/m);
+  assert.ok(job.includes('appimages=(apps/desktop/release/*.AppImage)'));
+  assert.ok(job.includes('Expected exactly one x64 AppImage in apps/desktop/release'));
+  const select = job.indexOf('Select the single AppImage built for this release');
+  const build = job.indexOf('run: npm run release:linux');
+  const attest = job.indexOf('Attest AppImage build provenance');
+  const confirm = job.indexOf('Confirm GitHub kept the Release as a draft and uploaded AppImage assets');
+  assert.ok(select > build && attest > select && confirm > attest,
+    'only the completed native build output is attested, before workflow confirmation');
+  assert.ok(job.includes('uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2'));
+  assert.ok(job.includes('subject-path: ${{ steps.appimage.outputs.path }}'));
+});
+
 test('release guide documents protected-main dispatch, the pinned toolchain and manual draft targets', () => {
   assert.ok(GUIDE.includes('Native draft release workflow'));
   assert.ok(GUIDE.includes('Environment named `release`'));
