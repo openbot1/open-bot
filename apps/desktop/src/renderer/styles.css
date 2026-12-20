@@ -86,6 +86,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
    take only the remaining space instead of claiming the full row width. */
 .bot-item > .bot-item { width: auto; min-width: 0; flex: 1 1 0; }
 .bot-item > .bot-item .name { min-width: 0; }
+/* Keep the sidebar's multi-action bot/thread rows within the narrow rail. */
+.sidebar > .bot-item { gap: 5px; padding-inline: 6px; }
 .bot-item .meta { font-size: 12px; color: var(--text-dim); display: block; }
 /* v0.77 (UI parity §3.3): bot short description under the name — same
    treatment as .meta (dim, one line, ellipsis). */
