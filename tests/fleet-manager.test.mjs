@@ -256,10 +256,12 @@ test('manager source keeps deleteData suspended and inside the same registry-rem
     'registry removal and data cleanup must share exactly one audit lock/transaction',
   );
   const suspend = method.indexOf("setFleetWorkspaceStatus(this.listWorkspaces(), id, 'suspended')");
-  const cleanup = method.indexOf('fs.rmSync(latest.rootDir');
+  const cleanup = method.indexOf('fs.rmSync(removalRoot');
   const remove = method.indexOf('removeFleetWorkspace(this.listWorkspaces(), id)');
   assert.ok(suspend >= 0 && suspend < cleanup, 'the registry must become unavailable before data cleanup');
-  assert.ok(cleanup > suspend && cleanup < remove, 'the data root must be deleted before releasing its registry ID');
+  assert.ok(cleanup > suspend && cleanup < remove, 'the canonical data root must be deleted before releasing its registry ID');
+  assert.match(method, /fs\.lstatSync\(latest\.rootDir\)/, 'a final legacy symlink entry must be removed after canonical data cleanup');
+  assert.match(method, /fs\.existsSync\(removalRoot\)/, 'the canonical root must be confirmed absent before releasing its registry ID');
   assert.match(method, /data cleanup failed; its registry entry remains suspended for manual recovery/);
   assert.equal(method.includes('workspace.data-remove'), false, 'no second cleanup transaction may create a reuse window');
 });
