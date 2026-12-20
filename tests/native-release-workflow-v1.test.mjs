@@ -140,3 +140,9 @@ test('release guide documents protected-main dispatch, the pinned toolchain and 
   assert.ok(GUIDE.includes('gh workflow run native-draft-release.yml --ref main -f release_tag="$TAG"'));
   assert.ok(GUIDE.includes('never publishes the Release automatically'));
 });
+
+
+test('native release revalidates remote tag/source before packaging and after each target upload', () => {
+  assert.equal(WORKFLOW.split('node scripts/verify-release-tag.mjs').length - 1, 3);
+  assert.equal(WORKFLOW.split('SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}').length - 1, 6);
+});

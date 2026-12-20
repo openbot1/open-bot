@@ -32,13 +32,22 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Checkout the immutable protected-main dispatch commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Verify release tag resolves to the protected main dispatch commit
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/verify-release-tag.mjs
 
           fail() {
             echo "::error::$1"
@@ -75,10 +84,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ github.sha }}
           APPIMAGE_NAME: ${{ inputs.appimage_asset }}
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/verify-release-tag.mjs
 
           fail() {
             echo "::error::$1"
@@ -177,6 +188,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ github.sha }}
           APPIMAGE_NAME: ${{ inputs.appimage_asset }}
           APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}
           APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}
@@ -184,6 +196,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/verify-release-tag.mjs
 
           ref_json="$(gh api -H "Accept: application/vnd.github+json" \
             "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
@@ -258,6 +271,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ github.sha }}
           APPIMAGE_NAME: ${{ inputs.appimage_asset }}
           APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}
           APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}
@@ -265,6 +279,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/verify-release-tag.mjs
 
           ref_json="$(gh api -H "Accept: application/vnd.github+json" \
             "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
@@ -304,6 +319,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ github.sha }}
           APPIMAGE_NAME: ${{ inputs.appimage_asset }}
           APPIMAGE_ASSET_ID: ${{ steps.artifact.outputs.asset_id }}
           APPIMAGE_ASSET_SIZE: ${{ steps.artifact.outputs.asset_size }}
@@ -328,6 +344,7 @@ jobs:
             exit 1
           }
           gh release upload "$RELEASE_TAG" "$BUNDLE_PATH" --repo "$GITHUB_REPOSITORY"
+          node scripts/verify-release-tag.mjs
 
           # Re-resolve the tag after upload as well: if it moved during the
           # upload window, this run must fail and the release must remain draft.

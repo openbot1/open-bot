@@ -247,3 +247,15 @@ test('native draft packaging and AppImage signing serialize asset mutations per 
   assert.ok(RELEASE_WORKFLOW.includes('cancel-in-progress: false'));
   assert.ok(APPIMAGE_SIGNING_WORKFLOW.includes('cancel-in-progress: false'));
 });
+
+
+test('AppImage signing checks out immutable main and verifies the version tag at every signing boundary', () => {
+  const jobStart = APPIMAGE_SIGNING_WORKFLOW.indexOf('  sign-linux-appimage:');
+  assert.ok(jobStart >= 0, 'AppImage signing job must remain present');
+  const job = APPIMAGE_SIGNING_WORKFLOW.slice(jobStart);
+  assert.match(job, /uses: actions\\/checkout@d23441a48e516b6c34aea4fa41551a30e30af803/);
+  assert.match(job, /ref: \\u0024\\{\\{ github\\.sha \\}\\}/);
+  assert.match(job, /^    environment: release$/m);
+  assert.equal(job.split('node scripts/verify-release-tag.mjs').length - 1, 5);
+  assert.match(job, /^      id-token: write$/m);
+});

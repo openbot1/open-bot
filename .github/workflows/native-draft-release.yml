@@ -150,12 +150,21 @@ jobs:
       - name: Build, sign, notarize and upload to the draft Release
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: npm run release:mac
+
+      - name: Re-verify remote release tag after native asset upload
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}
+        run: node scripts/verify-release-tag.mjs
 
       - name: Confirm GitHub kept the Release as a draft and uploaded DMG assets
         env:
@@ -237,9 +246,18 @@ jobs:
       - name: Build, Authenticode-sign and upload to the draft Release
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run release:win
+
+      - name: Re-verify remote release tag after native asset upload
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}
+        run: node scripts/verify-release-tag.mjs
 
       - name: Confirm GitHub kept the Release as a draft and uploaded NSIS assets
         shell: bash
@@ -325,7 +343,16 @@ jobs:
       - name: Build and upload the unsigned AppImage to the draft Release
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}
         run: npm run release:linux
+
+      - name: Re-verify remote release tag after native asset upload
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ needs.validate-release-ref.outputs.source_sha }}
+        run: node scripts/verify-release-tag.mjs
 
       - name: Select the single AppImage built for this release
         id: appimage
