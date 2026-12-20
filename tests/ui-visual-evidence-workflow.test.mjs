@@ -15,6 +15,8 @@ test('UI screenshot evidence workflow is read-only and uses immutable action pin
   assert.ok(workflow.includes('artifacts/ui-acceptance/*.png'));
   assert.ok(workflow.includes('retention-days: 14'));
   assert.ok(workflow.includes('if-no-files-found: error'), 'missing visual evidence must fail the workflow');
+  assert.ok(workflow.includes('apps/desktop/src/renderer/styles.css'), 'global responsive CSS changes must trigger visual evidence');
+  assert.ok(workflow.includes('tests/responsive-v079.test.mjs'), 'responsive contract changes must trigger visual evidence');
   assert.ok(workflow.includes('Verify the complete visual evidence matrix'));
   for (const image of ['onboarding-1280.png', 'onboarding-960.png', 'onboarding-800.png', 'onboarding-390.png', 'onboarding-390-actions.png', 'skills-list.png', 'skills-code-review-detail.png']) {
     assert.ok(workflow.includes(image), `visual evidence matrix must require ${image}`);
