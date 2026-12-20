@@ -409,11 +409,27 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
   assert.equal(dismissFocus.outlineWidth, '2px', 'Skip for now focus outline must remain at least 2px wide');
   assert.equal(dismissFocus.visible, true, 'Skip for now focus target must be visible');
 
-  assert.equal(await clickButtonByText('Tạo bot mẫu'), true, 'clicking the sample-bot button');
+  // Re-enter the native click handler before the first event unwinds. This
+  // exercises the synchronous useRef guard rather than relying only on the
+  // React disabled-state render to prevent a second sample-bot transaction.
+  const reentrantSampleCreate = await evalJs(`(() => {
+    const button = document.querySelector('.onboarding-create-sample');
+    if (!button || button.disabled) return false;
+    button.addEventListener('click', () => button.click(), { once: true });
+    button.click();
+    return true;
+  })()`);
+  assert.equal(reentrantSampleCreate, true, 'dispatching a re-entrant sample-bot click');
   await waitFor(
     `!document.querySelector('.onboarding') && !!document.querySelector('.chat-input textarea')`,
     30_000,
     'chat to appear after sample-bot creation',
+  );
+  const createdSampleCount = await evalJs(`document.querySelectorAll('[data-testid="bot-row"]').length`);
+  assert.equal(
+    createdSampleCount,
+    1,
+    'a re-entrant duplicate click must persist exactly one sample bot',
   );
 
   // Open Skills from the nav menu.
