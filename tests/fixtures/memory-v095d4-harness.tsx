@@ -14,6 +14,7 @@
  * assertions check the real Vietnamese strings.
  */
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import MemoryView from '../../apps/desktop/src/renderer/components/MemoryView';
 import ProfileSection from '../../apps/desktop/src/renderer/components/ProfileSection';
@@ -55,7 +56,7 @@ const calls = {
 };
 let deferNextMemoryUpdate = false;
 let resolvePendingMemoryUpdate: (() => void) | null = null;
-let selectMemoryBot: ((id: string) => void) | null = null;
+let selectMemoryBot: ((id: string) => boolean) | null = null;
 
 function installMock(): void {
   memories = [{ ...MEM1 }, { ...MEM2 }];
@@ -151,7 +152,11 @@ function MemoryHarness() {
     if (id === 'bot-b' && !memories.some((entry) => entry.id === MEM3.id)) {
       memories = [...memories, { ...MEM3 }];
     }
-    setSelectedBotId(id);
+    flushSync(() => setSelectedBotId(id));
+    // The parent has committed the new bot prop and its layout effects have
+    // run, but the new bot's async list has not resolved yet.
+    return document.querySelector('[data-testid="memory-row-mem-2"]') === null
+      && document.querySelector('[data-testid="memory-status"]') === null;
   };
   return (
     <MemoryView
