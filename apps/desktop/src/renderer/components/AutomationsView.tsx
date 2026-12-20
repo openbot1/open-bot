@@ -855,6 +855,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             type="button"
             id="automations-tab-list"
             role="tab"
+            aria-controls="automations-panel-list"
             aria-selected={tab === 'list'}
             tabIndex={tab === 'list' ? 0 : -1}
             className={`automation-workspace-tab${tab === 'list' ? ' is-selected' : ''}`}
@@ -868,6 +869,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             type="button"
             id="automations-tab-history"
             role="tab"
+            aria-controls="automations-panel-history"
             aria-selected={tab === 'history'}
             tabIndex={tab === 'history' ? 0 : -1}
             className={`automation-workspace-tab${tab === 'history' ? ' is-selected' : ''}`}
