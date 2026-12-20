@@ -380,7 +380,7 @@ If a helper does not inherit the SID, a broker can start a child with a differen
 
 **AppContainer loopback is a separate policy gate (normative):**
 
-- Do not assume that a WFP ALE permit for the reserved proxy port overrides AppContainer's own loopback isolation. Microsoft documents that AppContainer loopback is blocked by default and that the loopback isolation rules are separate from ordinary network capabilities.
+- AppContainer loopback is blocked by default. A WFP ALE permit does not override AppContainer's own loopback isolation; do not assume that permitting the reserved proxy port at WFP also makes that loopback connection reachable. Microsoft's documentation treats AppContainer loopback as a separate isolation policy from ordinary network capabilities.
 - The native spike must prove that the actual signed/distributed browser-runner can reach only the exact host-side proxy endpoint while all other loopback ports remain blocked. The proof must be on a clean supported Windows installation, not only on a developer workstation with an existing loopback exemption.
 - Do not use `CheckNetIsolation.exe LoopbackExempt` or `NetworkIsolationSetAppContainerConfig` as a production installation step. Microsoft's documentation describes these as local debugging/test mechanisms; do not add or mutate a machine-wide AppContainer exemption list to make Browser work.
 - If the selected packaging model relies on manifest `LoopbackAccessRules`, record how those rules apply to the per-session browser-runner identity and verify the deployed package manifest. Microsoft documents those rules as TCP-only; they do not authorize UDP and must never weaken the default-deny UDP policy.
