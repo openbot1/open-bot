@@ -600,6 +600,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                     aria-label={`${t('memory.edit')}: ${entry.key}`}
                     value={editValue}
                     data-testid={`memory-edit-value-${entry.id}`}
+                    disabled={mutationPending}
                     onChange={(e) => setEditValue(e.target.value)}
                     rows={3}
                   />
@@ -609,6 +610,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                       type="text"
                       value={editTags}
                       data-testid={`memory-edit-tags-${entry.id}`}
+                      disabled={mutationPending}
                       onChange={(e) => setEditTags(e.target.value)}
                       placeholder={t('memory.tagsPlaceholder')}
                     />

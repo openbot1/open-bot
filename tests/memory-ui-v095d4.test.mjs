@@ -367,6 +367,8 @@ test('renderer: late Memory mutations from bot A cannot overwrite bot B after sw
   assert.equal(await evalJs(clickTestId('memory-save-mem-2')), true, 'start async save on bot A');
   await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'bot A save request reached the host');
   assert.equal(await evalJs(`document.querySelector('[data-testid="memory-save-mem-2"]')?.disabled`), true, 'save button is disabled while the host mutation is pending');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-2"]')?.disabled`), true, 'value editor is disabled while the save is pending');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-tags-mem-2"]')?.disabled`), true, 'tags editor is disabled while the save is pending');
   assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates.length`), 1, 'a pending save is not submitted twice');
   assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates[0].botId`), 'bot-a');
 
