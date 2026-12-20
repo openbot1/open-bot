@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import './SkillsView.css';
 
@@ -22,6 +22,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [viewing, setViewing] = useState('');
   const [viewContent, setViewContent] = useState('');
   const [viewLoading, setViewLoading] = useState(false);
+  // Ignore a slow readSkill response after another skill is opened or the panel closes.
+  const skillReadSequenceRef = useRef(0);
   // v0.66b: form to install a new skill from pasted text.
   const [installName, setInstallName] = useState('');
   const [installContent, setInstallContent] = useState('');
@@ -42,6 +44,9 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   };
   useEffect(() => {
     void load();
+    return () => {
+      skillReadSequenceRef.current += 1;
+    };
   }, []);
 
   const toggle = async (name: string, enabled: boolean) => {
@@ -69,24 +74,34 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
 
   // v0.66b: open/close the panel showing one skill's full SKILL.md.
   // The content loads on demand (not preloaded for every listed skill).
+  const closeSkillContent = () => {
+    skillReadSequenceRef.current += 1;
+    setViewing('');
+    setViewContent('');
+    setViewLoading(false);
+  };
+
   const viewSkill = async (name: string) => {
     if (viewing === name) {
-      setViewing('');
-      setViewContent('');
+      closeSkillContent();
       return;
     }
+    const requestId = ++skillReadSequenceRef.current;
     setViewing(name);
     setViewContent('');
     setViewLoading(true);
     try {
       const res = await window.openBot.readSkill(name);
+      if (requestId !== skillReadSequenceRef.current) return;
       setViewContent(res.content);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('skills.readError'));
-      setViewing('');
+      if (requestId === skillReadSequenceRef.current) {
+        setError(e instanceof Error ? e.message : t('skills.readError'));
+        setViewing('');
+      }
     } finally {
-      setViewLoading(false);
+      if (requestId === skillReadSequenceRef.current) setViewLoading(false);
     }
   };
 
@@ -102,8 +117,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setInstallSuccess(t('skills.installSuccess', { name: installed.name }));
       setInstallName('');
       setInstallContent('');
-      setViewing('');
-      setViewContent('');
+      closeSkillContent();
       await load();
     } catch (e) {
       setInstallError(e instanceof Error ? e.message : t('skills.installError'));
@@ -163,7 +177,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
                 </pre>
               )}
               {!viewLoading && viewContent && (
-                <button className="btn secondary" onClick={() => { setViewing(''); setViewContent(''); }}>
+                <button className="btn secondary" onClick={closeSkillContent}>
                   {t('skills.close')}
                 </button>
               )}
