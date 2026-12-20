@@ -220,6 +220,8 @@ export default function App() {
     }
   });
   const [sampleCreating, setSampleCreating] = useState(false);
+  // Guard the async handler synchronously so rapid/re-entrant calls cannot create duplicate sample bots.
+  const sampleCreatingRef = useRef(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
   // v0.62 (UI-13): command palette (Cmd/Ctrl+K) + text the palette asks
   // the composer to insert (a picked slash command). `nonce` dedupes:
@@ -1071,6 +1073,8 @@ export default function App() {
 
   /** v0.60 (UI-10): one-click sample bot from the built-in templates. */
   const createSampleBot = async () => {
+    if (sampleCreatingRef.current) return;
+    sampleCreatingRef.current = true;
     setSampleError(null);
     setSampleCreating(true);
     try {
@@ -1086,6 +1090,7 @@ export default function App() {
     } catch (e) {
       setSampleError(e instanceof Error ? e.message : t('app.loadBotsError'));
     } finally {
+      sampleCreatingRef.current = false;
       setSampleCreating(false);
     }
   };
