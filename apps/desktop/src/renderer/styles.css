@@ -82,6 +82,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .bot-item:hover { background: var(--bg-chat); }
 .bot-item.active { background: var(--bubble-bot); border-color: var(--border); }
 .bot-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The outer sidebar row also hosts action buttons. Let the nested name button
+   take only the remaining space instead of claiming the full row width. */
+.bot-item > .bot-item { width: auto; min-width: 0; flex: 1 1 0; }
+.bot-item > .bot-item .name { min-width: 0; }
 .bot-item .meta { font-size: 12px; color: var(--text-dim); display: block; }
 /* v0.77 (UI parity §3.3): bot short description under the name — same
    treatment as .meta (dim, one line, ellipsis). */
