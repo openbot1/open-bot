@@ -26,7 +26,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from './cdp-active-port.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -92,7 +92,7 @@ async function connectCdp() {
   let activePort = null;
   while (Date.now() < deadline) {
     try {
-      activePort = await readDevToolsPort(electronUserDataDir);
+      activePort = readDevToolsPort(electronUserDataDir);
       if (activePort !== null) {
         const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
         if (response.ok) {
