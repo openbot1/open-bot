@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../apps/desktop/src/renderer/components/MemoryView.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../apps/desktop/src/renderer/components/MemoryView.css', import.meta.url), 'utf8');
+const packagedVerifier = readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
 
 test('Memory workspace exposes a keyboard-operable tablist and labelled panel', () => {
   assert.match(source, /role="tablist"/);
@@ -37,4 +38,12 @@ test('Memory workspace protects newer bot/search snapshots from stale loads', ()
   assert.match(source, /if \(requestId !== loadSequence\.current\) return/);
   assert.match(source, /if \(requestId === loadSequence\.current\) setLoading\(false\)/);
   assert.match(source, /loadSequence\.current \+= 1/);
+});
+
+test('packaged Electron smoke mounts the real Memory route and verifies all 14 tab destinations', () => {
+  assert.match(packagedVerifier, /\[data-nav-key="memory"\]/);
+  assert.match(packagedVerifier, /document\.querySelector\('\.memory-workspace'\)/);
+  assert.match(packagedVerifier, /memorySurface\.tabCount, 14/);
+  assert.match(packagedVerifier, /memorySurface\.selectedCount, 1/);
+  assert.match(packagedVerifier, /memorySurface\.panelLabelledBy, memorySurface\.selectedId/);
 });
