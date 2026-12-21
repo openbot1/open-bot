@@ -196,12 +196,13 @@ test('durable-only Vault read treats expired entries as absent without rewriting
   const dir = tempDir();
   const storePath = path.join(dir, 'vault.json');
   const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
-  const savedAt = Date.now();
-  opened.vault.setSecret('provider', 'openai', 'short-lived-key', { maxAgeMs: 1_000 });
-  const before = fs.readFileSync(storePath);
   const originalNow = Date.now;
+  const savedAt = originalNow();
 
   try {
+    Date.now = () => savedAt;
+    opened.vault.setSecret('provider', 'openai', 'short-lived-key', { maxAgeMs: 1_000 });
+    const before = fs.readFileSync(storePath);
     Date.now = () => savedAt + 1_000;
     assert.equal(opened.vault.getDurableSecret('provider', 'openai'), null);
     assert.deepEqual(
