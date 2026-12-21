@@ -215,8 +215,11 @@ async function launchHarness() {
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 app.whenReady().then(() => {
+  const visualEvidence = process.env.UI_VISUAL_EVIDENCE === '1';
   const win = new BrowserWindow({
-    width: 1000, height: 750,
+    // Keep the native renderer surface equal to the desktop evidence viewport;
+    // CDP viewport emulation alone cannot enlarge a smaller native window.
+    width: visualEvidence ? 1280 : 1000, height: visualEvidence ? 900 : 750,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.loadFile(path.join(__dirname, 'harness.html'));
