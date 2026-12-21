@@ -1490,6 +1490,17 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         </section>
         );
       })}
+      {tab !== 'list' && (
+        <div
+          id="automations-panel-list"
+          className="automation-workspace-panel"
+          role="tabpanel"
+          aria-labelledby="automations-tab-list"
+          tabIndex={0}
+          hidden
+          data-testid="automations-inactive-panel-list"
+        />
+      )}
       {tab === 'history' && (
         <section
           className="card automation-workspace-panel"
@@ -1592,6 +1603,17 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             </div>
           )}
         </section>
+      )}
+      {tab !== 'history' && (
+        <section
+          className="card automation-workspace-panel"
+          id="automations-panel-history"
+          role="tabpanel"
+          aria-labelledby="automations-tab-history"
+          tabIndex={0}
+          hidden
+          data-testid="automations-inactive-panel-history"
+        />
       )}
       {pendingConfirm && (
         <ConfirmModal
