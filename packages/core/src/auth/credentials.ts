@@ -60,6 +60,17 @@ export interface CredentialMigrationReport {
  * enough: the destination must be confirmed durable before source deletion.
  */
 export function migrateCredentials(vault: Vault): CredentialMigrationReport {
+  // This helper is safe to call defensively, even outside desktop bootstrap:
+  // NO_STORAGE is process-lifetime memory only, so moving credentials here
+  // would create a destination that disappears on restart. Leave every source
+  // untouched and report the outstanding namespace findings instead.
+  if (vault.isNoStorage()) {
+    return {
+      moved: [],
+      skipped: auditCredentialNamespaces(vault).map((finding) => `${finding} (NO_STORAGE enabled; deferred)`),
+    };
+  }
+
   const moved: CredentialMigrationMove[] = [];
   const skipped: string[] = [];
 
