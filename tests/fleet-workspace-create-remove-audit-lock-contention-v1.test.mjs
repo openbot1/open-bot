@@ -87,7 +87,7 @@ test('FleetManager.createWorkspace does not publish registry or data root before
       }, 'fixture');
       const registryPath = join(rootDir, 'fleet.json');
       const registryBefore = readFileSync(registryPath, 'utf8');
-            const createdRoot = join(rootDir, 'workspaces', 'create-lock-target');
+      const createdRoot = join(rootDir, 'workspaces', 'create-lock-target');
       const releasePath = join(rootDir, 'release-create-audit-holder');
 
       const holderSource = [
