@@ -1198,18 +1198,20 @@ test('manager source keeps file reads/writes and removal on the same workspace a
 test('manager: denied workspace write waits for audit lease and records file.write-denied', async () => {
   const { rootDir, manager } = makeManager();
   let holder;
+  let holderExit;
   try {
     const workspace = await manager.createWorkspace({ name: 'write-denied-audit', osUser: 'write-denied-audit' }, 'root');
     const auditModuleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
     const outsideName = `fleet-write-denied-outside-${workspace.id}.txt`;
     const outsidePath = path.join(workspace.rootDir, '..', outsideName);
+    const readyMarker = 'FLEET_WRITE_DENIED_AUDIT_LOCK_HELD';
     const holderSource = `
       import { withFleetAuditTransactionAsync } from ${JSON.stringify(auditModuleUrl)};
       await withFleetAuditTransactionAsync(
         ${JSON.stringify(rootDir)},
         { actor: 'lock-holder', action: 'test.write-denied-lock-holder', target: ${JSON.stringify(`workspace:${workspace.id}`)} },
         async () => {
-          process.stdout.write('FLEET_WRITE_DENIED_AUDIT_LOCK_HELD\\n');
+          process.stdout.write(${JSON.stringify(readyMarker)});
           await new Promise((resolve) => setTimeout(resolve, 800));
         },
       );
@@ -1223,30 +1225,39 @@ test('manager: denied workspace write waits for audit lease and records file.wri
     holder.stderr.setEncoding('utf8');
     holder.stdout.on('data', (chunk) => { output += chunk; });
     holder.stderr.on('data', (chunk) => { stderr += chunk; });
-    const holderExit = new Promise((resolve, reject) => {
-      holder.once('error', reject);
-      holder.once('exit', (code, signal) => {
-        if (code === 0) resolve({ code, signal });
-        else reject(new Error(`audit lock holder failed (code=${code}, signal=${signal}): ${stderr}`));
-      });
+    holderExit = new Promise((resolve) => {
+      holder.once('exit', (code, signal) => resolve({ code, signal }));
     });
 
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(
-        `audit lock holder did not publish its readiness marker: ${stderr}`,
-      )), 5_000);
-      holder.stdout.on('data', () => {
-        if (output.includes('FLEET_WRITE_DENIED_AUDIT_LOCK_HELD\\n')) {
-          clearTimeout(timer);
+      const cleanup = () => {
+        clearTimeout(timer);
+        holder.stdout.off('data', onData);
+        holder.off('exit', onExit);
+      };
+      const onData = () => {
+        if (output.includes(readyMarker)) {
+          cleanup();
           resolve();
         }
-      });
-      holder.once('exit', (code, signal) => {
-        if (!output.includes('FLEET_WRITE_DENIED_AUDIT_LOCK_HELD\\n')) {
-          clearTimeout(timer);
+      };
+      const onExit = (code, signal) => {
+        if (!output.includes(readyMarker)) {
+          cleanup();
           reject(new Error(`audit lock holder exited before acquiring the lease (code=${code}, signal=${signal}): ${stderr}`));
         }
-      });
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`audit lock holder did not publish its readiness marker: ${stderr}`));
+      }, 5_000);
+      if (output.includes(readyMarker)) {
+        cleanup();
+        resolve();
+        return;
+      }
+      holder.stdout.on('data', onData);
+      holder.once('exit', onExit);
     });
 
     assert.equal(fs.existsSync(path.join(rootDir, 'fleet.jsonl.lock')), true,
@@ -1261,7 +1272,8 @@ test('manager: denied workspace write waits for audit lease and records file.wri
       },
     );
     const waitedMs = Date.now() - startedAt;
-    await holderExit;
+    const holderResult = await holderExit;
+    assert.equal(holderResult.code, 0, `audit lock holder must exit successfully: ${stderr}`);
 
     assert.ok(waitedMs >= 200,
       `the denied writer must wait for the held audit lease before returning; waited ${waitedMs}ms`);
@@ -1276,7 +1288,10 @@ test('manager: denied workspace write waits for audit lease and records file.wri
     assert.equal(denied[0].detail?.relPath, `../${outsideName}`);
     assert.equal(manager.verifyAudit().ok, true, 'the denial event must retain the valid shared audit hash chain');
   } finally {
-    if (holder && holder.exitCode === null && holder.signalCode === null) holder.kill();
+    if (holder && holder.exitCode === null && holder.signalCode === null) {
+      holder.kill();
+      if (holderExit) await holderExit;
+    }
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
