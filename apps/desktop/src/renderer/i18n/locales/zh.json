@@ -799,6 +799,7 @@
   "chat.attachmentTruncated": "（已截断：仅包含前 {taken} 个——原文件共 {total} 个。）",
   "chat.autoApprove": "自动批准工具",
   "chat.closeImagePreview": "关闭图片预览",
+  "chat.codeBlockRegion": "可滚动代码块",
   "chat.copiedCode": "已复制",
   "chat.copiedMessage": "已复制",
   "chat.copyCode": "复制代码",
