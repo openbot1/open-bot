@@ -42,13 +42,15 @@ test('host resource ratios become bounded integer percentages', () => {
   assert.equal(ratioToPercent(Number.POSITIVE_INFINITY), null);
 });
 
-test('free-space ratios are inverted into bounded used-space percentages', () => {
-  assert.equal(usedPercentFromFreeRatio(1), 0);
-  assert.equal(usedPercentFromFreeRatio(0.75), 25);
-  assert.equal(usedPercentFromFreeRatio(0), 100);
-  assert.equal(usedPercentFromFreeRatio(-1), 100);
-  assert.equal(usedPercentFromFreeRatio(2), 0);
-  assert.equal(usedPercentFromFreeRatio(Number.NaN), null);
+test('free-space ratios require valid capacity and become bounded used-space percentages', () => {
+  assert.equal(usedPercentFromFreeRatio(1, 100), 0);
+  assert.equal(usedPercentFromFreeRatio(0.75, 100), 25);
+  assert.equal(usedPercentFromFreeRatio(0, 100), 100);
+  assert.equal(usedPercentFromFreeRatio(-1, 100), 100);
+  assert.equal(usedPercentFromFreeRatio(2, 100), 0);
+  assert.equal(usedPercentFromFreeRatio(Number.NaN, 100), null);
+  assert.equal(usedPercentFromFreeRatio(0, 0), null, 'zero capacity must not appear as 100% used');
+  assert.equal(usedPercentFromFreeRatio(0, Number.NaN), null);
 });
 
 test('Computers host probe delegates to a read-only summary component', () => {
