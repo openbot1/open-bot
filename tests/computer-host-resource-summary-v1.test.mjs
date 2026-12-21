@@ -108,7 +108,7 @@ test('resource cards use theme tokens, responsive columns and forced-colors over
 });
 
 test('Paper warning copy uses primary ink on its chat-surface background', () => {
-  const warningRule = STYLES.match(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/);
+  const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
   assert.ok(warningRule, 'warning text has a scoped style rule');
   assert.match(warningRule[1], /color:\s*var\(--text\)/);
 });
