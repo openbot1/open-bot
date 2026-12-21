@@ -101,7 +101,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
     let writer;
     let writerCompleted = false;
     try {
-      await waitForMarker(holder, 'FLEET_SERVICE_AUDIT_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_SERVICE_AUDIT_LOCK_HELD\n', () => holderStderr);
       const writerSource = `
         import { spawn } from 'node:child_process';
         import { writeFileSync } from 'node:fs';
@@ -133,7 +133,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      const writerMarker = waitForMarker(writer, 'FLEET_SERVICE_STOPPED:stopped\\n', () => writerStderr);
+      const writerMarker = waitForMarker(writer, 'FLEET_SERVICE_STOPPED:stopped\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       // startService must acquire the shared audit lease before its spawn callback can run.
