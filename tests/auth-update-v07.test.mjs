@@ -226,6 +226,50 @@ test('credentials: conflict at destination is skipped, never overwritten', () =>
   assert.equal(CREDENTIAL_NAMESPACES.apiKey, 'provider');
 });
 
+test('credentials: matching session-only destination is durably promoted before source deletion', () => {
+  const dir = makeTempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const vault = new Vault({ storePath });
+  vault.setSecret('oauth', 'google', 'refresh-old');
+  vault.setSecret('oauth-refresh', 'google', 'refresh-old', { saveToVault: false });
+
+  assert.equal(vault.getSecret('oauth-refresh', 'google'), 'refresh-old');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), null);
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'refresh-old');
+
+  // A fresh Vault instance proves the destination survives process restart.
+  const reopened = new Vault({ storePath });
+  assert.equal(reopened.getSecret('oauth-refresh', 'google'), 'refresh-old');
+});
+
+test('credentials: failed durable verification preserves source and a later retry completes safely', () => {
+  const dir = makeTempDir();
+  const vault = makeVault(dir);
+  vault.setSecret('oauth', 'google', 'refresh-old');
+  const readDurable = vault.getDurableSecret.bind(vault);
+  let probes = 0;
+  vault.getDurableSecret = () => {
+    probes += 1;
+    return null;
+  };
+
+  const first = migrateCredentials(vault);
+  assert.equal(probes, 2, 'migration checks disk before and after preparing its destination');
+  assert.equal(first.moved.length, 0);
+  assert.equal(first.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'refresh-old');
+
+  vault.getDurableSecret = readDurable;
+  const retry = migrateCredentials(vault);
+  assert.equal(retry.moved.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), null);
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'refresh-old');
+});
+
 // ---------------------------------------------------------------------------
 // 4. Machine policy
 // ---------------------------------------------------------------------------
