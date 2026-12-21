@@ -52,14 +52,17 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-settings-loading-v068c-'));
-const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 
 let child = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -83,6 +86,51 @@ function evalJs(expression) {
   });
 }
 
+async function cdpCommand(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after ${JS_TIMEOUT_MS}ms`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+/** Send a native browser key sequence through CDP, rather than element.click(). */
+async function pressKeyboardKey(key, code, windowsVirtualKeyCode, modifiers = 0) {
+  const params = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode, modifiers };
+  if (key === 'Enter') {
+    // Chromium distinguishes the physical keydown from the text/character
+    // event. Native button activation is tied to the full Enter sequence.
+    await cdpCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...params });
+    const enterCharacter = String.fromCharCode(13);
+    await cdpCommand('Input.dispatchKeyEvent', {
+      type: 'char', ...params, text: enterCharacter, unmodifiedText: enterCharacter,
+    });
+  } else {
+    await cdpCommand('Input.dispatchKeyEvent', { type: 'keyDown', ...params });
+  }
+  await cdpCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
+}
+
+async function captureScreenshot(fileName) {
+  const result = await cdpCommand('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+  });
+  assert.ok(result.data, 'Chromium must return PNG screenshot data');
+  const outputPath = path.join(REPO, 'artifacts', 'ui-acceptance', fileName);
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, Buffer.from(result.data, 'base64'));
+  assert.ok(fs.statSync(outputPath).size > 0, `screenshot must be written: ${fileName}`);
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -103,28 +151,51 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Read Chromium's OS-assigned port from this harness's isolated profile.
+  // PID-derived ports are not reservations and can collide with parallel shards.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let activePort = null;
+  let cdpPort = null;
+  let lastTargets = [];
+  let lastFetchError = null;
+
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
-      activePort = await readDevToolsPort(electronUserDataDir);
-      if (activePort !== null) {
-        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
-        if (response.ok) {
+      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
           const list = await response.json();
-          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
       }
-    } catch {
-      // Electron is starting or Chromium has not published a complete active-port record.
+    } catch (error) {
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
+
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
+    throw new Error(
+      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
+
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -153,7 +224,9 @@ app.whenReady().then(() => {
 `, 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Settings loading v0.68c harness</title>
+<link rel="stylesheet" href="./bundle.css">
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -167,14 +240,34 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  fs.mkdirSync(electronUserDataDir, { recursive: true });
-  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
+  const stylesheetPath = path.join(tmpDir, 'bundle.css');
+  assert.ok(fs.existsSync(stylesheetPath), 'esbuild must emit the real renderer stylesheet');
+  assert.ok(fs.statSync(stylesheetPath).size > 0, 'the real renderer stylesheet must not be empty');
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + cdpUserDataDir,
+  ], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
 }
 
@@ -184,6 +277,7 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
   const exited = new Promise((resolve) => proc.once('exit', resolve));
   proc.kill('SIGTERM');
   await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
@@ -434,4 +528,264 @@ test('renderer: connectors loading / error + retry, top-level Settings retry, Sk
   // SkillsView empty: a finished load with no skills shows the empty line.
   assert.equal(await evalJs(`window.__mountSkills('skills-empty')`), true, 'mounting SkillsView empty');
   await waitFor(bodyHas('Chưa có kỹ năng nào.'), 10_000, 'skills empty line to appear');
+});
+
+test('renderer: real Settings Engine cards dispatch isolated toggle, redetect, edit and remove actions', { skip: !hasDisplay }, async () => {
+  assert.equal(
+    await evalJs('window.__mountSettingsEngineInteractions()'),
+    true,
+    'mounting the real SettingsView with an isolated engine IPC mock',
+  );
+  await waitFor(`!!document.querySelector('[data-tab="bot-model"]')`, 15_000, 'Settings tabs to load');
+  assert.equal(
+    await evalJs(`(() => { const tab = document.querySelector('[data-tab="bot-model"]'); if (!tab) return false; tab.click(); return true; })()`),
+    true,
+    'opening Settings → Bot & Model',
+  );
+  await waitFor(
+    `!!document.querySelector('[data-section="engines"] .engine-status-card')`,
+    15_000,
+    'mock Engine inventory to render',
+  );
+
+  if (process.env.UI_VISUAL_EVIDENCE === '1') {
+    const renderedStyles = await evalJs(`(() => {
+      const list = document.querySelector('[data-section="engines"] .engine-status-list');
+      const card = list?.querySelector('.engine-status-card');
+      if (!list || !card) return null;
+      return {
+        listDisplay: getComputedStyle(list).display,
+        cardDisplay: getComputedStyle(card).display,
+        cardBorderRadius: getComputedStyle(card).borderRadius,
+      };
+    })()`);
+    assert.ok(renderedStyles, 'Engine visual capture requires the real Engine list and card');
+    assert.equal(renderedStyles.listDisplay, 'grid', 'Engine inventory must use its responsive grid stylesheet');
+    assert.equal(renderedStyles.cardDisplay, 'flex', 'Engine card must use the production flex layout stylesheet');
+    assert.ok(Number.parseFloat(renderedStyles.cardBorderRadius) >= 8, 'Engine card must keep the production rounded-card treatment');
+
+    await evalJs(`document.querySelector('[data-section="engines"]').scrollIntoView({ block: 'start', behavior: 'instant' })`);
+    await cdpCommand('Emulation.setDeviceMetricsOverride', {
+      width: 1280, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
+    await sleep(350);
+    await captureScreenshot('engine-status-desktop.png');
+
+    await cdpCommand('Emulation.setDeviceMetricsOverride', {
+      width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+    });
+    await sleep(350);
+    const mobileLayout = await evalJs(`(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      card: document.querySelector('[data-section="engines"] .engine-status-card')?.getBoundingClientRect().width ?? 0,
+    }))()`);
+    assert.ok(
+      mobileLayout.document <= mobileLayout.viewport + 1 && mobileLayout.body <= mobileLayout.viewport + 1,
+      `Engine Settings must not overflow the 390px viewport: ${JSON.stringify(mobileLayout)}`,
+    );
+    assert.ok(mobileLayout.card <= mobileLayout.viewport + 1, 'Engine card must fit within the mobile viewport');
+    await captureScreenshot('engine-status-mobile-390.png');
+    await cdpCommand('Emulation.setDeviceMetricsOverride', {
+      width: 1000, height: 750, deviceScaleFactor: 1, mobile: false,
+    });
+  }
+
+  const cardState = (label) => `(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === ${JSON.stringify(label)});
+    const input = card?.querySelector('input[type="checkbox"]');
+    return input ? { checked: input.checked, disabled: input.disabled } : null;
+  })()`;
+  const focusToggle = (label) => `(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === ${JSON.stringify(label)});
+    const input = card?.querySelector('input[type="checkbox"]');
+    if (!input || input.disabled) return false;
+    input.focus();
+    return document.activeElement === input;
+  })()`;
+  const resolveAction = (action, key, outcome, value) => evalJs(
+    `window.__settleEngineAction(${JSON.stringify(action)}, ${JSON.stringify(key)}, ${JSON.stringify(outcome)}, ${JSON.stringify(value)})`,
+  );
+  const snapshot = (codexEnabled, includeCustom) => ({
+    detectedAt: '2026-12-21T00:01:00.000Z',
+    engines: {
+      codex: {
+        kind: 'codex', label: 'Codex', binary: 'codex', status: 'available', enabled: codexEnabled,
+        binaryPath: '/fixture/codex', version: '1.0.0', minVersion: '1.0.0', authMethod: 'none',
+        detectedAt: '2026-12-21T00:01:00.000Z',
+      },
+      ...(includeCustom ? {
+        'custom-acp:test-agent': {
+          kind: 'custom-acp:test-agent', label: 'Mock CLI', binary: '/fixture/custom-cli',
+          status: 'available', enabled: false, binaryPath: '/fixture/custom-cli', version: '1.0.0',
+          minVersion: '1.0.0', authMethod: 'custom', detectedAt: '2026-12-21T00:00:00.000Z',
+        },
+      } : {}),
+    },
+  });
+
+  // Keyboard-only path: Tab from the checkbox advances to its row action and
+  // exposes :focus-visible; Space activates the checkbox's real React handler.
+  assert.equal(await evalJs(focusToggle('Codex')), true, 'focusing the Codex checkbox');
+  await pressKeyboardKey('Tab', 'Tab', 9);
+  const tabFocus = await evalJs(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Codex');
+    const button = card?.querySelector('button[data-testid^="engine-redetect-"]');
+    return {
+      expected: document.activeElement === button,
+      focusVisible: document.activeElement?.matches(':focus-visible') ?? false,
+    };
+  })()`);
+  assert.equal(tabFocus.expected, true, 'Tab from the engine checkbox must advance to its re-detect action');
+  assert.equal(tabFocus.focusVisible, true, 'keyboard navigation must expose the visible focus indicator');
+
+  assert.equal(await evalJs(focusToggle('Codex')), true, 'returning focus to the Codex checkbox');
+  await pressKeyboardKey(' ', 'Space', 32);
+  await waitFor(`(${cardState('Codex')})?.disabled === true`, 10_000, 'Codex toggle to enter pending state');
+  assert.equal(await evalJs(`(${cardState('Mock CLI')})?.disabled === false`), true,
+    'a pending Codex toggle must not disable another Engine row');
+  let calls = await evalJs('window.__engineCalls()');
+  assert.equal(calls.length, 1, 'one set-enabled IPC call must be issued');
+  assert.deepEqual(calls[0], {
+    action: 'set-enabled',
+    payload: { kind: 'codex', enabled: true },
+  });
+  assert.equal(
+    await resolveAction('set-enabled', 'codex', 'resolve', snapshot(true, true)),
+    true,
+    'settling the mocked Codex toggle',
+  );
+  await waitFor(
+    `(${cardState('Codex')})?.checked === true && (${cardState('Codex')})?.disabled === false`,
+    10_000,
+    'Codex toggle to commit and unlock',
+  );
+
+  // A failed toggle must roll back its own optimistic checkbox and release its lock.
+  assert.equal(await evalJs(focusToggle('Mock CLI')), true, 'focusing the Mock CLI opt-in checkbox');
+  await pressKeyboardKey(' ', 'Space', 32);
+  await waitFor(`(${cardState('Mock CLI')})?.disabled === true`, 10_000, 'Mock CLI toggle to enter pending state');
+  assert.equal(await evalJs(`(${cardState('Codex')})?.disabled === false`), true,
+    'a pending Mock CLI toggle must leave Codex enabled');
+  assert.equal(
+    await resolveAction('set-enabled', 'custom-acp:test-agent', 'reject', 'controlled test failure'),
+    true,
+    'rejecting the mocked Mock CLI toggle',
+  );
+  await waitFor(
+    `(${cardState('Mock CLI')})?.checked === false && (${cardState('Mock CLI')})?.disabled === false`,
+    10_000,
+    'failed toggle to roll back and release the row lock',
+  );
+  assert.equal(await evalJs(`!!document.querySelector('[data-section="engines"] [role="alert"]')`), true,
+    'failed toggle must be surfaced as an accessible error');
+
+  // Per-engine re-detect is a separate pending operation and must not lock unrelated rows.
+  const redetectStarted = await evalJs(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Codex');
+    const button = card?.querySelector('button[data-testid^="engine-redetect-"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(redetectStarted, true, 'focusing Codex re-detect with the keyboard');
+  await pressKeyboardKey('Enter', 'Enter', 13);
+  await waitFor(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Codex');
+    return card?.querySelector('button[data-testid^="engine-redetect-"]')?.getAttribute('aria-busy') === 'true';
+  })()`, 10_000, 'Codex re-detect to enter pending state');
+  assert.equal(await evalJs(`(${cardState('Mock CLI')})?.disabled === false`), true,
+    'Codex re-detect must not lock the Mock CLI row');
+  calls = await evalJs('window.__engineCalls()');
+  assert.equal(calls.filter((call) => call.action === 'redetect-one').length, 1,
+    'one per-engine redetect IPC call must be issued');
+  const redetectedSnapshot = snapshot(true, true);
+  redetectedSnapshot.detectedAt = '2026-12-21T00:02:00.000Z';
+  redetectedSnapshot.engines.codex.detectedAt = '2026-12-21T00:02:00.000Z';
+  redetectedSnapshot.engines.codex.version = '2.0.0';
+  assert.equal(
+    await resolveAction('redetect-one', 'codex', 'resolve', redetectedSnapshot),
+    true,
+    'settling the mocked Codex re-detect',
+  );
+  await waitFor(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Codex');
+    return card?.querySelector('button[data-testid^="engine-redetect-"]')?.getAttribute('aria-busy') === 'false';
+  })()`, 10_000, 'Codex re-detect to release its busy state');
+  await waitFor(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Codex');
+    return card?.textContent?.includes('2.0.0') === true;
+  })()`, 10_000, 'fresh Codex version metadata to appear after re-detect');
+
+  // Edit populates the custom CLI form; Remove requires confirmation and then locks
+  // only that row until its mocked IPC result removes the inventory entry.
+  const editStarted = await evalJs(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Mock CLI');
+    const buttons = card?.querySelectorAll('.engine-status-card__actions button');
+    if (!buttons || buttons.length !== 3 || buttons[1].disabled) return false;
+    buttons[1].focus();
+    return document.activeElement === buttons[1];
+  })()`);
+  assert.equal(editStarted, true, 'focusing Edit on the custom CLI row');
+  await pressKeyboardKey('Enter', 'Enter', 13);
+  await waitFor(`document.querySelector('#custom-cli-id')?.value === 'test-agent'`, 10_000,
+    'custom CLI edit form to receive the selected id');
+  assert.equal(await evalJs(`document.querySelector('#custom-cli-label')?.value === 'Mock CLI'`), true,
+    'custom CLI edit form must be populated from the selected inventory row');
+  assert.equal(await evalJs(`document.querySelector('#custom-cli-args')?.value === 'acp'`), true,
+    'custom CLI edit form must load the saved ACP arguments from the custom-list IPC');
+  assert.equal(await evalJs(`document.querySelector('#custom-cli-status-args')?.value === ''`), true,
+    'custom CLI edit form must preserve the saved empty optional status command');
+
+  const removeStarted = await evalJs(`(() => {
+    const card = [...document.querySelectorAll('.engine-status-card')]
+      .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Mock CLI');
+    const buttons = card?.querySelectorAll('.engine-status-card__actions button');
+    if (!buttons || buttons.length !== 3 || buttons[2].disabled) return false;
+    buttons[2].focus();
+    return document.activeElement === buttons[2];
+  })()`);
+  assert.equal(removeStarted, true, 'focusing custom CLI removal with the keyboard');
+  await pressKeyboardKey('Enter', 'Enter', 13);
+  await waitFor(`!!document.querySelector('[data-testid="confirm-modal"]')`, 10_000,
+    'custom CLI removal confirmation to appear');
+  const confirmFocused = await evalJs(`(() => {
+    const b = document.querySelector('[data-testid="confirm-modal-confirm"]');
+    if (!b || b.disabled) return false;
+    b.focus();
+    return document.activeElement === b;
+  })()`);
+  assert.equal(confirmFocused, true, 'focusing the custom CLI confirmation action');
+  await pressKeyboardKey('Enter', 'Enter', 13);
+  await waitFor(`(${cardState('Mock CLI')})?.disabled === true`, 10_000,
+    'custom CLI row to enter removal-pending state');
+  assert.equal(await evalJs(`(${cardState('Codex')})?.disabled === false`), true,
+    'pending custom CLI removal must not disable Codex');
+  calls = await evalJs('window.__engineCalls()');
+  assert.equal(calls.filter((call) => call.action === 'custom-remove').length, 1,
+    'confirmed custom removal must issue one IPC call');
+  const removalSnapshot = snapshot(true, false);
+  removalSnapshot.detectedAt = '2026-12-21T00:03:00.000Z';
+  removalSnapshot.engines.codex.detectedAt = '2026-12-21T00:03:00.000Z';
+  assert.equal(
+    await resolveAction('custom-remove', 'test-agent', 'resolve', removalSnapshot),
+    true,
+    'settling the mocked custom CLI removal',
+  );
+  await waitFor(
+    `![...document.querySelectorAll('.engine-status-card')].some((card) => card.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Mock CLI')`,
+    10_000,
+    'removed custom CLI card to disappear from the inventory',
+  );
+  assert.equal(await evalJs(`(${cardState('Codex')})?.checked === true`), true,
+    'removing the custom CLI must preserve the unrelated Codex state');
 });

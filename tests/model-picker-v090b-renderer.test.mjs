@@ -43,15 +43,17 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-picker-v090b-'));
-const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 
 let child = null;
-let childStderr = '';
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -97,49 +99,60 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let activePort = null;
-  let lastFetchError = '';
+  let cdpPort = null;
   let lastTargets = [];
+  let lastFetchError = null;
+
   while (Date.now() < deadline) {
-    if (child && (child.exitCode !== null || child.signalCode !== null)) break;
+    if (childSpawnError || childExit) break;
     try {
-      activePort = await readDevToolsPort(electronUserDataDir);
-      if (activePort === null) {
-        lastFetchError = 'DevToolsActivePort has not been published';
+      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
       } else {
-        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
-        if (!response.ok) throw new Error(`DevTools HTTP ${response.status}`);
-        const list = await response.json();
-        lastTargets = list.map((target) => ({ type: target.type, url: target.url }));
-        const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
-        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
+          const list = await response.json();
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
+            : null;
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
       }
     } catch (error) {
-      lastFetchError = error instanceof Error ? error.message : String(error);
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(
-    pageUrl,
-    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; activePort=${activePort ?? 'not-published'}; childPid=${child?.pid ?? 'none'}; exitCode=${child?.exitCode ?? 'running'}; signal=${child?.signalCode ?? 'none'}; lastFetchError=${lastFetchError || 'none'}; targets=${JSON.stringify(lastTargets)}; stderr=${childStderr || '(empty)'}`,
-  );
+
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
+    throw new Error(
+      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
+
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
-    try {
-      const ok = await evalJs(`typeof window.__mountModelPicker === 'function' && typeof window.__mountBotForm === 'function'`);
-      if (ok) return;
-    } catch {
-      // Harness bundle may still be evaluating.
-    }
-    await sleep(250);
+    const ok = await evalJs(`typeof window.__mountModelPicker === 'function' && typeof window.__mountBotForm === 'function'`);
+    if (ok) return;
+    await sleep(500);
   }
   throw new Error('harness did not expose mount functions within 30s');
 }
-
 async function launchHarness() {
-
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v090b-harness', private: true, version: '0.0.0', main: 'main.js',
   }), 'utf8');
@@ -170,21 +183,59 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
   childStderr = '';
-  fs.mkdirSync(electronUserDataDir, { recursive: true });
-  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + cdpUserDataDir,
+  ], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', (chunk) => {
-    childStderr = (childStderr + chunk.toString()).slice(-8000);
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
   });
-  child.on('error', (error) => {
-    childStderr = (childStderr + `\nElectron spawn error: ${error.message}`).slice(-8000);
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
   });
   await connectCdp();
+}
+
+function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.off('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+function signalHarnessProcessTree(proc, signal) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  try {
+    if (process.platform === 'win32') process.kill(proc.pid, signal);
+    else process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch { /* the process may already be gone */ }
+  }
 }
 
 async function quitApp() {
@@ -193,9 +244,11 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  signalHarnessProcessTree(proc, 'SIGTERM');
+  if (!(await waitForExit(proc, 5_000))) {
+    signalHarnessProcessTree(proc, 'SIGKILL');
+    await waitForExit(proc, 5_000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {

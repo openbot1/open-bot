@@ -37,36 +37,23 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-let electronOutput = '';
-let electronSpawnError = null;
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function captureElectronOutput(chunk) {
-  electronOutput += chunk.toString();
-  if (electronOutput.length > 12_000) electronOutput = electronOutput.slice(-12_000);
-}
-
-function electronFailureDetails() {
-  if (electronSpawnError) return `spawn error: ${electronSpawnError}`;
-  if (!child) return 'Electron process was not created';
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return `Electron exited before CDP became ready (exit=${child.exitCode}, signal=${child.signalCode})`;
-  }
-  return '';
-}
-
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-computers-v090c-'));
-const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 
 let child = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -110,41 +97,61 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
+  // Resolve the port Chromium actually bound; do not guess or pre-bind a port.
+  // A PID-derived port is not a reservation and can collide with parallel shards.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let activePort = null;
+  let cdpPort = null;
+  let lastTargets = [];
+  let lastFetchError = null;
+
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
-      activePort = await readDevToolsPort(electronUserDataDir);
-      if (activePort !== null) {
-        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
-        if (response.ok) {
+      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
           const list = await response.json();
-          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
       }
-    } catch {
-      // Electron is starting or Chromium has not published a complete active-port record.
-    }
-    const failure = electronFailureDetails();
-    if (failure) {
-      throw new Error(`${failure}\nElectron output:\n${electronOutput || '(no output captured)'}`);
+    } catch (error) {
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s on 127.0.0.1:${activePort ?? 'pending ephemeral port'} (DevToolsActivePort published: ${activePort !== null}).\nElectron output:\n${electronOutput || '(no output captured)'}`);
+
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
+    throw new Error(
+      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
+
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
-    const ok = await evalJs(`typeof window.__mountComputersView === 'function'`);
+    const ok = await evalJs("typeof window.__mountComputersView === 'function'");
     if (ok) return;
     await sleep(500);
   }
   throw new Error('harness did not expose mount function within 30s');
 }
-
 async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v090c-harness', private: true, version: '0.0.0', main: 'main.js',
@@ -176,16 +183,31 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  fs.mkdirSync(electronUserDataDir, { recursive: true });
-  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + cdpUserDataDir,
+  ], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stdout.on('data', captureElectronOutput);
-  child.stderr.on('data', captureElectronOutput);
-  child.on('error', (error) => { electronSpawnError = error.message; });
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
 }
 
@@ -195,6 +217,7 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
   const exited = new Promise((resolve) => proc.once('exit', resolve));
   proc.kill('SIGTERM');
   await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);

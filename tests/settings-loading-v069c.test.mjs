@@ -182,7 +182,7 @@ test('bot-model tab: engines loading, error + retry, gated empty, no stuck loadi
   assert.ok(BOT_MODEL.includes("t('settings.enginesLoading')"), 'engines loading must use settings.enginesLoading');
   assert.ok(BOT_MODEL.includes('data-testid="engines-retry"'), 'engines error must carry a retry button');
   assert.ok(BOT_MODEL.includes('void reloadEngines()'), 'engines retry must call reloadEngines');
-  assert.ok(BOT_MODEL.includes('<p className="error">{enginesError}</p>'), 'engines error must render');
+  assert.ok(BOT_MODEL.includes('<p className="error" role="alert">{enginesError}</p>'), 'engines error must render as an accessible alert');
   // The empty line waits for a finished load without an error.
   assert.ok(BOT_MODEL.includes('!enginesLoading && !enginesError && engines && Object.keys(engines.engines).length === 0'), 'engines empty must wait for a finished load');
   // The old stuck line is gone: the engines section must no longer

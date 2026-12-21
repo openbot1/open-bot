@@ -13,6 +13,8 @@
   --danger: #dc2626;
   --ok: #16a34a;
   --warn: #d97706;
+  --warn-text: #8a4b00;
+  --engine-muted-text: #6b7280;
   --radius: 10px;
   --md-code-bg: #f8fafc;
   --md-code-head-bg: #eef2f7;
@@ -43,6 +45,10 @@
     --border: #2e3238;
     --accent: #4f8cff;
     --bubble-bot: #262a30;
+  --warn-text: #f3b65b;
+  --engine-muted-text: #9aa0a6;
+    --warn-text: #f3b65b;
+    --engine-muted-text: #9aa0a6;
     --md-code-bg: #0f172a;
     --md-code-head-bg: #172235;
     --md-code-text: #e2e8f0;
@@ -100,6 +106,8 @@
   --danger: #b3261e;
   --ok: #2e7d32;
   --warn: #96692f;
+  --warn-text: #79500d;
+  --engine-muted-text: #746a5b;
   --radius: 12px;
   --md-code-bg: #f3ead8;
   --md-code-head-bg: #eadfc9;
@@ -467,7 +475,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .sidebar.collapsed .bot-item .name,
 .sidebar.collapsed .bot-item .icon-btn,
 .sidebar.collapsed .bot-item .badge,
-.sidebar.collapsed .sidebar-note { display: none; }
+.sidebar.collapsed .sidebar-note,
+.sidebar.collapsed .empty { display: none; }
 .sidebar.collapsed .bot-item { justify-content: center; padding: 6px 4px; }
 .sidebar.collapsed .sidebar-nav-dropdown { width: 220px; }
 @media (max-width: 1100px) {
@@ -1827,4 +1836,206 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   .tool-card-status { border-color: ButtonText; }
   .tool-card-status-running { color: Highlight; }
   .tool-card-status-done { color: CanvasText; }
+}
+
+/* A single visually-hidden region carries atomic Engine status updates. */
+.engine-status-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* v1.44 (production UI): Settings → Engines inventory. Keep engine
+ * diagnostics readable at narrow widths without changing engine logic. */
+.engine-status-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.engine-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--bg-panel);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 6px 18px rgba(16, 24, 40, .025);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.engine-status-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 8px 22px rgba(16, 24, 40, .07);
+  transform: translateY(-1px);
+}
+.engine-status-card:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 4px 14px rgba(37, 99, 235, .08);
+}
+.engine-status-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.engine-status-card__identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.engine-status-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+.engine-status-card__kind {
+  margin: 0;
+  color: var(--engine-muted-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.engine-status-badge {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.engine-status-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.engine-status-card__toggle input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  accent-color: var(--accent);
+}
+.engine-status-card__details {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.engine-status-card__details p {
+  margin: 0;
+  color: var(--engine-muted-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.engine-status-card__details .engine-status-card__opt-in {
+  color: var(--text);
+  font-weight: 600;
+}
+.engine-status-card__details .engine-status-card__reason {
+  color: var(--warn-text);
+}
+.card[data-section="engines"] .hint {
+  color: var(--engine-muted-text);
+}
+.engine-status-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.engine-status-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.engine-status-card__actions .btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.engine-status-card__actions .btn:not(:disabled):hover {
+  border-color: var(--accent);
+  background: var(--bg-chat);
+}
+.engine-status-card__actions .btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+.engine-status-card :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .engine-status-card__footer {
+    justify-content: stretch;
+  }
+  .engine-status-card__actions {
+    width: 100%;
+  }
+  .engine-status-card__actions .btn {
+    flex: 1 1 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .engine-status-card,
+  .engine-status-card__actions .btn {
+    transition: none;
+  }
+  .engine-status-card:hover,
+  .engine-status-card__actions .btn:not(:disabled):active {
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .engine-status-card {
+    border-color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
+  .engine-status-card__toggle {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .engine-status-badge {
+    border: 1px solid CanvasText;
+  }
+  .engine-status-card :is(button, input):focus-visible {
+    outline-color: Highlight;
+  }
 }

@@ -5,14 +5,12 @@ const ACTIVE_PORT_FILE = 'DevToolsActivePort';
 
 /**
  * Read Chromium's OS-assigned DevTools port from a dedicated user-data directory.
- *
  * Electron must be launched with --remote-debugging-port=0 and that same
- * --user-data-dir. Chromium writes the selected port and browser WebSocket path
- * to DevToolsActivePort only after it has bound the debugging server.
+ * --user-data-dir. Chromium writes the selected port to DevToolsActivePort
+ * only after it has bound the debugging server.
  *
  * Returns null while Chromium has not published a complete file. It never
- * reserves/closes a socket or guesses a port, so there is no close-before-bind
- * handoff race.
+ * reserves/closes a socket or guesses a port, so there is no handoff race.
  */
 export async function readDevToolsPort(userDataDir) {
   let contents;
@@ -31,11 +29,10 @@ export async function readDevToolsPort(userDataDir) {
 
   const port = Number(portLine);
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`Chromium DevToolsActivePort contains an invalid TCP port: ${portLine}`);
+    throw new Error('Chromium DevToolsActivePort contains an invalid TCP port: ' + portLine);
   }
   if (!webSocketPath.startsWith('/devtools/browser/')) {
     throw new Error('Chromium DevToolsActivePort contains an invalid browser WebSocket path.');
   }
-
   return port;
 }
