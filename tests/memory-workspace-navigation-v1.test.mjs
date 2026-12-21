@@ -60,6 +60,13 @@ test('packaged Electron smoke verifies the real Memory route at a 390px mobile v
   assert.match(packagedVerifier, /Input\.dispatchKeyEvent/);
   assert.match(packagedVerifier, /keyDown/);
   assert.match(packagedVerifier, /keyUp/);
-  assert.match(packagedVerifier, /focusedLast/);
+  assert.match(packagedVerifier, /memoryKeyCodes = \{ ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 \}/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('ArrowRight', 1/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('ArrowLeft', 0/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('End', 13/);
+  assert.match(packagedVerifier, /ArrowRight wrap-around/);
+  assert.match(packagedVerifier, /ArrowLeft wrap-around/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('Home', 0/);
+  assert.match(packagedVerifier, /state\.selectedIds, \[expectedId\]/);
   assert.match(packagedVerifier, /Emulation\.clearDeviceMetricsOverride/);
 });
