@@ -52,7 +52,7 @@ let stderr = '';
 function readDevToolsPort() {
   try {
     const contents = fs.readFileSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), 'utf8');
-    const firstLine = contents.split(/\\r?\\n/, 1)[0] ?? '';
+    const firstLine = contents.split(/\r?\n/, 1)[0] ?? '';
     const port = Number.parseInt(firstLine, 10);
     return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
   } catch (error) {
@@ -290,6 +290,7 @@ test.before(async () => {
 
 test.after(async () => {
   await quitApp();
+  fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
   fs.rmSync(tmpDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
