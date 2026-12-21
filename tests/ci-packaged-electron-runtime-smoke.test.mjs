@@ -82,6 +82,7 @@ test('packaged Electron smoke measures computed engine reason contrast in light,
   const verifier = read('scripts/ci/verify-packaged-electron.mjs');
   for (const fragment of [
     'const engineReasonContrastExpression = [',
+    "    'await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',",
     "for (const theme of ['light', 'dark', 'paper'])",
     'const style = getComputedStyle(reason);',
     'const cardStyle = getComputedStyle(card);',

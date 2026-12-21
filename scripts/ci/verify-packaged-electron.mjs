@@ -803,7 +803,7 @@ try {
   // Measure actual computed text/background colors in the packaged renderer.
   // Change only the in-memory root theme attribute; restore it before returning.
   const engineReasonContrastExpression = [
-    '(() => {',
+    '(async () => {',
     '  const root = document.documentElement;',
     "  const originalTheme = root.getAttribute('data-theme');",
     '  const channels = (value) => {',
@@ -826,6 +826,8 @@ try {
     '  try {',
     "    for (const theme of ['light', 'dark', 'paper']) {",
     "      root.setAttribute('data-theme', theme);",
+    '      // Wait for two rendered frames so platform Chromium has applied root theme tokens to descendants before reading computed styles.',
+    '      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));',
     "      const reasons = Array.from(document.querySelectorAll('[data-section=\"engines\"] .engine-status-card__reason'));",
     "      const muted = Array.from(document.querySelectorAll('[data-section=\"engines\"] .engine-status-card__kind, [data-section=\"engines\"] .engine-status-card__details p:not(.engine-status-card__reason):not(.engine-status-card__opt-in), [data-section=\"engines\"] .hint'));",
     "      if (reasons.length === 0) throw new Error('No unavailable engine reason text was rendered');",
