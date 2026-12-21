@@ -288,6 +288,21 @@ test('credentials: matching session shadow cannot hide a conflicting durable des
   assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'current-refresh');
 });
 
+test('credentials: Vault capacity refusal leaves the legacy source durably intact', () => {
+  const dir = makeTempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const vault = new Vault({ storePath, maxEntries: 1 });
+  vault.setSecret('oauth', 'google', 'refresh-old');
+
+  assert.throws(() => migrateCredentials(vault), /Vault is full/);
+  assert.equal(vault.getSecret('oauth', 'google'), 'refresh-old');
+  assert.equal(vault.getDurableSecret('oauth', 'google'), 'refresh-old');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const reopened = new Vault({ storePath, maxEntries: 1 });
+  assert.equal(reopened.getSecret('oauth', 'google'), 'refresh-old');
+});
+
 // ---------------------------------------------------------------------------
 // 4. Machine policy
 // ---------------------------------------------------------------------------
