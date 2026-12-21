@@ -153,3 +153,39 @@ ghi URL, host, path, query hay secret.** `snapshot()` trả về số đếm.
   lệnh) nên vẫn fail-closed theo policy module khi lệnh có đích mạng;
   muốn nối team egress cho chúng thì truyền `getEgressPolicy` như
   shell tools (follow-up, chưa làm ở v0.55).
+
+## Operator NAT64 prefixes (RFC 6052)
+
+`OPEN_BOT_NAT64_PREFIXES` is the operator-owned list of network-specific
+IPv6 Pref64 values used by DNS64/NAT64 networks. It is a comma-separated
+list of IPv6 CIDR prefixes. The supported RFC 6052 prefix lengths are
+`/32`, `/40`, `/48`, `/56`, `/64` and `/96`.
+
+Set the exact prefix supplied by trusted network or DNS64-resolver
+configuration in the environment inherited by open-bot before starting
+the process. Example only (replace this documentation prefix; do not
+copy it into a real deployment):
+
+```sh
+OPEN_BOT_NAT64_PREFIXES="2001:db8:64::/96"
+```
+
+The environment list supplements the built-in IANA well-known NAT64
+handling and cannot be disabled by an empty per-call prefix list. Browser
+V1/V2 and the SSRF/proxy paths merge their optional prefixes with the
+operator list. Malformed non-empty configuration fails closed; overlapping
+configured prefixes that make an address ambiguous also fail closed.
+The shared classifier decodes the embedded IPv4 address and applies the
+same IPv4 private/special-purpose policy.
+
+**There is no automatic discovery of a network-specific Pref64.** On a
+DNS64/NAT64 network, operators must obtain the exact active prefix from
+trusted resolver/network configuration and maintain it when it changes.
+Do not infer it from an arbitrary destination or untrusted DNS answer.
+When the active prefix is unknown or cannot be configured, do not enable
+browser/network access on that network.
+
+NAT64 classification is an application-layer destination check, not the
+native OS process-tree firewall required by issue #147. Browser launch
+remains fail-closed until the OS boundary provider is implemented,
+installed and verified on the current platform.
