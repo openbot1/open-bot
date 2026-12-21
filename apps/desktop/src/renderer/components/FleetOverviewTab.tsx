@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetOverviewView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Fleet overview tab (v1.03) — the fleet-wide picture inside the
@@ -57,7 +58,7 @@ export default function FleetOverviewTab() {
       }
       setOverview(data);
     } catch (err) {
-      setError((err as Error).message || t('fleetOverview.loadError'));
+      setError(String(redactToolEventValue((err as Error).message || t('fleetOverview.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -68,7 +69,22 @@ export default function FleetOverviewTab() {
   }, [load]);
 
   if (loading) return <p>{t('marketplace.loading')}</p>;
-  if (error || !overview) return <p style={{ color: '#c00' }}>{error ?? t('fleetOverview.loadError')}</p>;
+  if (error || !overview) {
+    return (
+      <div>
+        <p style={{ color: '#c00' }} role="alert" aria-atomic="true" data-testid="fleet-overview-load-error">
+          {error ?? t('fleetOverview.loadError')}
+        </p>
+        <button
+          className="btn secondary"
+          onClick={() => void load()}
+          data-testid="fleet-overview-retry"
+        >
+          {t('fleet.refresh')}
+        </button>
+      </div>
+    );
+  }
 
   const ramPct = overview.ram.usedPercent === null ? null : Math.round(overview.ram.usedPercent * 100);
   const diskPct = overview.disk.usedPercent === null ? null : Math.round(overview.disk.usedPercent * 100);
