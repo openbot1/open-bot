@@ -455,35 +455,71 @@ try {
     assert.equal(memorySurface.tabOverflowX, 'auto', 'Memory tabs must remain horizontally scrollable on mobile');
     assert.equal(memorySurface.sidebarCollapsed, true, 'Memory route must use the collapsed mobile sidebar');
 
-    const firstTabId = memorySurface.firstTabId;
-    assert.ok(firstTabId, 'Memory workspace must expose a first tab id');
-    const focusStart = await evaluate(`(() => {
-      const first = document.getElementById('${firstTabId}');
+    const memoryTabIds = [
+      'memory-tab-memories',
+      'memory-tab-blocks',
+      'memory-tab-blocks-editor',
+      'memory-tab-v2',
+      'memory-tab-graph',
+      'memory-tab-verbatim',
+      'memory-tab-notes',
+      'memory-tab-v3',
+      'memory-tab-v5',
+      'memory-tab-timeline',
+      'memory-tab-letta',
+      'memory-tab-v10',
+      'memory-tab-v11',
+      'memory-tab-v11-panel',
+    ];
+    assert.equal(memoryTabIds.length, memorySurface.tabCount, 'keyboard smoke tab order must match all rendered destinations');
+    const focusStart = await evaluate(`() => {
+      const first = document.getElementById('memory-tab-memories');
       first?.focus();
       return { focusedFirst: Boolean(first && document.activeElement?.id === first.id) };
-    })()`);
+    }`);
     assert.equal(focusStart.focusedFirst, true, 'Memory first tab must be keyboard focusable');
 
-    const keyDown = await sendCommand('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: 'End',
-      code: 'End',
-      windowsVirtualKeyCode: 35,
-      nativeVirtualKeyCode: 35,
-    });
-    const keyUp = await sendCommand('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: 'End',
-      code: 'End',
-      windowsVirtualKeyCode: 35,
-      nativeVirtualKeyCode: 35,
-    });
-    await sleep(100);
-    const focusedLast = await evaluate(`(() => {
-      const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
-      return tabs.length > 0 && document.activeElement?.id === tabs[tabs.length - 1]?.id;
-    })()`);
-    assert.equal(focusedLast, true, 'End key must move focus to the last Memory tab');
+    const memoryKeyCodes = { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 };
+    const assertMemoryTabMove = async (key, expectedIndex, description) => {
+      const code = memoryKeyCodes[key];
+      assert.ok(code, `unsupported Memory keyboard test key: ${key}`);
+      await sendCommand('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+      });
+      await sendCommand('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+      });
+      await sleep(100);
+      const state = await evaluate(`() => {
+        const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
+        return {
+          focusedId: document.activeElement?.id ?? '',
+          selectedIds: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.id),
+          tabCount: tabs.length,
+        };
+      }`);
+      const expectedId = memoryTabIds[expectedIndex];
+      assert.equal(state.tabCount, memoryTabIds.length, `${description}: all Memory tabs must remain rendered`);
+      assert.equal(state.focusedId, expectedId, `${description}: keyboard focus must move to the expected tab`);
+      assert.deepEqual(state.selectedIds, [expectedId], `${description}: focused and selected tabs must stay synchronized`);
+    };
+
+    // Exercise both directions, Home/End, and wrapping in the real packaged
+    // renderer instead of relying only on source-pattern assertions.
+    await assertMemoryTabMove('ArrowRight', 1, 'ArrowRight');
+    await assertMemoryTabMove('ArrowLeft', 0, 'ArrowLeft');
+    await assertMemoryTabMove('End', 13, 'End');
+    await assertMemoryTabMove('ArrowRight', 0, 'ArrowRight wrap-around');
+    await assertMemoryTabMove('ArrowLeft', 13, 'ArrowLeft wrap-around');
+    await assertMemoryTabMove('Home', 0, 'Home');
   } finally {
     if (memoryMetricsApplied) {
       await sendCommand('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
