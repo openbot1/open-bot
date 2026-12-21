@@ -125,7 +125,7 @@ async function assertMutationWaitsForAuditLease({
         'import { FleetConsole } from ' + JSON.stringify(moduleUrl) + ';',
         'const store = new FleetConsole(' + JSON.stringify(rootDir) + ');',
         "process.stdout.write('FLEET_CONSOLE_MUTATION_ATTEMPTING\\n');",
-        'store.' + method + '(' + JSON.stringify(args) + ');',
+        'store.' + method + '(...' + JSON.stringify(args) + ');',
         "process.stdout.write('FLEET_CONSOLE_MUTATION_COMPLETED\\n');",
       ].join('\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
