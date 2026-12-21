@@ -131,7 +131,7 @@ async function assertRegistryMutationWaitsForAuditLease({
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
         "process.stdout.write('FLEET_MANAGER_MUTATION_ATTEMPTING\\n');",
-        'await manager.' + method + '(' + JSON.stringify(resolvedArgs) + ');',
+        'await manager.' + method + '(...' + JSON.stringify(resolvedArgs) + ');',
         "process.stdout.write('FLEET_MANAGER_MUTATION_COMPLETED\\n');",
         'await manager.dispose();',
       ].join('\n');
