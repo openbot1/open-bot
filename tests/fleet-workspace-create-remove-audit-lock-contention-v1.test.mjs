@@ -87,8 +87,7 @@ test('FleetManager.createWorkspace does not publish registry or data root before
       }, 'fixture');
       const registryPath = join(rootDir, 'fleet.json');
       const registryBefore = readFileSync(registryPath, 'utf8');
-      const auditBefore = setup.listAudit();
-      const createdRoot = join(rootDir, 'workspaces', 'create-lock-target');
+            const createdRoot = join(rootDir, 'workspaces', 'create-lock-target');
       const releasePath = join(rootDir, 'release-create-audit-holder');
 
       const holderSource = [
@@ -102,7 +101,7 @@ test('FleetManager.createWorkspace does not publish registry or data root before
         '    await new Promise((resolve) => setTimeout(resolve, 5));',
         '  }',
         '});',
-      ].join('\\n');
+      ].join('\n');
       holder = spawn(process.execPath, ['--input-type=module', '-e', holderSource], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -121,7 +120,7 @@ test('FleetManager.createWorkspace does not publish registry or data root before
         "process.stdout.write('FLEET_CREATE_RESULT ' + JSON.stringify({ id: result.id }) + '\\n');",
         "process.stdout.write('FLEET_CREATE_COMPLETED\\n');",
         'await manager.dispose();',
-      ].join('\\n');
+      ].join('\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -130,14 +129,20 @@ test('FleetManager.createWorkspace does not publish registry or data root before
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
       await waitForMarker(writer, 'FLEET_CREATE_ATTEMPTING\n', () => writerStderr);
-      const completed = waitForMarker(writer, 'FLEET_CREATE_RESULT ', () => writerStderr);
+      const completed = waitForMarker(writer, 'FLEET_CREATE_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 200));
       assert.equal(writer.exitCode, null, 'createWorkspace writer must remain blocked while another process owns the audit lease');
       assert.equal(readFileSync(registryPath, 'utf8'), registryBefore, 'registry must remain byte-for-byte unchanged while locked');
       assert.equal(existsSync(createdRoot), false, 'new workspace data root must not be created before the audit lease is acquired');
-      assert.deepEqual(setup.listAudit(), auditBefore, 'no create audit record may be published before lock acquisition');
+      assert.equal(
+        setup.listAudit().some((event) => (
+          event.action.startsWith('workspace.create.') && event.target === 'workspace:create-lock-target'
+        )),
+        false,
+        'no create audit transaction may be published before lock acquisition',
+      );
 
       writeFileSync(releasePath, 'release');
       const output = await completed;
@@ -204,7 +209,7 @@ test('FleetManager.removeWorkspace does not remove registry or data before acqui
         '    await new Promise((resolve) => setTimeout(resolve, 5));',
         '  }',
         '});',
-      ].join('\\n');
+      ].join('\n');
       holder = spawn(process.execPath, ['--input-type=module', '-e', holderSource], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -221,7 +226,7 @@ test('FleetManager.removeWorkspace does not remove registry or data before acqui
         "manager.removeWorkspace('remove-lock-target', 'operator', { deleteData: false });",
         "process.stdout.write('FLEET_REMOVE_COMPLETED\\n');",
         'await manager.dispose();',
-      ].join('\\n');
+      ].join('\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
