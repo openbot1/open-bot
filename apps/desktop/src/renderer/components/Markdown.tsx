@@ -112,7 +112,12 @@ function CodeBlock({ block }: { block: Extract<MdBlock, { kind: 'code' }> }) {
           {currentCopyState === 'copied' ? t('chat.copiedCode') : currentCopyState === 'failed' ? t('chat.copyFailed') : t('chat.copyCode')}
         </button>
       </div>
-      <pre>
+      <pre
+        data-testid="code-block-scroll-region"
+        role="region"
+        aria-label={t('chat.codeBlockRegion')}
+        tabIndex={0}
+      >
         <code>
           {spans.map((span, i) =>
             span.cls ? (
