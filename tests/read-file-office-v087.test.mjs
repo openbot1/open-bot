@@ -116,6 +116,33 @@ test('DOCX sample: heading, paragraph, table as cell | cell rows', async () => {
   assert.ok(out.includes('Beta | 2'));
 });
 
+test('SheetJS runtime dependency is pinned to the official 0.20.3 tarball and integrity', () => {
+  const toolsManifest = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'packages/tools/package.json'), 'utf8'),
+  );
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'package-lock.json'), 'utf8'),
+  );
+  const tarball = 'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz';
+  const integrity = 'sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==';
+
+  assert.equal(toolsManifest.dependencies?.xlsx, tarball, 'tools must use the official SheetJS tarball');
+  assert.equal(
+    lock.packages?.['packages/tools']?.dependencies?.xlsx,
+    tarball,
+    'workspace lock entry must match the tools manifest',
+  );
+  assert.deepEqual(
+    {
+      version: lock.packages?.['node_modules/xlsx']?.version,
+      resolved: lock.packages?.['node_modules/xlsx']?.resolved,
+      integrity: lock.packages?.['node_modules/xlsx']?.integrity,
+    },
+    { version: '0.20.3', resolved: tarball, integrity },
+    'root lock entry must retain the reviewed version, CDN URL and SHA-512',
+  );
+});
+
 test('XLSX sample: both sheet names, rows as tab-separated values', async () => {
   const dir = makeTempWorkspace();
   copyFixture(dir, 'read-file-v087-sample.xlsx');
