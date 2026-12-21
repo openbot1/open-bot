@@ -21,6 +21,7 @@ const expected = new Map([
   ['actions/setup-node', '249970729cb0ef3589644e2896645e5dc5ba9c38'],
   ['actions/setup-python', 'ece7cb06caefa5fff74198d8649806c4678c61a1'],
   ['actions/upload-artifact', 'ea165f8d65b6e75b540449e92b4886f43607fa02'],
+  ['actions/attest', '1e69f48acb82d1966a394da916b4c1698aa569d6'],
   ['sigstore/cosign-installer', 'ba7bc0a3fef59531c69a25acd34668d6d3fe6f22'],
 ]);
 
