@@ -2039,3 +2039,13 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     outline-color: Highlight;
   }
 }
+
+/* Keep the collapsed navigation rail at its actual icon width in narrow
+ * flex layouts. A fixed flex-basis plus min/max bounds prevents descendant
+ * min-content sizing from expanding it back to the 220px tablet sidebar. */
+.sidebar.collapsed {
+  width: 64px;
+  min-width: 64px;
+  max-width: 64px;
+  flex: 0 0 64px;
+}
