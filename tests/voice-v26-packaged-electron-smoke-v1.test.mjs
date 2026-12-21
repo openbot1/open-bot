@@ -25,11 +25,11 @@ test('Voice v26 packaged runtime workflow is PR-only, read-only and covers all d
 test('packaged Electron verifier navigates into Voice v26 and checks a real host-backed empty state', () => {
   const verifier = read('scripts/ci/verify-packaged-electron.mjs');
   for (const fragment of [
-    "[data-nav-key=\\\"voice-sessions\\\"]",
-    "[data-testid=\\\"voice-v26-open\\\"]",
-    "[data-testid=\\\"voice-v26-workspace\\\"]",
-    "[data-testid=\\\"voice-status-panel-v26\\\"]",
-    "[data-testid=\\\"voice-v26-empty\\\"]",
+    'data-nav-key="voice-sessions"',
+    'data-testid="voice-v26-open"',
+    'data-testid="voice-v26-workspace"',
+    'data-testid="voice-status-panel-v26"',
+    'data-testid="voice-v26-empty"',
     'window.openBot?.voiceV26List',
     'Local simulation telemetry only',
     'empty host state must never be silently replaced by demo data',
