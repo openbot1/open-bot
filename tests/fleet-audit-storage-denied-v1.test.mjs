@@ -44,9 +44,11 @@ test('FleetManager rename refuses before registry mutation when the initial requ
       osUser: 'audit-storage-before-rename',
     }, 'operator');
     const before = manager.getWorkspace(workspace.id);
+    const beforeAuditBytes = fs.readFileSync(path.join(rootDir, 'fleet.jsonl'));
     const lockPath = path.join(rootDir, 'fleet.jsonl.lock');
 
     await withUnavailableAuditFile(rootDir, async ({ original }) => {
+      assert.equal(Buffer.compare(original, beforeAuditBytes), 0);
       assert.throws(
         () => manager.renameWorkspace(workspace.id, 'must-not-apply', 'operator'),
         isAuditStorageReadFailure,
@@ -57,11 +59,10 @@ test('FleetManager rename refuses before registry mutation when the initial requ
       assert.equal(fs.existsSync(lockPath), false, 'the failed preflight must release its audit lease');
       assert.equal(fs.existsSync(path.join(rootDir, 'fleet.json')), true,
         'the business registry must remain present');
-      assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl.backup-do-not-use')), original) === 0, false,
-        'the temporary obstruction must not be mistaken for an audit log');
     });
 
-    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0);
+    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0,
+      'the original audit chain must be byte-for-byte preserved');
   } finally {
     await manager.dispose();
     fs.rmSync(rootDir, { recursive: true, force: true });
