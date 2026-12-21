@@ -129,6 +129,52 @@ test('snapshot rejects absolute, Windows drive-qualified, backslash and duplicat
   assert.equal(workspace.readFile('state.txt'), 'live-state');
 });
 
+test('snapshot rejects file-parent conflicts and platform-specific path aliases', () => {
+  {
+    const { workspace, snapshot } = makeWorkspace();
+    updateManifest(workspace, snapshot, (manifest) => {
+      manifest.push({ ...manifest[0], relPath: 'state.txt/child.txt' });
+    });
+    const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /conflicting path/);
+  }
+
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    const { workspace, snapshot } = makeWorkspace();
+    updateManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = 'State.txt';
+      manifest.push({ ...manifest[0], relPath: 'state.txt' });
+    });
+    const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /duplicate|conflicting path/);
+  }
+
+  if (process.platform === 'darwin') {
+    const { workspace, snapshot } = makeWorkspace();
+    updateManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = 'é.txt';
+      manifest.push({ ...manifest[0], relPath: 'e\\u0301.txt' });
+    });
+    const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /duplicate|conflicting path/);
+  }
+
+  if (process.platform === 'win32') {
+    for (const unsafePath of ['state.txt:secret', 'NUL.txt', 'COM1.log', 'trailing.', 'trailing ']) {
+      const { workspace, snapshot } = makeWorkspace();
+      updateManifest(workspace, snapshot, (manifest) => {
+        manifest[0].relPath = unsafePath;
+      });
+      const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+      assert.equal(verified.ok, false, unsafePath);
+      assert.match(verified.problems.join('; '), /unsafe Windows path segment/);
+    }
+  }
+});
+
 test('snapshot verification and restore reject symlinked source or destination files', (t) => {
   if (process.platform === 'win32') {
     t.skip('creating filesystem symlinks may require elevated privileges on Windows');
