@@ -833,14 +833,16 @@ try {
     "      const ratios = reasons.map((reason) => {",
     "        const card = reason.closest('.engine-status-card');",
     "        if (!card) throw new Error('Engine reason is detached from its status card');",
-    "        return contrast(getComputedStyle(reason).color, getComputedStyle(card).backgroundColor);",
+    "        const style = getComputedStyle(reason);",
+    "        const cardStyle = getComputedStyle(card);",
+    '        return { ratio: contrast(style.color, cardStyle.backgroundColor), foreground: style.color, background: cardStyle.backgroundColor, warnToken: getComputedStyle(root).getPropertyValue("--warn-text").trim() };',
     "      });",
     "      const mutedRatios = muted.map((element) => {",
     "        const surface = element.closest('.engine-status-card') ?? element.closest('[data-section=\"engines\"]');",
     "        if (!surface) throw new Error('Engine muted text is detached from its surface');",
     "        return contrast(getComputedStyle(element).color, getComputedStyle(surface).backgroundColor);",
     "      });",
-    "      results[theme] = { count: ratios.length, minimum: Math.min(...ratios), mutedCount: mutedRatios.length, mutedMinimum: Math.min(...mutedRatios) };",
+    "      results[theme] = { count: ratios.length, minimum: Math.min(...ratios.map((item) => item.ratio)), sample: ratios[0], mutedCount: mutedRatios.length, mutedMinimum: Math.min(...mutedRatios) };",
     '    }',
     '    return results;',
     '  } finally {',
@@ -855,7 +857,7 @@ try {
     assert.ok(
       engineReasonContrast[theme].minimum >= 4.5,
       'packaged ' + theme + ' theme reason contrast must be >= 4.5:1; got ' +
-        engineReasonContrast[theme].minimum.toFixed(2) + ':1',
+        engineReasonContrast[theme].minimum.toFixed(2) + ':1; computed sample=' + JSON.stringify(engineReasonContrast[theme].sample),
     );
     assert.ok(engineReasonContrast[theme].mutedCount > 0, 'packaged ' + theme + ' theme must render Engine muted metadata');
     assert.ok(engineReasonContrast[theme].mutedMinimum >= 4.5, 'packaged ' + theme + ' Engine muted metadata contrast must be >= 4.5:1; got ' + engineReasonContrast[theme].mutedMinimum.toFixed(2) + ':1');
