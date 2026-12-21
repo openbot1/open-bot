@@ -68,8 +68,8 @@ test('RAM and disk meters expose bounded accessible progress semantics', () => {
   assert.match(COMPONENT, /aria-valuemax=\{100\}/);
   assert.match(COMPONENT, /aria-valuenow=\{value\}/);
   assert.match(COMPONENT, /aria-valuetext=\{valueText\}/);
-  assert.match(COMPONENT, /data-testid="computer-host-memory-used"/);
-  assert.match(COMPONENT, /data-testid="computer-host-disk-used"/);
+  assert.match(COMPONENT, /testId="computer-host-memory-used"/);
+  assert.match(COMPONENT, /testId="computer-host-disk-used"/);
   assert.match(COMPONENT, /usedPercentFromFreeRatio\(profile\.memory\.freeRatio, profile\.memory\.totalBytes\)/);
   assert.match(COMPONENT, /usedPercentFromFreeRatio\(disk\.freeRatio, disk\.totalBytes\)/);
 });
