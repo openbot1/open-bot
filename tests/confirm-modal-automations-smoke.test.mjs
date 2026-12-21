@@ -216,9 +216,86 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   assert.equal(await clickTestId('automation-create'), true, 'clicking create');
   await waitFor(`document.body.textContent.includes('Smoke Notify')`, 10_000, 'automation card to appear');
 
-  // Run it now, then check the history tab.
+  // Verify the real renderer exposes a labelled tablist with a single selected tab.
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="automations-tab-list"]')?.closest('[role="tablist"]')?.getAttribute('aria-orientation')`),
+    'horizontal',
+    'workspace tabs expose horizontal tablist semantics',
+  );
+  assert.equal(
+    await evalJs(`document.querySelectorAll('[role="tab"][aria-selected="true"]').length`),
+    1,
+    'exactly one tab is selected',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[role="tab"][aria-selected="true"]')?.id`),
+    'automations-tab-list',
+    'List starts selected',
+  );
+
+  // Exercise real React keyboard handlers and focus transfer in Chromium.
+  assert.equal(await evalJs(`(() => {
+    const tab = document.getElementById('automations-tab-list');
+    if (!tab) return false;
+    tab.focus();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    return true;
+  })()`), true, 'dispatching ArrowRight from List');
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'ArrowRight selects and focuses History',
+  );
+  assert.equal(
+    await evalJs(`document.getElementById('automations-panel-history')?.getAttribute('aria-labelledby')`),
+    'automations-tab-history',
+    'History panel is labelled by its tab',
+  );
+
+  assert.equal(await evalJs(`(() => {
+    const tab = document.getElementById('automations-tab-history');
+    if (!tab) return false;
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    return true;
+  })()`), true, 'dispatching ArrowLeft from History');
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'ArrowLeft returns focus to List',
+  );
+  assert.equal(await evalJs(`(() => {
+    const tab = document.getElementById('automations-tab-list');
+    if (!tab) return false;
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    return true;
+  })()`), true, 'dispatching End from List');
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'End selects and focuses the last tab',
+  );
+
+  // Switch back to List for a real run, then use End to return to History.
+  assert.equal(await evalJs(`(() => {
+    const tab = document.getElementById('automations-tab-history');
+    if (!tab) return false;
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    return true;
+  })()`), true, 'dispatching Home from History');
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'Home selects and focuses the first tab',
+  );
+
+  // Run it now, then check the history tab using keyboard navigation.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking run now');
-  assert.equal(await clickTestId('automations-tab-history'), true, 'opening the history tab');
+  assert.equal(await evalJs(`(() => {
+    const tab = document.getElementById('automations-tab-list');
+    if (!tab) return false;
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    return true;
+  })()`), true, 'opening History with End');
   await waitFor(
     `!!document.querySelector('[data-testid="run-history-row"][data-run-status="ok"]')`,
     15_000,
@@ -226,6 +303,11 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
   const rowText = await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.textContent ?? ''`);
   assert.ok(rowText.includes('Smoke Notify'), `history row names the automation, got: ${rowText}`);
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.tagName`),
+    'BUTTON',
+    'history row is a native keyboard-operable button',
+  );
 
   // Detail panel shows the run log.
   assert.equal(await clickTestId('run-history-row'), true, 'clicking the history row');

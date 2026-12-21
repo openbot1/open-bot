@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/AutomationsView.tsx', import.meta.url),
+  'utf8',
+);
+const css = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/AutomationsView.css', import.meta.url),
+  'utf8',
+);
+
+test('Automations workspace exposes keyboard-operable tabs and labelled panels', () => {
+  assert.match(source, /role="tablist"/);
+  assert.match(source, /aria-orientation="horizontal"/);
+  assert.match(source, /role="tab"/);
+  assert.match(source, /id="automations-tab-list"\s+role="tab"\s+aria-controls="automations-panel-list"/);
+  assert.match(source, /id="automations-tab-history"\s+role="tab"\s+aria-controls="automations-panel-history"/);
+  assert.match(source, /aria-selected=\{tab === 'list'\}/);
+  assert.match(source, /aria-selected=\{tab === 'history'\}/);
+  assert.match(source, /role="tabpanel"/);
+  assert.match(source, /id="automations-panel-list"/);
+  assert.match(source, /id="automations-panel-history"/);
+  assert.match(source, /aria-labelledby="automations-tab-list"/);
+  assert.match(source, /aria-labelledby="automations-tab-history"/);
+  assert.match(source, /case 'ArrowRight'/);
+  assert.match(source, /case 'ArrowLeft'/);
+  assert.match(source, /case 'Home'/);
+  assert.match(source, /case 'End'/);
+  assert.match(source, /document\.getElementById[\s\S]*nextTab[\s\S]*\.focus\(\)/);
+});
+
+test('Automation run-history rows use a native button inside list items', () => {
+  const rowStart = source.indexOf('<li key={row.id}>');
+  const rowEnd = source.indexOf('</li>', rowStart);
+  assert.ok(rowStart >= 0 && rowEnd > rowStart, 'run-history row list item exists');
+  const rowMarkup = source.slice(rowStart, rowEnd);
+  const itemOpenEnd = rowMarkup.indexOf('>');
+  const itemOpenTag = rowMarkup.slice(0, itemOpenEnd + 1);
+  assert.doesNotMatch(itemOpenTag, /onClick=/, 'the list item itself is not an interactive control');
+  assert.match(rowMarkup, /<button\s+type="button"\s+className="automation-run-history-row"/);
+  assert.match(rowMarkup, /data-testid="run-history-row"/);
+  assert.match(rowMarkup, /onClick=\{\(\) => setSelectedRunId\(row\.id\)\}/);
+});
+
+test('Automation workspace navigation stays responsive and visibly focused', () => {
+  assert.match(css, /overflow-x:\s*auto/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+  assert.match(css, /var\(--bg-panel\)/);
+  assert.match(css, /var\(--automation-tab-muted\)/);
+});
+
+function automationCssRule(selector) {
+  const start = css.indexOf(selector);
+  assert.notEqual(start, -1, `missing theme rule: ${selector}`);
+  const open = css.indexOf('{', start);
+  const close = css.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
+  return css.slice(open + 1, close);
+}
+
+function automationLinearLuminance(hex) {
+  const values = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
+  const linear = values.map((value) => (
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+test('unselected Automation tabs meet WCAG AA contrast in all app themes', () => {
+  const palettes = [
+    { name: 'light', selector: '.automation-workspace {', background: '#fbfcfd' },
+    { name: 'manual dark', selector: ':root[data-theme="dark"] .automation-workspace {', background: '#16181c' },
+    { name: 'system dark', selector: ':root:not([data-theme]) .automation-workspace {', background: '#16181c' },
+    { name: 'paper', selector: ':root[data-theme="paper"] .automation-workspace {', background: '#fbf8ef' },
+  ];
+  for (const palette of palettes) {
+    const rule = automationCssRule(palette.selector);
+    const match = rule.match(/--automation-tab-muted:\s*(#[0-9a-fA-F]{6})\s*;/);
+    assert.ok(match, `${palette.name} tab foreground is defined`);
+    const foreground = automationLinearLuminance(match[1]);
+    const background = automationLinearLuminance(palette.background);
+    const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    assert.ok(contrast >= 4.5, `${palette.name} unselected tab contrast is ${contrast.toFixed(2)}:1`);
+  }
+});
