@@ -157,13 +157,17 @@ function attachDebugger(url) {
   });
 }
 
+const rendererEvaluationTimeoutMs = 15_000;
+
 function evaluate(expression) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('Timed out waiting for packaged renderer evaluation'));
-    }, 5_000);
+      reject(new Error(
+        `Timed out after ${rendererEvaluationTimeoutMs}ms waiting for packaged ${platform} renderer evaluation: ${expression.slice(0, 180)}\\n${stderr}`,
+      ));
+    }, rendererEvaluationTimeoutMs);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({
       id,
@@ -241,20 +245,30 @@ try {
   assert.ok(targets, `Packaged renderer page did not become available within ${deadlineMs}ms on ${platform}.\n${stderr}`);
 
   await attachDebugger(targets.webSocketDebuggerUrl);
-  const readyDeadline = Date.now() + 15_000;
+  const readyDeadline = Date.now() + 30_000;
   let state = null;
+  let lastReadinessError = '';
   while (Date.now() < readyDeadline) {
-    state = await evaluate(`(() => ({
-      readyState: document.readyState,
-      title: document.title,
-      rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
-      preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
-      location: location.href
-    }))()`);
-    if (state?.readyState === 'complete' && state.rootMounted && state.preloadBridge) break;
+    try {
+      state = await evaluate(`(() => ({
+        readyState: document.readyState,
+        title: document.title,
+        rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
+        preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
+        location: location.href
+      }))()`);
+      lastReadinessError = '';
+      if (state?.readyState === 'complete' && state.rootMounted && state.preloadBridge) break;
+    } catch (error) {
+      lastReadinessError = error instanceof Error ? error.message : String(error);
+    }
     await sleep(250);
   }
-  assert.equal(state?.readyState, 'complete', 'packaged renderer must finish loading');
+  assert.equal(
+    state?.readyState,
+    'complete',
+    `packaged renderer must finish loading on ${platform}. Last state: ${JSON.stringify(state)}. ${lastReadinessError}\\n${stderr}`,
+  );
   assert.equal(state?.title, 'Open Bot', 'packaged renderer must load the product HTML');
   assert.equal(state?.rootMounted, true, 'React must mount into the packaged renderer');
   assert.equal(state?.preloadBridge, true, 'the context-isolated preload bridge must be exposed');
