@@ -31,7 +31,6 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -39,8 +38,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-auto-seed-v074-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const USER_DATA_DIR = path.join(tmpDir, 'electron-user-data');
 
 let child = null;
+let childExit = null;
+let childStderr = '';
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -87,22 +89,49 @@ function attachWs(pageUrl) {
   });
 }
 
+function readDevToolsPort() {
+  let raw;
+  try {
+    raw = fs.readFileSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'EBUSY') return null;
+    throw error;
+  }
+  const [portLine, webSocketPath] = raw.split(/\r?\n/);
+  if (!/^[0-9]+$/.test(portLine ?? '') || !webSocketPath?.startsWith('/devtools/browser/')) {
+    throw new Error('Electron wrote an invalid DevToolsActivePort file.');
+  }
+  const port = Number(portLine);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Electron wrote an invalid DevTools port.');
+  }
+  return port;
+}
+
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Ask Chromium for an OS-assigned port to avoid collisions among parallel
+  // Electron smoke tests. Read its published port from this test's isolated
+  // profile instead of deriving a fixed port from process.pid.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
   while (Date.now() < deadline) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+    if (childExit) {
+      throw new Error(`Electron exited before publishing DevToolsActivePort: ${JSON.stringify(childExit)}\n${childStderr}`);
+    }
+    const port = readDevToolsPort();
+    if (port !== null) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+        const list = await response.json();
+        const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      } catch {
+        // DevTools port is published before the page target is ready.
+      }
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s. Electron stderr: ${childStderr.slice(-4000)}`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -145,12 +174,17 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${USER_DATA_DIR}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk.toString()).slice(-8000);
+  });
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
+  child.on('error', (error) => { childExit = { error: error.message }; });
   await connectCdp();
 }
 
