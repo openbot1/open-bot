@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import test from 'node:test';
+
+import { fakeMachineProfile } from '../packages/core/dist/compute/probe.js';
+import { FleetConsole, FleetManager } from '../packages/core/dist/fleet/index.js';
+
+function makeRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-audit-storage-denied-'));
+}
+
+async function withUnavailableAuditFile(rootDir, run) {
+  const auditPath = path.join(rootDir, 'fleet.jsonl');
+  const backupPath = path.join(rootDir, '.fleet.jsonl-storage-denied.backup');
+  assert.equal(fs.existsSync(auditPath), true, 'fixture must contain an existing audit chain');
+  assert.equal(fs.existsSync(backupPath), false, 'fixture backup path must be unused');
+  const original = fs.readFileSync(auditPath);
+  fs.renameSync(auditPath, backupPath);
+  fs.mkdirSync(auditPath);
+  try {
+    await run({ auditPath, backupPath, original });
+  } finally {
+    fs.rmSync(auditPath, { recursive: true, force: true });
+    fs.renameSync(backupPath, auditPath);
+  }
+}
+
+function isAuditStorageReadFailure(error) {
+  return error instanceof Error &&
+    ['EISDIR', 'EPERM', 'EACCES'].includes(error.code);
+}
+
+test('FleetManager rename refuses before registry mutation when the initial requested audit write is unavailable', async () => {
+  const rootDir = makeRoot();
+  const manager = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+  });
+  try {
+    const workspace = await manager.createWorkspace({
+      name: 'audit-storage-before-rename',
+      osUser: 'audit-storage-before-rename',
+    }, 'operator');
+    const before = manager.getWorkspace(workspace.id);
+    const lockPath = path.join(rootDir, 'fleet.jsonl.lock');
+
+    await withUnavailableAuditFile(rootDir, async ({ original }) => {
+      assert.throws(
+        () => manager.renameWorkspace(workspace.id, 'must-not-apply', 'operator'),
+        isAuditStorageReadFailure,
+        'the requested audit phase must fail closed before the registry callback runs',
+      );
+      assert.equal(manager.getWorkspace(workspace.id).name, before.name,
+        'a denied initial audit write must leave the workspace registry unchanged');
+      assert.equal(fs.existsSync(lockPath), false, 'the failed preflight must release its audit lease');
+      assert.equal(fs.existsSync(path.join(rootDir, 'fleet.json')), true,
+        'the business registry must remain present');
+      assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl.backup-do-not-use')), original) === 0, false,
+        'the temporary obstruction must not be mistaken for an audit log');
+    });
+
+    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0);
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('FleetConsole addUser leaves the user directory unchanged when the initial requested audit write is unavailable', async () => {
+  const rootDir = makeRoot();
+  const fleetConsole = new FleetConsole(rootDir);
+  const auditPath = path.join(rootDir, 'fleet.jsonl');
+  try {
+    fleetConsole.addUser({ userId: 'existing-admin', role: 'admin' }, 'operator');
+    const beforeUsers = fleetConsole.listUsers();
+    const beforeAuditBytes = fs.readFileSync(auditPath);
+
+    await withUnavailableAuditFile(rootDir, async ({ original }) => {
+      assert.equal(Buffer.compare(original, beforeAuditBytes), 0);
+      assert.throws(
+        () => fleetConsole.addUser({ userId: 'must-not-exist', role: 'viewer' }, 'operator'),
+        isAuditStorageReadFailure,
+        'the initial requested audit write must fail before FleetConsole persists a user',
+      );
+      assert.deepEqual(fleetConsole.listUsers(), beforeUsers,
+        'audit storage denial must not publish the new console user');
+      assert.equal(fleetConsole.getUser('must-not-exist'), undefined);
+      assert.equal(fs.existsSync(path.join(rootDir, 'fleet.jsonl.lock')), false);
+    });
+
+    assert.equal(Buffer.compare(fs.readFileSync(auditPath), beforeAuditBytes), 0,
+      'the pre-existing audit chain must be byte-for-byte preserved');
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('FleetManager startService does not start a worker when the initial requested audit write is unavailable', async () => {
+  const rootDir = makeRoot();
+  const manager = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+  });
+  try {
+    const workspace = await manager.createWorkspace({
+      name: 'audit-storage-before-start',
+      osUser: 'audit-storage-before-start',
+    }, 'operator');
+    const before = manager.getWorkspace(workspace.id);
+    const beforeAuditBytes = fs.readFileSync(path.join(rootDir, 'fleet.jsonl'));
+    const lockPath = path.join(rootDir, 'fleet.jsonl.lock');
+
+    await withUnavailableAuditFile(rootDir, async () => {
+      await assert.rejects(
+        () => manager.startService(workspace.id, 'operator'),
+        isAuditStorageReadFailure,
+        'an unavailable requested audit phase must refuse service start before spawning a worker',
+      );
+      assert.equal(manager.getWorkspace(workspace.id).serviceState, before.serviceState,
+        'service state in the registry must remain unchanged');
+      assert.equal(manager.getStatus(workspace.id).service.state, 'stopped',
+        'the process manager must still report no running service');
+      assert.equal(fs.existsSync(lockPath), false, 'the failed preflight must release its audit lease');
+    });
+
+    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0,
+      'the original audit chain must be preserved');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
