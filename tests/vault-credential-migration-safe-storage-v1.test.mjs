@@ -177,6 +177,21 @@ test('durable-only Vault read ignores a conflicting session-only shadow', () => 
   assert.equal(opened.vault.getDurableSecret('provider', 'openai'), 'persisted-key');
 });
 
+test('legacy API-key migration only runs with OS-backed storage available', () => {
+  const root = process.cwd();
+  const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
+  const apiStart = main.indexOf('function migrateApiKeysToVault(): void {');
+  const apiEnd = main.indexOf('\n}', apiStart);
+  assert.ok(apiStart >= 0 && apiEnd > apiStart);
+  const migration = main.slice(apiStart, apiEnd);
+  const storageGuard = migration.indexOf("if (vaultStorageStatus !== 'available')");
+  const providerLoop = migration.indexOf('for (const [id, p] of Object.entries(settings.providers))');
+  const clearSource = migration.indexOf("p.apiKey = ''");
+  assert.ok(storageGuard >= 0 && storageGuard < providerLoop && storageGuard < clearSource,
+    'degraded/unavailable storage must defer before reading or clearing legacy source values');
+  assert.ok(migration.includes('OS-backed Vault storage is unavailable; settings.json values were preserved'));
+});
+
 test('legacy API-key migration preserves source on destination conflict and writes durably before clearing', () => {
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
