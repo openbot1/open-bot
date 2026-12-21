@@ -9,6 +9,8 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import fsDefault from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -270,4 +272,91 @@ test('snapshot verification and restore reject directory symlink/junction parent
     assert.equal(fs.readFileSync(outsideFile, 'utf8'), 'external-destination-canary');
     assert.equal(workspace.readFile('state.txt'), 'live-state');
   }
+});
+
+
+test('restore preserves original files in the backup if the workspace root is replaced during a failed copy', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('directory symlink creation may require elevated privileges on Windows');
+    return;
+  }
+
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('second.txt', 'second-original');
+  const filesDir = workspace.meta.filesDir;
+  const detachedFilesDir = `${filesDir}.detached`;
+  const outside = path.join(root, 'outside-during-rollback');
+  fs.mkdirSync(outside);
+  const canary = path.join(outside, 'must-not-be-cleared.txt');
+  fs.writeFileSync(canary, 'outside-canary', 'utf8');
+
+  const originalCopyFileSync = fsDefault.copyFileSync;
+  let swapped = false;
+  try {
+    fsDefault.copyFileSync = (source, destination, mode) => {
+      if (!swapped && String(source).includes(path.join('snapshots', snapshot.id, 'files'))) {
+        fs.renameSync(filesDir, detachedFilesDir);
+        fs.symlinkSync(outside, filesDir, 'dir');
+        swapped = true;
+        throw new Error('simulated workspace root replacement during restore');
+      }
+      return originalCopyFileSync(source, destination, mode);
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /restore failed and rollback was incomplete; backup preserved at /,
+    );
+  } finally {
+    fsDefault.copyFileSync = originalCopyFileSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(swapped, true);
+  assert.ok(fs.lstatSync(filesDir).isSymbolicLink());
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'outside-canary');
+
+  const backupDirs = fs.readdirSync(workspace.meta.dir)
+    .filter((entry) => entry.startsWith('.restore-backup-'));
+  assert.equal(backupDirs.length, 1);
+  const backupDir = path.join(workspace.meta.dir, backupDirs[0]);
+  assert.equal(fs.readFileSync(path.join(backupDir, 'state.txt'), 'utf8'), 'snapshot-state');
+  assert.equal(fs.readFileSync(path.join(backupDir, 'second.txt'), 'utf8'), 'second-original');
+});
+
+test('partial backup rename failure rolls moved originals back instead of deleting the backup', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('second.txt', 'second-original');
+  const filesDir = workspace.meta.filesDir;
+  const originalNames = fs.readdirSync(filesDir);
+  const expected = new Map(originalNames.map(name => [name, fs.readFileSync(path.join(filesDir, name), 'utf8')]));
+  const originalRenameSync = fsDefault.renameSync;
+  let backupMoves = 0;
+  try {
+    fsDefault.renameSync = (source, destination) => {
+      const destinationPath = path.resolve(String(destination));
+      if (path.dirname(destinationPath) !== path.resolve(filesDir) &&
+          path.basename(path.dirname(destinationPath)).startsWith('.restore-backup-')) {
+        backupMoves += 1;
+        if (backupMoves === 2) throw new Error('simulated second backup rename failure');
+      }
+      return originalRenameSync(source, destination);
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /restore failed, workspace rolled back: simulated second backup rename failure/,
+    );
+  } finally {
+    fsDefault.renameSync = originalRenameSync;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(backupMoves, 2);
+  for (const name of originalNames) {
+    assert.equal(fs.readFileSync(path.join(filesDir, name), 'utf8'), expected.get(name));
+  }
+  assert.equal(fs.readdirSync(workspace.meta.dir).filter(name => name.startsWith('.restore-backup-')).length, 0);
 });
