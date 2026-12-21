@@ -102,13 +102,16 @@ test('NO_STORAGE mode defers legacy API-key and namespace migrations until write
   // the helper would mutate only this process's memory, not the durable store.
   opened.vault.setNoStorage(true);
   const attempted = migrateCredentials(opened.vault);
-  assert.equal(attempted.moved.length, 1);
+  assert.equal(attempted.moved.length, 0);
+  assert.equal(attempted.skipped.length, 1);
+  assert.equal(opened.vault.getSecret('oauth', 'google'), 'refresh-token-value');
+  assert.equal(opened.vault.getSecret('oauth-refresh', 'google'), null);
   assert.deepEqual(fs.readFileSync(storePath), before);
 
   const restarted = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
   assert.equal(restarted.status, 'available');
   assert.equal(restarted.vault.getSecret('oauth', 'google'), 'refresh-token-value');
-  assert.equal(restarted.vault.hasSecret('oauth-refresh', 'google'), false);
+  assert.equal(restarted.vault.getDurableSecret('oauth-refresh', 'google'), null);
 
   const main = fs.readFileSync(path.join(process.cwd(), 'apps/desktop/src/main/main.ts'), 'utf8');
   assert.match(main, /if \(vaultStorageStatus === 'available' && !vault\.isNoStorage\(\)\)/);
