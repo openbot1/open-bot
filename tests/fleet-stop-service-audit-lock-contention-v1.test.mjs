@@ -126,6 +126,14 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
 
       const writerSource = [
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
+        'import { execFileSync } from "node:child_process";',
+        'import { fileURLToPath } from "node:url";',
+        'const expectedWorkerPath = fileURLToPath(new URL("serviceWorker.js", ' + JSON.stringify(moduleUrl) + '));',
+        'if (process.platform === "win32") {',
+        '  const queryStarted = Date.now();',
+        '  const commandLine = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$p = Get-CimInstance Win32_Process -Filter \\"ProcessId = " + " + pid + " + "\\"; if ($p) { [Console]::Write($p.CommandLine) }"], { encoding: "utf8", timeout: 10000, stdio: ["ignore", "pipe", "ignore"] });',
+        '  process.stdout.write("FLEET_STOP_DIAGNOSTIC " + JSON.stringify({ expectedWorkerPath, commandLine, queryMs: Date.now() - queryStarted }) + "\\n");',
+        '}',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
         "process.stdout.write('FLEET_STOP_ATTEMPTING\\n');",
         'const result = await manager.stopService(' + JSON.stringify(workspace.id) + ', "operator");',
@@ -140,7 +148,9 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      await waitForMarker(writer, 'FLEET_STOP_ATTEMPTING\n', () => writerStderr);
+      const writerAttemptOutput = await waitForMarker(writer, 'FLEET_STOP_ATTEMPTING\n', () => writerStderr);;
+      const identityDiagnostic = writerAttemptOutput.split(/\r?\n/).find((line) => line.startsWith('FLEET_STOP_DIAGNOSTIC '));
+      if (identityDiagnostic) console.log(identityDiagnostic);
       const completed = waitForMarker(writer, 'FLEET_STOP_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
