@@ -120,8 +120,9 @@ async function launchApp() {
 }
 
 async function clickTestId(testId) {
-  return evalJs('(() => { const element = document.querySelector("[data-testid='
-    + JSON.stringify(testId) + ']"); if (!element || element.disabled) return false; element.click(); return true; })()');
+  const selector = JSON.stringify('[data-testid="' + testId + '"]');
+  return evalJs('(() => { const element = document.querySelector(' + selector
+    + '); if (!element || element.disabled) return false; element.click(); return true; })()');
 }
 
 async function pressKey(key, code) {
