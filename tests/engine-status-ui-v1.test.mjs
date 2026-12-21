@@ -347,5 +347,5 @@ test('engine inventory toolbar has labelled search, native status filter and exp
   assert.match(component, /settings\.enginesVisibleCount/);
   assert.match(styles, /\.engine-status-toolbar\s*\{/);
   assert.match(styles, /@media \(max-width: 680px\)/);
-  assert.match(styles, /@media \(max-width: 360px\)/);
+  assert.match(styles, /@media \(max-width: 480px\)/);
 });
