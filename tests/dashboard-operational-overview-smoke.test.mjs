@@ -240,6 +240,21 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     'compact the sidebar for the narrow viewport',
   );
   await waitFor('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")', 5_000, 'compact sidebar state');
+
+  const collapsedThreadButton = await evalJs('(() => {'
+    + 'const sidebar = document.querySelector("[data-testid=\\\"sidebar\\\"]");'
+    + 'const button = document.querySelector("[data-testid=\\\"thread-new\\\"]");'
+    + 'if (!sidebar || !button) return null;'
+    + 'return { text: button.textContent.trim(), label: button.getAttribute("aria-label"), title: button.title,'
+    + ' buttonFits: button.scrollWidth <= button.clientWidth,'
+    + ' withinSidebar: button.getBoundingClientRect().width <= sidebar.clientWidth };'
+    + '})()');
+  assert.ok(collapsedThreadButton, 'collapsed sidebar keeps the new-thread action mounted');
+  assert.equal(collapsedThreadButton.text, '+', 'collapsed new-thread action uses an icon-only label');
+  assert.ok(collapsedThreadButton.label, 'collapsed new-thread action retains its accessible name');
+  assert.ok(collapsedThreadButton.title, 'collapsed new-thread action retains its tooltip');
+  assert.equal(collapsedThreadButton.buttonFits, true, 'collapsed new-thread action does not wrap or overflow');
+  assert.equal(collapsedThreadButton.withinSidebar, true, 'collapsed new-thread action fits inside the icon rail');
   const layout = await evalJs('(() => {'
     + 'const grid = document.querySelector(".dashboard-card-grid");'
     + 'if (!grid) return null;'
