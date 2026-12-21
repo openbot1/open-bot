@@ -214,3 +214,60 @@ test('snapshot creation refuses a symlinked snapshots root before writing outsid
   assert.deepEqual(fs.readdirSync(outside), []);
   assert.equal(workspace.readFile('state.txt'), 'must-not-escape');
 });
+
+
+test('snapshot verification and restore reject directory symlink/junction parents on every OS', (t) => {
+  const createDirectoryLink = (target, linkPath) => {
+    fs.symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+  };
+
+  {
+    const { root, workspace, snapshot } = makeWorkspace();
+    const outside = path.join(root, 'outside-source');
+    fs.mkdirSync(outside);
+    const outsideFile = path.join(outside, 'source.txt');
+    fs.writeFileSync(outsideFile, 'external-source-canary');
+
+    const snapshotFiles = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files');
+    createDirectoryLink(outside, path.join(snapshotFiles, 'redirected'));
+    updateManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = 'redirected/source.txt';
+      manifest[0].sizeBytes = fs.statSync(outsideFile).size;
+      manifest[0].sha256 = crypto.createHash('sha256').update(fs.readFileSync(outsideFile)).digest('hex');
+    });
+
+    const store = new WorkspaceSnapshotStore();
+    const verified = store.verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /symlink|symbolic link/i);
+    assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symlink|symbolic link/i);
+    assert.equal(fs.readFileSync(outsideFile, 'utf8'), 'external-source-canary');
+    assert.equal(workspace.readFile('state.txt'), 'snapshot-state');
+  }
+
+  {
+    const { root, workspace, snapshot } = makeWorkspace();
+    workspace.writeFile('state.txt', 'live-state');
+    const outside = path.join(root, 'outside-destination');
+    fs.mkdirSync(outside);
+    const outsideFile = path.join(outside, 'dest.txt');
+    fs.writeFileSync(outsideFile, 'external-destination-canary');
+
+    const snapshotFiles = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files');
+    const redirectedSnapshotDir = path.join(snapshotFiles, 'redirected');
+    fs.mkdirSync(redirectedSnapshotDir);
+    fs.copyFileSync(path.join(snapshotFiles, 'state.txt'), path.join(redirectedSnapshotDir, 'dest.txt'));
+    createDirectoryLink(outside, path.join(workspace.meta.filesDir, 'redirected'));
+    updateManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = 'redirected/dest.txt';
+    });
+
+    const store = new WorkspaceSnapshotStore();
+    const verified = store.verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /symlink|symbolic link/i);
+    assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symlink|symbolic link/i);
+    assert.equal(fs.readFileSync(outsideFile, 'utf8'), 'external-destination-canary');
+    assert.equal(workspace.readFile('state.txt'), 'live-state');
+  }
+});
