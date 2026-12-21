@@ -174,7 +174,6 @@ app.whenReady().then(() => {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UI planning v0.96 harness</title>
 <link rel="stylesheet" href="./styles.css">
-<link rel="stylesheet" href="./DashboardView.css">
 <style id="plan-view-styles">${PLAN_VIEW_CSS}</style>
 <style>#root { display: flex; width: 100vw; height: 100vh; min-width: 0; }</style>
 <div id="root"></div>
@@ -184,11 +183,6 @@ app.whenReady().then(() => {
     path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
     path.join(tmpDir, 'styles.css'),
   );
-  fs.copyFileSync(
-    path.join(REPO, 'apps/desktop/src/renderer/components/DashboardView.css'),
-    path.join(tmpDir, 'DashboardView.css'),
-  );
-  await build({
     entryPoints: [path.join(REPO, 'tests', 'fixtures', 'ui-planning-v096-harness.tsx')],
     bundle: true,
     format: 'iife',
