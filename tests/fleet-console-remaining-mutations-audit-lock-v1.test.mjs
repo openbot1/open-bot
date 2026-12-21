@@ -121,14 +121,13 @@ async function assertMutationWaitsForAuditLease({
 
     try {
       await waitForMarker(holder, 'FLEET_CONSOLE_MUTATION_LOCK_HELD\\n', () => holderStderr);
-      const writerSource = `
-        import { FleetConsole } from ${JSON.stringify(moduleUrl)};
-        const store = new FleetConsole(${JSON.stringify(rootDir)});
-        process.stdout.write('FLEET_CONSOLE_MUTATION_ATTEMPTING\\n');
-        store.${method}(...\${JSON.stringify(args)});
-        process.stdout.write('FLEET_CONSOLE_MUTATION_COMPLETED\\n');
-      `;
-      writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
+      const writerSource = [
+        'import { FleetConsole } from ' + JSON.stringify(moduleUrl) + ';',
+        'const store = new FleetConsole(' + JSON.stringify(rootDir) + ');',
+        "process.stdout.write('FLEET_CONSOLE_MUTATION_ATTEMPTING\\\\n');",
+        'store.' + method + '(' + JSON.stringify(args) + ');',
+        "process.stdout.write('FLEET_CONSOLE_MUTATION_COMPLETED\\\\n');",
+      ].join('\\n');      writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let writerStderr = '';
