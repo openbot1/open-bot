@@ -87,3 +87,10 @@ test('unselected Automation tabs meet WCAG AA contrast in all app themes', () =>
     assert.ok(contrast >= 4.5, `${palette.name} unselected tab contrast is ${contrast.toFixed(2)}:1`);
   }
 });
+
+test('Automation run-now control exposes and enforces its in-flight state', () => {
+  assert.match(source, /const isRunning = Boolean\([\s\S]*running\[a\.id\][\s\S]*run\.status === 'running'/);
+  assert.match(source, /data-testid="automation-run-now"[\s\S]*aria-busy=\{isRunning\}/);
+  assert.match(source, /disabled=\{!a\.enabled \|\| isRunning\}/);
+  assert.match(source, /isRunning \? t\('automations\.runStatus\.running'\) : t\('automations\.runNow'\)/);
+});
