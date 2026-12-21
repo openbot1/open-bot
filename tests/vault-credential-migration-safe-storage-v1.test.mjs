@@ -166,6 +166,17 @@ test('session-only Vault values are promoted to durable storage before legacy mi
   assert.equal(restarted.vault.getSecret('provider', 'openai'), 'legacy-provider-key');
 });
 
+test('durable-only Vault read ignores a conflicting session-only shadow', () => {
+  const dir = tempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  opened.vault.setSecret('provider', 'openai', 'persisted-key');
+  opened.vault.setSecret('provider', 'openai', 'temporary-shadow', { saveToVault: false });
+
+  assert.equal(opened.vault.getSecret('provider', 'openai'), 'temporary-shadow');
+  assert.equal(opened.vault.getDurableSecret('provider', 'openai'), 'persisted-key');
+});
+
 test('legacy API-key migration preserves source on destination conflict and writes durably before clearing', () => {
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
