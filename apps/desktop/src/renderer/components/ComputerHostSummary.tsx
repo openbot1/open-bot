@@ -49,7 +49,7 @@ export default function ComputerHostSummary({ profile }: Props) {
   const cpuLoadPerCore = profile.cpu.loadPerCore === null || !Number.isFinite(profile.cpu.loadPerCore)
     ? null
     : Math.max(0, profile.cpu.loadPerCore).toFixed(2);
-  const memoryUsed = usedPercentFromFreeRatio(profile.memory.freeRatio);
+  const memoryUsed = usedPercentFromFreeRatio(profile.memory.freeRatio, profile.memory.totalBytes);
 
   return (
     <div className="computer-host-summary" data-testid="computer-host-summary">
@@ -124,7 +124,7 @@ export default function ComputerHostSummary({ profile }: Props) {
           ) : (
             <ul className="computer-host-summary__disk-list">
               {profile.disks.map((disk) => {
-                const used = usedPercentFromFreeRatio(disk.freeRatio);
+                const used = usedPercentFromFreeRatio(disk.freeRatio, disk.totalBytes);
                 const label = `${t('computers.disk')} ${disk.mount}`;
                 return (
                   <li key={disk.mount} data-testid="computer-host-disk">
