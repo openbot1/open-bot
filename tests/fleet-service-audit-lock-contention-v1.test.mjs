@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,23 @@ import test from 'node:test';
 
 import { fakeMachineProfile } from '../packages/core/dist/compute/probe.js';
 import { FleetManager, readFleetAuditEvents, verifyFleetAuditLog } from '../packages/core/dist/fleet/index.js';
+
+async function allocateAvailablePort() {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        server.close();
+        reject(new Error('OS did not return an available loopback port.'));
+        return;
+      }
+      const port = address.port;
+      server.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
 
 function withTempRoot(run) {
   const rootDir = mkdtempSync(join(tmpdir(), 'open-bot-fleet-service-lock-'));
@@ -67,7 +85,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
     const setup = new FleetManager({ rootDir, probeFn: async () => fakeMachineProfile() });
     let workspace;
     try {
-      workspace = await setup.createWorkspace({ name: 'audit-lock-service', osUser: 'audit-lock-service' }, 'fixture-setup');
+      workspace = await setup.createWorkspace({ name: 'audit-lock-service', osUser: 'audit-lock-service', port: await allocateAvailablePort() }, 'fixture-setup');
     } finally {
       await setup.dispose();
     }
