@@ -77,4 +77,5 @@ test('Voice v26 workspace clears stale live data when host polling fails', () =>
     /catch \{\s*if \(active\) \{\s*\/\/ Never present an old host snapshot as live after the IPC source fails\.\s*setEntries\(\[\]\);\s*setSelectedKey\(''\);\s*setError\(t\('voice\.v26\.panel\.loadError'\)\);\s*\}/,
   );
   assert.match(workspace, /<p className="error" role="alert">\{error\}<\/p>/);
+  assert.match(workspace, /\{!error \? <VoiceStatusPanelV26 snapshot=\{selected\?\.snapshot \?\? null\} \/> : null\}/);
 });
