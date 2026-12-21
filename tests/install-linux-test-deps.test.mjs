@@ -17,7 +17,7 @@ const SCRIPT = new URL('../.github/scripts/install-linux-test-deps.sh', import.m
 const SUPPORTED = process.platform === 'linux' && existsSync('/usr/bin/timeout');
 
 const SUDO = '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$#" -ge 3 && "$1" == "mv" && "$3" == "$SOURCE_TO_BREAK" ]]; then\n  echo "mocked apt source restoration failure" >&2\n  exit 77\nfi\nexec "$@"\n';
-const APT_GET = '#!/usr/bin/env bash\nset -euo pipefail\ncount=0\nif [[ -f "$APT_CALL_COUNT_FILE" ]]; then read -r count < "$APT_CALL_COUNT_FILE"; fi\ncount=$((count + 1))\nprintf "%s\\n" "$count" > "$APT_CALL_COUNT_FILE"\nprintf "%s\\n" "$*" >> "$APT_CALL_LOG_FILE"\nif [[ "$APT_FAIL_MODE" == "always" ]]; then exit 42; fi\nif [[ "$APT_FAIL_MODE" == "first" && "$count" -eq 1 ]]; then exit 42; fi\nexit 0\n';
+const APT_GET = "#!/usr/bin/env bash\nset -euo pipefail\ncount=0\nif [[ -f \"$APT_CALL_COUNT_FILE\" ]]; then read -r count < \"$APT_CALL_COUNT_FILE\"; fi\ncount=$((count + 1))\nprintf \"%s\\n\" \"$count\" > \"$APT_CALL_COUNT_FILE\"\nprintf \"%s\\n\" \"$*\" >> \"$APT_CALL_LOG_FILE\"\nif [[ \"$APT_FAIL_MODE\" == \"always\" ]]; then exit 42; fi\nif [[ \"$APT_FAIL_MODE\" == \"first\" && \"$count\" -eq 1 ]]; then exit 42; fi\nif [[ \"$APT_FAIL_MODE\" == \"first-install\" && \" $* \" == *\" install --yes \"* ]]; then\n  install_count=0\n  if [[ -f \"$APT_INSTALL_COUNT_FILE\" ]]; then read -r install_count < \"$APT_INSTALL_COUNT_FILE\"; fi\n  install_count=$((install_count + 1))\n  printf \"%s\\n\" \"$install_count\" > \"$APT_INSTALL_COUNT_FILE\"\n  if [[ \"$install_count\" -eq 1 ]]; then exit 42; fi\nfi\nexit 0\n";
 const NOOP = '#!/usr/bin/env bash\nexit 0\n';
 
 function createHarness(failureMode = 'none') {
@@ -54,6 +54,7 @@ function createHarness(failureMode = 'none') {
     OPENBOT_APT_SOURCE_LIST_DIR: sourceDir,
     APT_CALL_COUNT_FILE: join(root, 'apt-count'),
     APT_CALL_LOG_FILE: join(root, 'apt-calls.log'),
+    APT_INSTALL_COUNT_FILE: join(root, 'apt-install-count'),
     APT_FAIL_MODE: failureMode,
     SOURCE_TO_BREAK: '',
   };
@@ -109,6 +110,33 @@ test('Linux apt installer retries a transient failure and restores only Microsof
       assert.equal(readFileSync(join(harness.sourceDir, name), 'utf8'), contents);
     }
     assert.equal(result.stderr.includes('failed after'), false);
+  } finally {
+    cleanup(harness.root);
+  }
+});
+
+test('Linux apt installer retries a transient install failure after update succeeds', {
+  skip: !SUPPORTED,
+}, () => {
+  const harness = createHarness('first-install');
+  try {
+    const result = runInstall(harness.env);
+    assert.equal(result.status, 0, result.stderr);
+    const aptOptions = '-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120';
+    const installCommand = 'install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer';
+    assert.deepEqual(
+      aptCalls(harness.env),
+      [
+        aptOptions + ' update',
+        aptOptions + ' ' + installCommand,
+        aptOptions + ' ' + installCommand,
+      ],
+    );
+    assert.equal(readFileSync(harness.env.APT_INSTALL_COUNT_FILE, 'utf8'), '2\n');
+    for (const [name, contents] of harness.sources) {
+      assert.equal(readFileSync(join(harness.sourceDir, name), 'utf8'), contents);
+    }
+    assert.doesNotMatch(result.stderr, /failed after/);
   } finally {
     cleanup(harness.root);
   }
