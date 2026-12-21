@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (path) => readFileSync(join(repo, path), 'utf8');
+
+test('Voice v26 tool host emits only a read-only snapshot after tool execution', () => {
+  const tools = read('packages/tools/src/voiceV26Tools.ts');
+  assert.match(tools, /onStatusChanged\?: \(snapshot: VoiceV26StatusSnapshot\) => void/);
+  assert.match(tools, /session\.statusSnapshot\(Date\.now\(\)\)/);
+  assert.match(tools, /opts\.onStatusChanged\?\./);
+  assert.match(tools, /return result;/);
+});
+
+test('coordinator scopes Voice v26 status events to the requesting bot', () => {
+  const coordinator = read('packages/core/src/coordinator/coordinator.ts');
+  const kinds = read('packages/core/src/coordinator/types.ts');
+  assert.match(coordinator, /getVoiceV26ToolOptions: host\?\.onVoiceV26StatusChanged/);
+  assert.match(coordinator, /this\.emitEvent\(requesterBotId, 'voice-v26\.status', snapshot\)/);
+  assert.match(kinds, /\| 'voice-v26\.status'/);
+});
+
+test('main validates and bounds snapshots before exposing read-only IPC', () => {
+  const main = read('apps/desktop/src/main/main.ts');
+  assert.match(main, /function isVoiceV26StatusSnapshot\(value: unknown\)/);
+  assert.match(main, /voiceV26StatusSnapshots\.size > 100/);
+  assert.match(main, /case 'voice-v26\.status'/);
+  assert.match(main, /registerMainWindowIpcHandler\('voice-v26:list'/);
+  assert.doesNotMatch(main, /registerMainWindowIpcHandler\('voice-v26:(?:start|stop|create|update)'/);
+});
+
+test('preload exposes a typed read-only Voice v26 list method', () => {
+  const preload = read('apps/desktop/src/main/preload.ts');
+  const global = read('apps/desktop/src/renderer/global.d.ts');
+  assert.match(preload, /voiceV26List: \(\) => ipcRenderer\.invoke\('voice-v26:list'\)/);
+  assert.match(global, /voiceV26List\(\): Promise<VoiceV26StatusEntryView\[\]>/);
+});
+
+test('desktop Voice workspace polls the host and never supplies demo telemetry', () => {
+  const app = read('apps/desktop/src/renderer/App.tsx');
+  const panel = read('apps/desktop/src/renderer/components/VoiceSessionPanel.tsx');
+  const workspace = read('apps/desktop/src/renderer/components/VoiceStatusWorkspaceV26.tsx');
+  assert.match(app, /VoiceStatusWorkspaceV26/);
+  assert.match(app, /setView\('voice-v26'\)/);
+  assert.match(panel, /onOpenV26\?: \(\) => void/);
+  assert.match(workspace, /window\.openBot\.voiceV26List\(\)/);
+  assert.match(workspace, /VoiceStatusPanelV26 snapshot=\{selected\?\.snapshot \?\? null\}/);
+  assert.doesNotMatch(workspace, /demoPreview/);
+  assert.doesNotMatch(workspace, /demoVoiceV26StatusSnapshot/);
+});

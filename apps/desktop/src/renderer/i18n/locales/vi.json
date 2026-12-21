@@ -9120,6 +9120,8 @@
   "voice.v26.panel.speaking": "Đang nói",
   "voice.v26.panel.state": "Trạng thái",
   "voice.v26.panel.thinking": "Đang nghĩ",
+  "voice.v26.panel.hostStatus": "Chỉ hiển thị telemetry mô phỏng cục bộ. Không kết nối microphone, thiết bị âm thanh hoặc nhà cung cấp thời gian thực.",
+  "voice.v26.panel.loadError": "Không tải được trạng thái phiên Voice v26. Có thể coordinator đang khởi động lại.",
   "voice.v26.panel.title": "Trạng thái voice",
   "voice.v26.panel.turn": "Lượt",
   "voice.v26.panel.turns": "Lượt",

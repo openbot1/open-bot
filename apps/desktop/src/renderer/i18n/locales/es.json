@@ -9120,6 +9120,8 @@
   "voice.v26.panel.speaking": "Hablando",
   "voice.v26.panel.state": "Estado",
   "voice.v26.panel.thinking": "Pensando",
+  "voice.v26.panel.hostStatus": "Solo telemetría de simulación local. No hay micrófono, dispositivo de audio ni proveedor en vivo conectado.",
+  "voice.v26.panel.loadError": "No se pudo cargar el estado de la sesión Voice v26. Es posible que el coordinador se esté reiniciando.",
   "voice.v26.panel.title": "Estado de voz",
   "voice.v26.panel.turn": "Turno",
   "voice.v26.panel.turns": "Turnos",

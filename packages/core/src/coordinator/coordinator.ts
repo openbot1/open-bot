@@ -56,6 +56,7 @@ import type {
 } from '../types';
 import { AgentRunner } from '../agent/loop';
 import type { ForkSkillInput } from '../agent/loop';
+import type { VoiceV26StatusSnapshot } from '../voiceV26/types';
 import { inferContextLimitFromModelName } from '../agent/smallModel';
 import { loadLocalProfile } from '../auth/identity';
 import { OllamaEmbeddings } from '../memory/embeddings';
@@ -834,6 +835,8 @@ export interface ToolFactoryHost {
    * loop như tool local — callback này chỉ quyết định có mặt hay không.
    */
   getComposioTools?: () => Tool[];
+  /** Forward read-only Voice v26 status to the parent desktop process. */
+  onVoiceV26StatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void;
 }
 
 /**
@@ -907,6 +910,7 @@ export function defaultToolFactory(
         summary: string;
         checkedAt: number;
       }) => void;
+      getVoiceV26ToolOptions?: () => { onStatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void };
     }): Tool[];
     CODE_TOOLS: Tool[];
     /** v0.96 (Đội T2): repo map — `repo_map`, `repo_map_query`. */
@@ -1359,6 +1363,10 @@ export function defaultToolFactory(
         getInternetDataFile: host?.getInternetDataFile,
         getBraveSearchApiKey: host?.getBraveSearchApiKey,
         onWatchChanged: host?.onWatchChanged,
+        // Session objects stay in coordinator; only plain status snapshots cross to main.
+        getVoiceV26ToolOptions: host?.onVoiceV26StatusChanged
+          ? () => ({ onStatusChanged: host.onVoiceV26StatusChanged })
+          : undefined,
         // v1.03 (Team T6): fleet/marketplace v3 tools are already in
         // ALL_TOOLS; this opt only BINDS the placeholders (userData
         // dir) — never a second registration.
@@ -3201,6 +3209,7 @@ export class AgentCoordinator {
        * chỉ là object đóng trên manager dùng chung).
        */
       getComposioTools: () => this.getComposioMetaTools(),
+      onVoiceV26StatusChanged: (snapshot) => this.emitEvent(requesterBotId, 'voice-v26.status', snapshot),
     };
   }
 

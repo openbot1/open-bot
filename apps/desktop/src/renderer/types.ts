@@ -3324,3 +3324,29 @@ export interface AcpControlReportView {
   total: AcpControlUsageView;
   alerts: Array<{ id: string; kind: string; reasons: string[]; day: string; at: string }>;
 }
+
+/** Read-only host telemetry for one Voice v26 session. Mirrors core VoiceV26StatusSnapshot. */
+export interface VoiceV26StatusSnapshotView {
+  sessionId: string;
+  state: 'idle' | 'listening' | 'thinking' | 'speaking' | 'interrupted' | 'degraded' | 'error';
+  floor: 'idle' | 'listening' | 'thinking' | 'speaking' | 'interrupted' | 'done';
+  floorHolder: 'none' | 'user' | 'agent';
+  level: { atMs: number; level: number; smoothed: number; peak: number; speaking: boolean } | null;
+  latencyMs: number | null;
+  latencyP50Ms: number | null;
+  budgetMs: number;
+  overBudget: boolean;
+  degradedLevel: 'off' | 'light' | 'heavy';
+  providerId: string | null;
+  providerName: string | null;
+  turnId: string | null;
+  turnIndex: number | null;
+  bargeIns: number;
+  turns: number;
+  updatedAtMs: number;
+}
+
+export interface VoiceV26StatusEntryView {
+  botId: string;
+  snapshot: VoiceV26StatusSnapshotView;
+}

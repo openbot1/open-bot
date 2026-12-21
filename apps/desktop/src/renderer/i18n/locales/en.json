@@ -9120,6 +9120,8 @@
   "voice.v26.panel.speaking": "Speaking",
   "voice.v26.panel.state": "State",
   "voice.v26.panel.thinking": "Thinking",
+  "voice.v26.panel.hostStatus": "Local simulation telemetry only. No microphone, audio device, or live provider is connected.",
+  "voice.v26.panel.loadError": "Could not load Voice v26 session status. The coordinator may be restarting.",
   "voice.v26.panel.title": "Voice status",
   "voice.v26.panel.turn": "Turn",
   "voice.v26.panel.turns": "Turns",

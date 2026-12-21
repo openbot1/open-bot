@@ -65,6 +65,7 @@ import {
   type VoiceV26DegradedLevel,
   type VoiceV26LatencyStage,
   type VoiceV26ProviderKind,
+  type VoiceV26StatusSnapshot,
 } from '@open-bot/core';
 
 function errorResult(message: string): string {
@@ -157,6 +158,8 @@ export interface VoiceV26ToolOptions {
   getPanel?: (sessionId: string) => StatusPanelV26 | null;
   /** Shared session accessor (per session). */
   getSession?: (sessionId: string) => VoiceSessionV26 | null;
+  /** Host-owned, read-only status snapshot sink for the desktop UI. */
+  onStatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void;
   bargeInOptions?: Partial<BargeInV26Options>;
   turnTakingOptions?: Partial<TurnTakingV26Options>;
   latencyOptions?: Partial<LatencyBudgetV26Options>;
@@ -954,7 +957,32 @@ export function createVoiceV26Tools(opts: VoiceV26ToolOptions = {}): Tool[] {
     },
   };
 
-  return [bargeInTool, turnTool, latencyTool, providersTool, sessionTool, statusTool, audioTool, reportTool];
+  const tools = [bargeInTool, turnTool, latencyTool, providersTool, sessionTool, statusTool, audioTool, reportTool];
+  if (opts.onStatusChanged) {
+    for (const tool of tools) {
+      const execute = tool.execute.bind(tool);
+      tool.execute = async (args, context) => {
+        const result = await execute(args, context);
+        const sessionId =
+          args !== null && typeof args === 'object' && typeof args.sessionId === 'string'
+            ? args.sessionId.trim()
+            : '';
+        if (sessionId !== '') {
+          const session = opts.getSession?.(sessionId) ?? sessions.get(sessionId);
+          if (session) {
+            try {
+              // Host timestamp orders observations; inputs remain local/synthetic.
+              opts.onStatusChanged?.(session.statusSnapshot(Date.now()));
+            } catch {
+              // UI telemetry must never fail an otherwise successful tool call.
+            }
+          }
+        }
+        return result;
+      };
+    }
+  }
+  return tools;
 }
 
 export const VOICE_V26_TOOLS: Tool[] = createVoiceV26Tools();
