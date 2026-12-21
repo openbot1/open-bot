@@ -140,7 +140,7 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      await waitForMarker(writer, 'FLEET_STOP_ATTEMPTING\\n', () => writerStderr);
+      await waitForMarker(writer, 'FLEET_STOP_ATTEMPTING\n', () => writerStderr);
       const completed = waitForMarker(writer, 'FLEET_STOP_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
