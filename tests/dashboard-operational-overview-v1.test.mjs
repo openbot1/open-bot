@@ -16,9 +16,9 @@ const STYLES = readFileSync(
 
 test('interactive dashboard metrics use native, labelled buttons', () => {
   assert.match(COMPONENT, /<button[\s\S]*?className="dashboard-card dashboard-card--action"/);
-  assert.match(COMPONENT, /aria-label=\\{/);
-  assert.match(COMPONENT, /card\\.label/);
-  assert.match(COMPONENT, /card\\.value/);
+  assert.match(COMPONENT, /aria-label=\{/);
+  assert.match(COMPONENT, /card\.label/);
+  assert.match(COMPONENT, /card\.value/);
   assert.match(COMPONENT, /onClick=\{card\.onClick\}/);
   assert.match(COMPONENT, /<article[^>]*className="dashboard-card"/);
   assert.doesNotMatch(COMPONENT, /<div[^>]*data-testid="dashboard-card"[^>]*onClick=/);
