@@ -141,3 +141,46 @@ test('FleetManager startService does not start a worker when the initial request
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+test('FleetManager removeWorkspace preserves the data root when the initial requested audit write is unavailable', async () => {
+  const rootDir = makeRoot();
+  const manager = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+  });
+  try {
+    const workspace = await manager.createWorkspace({
+      name: 'audit-storage-before-delete',
+      osUser: 'audit-storage-before-delete',
+    }, 'operator');
+    manager.writeWorkspaceFile(workspace.id, 'must-survive-audit-denial.txt', 'data must remain available');
+    const dataFile = path.join(workspace.rootDir, 'must-survive-audit-denial.txt');
+    const registryPath = path.join(rootDir, 'fleet.json');
+    const beforeRegistryBytes = fs.readFileSync(registryPath);
+    const beforeAuditBytes = fs.readFileSync(path.join(rootDir, 'fleet.jsonl'));
+    const lockPath = path.join(rootDir, 'fleet.jsonl.lock');
+
+    await withUnavailableAuditFile(rootDir, async () => {
+      assert.throws(
+        () => manager.removeWorkspace(workspace.id, 'operator', { deleteData: true }),
+        isAuditStorageReadFailure,
+        'an unavailable requested audit phase must refuse destructive workspace removal',
+      );
+      assert.equal(manager.getWorkspace(workspace.id).id, workspace.id,
+        'the workspace must remain registered when audit intent cannot be persisted');
+      assert.equal(fs.existsSync(workspace.rootDir), true,
+        'deleteData must not remove the workspace root before a durable audit request');
+      assert.equal(fs.readFileSync(dataFile, 'utf8'), 'data must remain available',
+        'existing workspace data must remain readable');
+      assert.equal(Buffer.compare(fs.readFileSync(registryPath), beforeRegistryBytes), 0,
+        'the registry must remain byte-for-byte unchanged');
+      assert.equal(fs.existsSync(lockPath), false, 'the failed preflight must release its audit lease');
+    });
+
+    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0,
+      'the original audit chain must be byte-for-byte preserved');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
