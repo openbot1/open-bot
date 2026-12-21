@@ -35,6 +35,21 @@ test('Voice v26 audio level is an accessible bounded meter with a clamped 0..100
   assert.ok(component.includes('data-testid="voice-v26-audio-meter"'));
 });
 
+test('Voice v26 latency is an accessible progress meter against the configured budget', () => {
+  assert.match(component, /function budgetPercent\(value: number, budget: number\): number/);
+  assert.ok(component.includes('Math.max(0, Math.min(100, (finiteValue / safeBudget) * 100))'));
+  assert.ok(component.includes('const latencyPercent = snapshot.latencyMs === null'));
+  assert.ok(component.includes('role="meter"'));
+  assert.ok(component.includes('aria-valuenow={latencyPercent}'));
+  assert.ok(component.includes('aria-valuetext={String(snapshot.latencyMs.toLocaleString())'));
+  assert.ok(component.includes('data-testid="voice-v26-latency-meter"'));
+  assert.ok(component.includes("snapshot.overBudget ? ' is-over' : ''"));
+  assert.ok(styles.includes('.voice-v26-latency-meter__fill'));
+  assert.ok(styles.includes('.voice-v26-latency-meter.is-over .voice-v26-latency-meter__fill'));
+  assert.ok(styles.includes('.voice-v26-latency-meter__fill { background: Highlight; }'));
+  assert.ok(styles.includes('.voice-v26-latency-meter__fill {\n    transition: none;'));
+});
+
 test('Voice v26 workspace is responsive and supports forced-colors and reduced motion', () => {
   assert.ok(styles.includes('grid-template-columns: repeat(auto-fit'));
   assert.ok(styles.includes('@media (max-width: 620px)'));
