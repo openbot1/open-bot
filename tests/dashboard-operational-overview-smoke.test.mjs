@@ -244,7 +244,7 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     + '}'
     + 'return true;'
     + '})()');
-  await pressKey('Enter', 'Enter', 13, '\\r');
+  await pressKey('Enter', 'Enter', 13, '\r');
   try {
     await waitFor('!!document.querySelector("[data-testid=\\\"memory-tabs\\\"]")', 15_000, 'Memory route after keyboard activation');
   } catch (error) {
