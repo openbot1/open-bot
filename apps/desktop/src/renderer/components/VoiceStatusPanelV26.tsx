@@ -124,9 +124,13 @@ export default function VoiceStatusPanelV26({
   const level = snapshot.level;
   const smoothPercent = level ? levelPercent(level.smoothed) : null;
   const peakPercent = level ? levelPercent(level.peak) : null;
-  const latencyPercent = snapshot.latencyMs === null
+  const latencyMs = snapshot.latencyMs;
+  const latencyPercent = latencyMs === null
     ? null
-    : budgetPercent(snapshot.latencyMs, snapshot.budgetMs);
+    : budgetPercent(latencyMs, snapshot.budgetMs);
+  const latencyValueText = latencyMs === null
+    ? ''
+    : String(latencyMs.toLocaleString()) + 'ms / ' + String(snapshot.budgetMs.toLocaleString()) + 'ms';
   const degradedPolicy = degradedPolicyProp ?? null;
   const resume = resumeProp ?? null;
   const resourceUri = resource?.uri ?? ('ui://voice-v26/status?session=' + snapshot.sessionId);
@@ -204,7 +208,7 @@ export default function VoiceStatusPanelV26({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={latencyPercent}
-              aria-valuetext={String(snapshot.latencyMs.toLocaleString()) + 'ms / ' + String(snapshot.budgetMs.toLocaleString()) + 'ms'}
+              aria-valuetext={latencyValueText}
               data-testid="voice-v26-latency-meter"
             >
               <span className="voice-v26-latency-meter__fill" style={{ width: String(latencyPercent) + '%' }} />
