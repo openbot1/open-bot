@@ -41,6 +41,15 @@ test('main validates and bounds snapshots before exposing read-only IPC', () => 
   assert.doesNotMatch(main, /registerMainWindowIpcHandler\('voice-v26:(?:start|stop|create|update)'/);
 });
 
+test('deleting a bot removes only that bot\'s cached Voice v26 snapshots', () => {
+  const main = read('apps/desktop/src/main/main.ts');
+  assert.match(main, /function forgetVoiceV26StatusesForBot\(botId: string\): void \{\s*for \(const \[key, entry\] of voiceV26StatusSnapshots\) \{\s*if \(entry\.botId === botId\) voiceV26StatusSnapshots\.delete\(key\);\s*\}\s*\}/);
+  assert.match(
+    main,
+    /registerMainWindowIpcHandler\('bots:delete'[\s\S]*?settings\.bots = settings\.bots\.filter\(\(b\) => b\.id !== id\);\s*\/\/ A deleted bot must not leave orphaned Voice v26 rows in the read-only workspace\.\s*forgetVoiceV26StatusesForBot\(id\);/,
+  );
+});
+
 test('preload exposes a typed read-only Voice v26 list method', () => {
   const preload = read('apps/desktop/src/main/preload.ts');
   const global = read('apps/desktop/src/renderer/global.d.ts');
@@ -59,4 +68,14 @@ test('desktop Voice workspace polls the host and never supplies demo telemetry',
   assert.match(workspace, /VoiceStatusPanelV26 snapshot=\{selected\?\.snapshot \?\? null\}/);
   assert.doesNotMatch(workspace, /demoPreview/);
   assert.doesNotMatch(workspace, /demoVoiceV26StatusSnapshot/);
+});
+
+test('Voice v26 workspace clears stale live data when host polling fails', () => {
+  const workspace = read('apps/desktop/src/renderer/components/VoiceStatusWorkspaceV26.tsx');
+  assert.match(
+    workspace,
+    /catch \{\s*if \(active\) \{\s*\/\/ Never present an old host snapshot as live after the IPC source fails\.\s*setEntries\(\[\]\);\s*setSelectedKey\(''\);\s*setError\(t\('voice\.v26\.panel\.loadError'\)\);\s*\}/,
+  );
+  assert.match(workspace, /<p className="error" role="alert">\{error\}<\/p>/);
+  assert.match(workspace, /\{!error \? <VoiceStatusPanelV26 snapshot=\{selected\?\.snapshot \?\? null\} \/> : null\}/);
 });
