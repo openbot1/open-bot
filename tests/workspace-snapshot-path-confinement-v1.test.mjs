@@ -185,3 +185,32 @@ test('valid snapshots still verify, restore and preserve the original snapshot m
   assert.equal(restored.id, snapshot.id);
   assert.equal(workspace.readFile('state.txt'), 'snapshot-state');
 });
+
+
+test('snapshot creation refuses a symlinked snapshots root before writing outside the workspace', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('creating filesystem symlinks may require elevated privileges on Windows');
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-snapshot-create-symlink-'));
+  tempDirs.push(root);
+  const manager = new WorkspaceManager({
+    rootDir: path.join(root, 'workspaces'),
+    hostBudget: HOST_BUDGET,
+  });
+  const workspace = manager.create({ id: 'snapshot-create-symlink-test', backend: 'local' });
+  workspace.writeFile('state.txt', 'must-not-escape');
+
+  const outside = path.join(root, 'outside-snapshots');
+  fs.mkdirSync(outside);
+  const snapshotsRoot = path.join(workspace.meta.dir, 'snapshots');
+  fs.symlinkSync(outside, snapshotsRoot, 'dir');
+
+  assert.throws(
+    () => workspace.createSnapshot('must-be-rejected'),
+    /symlink|symbolic link/i,
+  );
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.equal(workspace.readFile('state.txt'), 'must-not-escape');
+});
