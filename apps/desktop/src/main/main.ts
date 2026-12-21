@@ -1222,10 +1222,10 @@ function migrateApiKeysToVault(): void {
     console.error('[open-bot] Deferred legacy API-key migration because NO_STORAGE is enabled; settings.json values were preserved.');
     return;
   }
-  // Never clear legacy plaintext settings while any existing Vault entry is
-  // unreadable; the old value may be the only recoverable copy.
-  if (vaultStorageStatus === 'unavailable') {
-    console.error('[open-bot] Deferred legacy API-key migration because Vault cannot decrypt every existing entry; settings.json values were preserved.');
+  // Never migrate or delete a plaintext source unless OS-backed encryption
+  // is currently available. Degraded LocalEncryptor mode is not startup consent.
+  if (vaultStorageStatus !== 'available') {
+    console.error('[open-bot] Deferred legacy API-key migration because OS-backed Vault storage is unavailable; settings.json values were preserved.');
     return;
   }
   let moved = false;
