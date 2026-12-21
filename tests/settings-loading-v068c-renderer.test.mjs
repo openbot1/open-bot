@@ -119,10 +119,11 @@ async function pressKeyboardKey(key, code, windowsVirtualKeyCode, modifiers = 0)
   await cdpCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
 }
 
-async function captureScreenshot(fileName) {
+async function captureScreenshot(fileName, clip) {
   const result = await cdpCommand('Page.captureScreenshot', {
     format: 'png',
-    captureBeyondViewport: false,
+    captureBeyondViewport: Boolean(clip),
+    ...(clip ? { clip } : {}),
   });
   assert.ok(result.data, 'Chromium must return PNG screenshot data');
   const outputPath = path.join(REPO, 'artifacts', 'ui-acceptance', fileName);
@@ -567,12 +568,33 @@ test('renderer: real Settings Engine cards dispatch isolated toggle, redetect, e
     assert.equal(renderedStyles.cardDisplay, 'flex', 'Engine card must use the production flex layout stylesheet');
     assert.ok(Number.parseFloat(renderedStyles.cardBorderRadius) >= 8, 'Engine card must keep the production rounded-card treatment');
 
+    const engineSectionCount = await evalJs(
+      `document.querySelectorAll('[data-section="engines"]').length`,
+    );
+    assert.equal(engineSectionCount, 1, 'Settings → Bot & Model must render exactly one Engine inventory section');
     await evalJs(`document.querySelector('[data-section="engines"]').scrollIntoView({ block: 'start', behavior: 'instant' })`);
     await cdpCommand('Emulation.setDeviceMetricsOverride', {
       width: 1280, height: 900, deviceScaleFactor: 1, mobile: false,
     });
     await sleep(350);
-    await captureScreenshot('engine-status-desktop.png');
+    const desktopSectionBounds = await evalJs(`(() => {
+      const section = document.querySelector('[data-section="engines"]');
+      const bounds = section.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.floor(bounds.left)),
+        y: Math.max(0, Math.floor(bounds.top)),
+        width: Math.min(window.innerWidth, Math.ceil(bounds.width)),
+        height: Math.ceil(bounds.height),
+      };
+    })()`);
+    assert.ok(
+      desktopSectionBounds.width >= 900 && desktopSectionBounds.height > 0,
+      'desktop evidence must capture the complete Engine section inside the native viewport width',
+    );
+    await captureScreenshot('engine-status-desktop.png', {
+      ...desktopSectionBounds,
+      scale: 1,
+    });
 
     await cdpCommand('Emulation.setDeviceMetricsOverride', {
       width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
