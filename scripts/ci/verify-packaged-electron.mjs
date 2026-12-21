@@ -472,11 +472,11 @@ try {
       'memory-tab-v11-panel',
     ];
     assert.equal(memoryTabIds.length, memorySurface.tabCount, 'keyboard smoke tab order must match all rendered destinations');
-    const focusStart = await evaluate(`() => {
+    const focusStart = await evaluate(`(() => {
       const first = document.getElementById('memory-tab-memories');
       first?.focus();
       return { focusedFirst: Boolean(first && document.activeElement?.id === first.id) };
-    }`);
+    })()`);
     assert.equal(focusStart.focusedFirst, true, 'Memory first tab must be keyboard focusable');
 
     const memoryKeyCodes = { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 };
@@ -498,14 +498,14 @@ try {
         nativeVirtualKeyCode: code,
       });
       await sleep(100);
-      const state = await evaluate(`() => {
+      const state = await evaluate(`(() => {
         const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
         return {
           focusedId: document.activeElement?.id ?? '',
           selectedIds: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.id),
           tabCount: tabs.length,
         };
-      }`);
+      })()`);
       const expectedId = memoryTabIds[expectedIndex];
       assert.equal(state.tabCount, memoryTabIds.length, `${description}: all Memory tabs must remain rendered`);
       assert.equal(state.focusedId, expectedId, `${description}: keyboard focus must move to the expected tab`);
