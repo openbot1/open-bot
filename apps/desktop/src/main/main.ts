@@ -1200,6 +1200,21 @@ function getOnePasswordBroker(): OnePasswordBroker {
  * BAO GIỜ chứa API key nữa. Idempotent: chạy lại không làm gì vì apiKey
  * đã rỗng.
  */
+/**
+ * Count legacy provider API keys without copying or logging their values.
+ * settings.json is a second migration source beside Vault namespace audit
+ * findings and must remain visible when NO_STORAGE defers destination writes.
+ */
+function countLegacyApiKeysInSettings(): number {
+  return Object.values(settings.providers).filter(
+    (provider) => typeof provider.apiKey === 'string' && provider.apiKey.trim().length > 0,
+  ).length;
+}
+
+function pendingCredentialMigrationCount(): number {
+  return countLegacyApiKeysInSettings() + auditCredentialNamespaces(vault).length;
+}
+
 function migrateApiKeysToVault(): void {
   // NO_STORAGE keeps Vault changes in memory only. Never clear the durable
   // settings.json source unless the destination credential can survive restart.
@@ -8518,7 +8533,7 @@ function registerIpc(): void {
       consentRequired: vaultStorageStatus === 'degraded',
       credentialMigration: {
         status: credentialMigrationStatus,
-        pendingCount: auditCredentialNamespaces(vault).length,
+        pendingCount: pendingCredentialMigrationCount(),
       },
       // Keep the dedicated webhook-key store independent: it can be in a
       // different state from vault.json and must not be hidden by it.
@@ -12821,13 +12836,14 @@ async function bootstrap(): Promise<void> {
       );
     }
   } else {
-    credentialMigrationStatus = auditCredentialNamespaces(vault).length > 0 ? 'deferred' : 'complete';
+    credentialMigrationStatus = pendingCredentialMigrationCount() > 0 ? 'deferred' : 'complete';
   }
   if (migration && migration.moved.length > 0) {
     console.log(`[open-bot] Đã dời ${migration.moved.length} credential về đúng namespace.`);
   }
   const auditLeftovers = auditCredentialNamespaces(vault);
-  if (auditLeftovers.length === 0) {
+  const pendingMigrationCount = pendingCredentialMigrationCount();
+  if (pendingMigrationCount === 0) {
     credentialMigrationStatus = 'complete';
   } else if (vaultStorageStatus !== 'available' || vault.isNoStorage()) {
     credentialMigrationStatus = 'deferred';
