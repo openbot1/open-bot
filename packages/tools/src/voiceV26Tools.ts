@@ -973,10 +973,9 @@ export function createVoiceV26Tools(opts: VoiceV26ToolOptions = {}): Tool[] {
           const session = opts.getSession?.(sessionId) ?? sessions.get(sessionId);
           if (session) {
             try {
-              const action = args !== null && typeof args === 'object' && typeof args.action === 'string'
-                ? args.action
-                : '';
-              if (tool === sessionTool && action === 'close' && session.snapshot().closedAtMs !== null) {
+              // A delayed status/audio tool may complete after a parallel close.
+              // Never publish a new snapshot for an already-closed session.
+              if (session.snapshot().closedAtMs !== null) {
                 opts.onSessionClosed?.(sessionId);
                 return result;
               }

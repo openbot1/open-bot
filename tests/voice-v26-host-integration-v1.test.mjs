@@ -14,7 +14,7 @@ test('Voice v26 tool host emits only a read-only snapshot after tool execution',
   assert.match(tools, /panel\.currentLevel\(\) \?\? panel\.snapshotNow\(\)\?\.level/);
   assert.match(tools, /panel\.update\(combined\)/);
   assert.match(tools, /opts\.onStatusChanged\?\./);
-  assert.match(tools, /tool === sessionTool && action === 'close'/);
+  assert.match(tools, /session\.snapshot\(\)\.closedAtMs !== null/);
   assert.match(tools, /opts\.onSessionClosed\?\./);
   assert.match(tools, /return result;/);
 });
