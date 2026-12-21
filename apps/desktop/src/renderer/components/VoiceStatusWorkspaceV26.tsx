@@ -64,7 +64,7 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
   const selected = entries.find((entry) => entryKey(entry) === selectedKey) ?? entries[0] ?? null;
 
   return (
-    <section className="panel" aria-labelledby="voice-v26-workspace-title">
+    <section className="panel" data-testid="voice-v26-workspace" aria-labelledby="voice-v26-workspace-title">
       {onBack && (
         <button type="button" className="btn secondary" onClick={onBack}>
           {t('voice.v7.back')}

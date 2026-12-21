@@ -110,7 +110,7 @@ export default function VoiceStatusPanelV26({
         <header className="voice-v26-header">
           <h3>{t('voice.v26.panel.title')}</h3>
         </header>
-        <p className="voice-v26-empty" role="status">{t('voice.v26.panel.noSession')}</p>
+        <p className="voice-v26-empty" data-testid="voice-v26-empty" role="status">{t('voice.v26.panel.noSession')}</p>
       </div>
     );
   }

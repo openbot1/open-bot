@@ -368,7 +368,7 @@ export default function VoiceSessionPanel({ onBack, onOpenV26 }: Props) {
           {t('voicePanelV11.title')}
         </button>
         {onOpenV26 && (
-          <button type="button" className="btn secondary" onClick={onOpenV26}>
+          <button type="button" className="btn secondary" data-testid="voice-v26-open" onClick={onOpenV26}>
             {t('voice.v26.panel.title')}
           </button>
         )}
