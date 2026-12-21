@@ -160,6 +160,8 @@ export interface VoiceV26ToolOptions {
   getSession?: (sessionId: string) => VoiceSessionV26 | null;
   /** Host-owned, read-only status snapshot sink for the desktop UI. */
   onStatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void;
+  /** Remove a session from the read-only desktop status cache after close. */
+  onSessionClosed?: (sessionId: string) => void;
   bargeInOptions?: Partial<BargeInV26Options>;
   turnTakingOptions?: Partial<TurnTakingV26Options>;
   latencyOptions?: Partial<LatencyBudgetV26Options>;
@@ -958,7 +960,7 @@ export function createVoiceV26Tools(opts: VoiceV26ToolOptions = {}): Tool[] {
   };
 
   const tools = [bargeInTool, turnTool, latencyTool, providersTool, sessionTool, statusTool, audioTool, reportTool];
-  if (opts.onStatusChanged) {
+  if (opts.onStatusChanged || opts.onSessionClosed) {
     for (const tool of tools) {
       const execute = tool.execute.bind(tool);
       tool.execute = async (args, context) => {
@@ -971,6 +973,13 @@ export function createVoiceV26Tools(opts: VoiceV26ToolOptions = {}): Tool[] {
           const session = opts.getSession?.(sessionId) ?? sessions.get(sessionId);
           if (session) {
             try {
+              const action = args !== null && typeof args === 'object' && typeof args.action === 'string'
+                ? args.action
+                : '';
+              if (tool === sessionTool && action === 'close' && session.snapshot().closedAtMs !== null) {
+                opts.onSessionClosed?.(sessionId);
+                return result;
+              }
               // Session state owns turn/floor/provider/latency. The audio meter
               // is intentionally a separate StatusPanelV26 object, so combine
               // its latest sample without replacing the session-owned fields.

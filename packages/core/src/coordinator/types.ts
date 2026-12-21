@@ -170,7 +170,9 @@ export type AgentEventKind =
    */
   | 'internet.watch-changed'
   /** Read-only Voice v26 session telemetry emitted by the tool host. */
-  | 'voice-v26.status';
+  | 'voice-v26.status'
+  /** Remove one closed session from the read-only Voice v26 desktop inventory. */
+  | 'voice-v26.closed';
 
 /** One forwarded agent event, always scoped to a bot. */
 export interface AgentEvent {

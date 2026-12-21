@@ -837,6 +837,8 @@ export interface ToolFactoryHost {
   getComposioTools?: () => Tool[];
   /** Forward read-only Voice v26 status to the parent desktop process. */
   onVoiceV26StatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void;
+  /** Remove a closed Voice v26 session from the desktop status cache. */
+  onVoiceV26SessionClosed?: (sessionId: string) => void;
 }
 
 /**
@@ -910,7 +912,10 @@ export function defaultToolFactory(
         summary: string;
         checkedAt: number;
       }) => void;
-      getVoiceV26ToolOptions?: () => { onStatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void };
+      getVoiceV26ToolOptions?: () => {
+        onStatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void;
+        onSessionClosed?: (sessionId: string) => void;
+      };
     }): Tool[];
     CODE_TOOLS: Tool[];
     /** v0.96 (Đội T2): repo map — `repo_map`, `repo_map_query`. */
@@ -1364,8 +1369,11 @@ export function defaultToolFactory(
         getBraveSearchApiKey: host?.getBraveSearchApiKey,
         onWatchChanged: host?.onWatchChanged,
         // Session objects stay in coordinator; only plain status snapshots cross to main.
-        getVoiceV26ToolOptions: host?.onVoiceV26StatusChanged
-          ? () => ({ onStatusChanged: host.onVoiceV26StatusChanged })
+        getVoiceV26ToolOptions: host?.onVoiceV26StatusChanged || host?.onVoiceV26SessionClosed
+          ? () => ({
+              onStatusChanged: host.onVoiceV26StatusChanged,
+              onSessionClosed: host.onVoiceV26SessionClosed,
+            })
           : undefined,
         // v1.03 (Team T6): fleet/marketplace v3 tools are already in
         // ALL_TOOLS; this opt only BINDS the placeholders (userData
@@ -3210,6 +3218,7 @@ export class AgentCoordinator {
        */
       getComposioTools: () => this.getComposioMetaTools(),
       onVoiceV26StatusChanged: (snapshot) => this.emitEvent(requesterBotId, 'voice-v26.status', snapshot),
+      onVoiceV26SessionClosed: (sessionId) => this.emitEvent(requesterBotId, 'voice-v26.closed', { sessionId }),
     };
   }
 

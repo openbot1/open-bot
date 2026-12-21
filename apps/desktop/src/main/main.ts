@@ -2809,6 +2809,13 @@ function isVoiceV26StatusSnapshot(value: unknown): value is VoiceV26StatusSnapsh
   );
 }
 
+function forgetVoiceV26Status(botId: string, value: unknown): void {
+  if (!botId || botId.length > 128 || value === null || typeof value !== 'object' || Array.isArray(value)) return;
+  const sessionId = (value as Record<string, unknown>).sessionId;
+  if (typeof sessionId !== 'string' || sessionId.trim().length === 0 || sessionId.length > 128) return;
+  voiceV26StatusSnapshots.delete(`${botId}:${sessionId}`);
+}
+
 function rememberVoiceV26Status(botId: string, value: unknown): void {
   if (!botId || botId.length > 128 || !isVoiceV26StatusSnapshot(value)) return;
   const snapshot = value;
@@ -3529,6 +3536,12 @@ function routeCoordinatorEvent(event: AgentEvent): void {
     case 'voice-v26.status': {
       // Validate child telemetry, scope it to its bot and expose no control API.
       rememberVoiceV26Status(botId, event.payload);
+      break;
+    }
+    case 'voice-v26.closed': {
+      // A close event removes one exact bot/session row rather than leaving
+      // a stale "live" snapshot in Settings → Voice status.
+      forgetVoiceV26Status(botId, event.payload);
       break;
     }
     case 'mcp.oauth-token': {
