@@ -65,6 +65,95 @@ function evalJs(expression) {
   });
 }
 
+async function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after 15000ms`));
+    }, 15000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function focusTab(tabId) {
+  return evalJs(`(() => {
+    const tab = document.getElementById(${JSON.stringify(tabId)});
+    if (!tab) return false;
+    tab.focus();
+    return document.activeElement === tab;
+  })()`);
+}
+
+async function pressKey(key, virtualKeyCode) {
+  const event = { key, code: key, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyDown' });
+  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+}
+
+const keyboardEvidence = [];
+
+async function recordKeyboardObservation(key, expectedTabId) {
+  const observed = await evalJs(`(() => ({
+    activeElementId: document.activeElement?.id ?? null,
+    selectedTabIds: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((tab) => tab.id),
+  }))()`);
+  assert.equal(observed.activeElementId, expectedTabId, key + ' moves real keyboard focus');
+  assert.deepEqual(observed.selectedTabIds, [expectedTabId], key + ' updates the selected tab');
+  keyboardEvidence.push({
+    input: 'Chromium CDP Input.dispatchKeyEvent keyDown + keyUp',
+    key,
+    expectedTabId,
+    observed,
+  });
+}
+
+async function captureAccessibilityTree(stage) {
+  await cdpCall('Accessibility.enable');
+  const response = await cdpCall('Accessibility.getFullAXTree');
+  const nodes = response.nodes ?? [];
+  const compactNodes = nodes.map((node) => {
+    const property = (name) => node.properties?.find((item) => item.name === name)?.value?.value ?? null;
+    return {
+      nodeId: node.nodeId,
+      parentId: node.parentId ?? null,
+      role: node.role?.value ?? null,
+      name: node.name?.value ?? '',
+      ignored: Boolean(node.ignored),
+      selected: property('selected'),
+      focused: property('focused'),
+      disabled: property('disabled'),
+      childIds: node.childIds ?? [],
+    };
+  });
+  const tabs = compactNodes.filter((node) => node.role === 'tab' && !node.ignored);
+  const tablists = compactNodes.filter((node) => node.role === 'tablist' && !node.ignored);
+  assert.ok(tablists.length >= 1, stage + ': Chromium accessibility tree exposes a tablist');
+  assert.ok(tabs.length >= 2, stage + ': Chromium accessibility tree exposes both tabs');
+  assert.ok(tabs.every((node) => node.name.trim().length > 0), stage + ': every tab has an accessible name');
+  assert.equal(tabs.filter((node) => node.selected === true).length, 1, stage + ': exactly one AX tab is selected');
+
+  if (process.env.A11Y_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'automations-ax-' + stage + '.json'), JSON.stringify({
+      method: 'Accessibility.getFullAXTree',
+      source: 'real Electron renderer over Chromium DevTools Protocol',
+      stage,
+      headSha: process.env.A11Y_HEAD_SHA ?? null,
+      tablistCount: tablists.length,
+      tabs: tabs.map(({ role, name, selected, focused, disabled }) => ({ role, name, selected, focused, disabled })),
+      nodes: compactNodes,
+    }, null, 2) + '\n');
+  }
+  return compactNodes;
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -233,60 +322,60 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     'List starts selected',
   );
 
-  // Exercise real React keyboard handlers and focus transfer in Chromium.
-  assert.equal(await evalJs(`(() => {
-    const tab = document.getElementById('automations-tab-list');
-    if (!tab) return false;
-    tab.focus();
-    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    return true;
-  })()`), true, 'dispatching ArrowRight from List');
+  // Use CDP input events so Chromium processes keyboard input through its real event pipeline.
+  assert.equal(await focusTab('automations-tab-list'), true, 'focus the selected List tab');
+  await pressKey('ArrowRight', 39);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
     5000,
-    'ArrowRight selects and focuses History',
+    'real ArrowRight input selects and focuses History',
   );
+  await recordKeyboardObservation('ArrowRight', 'automations-tab-history');
+  await captureAccessibilityTree('after-arrow-right');
   assert.equal(
     await evalJs(`document.getElementById('automations-panel-history')?.getAttribute('aria-labelledby')`),
     'automations-tab-history',
     'History panel is labelled by its tab',
   );
 
-  assert.equal(await evalJs(`(() => {
-    const tab = document.getElementById('automations-tab-history');
-    if (!tab) return false;
-    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    return true;
-  })()`), true, 'dispatching ArrowLeft from History');
+  await pressKey('ArrowLeft', 37);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
     5000,
-    'ArrowLeft returns focus to List',
+    'real ArrowLeft input returns focus to List',
   );
-  assert.equal(await evalJs(`(() => {
-    const tab = document.getElementById('automations-tab-list');
-    if (!tab) return false;
-    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    return true;
-  })()`), true, 'dispatching End from List');
+  await recordKeyboardObservation('ArrowLeft', 'automations-tab-list');
+  await captureAccessibilityTree('after-arrow-left');
+
+  await pressKey('End', 35);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
     5000,
-    'End selects and focuses the last tab',
+    'real End input selects and focuses the last tab',
   );
+  await recordKeyboardObservation('End', 'automations-tab-history');
+  await captureAccessibilityTree('after-end');
 
-  // Switch back to List for a real run, then use End to return to History.
-  assert.equal(await evalJs(`(() => {
-    const tab = document.getElementById('automations-tab-history');
-    if (!tab) return false;
-    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-    return true;
-  })()`), true, 'dispatching Home from History');
+  // Return to List via the real Home key before running the automation.
+  await pressKey('Home', 36);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
     5000,
-    'Home selects and focuses the first tab',
+    'real Home input selects and focuses the first tab',
   );
+  await recordKeyboardObservation('Home', 'automations-tab-list');
+  await captureAccessibilityTree('after-home');
+
+  if (process.env.A11Y_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'automations-keyboard-evidence.json'), JSON.stringify({
+      headSha: process.env.A11Y_HEAD_SHA ?? null,
+      inputMethod: 'Chromium CDP Input.dispatchKeyEvent keyDown + keyUp',
+      keys: keyboardEvidence,
+      limitation: 'Chromium accessibility tree capture only; not a spoken NVDA/VoiceOver/Narrator transcript or a human screen-reader sign-off.',
+    }, null, 2) + '\n');
+  }
 
   // Run once, then verify the busy control cannot dispatch a second IPC call.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking run now');
@@ -307,12 +396,13 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return true;
   })()`), true, 'dispatching a second Run now activation while the first is pending');
-  assert.equal(await evalJs(`(() => {
-    const tab = document.getElementById('automations-tab-list');
-    if (!tab) return false;
-    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    return true;
-  })()`), true, 'opening History with End');
+  await pressKey('End', 35);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real End input returns to History after the run',
+  );
+  await recordKeyboardObservation('End-after-run', 'automations-tab-history');
   await waitFor(
     `!!document.querySelector('[data-testid="run-history-row"][data-run-status="ok"]')`,
     15_000,
