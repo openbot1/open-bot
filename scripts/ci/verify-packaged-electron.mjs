@@ -555,7 +555,7 @@ try {
     assert.equal(livePanel?.empty, false, 'populated Voice v26 view must replace its empty state');
     assert.equal(livePanel?.latencyRole, 'meter', 'latency budget indicator must keep meter semantics');
     assert.equal(livePanel?.latencyNow, '100', 'over-budget latency must clamp accessible meter at 100');
-    assert.match(livePanel?.latencyText ?? '', /\\d+ms\\s*\\/\\s*\\d+ms/i,
+    assert.match(livePanel?.latencyText ?? '', /\d+ms\s*\/\s*\d+ms/i,
       'latency meter must announce observed milliseconds and configured budget');
     assert.equal(livePanel?.overBudget, true, 'latency beyond budget must expose the over-budget visual state');
     assert.equal(livePanel?.audioRole, 'meter', 'synthetic level must reach the accessible audio meter');
@@ -574,7 +574,7 @@ try {
       const rows = await evaluate("window.openBot.voiceV26List()");
       const remaining = Array.isArray(rows)
         && rows.some((row) => row.botId === smokeBotId && row.snapshot?.sessionId === smokeSessionId);
-      const empty = await evaluate("Boolean(document.querySelector('[data-testid="voice-v26-empty"]'))");
+      const empty = await evaluate("Boolean(document.querySelector('[data-testid=voice-v26-empty]'))");
       closedState = { remaining, empty };
       if (!remaining && empty) break;
       await sleep(200);
