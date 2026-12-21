@@ -289,10 +289,26 @@ Microsoft documents that a WFP client session ends when the client calls `FwpmEn
 - [Microsoft — WFP Object Management: Sessions and dynamic object lifetimes](https://learn.microsoft.com/en-us/windows/win32/fwp/object-management)
 - [Microsoft — FwpmEngineClose0: session also closes when a client process terminates](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmengineclose0)
 - [Microsoft — Job Objects: KILL_ON_JOB_CLOSE behavior and child-process association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
+- [Microsoft — ALE Stateful Filtering](https://learn.microsoft.com/en-us/windows/win32/fwp/ale-stateful-filtering) — a permitted ALE flow remains statefully allowed unless a policy change causes reauthorization.
+- [Microsoft — ALE Reauthorization](https://learn.microsoft.com/en-us/windows/win32/fwp/ale-re-authorization) — a policy change triggers reauthorization when the next packet traverses an affected flow; it is not a synchronous socket-close acknowledgement.
 
 The Windows implementation **must not rely on assumed ordering** between WFP dynamic-session rundown and Job Object handle cleanup. It must provide and document a concrete guardian/supervisor design with this invariant:
 
 > While any Chromium descendant can execute or retain a network-capable handle, the deny-by-default WFP policy remains effective. WFP policy teardown is allowed only after the complete browser process tree is confirmed terminated and the proxy/session authorization is revoked.
+
+### Existing ALE flows: authorization change is not socket teardown
+
+WFP ALE is stateful. Once an ALE flow is permitted, traffic belonging to that flow remains permitted automatically unless a policy change causes the flow to be reauthorized. Microsoft documents policy-change reauthorization as occurring when the **next packet** traverses an affected ALE flow. Therefore, a successful filter transaction or a new-connection denial test is not proof that an already-established TCP socket or UDP flow has been closed, nor is it evidence that no further packet reached the target after revocation.
+
+The Windows spike must separately prove all of the following for an already-established direct IPv4 and IPv6 TCP flow and for connected and unconnected UDP:
+
+1. Establish a real flow from the contained Chromium process to a controlled listener/receiver and record accepted connections, bytes and packet counters before changing policy.
+2. Revoke the session permission while the flow is active. Keep the deny policy and the process/session identity mapping installed; do not close the WFP dynamic session as the revocation mechanism.
+3. Continue attempting bidirectional TCP writes/reads and repeated UDP datagrams immediately after the policy change. Record the exact ALE reauthorization verdict and verify the controlled endpoint receives **zero additional packets/bytes/datagrams** after the documented revocation boundary.
+4. Prove the TCP socket/UDP flow is actually unusable and then close/terminate it. If ALE reauthorization cannot guarantee the required drop for an established flow under the selected filter conditions, add a separately reviewed enforcement/termination mechanism or mark Windows Browser UNSUPPORTED.
+5. Repeat during WFP policy update, provider/broker loss, dynamic-session teardown and Job Object termination races. The deny-by-default boundary must remain effective until the established flow is proven terminated; a client-side timeout or a newly blocked connection is insufficient.
+
+Do not describe ALE CONNECT filters as per-packet filters. The evidence must distinguish (a) initial authorization for new flows, (b) reauthorization of a previously permitted flow after policy change, and (c) actual socket/flow termination.
 
 The implementation review must answer all of the following:
 

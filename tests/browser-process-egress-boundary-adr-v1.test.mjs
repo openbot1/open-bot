@@ -162,3 +162,16 @@ test('ADR requires earliest-instruction child race tests and keeps unknown ident
   assert.match(adr, /same-target positive-control process outside the boundary reaches each controlled IPv4\/IPv6 TCP\/UDP canary/i);
   assert.match(adr, /every platform remains \*\*UNSUPPORTED \/ fail-closed\*\*/i);
 });
+test('ADR distinguishes new ALE authorization from established-flow reauthorization and teardown', () => {
+  assert.match(adr, /WFP ALE is stateful/i);
+  assert.match(adr, /Once an ALE flow is permitted, traffic belonging to that flow remains permitted automatically/i);
+  assert.match(adr, /policy change causes the flow to be reauthorized/i);
+  assert.match(adr, /when the \*\*next packet\*\* traverses an affected ALE flow/i);
+  assert.match(adr, /a successful filter transaction or a new-connection denial test is not proof/i);
+  assert.match(adr, /already-established TCP socket or UDP flow/i);
+  assert.match(adr, /zero additional packets\/bytes\/datagrams/i);
+  assert.match(adr, /actual socket\/flow termination/i);
+  assert.match(adr, /ALE Stateful Filtering/);
+  assert.match(adr, /ALE Reauthorization/);
+});
+
