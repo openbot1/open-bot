@@ -3,6 +3,7 @@ export type EngineInventoryStatusFilter = 'all' | 'available' | 'attention';
 export interface EngineInventorySearchable {
   label: string;
   status: string;
+  binary?: string | null;
   binaryPath?: string | null;
   version?: string | null;
   reasonDetail?: string | null;
@@ -32,6 +33,7 @@ export function filterEngineInventory<T extends EngineInventorySearchable>(
 
     const searchableText = [
       engine.label,
+      engine.binary,
       engine.binaryPath,
       engine.version,
       engine.account?.label,
