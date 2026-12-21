@@ -288,8 +288,25 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     'Home selects and focuses the first tab',
   );
 
-  // Run it now, then check the history tab using keyboard navigation.
+  // Run once, then verify the busy control cannot dispatch a second IPC call.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking run now');
+  await waitFor(
+    `(() => {
+      const button = document.querySelector('[data-testid="automation-run-now"]');
+      return button?.disabled === true && button?.getAttribute('aria-busy') === 'true' &&
+        button.textContent.includes('Đang chạy');
+    })()`,
+    5_000,
+    'Run now becomes disabled and announces Running immediately',
+  );
+  assert.equal(await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="automation-run-now"]');
+    if (!button?.disabled || button.getAttribute('aria-busy') !== 'true') return false;
+    // A synthetic second activation bypasses the browser's disabled-button
+    // suppression and exercises the renderer's synchronous reservation guard.
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return true;
+  })()`), true, 'dispatching a second Run now activation while the first is pending');
   assert.equal(await evalJs(`(() => {
     const tab = document.getElementById('automations-tab-list');
     if (!tab) return false;
@@ -303,6 +320,9 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
   const rowText = await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.textContent ?? ''`);
   assert.ok(rowText.includes('Smoke Notify'), `history row names the automation, got: ${rowText}`);
+  const matchingRunRows = await evalJs(`[...document.querySelectorAll('[data-testid="run-history-row"]')]
+    .filter((row) => row.textContent.includes('Smoke Notify')).length`);
+  assert.equal(matchingRunRows, 1, 'second activation while busy must not create a duplicate run record');
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.tagName`),
     'BUTTON',
