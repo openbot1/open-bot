@@ -7681,7 +7681,7 @@
   "settings.usageUnknown": "desconocido (algún modelo no tiene precio)",
   "settings.usageUnpriced": "{count} llamadas usaron un modelo sin precio, así que el coste mostrado puede ser inferior al gasto real.",
   "settings.vaultCredentialMigrationAttention": "Credenciales antiguas que requieren atención: {count}. Las entradas originales se conservaron; haga una copia de seguridad de Vault y revise el estado del almacenamiento antes de volver a intentarlo.",
-  "settings.vaultCredentialMigrationDeferred": "Credenciales antiguas pendientes: {count}. El almacenamiento del sistema operativo no está disponible; el traslado se aplaza y las entradas originales se conservan. Se volverá a intentar en un próximo inicio cuando el cifrado del sistema esté disponible.",
+  "settings.vaultCredentialMigrationDeferred": "Credenciales antiguas pendientes: {count}. La migración de Vault se aplaza porque las escrituras persistentes están deshabilitadas (NO_STORAGE está activado o el almacenamiento del sistema operativo no está disponible). Las entradas originales se conservan; se podrá reintentar cuando el almacenamiento cifrado del sistema esté disponible.",
   "settings.vaultDelete": "Eliminar",
   "settings.vaultDeleteConfirm": "¿Eliminar el secreto “{key}” del vault?",
   "settings.vaultEmpty": "Aún no hay secretos en el vault.",
