@@ -109,6 +109,7 @@ test('FleetManager.renameWorkspace does not change registry before acquiring the
         import { FleetManager } from ${JSON.stringify(moduleUrl)};
         const manager = new FleetManager({ rootDir: ${JSON.stringify(rootDir)} });
         try {
+          process.stdout.write('FLEET_REGISTRY_RENAME_ATTEMPTING\\n');
           const updated = manager.renameWorkspace(${JSON.stringify(workspace.id)}, 'after-rename', 'operator');
           process.stdout.write('FLEET_REGISTRY_RENAMED:' + updated.name + '\\n');
         } finally {
@@ -121,6 +122,7 @@ test('FleetManager.renameWorkspace does not change registry before acquiring the
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
+      await waitForMarker(writer, 'FLEET_REGISTRY_RENAME_ATTEMPTING\n', () => writerStderr);
       const writerMarker = waitForMarker(writer, 'FLEET_REGISTRY_RENAMED:after-rename\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
