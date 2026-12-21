@@ -69,6 +69,7 @@ protocols:
       - open-bot
 
 linux:
+  executableName: open-bot
   target:
     - target: AppImage
       arch:
