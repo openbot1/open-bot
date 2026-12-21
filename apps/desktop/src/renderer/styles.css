@@ -2049,3 +2049,97 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   max-width: 64px;
   flex: 0 0 64px;
 }
+
+
+/* Search and readiness filters keep the Engine inventory usable as custom
+ * ACP providers grow beyond the first viewport. All controls stay keyboard
+ * native and inherit the active desktop theme. */
+.engine-status-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(160px, 220px) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.engine-status-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.engine-status-search,
+.engine-status-filter {
+  min-width: 0;
+}
+.engine-status-search input,
+.engine-status-filter select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.engine-status-search input::placeholder {
+  color: var(--engine-muted-text);
+  opacity: 1;
+}
+.engine-status-toolbar :is(input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.engine-status-count {
+  color: var(--engine-muted-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+.engine-status-empty {
+  margin: 12px 0 0;
+  padding: 24px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--engine-muted-text);
+  text-align: center;
+  font-size: 13px;
+}
+@media (max-width: 680px) {
+  .engine-status-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 42%);
+  }
+  .engine-status-count {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+}
+@media (max-width: 360px) {
+  .engine-status-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .engine-status-count {
+    grid-column: auto;
+  }
+}
+@media (forced-colors: active) {
+  .engine-status-search input,
+  .engine-status-filter select,
+  .engine-status-empty {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .engine-status-toolbar :is(input, select):focus-visible {
+    outline-color: Highlight;
+  }
+}
