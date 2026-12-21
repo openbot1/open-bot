@@ -7337,6 +7337,7 @@
   "settings.enginesFilterAll": "All statuses",
   "settings.enginesFilterAttention": "Needs attention",
   "settings.enginesFilterAvailable": "Available",
+  "settings.enginesFilterClear": "Clear filters",
   "settings.enginesFilterNoResults": "No engines match these filters.",
   "settings.enginesIntro": "Borrow the model and signed-in account of a CLI already on your machine (Claude Code, Codex, Grok, OpenCode, Gemini, Cursor). A source only shows up in the provider picker once you enable it — everything is OFF by default. Open-bot never reads a CLI token or credential.",
   "settings.enginesLoadError": "Could not load the engines list.",
