@@ -177,6 +177,18 @@ test('durable-only Vault read ignores a conflicting session-only shadow', () => 
   assert.equal(opened.vault.getDurableSecret('provider', 'openai'), 'persisted-key');
 });
 
+test('durable-only Vault read ignores a NO_STORAGE in-memory shadow', () => {
+  const dir = tempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  opened.vault.setSecret('provider', 'openai', 'persisted-key');
+  opened.vault.setNoStorage(true);
+  opened.vault.setSecret('provider', 'openai', 'no-storage-shadow');
+
+  assert.equal(opened.vault.getSecret('provider', 'openai'), 'no-storage-shadow');
+  assert.equal(opened.vault.getDurableSecret('provider', 'openai'), 'persisted-key');
+});
+
 test('legacy API-key migration only runs with OS-backed storage available', () => {
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
