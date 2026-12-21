@@ -159,6 +159,18 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
               {t('settings.vaultStorageUnavailable')}
             </p>
           )}
+          {vaultStorageStatus?.credentialMigration?.status === 'deferred' &&
+            (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
+              <p className="hint" role="status" data-testid="vault-credential-migration-pending">
+                {t('settings.vaultCredentialMigrationDeferred')}
+              </p>
+          )}
+          {vaultStorageStatus?.credentialMigration?.status === 'attention' &&
+            (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
+              <p className="error" role="alert" data-testid="vault-credential-migration-attention">
+                {t('settings.vaultCredentialMigrationAttention')}
+              </p>
+          )}
           {/* v0.68c: the Vault used to show "empty" while its list was
               still loading, and a failed load looked exactly like an
               empty vault — loading and error + retry are explicit now. */}

@@ -7680,6 +7680,8 @@
   "settings.usageToday": "今天：{cost} · {tokens} 个 token",
   "settings.usageUnknown": "未知（某个模型没有价格）",
   "settings.usageUnpriced": "{count} 次调用使用的模型没有价格，因此显示的费用可能低于实际支出。",
+  "settings.vaultCredentialMigrationAttention": "部分旧凭据未能完整迁移。源条目已保留；请先备份 Vault 数据并检查存储状态，再尝试重试。",
+  "settings.vaultCredentialMigrationDeferred": "部分凭据仍位于旧版 Vault 命名空间中。操作系统加密存储当前不可用，因此迁移已延期且源条目保持不变；操作系统加密恢复后将在后续启动时重试。",
   "settings.vaultDelete": "删除",
   "settings.vaultDeleteConfirm": "从 Vault 中删除密钥“{key}”？",
   "settings.vaultEmpty": "Vault 中暂无密钥。",

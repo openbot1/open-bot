@@ -971,6 +971,7 @@ let vault: Vault;
 /** Encryptor OS-backed — sibling secret stores use their own safe opener/migration. */
 let vaultEncryptor: Encryptor | undefined;
 let vaultStorageStatus: 'available' | 'degraded' | 'unavailable' = 'unavailable';
+let credentialMigrationStatus: 'complete' | 'deferred' | 'attention' = 'complete';
 let usageTracker: UsageTracker;
 
 function initVaultAndUsage(userDataDir: string): void {
@@ -8509,6 +8510,10 @@ function registerIpc(): void {
       canWrite: vaultStorageStatus === 'available',
       canWriteWithConsent: vaultStorageStatus === 'degraded',
       consentRequired: vaultStorageStatus === 'degraded',
+      credentialMigration: {
+        status: credentialMigrationStatus,
+        pendingCount: auditCredentialNamespaces(vault).length,
+      },
       // Keep the dedicated webhook-key store independent: it can be in a
       // different state from vault.json and must not be hidden by it.
       webhookKeyStore:
@@ -12793,11 +12798,35 @@ async function bootstrap(): Promise<void> {
   migrateApiKeysToVault();
   // v0.7: dời credential nằm sai namespace về đúng chỗ (oauth ->
   // oauth-refresh, ...); audit còn sót thì log để admin xử lý.
-  const migration = migrateCredentials(vault);
-  if (migration.moved.length > 0) {
+  // Credential relocation writes a new encrypted Vault entry before it deletes
+  // the legacy source. Never treat an upgrade as consent to weaker storage:
+  // defer the entire migration unless OS-backed encryption is available.
+  let migration: ReturnType<typeof migrateCredentials> | null = null;
+  if (vaultStorageStatus === 'available') {
+    try {
+      migration = migrateCredentials(vault);
+      credentialMigrationStatus = 'complete';
+    } catch (err) {
+      credentialMigrationStatus = 'attention';
+      console.error(
+        '[open-bot] Credential namespace migration did not complete; source entries remain available for recovery:',
+        (err as Error).message,
+      );
+    }
+  } else {
+    credentialMigrationStatus = auditCredentialNamespaces(vault).length > 0 ? 'deferred' : 'complete';
+  }
+  if (migration && migration.moved.length > 0) {
     console.log(`[open-bot] Đã dời ${migration.moved.length} credential về đúng namespace.`);
   }
   const auditLeftovers = auditCredentialNamespaces(vault);
+  if (auditLeftovers.length === 0) {
+    credentialMigrationStatus = 'complete';
+  } else if (vaultStorageStatus !== 'available') {
+    credentialMigrationStatus = 'deferred';
+  } else if (credentialMigrationStatus !== 'attention') {
+    credentialMigrationStatus = 'attention';
+  }
   if (auditLeftovers.length > 0) {
     console.warn('[open-bot] Credential còn nằm sai namespace:', auditLeftovers.join('; '));
   }
