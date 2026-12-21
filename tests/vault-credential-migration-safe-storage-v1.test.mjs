@@ -192,6 +192,28 @@ test('durable-only Vault read ignores a NO_STORAGE in-memory shadow', () => {
   assert.equal(opened.vault.getDurableSecret('provider', 'openai'), 'persisted-key');
 });
 
+test('durable-only Vault read treats expired entries as absent without rewriting the store', () => {
+  const dir = tempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  const savedAt = Date.now();
+  opened.vault.setSecret('provider', 'openai', 'short-lived-key', { maxAgeMs: 1_000 });
+  const before = fs.readFileSync(storePath);
+  const originalNow = Date.now;
+
+  try {
+    Date.now = () => savedAt + 1_000;
+    assert.equal(opened.vault.getDurableSecret('provider', 'openai'), null);
+    assert.deepEqual(
+      fs.readFileSync(storePath),
+      before,
+      'a durable-only expiry check must not purge, rotate or rewrite ciphertext',
+    );
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test('legacy API-key migration only runs with OS-backed storage available', () => {
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
