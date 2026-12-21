@@ -355,7 +355,7 @@ export default function ComputersView({ bots, onBack }: Props) {
 
   return (
     <div>
-      <button type="button" onClick={onBack}>
+      <button type="button" className="btn secondary" onClick={onBack}>
         ← {t('computers.back')}
       </button>
       <h2>{t('computers.title')}</h2>
@@ -367,7 +367,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       {error && (
         <p role="alert">
           {error}{' '}
-          <button type="button" onClick={() => void loadProbe()}>
+          <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
             {t('computers.retry')}
           </button>
         </p>
@@ -378,7 +378,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       {busy && (
         <p role="alert">
           {t('computers.busy')}{' '}
-          <button type="button" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
+          <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
             {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
           </button>
         </p>
@@ -391,7 +391,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         ) : profile ? (
           <ComputerHostSummary profile={profile} />
         ) : null}
-        <button type="button" onClick={() => void loadProbe()} disabled={probeLoading}>
+        <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
           {t('computers.probeAgain')}
         </button>
       </section>
@@ -418,7 +418,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <p>{t('computers.allBotsHaveComputers')}</p>
         ) : (
           <div>
-            <button type="button" onClick={() => void handlePlan()} disabled={planLoading}>
+            <button type="button" className="btn" onClick={() => void handlePlan()} disabled={planLoading}>
               {planLoading ? t('computers.planning') : t('computers.planButton')}
             </button>
             {plan ? (
@@ -477,7 +477,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                   </div>
                 )}
                 {plan.allocations.length > 0 && (
-                  <button type="button" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
+                  <button type="button" className="btn" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
                     {busyAction === 'create' ? t('computers.creating') : t('computers.createButton')}
                   </button>
                 )}
@@ -536,6 +536,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     />{' '}
                     <button
                       type="button"
+                      className="btn secondary"
                       onClick={() => void handleSetPriority(entry.botId)}
                       disabled={busyAction === `priority:${entry.botId}`}
                     >
@@ -621,6 +622,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                         )}{' '}
                         <button
                           type="button"
+                          className="btn secondary"
                           onClick={() => void handleCheckGuest(computer.botId)}
                           disabled={busyAction === `guest:${computer.botId}`}
                         >
@@ -641,6 +643,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     {computer.state === 'running' ? (
                       <button
                         type="button"
+                        className="btn secondary"
                         onClick={() => void handleComputerAction(computer.botId, 'pause')}
                         disabled={busyAction === `pause:${computer.botId}`}
                       >
@@ -649,6 +652,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     ) : computer.state === 'paused' ? (
                       <button
                         type="button"
+                        className="btn secondary"
                         onClick={() => void handleComputerAction(computer.botId, 'resume')}
                         disabled={busyAction === `resume:${computer.botId}`}
                       >
@@ -657,6 +661,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     ) : (
                       <button
                         type="button"
+                        className="btn"
                         onClick={() => void handleComputerAction(computer.botId, 'start')}
                         disabled={busyAction === `start:${computer.botId}`}
                       >
@@ -666,6 +671,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                     {computer.state !== 'stopped' && (
                       <button
                         type="button"
+                        className="btn danger"
                         onClick={() => void handleComputerAction(computer.botId, 'stop')}
                         disabled={busyAction === `stop:${computer.botId}`}
                       >
@@ -685,6 +691,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                         />{' '}
                         <button
                           type="button"
+                          className="btn secondary"
                           onClick={() => void handleSetVmImage(computer.botId)}
                           disabled={busyAction === `image:${computer.botId}`}
                         >
