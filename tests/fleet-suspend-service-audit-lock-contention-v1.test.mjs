@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,23 @@ import {
   FleetManager,
   withFleetAuditTransactionAsync,
 } from '../packages/core/dist/fleet/index.js';
+
+async function allocateAvailablePort() {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        server.close();
+        reject(new Error('OS did not return an available loopback port.'));
+        return;
+      }
+      const port = address.port;
+      server.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
 
 function withTempRoot(run) {
   const rootDir = mkdtempSync(join(tmpdir(), 'open-bot-fleet-suspend-lock-'));
@@ -93,6 +111,7 @@ test('FleetManager.suspendWorkspace waits for audit lease before stopping worker
       const workspace = await manager.createWorkspace({
         name: 'suspend-lock-workspace',
         osUser: 'suspend-lock-workspace',
+        port: await allocateAvailablePort(),
       }, 'fixture');
       const started = await manager.startService(workspace.id, 'fixture');
       assert.equal(started.service.state, 'running');
