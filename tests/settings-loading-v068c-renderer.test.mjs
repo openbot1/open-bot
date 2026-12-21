@@ -580,9 +580,12 @@ test('renderer: real Settings Engine cards dispatch isolated toggle, redetect, e
     const desktopSectionBounds = await evalJs(`(() => {
       const section = document.querySelector('[data-section="engines"]');
       const bounds = section.getBoundingClientRect();
+      // Page.captureScreenshot clip coordinates are document-relative,
+      // while getBoundingClientRect() is viewport-relative. Add the active
+      // scroll offset so the crop targets the Engine section, not document top.
       return {
-        x: Math.max(0, Math.floor(bounds.left)),
-        y: Math.max(0, Math.floor(bounds.top)),
+        x: Math.max(0, Math.floor(window.scrollX + bounds.left)),
+        y: Math.max(0, Math.floor(window.scrollY + bounds.top)),
         width: Math.min(window.innerWidth, Math.ceil(bounds.width)),
         height: Math.ceil(bounds.height),
       };
