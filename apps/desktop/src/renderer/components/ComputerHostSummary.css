@@ -144,10 +144,19 @@
 .computer-host-summary__gpu-list li,
 .computer-host-summary__warnings li {
   min-width: 0;
-  color: var(--text-dim);
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.computer-host-summary__gpu-list li {
+  color: var(--text-dim);
+}
+
+/* Warning copy sits on --bg-chat; use the primary ink token so Paper
+ * theme keeps normal-size text above the WCAG AA contrast threshold. */
+.computer-host-summary__warnings li {
+  color: var(--text);
 }
 
 .computer-host-summary__warnings {
