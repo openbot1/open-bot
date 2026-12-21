@@ -199,6 +199,17 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     deviceScaleFactor: 1,
     mobile: true,
   });
+  // The app normally starts with a compact sidebar below 760px. This
+  // test emulates a resize after startup, so apply the same user action
+  // before measuring the narrow workspace rather than leaving 260px open.
+  assert.equal(
+    await evalJs('(() => { const sidebar = document.querySelector("[data-testid=\\\"sidebar\\\"]");'
+      + 'const toggle = document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]");'
+      + 'if (!sidebar || !toggle) return false; if (!sidebar.classList.contains("collapsed")) toggle.click(); return true; })()'),
+    true,
+    'compact the sidebar for the narrow viewport',
+  );
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")', 5_000, 'compact sidebar state');
   const layout = await evalJs('(() => {'
     + 'const grid = document.querySelector(".dashboard-card-grid");'
     + 'if (!grid) return null;'
