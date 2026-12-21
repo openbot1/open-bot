@@ -322,6 +322,16 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     'List starts selected',
   );
 
+  assert.equal(
+    await evalJs(`['automations-tab-list', 'automations-tab-history'].every((id) => {
+      const tab = document.getElementById(id);
+      const targetId = tab?.getAttribute('aria-controls');
+      return Boolean(targetId && document.getElementById(targetId));
+    })`),
+    true,
+    'both aria-controls references resolve to mounted tabpanels',
+  );
+
   // Use CDP input events so Chromium processes keyboard input through its real event pipeline.
   assert.equal(await focusTab('automations-tab-list'), true, 'focus the selected List tab');
   await pressKey('ArrowRight', 39);
@@ -330,6 +340,9 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     5000,
     'real ArrowRight input selects and focuses History',
   );
+
+  assert.equal(await evalJs(`document.getElementById('automations-panel-list')?.hidden`), true, 'inactive List panel is hidden but mounted');
+  assert.equal(await evalJs(`document.getElementById('automations-panel-history')?.hidden`), false, 'active History panel is exposed');
   await recordKeyboardObservation('ArrowRight', 'automations-tab-history');
   await captureAccessibilityTree('after-arrow-right');
   assert.equal(
@@ -344,6 +357,9 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     5000,
     'real ArrowLeft input returns focus to List',
   );
+
+  assert.equal(await evalJs(`document.getElementById('automations-panel-history')?.hidden`), true, 'inactive History panel is hidden but mounted');
+  assert.equal(await evalJs(`document.getElementById('automations-panel-list')?.hidden`), false, 'active List panel is exposed');
   await recordKeyboardObservation('ArrowLeft', 'automations-tab-list');
   await captureAccessibilityTree('after-arrow-left');
 
