@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const COMPONENT = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/ComputerHostSummary.tsx'),
+  'utf8',
+);
+const STYLES = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/ComputerHostSummary.css'),
+  'utf8',
+);
+const SCREEN = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.tsx'),
+  'utf8',
+);
+const HELPER = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/computerResourcePresentation.ts'),
+  'utf8',
+);
+
+const compiled = ts.transpileModule(HELPER, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const helperUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`;
+const { ratioToPercent, usedPercentFromFreeRatio } = await import(helperUrl);
+
+test('host resource ratios become bounded integer percentages', () => {
+  assert.equal(ratioToPercent(0), 0);
+  assert.equal(ratioToPercent(0.256), 26);
+  assert.equal(ratioToPercent(1), 100);
+  assert.equal(ratioToPercent(-0.5), 0);
+  assert.equal(ratioToPercent(1.5), 100);
+  assert.equal(ratioToPercent(Number.NaN), null);
+  assert.equal(ratioToPercent(Number.POSITIVE_INFINITY), null);
+});
+
+test('free-space ratios are inverted into bounded used-space percentages', () => {
+  assert.equal(usedPercentFromFreeRatio(1), 0);
+  assert.equal(usedPercentFromFreeRatio(0.75), 25);
+  assert.equal(usedPercentFromFreeRatio(0), 100);
+  assert.equal(usedPercentFromFreeRatio(-1), 100);
+  assert.equal(usedPercentFromFreeRatio(2), 0);
+  assert.equal(usedPercentFromFreeRatio(Number.NaN), null);
+});
+
+test('Computers host probe delegates to a read-only summary component', () => {
+  assert.match(SCREEN, /import ComputerHostSummary from '\.\/ComputerHostSummary';/);
+  assert.match(SCREEN, /<ComputerHostSummary profile=\{profile\} \/>/);
+  assert.match(SCREEN, /callOpenBot<ComputersProbeView>\('computers:probe', 'probeComputers'\)/);
+  assert.match(SCREEN, /callOpenBot<ComputerStatusView\[]>\('computers:list', 'listComputers'\)/);
+  assert.doesNotMatch(COMPONENT, /window\.openBot|setBotTool|computers:/);
+});
+
+test('CPU, RAM and disk meters expose bounded accessible progress semantics', () => {
+  assert.match(COMPONENT, /role="progressbar"/);
+  assert.match(COMPONENT, /aria-label=\{label\}/);
+  assert.match(COMPONENT, /aria-valuemin=\{0\}/);
+  assert.match(COMPONENT, /aria-valuemax=\{100\}/);
+  assert.match(COMPONENT, /aria-valuenow=\{value\}/);
+  assert.match(COMPONENT, /aria-valuetext=\{valueText\}/);
+  assert.match(COMPONENT, /data-testid="computer-host-cpu-load"/);
+  assert.match(COMPONENT, /data-testid="computer-host-memory-used"/);
+  assert.match(COMPONENT, /data-testid="computer-host-disk-used"/);
+  assert.match(COMPONENT, /usedPercentFromFreeRatio\(profile\.memory\.freeRatio\)/);
+  assert.match(COMPONENT, /usedPercentFromFreeRatio\(disk\.freeRatio\)/);
+});
+
+test('host metadata, virtualization, GPUs and warnings remain visible', () => {
+  for (const marker of [
+    'profile.hostname',
+    'profile.osVersion',
+    'profile.cpu.model',
+    'profile.cpu.physicalCores',
+    'profile.cpu.speedMhz',
+    'profile.virtualization.detail',
+    'profile.gpus.map',
+    'profile.warnings.map',
+  ]) {
+    assert.ok(COMPONENT.includes(marker), `missing host detail: ${marker}`);
+  }
+});
+
+test('resource cards use theme tokens, responsive columns and forced-colors overrides', () => {
+  assert.match(STYLES, /grid-template-columns:\s*repeat\(auto-fit/);
+  assert.match(STYLES, /@media\s*\(max-width:\s*480px\)/);
+  assert.match(STYLES, /@media\s*\(forced-colors:\s*active\)/);
+  assert.match(STYLES, /background:\s*var\(--bg-panel\)/);
+  assert.match(STYLES, /border:\s*1px solid var\(--border\)/);
+  assert.match(STYLES, /color:\s*var\(--text-dim\)/);
+  assert.match(STYLES, /background:\s*var\(--accent\)/);
+  assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
+});
