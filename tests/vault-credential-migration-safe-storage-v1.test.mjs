@@ -156,10 +156,12 @@ test('session-only Vault values are promoted to durable storage before legacy mi
   const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
   opened.vault.setSecret('provider', 'openai', 'legacy-provider-key', { saveToVault: false });
   assert.equal(opened.vault.getSecret('provider', 'openai'), 'legacy-provider-key');
+  assert.equal(opened.vault.getDurableSecret('provider', 'openai'), null);
 
   // A normal setSecret call must promote the session-only shadow into the
   // durable store; a newly opened Vault must still read it after restart.
   opened.vault.setSecret('provider', 'openai', 'legacy-provider-key');
+  assert.equal(opened.vault.getDurableSecret('provider', 'openai'), 'legacy-provider-key');
   const restarted = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
   assert.equal(restarted.vault.getSecret('provider', 'openai'), 'legacy-provider-key');
 });
@@ -172,14 +174,17 @@ test('legacy API-key migration preserves source on destination conflict and writ
   assert.ok(apiStart >= 0 && apiEnd > apiStart);
   const migration = main.slice(apiStart, apiEnd);
   const readDestination = migration.indexOf("vault.getSecret('provider', id)");
-  const conflictGuard = migration.indexOf('existing !== null && existing !== key');
+  const liveConflictGuard = migration.indexOf('existing !== null && existing !== key');
+  const durableRead = migration.indexOf("vault.getDurableSecret('provider', id)");
+  const durableConflictGuard = migration.indexOf('durableExisting !== null && durableExisting !== key');
   const durableWrite = migration.indexOf("vault.setSecret('provider', id, key)");
   const clearSource = migration.indexOf("p.apiKey = ''");
-  assert.ok(readDestination >= 0 && readDestination < conflictGuard);
-  assert.ok(conflictGuard < durableWrite && durableWrite < clearSource,
-    'destination must be checked and durably written before clearing legacy settings');
-  assert.match(migration, /different credential; settings\\.json value was preserved/);
-  assert.match(migration, /could not be verified and durably stored; settings\\.json value was preserved/);
+  assert.ok(readDestination >= 0 && readDestination < liveConflictGuard);
+  assert.ok(liveConflictGuard < durableRead && durableRead < durableConflictGuard);
+  assert.ok(durableConflictGuard < durableWrite && durableWrite < clearSource,
+    'live and durable destinations must be checked and durable storage established before clearing legacy settings');
+  assert.ok(migration.includes('active Vault value conflicts with settings.json; source was preserved'));
+  assert.ok(migration.includes('durable Vault value conflicts with settings.json; source was preserved'));
 });
 
 test('NO_STORAGE legacy API keys remain visible as pending migration without exposing their values', () => {
