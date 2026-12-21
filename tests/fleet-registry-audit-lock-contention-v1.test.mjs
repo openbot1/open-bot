@@ -104,7 +104,7 @@ test('FleetManager.renameWorkspace does not change registry before acquiring the
     let writer;
 
     try {
-      await waitForMarker(holder, 'FLEET_REGISTRY_AUDIT_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_REGISTRY_AUDIT_LOCK_HELD\n', () => holderStderr);
       const writerSource = `
         import { FleetManager } from ${JSON.stringify(moduleUrl)};
         const manager = new FleetManager({ rootDir: ${JSON.stringify(rootDir)} });
@@ -121,7 +121,7 @@ test('FleetManager.renameWorkspace does not change registry before acquiring the
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      const writerMarker = waitForMarker(writer, 'FLEET_REGISTRY_RENAMED:after-rename\\n', () => writerStderr);
+      const writerMarker = waitForMarker(writer, 'FLEET_REGISTRY_RENAMED:after-rename\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 150));
