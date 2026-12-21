@@ -823,6 +823,44 @@ export interface TaskView {
  * v0.28: trạng thái lưu task A2A (mirror của `A2aPersistStatus` trong
  * core) — dùng cho banner cảnh báo khi lưu thất bại sau hết retry.
  */
+/**
+ * v1.42 (A2A remote task board): renderer-safe mirror of the read-only
+ * task snapshot returned by preload. Keep this in sync with main/preload.
+ */
+export interface A2aRemoteTaskBoardView {
+  summary: string;
+  transportWired: boolean;
+  readOnly: true;
+  totalTasks: number;
+  activeTasks: number;
+  awaitingInput: number;
+  countsByState: Record<string, number>;
+  tasks: Array<{
+    taskId: string;
+    contextId: string;
+    peerId: string;
+    delegatedBy: string;
+    title: string;
+    state: 'submitted' | 'working' | 'input-required' | 'auth-required' | 'completed' | 'failed' | 'cancelled' | 'rejected';
+    progress: number | null;
+    partialText: string;
+    progressEvents: number;
+    costUsd: number | null;
+    lastLatencyMs: number | null;
+    awaitingInput: boolean;
+    inputQuestion: string | null;
+    createdAt: string;
+    updatedAt: string;
+    simulated: boolean;
+    costCapBreached: boolean;
+  }>;
+  nextCursor: string | null;
+  peersQueried: number;
+  peersUnavailable: number;
+  peersOmitted: number;
+  sampledAt: string;
+}
+
 export interface A2aPersistStatusView {
   ok: boolean;
   lastError: string | null;

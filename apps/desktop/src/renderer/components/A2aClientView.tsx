@@ -12,6 +12,7 @@ import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } 
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import A2aNetworkSettings from './A2aNetworkSettings';
+import A2aTaskBoardV29Panel from './A2aTaskBoardV29Panel';
 
 interface Props {
   onBack: () => void;
@@ -20,6 +21,9 @@ interface Props {
 export default function A2aClientView({ onBack }: Props) {
   const t = useT();
   const [agents, setAgents] = useState<TrustedA2aAgentView[]>([]);
+  const [remoteTaskBoard, setRemoteTaskBoard] = useState<Awaited<ReturnType<typeof window.openBot.listA2aRemoteTasks>> | null>(null);
+  const [remoteTasksLoading, setRemoteTasksLoading] = useState(false);
+  const [remoteTasksError, setRemoteTasksError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -50,9 +54,23 @@ export default function A2aClientView({ onBack }: Props) {
 
   useEffect(() => {
     void load();
+    void loadRemoteTasks();
     // Load once when the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadRemoteTasks = async () => {
+    if (remoteTasksLoading) return;
+    setRemoteTasksLoading(true);
+    setRemoteTasksError('');
+    try {
+      setRemoteTaskBoard(await window.openBot.listA2aRemoteTasks());
+    } catch {
+      setRemoteTasksError(t('a2a.loadError'));
+    } finally {
+      setRemoteTasksLoading(false);
+    }
+  };
 
   const trust = async () => {
     if (!url.trim() || trusting) return;
@@ -274,6 +292,22 @@ export default function A2aClientView({ onBack }: Props) {
           }}
         />
       )}
+      <section aria-label={t('fleet.v29.boardTitle')} style={{ marginTop: 24, display: 'grid', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <button
+            className="btn secondary"
+            type="button"
+            data-testid="a2a-task-board-refresh"
+            onClick={() => void loadRemoteTasks()}
+            disabled={remoteTasksLoading}
+          >
+            {remoteTasksLoading ? t('a2a.loading') : t('a2a.taskBoardRefresh')}
+          </button>
+        </div>
+        {remoteTasksError && <p className="error" role="alert">{remoteTasksError}</p>}
+        {remoteTasksLoading && !remoteTaskBoard && <p role="status">{t('a2a.loading')}</p>}
+        {remoteTaskBoard && <A2aTaskBoardV29Panel panel={remoteTaskBoard} />}
+      </section>
       <A2aNetworkSettings />
     </div>
   );
