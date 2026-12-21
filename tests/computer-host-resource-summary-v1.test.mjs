@@ -112,3 +112,12 @@ test('Paper warning copy uses primary ink on its chat-surface background', () =>
   assert.ok(warningRule, 'warning text has a scoped style rule');
   assert.match(warningRule[1], /color:\s*var\(--text\)/);
 });
+
+
+test('Computers actions consistently use the shared button component styles', () => {
+  const buttons = [...SCREEN.matchAll(/<button\b[\s\S]*?>/g)].map(([markup]) => markup);
+  assert.equal(buttons.length, 13, 'the current Computers view exposes thirteen explicit button actions');
+  for (const button of buttons) {
+    assert.match(button, /\bclassName="btn(?:\s+(?:secondary|danger))?"/, button);
+  }
+});
