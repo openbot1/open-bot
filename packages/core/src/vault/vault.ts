@@ -1208,17 +1208,22 @@ export class Vault {
   }
 
   /**
-   * Read only the persisted, encrypted Vault entry, ignoring any session-only
-   * shadow. Startup migrations use this to prove a destination survives restart
-   * before deleting a durable legacy source. Expired disk entries are treated
-   * as absent; this read does not mutate the store.
+   * Read only the persisted, encrypted Vault entry, ignoring session-only and
+   * NO_STORAGE in-memory shadows. Reloading through the same crash-recovery
+   * path proves that the value survives process restart before a migration
+   * clears a legacy source. Expired disk entries are treated as absent; this
+   * read is side-effect free and never purges or rewrites the store.
    */
   getDurableSecret(namespace: string, key: string): string | null {
     assertName(namespace, 'namespace');
     assertName(key, 'key');
     const composite = `${namespace}:${key}`;
-    const stored = this.secrets[composite];
-    if (stored === undefined || this.isExpired(composite)) return null;
+    const durable = this.loadStore();
+    const stored = durable.secrets[composite];
+    if (stored === undefined) return null;
+    const meta = durable.meta[composite];
+    if (meta?.maxAgeMs !== undefined && meta.maxAgeMs > 0 &&
+      Date.now() - meta.savedAtMs >= meta.maxAgeMs) return null;
     const plaintext = this.encryptor.decrypt(Buffer.from(stored, 'base64'));
     return plaintext.toString('utf8');
   }
