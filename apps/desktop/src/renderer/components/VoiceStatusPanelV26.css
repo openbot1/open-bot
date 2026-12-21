@@ -120,6 +120,25 @@
   width: 2px;
   background: var(--text);
 }
+
+.voice-v26-latency-meter {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-chat);
+}
+.voice-v26-latency-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--voice-v26-status-ok);
+  transition: width 160ms linear;
+}
+.voice-v26-latency-meter.is-over .voice-v26-latency-meter__fill {
+  background: var(--voice-v26-status-bad);
+}
 .voice-v26-budget-state {
   font-size: 12px;
   font-weight: 600;
@@ -205,11 +224,14 @@
   .voice-v26-callout,
   .voice-v26-resume { border-color: CanvasText; }
   .voice-v26-audio__peak { background: CanvasText; }
+  .voice-v26-latency-meter { border-color: CanvasText; }
+  .voice-v26-latency-meter__fill { background: Highlight; }
   .voice-v26-panel :is(button, a):focus-visible { outline-color: Highlight; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .voice-v26-audio__fill {
+  .voice-v26-audio__fill,
+  .voice-v26-latency-meter__fill {
     transition: none;
   }
 }
