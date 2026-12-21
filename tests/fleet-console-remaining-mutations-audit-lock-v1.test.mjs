@@ -120,21 +120,22 @@ async function assertMutationWaitsForAuditLease({
     let writer;
 
     try {
-      await waitForMarker(holder, 'FLEET_CONSOLE_MUTATION_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_CONSOLE_MUTATION_LOCK_HELD\n', () => holderStderr);
       const writerSource = [
         'import { FleetConsole } from ' + JSON.stringify(moduleUrl) + ';',
         'const store = new FleetConsole(' + JSON.stringify(rootDir) + ');',
-        "process.stdout.write('FLEET_CONSOLE_MUTATION_ATTEMPTING\\\\n');",
+        "process.stdout.write('FLEET_CONSOLE_MUTATION_ATTEMPTING\\n');",
         'store.' + method + '(' + JSON.stringify(args) + ');',
-        "process.stdout.write('FLEET_CONSOLE_MUTATION_COMPLETED\\\\n');",
-      ].join('\\n');      writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
+        "process.stdout.write('FLEET_CONSOLE_MUTATION_COMPLETED\\n');",
+      ].join('\n');
+      writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      await waitForMarker(writer, 'FLEET_CONSOLE_MUTATION_ATTEMPTING\\n', () => writerStderr);
-      const completed = waitForMarker(writer, 'FLEET_CONSOLE_MUTATION_COMPLETED\\n', () => writerStderr);
+      await waitForMarker(writer, 'FLEET_CONSOLE_MUTATION_ATTEMPTING\n', () => writerStderr);
+      const completed = waitForMarker(writer, 'FLEET_CONSOLE_MUTATION_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 150));
