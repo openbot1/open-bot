@@ -163,6 +163,9 @@ jobs:
       # Suspension stops the service and changes workspace state in one audit transaction.
       - name: Fleet workspace suspend waits for audit lease before stopping worker
         run: node --test tests/fleet-suspend-service-audit-lock-contention-v1.test.mjs
+      # Restart must stop the old worker and spawn its replacement inside one audit transaction.
+      - name: Fleet workspace restart waits for audit lease before replacing worker
+        run: node --test tests/fleet-restart-service-audit-lock-contention-v1.test.mjs
 
       # Multiple independent FleetManager processes update one shared registry.
       - name: Fleet registry mutations serialize across independent processes
