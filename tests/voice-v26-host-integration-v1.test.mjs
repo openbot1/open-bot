@@ -41,6 +41,15 @@ test('main validates and bounds snapshots before exposing read-only IPC', () => 
   assert.doesNotMatch(main, /registerMainWindowIpcHandler\('voice-v26:(?:start|stop|create|update)'/);
 });
 
+test('deleting a bot removes only that bot\'s cached Voice v26 snapshots', () => {
+  const main = read('apps/desktop/src/main/main.ts');
+  assert.match(main, /function forgetVoiceV26StatusesForBot\(botId: string\): void \{\s*for \(const \[key, entry\] of voiceV26StatusSnapshots\) \{\s*if \(entry\.botId === botId\) voiceV26StatusSnapshots\.delete\(key\);\s*\}\s*\}/);
+  assert.match(
+    main,
+    /registerMainWindowIpcHandler\('bots:delete'[\s\S]*?settings\.bots = settings\.bots\.filter\(\(b\) => b\.id !== id\);\s*\/\/ A deleted bot must not leave orphaned Voice v26 rows in the read-only workspace\.\s*forgetVoiceV26StatusesForBot\(id\);/,
+  );
+});
+
 test('preload exposes a typed read-only Voice v26 list method', () => {
   const preload = read('apps/desktop/src/main/preload.ts');
   const global = read('apps/desktop/src/renderer/global.d.ts');
