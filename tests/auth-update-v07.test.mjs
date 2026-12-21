@@ -226,6 +226,42 @@ test('credentials: conflict at destination is skipped, never overwritten', () =>
   assert.equal(CREDENTIAL_NAMESPACES.apiKey, 'provider');
 });
 
+test('credentials: session-only source is never promoted into durable storage', () => {
+  const dir = makeTempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const vault = new Vault({ storePath });
+  vault.setSecret('oauth', 'google', 'session-only-refresh', { saveToVault: false });
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 0);
+  assert.equal(report.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'session-only-refresh');
+  assert.equal(vault.getDurableSecret('oauth', 'google'), null);
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const reopened = new Vault({ storePath });
+  assert.equal(reopened.getSecret('oauth', 'google'), null);
+  assert.equal(reopened.getSecret('oauth-refresh', 'google'), null);
+});
+
+test('credentials: session source shadow cannot replace a different durable source during migration', () => {
+  const dir = makeTempDir();
+  const vault = makeVault(dir);
+  vault.setSecret('oauth', 'google', 'persisted-refresh');
+  vault.setSecret('oauth', 'google', 'session-refresh', { saveToVault: false });
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 0);
+  assert.equal(report.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'session-refresh');
+  assert.equal(vault.getDurableSecret('oauth', 'google'), 'persisted-refresh');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const reopened = new Vault({ storePath: path.join(dir, 'vault.json') });
+  assert.equal(reopened.getSecret('oauth', 'google'), 'persisted-refresh');
+  assert.equal(reopened.getSecret('oauth-refresh', 'google'), null);
+});
+
 test('credentials: matching session-only destination is durably promoted before source deletion', () => {
   const dir = makeTempDir();
   const storePath = path.join(dir, 'vault.json');
