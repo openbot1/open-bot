@@ -27,9 +27,9 @@ test('packaged Electron verifier navigates into Voice v26 and checks a real host
   for (const fragment of [
     'data-nav-key="voice-sessions"',
     'data-testid="voice-v26-open"',
-    'data-testid="voice-v26-workspace"',
+    'data-testid=voice-v26-workspace',
     'data-testid="voice-status-panel-v26"',
-    'data-testid="voice-v26-empty"',
+    'data-testid=voice-v26-empty',
     'window.openBot?.voiceV26List',
     'data-testid="voice-v26-simulation-disclosure"',
     'empty host state must never be silently replaced by demo data',
