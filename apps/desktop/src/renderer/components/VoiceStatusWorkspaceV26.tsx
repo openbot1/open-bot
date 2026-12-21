@@ -46,7 +46,12 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
         );
         setError('');
       } catch {
-        if (active) setError(t('voice.v26.panel.loadError'));
+        if (active) {
+          // Never present an old host snapshot as live after the IPC source fails.
+          setEntries([]);
+          setSelectedKey('');
+          setError(t('voice.v26.panel.loadError'));
+        }
       } finally {
         inFlight = false;
         if (active) setLoading(false);
