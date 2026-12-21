@@ -137,6 +137,19 @@ async function pressKey(key, code, windowsVirtualKeyCode, textValue) {
   await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
 }
 
+async function captureVisualEvidence(fileName) {
+  if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
+  await cdp.cdpCall('Page.enable');
+  const result = await cdp.cdpCall('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+  });
+  assert.ok(result?.data, 'Chromium must return PNG screenshot bytes for ' + fileName);
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, fileName), Buffer.from(result.data, 'base64'));
+}
+
 async function quitApp() {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -200,6 +213,16 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     staticCardsAreArticles: true,
   }, 'KPI actions and display-only metrics use the expected native semantics');
 
+  if (process.env.UI_VISUAL_EVIDENCE === '1') {
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await captureVisualEvidence('dashboard-operational-desktop.png');
+  }
+
   await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
     width: 390,
     height: 844,
@@ -225,6 +248,7 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     + '})()');
   assert.ok(layout && layout.columns === 2, '390px KPI grid should use two columns; got ' + JSON.stringify(layout));
   assert.equal(layout.gridFits, true, 'KPI cards must not overflow their grid at 390px: ' + JSON.stringify(layout));
+  await captureVisualEvidence('dashboard-operational-mobile-390.png');
 
   // The first action KPI is Memory blocks. Ensure the Electron window
   // owns input focus before sending a native CDP key sequence.
