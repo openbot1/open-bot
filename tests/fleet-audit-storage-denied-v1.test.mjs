@@ -100,9 +100,16 @@ test('FleetConsole addUser leaves the user directory unchanged when the initial 
 
 test('FleetManager startService does not start a worker when the initial requested audit write is unavailable', async () => {
   const rootDir = makeRoot();
+  let spawnCalls = 0;
   const manager = new FleetManager({
     rootDir,
     probeFn: async () => fakeMachineProfile(),
+    serviceOptions: {
+      spawnFn: () => {
+        spawnCalls += 1;
+        throw new Error('service worker must not spawn when requested audit persistence fails');
+      },
+    },
   });
   try {
     const workspace = await manager.createWorkspace({
@@ -123,6 +130,7 @@ test('FleetManager startService does not start a worker when the initial request
         'service state in the registry must remain unchanged');
       assert.equal(manager.getStatus(workspace.id).service.state, 'stopped',
         'the process manager must still report no running service');
+      assert.equal(spawnCalls, 0, 'the OS worker spawn function must never be reached');
       assert.equal(fs.existsSync(lockPath), false, 'the failed preflight must release its audit lease');
     });
 
