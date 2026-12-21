@@ -136,11 +136,11 @@ test('desktop startup defers namespace migration outside the OS-backed state and
     main,
     /if \(vaultStorageStatus === 'available' && !vault\.isNoStorage\(\)\) \{\s*try \{\s*migration = migrateCredentials\(vault\);/,
   );
-  assert.match(main, /credentialMigrationStatus = auditCredentialNamespaces\(vault\)\.length > 0 \? 'deferred' : 'complete'/);
+  assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\(\) > 0 \? 'deferred' : 'complete'/);
   assert.match(main, /else if \(vaultStorageStatus !== 'available' \|\| vault\.isNoStorage\(\)\) \{\s*credentialMigrationStatus = 'deferred';/);
   assert.match(
     main,
-    /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*auditCredentialNamespaces\(vault\)\.length,/,
+    /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*pendingCredentialMigrationCount\(\),/,
   );
   assert.match(preload, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
   assert.match(globalTypes, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
@@ -154,14 +154,14 @@ test('NO_STORAGE legacy API keys remain visible as pending migration without exp
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
 
-  assert.match(main, /function countLegacyApiKeysInSettings\\(\\): number/);
-  assert.match(main, /typeof provider\\.apiKey === 'string' && provider\\.apiKey\\.trim\\(\\)\\.length > 0/);
-  assert.match(main, /function pendingCredentialMigrationCount\\(\\): number/);
-  assert.match(main, /return countLegacyApiKeysInSettings\\(\\) \\+ auditCredentialNamespaces\\(vault\\)\\.length/);
-  assert.match(main, /pendingCount: pendingCredentialMigrationCount\\(\\)/);
-  assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\\(\\) > 0 \\? 'deferred' : 'complete'/);
-  assert.match(main, /const pendingMigrationCount = pendingCredentialMigrationCount\\(\\)/);
-  assert.match(main, /if \\(pendingMigrationCount === 0\\)/);
+  assert.match(main, /function countLegacyApiKeysInSettings\(\): number/);
+  assert.match(main, /typeof provider\.apiKey === 'string' && provider\.apiKey\.trim\(\)\.length > 0/);
+  assert.match(main, /function pendingCredentialMigrationCount\(\): number/);
+  assert.match(main, /return countLegacyApiKeysInSettings\(\) \+ auditCredentialNamespaces\(vault\)\.length/);
+  assert.match(main, /pendingCount: pendingCredentialMigrationCount\(\)/);
+  assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\(\) > 0 \? 'deferred' : 'complete'/);
+  assert.match(main, /const pendingMigrationCount = pendingCredentialMigrationCount\(\)/);
+  assert.match(main, /if \(pendingMigrationCount === 0\)/);
   // Migration metadata contains counts only, never legacy API-key values.
   assert.doesNotMatch(
     main.slice(main.indexOf('function pendingCredentialMigrationCount'), main.indexOf('function migrateApiKeysToVault')),
