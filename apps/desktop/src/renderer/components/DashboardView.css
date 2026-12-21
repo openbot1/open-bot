@@ -196,7 +196,8 @@
 
 .dashboard-view__loading {
   margin: 0;
-  color: var(--text-dim);
+  /* Loading sits on --bg-chat; primary ink preserves Paper theme AA contrast. */
+  color: var(--text);
 }
 
 .dashboard-view__footer {
