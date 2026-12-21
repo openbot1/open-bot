@@ -70,8 +70,8 @@ test('RAM and disk meters expose bounded accessible progress semantics', () => {
   assert.match(COMPONENT, /aria-valuetext=\{valueText\}/);
   assert.match(COMPONENT, /data-testid="computer-host-memory-used"/);
   assert.match(COMPONENT, /data-testid="computer-host-disk-used"/);
-  assert.match(COMPONENT, /usedPercentFromFreeRatio\(profile\.memory\.freeRatio\)/);
-  assert.match(COMPONENT, /usedPercentFromFreeRatio\(disk\.freeRatio\)/);
+  assert.match(COMPONENT, /usedPercentFromFreeRatio\(profile\.memory\.freeRatio, profile\.memory\.totalBytes\)/);
+  assert.match(COMPONENT, /usedPercentFromFreeRatio\(disk\.freeRatio, disk\.totalBytes\)/);
 });
 
 test('normalized one-minute load average is not misrepresented as CPU utilization percent', () => {
