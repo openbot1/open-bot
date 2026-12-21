@@ -2106,6 +2106,9 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   text-align: right;
 }
 .engine-status-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
   margin: 12px 0 0;
   padding: 24px 16px;
   border: 1px dashed var(--border);
@@ -2113,6 +2116,9 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   color: var(--engine-muted-text);
   text-align: center;
   font-size: 13px;
+}
+.engine-status-empty p {
+  margin: 0;
 }
 @media (max-width: 680px) {
   .engine-status-toolbar {
