@@ -154,7 +154,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // v0.4: Vault + usage + limits + dream + performance.
   const [vaultSecrets, setVaultSecrets] = useState<Record<string, string[]>>({});
-  const [vaultStorageStatus, setVaultStorageStatus] = useState<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null>(null);
+  const [vaultStorageStatus, setVaultStorageStatus] = useState<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null>(null);
   const [browserEgressStatus, setBrowserEgressStatus] = useState<BrowserEgressStatusView | null>(null);
   const [browserEgressLoading, setBrowserEgressLoading] = useState(true);
   const [browserEgressError, setBrowserEgressError] = useState('');

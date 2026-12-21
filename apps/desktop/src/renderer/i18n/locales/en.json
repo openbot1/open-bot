@@ -7686,6 +7686,8 @@
   "settings.usageToday": "Today: {cost} · {tokens} tokens",
   "settings.usageUnknown": "unknown (some model has no price)",
   "settings.usageUnpriced": "{count} calls used a model without a price, so the shown cost may be lower than the real spend.",
+  "settings.vaultCredentialMigrationAttention": "Legacy credentials requiring attention: {count}. Original entries were preserved; back up the Vault data and review storage status before retrying.",
+  "settings.vaultCredentialMigrationDeferred": "Pending legacy credentials: {count}. Vault migration is deferred because persistent writes are disabled (NO_STORAGE is enabled or OS-backed storage is unavailable). Original entries are preserved; migration can retry after durable OS-backed storage is available.",
   "settings.vaultDelete": "Delete",
   "settings.vaultDeleteConfirm": "Delete secret “{key}” from the vault?",
   "settings.vaultEmpty": "No secrets in the vault yet.",

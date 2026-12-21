@@ -7686,6 +7686,8 @@
   "settings.usageToday": "Hôm nay: {cost} · {tokens} token",
   "settings.usageUnknown": "chưa rõ (có model chưa có giá)",
   "settings.usageUnpriced": "{count} lượt gọi dùng model chưa có giá nên tiền hiển thị có thể thấp hơn thực tế.",
+  "settings.vaultCredentialMigrationAttention": "Credential cũ cần được xử lý: {count}. Các mục nguồn đã được giữ nguyên; hãy sao lưu dữ liệu Vault và kiểm tra trạng thái lưu trữ trước khi thử lại.",
+  "settings.vaultCredentialMigrationDeferred": "Thông tin xác thực cũ đang chờ di chuyển: {count}. Việc di chuyển Vault được hoãn vì ghi bền vững đang bị tắt (NO_STORAGE đang bật hoặc bộ lưu trữ mã hóa của hệ điều hành không khả dụng). Dữ liệu nguồn được giữ nguyên; có thể thử lại khi bộ lưu trữ mã hóa bền vững của hệ điều hành khả dụng.",
   "settings.vaultDelete": "Xoá",
   "settings.vaultDeleteConfirm": "Xoá secret “{key}” khỏi Vault?",
   "settings.vaultEmpty": "Chưa có secret nào trong Vault.",
