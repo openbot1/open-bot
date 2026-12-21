@@ -270,6 +270,24 @@ test('credentials: failed durable verification preserves source and a later retr
   assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'refresh-old');
 });
 
+test('credentials: matching session shadow cannot hide a conflicting durable destination', () => {
+  const dir = makeTempDir();
+  const vault = makeVault(dir);
+  vault.setSecret('oauth', 'google', 'legacy-refresh');
+  vault.setSecret('oauth-refresh', 'google', 'current-refresh');
+  vault.setSecret('oauth-refresh', 'google', 'legacy-refresh', { saveToVault: false });
+
+  assert.equal(vault.getSecret('oauth-refresh', 'google'), 'legacy-refresh');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'current-refresh');
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 0);
+  assert.equal(report.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'legacy-refresh');
+  assert.equal(vault.getSecret('oauth-refresh', 'google'), 'legacy-refresh');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'current-refresh');
+});
+
 // ---------------------------------------------------------------------------
 // 4. Machine policy
 // ---------------------------------------------------------------------------
