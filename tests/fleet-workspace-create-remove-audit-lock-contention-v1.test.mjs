@@ -195,7 +195,10 @@ test('FleetManager.removeWorkspace does not remove registry or data before acqui
       }, 'fixture');
       const registryPath = join(rootDir, 'fleet.json');
       const registryBefore = readFileSync(registryPath, 'utf8');
+      const retainedFile = join(workspace.rootDir, 'remove-after-audit-lease.txt');
+      writeFileSync(retainedFile, 'workspace-remove-payload\\n', 'utf8');
       const rootBefore = readdirSync(workspace.rootDir);
+      const fileBefore = readFileSync(retainedFile, 'utf8');
       const releasePath = join(rootDir, 'release-remove-audit-holder');
 
       const holderSource = [
@@ -223,7 +226,7 @@ test('FleetManager.removeWorkspace does not remove registry or data before acqui
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
         "process.stdout.write('FLEET_REMOVE_ATTEMPTING\\n');",
-        "manager.removeWorkspace('remove-lock-target', 'operator', { deleteData: false });",
+        "manager.removeWorkspace('remove-lock-target', 'operator', { deleteData: true });",
         "process.stdout.write('FLEET_REMOVE_COMPLETED\\n');",
         'await manager.dispose();',
       ].join('\n');
@@ -243,6 +246,7 @@ test('FleetManager.removeWorkspace does not remove registry or data before acqui
       assert.equal(readFileSync(registryPath, 'utf8'), registryBefore, 'registry must remain byte-for-byte unchanged while locked');
       assert.equal(existsSync(workspace.rootDir), true, 'workspace data root must remain present while locked');
       assert.deepEqual(readdirSync(workspace.rootDir), rootBefore, 'workspace data contents must remain unchanged while locked');
+      assert.equal(readFileSync(retainedFile, 'utf8'), fileBefore, 'workspace data file bytes must remain unchanged while locked');
 
       writeFileSync(releasePath, 'release');
       await completed;
@@ -250,7 +254,7 @@ test('FleetManager.removeWorkspace does not remove registry or data before acqui
       assert.equal(exit.code, 0, 'removeWorkspace child must finish after audit lease release; stderr: ' + writerStderr);
 
       assert.equal(loadFleetWorkspaces(rootDir).some((entry) => entry.id === 'remove-lock-target'), false);
-      assert.equal(existsSync(workspace.rootDir), true, 'deleteData=false must retain workspace data root after registry removal');
+      assert.equal(existsSync(workspace.rootDir), false, 'deleteData=true must remove workspace data root only after lease release');
       const events = setup.listAudit().slice(-4);
       assert.deepEqual(events.map((event) => event.action), [
         'test.lock-holder.requested',
