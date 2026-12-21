@@ -596,6 +596,7 @@ import {
   ToolCallHistoryStore,
   uninstallMarketplacePlugin,
   getMemoryV10Manager,
+  getBrowserProcessEgressBoundaryStatus,
   validatePluginMarketplaceEntry,
 } from '@open-bot/tools';
 import type { PluginMarketplaceEntry, PreparedPlugin } from '@open-bot/tools';
@@ -7994,6 +7995,11 @@ function registerIpc(): void {
       consecutiveFailures: 0,
       totalFailures: 0,
     },
+  );
+
+  // Read-only Browser posture for Security Settings; never starts Chromium.
+  registerMainWindowIpcHandler('browser:egress-status', () =>
+    getBrowserProcessEgressBoundaryStatus(),
   );
 
   // v0.31 (P1-2): agent A2A ngoài mà user đã tin tưởng — file JSON trong

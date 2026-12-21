@@ -101,16 +101,28 @@ test('P1-6 durable: legacy v1 file without `meta` still loads', () => {
 // Expiry: maxAgeMs + savedAtMs
 // ---------------------------------------------------------------------------
 
-test('P1-6 expiry: entry with maxAgeMs is readable, then refused after it lapses', async () => {
+test('P1-6 expiry: entry with maxAgeMs is readable, then refused after it lapses', () => {
   const dir = makeTempDir();
   const vault = newVault(dir);
-  vault.setSecret('provider', 'short-lived', 'temp-key-value', { maxAgeMs: 60 });
-  assert.equal(vault.getSecret('provider', 'short-lived'), 'temp-key-value');
-  await sleep(90);
-  assert.equal(vault.getSecret('provider', 'short-lived'), null, 'expired entry must be refused');
-  // Purged from disk too: a fresh Vault sees nothing.
-  assert.equal(newVault(dir).getSecret('provider', 'short-lived'), null);
-  assert.equal(newVault(dir).hasSecret('provider', 'short-lived'), false);
+  const originalNow = Date.now;
+  let now = originalNow();
+
+  // Do not use a 60ms wall-clock window around synchronous encryption and
+  // durable filesystem writes: slow CI can spend that entire window inside
+  // setSecret(), before the first readability assertion runs.
+  Date.now = () => now;
+  try {
+    vault.setSecret('provider', 'short-lived', 'temp-key-value', { maxAgeMs: 60 });
+    assert.equal(vault.getSecret('provider', 'short-lived'), 'temp-key-value');
+
+    now += 61;
+    assert.equal(vault.getSecret('provider', 'short-lived'), null, 'expired entry must be refused');
+    // Purged from disk too: a fresh Vault sees nothing.
+    assert.equal(newVault(dir).getSecret('provider', 'short-lived'), null);
+    assert.equal(newVault(dir).hasSecret('provider', 'short-lived'), false);
+  } finally {
+    Date.now = originalNow;
+  }
 });
 
 test('P1-6 expiry: entry without maxAgeMs never expires; purgeExpired drops only the dead', async () => {

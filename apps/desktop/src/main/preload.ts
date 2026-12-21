@@ -1166,6 +1166,8 @@ export interface OpenBotApi {
    */
   getA2aPersistStatus: () => Promise<A2aPersistStatus>;
   onA2aPersistStatus: (cb: (payload: A2aPersistStatus) => void) => () => void;
+  /** Read-only Browser native-egress readiness for Security Settings. */
+  getBrowserEgressStatus: () => Promise<{ available: boolean; reason: string }>;
   // v0.86 (P2-6): deep-link `open-bot://` — main đẩy route qua IPC
   // `deep-link:open` (khi renderer đã sẵn) hoặc renderer kéo route
   // đang chờ qua `deep-link:pending` lúc mount (1 lần duy nhất).
@@ -2526,6 +2528,7 @@ const openBot: OpenBotApi = {
   // v0.28: trạng thái lưu task A2A (cảnh báo UI khi lưu lỗi).
   getA2aPersistStatus: () => ipcRenderer.invoke('a2a:persist-status'),
   onA2aPersistStatus: (cb) => subscribe('a2a:persist-status', cb),
+  getBrowserEgressStatus: () => ipcRenderer.invoke('browser:egress-status'),
   // v0.86 (P2-6): deep-link `open-bot://` (route từ @open-bot/core).
   onDeepLink: (cb) => subscribe('deep-link:open', cb),
   getPendingDeepLink: () => ipcRenderer.invoke('deep-link:pending'),
