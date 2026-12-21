@@ -78,6 +78,19 @@ export function migrateCredentials(vault: Vault): CredentialMigrationReport {
     const value = vault.getSecret(fromNs, fromKey);
     if (value === null) return;
 
+    // Namespace relocation must not silently turn a session-only credential
+    // into a durable one. Only move a source that is itself persisted and
+    // whose active value still agrees with that persisted value.
+    const durableSource = vault.getDurableSecret(fromNs, fromKey);
+    if (durableSource === null) {
+      skipped.push(`${fromNs}:${fromKey} (nguồn chỉ tồn tại trong phiên; không ghi bền vững)`);
+      return;
+    }
+    if (durableSource !== value) {
+      skipped.push(`${fromNs}:${fromKey} (nguồn phiên khác với giá trị bền vững)`);
+      return;
+    }
+
     // A session-only or NO_STORAGE shadow is not a durable destination.
     // Never delete the source merely because hasSecret()/getSecret() sees
     // an in-memory value. Keep conflicts untouched for operator review.
