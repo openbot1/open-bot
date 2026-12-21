@@ -2129,7 +2129,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
     text-align: left;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 480px) {
   .engine-status-toolbar {
     grid-template-columns: minmax(0, 1fr);
   }
