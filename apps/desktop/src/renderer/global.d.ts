@@ -10,6 +10,7 @@ import type {
   A2aSendResultView,
   AgentTemplateLike,
   ApiStatusView,
+  BrowserEgressStatusView,
   ApprovalRequest,
   BudgetAlertView,
   AskUserRequest,
@@ -277,6 +278,8 @@ export interface OpenBotApi {
   // v0.28: trạng thái lưu task A2A (cảnh báo UI khi lưu lỗi).
   getA2aPersistStatus(): Promise<A2aPersistStatusView>;
   onA2aPersistStatus(cb: (payload: A2aPersistStatusView) => void): () => void;
+  /** Read-only Browser native-egress posture for Settings → Security. */
+  getBrowserEgressStatus(): Promise<BrowserEgressStatusView>;
   // v0.31 (P1-2): A2A client — agent ngoài đã tin tưởng.
   listTrustedA2aAgents(): Promise<TrustedA2aAgentView[]>;
   addTrustedA2aAgent(url: string, token?: string): Promise<TrustedA2aAgentView>;
@@ -486,7 +489,7 @@ export interface OpenBotApi {
   importTeamApply(payload: { bundle: TeamBundleView; overwrite: boolean }): Promise<TeamImportApplyResultView>;
   // v0.4: Vault (key names only, never secret values) + usage.
   listVaultSecrets(): Promise<Record<string, string[]>>;
-  getVaultStorageStatus(): Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
+  getVaultStorageStatus(): Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
   setVaultSecret(namespace: string, key: string, value: string, opts?: { allowLocalFallback?: boolean }): Promise<boolean>;
   deleteVaultSecret(namespace: string, key: string): Promise<boolean>;
   getUsage(botId?: string): Promise<unknown>;
@@ -1022,7 +1025,7 @@ export interface OpenBotApi {
   listServiceAccounts(): Promise<ServiceAccountView[]>;
   createServiceAccount(payload: { name: string; scope: string; allowLocalFallback?: boolean }): Promise<ServiceAccountView>;
   deleteServiceAccount(id: string): Promise<boolean>;
-  getVaultStorageStatus(): Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
+  getVaultStorageStatus(): Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
   getVaultNoStorage(): Promise<{ enabled: boolean; pendingSecrets: number }>;
   setVaultNoStorage(
     enabled: boolean,
