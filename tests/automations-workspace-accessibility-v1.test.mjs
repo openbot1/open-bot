@@ -94,3 +94,14 @@ test('Automation run-now control exposes and enforces its in-flight state', () =
   assert.match(source, /disabled=\{!a\.enabled \|\| isRunning\}/);
   assert.match(source, /isRunning \? t\('automations\.runStatus\.running'\) : t\('automations\.runNow'\)/);
 });
+
+test('Automation run and retry reserve synchronously before invoking IPC', () => {
+  assert.match(source, /runningAutomationIdsRef = useRef\(new Set<string>\(\)\)/);
+  assert.match(source, /const reserveAutomationRun = \(automationId: string\): boolean =>/);
+  assert.match(source, /runningAutomationIdsRef\.current\.has\(automationId\)/);
+  assert.match(source, /runningAutomationIdsRef\.current\.add\(automationId\)/);
+  assert.match(source, /allRuns\.some\(\(run\) => run\.automationId === automationId && run\.status === 'running'\)/);
+  assert.match(source, /if \(!a\.enabled \|\| !reserveAutomationRun\(a\.id\)\) return;/);
+  assert.match(source, /if \(!target \|\| !reserveAutomationRun\(target\.automationId\)\) return;/);
+  assert.match(source, /runningAutomationIdsRef\.current\.delete\(automationId\)/);
+});
