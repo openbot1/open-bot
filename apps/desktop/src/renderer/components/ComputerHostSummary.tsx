@@ -71,7 +71,7 @@ export default function ComputerHostSummary({ profile }: Props) {
           <div className="computer-host-summary__card-heading">
             <h4>{t('computers.cpu')}</h4>
             <span className="computer-host-summary__metric">
-              {profile.cpu.logicalCores} {t('computers.levelBox')}
+              {profile.cpu.logicalCores} core
             </span>
           </div>
           <p className="computer-host-summary__primary">{profile.cpu.model}</p>
