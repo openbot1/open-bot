@@ -56,3 +56,15 @@ test('PAT GitHub E2E uses an isolated Chromium-assigned CDP endpoint', () => {
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 300'), false);
 });
+test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and captures launch diagnostics', () => {
+  const source = readFileSync(new URL('./computers-v090c-renderer.test.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'")); 
+  assert.ok(source.includes("'--remote-debugging-port=0'")); 
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir")); 
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)')); 
+  assert.ok(source.includes('childStderr')); 
+  assert.ok(source.includes('signalAppProcessTree')); 
+  assert.equal(source.includes('CDP_PORT'), false); 
+  assert.equal(source.includes('process.pid % 200'), false);
+});
+
