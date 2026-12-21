@@ -70,7 +70,7 @@ export default function ComputerHostSummary({ profile }: Props) {
           <div className="computer-host-summary__card-heading">
             <h4>{t('computers.cpu')}</h4>
             <span className="computer-host-summary__metric">
-              {profile.cpu.logicalCores} core
+              {t('computers.logicalCores', { count: profile.cpu.logicalCores })}
             </span>
           </div>
           <p className="computer-host-summary__primary">{profile.cpu.model}</p>
@@ -81,7 +81,7 @@ export default function ComputerHostSummary({ profile }: Props) {
             {profile.cpu.speedMhz !== null ? ` · ${profile.cpu.speedMhz} MHz` : ''}
           </p>
           <p className="computer-host-summary__meta">
-            {t('computers.load')}: {cpuLoadPerCore !== null ? `${cpuLoadPerCore} / core` : '—'}
+            {cpuLoadPerCore !== null ? t('computers.loadPerCore', { ratio: cpuLoadPerCore }) : `${t('computers.load')}: —`}
           </p>
         </section>
 
