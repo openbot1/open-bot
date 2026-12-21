@@ -45,6 +45,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readDevToolsPort } from '../tests/cdp-active-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_DIR = path.join(ROOT, 'apps', 'desktop');
@@ -61,7 +62,6 @@ const BOT_B = 'smoke-second';
 const MODEL = 'qwen2.5:0.5b';
 const SEED_A = 150;
 const SEED_B = 3;
-const DEBUG_PORT = 9300 + (process.pid % 300); // động như các smoke khác — tránh đụng port khi chạy song song
 
 const args = new Set(process.argv.slice(2));
 const KEEP = args.has('--keep');
@@ -69,6 +69,15 @@ const TIMEOUT_MS = Number(
   (process.argv.find((a) => a.startsWith('--timeout-ms=')) ?? '').split('=')[1] ?? 420000,
 );
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForDevToolsPort(tries = 120) {
+  for (let i = 0; i < tries; i++) {
+    const port = await readDevToolsPort(USER_DATA);
+    if (port !== null) return port;
+    await sleep(500);
+  }
+  throw new Error('Electron did not publish DevToolsActivePort within the startup deadline.');
+}
 
 const steps = [];
 function step(name, ok, detail = '') {
@@ -111,6 +120,7 @@ async function main() {
   // ---- Chuẩn bị thư mục tạm + seed settings.json (2 bot Ollama) ----
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(USER_DATA, { recursive: true });
+  fs.rmSync(path.join(USER_DATA, 'DevToolsActivePort'), { force: true });
   fs.mkdirSync(WORKSPACE, { recursive: true });
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
   // Xoá bằng chứng fail của lần chạy trước (nếu lần này pass thì
@@ -147,7 +157,7 @@ async function main() {
   // ---- Khởi động app thật dưới xvfb ----
   const app = spawn(
     'xvfb-run',
-    ['-a', ELECTRON, '.', '--no-sandbox', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${USER_DATA}`],
+    ['-a', ELECTRON, '.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${USER_DATA}`],
     { cwd: APP_DIR, stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   let mainOut = '';
@@ -173,7 +183,8 @@ async function main() {
   let evalJs = null;
 
   try {
-    const targets = await getJson(`http://127.0.0.1:${DEBUG_PORT}/json/list`);
+    const activePort = await waitForDevToolsPort();
+    const targets = await getJson(`http://127.0.0.1:${activePort}/json/list`);
     const page = targets.find((t) => t.type === 'page');
     if (!page) throw new Error(`không có page target (targets: ${targets.map((t) => t.type).join(',')})`);
     ws = new WebSocket(page.webSocketDebuggerUrl);

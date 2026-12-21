@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ComputerPlanView, ComputerQueueView, ComputerStatusView, ComputersProbeView, GuestAgentHealthView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * One computer per bot (Team B, platform wave) — screen showing the
@@ -557,7 +558,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                   <td>
                     {botName(entry.botId)}
                     <br />
-                    <small>{new Date(entry.enqueuedAt).toLocaleString()}</small>
+                    <small>{new Date(entry.enqueuedAt).toLocaleString(getLocale())}</small>
                   </td>
                   <td>
                     <input

@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -49,7 +50,7 @@ function formatMs(ms: number | null): string {
 
 function formatTime(epochMs: number): string {
   try {
-    return new Date(epochMs).toLocaleString();
+    return new Date(epochMs).toLocaleString(getLocale());
   } catch {
     return String(epochMs);
   }

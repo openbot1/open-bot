@@ -42,5 +42,7 @@ export default defineConfig({
     // định (4096) của Vite nên không đặt 0 thì build sẽ nhúng nó
     // thành `data:text/javascript;base64,...` và worklet lại hỏng.
     assetsInlineLimit: 0,
+    // Emit the production chunk graph so CI can enforce the initial JS budget.
+    manifest: 'manifest.json',
   },
 });

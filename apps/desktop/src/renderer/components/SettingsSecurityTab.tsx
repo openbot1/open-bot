@@ -196,12 +196,33 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
               explicit now, per source (the secrets list above has
               its own error + retry). */}
           {noStorageLoading && (
-            <p className="hint" data-testid="nostorage-loading">{t('settings.vaultNoStorageLoading')}</p>
+            <p
+              className="hint"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="nostorage-loading"
+            >
+              {t('settings.vaultNoStorageLoading')}
+            </p>
           )}
           {noStorageError && (
             <>
-              <p className="error">{noStorageError}</p>
-              <button className="btn secondary" data-testid="nostorage-retry" onClick={() => void reloadNoStorage()}>
+              <p
+                id="nostorage-error-message"
+                className="error"
+                role="alert"
+                aria-atomic="true"
+                data-testid="nostorage-error"
+              >
+                {noStorageError}
+              </p>
+              <button
+                className="btn secondary"
+                data-testid="nostorage-retry"
+                aria-describedby="nostorage-error-message"
+                onClick={() => void reloadNoStorage()}
+              >
                 {t('settings.retry')}
               </button>
             </>
@@ -210,6 +231,8 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
             <input
               type="checkbox"
               checked={noStorage}
+              disabled={noStorageLoading || Boolean(noStorageError)}
+              aria-describedby={noStorageError ? 'nostorage-error-message' : undefined}
               onChange={(e) => void changeNoStorage(e.target.checked)}
             />
             {t('settings.vaultNoStorageLabel')}

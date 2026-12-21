@@ -6,8 +6,9 @@
  * While a query is typed, `SettingsView` shows the matching sections
  * from every tab instead of the active tab.
  */
+import { useRef, type KeyboardEvent } from 'react';
 import { useT } from '../i18n/useT';
-import type { SettingsTab, SettingsTabId } from './settings/settingsTabs';
+import { getSettingsTabForKey, type SettingsTab, type SettingsTabId } from './settings/settingsTabs';
 
 interface Props {
   tabs: SettingsTab[];
@@ -19,18 +20,39 @@ interface Props {
 
 export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQueryChange }: Props) {
   const t = useT();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    if (tabs.length === 0) return;
+    const current = tabs[index];
+    if (!current) return;
+    const nextTabId = getSettingsTabForKey(current.id, event.key);
+    if (!nextTabId) return;
+
+    const nextIndex = tabs.findIndex((tab) => tab.id === nextTabId);
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    onSelect(nextTabId);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   return (
     <div>
-      <div className="settings-tabs" role="tablist">
-        {tabs.map((tab) => (
+      <div className="settings-tabs" role="tablist" aria-label={t('settings.title')} aria-orientation="horizontal" hidden={query.trim().length > 0}>
+        {tabs.map((tab, index) => (
           <button
             key={tab.id}
+            ref={(element) => { tabRefs.current[index] = element; }}
+            id={`settings-tab-${tab.id}`}
             type="button"
             role="tab"
             data-tab={tab.id}
             aria-selected={activeTab === tab.id}
+            aria-controls={`settings-panel-${tab.id}`}
+            tabIndex={activeTab === tab.id ? 0 : -1}
             className={`btn secondary settings-tab${activeTab === tab.id ? ' active' : ''}`}
             onClick={() => onSelect(tab.id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             {t(tab.labelKey)}
           </button>
@@ -45,6 +67,8 @@ export default function SettingsTabBar({ tabs, activeTab, onSelect, query, onQue
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder={t('settings.searchPlaceholder')}
           aria-label={t('settings.searchPlaceholder')}
+          aria-controls={query.trim().length > 0 ? 'settings-search-results' : undefined}
+          aria-describedby={query.trim().length > 0 ? 'settings-search-status' : undefined}
         />
       </div>
     </div>

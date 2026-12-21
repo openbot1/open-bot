@@ -21,6 +21,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import type {
   BotConfigLike,
   VerbatimConsolidateView,
@@ -43,7 +44,7 @@ type Row = VerbatimRecordView & { score?: number; keywordScore?: number; semanti
 function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString();
+  return d.toLocaleString(getLocale());
 }
 
 export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) {

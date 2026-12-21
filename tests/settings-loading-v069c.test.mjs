@@ -195,7 +195,10 @@ test('security tab: NO_STORAGE loading, error + retry inside the vault section',
   assert.ok(SECURITY.includes("t('settings.vaultNoStorageLoading')"), 'NO_STORAGE loading must use settings.vaultNoStorageLoading');
   assert.ok(SECURITY.includes('data-testid="nostorage-retry"'), 'NO_STORAGE error must carry a retry button');
   assert.ok(SECURITY.includes('void reloadNoStorage()'), 'NO_STORAGE retry must call reloadNoStorage');
-  assert.ok(SECURITY.includes('<p className="error">{noStorageError}</p>'), 'NO_STORAGE error must render');
+  assert.ok(SECURITY.includes('data-testid="nostorage-error"'), 'NO_STORAGE error must render with its stable test id');
+  assert.ok(SECURITY.includes('role="alert"'), 'NO_STORAGE errors must be announced assertively');
+  assert.ok(SECURITY.includes('aria-atomic="true"'), 'NO_STORAGE errors must be announced as a complete message');
+  assert.ok(SECURITY.includes('{noStorageError}'), 'NO_STORAGE error text must be rendered');
 });
 
 test('advanced tab: dream loading, error + retry', () => {

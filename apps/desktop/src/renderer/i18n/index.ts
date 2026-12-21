@@ -60,6 +60,9 @@ export function normalizeLocale(code: string | null | undefined): string {
 // ---------------------------------------------------------------------------
 
 let currentLocale: string = DEFAULT_LOCALE;
+// The HTML boot shell is deliberately locale-neutral; once renderer JS is
+// loaded, expose the actual default locale even when no saved preference exists.
+if (typeof document !== 'undefined') document.documentElement.lang = currentLocale;
 const listeners = new Set<() => void>();
 
 export function getLocale(): string {
