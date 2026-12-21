@@ -125,9 +125,10 @@ async function clickTestId(testId) {
     + '); if (!element || element.disabled) return false; element.click(); return true; })()');
 }
 
-async function pressKey(key, code) {
-  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
-  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key, code });
+async function pressKey(key, code, windowsVirtualKeyCode) {
+  const event = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode };
+  await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'rawKeyDown' });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
 }
 
 async function quitApp() {
@@ -219,13 +220,14 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
   assert.ok(layout && layout.columns === 2, '390px KPI grid should use two columns; got ' + JSON.stringify(layout));
   assert.equal(layout.gridFits, true, 'KPI cards must not overflow their grid at 390px: ' + JSON.stringify(layout));
 
-  // The first action KPI is Memory blocks. Give it focus and send a real
-  // keyboard Enter event so this verifies button semantics, not .click().
+  // The first action KPI is Memory blocks. Ensure the Electron window
+  // owns input focus before sending a native CDP key sequence.
+  assert.equal(await cdp.ensureFocus(), true, 'Electron page receives OS focus before keyboard input');
   assert.equal(
     await evalJs('(() => { const button = document.querySelector("button.dashboard-card--action"); if (!button) return false; button.focus(); return document.activeElement === button; })()'),
     true,
     'first KPI action receives keyboard focus',
   );
-  await pressKey('Enter', 'Enter');
+  await pressKey('Enter', 'Enter', 13);
   await waitFor('!!document.querySelector("[data-testid=\\"memory-tabs\\"]")', 15_000, 'Memory route after keyboard activation');
 });
