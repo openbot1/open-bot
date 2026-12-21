@@ -1,0 +1,75 @@
+name: Dashboard UI visual evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/DashboardView.tsx"
+      - "apps/desktop/src/renderer/components/DashboardView.css"
+      - "tests/dashboard-operational-overview-smoke.test.mjs"
+      - ".github/workflows/ui-dashboard-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-ui-visual-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: capture real Electron Dashboard UI at desktop and mobile viewports
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e289664e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Electron runtime binary
+        run: node node_modules/electron/install.js
+      - name: Verify synchronized versions
+        run: npm run version:check
+      - name: Build workspace packages
+        run: npm run build
+      - name: Verify hosted Linux virtual display
+        shell: bash
+        run: |
+          command -v xvfb-run
+          command -v Xvfb
+          xvfb-run -a sh -c 'test -n "$DISPLAY"'
+      - name: Run real Electron Dashboard interactions and capture PNG evidence
+        run: UI_VISUAL_EVIDENCE=1 xvfb-run -a node --test tests/dashboard-operational-overview-smoke.test.mjs
+      - name: Verify desktop and mobile evidence files
+        if: always()
+        shell: bash
+        run: |
+          for file in \
+            dashboard-operational-desktop.png \
+            dashboard-operational-mobile-390.png
+          do
+            test -s "artifacts/ui-acceptance/$file" || {
+              echo "::error::Missing Dashboard visual evidence: $file"
+              exit 1
+            }
+          done
+      - name: Upload Dashboard UI visual evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dashboard-ui-visual-evidence
+          path: artifacts/ui-acceptance/dashboard-operational-*.png
+          if-no-files-found: error
+          retention-days: 14
