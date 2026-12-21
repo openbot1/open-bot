@@ -70,7 +70,7 @@ test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and
 
 test('packaged Electron verifier retries transient Windows profile cleanup locks', () => {
   const source = readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
-  assert.match(source, /rmSync\\(userDataDir, \\{ recursive: true, force: true, maxRetries: 8, retryDelay: 250 \\}\\)/);
+  assert.match(source, /rmSync\(userDataDir, \{ recursive: true, force: true, maxRetries: 8, retryDelay: 250 \}\)/);
 });
 
 test('Windows packaged Electron cleanup terminates the entire process tree', () => {
