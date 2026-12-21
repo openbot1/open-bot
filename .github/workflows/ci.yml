@@ -151,6 +151,11 @@ jobs:
       - name: Fleet audit lock process-kill recovery
         run: node --test --test-name-pattern="a killed OS process owner is reclaimed|a killed reaper-owner process keeps writes fail-closed" tests/fleet-audit-transactions-v1.test.mjs
 
+      # Initial intent persistence must succeed before Fleet registry, Console or service state changes.
+      # Use an unreadable audit target on each supported OS and verify byte-for-byte state preservation.
+      - name: Fleet mutations refuse unavailable initial audit storage
+        run: node --test tests/fleet-audit-storage-denied-v1.test.mjs
+
       # Exercise an async service lifecycle while another transaction owns the
       # real audit lock; no registry write or child process may start early.
       - name: Fleet audit lock serializes service lifecycle
