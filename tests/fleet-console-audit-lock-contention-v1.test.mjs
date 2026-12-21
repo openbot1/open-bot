@@ -105,6 +105,7 @@ test('FleetConsole.addUser waits for the shared audit lease before persisting a 
       const writerSource = `
         import { FleetConsole } from ${JSON.stringify(moduleUrl)};
         const consoleStore = new FleetConsole(${JSON.stringify(rootDir)});
+        process.stdout.write('FLEET_CONSOLE_ADD_USER_ATTEMPTING\\n');
         consoleStore.addUser({ userId: 'alice', displayName: 'Alice', role: 'viewer' }, 'operator');
         process.stdout.write('FLEET_CONSOLE_USER_ADDED\\n');
       `;
@@ -114,6 +115,7 @@ test('FleetConsole.addUser waits for the shared audit lease before persisting a 
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
+      await waitForMarker(writer, 'FLEET_CONSOLE_ADD_USER_ATTEMPTING\n', () => writerStderr);
       const writerMarker = waitForMarker(writer, 'FLEET_CONSOLE_USER_ADDED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
