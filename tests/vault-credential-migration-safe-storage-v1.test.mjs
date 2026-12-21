@@ -122,6 +122,8 @@ test('Vault migration warning translations are valid JSON and present in every s
     const keys = Object.keys(messages);
     assert.deepEqual(keys, [...keys].sort(), locale + ' locale keys must remain alphabetically sorted');
     assert.equal(typeof messages['settings.vaultCredentialMigrationDeferred'], 'string', locale);
+    assert.ok(messages['settings.vaultCredentialMigrationDeferred'].includes('{count}'), locale);
     assert.equal(typeof messages['settings.vaultCredentialMigrationAttention'], 'string', locale);
+    assert.ok(messages['settings.vaultCredentialMigrationAttention'].includes('{count}'), locale);
   }
 });
