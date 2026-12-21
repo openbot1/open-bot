@@ -69,3 +69,12 @@ test('desktop Voice workspace polls the host and never supplies demo telemetry',
   assert.doesNotMatch(workspace, /demoPreview/);
   assert.doesNotMatch(workspace, /demoVoiceV26StatusSnapshot/);
 });
+
+test('Voice v26 workspace clears stale live data when host polling fails', () => {
+  const workspace = read('apps/desktop/src/renderer/components/VoiceStatusWorkspaceV26.tsx');
+  assert.match(
+    workspace,
+    /catch \{\s*if \(active\) \{\s*\/\/ Never present an old host snapshot as live after the IPC source fails\.\s*setEntries\(\[\]\);\s*setSelectedKey\(''\);\s*setError\(t\('voice\.v26\.panel\.loadError'\)\);\s*\}/,
+  );
+  assert.match(workspace, /<p className="error" role="alert">\{error\}<\/p>/);
+});
