@@ -119,6 +119,7 @@ test('FleetManager.createWorkspace does not publish registry or data root before
         "process.stdout.write('FLEET_CREATE_ATTEMPTING\\n');",
         "const result = await manager.createWorkspace({ id: 'create-lock-target', name: 'created-after-audit-lease', osUser: 'create-lock-target' }, 'operator');",
         "process.stdout.write('FLEET_CREATE_RESULT ' + JSON.stringify({ id: result.id }) + '\\n');",
+        "process.stdout.write('FLEET_CREATE_COMPLETED\\n');",
         'await manager.dispose();',
       ].join('\\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
