@@ -125,9 +125,15 @@ async function clickTestId(testId) {
     + '); if (!element || element.disabled) return false; element.click(); return true; })()');
 }
 
-async function pressKey(key, code, windowsVirtualKeyCode) {
+async function pressKey(key, code, windowsVirtualKeyCode, textValue) {
   const event = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode };
-  await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'rawKeyDown' });
+  // keyDown carries the control text so Chromium synthesizes keypress before keyUp.
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    ...event,
+    type: 'keyDown',
+    text: textValue,
+    unmodifiedText: textValue,
+  });
   await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
 }
 
@@ -228,6 +234,21 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     true,
     'first KPI action receives keyboard focus',
   );
-  await pressKey('Enter', 'Enter', 13);
-  await waitFor('!!document.querySelector("[data-testid=\\"memory-tabs\\"]")', 15_000, 'Memory route after keyboard activation');
+  await evalJs('(() => {'
+    + 'window.__dashboardKeyboardTrace = [];'
+    + 'for (const type of ["keydown", "keypress", "keyup", "click"]) {'
+    + 'document.addEventListener(type, (event) => {'
+    + 'const action = event.target?.closest?.(".dashboard-card--action");'
+    + 'if (action) window.__dashboardKeyboardTrace.push({ type, key: event.key, code: event.code, tag: event.target.tagName, defaultPrevented: event.defaultPrevented });'
+    + '}, true);'
+    + '}'
+    + 'return true;'
+    + '})()');
+  await pressKey('Enter', 'Enter', 13, '\\r');
+  try {
+    await waitFor('!!document.querySelector("[data-testid=\\\"memory-tabs\\\"]")', 15_000, 'Memory route after keyboard activation');
+  } catch (error) {
+    const trace = await evalJs('window.__dashboardKeyboardTrace ?? []');
+    throw new Error(error.message + '; keyboard event trace: ' + JSON.stringify(trace));
+  }
 });
