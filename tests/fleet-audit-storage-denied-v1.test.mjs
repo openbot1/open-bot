@@ -184,3 +184,110 @@ test('FleetManager removeWorkspace preserves the data root when the initial requ
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+test('FleetManager createWorkspace does not publish a registry row or orphan data root when the initial requested audit write is unavailable', async () => {
+  const rootDir = makeRoot();
+  const manager = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+  });
+  try {
+    await manager.createWorkspace({
+      name: 'audit-storage-existing',
+      osUser: 'audit-storage-existing',
+    }, 'operator');
+    const beforeRows = manager.listWorkspaces();
+    const beforeAuditBytes = fs.readFileSync(path.join(rootDir, 'fleet.jsonl'));
+    const requestedId = 'audit-storage-create-refused';
+    const orphanRoot = path.join(rootDir, 'workspaces', requestedId);
+
+    await withUnavailableAuditFile(rootDir, async () => {
+      await assert.rejects(
+        () => manager.createWorkspace({
+          id: requestedId,
+          name: 'must-not-be-created',
+          osUser: 'must-not-be-created',
+          rootDir: orphanRoot,
+        }, 'operator'),
+        isAuditStorageReadFailure,
+        'an unavailable requested audit event must refuse workspace creation before filesystem publication',
+      );
+      assert.deepEqual(manager.listWorkspaces(), beforeRows,
+        'the registry must not publish the workspace without its durable requested event');
+      assert.equal(fs.existsSync(orphanRoot), false,
+        'the transaction callback must not create an orphan workspace data root');
+      assert.equal(fs.existsSync(path.join(rootDir, 'fleet.jsonl.lock')), false,
+        'the failed preflight must release its audit lease');
+    });
+
+    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0,
+      'the original audit chain must be byte-for-byte preserved');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('FleetManager stop, suspend and restart do not signal or replace a running worker when initial audit storage is unavailable', async () => {
+  const rootDir = makeRoot();
+  const manager = new FleetManager({
+    rootDir,
+    probeFn: async () => fakeMachineProfile(),
+  });
+  try {
+    const workspace = await manager.createWorkspace({
+      name: 'audit-storage-running-service',
+      osUser: 'audit-storage-running-service',
+    }, 'operator');
+    const started = await manager.startService(workspace.id, 'operator');
+    assert.equal(started.service.state, 'running', 'the fixture service must start before audit storage is obstructed');
+    assert.ok(typeof started.service.pid === 'number', 'the fixture must expose its real child PID');
+    const originalPid = started.service.pid;
+    const beforeAuditBytes = fs.readFileSync(path.join(rootDir, 'fleet.jsonl'));
+    const beforeWorkspace = manager.getWorkspace(workspace.id);
+
+    await withUnavailableAuditFile(rootDir, async () => {
+      await assert.rejects(
+        () => manager.stopService(workspace.id, 'operator'),
+        isAuditStorageReadFailure,
+        'stop must fail before signaling a running child when its requested audit event cannot persist',
+      );
+      let current = manager.getStatus(workspace.id);
+      assert.equal(current.service.state, 'running');
+      assert.equal(current.service.pid, originalPid);
+      assert.equal(manager.getWorkspace(workspace.id).serviceState, beforeWorkspace.serviceState);
+
+      await assert.rejects(
+        () => manager.suspendWorkspace(workspace.id, 'operator'),
+        isAuditStorageReadFailure,
+        'suspend must fail before stopping a running child when its requested audit event cannot persist',
+      );
+      current = manager.getStatus(workspace.id);
+      assert.equal(current.service.state, 'running');
+      assert.equal(current.service.pid, originalPid);
+      assert.equal(manager.getWorkspace(workspace.id).status, 'active',
+        'workspace status must not be changed to suspended');
+
+      await assert.rejects(
+        () => manager.restartService(workspace.id, 'operator'),
+        isAuditStorageReadFailure,
+        'restart must fail before stopping or replacing the running child when its requested audit event cannot persist',
+      );
+      current = manager.getStatus(workspace.id);
+      assert.equal(current.service.state, 'running');
+      assert.equal(current.service.pid, originalPid,
+        'the original worker must retain its PID; no replacement may spawn');
+      assert.equal(manager.getWorkspace(workspace.id).serviceState, 'running');
+      assert.equal(fs.existsSync(path.join(rootDir, 'fleet.jsonl.lock')), false,
+        'each failed preflight must release its audit lease');
+    });
+
+    assert.equal(Buffer.compare(fs.readFileSync(path.join(rootDir, 'fleet.jsonl')), beforeAuditBytes), 0,
+      'the original audit chain must be byte-for-byte preserved');
+    const stopped = await manager.stopService(workspace.id, 'operator');
+    assert.equal(stopped.service.state, 'stopped', 'service cleanup succeeds after audit storage is restored');
+  } finally {
+    await manager.dispose();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
