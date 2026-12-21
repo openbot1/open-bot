@@ -150,6 +150,38 @@ test('desktop startup defers namespace migration outside the OS-backed state and
   assert.ok(security.includes("t('settings.vaultCredentialMigrationAttention', { count: vaultStorageStatus.credentialMigration.pendingCount })"));
 });
 
+test('session-only Vault values are promoted to durable storage before legacy migration may clear its source', () => {
+  const dir = tempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  opened.vault.setSecret('provider', 'openai', 'legacy-provider-key', { saveToVault: false });
+  assert.equal(opened.vault.getSecret('provider', 'openai'), 'legacy-provider-key');
+
+  // A normal setSecret call must promote the session-only shadow into the
+  // durable store; a newly opened Vault must still read it after restart.
+  opened.vault.setSecret('provider', 'openai', 'legacy-provider-key');
+  const restarted = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  assert.equal(restarted.vault.getSecret('provider', 'openai'), 'legacy-provider-key');
+});
+
+test('legacy API-key migration preserves source on destination conflict and writes durably before clearing', () => {
+  const root = process.cwd();
+  const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
+  const apiStart = main.indexOf('function migrateApiKeysToVault(): void {');
+  const apiEnd = main.indexOf('\n}', apiStart);
+  assert.ok(apiStart >= 0 && apiEnd > apiStart);
+  const migration = main.slice(apiStart, apiEnd);
+  const readDestination = migration.indexOf("vault.getSecret('provider', id)");
+  const conflictGuard = migration.indexOf('existing !== null && existing !== key');
+  const durableWrite = migration.indexOf("vault.setSecret('provider', id, key)");
+  const clearSource = migration.indexOf("p.apiKey = ''");
+  assert.ok(readDestination >= 0 && readDestination < conflictGuard);
+  assert.ok(conflictGuard < durableWrite && durableWrite < clearSource,
+    'destination must be checked and durably written before clearing legacy settings');
+  assert.match(migration, /different credential; settings\\.json value was preserved/);
+  assert.match(migration, /could not be verified and durably stored; settings\\.json value was preserved/);
+});
+
 test('NO_STORAGE legacy API keys remain visible as pending migration without exposing their values', () => {
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
