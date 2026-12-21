@@ -70,6 +70,11 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
 button { font: inherit; cursor: pointer; }
+/* Budget meter motion follows the user's operating-system accessibility preference. */
+.budget-meter-segment { transition: width 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+  .budget-meter-segment { transition: none; }
+}
 input, textarea, select { font: inherit; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; width: 100%; }
 input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .app { display: flex; height: 100vh; overflow: hidden; }
