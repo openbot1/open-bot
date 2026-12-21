@@ -46,7 +46,12 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
         );
         setError('');
       } catch {
-        if (active) setError(t('voice.v26.panel.loadError'));
+        if (active) {
+          // Never present an old host snapshot as live after the IPC source fails.
+          setEntries([]);
+          setSelectedKey('');
+          setError(t('voice.v26.panel.loadError'));
+        }
       } finally {
         inFlight = false;
         if (active) setLoading(false);
@@ -91,7 +96,7 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
       )}
       {loading && <p className="hint" role="status">{t('voice.v7.loading')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <VoiceStatusPanelV26 snapshot={selected?.snapshot ?? null} />
+      {!error ? <VoiceStatusPanelV26 snapshot={selected?.snapshot ?? null} /> : null}
     </section>
   );
 }
