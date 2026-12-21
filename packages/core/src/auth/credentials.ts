@@ -55,9 +55,9 @@ export interface CredentialMigrationReport {
  *  - 'session' keys starting with 'api-key-' -> 'provider' namespace
  *    (prefix stripped). An API key must never sit next to sessions.
  *
- * When the destination already holds the same key, the source entry
- * is left untouched and reported in `skipped` (never overwrite a
- * secret silently — the host decides which one is real).
+ * A conflicting or unverifiable destination leaves the source intact
+ * for operator review. Even a matching active/session-only value is not
+ * enough: the destination must be confirmed durable before source deletion.
  */
 export function migrateCredentials(vault: Vault): CredentialMigrationReport {
   const moved: CredentialMigrationMove[] = [];
