@@ -137,6 +137,7 @@ test('desktop startup defers namespace migration outside the OS-backed state and
     /if \(vaultStorageStatus === 'available'\) \{\s*try \{\s*migration = migrateCredentials\(vault\);/,
   );
   assert.match(main, /credentialMigrationStatus = auditCredentialNamespaces\(vault\)\.length > 0 \? 'deferred' : 'complete'/);
+  assert.match(main, /else if \(vaultStorageStatus !== 'available' \|\| vault\.isNoStorage\(\)\) \{\s*credentialMigrationStatus = 'deferred';/);
   assert.match(
     main,
     /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*auditCredentialNamespaces\(vault\)\.length,/,

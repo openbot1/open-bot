@@ -12829,7 +12829,7 @@ async function bootstrap(): Promise<void> {
   const auditLeftovers = auditCredentialNamespaces(vault);
   if (auditLeftovers.length === 0) {
     credentialMigrationStatus = 'complete';
-  } else if (vaultStorageStatus !== 'available') {
+  } else if (vaultStorageStatus !== 'available' || vault.isNoStorage()) {
     credentialMigrationStatus = 'deferred';
   } else if (credentialMigrationStatus !== 'attention') {
     credentialMigrationStatus = 'attention';
