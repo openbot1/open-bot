@@ -74,7 +74,7 @@ test('RAM and disk meters expose bounded accessible progress semantics', () => {
 
 test('normalized one-minute load average is not misrepresented as CPU utilization percent', () => {
   assert.match(COMPONENT, /loadPerCore is the one-minute load average divided by logical cores/);
-  assert.match(COMPONENT, /Math.max\\(0, profile\\.cpu\\.loadPerCore\\)\\.toFixed\\(2\\)/);
+  assert.match(COMPONENT, /Math.max\(0, profile\.cpu\.loadPerCore\)\.toFixed\(2\)/);
   assert.match(COMPONENT, /\$\{cpuLoadPerCore\} \/ core/);
   assert.doesNotMatch(COMPONENT, /cpuLoadPerCore[^\n]*%/);
 });
