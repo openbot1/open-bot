@@ -30,6 +30,10 @@ const MESSAGES: ChatMessageView[] = [
       '## Review summary',
       '',
       'The middleware validates the session before forwarding the request. One authorization edge case needs attention:',
+      '| Check | Expected behavior |',
+      '| --- | --- |',
+      '| Tenant claim | Required before authorization |',
+      '| Role check | Applied to the tenant-scoped identity |',
       '',
       '- **Finding:** the role check is skipped when the optional tenant claim is absent.',
       '- **Impact:** a tenant-scoped user could reach a route that expects an explicit tenant context.',
@@ -108,7 +112,9 @@ function mountPopulatedChat(): boolean {
   return true;
 }
 
-(window as unknown as { __mountPopulatedChat: () => boolean }).__mountPopulatedChat = mountPopulatedChat;
-
-(window as unknown as { __setPopulatedChatLocale: (locale: string) => string })
-  .__setPopulatedChatLocale = (locale) => setLocale(locale);
+const testWindow = window as unknown as {
+  __mountPopulatedChat: () => boolean;
+  __setPopulatedChatLocale: (code: string) => string;
+};
+testWindow.__mountPopulatedChat = mountPopulatedChat;
+testWindow.__setPopulatedChatLocale = setLocale;
