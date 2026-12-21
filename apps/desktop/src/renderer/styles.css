@@ -45,8 +45,6 @@
     --border: #2e3238;
     --accent: #4f8cff;
     --bubble-bot: #262a30;
-  --warn-text: #f3b65b;
-  --engine-muted-text: #9aa0a6;
     --warn-text: #f3b65b;
     --engine-muted-text: #9aa0a6;
     --md-code-bg: #0f172a;
@@ -73,6 +71,8 @@
   --border: #2e3238;
   --accent: #4f8cff;
   --bubble-bot: #262a30;
+  --warn-text: #f3b65b;
+  --engine-muted-text: #9aa0a6;
   --md-code-bg: #0f172a;
   --md-code-head-bg: #172235;
   --md-code-text: #e2e8f0;
