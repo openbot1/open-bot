@@ -381,9 +381,9 @@ try {
   let voiceWorkspace = null;
   while (Date.now() < voiceWorkspaceDeadline) {
     voiceWorkspace = await evaluate(`(() => {
-      const root = document.querySelector('[data-testid="voice-v26-workspace"]');
+      const root = document.querySelector('[data-testid=voice-v26-workspace]');
       const panel = document.querySelector('[data-testid="voice-status-panel-v26"]');
-      const empty = document.querySelector('[data-testid="voice-v26-empty"]');
+      const empty = document.querySelector('[data-testid=voice-v26-empty]');
       return {
         mounted: Boolean(root),
         panel: Boolean(panel),
@@ -533,12 +533,12 @@ try {
     let livePanel = null;
     while (Date.now() < liveDeadline) {
       livePanel = await evaluate("(() => {"
-        + "const root = document.querySelector('[data-testid="voice-v26-workspace"]');"
-        + "const latency = root?.querySelector('[data-testid="voice-v26-latency-meter"]');"
-        + "const audio = root?.querySelector('[data-testid="voice-v26-audio-meter"]');"
+        + "const root = document.querySelector('[data-testid=voice-v26-workspace]');"
+        + "const latency = root?.querySelector('[data-testid=voice-v26-latency-meter]');"
+        + "const audio = root?.querySelector('[data-testid=voice-v26-audio-meter]');"
         + "const resource = root?.querySelector('.voice-v26-detail--resource code');"
         + "return { populated: Boolean(root && latency && audio),"
-        + " empty: Boolean(root?.querySelector('[data-testid="voice-v26-empty"]')),"
+        + " empty: Boolean(root?.querySelector('[data-testid=voice-v26-empty]')),"
         + " latencyRole: latency?.getAttribute('role') ?? '',"
         + " latencyNow: latency?.getAttribute('aria-valuenow') ?? '',"
         + " latencyText: latency?.getAttribute('aria-valuetext') ?? '',"
