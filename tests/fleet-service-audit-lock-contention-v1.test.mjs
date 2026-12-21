@@ -119,6 +119,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
           },
         });
         try {
+          process.stdout.write('FLEET_SERVICE_START_ATTEMPTING\\n');
           const started = await manager.startService(${JSON.stringify(workspace.id)}, 'operator');
           process.stdout.write('FLEET_SERVICE_STARTED:' + started.service.state + '\\n');
           const stopped = await manager.stopService(${JSON.stringify(workspace.id)}, 'operator');
@@ -133,6 +134,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
+      await waitForMarker(writer, 'FLEET_SERVICE_START_ATTEMPTING\n', () => writerStderr);
       const writerMarker = waitForMarker(writer, 'FLEET_SERVICE_STOPPED:stopped\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
