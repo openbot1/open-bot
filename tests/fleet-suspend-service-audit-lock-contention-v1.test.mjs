@@ -145,6 +145,7 @@ test('FleetManager.suspendWorkspace waits for audit lease before stopping worker
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 200));
+      // Read the canonical file directly: an in-memory view can hide a premature cross-process publish.
       assert.equal(writer.exitCode, null, 'suspend writer must remain blocked while another process owns the audit lease');
       assert.equal(
         readFileSync(registryPath, 'utf8'),
