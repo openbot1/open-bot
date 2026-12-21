@@ -167,6 +167,19 @@ jobs:
       - name: Fleet workspace restart waits for audit lease before replacing worker
         run: node --test tests/fleet-restart-service-audit-lock-contention-v1.test.mjs
 
+      # These contention tests were previously exercised only by Linux full-suite shards.
+      # Run each focused case on the complete OS matrix to validate cross-process lock semantics.
+      - name: Fleet Console addUser waits for audit lease before persisting a user
+        run: node --test tests/fleet-console-audit-lock-contention-v1.test.mjs
+      - name: Fleet workspace rename waits for audit lease before registry write
+        run: node --test tests/fleet-registry-audit-lock-contention-v1.test.mjs
+      - name: Fleet service start waits for audit lease before spawning worker
+        run: node --test tests/fleet-service-audit-lock-contention-v1.test.mjs
+      - name: Fleet Console remaining mutations wait for audit lease
+        run: node --test tests/fleet-console-remaining-mutations-audit-lock-v1.test.mjs
+      - name: Fleet manager registry mutations wait for audit lease
+        run: node --test tests/fleet-manager-registry-audit-lock-contention-v1.test.mjs
+
       # Multiple independent FleetManager processes update one shared registry.
       - name: Fleet registry mutations serialize across independent processes
         run: node --test --test-name-pattern="independent processes serialize Fleet registry mutations" tests/fleet-manager.test.mjs
