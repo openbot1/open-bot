@@ -81,7 +81,7 @@ test('FleetConsole.addUser waits for the shared audit lease before persisting a 
         { actor: 'lock-holder', action: 'test.lock-holder', target: 'fleet-console' },
         async () => {
           process.stdout.write('FLEET_CONSOLE_AUDIT_LOCK_HELD\\n');
-          await new Promise((resolve) => setTimeout(resolve, 700));
+          await new Promise((resolve) => setTimeout(resolve, 2000));
         },
       );
     `;
