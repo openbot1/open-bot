@@ -30,12 +30,12 @@
  *
  * SSRF (v0.15, M5): URL webhook phải trỏ tới đích public. Lúc đăng ký
  * (`add`, đồng bộ) chặn ngay URL là IP literal nội bộ / `localhost`;
- * trước MỖI lần gửi (`deliverOne`) kiểm tra lại bằng DNS (tên miền có
- * thể đổi IP sau khi đăng ký) — URL nội bộ thì từ chối gửi, log rõ,
- * trả kết quả lỗi, không throw. Core không được import từ tools nên
- * helper `isPrivateIp` / `assertWebhookUrlPublic` được viết lại ngay
- * trong file này, cùng danh sách dải IP với `packages/tools/src/ssrf.ts`
- * (loopback, link-local, private, CGNAT, TEST-NET, multicast, ...).
+ * trước MỖI lần gửi (`deliverOne`) kiểm tra lại bằng DNS và pin socket
+ * vào một địa chỉ đã xác minh — chặn cả DNS rebinding giữa bước kiểm tra
+ * và lúc kết nối. URL nội bộ thì từ chối gửi, log rõ, không throw.
+ * Operator-configured RFC 6052 NAT64 prefixes are applied to both literal
+ * registration checks and per-delivery DNS answers. The shared `isPrivateIp`
+ * classifier comes from `packages/core/src/egress/policy.ts` and is reused by tools and webhooks.
  * Host nào thật sự cần webhook nội bộ (receiver chạy trên localhost)
  * thì bật `allowInternalUrls: true` khi tạo dispatcher — mặc định tắt.
  *
@@ -55,6 +55,14 @@ import * as path from 'node:path';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { request as httpRequest, type RequestOptions as HttpRequestOptions } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import {
+  DEFAULT_DNS_LOOKUP_TIMEOUT_MS,
+  getEffectiveNat64Prefixes,
+  isPrivateIp,
+  withDnsLookupTimeout,
+} from '../egress/policy';
 import type {
   WebhookDispatchResult,
   WebhookDispatcherOptions,
@@ -63,21 +71,73 @@ import type {
   WebhookRegistration,
 } from './types';
 
+export { isPrivateIp };
+
 /**
- * Option mở rộng chỉ dùng trong file này (v0.15, M5). `types.ts` không
- * thuộc phạm vi sửa của worker này nên hai option dưới đọc qua cast cục
- * bộ thay vì thêm vào `WebhookDispatcherOptions`:
- *  - `allowInternalUrls`: cho phép webhook tới URL nội bộ (mặc định
- *    false = chặn SSRF). Host bật khi receiver chạy trên localhost.
- *  - `lookupFn`: hàm resolve DNS (test inject fake; mặc định dns.lookup).
+ * Runtime-only extensions kept local rather than in serializable API types:
+ *  - `allowInternalUrls`: legacy explicit opt-in to internal destinations;
+ *  - `lookupFn`: DNS resolver injection for deterministic tests;
+ *  - `requestFn`: transport seam used only by regression tests.
+ * Operator NAT64 prefixes are part of the public `WebhookDispatcherOptions`.
  */
+interface WebhookTransportOptions {
+  headers: Record<string, string>;
+  body: string;
+  signal: AbortSignal;
+  /** Fresh per-test Agent; production defaults to agent=false. */
+  agent: HttpRequestOptions['agent'];
+  lookup?: NonNullable<HttpRequestOptions['lookup']>;
+}
+
+interface WebhookTransportResult {
+  ok: boolean;
+  status: number;
+}
+
+type WebhookRequestFn = (
+  url: URL,
+  options: WebhookTransportOptions,
+) => Promise<WebhookTransportResult>;
+
 interface WebhookDispatcherOptionsV015 extends WebhookDispatcherOptions {
-  allowInternalUrls?: boolean;
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** Narrow transport seam for deterministic tests; production uses Node HTTP(S). */
+  requestFn?: WebhookRequestFn;
+  /** Internal native-transport fixture seam; production defaults to agent=false. */
+  agent?: HttpRequestOptions['agent'];
+  /** Internal deterministic test seam; production defaults to WEBHOOK_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
 /** Per-delivery HTTP timeout (5 s). A slow endpoint must not stall a run. */
 export const WEBHOOK_TIMEOUT_MS = 5_000;
+
+function awaitWithAbort<T>(operation: Promise<T>, signal: AbortSignal, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const cleanup = (): void => signal.removeEventListener('abort', onAbort);
+    const finish = (callback: (value: any) => void, value: any): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+    const onAbort = (): void => {
+      const error = new Error(`Webhook delivery timed out after ${timeoutMs} ms.`);
+      error.name = 'AbortError';
+      finish(reject, error);
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    operation.then(
+      (value) => finish(resolve, value),
+      (error) => finish(reject, error),
+    );
+  });
+}
 
 /**
  * Max age of a webhook timestamp a receiver should accept, seconds
@@ -133,55 +193,21 @@ export const WEBHOOK_EVENT_KINDS: readonly WebhookEventKind[] = [
   'automation.notify',
 ];
 
-// --- Chặn SSRF cho URL webhook (v0.15, M5) ---------------------------------
-// Cùng danh sách dải IP với `packages/tools/src/ssrf.ts` (core không
-// được import từ tools nên viết lại ở đây — giữ hai nơi đồng bộ khi đổi
-// danh sách): loopback (127/8, ::1), link-local (169.254/16, fe80::/10),
-// private (10/8, 172.16/12, 192.168/16, fc00::/7), unspecified (0.0.0.0,
-// ::), CGNAT (100.64/10), TEST-NET (192.0.2/24, 198.51.100/24,
-// 203.0.113/24), multicast (224/4, ff00::/8), reserved (240/4), và
-// IPv4-mapped IPv6 (::ffff:a.b.c.d → kiểm tra phần IPv4).
+// --- SSRF URL checks for webhook endpoints ---------------------------------
+// DNS resolution and URL validation stay local to this API module. IP-range
+// classification is shared with tools through core's egress policy; do not
+// duplicate or maintain a separate list of special-purpose address ranges.
 
-/** Kiểm tra một địa chỉ IP (v4/v6, dạng chuỗi) có phải IP không-public. */
-export function isPrivateIp(ip: string): boolean {
-  const trimmed = ip.trim();
-  if (trimmed.length === 0) return true;
-  // IPv4-mapped IPv6 (::ffff:127.0.0.1) → kiểm tra phần IPv4.
-  const mapped = trimmed.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  const v4 = mapped ? mapped[1] : trimmed;
-  if (isIP(v4) === 4) {
-    const parts = v4.split('.').map(Number);
-    const [a, b] = parts;
-    if (a === 10) return true; // 10/8
-    if (a === 127) return true; // 127/8 loopback
-    if (a === 169 && b === 254) return true; // 169.254/16 link-local
-    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16/12
-    if (a === 192 && b === 168) return true; // 192.168/16
-    if (a === 0) return true; // 0.0.0.0/8 ("this network")
-    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 CGNAT
-    if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0.0/24
-    if (a === 192 && b === 0 && parts[2] === 2) return true; // 192.0.2/24 TEST-NET-1
-    if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
-    if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
-    if (a >= 224) return true; // 224/4 multicast + 240/4 reserved
-    return false;
-  }
-  if (isIP(trimmed) === 6) {
-    const lower = trimmed.toLowerCase();
-    if (lower === '::1' || lower === '::') return true; // loopback / unspecified
-    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
-      return true; // fe80::/10 link-local
-    }
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 unique-local
-    if (lower.startsWith('ff')) return true; // ff00::/8 multicast
-    return false;
-  }
-  return true; // Không phải IP hợp lệ → coi như không an toàn.
-}
 
 export interface WebhookSsrfCheckOptions {
+  /** Explicit internal-target opt-in; DNS validation and socket pinning still apply. */
+  allowInternalUrls?: boolean;
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** DNS lookup deadline in milliseconds (default 5000; range 1..120000). */
+  dnsTimeoutMs?: number;
+  /** Operator-configured RFC 6052 network-specific NAT64 prefixes. */
+  nat64Prefixes?: string[];
 }
 
 /**
@@ -192,55 +218,185 @@ export interface WebhookSsrfCheckOptions {
  *    phải là IP public (một tên miền trỏ cả public + private vẫn bị chặn);
  *  - DNS resolve lỗi → chặn luôn (fail closed).
  */
-export async function assertWebhookUrlPublic(
+/**
+ * URL userinfo must never become an implicit Basic Authorization header.
+ * The previous fetch transport rejected credentialed URLs; Node http.request(URL)
+ * derives `auth` from URL username/password. Reject this before storing, logging,
+ * resolving or opening a transport, regardless of the internal-target opt-in.
+ */
+function assertNoEmbeddedWebhookCredentials(url: URL): void {
+  if (url.username.length > 0 || url.password.length > 0) {
+    throw new Error('Webhook URLs must not contain embedded credentials.');
+  }
+}
+
+/** Mask likely credential-bearing query parameters before logging or returning a display URL. */
+function redactWebhookUrlForDiagnostics(raw: string | URL): string {
+  try {
+    const url = new URL(raw instanceof URL ? raw.toString() : raw);
+    if (url.username) url.username = '[REDACTED]';
+    if (url.password) url.password = '[REDACTED]';
+    const sensitiveQueryKey = /token|secret|pass(word|wd)?|api[-_]?key|access[-_]?key|credential|signature|jwt|session|(^|[-_])auth(orization)?($|[-_])|(^|[-_])sig($|[-_])|(^|[-_])code($|[-_])/i;
+    for (const key of new Set(url.searchParams.keys())) {
+      if (sensitiveQueryKey.test(key)) url.searchParams.set(key, '[REDACTED]');
+    }
+    if (url.hash) url.hash = '#[REDACTED]';
+    return url.toString();
+  } catch {
+    // Never echo a malformed URL: it may contain unparseable credentials.
+    return '[invalid webhook URL]';
+  }
+}
+interface ResolvedWebhookUrl {
+  url: URL;
+  /** All DNS answers checked by the SSRF policy; used to pin the socket lookup without a second resolution. */
+  pinnedAddresses?: string[];
+}
+
+/**
+ * Resolve once, reject every non-public answer, and retain one validated
+ * address for the actual socket connection. Checking DNS and then allowing
+ * fetch() to resolve again leaves a DNS-rebinding window.
+ */
+async function resolveWebhookUrlPublic(
   raw: string | URL,
   opts: WebhookSsrfCheckOptions = {},
-): Promise<URL> {
+): Promise<ResolvedWebhookUrl> {
+  const nat64Prefixes = getEffectiveNat64Prefixes(opts.nat64Prefixes);
   let url: URL;
   try {
     url = raw instanceof URL ? raw : new URL(raw);
   } catch {
-    throw new Error(`URL webhook không hợp lệ: "${String(raw)}"`);
+    throw new Error('URL webhook không hợp lệ.');
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`Webhook chỉ cho phép http:// và https://, nhận được "${url.protocol}"`);
   }
-  const host = url.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost')) {
+  assertNoEmbeddedWebhookCredentials(url);
+
+  const rawHost = url.hostname.toLowerCase();
+  const host = rawHost.startsWith('[') && rawHost.endsWith(']')
+    ? rawHost.slice(1, -1)
+    : rawHost;
+  // A single trailing DNS root dot must not bypass the special-use localhost policy.
+  const policyHost = host.endsWith('.') ? host.slice(0, -1) : host;
+  if (!opts.allowInternalUrls && (policyHost === 'localhost' || policyHost.endsWith('.localhost'))) {
     throw new Error(
       `Chặn SSRF: webhook "${url.hostname}" là host nội bộ (localhost) — webhook không được POST tới service nội bộ.`,
     );
   }
   if (isIP(host) !== 0) {
-    if (isPrivateIp(host)) {
+    if (!opts.allowInternalUrls && isPrivateIp(host, nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: webhook "${url.hostname}" là IP nội bộ/riêng — webhook không được POST tới service nội bộ.`,
       );
     }
-    return url;
+    return { url };
   }
+
   const lookupFn =
     opts.lookupFn ??
     (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
   let addresses: Array<{ address: string }>;
   try {
-    addresses = await lookupFn(host);
-  } catch {
+    addresses = await withDnsLookupTimeout(lookupFn(host), opts.dnsTimeoutMs);
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw new Error(
+        `Chặn SSRF: DNS lookup "${url.hostname}" timed out after ${opts.dnsTimeoutMs ?? DEFAULT_DNS_LOOKUP_TIMEOUT_MS} ms — không gửi.`,
+      );
+    }
     throw new Error(
       `Chặn SSRF: webhook không resolve được "${url.hostname}" nên không xác minh được đích đến — không gửi.`,
     );
   }
-  if (addresses.length === 0) {
+  if (!Array.isArray(addresses) || addresses.length === 0) {
     throw new Error(`Chặn SSRF: webhook "${url.hostname}" không resolve ra địa chỉ nào.`);
   }
-  for (const { address } of addresses) {
-    if (isPrivateIp(address)) {
+  for (const entry of addresses) {
+    const address = typeof entry?.address === 'string' ? entry.address : '';
+    if (!address || isIP(address) === 0) {
+      throw new Error(
+        `Chặn SSRF: webhook "${url.hostname}" resolve ra DNS answer không phải IP hợp lệ (${address || 'empty answer'}) — không gửi.`,
+      );
+    }
+    if (!opts.allowInternalUrls && isPrivateIp(address, nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: webhook "${url.hostname}" resolve ra IP nội bộ/riêng (${address}) — webhook không được POST tới service nội bộ.`,
       );
     }
   }
-  return url;
+
+  return { url, pinnedAddresses: addresses.map((entry) => entry.address) };
+}
+
+/**
+ * Pin Node's socket lookup to the complete set of already-approved DNS answers.
+ * Returning all validated families lets Node 24's address selection/fallback
+ * try another approved address without opening a DNS-rebinding window.
+ */
+function createPinnedLookup(addresses: readonly string[]): NonNullable<HttpRequestOptions['lookup']> {
+  const records = addresses.map((address) => {
+    const family = isIP(address);
+    if (family === 0) throw new Error('Cannot pin webhook delivery to an invalid IP address.');
+    return { address, family };
+  });
+  if (records.length === 0) throw new Error('Cannot pin webhook delivery without a validated DNS address.');
+
+  const lookup: NonNullable<HttpRequestOptions['lookup']> = (_hostname, options, callback) => {
+    const requestedFamily = typeof options === 'number'
+      ? options
+      : typeof options === 'object' && options !== null
+        ? options.family ?? 0
+        : 0;
+    const candidates = requestedFamily === 0
+      ? records
+      : records.filter((record) => record.family === requestedFamily);
+    if (candidates.length === 0) {
+      callback(new Error(`No validated webhook DNS address is available for family ${requestedFamily}.`), '', 0);
+      return;
+    }
+    if (typeof options === 'object' && options !== null && options.all) {
+      callback(null, candidates);
+      return;
+    }
+    callback(null, candidates[0].address, candidates[0].family);
+  };
+  return lookup;
+}
+
+async function sendWebhookRequest(
+  url: URL,
+  options: WebhookTransportOptions,
+): Promise<WebhookTransportResult> {
+  const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    const requestOptions: HttpRequestOptions = {
+      // Do not reuse pooled sockets: every delivery must exercise the pinned lookup.
+      agent: options.agent,
+      method: 'POST',
+      headers: options.headers,
+      signal: options.signal,
+      ...(options.lookup ? { lookup: options.lookup } : {}),
+    };
+    const outgoing = request(url, requestOptions, (response) => {
+      const status = response.statusCode ?? 0;
+      response.once('error', reject);
+      response.once('aborted', () => reject(new Error('Webhook response was aborted.')));
+      response.once('end', () => resolve({ ok: status >= 200 && status < 300, status }));
+      response.resume();
+    });
+    outgoing.once('error', reject);
+    outgoing.end(options.body);
+  });
+}
+
+/** Public compatibility helper: validate a webhook URL without performing a request. */
+export async function assertWebhookUrlPublic(
+  raw: string | URL,
+  opts: WebhookSsrfCheckOptions = {},
+): Promise<URL> {
+  return (await resolveWebhookUrlPublic(raw, opts)).url;
 }
 
 const WEBHOOK_FILE_VERSION = 1;
@@ -300,14 +456,26 @@ export class WebhookDispatcher {
   private readonly allowInternalUrls: boolean;
   /** Hàm resolve DNS inject được (test dùng fake, mặc định dns.lookup). */
   private readonly lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  private readonly nat64Prefixes?: string[];
+  private readonly requestFn: WebhookRequestFn;
+  private readonly agent: HttpRequestOptions['agent'];
+  private readonly timeoutMs: number;
 
   constructor(options: WebhookDispatcherOptions) {
     if (!options.storePath) throw new Error('WebhookDispatcher needs a storePath.');
+    const nat64Prefixes = getEffectiveNat64Prefixes(options.nat64Prefixes);
     this.storePath = options.storePath;
     this.hmacSecret = typeof options.hmacSecret === 'string' ? options.hmacSecret : '';
     const extra = options as WebhookDispatcherOptionsV015;
     this.allowInternalUrls = extra.allowInternalUrls === true;
     this.lookupFn = extra.lookupFn;
+    this.nat64Prefixes = nat64Prefixes;
+    this.requestFn = extra.requestFn ?? sendWebhookRequest;
+    this.agent = extra.agent ?? false;
+    this.timeoutMs = extra.timeoutMs ?? WEBHOOK_TIMEOUT_MS;
+    if (!Number.isFinite(this.timeoutMs) || this.timeoutMs < 1 || this.timeoutMs > 120_000) {
+      throw new Error(`Webhook timeout must be between 1 and 120000 ms, got ${String(this.timeoutMs)}.`);
+    }
     this.webhooks = this.loadStore();
   }
 
@@ -344,7 +512,7 @@ export class WebhookDispatcher {
    * (with a generated id).
    */
   add(url: string, events: string[]): WebhookRegistration {
-    const parsed = validateUrl(url, this.allowInternalUrls);
+    const parsed = validateUrl(url, this.allowInternalUrls, this.nat64Prefixes);
     const kinds = validateEvents(events);
     const registration: WebhookRegistration = {
       id: randomUUID(),
@@ -385,64 +553,68 @@ export class WebhookDispatcher {
   ): Promise<WebhookDispatchResult> {
     const base: WebhookDispatchResult = {
       webhookId: webhook.id,
-      url: webhook.url,
+      url: redactWebhookUrlForDiagnostics(webhook.url),
       ok: false,
     };
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      // v0.15 (M5-a): kiểm tra SSRF lại trước MỖI lần gửi — tên miền có
-      // thể đổi IP sau khi đăng ký (DNS rebinding), nên chỉ kiểm tra lúc
-      // add() là chưa đủ. URL nội bộ → từ chối gửi, log rõ, trả kết quả
-      // lỗi; không throw (delivery vẫn best-effort, webhook khác không
-      // bị ảnh hưởng). Bật `allowInternalUrls` thì bỏ qua bước này.
-      if (!this.allowInternalUrls) {
-        try {
-          await assertWebhookUrlPublic(webhook.url, { lookupFn: this.lookupFn });
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.warn(`[webhooks] ${message} — không gửi tới ${webhook.url}.`);
-          return { ...base, error: message };
-        }
+      let resolved: ResolvedWebhookUrl;
+      try {
+        // Always resolve hostnames once and pin the actual socket lookup to
+        // the checked answer set. allowInternalUrls relaxes only the private-IP
+        // classification; it must never disable DNS validation or pinning.
+        // DNS validation is part of the same delivery budget as HTTP(S).
+        // The resolver may not be cancellable, but a late result must never
+        // resume this method and start an outbound transport request.
+        resolved = await awaitWithAbort(
+          resolveWebhookUrlPublic(webhook.url, {
+            allowInternalUrls: this.allowInternalUrls,
+            lookupFn: this.lookupFn,
+            nat64Prefixes: this.nat64Prefixes,
+          }),
+          controller.signal,
+          this.timeoutMs,
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn(`[webhooks] ${message} — không gửi tới ${redactWebhookUrlForDiagnostics(webhook.url)}.`);
+        return { ...base, error: message };
       }
+
       const headers: Record<string, string> = {
         'Content-Type': 'application/json; charset=utf-8',
       };
       if (this.hmacSecret.length > 0) {
-        // v0.8: sign the exact bytes being sent. The timestamp is part
-        // of the signed string so a captured POST cannot be replayed
-        // later (the receiver rejects timestamps > 5 min old).
         const timestamp = Math.floor(Date.now() / 1000);
         headers['X-Open-Bot-Signature'] = signWebhookPayload(this.hmacSecret, timestamp, body);
         headers['X-Open-Bot-Timestamp'] = String(timestamp);
       } else {
-        // v0.15 (M5-b): cảnh báo MỖI lần gửi không ký (không còn "một
-        // lần rồi thôi") — ghi rõ URL để người dùng thấy webhook nào
-        // đang gửi trần. Không bắt buộc ký (không phá webhook đang
-        // chạy), và KHÔNG đổi shape payload (không thêm field `signed`).
         console.warn(
-          `[webhooks] Webhook ${webhook.url} đang gửi KHÔNG ký HMAC — ` +
+          `[webhooks] Webhook ${redactWebhookUrlForDiagnostics(webhook.url)} đang gửi KHÔNG ký HMAC — ` +
             'bất kỳ ai cũng có thể giả mạo POST này. ' +
             'Đặt secret ở Vault namespace "webhook", key "hmac-secret" để receiver xác thực được nguồn.',
         );
       }
-      // Do not follow redirects: SSRF validation above only covers the
-      // registered URL, not a Location target returned by that endpoint.
-      const res = await fetch(webhook.url, {
-        method: 'POST',
+
+      // Node's HTTP(S) client does not follow redirects. For a hostname that
+      // passed SSRF validation, its DNS lookup is pinned to the checked IP.
+      const transportOptions: WebhookTransportOptions = {
         headers,
         body,
-        redirect: 'manual',
         signal: controller.signal,
-      });
-      // Drain the body so the connection can be reused / closed cleanly.
-      await res.text().catch(() => undefined);
-      return { ...base, ok: res.ok, status: res.status };
+        agent: this.agent,
+        ...(resolved.pinnedAddresses
+          ? { lookup: createPinnedLookup(resolved.pinnedAddresses) }
+          : {}),
+      };
+      const response = await this.requestFn(resolved.url, transportOptions);
+      return { ...base, ok: response.ok, status: response.status };
     } catch (err) {
       const message =
         err instanceof Error
           ? err.name === 'AbortError'
-            ? `Webhook delivery timed out after ${WEBHOOK_TIMEOUT_MS} ms.`
+            ? `Webhook delivery timed out after ${this.timeoutMs} ms.`
             : err.message
           : 'Webhook delivery failed.';
       return { ...base, error: message };
@@ -492,7 +664,7 @@ export class WebhookDispatcher {
         continue;
       }
       try {
-        const url = validateUrl((entry as WebhookRegistration).url, this.allowInternalUrls);
+        const url = validateUrl((entry as WebhookRegistration).url, this.allowInternalUrls, this.nat64Prefixes);
         const events = validateEvents((entry as WebhookRegistration).events);
         out.push({ id: (entry as WebhookRegistration).id, url: url.toString(), events });
       } catch {
@@ -512,28 +684,31 @@ export class WebhookDispatcher {
   }
 }
 
-function validateUrl(url: string, allowInternalUrls = false): URL {
+function validateUrl(url: string, allowInternalUrls = false, nat64Prefixes: readonly string[] = getEffectiveNat64Prefixes()): URL {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    throw new Error(`Invalid webhook URL: ${url}`);
+    throw new Error('Invalid webhook URL.');
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('Webhook URL must use http: or https:.');
   }
+  assertNoEmbeddedWebhookCredentials(parsed);
   // v0.15 (M5-a): chặn đồng bộ URL nội bộ ngay lúc đăng ký/nạp store —
   // IP literal nội bộ + localhost. Tên miền (cần DNS) được kiểm tra lại
   // trước mỗi lần gửi ở deliverOne (assertWebhookUrlPublic). Bật
   // allowInternalUrls thì bỏ qua bước này.
   if (!allowInternalUrls) {
-    const host = parsed.hostname.toLowerCase();
-    if (host === 'localhost' || host.endsWith('.localhost')) {
+    const rawHost = parsed.hostname.toLowerCase();
+    const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+    const policyHost = host.endsWith('.') ? host.slice(0, -1) : host;
+    if (policyHost === 'localhost' || policyHost.endsWith('.localhost')) {
       throw new Error(
         `Chặn SSRF: webhook "${parsed.hostname}" là host nội bộ (localhost) — webhook không được POST tới service nội bộ.`,
       );
     }
-    if (isIP(host) !== 0 && isPrivateIp(host)) {
+    if (isIP(host) !== 0 && isPrivateIp(host, nat64Prefixes)) {
       throw new Error(
         `Chặn SSRF: webhook "${parsed.hostname}" là IP nội bộ/riêng — webhook không được POST tới service nội bộ.`,
       );

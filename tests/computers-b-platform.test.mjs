@@ -423,80 +423,92 @@ test('B-computers runtime: buildQemuBootArgs — RAM đổi MB, core lấy nguy�
 
 test('B-computers runtime: vòng đời box — tạo/start/chạy lệnh/pause/resume/stop/destroy', async () => {
   const rootDir = makeTempDir();
-  const runtime = new BotComputerRuntime({ rootDir, backends: fakeBackends() });
-  const plan = planComputers(fakeMachineProfile(), [{ botId: 'bot1' }], fakeBackends());
-  assert.equal(plan.allocations.length, 1);
-  const created = runtime.createComputer(plan.allocations[0]);
-  assert.equal(created.id, 'computer-bot1');
-  assert.equal(created.state, 'stopped');
-  assert.equal(created.level, 'vm'); // planner chọn VM trên máy mạnh giả
-  // Máy-tính-bot mức VM chưa có image thì start báo lỗi rõ ràng, không giả vờ boot.
-  const vmStarted = await runtime.startComputer('bot1');
-  assert.equal(vmStarted.state, 'error');
-  assert.match(vmStarted.lastError ?? '', /disk image/);
-
-  // Đổi sang box để chạy lệnh thật.
-  const boxRuntime = new BotComputerRuntime({
-    rootDir: path.join(rootDir, 'box-runtime'),
-    backends: fakeBackends(),
-  });
-  const boxPlan = planComputers(
-    fakeMachineProfile({ virtualization: { supported: false, kvmAvailable: false } }),
-    [{ botId: 'bot2' }],
-    fakeBackends(),
-  );
-  const boxCreated = boxRuntime.createComputer(boxPlan.allocations[0]);
-  assert.equal(boxCreated.level, 'container');
-  const started = await boxRuntime.startComputer('bot2');
-  assert.equal(started.state, 'running');
-  assert.ok(started.diskUsedBytes !== null && started.diskUsedBytes >= 0);
-
-  // Chạy lệnh thật trong máy-tính-bot (/bin/echo — nhẹ, không cần nhiều
-  // bộ nhớ ảo; bwrap bind /bin nên thấy được).
-  const result = await boxRuntime.runInComputer('bot2', '/bin/echo', ['hi-computer']);
-  assert.match(result.stdout, /hi-computer/);
-  assert.equal(result.exitCode, 0);
-  assert.ok(result.limitsApplied);
-  // Container 1 core x timeout 120s -> cpuSeconds = 120.
-  assert.equal(result.limitsApplied.cpuSeconds, 120);
-  // --as floor 4GB (máy cấp 1GB RAM nhưng Node cần ≥4GB địa chỉ ảo).
-  assert.equal(result.limitsApplied.maxMemoryBytes, 4 * GB);
-  assert.equal(result.limitsApplied.maxProcesses, 256);
-  // prlimit chỉ enforce khi backend thật sự chạy. Lúc máy tải nặng,
-  // backend có thể lỗi setup nhất thời (vd bwrap không tạo được
-  // namespace) → runInBox thử lại rồi fallback chạy thường: khi đó
-  // enforced=false + reason ghi rõ backend lỗi, stdout vẫn đủ.
-  // Không được assert enforced=true mù — đó chính là flake đã gặp ở
-  // full suite (bwrap exit 1, stdout rỗng, trước khi có retry/fallback).
-  if (result.isolation.kind === 'none') {
-    assert.equal(result.limitsApplied.enforced, false);
-    assert.match(result.limitsApplied.reason ?? '', /backend/);
-    assert.match(result.isolation.warning ?? '', /fallback/);
-  } else {
-    assert.equal(result.limitsApplied.enforced, commandAvailable('prlimit'));
-    if (!result.limitsApplied.enforced) {
-      assert.ok((result.limitsApplied.reason ?? '').includes('prlimit'));
+  let runtime;
+  let boxRuntime;
+  try {
+    runtime = new BotComputerRuntime({ rootDir, backends: fakeBackends() });
+    const plan = planComputers(fakeMachineProfile(), [{ botId: 'bot1' }], fakeBackends());
+    assert.equal(plan.allocations.length, 1);
+    const created = runtime.createComputer(plan.allocations[0]);
+    assert.equal(created.id, 'computer-bot1');
+    assert.equal(created.state, 'stopped');
+    assert.equal(created.level, 'vm'); // planner chọn VM trên máy mạnh giả
+    // Máy-tính-bot mức VM chưa có image thì start báo lỗi rõ ràng, không giả vờ boot.
+    const vmStarted = await runtime.startComputer('bot1');
+    assert.equal(vmStarted.state, 'error');
+    assert.match(vmStarted.lastError ?? '', /disk image/);
+  
+    // Đổi sang box để chạy lệnh thật.
+    boxRuntime = new BotComputerRuntime({
+      rootDir: path.join(rootDir, 'box-runtime'),
+      backends: fakeBackends(),
+    });
+    const boxPlan = planComputers(
+      fakeMachineProfile({ virtualization: { supported: false, kvmAvailable: false } }),
+      [{ botId: 'bot2' }],
+      fakeBackends(),
+    );
+    const boxCreated = boxRuntime.createComputer(boxPlan.allocations[0]);
+    assert.equal(boxCreated.level, 'container');
+    const started = await boxRuntime.startComputer('bot2');
+    assert.equal(started.state, 'running');
+    assert.ok(started.diskUsedBytes !== null && started.diskUsedBytes >= 0);
+  
+    // Chạy lệnh thật trong máy-tính-bot (/bin/echo — nhẹ, không cần nhiều
+    // bộ nhớ ảo; bwrap bind /bin nên thấy được).
+    const result = await boxRuntime.runInComputer('bot2', '/bin/echo', ['hi-computer']);
+    assert.match(result.stdout, /hi-computer/);
+    assert.equal(result.exitCode, 0);
+    assert.ok(result.limitsApplied);
+    // Container 1 core x timeout 120s -> cpuSeconds = 120.
+    assert.equal(result.limitsApplied.cpuSeconds, 120);
+    // --as floor 4GB (máy cấp 1GB RAM nhưng Node cần ≥4GB địa chỉ ảo).
+    assert.equal(result.limitsApplied.maxMemoryBytes, 4 * GB);
+    assert.equal(result.limitsApplied.maxProcesses, 256);
+    // "none" can mean either a post-spawn backend failure (where the
+    // plain fallback intentionally drops prlimit) or an unavailable runtime
+    // backend (where runInBox still wraps the plain command with prlimit).
+    // Assert the actual limit contract instead of treating both paths alike.
+    if (result.isolation.kind === 'none') {
+      assert.equal(result.isolation.isolated, false);
+      assert.match(result.isolation.warning ?? '', /không cách ly/i);
+      if (result.limitsApplied.enforced) {
+        assert.equal(commandAvailable('prlimit'), true);
+      } else {
+        assert.match(result.limitsApplied.reason ?? '', /prlimit|backend/);
+      }
+    } else {
+      assert.equal(result.limitsApplied.enforced, commandAvailable('prlimit'));
+      if (!result.limitsApplied.enforced) {
+        assert.ok((result.limitsApplied.reason ?? '').includes('prlimit'));
+      }
     }
+  
+    // Pause chặn lệnh mới; resume mở lại; stop dừng hẳn.
+    boxRuntime.pauseComputer('bot2');
+    assert.equal(boxRuntime.getComputer('bot2')?.state, 'paused');
+    await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /paused/);
+    boxRuntime.resumeComputer('bot2');
+    assert.equal(boxRuntime.getComputer('bot2')?.state, 'running');
+    const stopped = await boxRuntime.stopComputer('bot2');
+    assert.equal(stopped.state, 'stopped');
+    await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /stopped/);
+  
+    // Bền vững: runtime mới đọc lại computers.json; máy đang stopped giữ nguyên.
+    const reloaded = new BotComputerRuntime({ rootDir: path.join(rootDir, 'box-runtime') });
+    assert.equal(reloaded.getComputer('bot2')?.state, 'stopped');
+    assert.equal(reloaded.getComputer('bot2')?.level, 'container');
+  
+    assert.equal(await boxRuntime.destroyComputer('bot2'), true);
+    assert.equal(boxRuntime.getComputer('bot2'), undefined);
+    assert.equal(await boxRuntime.destroyComputer('bot2'), false);
+  } finally {
+    // Every assertion path must release the real computer runtimes. The
+    // successful path already destroyed bot2; destroy is idempotent and also
+    // covers failures before stop/destroy are reached.
+    if (boxRuntime) await boxRuntime.destroyComputer('bot2').catch(() => undefined);
+    if (runtime) await runtime.destroyComputer('bot1').catch(() => undefined);
   }
-
-  // Pause chặn lệnh mới; resume mở lại; stop dừng hẳn.
-  boxRuntime.pauseComputer('bot2');
-  assert.equal(boxRuntime.getComputer('bot2')?.state, 'paused');
-  await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /paused/);
-  boxRuntime.resumeComputer('bot2');
-  assert.equal(boxRuntime.getComputer('bot2')?.state, 'running');
-  const stopped = await boxRuntime.stopComputer('bot2');
-  assert.equal(stopped.state, 'stopped');
-  await assert.rejects(() => boxRuntime.runInComputer('bot2', process.execPath, ['-e', '1']), /stopped/);
-
-  // Bền vững: runtime mới đọc lại computers.json; máy đang stopped giữ nguyên.
-  const reloaded = new BotComputerRuntime({ rootDir: path.join(rootDir, 'box-runtime') });
-  assert.equal(reloaded.getComputer('bot2')?.state, 'stopped');
-  assert.equal(reloaded.getComputer('bot2')?.level, 'container');
-
-  assert.equal(await boxRuntime.destroyComputer('bot2'), true);
-  assert.equal(boxRuntime.getComputer('bot2'), undefined);
-  assert.equal(await boxRuntime.destroyComputer('bot2'), false);
 });
 
 test('B-computers runtime: VM boot với image + fake spawn — argv QEMU đúng, pid được ghi', async () => {
@@ -606,13 +618,12 @@ test('B-computers runtime: shedIfBusy tạm dừng máy ưu tiên thấp khi hos
   assert.equal(runtime.getComputer('high')?.state, 'paused');
 });
 
-test('B-computers sandbox: spawn backend lỗi thì fallback chạy thường vẫn trả đủ stdout (race close)', async () => {
-  // Hồi quy cho race trong BotBoxManager.runInBox: khi spawn backend lỗi
-  // (vd hết tài nguyên lúc fork) và đã fallback sang tiến trình khác,
-  // tiến trình cũ đóng lại không được kết thúc sớm bằng stdout rỗng —
-  // fallback chưa kịp chạy đã finish. Test ép backend bwrap: máy không
-  // có bwrap thì spawn lỗi -> fallback; máy có bwrap thì lệnh chạy
-  // trong bwrap — cả hai đường đều phải in ra.
+test('B-computers sandbox: unavailable bwrap uses an honest plain fallback with complete stdout', async () => {
+  // This smoke test covers both capability outcomes: if the host can create
+  // the bwrap namespace, the command executes inside it; if the runtime probe
+  // denies namespace creation, runInBox takes plainFallback before spawn.
+  // The deterministic spawn-error/stale-close race is exercised separately
+  // by the following test with an injected child-process seam.
   const rootDir = makeTempDir();
   const manager = new BotBoxManager({ rootDir });
   manager.createBox('racebot', { isolation: 'bwrap' });
@@ -621,7 +632,7 @@ test('B-computers sandbox: spawn backend lỗi thì fallback chạy thường v�
   assert.equal(result.exitCode, 0);
   if (result.isolation.kind === 'none') {
     assert.equal(result.isolation.isolated, false);
-    assert.ok((result.isolation.warning ?? '').includes('fallback'));
+    assert.match(result.isolation.warning ?? '', /không cách ly/i);
   } else {
     assert.equal(result.isolation.kind, 'bwrap');
   }
@@ -630,11 +641,17 @@ test('B-computers sandbox: spawn backend lỗi thì fallback chạy thường v�
 test('B-computers sandbox: stale backend close cannot settle fallback execution', async () => {
   const binDir = makeTempDir();
   const fakeBwrap = path.join(binDir, 'bwrap');
-  fs.writeFileSync(
-    fakeBwrap,
-    '#!/bin/sh\\nif [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi\\nexit 1\\n',
-    'utf8',
-  );
+  // Keep the fake executable a valid POSIX script. A literal "\\n" in this
+  // file is not a newline and makes the kernel reject the shebang (ENOEXEC),
+  // causing the test to fail before it reaches the stale-close race.
+  const fakeBwrapScript = [
+    '#!/bin/sh',
+    'if [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi',
+    'printf "OPENBOT_SANDBOX_RUNTIME_PROBE_OK"',
+    'exit 0',
+    '',
+  ].join('\n');
+  fs.writeFileSync(fakeBwrap, fakeBwrapScript, 'utf8');
   fs.chmodSync(fakeBwrap, 0o755);
 
   const realPath = process.env.PATH ?? '';
@@ -649,6 +666,17 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
       this.pid = 12345;
       this.exitCode = null;
       this.signalCode = null;
+      this.closed = false;
+    }
+
+    close(code) {
+      if (this.closed) return;
+      this.closed = true;
+      this.exitCode = code;
+      this.stdout.end();
+      this.stderr.end();
+      this.stdin.end();
+      this.emit('close', code, null);
     }
 
     kill(signal) {
@@ -657,8 +685,9 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
     }
   }
 
+  const spawned = [];
+  let resultPromise;
   try {
-    const spawned = [];
     const manager = new BotBoxManager({
       rootDir: makeTempDir(),
       spawnProcess(command, args, options) {
@@ -670,7 +699,7 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
 
     manager.createBox('stale-close', { isolation: 'bwrap' });
     let settled = false;
-    const resultPromise = manager
+    resultPromise = manager
       .runInBox('stale-close', '/bin/echo', ['fallback-output'])
       .then((result) => {
         settled = true;
@@ -687,15 +716,13 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
     const fallback = spawned[1].child;
     assert.equal(spawned[1].command, '/bin/echo');
 
-    backend.exitCode = 1;
-    backend.emit('close', 1, null);
+    backend.close(1);
     await Promise.resolve();
 
     assert.equal(settled, false, 'stale backend close must not settle fallback execution');
 
-    fallback.stdout.write('fallback-output\\n');
-    fallback.exitCode = 23;
-    fallback.emit('close', 23, null);
+    fallback.stdout.write('fallback-output\n');
+    fallback.close(23);
 
     const result = await resultPromise;
     assert.equal(result.exitCode, 23);
@@ -706,6 +733,10 @@ test('B-computers sandbox: stale backend close cannot settle fallback execution'
     assert.match(result.isolation.warning ?? '', /fallback/);
     assert.equal(settled, true);
   } finally {
+    // Assertions before fallback close must not leave BotBoxManager's
+    // timeout or workspace-cap polling handles alive in the test worker.
+    for (const entry of spawned) entry.child.close(entry.child.exitCode ?? 1);
+    if (resultPromise) await resultPromise.catch(() => undefined);
     process.env.PATH = realPath;
   }
 });
@@ -724,7 +755,14 @@ test('B-computers sandbox: backend chạy nhưng lỗi setup (bwrap không tạo
   const fakeBwrap = path.join(binDir, 'bwrap');
   fs.writeFileSync(
     fakeBwrap,
-    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi\necho "bwrap: Creating new namespace failed: Resource temporarily unavailable" >&2\nexit 1\n',
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "--version" ]; then echo "bubblewrap 0.9.0"; exit 0; fi',
+      'case "$*" in *OPENBOT_SANDBOX_RUNTIME_PROBE_OK*) printf "OPENBOT_SANDBOX_RUNTIME_PROBE_OK"; exit 0 ;; esac',
+      'echo "bwrap: Creating new namespace failed: Resource temporarily unavailable" >&2',
+      'exit 1',
+      '',
+    ].join('\n'),
     'utf8',
   );
   fs.chmodSync(fakeBwrap, 0o755);

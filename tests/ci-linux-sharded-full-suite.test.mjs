@@ -83,12 +83,17 @@ function createAptRestoreHarness(options = {}) {
 }
 
 test('authoritative full suite uses eight Linux-only file shards with a 330-minute cap', () => {
-  assert.match(fullSuite, /runs-on: ubuntu-latest/);
+  assert.ok(fullSuite.includes('runs-on: ubuntu-24.04'));
   assert.match(fullSuite, /shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
   assert.match(fullSuite, /timeout-minutes: 330/);
   assert.match(fullSuite, /fail-fast: false/);
   assert.doesNotMatch(fullSuite, /windows-latest|macos-latest/);
   assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
+});
+
+test('Linux full-suite runner bounds stuck tests and exits after completed tests', () => {
+  assert.ok(normalizedFullSuite.includes('--test-timeout=600000'), 'each test must have a 10-minute ceiling');
+  assert.ok(normalizedFullSuite.includes('--test-force-exit'), 'completed test files must not hang on leaked event-loop handles');
 });
 
 test('Linux full-suite command keeps spec output and adds file-level progress diagnostics', () => {

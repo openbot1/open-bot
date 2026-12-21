@@ -171,7 +171,7 @@ test('cgroup v0.78: runtime với cgroup khả dụng — create tạo limiter, 
   // start + chạy lệnh thật: hook spawn đưa pid vào cgroup.procs.
   await runtime.startComputer('bot1');
   const res = await runtime.runInComputer('bot1', '/bin/echo', ['hi-cgroup']);
-  assert.match(res.stdout, /hi-cgroup/);
+  assert.match(res.stdout, /hi-cgroup/, `cgroup-enabled command result: ${JSON.stringify(res)}`);
   const procs = fs.readFileSync(path.join(cgroupDir, 'cgroup.procs'), 'utf8').trim();
   assert.match(procs, /^\d+$/, `cgroup.procs phải ghi pid của process box (thấy: ${procs})`);
   // destroy dọn cả cgroup.
@@ -202,7 +202,7 @@ test('cgroup v0.78: runtime với cgroup KHÔNG khả dụng — giữ prlimit, 
   // Lệnh vẫn chạy được (prlimit best-effort như trước).
   await runtime.startComputer('bot1');
   const res = await runtime.runInComputer('bot1', '/bin/echo', ['hi-nocgroup']);
-  assert.match(res.stdout, /hi-nocgroup/);
+  assert.match(res.stdout, /hi-nocgroup/, `cgroup-disabled command result: ${JSON.stringify(res)}`);
   assert.ok(warnings.length >= 1, 'phải warn 1 lần lúc tạo runtime vì cgroup không khả dụng');
 });
 

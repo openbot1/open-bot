@@ -548,12 +548,25 @@ test('đóng socket giữa run: run bị dừng (record stopped, signal abort)',
 // ---------------------------------------------------------------------------
 
 const tmpDirs = [];
+const coordinators = [];
+
+function createTestCoordinator(options) {
+  const coordinator = new AgentCoordinator(options);
+  coordinators.push(coordinator);
+  return coordinator;
+}
+
 function tmpWorkspace() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-wsctrl-'));
   tmpDirs.push(dir);
   return dir;
 }
 afterEach(() => {
+  // Each coordinator owns bot memory stores and optional providers. Close them
+  // before removing their workspace directories so the test worker can exit.
+  for (const coordinator of coordinators.splice(0)) {
+    coordinator.shutdown();
+  }
   for (const dir of tmpDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -583,7 +596,7 @@ async function createMockBot(coordinator, id, text = 'xong', extra = {}) {
 }
 
 test('coordinator stopRun: dừng đúng run theo id, run còn lại chạy tiếp', async () => {
-  const coordinator = new AgentCoordinator({ toolFactory: () => [] });
+  const coordinator = createTestCoordinator({ toolFactory: () => [] });
   await createMockBot(coordinator, 'ws-a', 'xong A', { delayMs: 600 });
   await createMockBot(coordinator, 'ws-b', 'xong B', { delayMs: 600 });
 
@@ -608,7 +621,7 @@ test('coordinator stopRun: dừng đúng run theo id, run còn lại chạy ti�
 });
 
 test('coordinator stopRun: run chưa chạy (đang xếp hàng) bị huỷ trước khi bắt đầu', async () => {
-  const coordinator = new AgentCoordinator({ toolFactory: () => [], maxConcurrentRuns: 1 });
+  const coordinator = createTestCoordinator({ toolFactory: () => [], maxConcurrentRuns: 1 });
   await createMockBot(coordinator, 'ws-q1', 'xong 1', { delayMs: 400 });
   await createMockBot(coordinator, 'ws-q2', 'xong 2', { delayMs: 100 });
 
@@ -624,7 +637,7 @@ test('coordinator stopRun: run chưa chạy (đang xếp hàng) bị huỷ trư�
 });
 
 test('coordinator run: không đưa runId thì tự sinh và echo lại; stopRun id lạ báo stopped:false', async () => {
-  const coordinator = new AgentCoordinator({ toolFactory: () => [] });
+  const coordinator = createTestCoordinator({ toolFactory: () => [] });
   await createMockBot(coordinator, 'ws-g', 'xong nhanh');
   const result = await coordinator.run({ botId: 'ws-g', text: 'hỏi nhanh' });
   assert.equal(typeof result.runId, 'string');

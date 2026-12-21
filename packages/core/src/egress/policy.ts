@@ -44,13 +44,227 @@ export type { EgressTarget };
 export type { EgressContext, EgressDecision, EgressPolicy } from './types';
 export { EgressError } from './types';
 
+export const DEFAULT_DNS_LOOKUP_TIMEOUT_MS = 5_000;
+
+/** Bound shared egress DNS resolution; late resolver results cannot resume the caller. */
+export async function withDnsLookupTimeout<T>(
+  lookup: Promise<T>,
+  timeoutMs = DEFAULT_DNS_LOOKUP_TIMEOUT_MS,
+): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    throw new Error(`DNS lookup timeout must be between 1 and 120000 ms, got ${String(timeoutMs)}.`);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      lookup,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error(`DNS resolution timed out after ${timeoutMs} ms.`);
+          error.name = 'TimeoutError';
+          reject(error);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+
+/**
+ * Operator NAT64 configuration. Comma-separated RFC 6052 IPv6 prefixes
+ * (length /32, /40, /48, /56, /64 or /96), for example:
+ * OPEN_BOT_NAT64_PREFIXES="2001:4860:100::/96,2001:db8:64::/96".
+ * Invalid non-empty configuration throws so egress checks fail closed.
+ */
+export function getConfiguredNat64Prefixes(): string[] {
+  const raw = process.env.OPEN_BOT_NAT64_PREFIXES;
+  if (raw === undefined || raw.trim() === '') return [];
+  const prefixes = raw.split(',').map((prefix) => prefix.trim());
+  for (const prefix of prefixes) {
+    const match = /^([^/]+)\/(32|40|48|56|64|96)$/.exec(prefix);
+    if (!match || match[1].includes('%') || isIP(match[1]) !== 6) {
+      throw new Error('Invalid OPEN_BOT_NAT64_PREFIXES entry; expected comma-separated IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefixes.');
+    }
+  }
+  return prefixes;
+}
+
+/**
+ * Parse an IPv6 literal into eight 16-bit groups. IPv4-mapped literals may
+ * use either dotted-decimal or hexadecimal notation; normalize both forms.
+ */
+function ipv6Groups(raw: string): number[] | null {
+  let value = raw.toLowerCase().split('%', 1)[0];
+  if (value.includes('.')) {
+    const lastColon = value.lastIndexOf(':');
+    if (lastColon < 0) return null;
+    const ipv4 = value.slice(lastColon + 1);
+    if (isIP(ipv4) !== 4) return null;
+    const octets = ipv4.split('.').map(Number);
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    value = value.slice(0, lastColon + 1) + high + ':' + low;
+  }
+
+  const compression = value.indexOf('::');
+  let parts: string[];
+  if (compression >= 0) {
+    if (value.indexOf('::', compression + 2) >= 0) return null;
+    const leftText = value.slice(0, compression);
+    const rightText = value.slice(compression + 2);
+    const left = leftText ? leftText.split(':') : [];
+    const right = rightText ? rightText.split(':') : [];
+    const zeroGroups = 8 - left.length - right.length;
+    if (zeroGroups < 1) return null;
+    parts = [...left, ...Array.from({ length: zeroGroups }, () => '0'), ...right];
+  } else {
+    parts = value.split(':');
+  }
+
+  if (parts.length !== 8 || parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) {
+    return null;
+  }
+  return parts.map((part) => Number.parseInt(part, 16));
+}
+
+type Nat64DecodeResult = { matched: false } | { matched: true; embeddedIPv4: string | null };
+
+/** Decode one operator-configured RFC 6052 prefix; malformed suffix/u-octet fails closed. */
+function decodeConfiguredNat64(ip: string, prefix: string): Nat64DecodeResult {
+  const match = /^(.+)\/(32|40|48|56|64|96)$/.exec(prefix);
+  if (!match || isIP(match[1]) !== 6) return { matched: false };
+  const prefixLength = Number(match[2]);
+  const groups = ipv6Groups(ip);
+  const network = parseCidr(prefix);
+  if (!groups || !network || network.bits !== 128) return { matched: false };
+  const addressValue = groups.reduce((value, group) => (value << 16n) | BigInt(group), 0n);
+  const shift = BigInt(128 - prefixLength);
+  if ((addressValue >> shift) !== (network.network >> shift)) return { matched: false };
+  let embedded: bigint;
+  if (prefixLength === 96) {
+    // RFC 6052 requires the reserved u octet (bits 64..71) to be zero,
+    // including when it is part of a network-specific /96 prefix.
+    if (((addressValue >> 56n) & 0xffn) !== 0n) return { matched: true, embeddedIPv4: null };
+    embedded = addressValue & 0xffffffffn;
+  }
+  else {
+    const highBits = 64 - prefixLength;
+    const lowBits = 32 - highBits;
+    const highMask = (1n << BigInt(highBits)) - 1n;
+    const lowMask = lowBits === 0 ? 0n : (1n << BigInt(lowBits)) - 1n;
+    const high = (addressValue >> 64n) & highMask;
+    const lowShift = BigInt(128 - (72 + lowBits));
+    const low = lowBits === 0 ? 0n : (addressValue >> lowShift) & lowMask;
+    const uOctet = (addressValue >> 56n) & 0xffn;
+    const suffixBits = 128 - (72 + lowBits);
+    const suffixMask = suffixBits === 0 ? 0n : (1n << BigInt(suffixBits)) - 1n;
+    if (uOctet !== 0n || (addressValue & suffixMask) !== 0n) return { matched: true, embeddedIPv4: null };
+    embedded = (high << BigInt(lowBits)) | low;
+  }
+  return { matched: true, embeddedIPv4: [
+    Number((embedded >> 24n) & 0xffn), Number((embedded >> 16n) & 0xffn),
+    Number((embedded >> 8n) & 0xffn), Number(embedded & 0xffn),
+  ].join('.') };
+}
+
 /** IP bị chặn: loopback, link-local, private, unspecified, CGNAT, TEST-NET, multicast, reserved. */
-export function isPrivateIp(ip: string): boolean {
+/** Merge caller prefixes while keeping every operator-configured prefix active. */
+export function getEffectiveNat64Prefixes(additional?: readonly string[]): string[] {
+  const configured = getConfiguredNat64Prefixes();
+  if (additional !== undefined && !Array.isArray(additional)) throw new Error('Invalid operator NAT64 prefix list.');
+  const prefixes = [...new Set([...configured, ...(additional ?? [])])];
+  for (const prefix of prefixes) {
+    if (typeof prefix !== 'string' || !/^.+\/(32|40|48|56|64|96)$/.test(prefix) ||
+        isIP(prefix.slice(0, prefix.lastIndexOf('/'))) !== 6 || prefix.includes('%')) {
+      throw new Error('Invalid operator NAT64 prefix; expected an IPv6 RFC 6052 /32, /40, /48, /56, /64 or /96 prefix.');
+    }
+  }
+  return prefixes;
+}
+
+export function isPrivateIp(ip: string, nat64Prefixes?: readonly string[]): boolean {
+  const effectivePrefixes = getEffectiveNat64Prefixes(nat64Prefixes);
   const trimmed = ip.trim();
   if (trimmed.length === 0) return true;
-  // IPv4-mapped IPv6 (::ffff:127.0.0.1) → kiểm tra phần IPv4.
-  const mapped = trimmed.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  const v4 = mapped ? mapped[1] : trimmed;
+  // Parse IPv6 once so alternate representations cannot bypass the same IPv4 policy.
+  const groups = isIP(trimmed) === 6 ? ipv6Groups(trimmed) : null;
+  const embeddedV4 = (high: number, low: number): string => [
+    high >> 8,
+    high & 0xff,
+    low >> 8,
+    low & 0xff,
+  ].join('.');
+  if (groups && groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    // IPv4-mapped IPv6: dotted-decimal and hexadecimal spellings.
+    return isPrivateIp(embeddedV4(groups[6], groups[7]));
+  }
+  if (groups) {
+    // More than one matching Pref64 makes the embedded IPv4 interpretation
+    // ambiguous (e.g. an address can look public under a broad /32 and private
+    // under a nested /96). Never let configuration order select the permissive
+    // interpretation: fail closed whenever multiple configured prefixes match.
+    let configuredMatch: string | null = null;
+    let configuredMatchCount = 0;
+    for (const prefix of effectivePrefixes) {
+      const decoded = decodeConfiguredNat64(trimmed, prefix);
+      if (!decoded.matched) continue;
+      configuredMatchCount += 1;
+      if (configuredMatchCount > 1) return true;
+      configuredMatch = decoded.embeddedIPv4;
+    }
+    if (configuredMatchCount === 1) {
+      return configuredMatch === null || isPrivateIp(configuredMatch);
+    }
+    // RFC 6052 well-known NAT64 prefix (64:ff9b::/96): classify the
+    // embedded IPv4 address, preserving public destinations while blocking
+    // private, loopback, link-local, metadata, and reserved IPv4 targets.
+    if (
+      groups[0] === 0x0064 && groups[1] === 0xff9b &&
+      groups.slice(2, 6).every((group) => group === 0)
+    ) {
+      return isPrivateIp(embeddedV4(groups[6], groups[7]));
+    }
+    // RFC 8215 local-use NAT64 prefix is not globally reachable; fail closed.
+    if (groups[0] === 0x0064 && groups[1] === 0xff9b && groups[2] === 0x0001) {
+      return true;
+    }
+    // 6to4 (2002::/16) is a deprecated transition mechanism and IANA
+    // does not guarantee its global reachability; reject the entire prefix.
+    if (groups[0] === 0x2002) return true;
+    // Deprecated IPv4-compatible IPv6 addresses must not be treated as public.
+    if (groups.slice(0, 6).every((group) => group === 0)) return true;
+    // 2001::/23 is reserved by default, but IANA has specific globally
+    // reachable allocations inside it. Preserve only those exact allocations;
+    // reject the rest of the parent block by default.
+    if (groups[0] === 0x2001 && groups[1] < 0x0200) {
+      const assignedIetfException =
+        (groups[1] === 0x0001 && groups.slice(2, 7).every((group) => group === 0) &&
+          (groups[7] === 1 || groups[7] === 2 || groups[7] === 3)) ||
+        groups[1] === 0x0003 ||
+        (groups[1] === 0x0004 && groups[2] === 0x0112) ||
+        (groups[1] & 0xfff0) === 0x0020 || (groups[1] & 0xfff0) === 0x0030;
+      if (!assignedIetfException) return true;
+    }
+    // Deprecated site-local, documentation, benchmarking, transition/tunnel,
+    // and non-global special-purpose prefixes are not public egress targets.
+    if ((groups[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local
+    if (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 &&
+        (groups[3] === 0 || groups[3] === 1)) return true; // IANA 100::/64 and dummy prefix
+    if (groups[0] === 0x2001 && groups[1] === 0x0000) return true; // Teredo 2001:0::/32
+    if (groups[0] === 0x2001 && groups[1] === 0x0002 && groups[2] === 0) return true; // 2001:2::/48 benchmarking
+    if (groups[0] === 0x2001 && (groups[1] & 0xfff0) === 0x0010) return true; // deprecated ORCHID 2001:10::/28
+    if (groups[0] === 0x2001 && groups[1] === 0x0db8) return true; // 2001:db8::/32 documentation
+    if (groups[0] === 0x3ffe) return true; // retired 6bone prefix
+    if (groups[0] === 0x3fff && (groups[1] & 0xf000) === 0) return true; // 3fff::/20 documentation
+    if (groups[0] === 0x5f00) return true; // 5f00::/16 SRv6 SIDs (not globally reachable)
+    // IANA currently assigns global-unicast IPv6 from 2000::/3 only.
+    // All other prefixes are reserved or special-purpose unless explicitly
+    // handled above (mapped, NAT64 and transition forms).
+    if (groups[0] < 0x2000 || groups[0] > 0x3fff) return true;
+  }
+  const v4 = trimmed;
   if (isIP(v4) === 4) {
     const parts = v4.split('.').map(Number);
     const [a, b] = parts;
@@ -61,8 +275,14 @@ export function isPrivateIp(ip: string): boolean {
     if (a === 192 && b === 168) return true; // 192.168/16
     if (a === 0) return true; // 0.0.0.0/8 ("this network")
     if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 CGNAT
-    if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0.0/24
+    if (a === 192 && b === 0 && parts[2] === 0) {
+      // IANA's 192.0.0.0/24 parent is non-global by default, except the
+      // globally reachable PCP and TURN anycast allocations at .9 and .10.
+      if (parts[3] !== 9 && parts[3] !== 10) return true;
+    }
     if (a === 192 && b === 0 && parts[2] === 2) return true; // 192.0.2/24 TEST-NET-1
+    if (a === 192 && b === 88 && parts[2] === 99) return true; // 192.88.99/24 deprecated 6to4 relay anycast
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking (RFC 2544)
     if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
     if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
     if (a >= 224) return true; // 224/4 multicast + 240/4 reserved
@@ -703,6 +923,8 @@ export interface CheckEgressOptions {
   context?: EgressContext;
   /** Hàm resolve DNS (test inject fake; mặc định dns.lookup). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** DNS resolution deadline in milliseconds (default 5000; range 1..120000). */
+  dnsTimeoutMs?: number;
   /** Telemetry ghi đếm (mặc định instance global; null = không ghi). */
   telemetry?: EgressTelemetry | null;
 }
@@ -787,7 +1009,7 @@ export async function checkEgress(
   const context = opts.context ?? 'agent';
   const telemetry = opts.telemetry === undefined ? defaultEgressTelemetry : opts.telemetry;
   try {
-    const decision = await checkEgressInner(target, policy, context, opts.lookupFn);
+    const decision = await checkEgressInner(target, policy, context, opts.lookupFn, opts.dnsTimeoutMs);
     telemetry?.record('allowed', context);
     return decision;
   } catch (err) {
@@ -803,6 +1025,7 @@ async function checkEgressInner(
   policyInput: EgressPolicy | undefined | null,
   context: EgressContext,
   lookupFn?: CheckEgressOptions['lookupFn'],
+  dnsTimeoutMs?: CheckEgressOptions['dnsTimeoutMs'],
 ): Promise<EgressDecision> {
   const policy = resolvePolicy(policyInput);
   const parsed = parseEgressTarget(target);
@@ -849,19 +1072,19 @@ async function checkEgressInner(
       }
     }
     if (inAllowHosts && !isGithub) {
-      return checkResolvedAddresses(host, policy, false, lookupFn);
+      return checkResolvedAddresses(host, policy, false, lookupFn, dnsTimeoutMs);
     }
     if (isGithub && isGithubHost) {
-      return checkResolvedAddresses(host, policy, true, lookupFn);
+      return checkResolvedAddresses(host, policy, true, lookupFn, dnsTimeoutMs);
     }
     // inAllowHosts && isGithub nhưng host không phải github.com (vd
     // allowHosts có 'example.com' mà context là github-checkout):
     // rơi xuống kiểm tra DNS thường.
-    return checkResolvedAddresses(host, policy, false, lookupFn);
+    return checkResolvedAddresses(host, policy, false, lookupFn, dnsTimeoutMs);
   }
 
   // Mode allow-public: resolve DNS, mọi địa chỉ đều phải public.
-  return checkResolvedAddresses(host, policy, isGithub, lookupFn);
+  return checkResolvedAddresses(host, policy, isGithub, lookupFn, dnsTimeoutMs);
 }
 
 async function checkResolvedAddresses(
@@ -869,19 +1092,23 @@ async function checkResolvedAddresses(
   policy: EgressPolicy,
   isGithub: boolean,
   lookupFn?: CheckEgressOptions['lookupFn'],
+  dnsTimeoutMs?: CheckEgressOptions['dnsTimeoutMs'],
 ): Promise<EgressDecision> {
   const resolve =
     lookupFn ??
     (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
   let addresses: Array<{ address: string }>;
   try {
-    addresses = await resolve(host);
-  } catch {
+    addresses = await withDnsLookupTimeout(resolve(host), dnsTimeoutMs);
+  } catch (err) {
+    const detail = err instanceof Error && err.name === 'TimeoutError'
+      ? `DNS lookup timed out after ${dnsTimeoutMs ?? DEFAULT_DNS_LOOKUP_TIMEOUT_MS} ms`
+      : 'DNS resolution failed';
     if (policy.failClosed !== false) {
       throw blocked(
         'unreachable',
         'egress_unreachable',
-        `Egress không xác minh được đích (egress_unreachable): không resolve được host "${host}" nên không fetch/kết nối.`,
+        `Egress không xác minh được đích (egress_unreachable): ${detail} cho host "${host}" nên không fetch/kết nối.`,
       );
     }
     return { allowed: true, reason: 'unverified-public' };

@@ -30,6 +30,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -39,7 +40,7 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9860 + (process.pid % 300);
+let CDP_PORT = 0;
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -49,6 +50,9 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mktui-v094a-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
+let childExit = null;
+let childSpawnError = null;
+let childStderrBytes = 0;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -95,10 +99,29 @@ function attachWs(pageUrl) {
   });
 }
 
+async function allocateCdpPort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    await new Promise((resolve) => server.close(resolve));
+    throw new Error('Unable to allocate an IPv4 CDP port');
+  }
+  const port = address.port;
+  await new Promise((resolve, reject) => {
+    server.close((err) => (err ? reject(err) : resolve()));
+  });
+  return port;
+}
+
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
       const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
       const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
@@ -108,7 +131,10 @@ async function connectCdp() {
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear on port ${CDP_PORT} within ${CDP_DEADLINE_MS / 1000}s; childExit=${JSON.stringify(childExit)}; spawnError=${childSpawnError ? 'yes' : 'no'}; stderrBytes=${childStderrBytes}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -121,6 +147,10 @@ async function connectCdp() {
 }
 
 async function launchHarness() {
+  CDP_PORT = await allocateCdpPort();
+  childExit = null;
+  childSpawnError = null;
+  childStderrBytes = 0;
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v094a-harness', private: true, version: '0.0.0', main: 'main.js',
   }), 'utf8');
@@ -156,7 +186,15 @@ app.whenReady().then(() => {
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.on('data', (chunk) => {
+    childStderrBytes += chunk.length;
+  });
+  child.once('error', (err) => {
+    childSpawnError = err.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
   await connectCdp();
 }
 
@@ -166,9 +204,19 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
+  if (proc.exitCode !== null || proc.signalCode !== null || childSpawnError) return;
   const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  try {
+    proc.kill('SIGTERM');
+  } catch {
+    return;
+  }
+  await Promise.race([
+    exited,
+    sleep(5000).then(() => {
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
+    }),
+  ]);
 }
 
 async function waitFor(expression, timeoutMs, label) {

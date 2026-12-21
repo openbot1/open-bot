@@ -273,7 +273,11 @@ test('tools: run_command gates the command list and reports errors as strings', 
   const sessionId = created.session.id;
   const run = toolByName(tools, 'sandbox_v3_run_command');
   const step = JSON.parse(await run.execute({ sessionId, command: 'echo hello' }));
-  assert.equal(step.step.status, 'ok');
+  assert.equal(
+    step.step.status,
+    'ok',
+    `sandbox run_command result: ${JSON.stringify(step.step)}`,
+  );
   assert.match(step.step.summary, /hello/);
   const unknown = await run.execute({ sessionId: 'no-such', command: 'echo hi' });
   assert.match(unknown, /Unknown sandbox v3 session/);
