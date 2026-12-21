@@ -1239,10 +1239,17 @@ function migrateApiKeysToVault(): void {
       // A mismatch is a conflict; keep both copies for explicit operator review.
       const existing = vault.getSecret('provider', id);
       if (existing !== null && existing !== key) {
-        console.error('[open-bot] Deferred legacy API-key migration because the Vault destination contains a different credential; settings.json value was preserved.');
+        console.error('[open-bot] Deferred legacy API-key migration because the active Vault value conflicts with settings.json; source was preserved.');
         continue;
       }
-      vault.setSecret('provider', id, key);
+      const durableExisting = vault.getDurableSecret('provider', id);
+      if (durableExisting !== null && durableExisting !== key) {
+        console.error('[open-bot] Deferred legacy API-key migration because the durable Vault value conflicts with settings.json; source was preserved.');
+        continue;
+      }
+      if (durableExisting === null) {
+        vault.setSecret('provider', id, key);
+      }
     } catch {
       // Covers corrupt/unreadable destination entries, Vault write refusal,
       // quota exhaustion and durable-store failures without logging a secret.
