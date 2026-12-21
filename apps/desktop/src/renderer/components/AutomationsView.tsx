@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -126,6 +126,8 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   // Stored runs only appear after a run finishes, so in-flight runs are
   // shown from this ephemeral map (startedAt = when the click happened).
   const [running, setRunning] = useState<Record<string, string>>({});
+  // Synchronous reservation closes the double-click window before React commits disabled UI.
+  const runningAutomationIdsRef = useRef(new Set<string>());
 
   // Create form state.
   const [name, setName] = useState('');
@@ -504,28 +506,43 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     });
   };
 
+  const reserveAutomationRun = (automationId: string): boolean => {
+    if (
+      runningAutomationIdsRef.current.has(automationId) ||
+      allRuns.some((run) => run.automationId === automationId && run.status === 'running')
+    ) return false;
+    runningAutomationIdsRef.current.add(automationId);
+    markRunning(automationId);
+    return true;
+  };
+
+  const releaseAutomationRun = (automationId: string) => {
+    runningAutomationIdsRef.current.delete(automationId);
+    clearRunning(automationId);
+  };
+
   const runNow = async (a: AutomationLike) => {
-    markRunning(a.id);
+    if (!a.enabled || !reserveAutomationRun(a.id)) return;
     try {
       await window.openBot.runAutomationNow(a.id);
       await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('automations.loadError'));
     } finally {
-      clearRunning(a.id);
+      releaseAutomationRun(a.id);
     }
   };
 
   const retryRun = async (runId: string) => {
     const target = allRuns.find((r) => r.id === runId);
-    if (target) markRunning(target.automationId);
+    if (!target || !reserveAutomationRun(target.automationId)) return;
     try {
       await window.openBot.retryAutomationRun(runId);
       await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('automations.retryError'));
     } finally {
-      if (target) clearRunning(target.automationId);
+      releaseAutomationRun(target.automationId);
     }
   };
 
