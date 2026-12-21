@@ -19,7 +19,8 @@ import type {
   HarnessThreadLogView,
   SpendStatusData,
 } from '../types';
-import { useT } from '../i18n/useT';
+import { useLocale, useT } from '../i18n/useT';
+import { dashboardScopeNote } from './dashboardScopeNote';
 import { aggregateDashboard, type DashboardLogEntry, type DashboardStats } from './dashboardStats';
 
 interface Props {
@@ -64,6 +65,7 @@ export default function DashboardView({
   onOpenConnectedApps,
 }: Props) {
   const t = useT();
+  const locale = useLocale();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -170,6 +172,9 @@ export default function DashboardView({
           {t('dashboard.back')}
         </button>
       </div>
+      <p className="empty" role="note" data-testid="dashboard-scope-note">
+        {dashboardScopeNote(locale)}
+      </p>
       {loading && <p className="empty">{t('dashboard.loading')}</p>}
       {!loading && stats && (
         <>
