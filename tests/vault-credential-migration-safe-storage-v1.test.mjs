@@ -150,6 +150,25 @@ test('desktop startup defers namespace migration outside the OS-backed state and
   assert.ok(security.includes("t('settings.vaultCredentialMigrationAttention', { count: vaultStorageStatus.credentialMigration.pendingCount })"));
 });
 
+test('NO_STORAGE legacy API keys remain visible as pending migration without exposing their values', () => {
+  const root = process.cwd();
+  const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');
+
+  assert.match(main, /function countLegacyApiKeysInSettings\\(\\): number/);
+  assert.match(main, /typeof provider\\.apiKey === 'string' && provider\\.apiKey\\.trim\\(\\)\\.length > 0/);
+  assert.match(main, /function pendingCredentialMigrationCount\\(\\): number/);
+  assert.match(main, /return countLegacyApiKeysInSettings\\(\\) \\+ auditCredentialNamespaces\\(vault\\)\\.length/);
+  assert.match(main, /pendingCount: pendingCredentialMigrationCount\\(\\)/);
+  assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\\(\\) > 0 \\? 'deferred' : 'complete'/);
+  assert.match(main, /const pendingMigrationCount = pendingCredentialMigrationCount\\(\\)/);
+  assert.match(main, /if \\(pendingMigrationCount === 0\\)/);
+  // Migration metadata contains counts only, never legacy API-key values.
+  assert.doesNotMatch(
+    main.slice(main.indexOf('function pendingCredentialMigrationCount'), main.indexOf('function migrateApiKeysToVault')),
+    /secret:/i,
+  );
+});
+
 test('Vault migration warning translations are valid JSON and present in every supported locale', () => {
   const root = process.cwd();
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
