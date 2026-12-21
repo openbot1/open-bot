@@ -139,6 +139,8 @@ test('FleetManager.restartService waits for audit lease before stopping old work
         "  if (Date.now() >= deadline) throw new Error('parent did not release restarted service manager');",
         '  await new Promise((resolve) => setTimeout(resolve, 5));',
         '}',
+        'const stopped = await manager.stopService(' + JSON.stringify(workspace.id) + ', "operator");',
+        "if (stopped.service.state !== 'stopped') throw new Error('replacement worker did not stop cleanly after restart assertions');",
         'await manager.dispose();',
         "process.stdout.write('FLEET_RESTART_DISPOSED\\n');",
       ].join('\n');
