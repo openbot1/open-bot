@@ -160,6 +160,9 @@ jobs:
       # shared audit lease when another process owns it.
       - name: Fleet service stop waits for audit lease before signaling worker
         run: node --test tests/fleet-stop-service-audit-lock-contention-v1.test.mjs
+      # Suspension stops the service and changes workspace state in one audit transaction.
+      - name: Fleet workspace suspend waits for audit lease before stopping worker
+        run: node --test tests/fleet-suspend-service-audit-lock-contention-v1.test.mjs
 
       # Multiple independent FleetManager processes update one shared registry.
       - name: Fleet registry mutations serialize across independent processes
