@@ -83,6 +83,13 @@ function levelPercent(value: number): number {
   return Math.round(Math.max(0, Math.min(1, finite)) * 100);
 }
 
+/** Bound latency against its configured budget for a stable visual and ARIA meter. */
+function budgetPercent(value: number, budget: number): number {
+  const finiteValue = Number.isFinite(value) ? Math.max(0, value) : 0;
+  const safeBudget = Number.isFinite(budget) && budget > 0 ? budget : 1;
+  return Math.round(Math.max(0, Math.min(100, (finiteValue / safeBudget) * 100)));
+}
+
 export default function VoiceStatusPanelV26({
   snapshot: snapshotProp,
   uiResource: uiResourceProp,
@@ -117,6 +124,9 @@ export default function VoiceStatusPanelV26({
   const level = snapshot.level;
   const smoothPercent = level ? levelPercent(level.smoothed) : null;
   const peakPercent = level ? levelPercent(level.peak) : null;
+  const latencyPercent = snapshot.latencyMs === null
+    ? null
+    : budgetPercent(snapshot.latencyMs, snapshot.budgetMs);
   const degradedPolicy = degradedPolicyProp ?? null;
   const resume = resumeProp ?? null;
   const resourceUri = resource?.uri ?? ('ui://voice-v26/status?session=' + snapshot.sessionId);
@@ -186,6 +196,20 @@ export default function VoiceStatusPanelV26({
         <article className="voice-v26-metric">
           <span className="voice-v26-metric__label">{t('voice.v26.panel.latency')}</span>
           <strong>{snapshot.latencyMs === null ? '—' : String(snapshot.latencyMs.toLocaleString()) + 'ms'}</strong>
+          {latencyPercent !== null ? (
+            <div
+              className={'voice-v26-latency-meter' + (snapshot.overBudget ? ' is-over' : '')}
+              role="meter"
+              aria-label={t('voice.v26.panel.latency')}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={latencyPercent}
+              aria-valuetext={String(snapshot.latencyMs.toLocaleString()) + 'ms / ' + String(snapshot.budgetMs.toLocaleString()) + 'ms'}
+              data-testid="voice-v26-latency-meter"
+            >
+              <span className="voice-v26-latency-meter__fill" style={{ width: String(latencyPercent) + '%' }} />
+            </div>
+          ) : null}
           <span className="voice-v26-metric__hint">{t('voice.v26.panel.budget')}: {snapshot.budgetMs.toLocaleString()}ms</span>
           <span className={'voice-v26-budget-state ' + (snapshot.overBudget ? 'is-over' : 'is-within')}>
             {snapshot.overBudget ? t('voice.v26.panel.overBudget') : t('voice.v26.panel.withinBudget')}
