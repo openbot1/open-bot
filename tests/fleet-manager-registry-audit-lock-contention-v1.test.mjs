@@ -8,6 +8,8 @@ import test from 'node:test';
 import { fakeMachineProfile } from '../packages/core/dist/compute/probe.js';
 import {
   FleetManager,
+  saveFleetWorkspaces,
+  setFleetWorkspaceStatus,
   withFleetAuditTransactionAsync,
 } from '../packages/core/dist/fleet/index.js';
 
@@ -97,7 +99,10 @@ async function assertRegistryMutationWaitsForAuditLease({
         manager.addMember(workspace.id, { userId: 'bob', role: 'member' }, 'fixture');
       }
       if (suspendBefore) {
-        await manager.suspendWorkspace(workspace.id, 'fixture');
+        saveFleetWorkspaces(
+          rootDir,
+          setFleetWorkspaceStatus(manager.listWorkspaces(), workspace.id, 'suspended'),
+        );
       }
 
       const registryPath = join(rootDir, 'fleet.json');
