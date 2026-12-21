@@ -155,7 +155,7 @@ test('snapshot rejects file-parent conflicts and platform-specific path aliases'
     const { workspace, snapshot } = makeWorkspace();
     updateManifest(workspace, snapshot, (manifest) => {
       manifest[0].relPath = 'é.txt';
-      manifest.push({ ...manifest[0], relPath: 'e\\u0301.txt' });
+      manifest.push({ ...manifest[0], relPath: 'e\u0301.txt' });
     });
     const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
     assert.equal(verified.ok, false);
