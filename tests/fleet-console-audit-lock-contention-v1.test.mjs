@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -74,14 +74,20 @@ function waitForExit(child) {
 test('FleetConsole.addUser waits for the shared audit lease before persisting a user', async () => {
   await withTempRoot(async (rootDir) => {
     const moduleUrl = new URL('../packages/core/dist/fleet/index.js', import.meta.url).href;
+    const releasePath = join(rootDir, 'release-console-audit-holder');
     const holderSource = `
+      import { existsSync } from 'node:fs';
       import { withFleetAuditTransactionAsync } from ${JSON.stringify(moduleUrl)};
       await withFleetAuditTransactionAsync(
         ${JSON.stringify(rootDir)},
         { actor: 'lock-holder', action: 'test.lock-holder', target: 'fleet-console' },
         async () => {
           process.stdout.write('FLEET_CONSOLE_AUDIT_LOCK_HELD\\n');
-          await new Promise((resolve) => setTimeout(resolve, 2000));
+          const deadline = Date.now() + 10000;
+          while (!existsSync(${JSON.stringify(releasePath)})) {
+            if (Date.now() >= deadline) throw new Error('test did not release the Fleet Console audit lease');
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
         },
       );
     `;
@@ -117,6 +123,7 @@ test('FleetConsole.addUser waits for the shared audit lease before persisting a 
       assert.equal(writer.exitCode, null, 'the competing console writer must still be waiting for the audit lease');
       assert.equal(existsSync(usersPath), false, 'the console user file must not be written before the audit lease is acquired');
 
+      writeFileSync(releasePath, 'release');
       const markerOutput = await writerMarker;
       assert.match(markerOutput, /FLEET_CONSOLE_USER_ADDED/);
       const exit = await writerExit;
