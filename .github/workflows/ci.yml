@@ -156,6 +156,11 @@ jobs:
       - name: Fleet audit lock serializes service lifecycle
         run: node --test --test-name-pattern="service start waits for audit lock" tests/fleet-manager.test.mjs
 
+      # Prove that stop intent and OS process termination both wait behind the
+      # shared audit lease when another process owns it.
+      - name: Fleet service stop waits for audit lease before signaling worker
+        run: node --test tests/fleet-stop-service-audit-lock-contention-v1.test.mjs
+
       # Multiple independent FleetManager processes update one shared registry.
       - name: Fleet registry mutations serialize across independent processes
         run: node --test --test-name-pattern="independent processes serialize Fleet registry mutations" tests/fleet-manager.test.mjs
