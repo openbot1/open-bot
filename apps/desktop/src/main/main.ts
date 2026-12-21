@@ -1232,19 +1232,22 @@ function migrateApiKeysToVault(): void {
   for (const [id, p] of Object.entries(settings.providers)) {
     const key = p.apiKey?.trim();
     if (!key) continue;
-    if (!vault.hasSecret('provider', id)) {
-      try {
-        // Legacy plaintext migration is not treated as user consent to the
-        // weaker LocalEncryptor fallback. Keep the source value intact if
-        // persistence is refused so no credential is silently discarded.
-        vault.setSecret('provider', id, key);
-      } catch (err) {
-        console.error(
-          '[open-bot] Deferred legacy API-key migration; Vault requires OS storage or an explicit user-approved save:',
-          (err as Error).message,
-        );
+    try {
+      // A live entry may be session-only: hasSecret() includes the in-memory
+      // session store. Verify an existing value before overwriting, then always
+      // issue a durable Vault write before clearing the settings.json source.
+      // A mismatch is a conflict; keep both copies for explicit operator review.
+      const existing = vault.getSecret('provider', id);
+      if (existing !== null && existing !== key) {
+        console.error('[open-bot] Deferred legacy API-key migration because the Vault destination contains a different credential; settings.json value was preserved.');
         continue;
       }
+      vault.setSecret('provider', id, key);
+    } catch {
+      // Covers corrupt/unreadable destination entries, Vault write refusal,
+      // quota exhaustion and durable-store failures without logging a secret.
+      console.error('[open-bot] Deferred legacy API-key migration because the destination could not be verified and durably stored; settings.json value was preserved.');
+      continue;
     }
     p.apiKey = '';
     moved = true;
