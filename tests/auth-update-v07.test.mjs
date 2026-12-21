@@ -288,13 +288,16 @@ test('credentials: failed durable verification preserves source and a later retr
   vault.setSecret('oauth', 'google', 'refresh-old');
   const readDurable = vault.getDurableSecret.bind(vault);
   let probes = 0;
-  vault.getDurableSecret = () => {
-    probes += 1;
-    return null;
+  vault.getDurableSecret = (namespace, key) => {
+    if (namespace === 'oauth-refresh') {
+      probes += 1;
+      return null;
+    }
+    return readDurable(namespace, key);
   };
 
   const first = migrateCredentials(vault);
-  assert.equal(probes, 2, 'migration checks disk before and after preparing its destination');
+  assert.equal(probes, 2, 'migration verifies the durable destination before and after its write');
   assert.equal(first.moved.length, 0);
   assert.equal(first.skipped.length, 1);
   assert.equal(vault.getSecret('oauth', 'google'), 'refresh-old');
