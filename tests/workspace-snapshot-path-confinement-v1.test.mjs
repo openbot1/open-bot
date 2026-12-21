@@ -1,0 +1,187 @@
+/**
+ * Workspace snapshot manifest path-confinement regressions.
+ *
+ * Run after building @open-bot/core:
+ *   npm run build --workspace=@open-bot/core
+ *   node --test tests/workspace-snapshot-path-confinement-v1.test.mjs
+ */
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import { WorkspaceManager, WorkspaceSnapshotStore } from '../packages/core/dist/index.js';
+
+const tempDirs = [];
+const HOST_BUDGET = {
+  cpuCores: 8,
+  ramBytes: 8 * 1024 ** 3,
+  diskBytes: 20 * 1024 ** 3,
+};
+
+function makeWorkspace() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-snapshot-confinement-'));
+  tempDirs.push(root);
+  const manager = new WorkspaceManager({
+    rootDir: path.join(root, 'workspaces'),
+    hostBudget: HOST_BUDGET,
+  });
+  const workspace = manager.create({ id: 'snapshot-confinement-test', backend: 'local' });
+  workspace.writeFile('state.txt', 'snapshot-state');
+  const snapshot = workspace.createSnapshot('before');
+  return { root, workspace, snapshot };
+}
+
+function updateManifest(workspace, snapshot, mutate) {
+  const directory = path.join(workspace.meta.dir, 'snapshots', snapshot.id);
+  const manifestPath = path.join(directory, 'manifest.json');
+  const metadataPath = path.join(directory, 'snapshot.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  mutate(manifest);
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+  const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+  metadata.fileCount = manifest.length;
+  metadata.totalBytes = manifest.reduce((sum, entry) => sum + entry.sizeBytes, 0);
+  metadata.manifestSha256 = crypto.createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
+  fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2) + '\n');
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
+  }
+});
+
+test('snapshot rejects a modified manifest whose stored digest was not updated', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  const manifestPath = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  manifest[0].sha256 = '0'.repeat(64);
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+
+  const store = new WorkspaceSnapshotStore();
+  const verification = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verification.ok, false);
+  assert.match(verification.problems.join('; '), /manifest integrity check failed/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /manifest integrity check failed/);
+  assert.equal(workspace.readFile('state.txt'), 'live-state');
+});
+
+test('snapshot refuses traversal manifest paths even when an attacker recomputes the manifest digest', () => {
+  const { root, workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  const canary = path.join(root, 'outside-canary.txt');
+  fs.writeFileSync(canary, 'must-remain-unchanged');
+  const snapshotFiles = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files');
+  const escape = path.relative(snapshotFiles, canary).split(path.sep).join('/');
+  assert.match(escape, /(^|\/)\.\.($|\/)/);
+
+  updateManifest(workspace, snapshot, (manifest) => {
+    manifest[0].relPath = escape;
+    manifest[0].sizeBytes = fs.statSync(canary).size;
+    manifest[0].sha256 = crypto.createHash('sha256').update(fs.readFileSync(canary)).digest('hex');
+  });
+
+  const store = new WorkspaceSnapshotStore();
+  const verification = store.verify(workspace.meta, snapshot.id);
+  assert.equal(verification.ok, false);
+  assert.match(verification.problems.join('; '), /escapes|unsafe relative path/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /escapes|unsafe relative path/);
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
+  assert.equal(workspace.readFile('state.txt'), 'live-state');
+});
+
+test('snapshot rejects absolute, Windows drive-qualified, backslash and duplicate paths', () => {
+  const cases = [
+    '/tmp/outside.txt',
+    'C:/Windows/win.ini',
+    '..\\..\\outside.txt',
+    'nested/../outside.txt',
+  ];
+  for (const unsafePath of cases) {
+    const { workspace, snapshot } = makeWorkspace();
+    workspace.writeFile('state.txt', 'live-state');
+    updateManifest(workspace, snapshot, (manifest) => {
+      manifest[0].relPath = unsafePath;
+    });
+    const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false, unsafePath);
+    assert.throws(
+      () => workspace.restoreSnapshot(snapshot.id),
+      /unsafe relative path|escapes/,
+      unsafePath,
+    );
+    assert.equal(workspace.readFile('state.txt'), 'live-state');
+  }
+
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'live-state');
+  updateManifest(workspace, snapshot, (manifest) => manifest.push({ ...manifest[0] }));
+  const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+  assert.equal(verified.ok, false);
+  assert.match(verified.problems.join('; '), /duplicate|conflicting path/);
+  assert.throws(() => workspace.restoreSnapshot(snapshot.id), /duplicate|conflicting path/);
+  assert.equal(workspace.readFile('state.txt'), 'live-state');
+});
+
+test('snapshot verification and restore reject symlinked source or destination files', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('creating filesystem symlinks may require elevated privileges on Windows');
+    return;
+  }
+  {
+    const { root, workspace, snapshot } = makeWorkspace();
+    const canary = path.join(root, 'source-canary.txt');
+    fs.writeFileSync(canary, 'external-source');
+    const source = path.join(workspace.meta.dir, 'snapshots', snapshot.id, 'files', 'state.txt');
+    fs.rmSync(source);
+    fs.symlinkSync(canary, source);
+
+    const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /symbolic link|symlink/);
+    assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symbolic link|symlink/);
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'external-source');
+    assert.equal(workspace.readFile('state.txt'), 'snapshot-state');
+  }
+  {
+    const { root, workspace, snapshot } = makeWorkspace();
+    const canary = path.join(root, 'destination-canary.txt');
+    fs.writeFileSync(canary, 'external-destination');
+    const destination = path.join(workspace.meta.filesDir, 'state.txt');
+    fs.rmSync(destination);
+    fs.symlinkSync(canary, destination);
+
+    const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
+    assert.equal(verified.ok, false);
+    assert.match(verified.problems.join('; '), /symbolic link|symlink/);
+    assert.throws(() => workspace.restoreSnapshot(snapshot.id), /symbolic link|symlink/);
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'external-destination');
+    assert.ok(fs.lstatSync(destination).isSymbolicLink());
+  }
+});
+
+test('snapshot lookup and delete reject malformed snapshot IDs without touching external files', () => {
+  const { root, workspace } = makeWorkspace();
+  const canary = path.join(root, 'delete-canary.txt');
+  fs.writeFileSync(canary, 'must-remain-unchanged');
+  const store = new WorkspaceSnapshotStore();
+
+  assert.throws(() => store.get(workspace.meta, '../../delete-canary.txt'), /unknown snapshot/);
+  assert.equal(store.delete(workspace.meta, '../../delete-canary.txt'), false);
+  assert.equal(fs.readFileSync(canary, 'utf8'), 'must-remain-unchanged');
+});
+
+test('valid snapshots still verify, restore and preserve the original snapshot metadata', () => {
+  const { workspace, snapshot } = makeWorkspace();
+  workspace.writeFile('state.txt', 'changed-state');
+  const store = new WorkspaceSnapshotStore();
+
+  assert.equal(store.verify(workspace.meta, snapshot.id).ok, true);
+  const restored = workspace.restoreSnapshot(snapshot.id);
+  assert.equal(restored.id, snapshot.id);
+  assert.equal(workspace.readFile('state.txt'), 'snapshot-state');
+});

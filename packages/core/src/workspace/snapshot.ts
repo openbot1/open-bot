@@ -28,7 +28,7 @@ import type {
   WorkspaceSnapshotManifestEntry,
   WorkspaceSnapshotMeta,
 } from './types';
-import { toRelPath } from './paths';
+import { resolveWithinRoot, toRelPath } from './paths';
 
 export const SNAPSHOTS_REL_DIR = 'snapshots';
 /** Số snapshot giữ lại tối đa mỗi workspace (prune tự động khi tạo mới). */
@@ -42,6 +42,158 @@ function sha256File(filePath: string): string {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(filePath));
   return hash.digest('hex');
+}
+
+const SNAPSHOT_ID_RE = /^snap-[a-z0-9]+-[a-f0-9]{8}$/;
+const SHA256_RE = /^[a-f0-9]{64}$/;
+const MAX_SNAPSHOT_FILES = 10_000;
+
+function validateSnapshotId(snapshotId: string): void {
+  if (typeof snapshotId !== 'string' || !SNAPSHOT_ID_RE.test(snapshotId)) {
+    throw new Error('Invalid workspace snapshot id.');
+  }
+}
+
+function manifestDigest(manifest: readonly WorkspaceSnapshotManifestEntry[]): string {
+  return crypto.createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
+}
+
+function validateManifestPath(relPath: unknown): asserts relPath is string {
+  if (
+    typeof relPath !== 'string' ||
+    relPath.length === 0 ||
+    relPath.length > 4096 ||
+    relPath.includes('\\') ||
+    relPath.includes('\0') ||
+    path.isAbsolute(relPath) ||
+    path.win32.isAbsolute(relPath) ||
+    /^[A-Za-z]:/.test(relPath)
+  ) {
+    throw new Error('Snapshot manifest contains an unsafe relative path.');
+  }
+  const segments = relPath.split('/');
+  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..')) {
+    throw new Error('Snapshot manifest path escapes its root.');
+  }
+  if (
+    process.platform === 'win32' &&
+    segments.some((segment) =>
+      /[<>:"|?*\u0000-\u001f]/.test(segment) ||
+      /[. ]$/.test(segment) ||
+      /^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?$/i.test(segment)
+    )
+  ) {
+    throw new Error('Snapshot manifest contains an unsafe Windows path segment.');
+  }
+}
+
+/** Validate persisted manifest entries before using any manifest-provided path. */
+function validateManifest(
+  manifest: unknown,
+  snapMeta: WorkspaceSnapshotMeta,
+): asserts manifest is WorkspaceSnapshotManifestEntry[] {
+  if (!Array.isArray(manifest) || manifest.length > MAX_SNAPSHOT_FILES) {
+    throw new Error('Snapshot manifest is invalid or exceeds the file limit.');
+  }
+
+  const seen = new Set<string>();
+  const parentPaths = new Set<string>();
+  let totalBytes = 0;
+  for (let index = 0; index < manifest.length; index += 1) {
+    const candidate: unknown = manifest[index];
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      throw new Error(`Snapshot manifest entry ${index} is invalid.`);
+    }
+    const entry = candidate as Record<string, unknown>;
+    const keys = Object.keys(entry);
+    if (
+      keys.length !== 3 ||
+      keys.some((key) => key !== 'relPath' && key !== 'sizeBytes' && key !== 'sha256')
+    ) {
+      throw new Error(`Snapshot manifest entry ${index} has an unexpected schema.`);
+    }
+    validateManifestPath(entry.relPath);
+    const relPath = entry.relPath as string;
+    const key = process.platform === 'darwin'
+      ? relPath.normalize('NFD').toLowerCase()
+      : process.platform === 'win32'
+        ? relPath.toLowerCase()
+        : relPath;
+    if (seen.has(key) || parentPaths.has(key)) {
+      throw new Error(`Snapshot manifest contains a duplicate or conflicting path: ${relPath}`);
+    }
+    const segments = key.split('/');
+    for (let i = 1; i < segments.length; i += 1) {
+      const parent = segments.slice(0, i).join('/');
+      if (seen.has(parent)) {
+        throw new Error(`Snapshot manifest path conflicts with a file parent: ${relPath}`);
+      }
+      parentPaths.add(parent);
+    }
+    seen.add(key);
+
+    if (
+      typeof entry.sizeBytes !== 'number' ||
+      !Number.isSafeInteger(entry.sizeBytes) ||
+      entry.sizeBytes < 0
+    ) {
+      throw new Error(`Snapshot manifest entry ${index} has an invalid file size.`);
+    }
+    if (typeof entry.sha256 !== 'string' || !SHA256_RE.test(entry.sha256)) {
+      throw new Error(`Snapshot manifest entry ${index} has an invalid SHA-256 digest.`);
+    }
+    totalBytes += entry.sizeBytes;
+    if (!Number.isSafeInteger(totalBytes)) {
+      throw new Error('Snapshot manifest total size exceeds the supported range.');
+    }
+  }
+
+  if (
+    !Number.isSafeInteger(snapMeta.fileCount) ||
+    snapMeta.fileCount !== manifest.length ||
+    !Number.isSafeInteger(snapMeta.totalBytes) ||
+    snapMeta.totalBytes !== totalBytes
+  ) {
+    throw new Error('Snapshot metadata does not match its manifest.');
+  }
+}
+
+/**
+ * Resolve a manifest path beneath its intended root. Reject symlink components
+ * as well as lexical traversal: snapshots are regular-file trees and restore
+ * must not read or write through attacker-controlled links.
+ */
+function resolveSnapshotPath(root: string, relPath: string, mustExist: boolean): string {
+  // The root itself is allowed for the empty-manifest/root checks; persisted
+  // manifest entries always pass validateManifestPath() before reaching here.
+  if (relPath !== '.') validateManifestPath(relPath);
+  const resolved = resolveWithinRoot(root, relPath, mustExist);
+  const rootPath = path.resolve(root);
+  const relative = path.relative(rootPath, resolved);
+  let current = rootPath;
+
+  try {
+    if (fs.lstatSync(current).isSymbolicLink()) {
+      throw new Error('snapshot path root cannot be a symbolic link');
+    }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
+  }
+
+  for (const segment of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) {
+        throw new Error(`snapshot path contains a symbolic link: ${relPath}`);
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') break;
+      throw err;
+    }
+  }
+  return resolved;
 }
 
 function walkFiles(root: string): string[] {
@@ -85,11 +237,17 @@ export class WorkspaceSnapshotStore {
     if (!fs.existsSync(filesDir)) {
       throw new Error(`workspace files dir does not exist: ${filesDir}`);
     }
+    resolveSnapshotPath(filesDir, '.', true);
+    const files = walkFiles(filesDir);
+    if (files.length > MAX_SNAPSHOT_FILES) {
+      throw new Error(`workspace snapshot exceeds the ${MAX_SNAPSHOT_FILES} file limit`);
+    }
+    // Reject non-portable or malformed path names before creating a partial snapshot.
+    for (const file of files) validateManifestPath(toRelPath(filesDir, file));
     const id = `snap-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
     const dir = snapshotDir(meta.dir, id);
     const snapFilesDir = path.join(dir, 'files');
     fs.mkdirSync(snapFilesDir, { recursive: true });
-    const files = walkFiles(filesDir);
     const manifest: WorkspaceSnapshotManifestEntry[] = [];
     let totalBytes = 0;
     for (const file of files) {
@@ -124,18 +282,21 @@ export class WorkspaceSnapshotStore {
 
   /** Liệt kê snapshot của workspace (mới nhất trước). */
   list(meta: WorkspaceMeta): WorkspaceSnapshotMeta[] {
-    const root = path.join(meta.dir, SNAPSHOTS_REL_DIR);
+    let root: string;
+    try {
+      root = resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, false);
+    } catch {
+      return [];
+    }
     if (!fs.existsSync(root)) return [];
     const out: WorkspaceSnapshotMeta[] = [];
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       try {
-        const snapMeta: WorkspaceSnapshotMeta = JSON.parse(
-          fs.readFileSync(path.join(root, entry.name, 'snapshot.json'), 'utf8'),
-        );
-        if (snapMeta.workspaceId === meta.id) out.push(snapMeta);
+        // Reuse the same identity, manifest schema, digest and path checks as get().
+        out.push(this.get(meta, entry.name).snapMeta);
       } catch {
-        // snapshot hỏng (thiếu file/không parse được) — bỏ qua.
+        // Snapshot hỏng, symlink hoặc tên không hợp lệ — không đưa vào danh sách.
       }
     }
     out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -144,38 +305,85 @@ export class WorkspaceSnapshotStore {
 
   /** Đọc một snapshot (meta + manifest). Ném lỗi khi không có. */
   get(meta: WorkspaceMeta, snapshotId: string): { snapMeta: WorkspaceSnapshotMeta; manifest: WorkspaceSnapshotManifestEntry[] } {
-    const dir = snapshotDir(meta.dir, snapshotId);
-    let snapMeta: WorkspaceSnapshotMeta;
-    let manifest: WorkspaceSnapshotManifestEntry[];
+    if (typeof snapshotId !== 'string' || !SNAPSHOT_ID_RE.test(snapshotId)) {
+      throw new Error(`unknown snapshot "${snapshotId}" for workspace "${meta.id}"`);
+    }
+    let dir: string;
     try {
-      snapMeta = JSON.parse(fs.readFileSync(path.join(dir, 'snapshot.json'), 'utf8'));
-      manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      dir = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}`, true);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('file does not exist in workspace:')) {
+        throw new Error(`unknown snapshot "${snapshotId}" for workspace "${meta.id}"`);
+      }
+      throw err;
+    }
+
+    let snapMeta: WorkspaceSnapshotMeta;
+    let manifest: unknown;
+    try {
+      const metaPath = resolveSnapshotPath(dir, 'snapshot.json', true);
+      const manifestPath = resolveSnapshotPath(dir, 'manifest.json', true);
+      snapMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     } catch {
       throw new Error(`unknown snapshot "${snapshotId}" for workspace "${meta.id}"`);
     }
+
+    if (!snapMeta || typeof snapMeta !== 'object' || Array.isArray(snapMeta) || snapMeta.id !== snapshotId) {
+      throw new Error(`snapshot "${snapshotId}" has invalid metadata`);
+    }
     if (snapMeta.workspaceId !== meta.id) {
       throw new Error(`snapshot "${snapshotId}" belongs to workspace "${snapMeta.workspaceId}", not "${meta.id}"`);
+    }
+    validateManifest(manifest, snapMeta);
+    if (
+      typeof snapMeta.manifestSha256 !== 'string' ||
+      !SHA256_RE.test(snapMeta.manifestSha256) ||
+      manifestDigest(manifest) !== snapMeta.manifestSha256
+    ) {
+      throw new Error(`snapshot "${snapshotId}" manifest integrity check failed`);
     }
     return { snapMeta, manifest };
   }
 
   /** Kiểm tra toàn vẹn snapshot: mọi file trong manifest còn đủ + hash khớp. */
   verify(meta: WorkspaceMeta, snapshotId: string): { ok: boolean; problems: string[] } {
-    const { manifest } = this.get(meta, snapshotId);
-    const dir = snapshotDir(meta.dir, snapshotId);
+    let manifest: WorkspaceSnapshotManifestEntry[];
+    try {
+      manifest = this.get(meta, snapshotId).manifest;
+    } catch (err) {
+      return { ok: false, problems: [err instanceof Error ? err.message : String(err)] };
+    }
+
     const problems: string[] = [];
+    const snapshotFilesRoot = path.join(snapshotDir(meta.dir, snapshotId), 'files');
+    try {
+      // Check roots even for an empty manifest; otherwise a symlinked tree could
+      // be reported as a valid empty snapshot.
+      resolveSnapshotPath(snapshotFilesRoot, '.', true);
+      resolveSnapshotPath(meta.filesDir, '.', true);
+    } catch (err) {
+      return { ok: false, problems: [err instanceof Error ? err.message : String(err)] };
+    }
     for (const entry of manifest) {
-      const file = path.join(dir, 'files', entry.relPath);
-      if (!fs.existsSync(file)) {
-        problems.push(`missing file in snapshot: ${entry.relPath}`);
-        continue;
-      }
-      if (fs.statSync(file).size !== entry.sizeBytes) {
-        problems.push(`size mismatch in snapshot: ${entry.relPath}`);
-        continue;
-      }
-      if (sha256File(file) !== entry.sha256) {
-        problems.push(`hash mismatch in snapshot: ${entry.relPath}`);
+      try {
+        const source = resolveSnapshotPath(snapshotFilesRoot, entry.relPath, true);
+        // Validate destinations as well as sources before restore starts moving data.
+        resolveSnapshotPath(meta.filesDir, entry.relPath, false);
+        const stat = fs.lstatSync(source);
+        if (!stat.isFile() || stat.isSymbolicLink()) {
+          problems.push(`snapshot entry is not a regular file: ${entry.relPath}`);
+          continue;
+        }
+        if (stat.size !== entry.sizeBytes) {
+          problems.push(`size mismatch in snapshot: ${entry.relPath}`);
+          continue;
+        }
+        if (sha256File(source) !== entry.sha256) {
+          problems.push(`hash mismatch in snapshot: ${entry.relPath}`);
+        }
+      } catch (err) {
+        problems.push(`unsafe or missing snapshot file ${entry.relPath}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     return { ok: problems.length === 0, problems };
@@ -192,40 +400,50 @@ export class WorkspaceSnapshotStore {
     if (!verified.ok) {
       throw new Error(`snapshot "${snapshotId}" is corrupt: ${verified.problems.join('; ')}`);
     }
+
     const filesDir = meta.filesDir;
-    const snapFilesDir = path.join(snapshotDir(meta.dir, snapshotId), 'files');
-    const backupDir = path.join(meta.dir, `.restore-backup-${Date.now().toString(36)}`);
+    const snapshotFilesRoot = path.join(snapshotDir(meta.dir, snapshotId), 'files');
+    // Resolve every manifest path before moving any existing workspace data.
+    resolveSnapshotPath(filesDir, '.', true);
+    resolveSnapshotPath(snapshotFilesRoot, '.', true);
+    const resolvedEntries = manifest.map((entry) => ({
+      entry,
+      source: resolveSnapshotPath(snapshotFilesRoot, entry.relPath, true),
+      destination: resolveSnapshotPath(filesDir, entry.relPath, false),
+    }));
+
     fs.mkdirSync(filesDir, { recursive: true });
-    // Giữ nội dung cũ để rollback.
-    fs.mkdirSync(backupDir, { recursive: true });
+    // Use an unpredictable exclusive backup directory; never reuse a planted path.
+    const backupDir = fs.mkdtempSync(path.join(meta.dir, '.restore-backup-'));
     try {
       for (const entry of fs.readdirSync(filesDir)) {
         fs.renameSync(path.join(filesDir, entry), path.join(backupDir, entry));
       }
       try {
-        for (const entry of manifest) {
-          const src = path.join(snapFilesDir, entry.relPath);
-          const dest = path.join(filesDir, entry.relPath);
+        for (const resolved of resolvedEntries) {
+          // Revalidate both paths immediately before copying and refuse a final-component link.
+          const src = resolveSnapshotPath(snapshotFilesRoot, resolved.entry.relPath, true);
+          const dest = resolveSnapshotPath(filesDir, resolved.entry.relPath, false);
           fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.copyFileSync(src, dest);
+          fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
         }
       } catch (err) {
-        // Copy lỗi giữa chừng — rollback về nội dung cũ.
+        // Copy error: roll back the original workspace contents.
         clearDirContents(filesDir);
         for (const entry of fs.readdirSync(backupDir)) {
           fs.renameSync(path.join(backupDir, entry), path.join(filesDir, entry));
         }
         throw new Error(`restore failed, workspace rolled back: ${(err as Error).message}`);
       }
-      // Kiểm tra lại hash sau khi copy.
-      for (const entry of manifest) {
-        const file = path.join(filesDir, entry.relPath);
-        if (!fs.existsSync(file) || sha256File(file) !== entry.sha256) {
+      // Verify copied files; any mismatch rolls back the original workspace.
+      for (const resolved of resolvedEntries) {
+        const file = resolveSnapshotPath(filesDir, resolved.entry.relPath, true);
+        if (!fs.lstatSync(file).isFile() || sha256File(file) !== resolved.entry.sha256) {
           clearDirContents(filesDir);
           for (const backupEntry of fs.readdirSync(backupDir)) {
             fs.renameSync(path.join(backupDir, backupEntry), path.join(filesDir, backupEntry));
           }
-          throw new Error(`restore verification failed for ${entry.relPath}, workspace rolled back`);
+          throw new Error(`restore verification failed for ${resolved.entry.relPath}, workspace rolled back`);
         }
       }
     } finally {
@@ -236,7 +454,10 @@ export class WorkspaceSnapshotStore {
 
   /** Xoá một snapshot (trả false khi không có). */
   delete(meta: WorkspaceMeta, snapshotId: string): boolean {
-    const dir = snapshotDir(meta.dir, snapshotId);
+    // Preserve the public API contract: malformed or missing IDs are a no-op,
+    // not an exception. Validation still happens before any filesystem access.
+    if (typeof snapshotId !== 'string' || !SNAPSHOT_ID_RE.test(snapshotId)) return false;
+    const dir = resolveSnapshotPath(meta.dir, `${SNAPSHOTS_REL_DIR}/${snapshotId}`, false);
     if (!fs.existsSync(dir)) return false;
     fs.rmSync(dir, { recursive: true, force: true });
     return true;
