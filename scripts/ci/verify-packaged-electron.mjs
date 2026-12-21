@@ -442,6 +442,7 @@ try {
   assert.equal(voiceApiState?.startApi, 'undefined', 'renderer must not receive a Voice v26 start/control API');
   assert.equal(voiceApiState?.stopApi, 'undefined', 'renderer must not receive a Voice v26 stop/control API');
 
+  // Exercise a coordinator-backed synthetic session through the existing Harness run-tool path.
   // Exercise a populated Voice v26 session through the real local Harness
   // run-tool path. The renderer still receives only voiceV26List snapshots;
   // no test-only or renderer-controlled Voice session IPC is introduced.
