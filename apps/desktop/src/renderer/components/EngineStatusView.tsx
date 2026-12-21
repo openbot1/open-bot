@@ -147,9 +147,19 @@ export default function EngineStatusView({
         </span>
       </div>
       {visibleEngines.length === 0 ? (
-        <p className="engine-status-empty" role="status" data-testid="engine-status-filter-empty">
-          {t('settings.enginesFilterNoResults')}
-        </p>
+        <div className="engine-status-empty" role="status" data-testid="engine-status-filter-empty">
+          <p>{t('settings.enginesFilterNoResults')}</p>
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => {
+              setSearchQuery('');
+              setStatusFilter('all');
+            }}
+          >
+            {t('settings.enginesFilterClear')}
+          </button>
+        </div>
       ) : (
         <ul
           className="engine-status-list"
