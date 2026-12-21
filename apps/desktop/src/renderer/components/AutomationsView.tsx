@@ -1238,7 +1238,11 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         </section>
       )}
 
-      {tab === 'list' && automations.map((a) => (
+      {tab === 'list' && automations.map((a) => {
+        const isRunning = Boolean(
+          running[a.id] || allRuns.some((run) => run.automationId === a.id && run.status === 'running'),
+        );
+        return (
         <section key={a.id} className="card">
           <h3>{a.name}</h3>
           <p>{triggerSummary(a)}</p>
@@ -1431,8 +1435,14 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               />
               {t('automations.enabled')}
             </label>
-            <button className="btn secondary" data-testid="automation-run-now" onClick={() => void runNow(a)} disabled={!a.enabled}>
-              {t('automations.runNow')}
+            <button
+              className="btn secondary"
+              data-testid="automation-run-now"
+              onClick={() => void runNow(a)}
+              aria-busy={isRunning}
+              disabled={!a.enabled || isRunning}
+            >
+              {isRunning ? t('automations.runStatus.running') : t('automations.runNow')}
             </button>
             <button className="btn secondary" data-testid="automation-delete" onClick={() => void remove(a)}>
               {t('automations.delete')}
@@ -1461,7 +1471,8 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             </div>
           )}
         </section>
-      ))}
+        );
+      })}
       {tab === 'history' && (
         <section
           className="card automation-workspace-panel"
