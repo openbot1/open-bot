@@ -294,6 +294,7 @@ test('engine inventory search indexes only visible metadata and normalizes accen
       kind: 'only-kind-secret',
       label: 'Résumé CLI',
       status: 'available',
+      binary: 'claude',
       binaryPath: '/opt/homebrew/bin/claude',
       version: '1.8.2',
       account: { label: 'Alice@example.test' },
@@ -311,6 +312,7 @@ test('engine inventory search indexes only visible metadata and normalizes accen
 
   assert.deepEqual(filterEngineInventory(engines, 'resume', 'all'), [engines[0]]);
   assert.deepEqual(filterEngineInventory(engines, 'HOMEbrew', 'all'), [engines[0]]);
+  assert.deepEqual(filterEngineInventory(engines, 'CLAUDE', 'all'), [engines[0]], 'search must include the visible command name');
   assert.deepEqual(filterEngineInventory(engines, 'ALICE@EXAMPLE', 'all'), [engines[0]]);
   assert.deepEqual(filterEngineInventory(engines, '0.48', 'all'), [engines[1]]);
   assert.deepEqual(filterEngineInventory(engines, 'only-kind-secret', 'all'), [], 'search must not expose internal engine kinds');
