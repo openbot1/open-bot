@@ -835,7 +835,7 @@ try {
     "        if (!card) throw new Error('Engine reason is detached from its status card');",
     "        const style = getComputedStyle(reason);",
     "        const cardStyle = getComputedStyle(card);",
-    '        return { ratio: contrast(style.color, cardStyle.backgroundColor), foreground: style.color, background: cardStyle.backgroundColor, warnToken: getComputedStyle(root).getPropertyValue("--warn-text").trim() };',
+    '        return { ratio: contrast(style.color, cardStyle.backgroundColor), foreground: style.color, background: cardStyle.backgroundColor, warnToken: getComputedStyle(root).getPropertyValue("--warn-text").trim(), reasonWarnToken: getComputedStyle(reason).getPropertyValue("--warn-text").trim(), cardWarnToken: getComputedStyle(card).getPropertyValue("--warn-text").trim(), reasonClass: reason.className, reasonInlineStyle: reason.getAttribute("style") };',
     "      });",
     "      const mutedRatios = muted.map((element) => {",
     "        const surface = element.closest('.engine-status-card') ?? element.closest('[data-section=\"engines\"]');",
