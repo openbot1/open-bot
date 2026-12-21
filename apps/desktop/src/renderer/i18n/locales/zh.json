@@ -7337,6 +7337,7 @@
   "settings.enginesFilterAll": "全部状态",
   "settings.enginesFilterAttention": "需要处理",
   "settings.enginesFilterAvailable": "可用",
+  "settings.enginesFilterClear": "清除筛选",
   "settings.enginesFilterNoResults": "没有符合筛选条件的引擎。",
   "settings.enginesIntro": "借用本机已安装 CLI（Claude Code、Codex、Grok、OpenCode、Gemini、Cursor）的模型和已登录账号。只有启用后，来源才会在提供商选择器中显示——默认全部关闭。Open-bot 绝不会读取 CLI 的令牌或凭据。",
   "settings.enginesLoadError": "无法加载引擎列表。",
