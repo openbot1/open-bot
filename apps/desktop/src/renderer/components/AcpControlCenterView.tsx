@@ -8,6 +8,7 @@ import type {
   AcpControlTurnView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * ACP Control Center view (v1.12, Team T4) — managed external CLI
@@ -344,7 +345,7 @@ export default function AcpControlCenterView({
                 <ul>
                   {reports[agent.id].alerts.map((alert) => (
                     <li key={alert.id}>
-                      {new Date(alert.at).toLocaleString()} [{alertKindLabel(t, alert.kind)}] {alert.reasons.join('; ')}
+                      {new Date(alert.at).toLocaleString(getLocale())} [{alertKindLabel(t, alert.kind)}] {alert.reasons.join('; ')}
                     </li>
                   ))}
                 </ul>
@@ -361,7 +362,7 @@ export default function AcpControlCenterView({
                 <ul>
                   {history[agent.id].slice(-5).reverse().map((turn) => (
                     <li key={turn.id}>
-                      {new Date(turn.at).toLocaleString()} [{turn.status}] {turn.inputTokens + turn.outputTokens} {t('acpControl.tokens')}, {formatCost(turn.costUsd)}, {formatWallMs(turn.durationMs)}, {turn.stopReason}
+                      {new Date(turn.at).toLocaleString(getLocale())} [{turn.status}] {turn.inputTokens + turn.outputTokens} {t('acpControl.tokens')}, {formatCost(turn.costUsd)}, {formatWallMs(turn.durationMs)}, {turn.stopReason}
                     </li>
                   ))}
                 </ul>

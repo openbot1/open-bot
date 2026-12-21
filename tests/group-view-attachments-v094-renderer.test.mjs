@@ -26,16 +26,17 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-group-view-v094-'));
+const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -92,17 +93,24 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let activePort = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      activePort = await readDevToolsPort(electronUserDataDir);
+      if (activePort !== null) {
+        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // Electron is starting or Chromium has not published a complete active-port record.
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -145,7 +153,9 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -197,6 +207,27 @@ test('renderer: message có ảnh hiện thumbnail đúng bytes', { skip: !hasDi
   assert.equal(await evalJs(`window.__mountGroup('with-attachments')`), true, 'mounting GroupView with-attachments');
   await waitFor(bodyHas('Nhóm 1'), 10_000, 'group list to load');
   await waitFor(bodyHas('xem ảnh này'), 10_000, 'message with attachment to load');
+  const historyRegion = await evalJs(`(() => {
+    const region = document.querySelector('[data-testid="group-messages-region"]');
+    return region ? {
+      role: region.getAttribute('role'),
+      label: region.getAttribute('aria-label'),
+      text: region.textContent ?? '',
+    } : null;
+  })()`);
+  assert.equal(historyRegion?.role, 'region', 'group message history is a navigable region');
+  assert.ok(historyRegion?.label?.includes('Nhóm 1'), 'group message history is named for the selected group');
+  assert.ok(historyRegion?.text.includes('xem ảnh này'), 'the named region contains the rendered group history');
+  const accessibleName = await evalJs(`(() => {
+    const input = document.querySelector('.group-main input[aria-label]');
+    return input?.getAttribute('aria-label') ?? null;
+  })()`);
+  const placeholder = await evalJs(`(() => {
+    const input = document.querySelector('.group-main input[aria-label]');
+    return input?.getAttribute('placeholder') ?? null;
+  })()`);
+  assert.ok(accessibleName, 'group message composer input has an explicit accessible name');
+  assert.equal(accessibleName, placeholder, 'accessible name matches the visible placeholder');
   const src = await waitFor(
     `(() => { const img = document.querySelector('[data-testid="group-thumb-att-1"]'); return img ? img.getAttribute('src') : null; })()`,
     10_000,
@@ -204,6 +235,19 @@ test('renderer: message có ảnh hiện thumbnail đúng bytes', { skip: !hasDi
   );
   assert.ok(src.startsWith('data:image/png;base64,'), 'thumbnail is a data URL');
   assert.ok(src.endsWith(PNG_1X1), 'thumbnail carries the exact stored bytes');
+  const messageSemantics = await evalJs(`(() => {
+    const message = document.querySelector('[data-testid="group-message-m1"]');
+    const time = message?.querySelector('time');
+    return {
+      tagName: message?.tagName ?? null,
+      dateTime: time?.getAttribute('datetime') ?? null,
+      timestampText: time?.textContent ?? null,
+    };
+  })()`);
+  assert.equal(messageSemantics?.tagName, 'ARTICLE', 'a group message is exposed as an article');
+  assert.equal(messageSemantics?.dateTime, '2026-11-10T00:00:00.000Z', 'message time exposes its original ISO timestamp');
+  assert.ok(messageSemantics?.timestampText, 'the visible localized timestamp remains present');
+
   assert.ok((await evalJs(`window.__attachCalls ?? 0`)) >= 1, 'bytes fetched through getGroupAttachment');
 });
 

@@ -8,9 +8,9 @@
  * the replayed state of the run.
  *
  * Data flows through IPC `runlog:*` (the coordinator child reads the
- * store under `<userDataDir>/run-logs/`). Payloads are already
- * sanitised in core (no secrets, tool args keep key names only), so
- * the UI renders them directly.
+ * store under `<userDataDir>/run-logs/`). Core sanitises persisted payloads;
+ * the renderer also applies display-only credential redaction to retained
+ * text and payloads before display. IPC values and stored logs are unchanged.
  * IPC goes through the `callOpenBot` helper (the EventLogView pattern):
  * try the channel name first, then the camelCase spelling; when
  * preload is not ready yet it returns null and the UI reports
@@ -23,7 +23,9 @@ import type {
   RunLogVerificationView,
   RunReplayStateView,
 } from '../types';
+import { getLocale } from '../i18n';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -84,6 +86,10 @@ function asStringList(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string');
 }
 
+function safeDisplayString(value: unknown): string {
+  return asString(redactToolEventValue(value));
+}
+
 function truncateDisplay(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}…`;
@@ -119,17 +125,17 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       const parent = asString(p['parentRunId']);
       return parent
         ? t('runlog.summary.forkedFrom', { parent, seq: String(p['forkFromSeq'] ?? '') })
-        : asString(p['title']);
+        : safeDisplayString(p['title']);
     }
     case 'run.prompt':
-      return truncateDisplay(asString(p['text']), 300);
+      return truncateDisplay(safeDisplayString(p['text']), 300);
     case 'model.response': {
       const calls = Array.isArray(p['toolCalls'])
         ? (p['toolCalls'] as Array<Record<string, unknown>>)
             .map((c) => asString(c['tool']))
             .filter((s) => s !== '')
         : [];
-      const text = truncateDisplay(asString(p['text']), 200);
+      const text = truncateDisplay(safeDisplayString(p['text']), 200);
       return calls.length > 0 ? `${text}${text ? ' · ' : ''}→ ${calls.join(', ')}` : text;
     }
     case 'tool.call': {
@@ -137,23 +143,23 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       return keys.length > 0 ? `${asString(p['tool'])}(${keys.join(', ')})` : asString(p['tool']);
     }
     case 'tool.result': {
-      const out = truncateDisplay(asString(p['outputPreview']), 200);
+      const out = truncateDisplay(safeDisplayString(p['outputPreview']), 200);
       return out ? `${asString(p['tool'])} · ${asString(p['status'])} · ${out}` : `${asString(p['tool'])} · ${asString(p['status'])}`;
     }
     case 'file.change':
-      return `${asString(p['kind'])} ${asString(p['path'])}`;
+      return safeDisplayString(`${asString(p['kind'])} ${asString(p['path'])}`);
     case 'compile.error':
-      return truncateDisplay(asString(p['firstError']), 300);
+      return truncateDisplay(safeDisplayString(p['firstError']), 300);
     case 'run.paused':
     case 'run.resumed':
-      return asString(p['reason']);
+      return safeDisplayString(p['reason']);
     case 'run.forked':
       return `${asString(p['side'])} ↔ ${asString(p['otherRunId'])} @seq ${String(p['atSeq'] ?? '')}`;
     case 'run.completed':
-      return truncateDisplay(asString(p['finalText']), 200);
+      return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
     case 'run.aborted':
-      return truncateDisplay(asString(p['message']), 300);
+      return truncateDisplay(safeDisplayString(p['message']), 300);
     case 'approval.request':
       return asString(p['tool']);
     case 'approval.decision':
@@ -170,7 +176,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
 
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(getLocale());
   } catch {
     return iso;
   }
@@ -214,7 +220,21 @@ export default function RunReplayView({ onBack }: Props) {
   const [verification, setVerification] = useState<RunLogVerificationView | null>(null);
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
   const [showReplay, setShowReplay] = useState(false);
+  const [exportWarningOpen, setExportWarningOpen] = useState(false);
+  const exportTriggerRef = useRef<HTMLButtonElement>(null);
+  const exportWarningWasOpen = useRef(false);
   const loadGenRef = useRef(0);
+
+  useEffect(() => {
+    if (exportWarningOpen) {
+      exportWarningWasOpen.current = true;
+      return;
+    }
+    if (exportWarningWasOpen.current) {
+      exportWarningWasOpen.current = false;
+      exportTriggerRef.current?.focus();
+    }
+  }, [exportWarningOpen]);
 
   const loadRuns = useCallback(async () => {
     setRunsLoading(true);
@@ -228,7 +248,7 @@ export default function RunReplayView({ onBack }: Props) {
       setRuns(list);
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     } finally {
       setRunsLoading(false);
     }
@@ -273,7 +293,7 @@ export default function RunReplayView({ onBack }: Props) {
         }
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
         if (!append) setEvents([]);
       } finally {
         if (gen === loadGenRef.current) {
@@ -289,19 +309,23 @@ export default function RunReplayView({ onBack }: Props) {
   useEffect(() => {
     if (!selectedRunId) return;
     loadGenRef.current += 1;
+    const gen = loadGenRef.current;
     setPageOffset(0);
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
     void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
       .then((v) => {
-        if (v !== null) setVerification(v);
+        if (gen === loadGenRef.current && v !== null) setVerification(v);
       })
       .catch(() => undefined);
     void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
       .then((r) => {
-        if (r !== null) setReplay(r);
+        if (gen === loadGenRef.current && r !== null) setReplay(r);
       })
       .catch(() => undefined);
+    return () => {
+      if (gen === loadGenRef.current) loadGenRef.current += 1;
+    };
   }, [selectedRunId, loadPage]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
@@ -311,7 +335,18 @@ export default function RunReplayView({ onBack }: Props) {
     void loadRuns();
     if (selectedRunId) {
       loadGenRef.current += 1;
+      const gen = loadGenRef.current;
       void loadPage(selectedRunId, 0, false);
+      void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
+        .then((v) => {
+          if (gen === loadGenRef.current && v !== null) setVerification(v);
+        })
+        .catch(() => undefined);
+      void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
+        .then((r) => {
+          if (gen === loadGenRef.current && r !== null) setReplay(r);
+        })
+        .catch(() => undefined);
     }
   }, [loadRuns, loadPage, selectedRunId]);
 
@@ -337,7 +372,7 @@ export default function RunReplayView({ onBack }: Props) {
         );
         refreshAll();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, refreshAll, t],
@@ -362,7 +397,7 @@ export default function RunReplayView({ onBack }: Props) {
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, loadRuns, t],
@@ -389,7 +424,7 @@ export default function RunReplayView({ onBack }: Props) {
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     }
   }, [selectedRunId, t]);
 
@@ -412,12 +447,16 @@ export default function RunReplayView({ onBack }: Props) {
   };
 
   return (
-    <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('runlog.back')}</button>
-      <h2>{t('runlog.title')}</h2>
-      <p>{t('runlog.intro')}</p>
+    <div className="panel run-replay-view">
+      <header className="run-history-heading">
+        <div>
+          <h2 className="run-history-title">{t('runlog.title')}</h2>
+          <p className="run-history-intro">{t('runlog.intro')}</p>
+        </div>
+        <button className="btn secondary run-history-back" onClick={onBack}>{t('runlog.back')}</button>
+      </header>
 
-      <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+      <div className="row run-history-toolbar">
         <button className="btn secondary" onClick={refreshAll} disabled={runsLoading}>
           {t('runlog.refresh')}
         </button>
@@ -435,57 +474,111 @@ export default function RunReplayView({ onBack }: Props) {
       {error && <p className="error">{error}</p>}
       {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
 
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+      {exportWarningOpen && (
+        <div className="modal-backdrop" onClick={() => setExportWarningOpen(false)}>
+          <section
+            className="modal run-history-export-warning"
+            id="runlog-export-warning"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="runlog-export-warning-title"
+            aria-describedby="runlog-export-warning-description"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setExportWarningOpen(false);
+                return;
+              }
+              if (event.key !== 'Tab') return;
+              const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+              );
+              const firstFocusable = focusable.item(0);
+              const lastFocusable = focusable.item(focusable.length - 1);
+              const activeElement = event.currentTarget.ownerDocument.activeElement;
+              if (event.shiftKey && activeElement === firstFocusable) {
+                event.preventDefault();
+                lastFocusable?.focus();
+              } else if (!event.shiftKey && activeElement === lastFocusable) {
+                event.preventDefault();
+                firstFocusable?.focus();
+              }
+            }}
+          >
+            <h2 id="runlog-export-warning-title">{t('runlog.exportWarningTitle')}</h2>
+            <p id="runlog-export-warning-description">{t('runlog.exportWarningBody')}</p>
+            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+              <button className="btn secondary" autoFocus onClick={() => setExportWarningOpen(false)}>
+                {t('runlog.exportWarningCancel')}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  setExportWarningOpen(false);
+                  void doExport();
+                }}
+              >
+                {t('runlog.exportWarningConfirm')}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <div className="run-history-layout">
         {/* Run list */}
-        <div style={{ minWidth: 260, maxWidth: 320, flex: '0 0 300px' }}>
-          <h3 style={{ marginTop: 0 }}>{t('runlog.runs')}</h3>
+        <aside className="run-history-sidebar">
+          <h3 className="run-history-section-title">{t('runlog.runs')}</h3>
           {runsLoading && <p>{t('runlog.loading')}</p>}
           {!runsLoading && runs.length === 0 && !error && <p className="empty">{t('runlog.noRuns')}</p>}
-          <ul className="task-list" style={{ margin: 0, maxHeight: 560, overflowY: 'auto' }}>
+          <ul className="run-history-run-list">
             {runs.map((run) => (
               <li
                 key={run.runId}
-                onClick={() => setSelectedRunId(run.runId)}
-                style={{
-                  cursor: 'pointer',
-                  borderColor: run.runId === selectedRunId ? '#0369a1' : undefined,
-                  background: run.runId === selectedRunId ? 'var(--bg)' : undefined,
-                }}
+                className={`run-history-run-item${run.runId === selectedRunId ? ' is-selected' : ''}`}
               >
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
-                    {run.title ?? run.runId.slice(0, 12)}
-                  </strong>
-                  <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
-                    {statusLabel(t, run.status)}
+                <button
+                  type="button"
+                  aria-pressed={run.runId === selectedRunId}
+                  onClick={() => setSelectedRunId(run.runId)}
+                  className="run-history-run-button"
+                >
+                  <span className="row run-history-run-heading">
+                    <strong className="run-history-run-title">
+                      {safeDisplayString(run.title ?? run.runId.slice(0, 12))}
+                    </strong>
+                    <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
+                      {statusLabel(t, run.status)}
+                    </span>
                   </span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                  {run.botId} · {formatTime(run.startedAt)}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                  {t('runlog.runStats', {
-                    events: String(run.eventCount),
-                    tools: String(run.toolCalls),
-                    files: String(run.fileChanges),
-                    errors: String(run.errors),
-                  })}
-                </div>
-                {run.parentRunId && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
-                  </div>
-                )}
+                  <span className="run-history-run-meta">
+                    {run.botId} · {formatTime(run.startedAt)}
+                  </span>
+                  <span className="run-history-run-meta">
+                    {t('runlog.runStats', {
+                      events: String(run.eventCount),
+                      tools: String(run.toolCalls),
+                      files: String(run.fileChanges),
+                      errors: String(run.errors),
+                    })}
+                  </span>
+                  {run.parentRunId && (
+                    <span className="run-history-run-meta">
+                      {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
+                    </span>
+                  )}
+                </button>
               </li>
             ))}
           </ul>
-        </div>
+        </aside>
 
         {/* Event timeline of the selected run */}
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <section className="run-history-detail">
           {selectedRun && (
             <>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <div className="row run-history-detail-toolbar">
                 <button
                   className="btn secondary"
                   onClick={() => void doPauseResume('pause')}
@@ -503,7 +596,13 @@ export default function RunReplayView({ onBack }: Props) {
                 <button className="btn secondary" onClick={() => void doFork()}>
                   {t('runlog.fork')}
                 </button>
-                <button className="btn secondary" onClick={() => void doExport()}>
+                <button
+                  className="btn secondary"
+                  aria-haspopup="dialog"
+                  aria-controls="runlog-export-warning"
+                  ref={exportTriggerRef}
+                  onClick={() => setExportWarningOpen(true)}
+                >
                   {t('runlog.export')}
                 </button>
                 <button
@@ -518,7 +617,7 @@ export default function RunReplayView({ onBack }: Props) {
               <p style={{ margin: '0 0 8px', color: 'var(--text-dim)', fontSize: 13 }}>
                 {t('runlog.filterTypes')}
               </p>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              <div className="row run-history-filterbar">
                 {ALL_TYPES.map((type) => {
                   const active = activeTypes.has(type);
                   return (
@@ -542,18 +641,10 @@ export default function RunReplayView({ onBack }: Props) {
               </div>
 
               {showReplay && replay && (
-                <div
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: 12,
-                    marginBottom: 12,
-                    fontSize: 13,
-                  }}
-                >
+                <div className="run-history-replay-card">
                   <h3 style={{ marginTop: 0 }}>{t('runlog.replayTitle')}</h3>
                   <p style={{ margin: '4px 0' }}>
-                    {t('runlog.replayPrompt', { prompt: replay.prompt || '—' })}
+                    {t('runlog.replayPrompt', { prompt: safeDisplayString(replay.prompt || '—') })}
                   </p>
                   <p style={{ margin: '4px 0', color: 'var(--text-dim)' }}>
                     {t('runlog.replayStats', {
@@ -569,7 +660,7 @@ export default function RunReplayView({ onBack }: Props) {
                   {replay.errors.length > 0 && (
                     <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
                       {replay.errors.map((e, i) => (
-                        <li key={i} style={{ color: '#b91c1c' }}>{e}</li>
+                        <li key={i} style={{ color: '#b91c1c' }}>{safeDisplayString(e)}</li>
                       ))}
                     </ul>
                   )}
@@ -585,16 +676,14 @@ export default function RunReplayView({ onBack }: Props) {
                       {t('runlog.count', { count: String(events.length), total: String(total) })}
                     </span>
                   </div>
-                  <div
-                    style={{ maxHeight: 480, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}
-                  >
-                    <ul className="task-list" style={{ margin: 0 }}>
+                  <div className="run-history-event-scroll">
+                    <ul className="run-history-event-list">
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
                         return (
-                          <li key={key}>
-                            <div className="row" style={{ justifyContent: 'space-between' }}>
+                          <li key={key} className="run-history-event-item">
+                            <div className="row run-history-event-heading">
                               <span>
                                 <span
                                   className="badge"
@@ -602,25 +691,25 @@ export default function RunReplayView({ onBack }: Props) {
                                 >
                                   {event.type}
                                 </span>
-                                <strong>#{event.seq}</strong> {summarizeEvent(t, event)}
+                                <strong>#{event.seq}</strong> <span className="run-history-event-summary">{summarizeEvent(t, event)}</span>
                               </span>
-                              <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                              <span className="run-history-event-time">
                                 {formatTime(event.at)}
                               </span>
                             </div>
-                            <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                            <div className="row run-history-event-actions">
                               <button
                                 type="button"
-                                className="btn secondary"
-                                style={{ padding: '2px 8px', fontSize: 12 }}
+                                className="btn secondary run-history-small-action"
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
                                 onClick={() => toggleExpanded(key)}
                               >
                                 {isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')}
                               </button>
                               <button
                                 type="button"
-                                className="btn secondary"
-                                style={{ padding: '2px 8px', fontSize: 12 }}
+                                className="btn secondary run-history-small-action"
                                 onClick={() => void doFork(event.seq)}
                                 title={t('runlog.forkFromHereTitle')}
                               >
@@ -628,19 +717,8 @@ export default function RunReplayView({ onBack }: Props) {
                               </button>
                             </div>
                             {isOpen && (
-                              <pre
-                                style={{
-                                  margin: '8px 0 0',
-                                  padding: 8,
-                                  background: 'var(--bg)',
-                                  borderRadius: 6,
-                                  fontSize: 12,
-                                  overflowX: 'auto',
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word',
-                                }}
-                              >
-                                {JSON.stringify(event.payload, null, 2)}
+                              <pre className="run-history-event-payload">
+                                {JSON.stringify(redactToolEventValue(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>
@@ -666,7 +744,7 @@ export default function RunReplayView({ onBack }: Props) {
           {!selectedRun && !runsLoading && runs.length > 0 && (
             <p className="empty">{t('runlog.selectRun')}</p>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

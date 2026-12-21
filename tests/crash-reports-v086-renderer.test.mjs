@@ -27,10 +27,10 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9800 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -38,12 +38,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-crash-reports-v086-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 
 let child = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
+const frameNavigations = [];
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -78,6 +80,10 @@ function attachWs(pageUrl) {
         pageExceptions.push(JSON.stringify(m.params?.exceptionDetails ?? m).slice(0, 1000));
         return;
       }
+      if (m.method === 'Page.frameNavigated' && m.params?.frame?.parentId === undefined) {
+        frameNavigations.push({ url: m.params.frame.url, loaderId: m.params.frame.loaderId });
+        return;
+      }
       if (m.id && pending.has(m.id)) {
         pending.get(m.id)(m);
         pending.delete(m.id);
@@ -89,19 +95,36 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let cdpPort = null;
+  let lastFetchError = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (!response.ok) {
+          lastFetchError = `HTTP ${response.status}`;
+        } else {
+          const list = await response.json();
+          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
+    } catch (error) {
+      lastFetchError = `${error.name}: ${error.message}`;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; ` +
+      `port=${cdpPort ?? 'not-published'}; lastFetchError=${lastFetchError ?? 'none'}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+  ws.send(JSON.stringify({ id: nextId++, method: 'Page.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
     const ok = await evalJs(`typeof window.__mountCrashReports === 'function'`);
@@ -110,6 +133,7 @@ async function connectCdp() {
   }
   throw new Error('harness did not expose __mountCrashReports within 30s');
 }
+
 
 async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
@@ -142,7 +166,9 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${cdpUserDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -254,4 +280,42 @@ test('renderer: load failure shows the load error and does not crash', { skip: !
   // Like CanvasView, the section shows the raw IPC error message.
   await waitFor(bodyHas('list failed'), 10_000, 'load error to appear');
   assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="crash-report-item-"]').length`), 0, 'no report rows on load failure');
+});
+
+
+test('renderer: fatal React render error shows recovery UI, reports safely, and reloads', { skip: !hasDisplay }, async () => {
+  assert.equal(
+    await evalJs('window.__mountRendererErrorBoundary()'),
+    true,
+    'mounting a component that throws during render',
+  );
+  await waitFor(bodyHas('Open Bot gặp sự cố khi hiển thị màn hình'), 10_000, 'error boundary fallback to appear');
+  assert.equal(
+    await evalJs('document.querySelector("[role=alert]")?.getAttribute("aria-labelledby")'),
+    'renderer-error-title',
+    'fallback is exposed as an accessible alert',
+  );
+  assert.equal(
+    await evalJs('document.body.textContent.includes("/home/test-user/private-chat.json")'),
+    false,
+    'fallback does not expose the private path from the exception',
+  );
+  await waitFor('window.__getRendererErrors?.().length === 1', 10_000, 'error report to be forwarded');
+  assert.equal(
+    await evalJs('window.__getRendererErrors()[0].message'),
+    'private renderer failure at /home/test-user/private-chat.json',
+    'the original error is forwarded to the main-process API seam',
+  );
+
+  const navigationsBeforeReload = frameNavigations.length;
+  assert.equal(
+    await evalJs('(() => { const button = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("Tải lại ứng dụng")); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    true,
+    'recovery button is enabled and clickable',
+  );
+  const reloadDeadline = Date.now() + 10_000;
+  while (frameNavigations.length <= navigationsBeforeReload && Date.now() < reloadDeadline) {
+    await sleep(100);
+  }
+  assert.ok(frameNavigations.length > navigationsBeforeReload, 'reload action must navigate the Electron renderer');
 });

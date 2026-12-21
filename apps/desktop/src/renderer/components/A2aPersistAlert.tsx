@@ -1,5 +1,6 @@
 import type { A2aPersistStatusView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 interface Props {
   status: A2aPersistStatusView;
@@ -31,7 +32,7 @@ export default function A2aPersistAlert({ status, onDismiss }: Props) {
         </p>
         <p style={{ margin: '4px 0 0', color: 'var(--text-dim)' }}>
           {t('a2a.persistFailedHint')}
-          {status.lastAttemptAt ? ` ${t('a2a.persistFailedAt', { at: new Date(status.lastAttemptAt).toLocaleString() })}` : ''}
+          {status.lastAttemptAt ? ` ${t('a2a.persistFailedAt', { at: new Date(status.lastAttemptAt).toLocaleString(getLocale()) })}` : ''}
         </p>
       </div>
       <button className="btn secondary" onClick={onDismiss}>

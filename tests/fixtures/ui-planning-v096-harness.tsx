@@ -91,6 +91,7 @@ function mount(node: React.ReactNode): boolean {
 function mountDashboard(): boolean {
   installMock();
   (window as unknown as { __lastOpened: string | null }).__lastOpened = null;
+  (window as unknown as { __lastDashboardAction: string | null }).__lastDashboardAction = null;
   return mount(
     <DashboardView
       bots={BOTS}
@@ -99,9 +100,15 @@ function mountDashboard(): boolean {
         (window as unknown as { __lastOpened: string | null }).__lastOpened = id;
       }}
       onOpenEventLog={noop}
-      onOpenMemory={noop}
-      onOpenAutomations={noop}
-      onOpenConnectedApps={noop}
+      onOpenMemory={() => {
+        (window as unknown as { __lastDashboardAction: string | null }).__lastDashboardAction = 'memory';
+      }}
+      onOpenAutomations={() => {
+        (window as unknown as { __lastDashboardAction: string | null }).__lastDashboardAction = 'automations';
+      }}
+      onOpenConnectedApps={() => {
+        (window as unknown as { __lastDashboardAction: string | null }).__lastDashboardAction = 'connected-apps';
+      }}
     />,
   );
 }

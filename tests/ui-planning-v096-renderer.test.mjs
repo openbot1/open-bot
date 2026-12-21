@@ -26,16 +26,17 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9690 + (process.pid % 150);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-ui-planning-v096-'));
+const CDP_USER_DATA_DIR = path.join(tmpDir, 'electron-profile');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -66,6 +67,27 @@ function evalJs(expression) {
   });
 }
 
+function sendCdp(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after ${JS_TIMEOUT_MS}ms`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result);
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function pressKey(key, code, virtualKeyCode, text) {
+  const keyParams = { key, code, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyDown', text, unmodifiedText: text });
+  await sendCdp('Input.dispatchKeyEvent', { ...keyParams, type: 'keyUp' });
+}
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -88,17 +110,32 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let cdpPort = null;
+  let lastFetchError = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      if (cdpPort === null) cdpPort = await readDevToolsPort(CDP_USER_DATA_DIR);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (!response.ok) {
+          lastFetchError = `HTTP ${response.status}`;
+        } else {
+          const list = await response.json();
+          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
+    } catch (error) {
+      lastFetchError = `${error.name}: ${error.message}`;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}; lastFetchError=${lastFetchError ?? 'none'}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -107,7 +144,7 @@ async function connectCdp() {
     if (ok) return;
     await sleep(500);
   }
-  throw new Error('harness did not expose __mountDashboard/__mountPlan within 30s');
+  throw new Error(`harness did not expose __mountDashboard/__mountPlan within 30s; pageExceptions=${pageExceptions.slice(0, 3).join(' | ')}`);
 }
 
 async function launchHarness() {
@@ -129,6 +166,7 @@ app.whenReady().then(() => {
 <meta charset="utf-8">
 <title>UI planning v0.96 harness</title>
 <link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./DashboardView.css">
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -136,17 +174,24 @@ app.whenReady().then(() => {
     path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
     path.join(tmpDir, 'styles.css'),
   );
+  fs.copyFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/components/DashboardView.css'),
+    path.join(tmpDir, 'DashboardView.css'),
+  );
   await build({
     entryPoints: [path.join(REPO, 'tests', 'fixtures', 'ui-planning-v096-harness.tsx')],
     bundle: true,
     format: 'iife',
     platform: 'browser',
     jsx: 'automatic',
+    loader: { '.css': 'empty' },
     outfile: bundlePath,
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(CDP_USER_DATA_DIR, { recursive: true });
+  fs.rmSync(path.join(CDP_USER_DATA_DIR, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${CDP_USER_DATA_DIR}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -262,6 +307,53 @@ test('renderer: dashboard bot row opens that bot', { skip: !hasDisplay }, async 
     'clicking the Bot B row button',
   );
   assert.equal(await evalJs(`window.__lastOpened`), 'bot-b', 'dashboard opens Bot B');
+});
+
+test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting DashboardView');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="dashboard-card"]').length === 9`,
+    15_000,
+    'dashboard cards to load',
+  );
+
+  const semantics = await evalJs(`(() => {
+    const cards = [...document.querySelectorAll('[data-testid="dashboard-card"]')];
+    const find = (label) => cards.find((card) => card.textContent.includes(label));
+    const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];
+    const actions = actionLabels.map((label) => {
+      const card = find(label);
+      return { label, tagName: card?.tagName, tabIndex: card?.tabIndex };
+    });
+    const staticCards = cards.filter((card) => card.tagName !== 'BUTTON');
+    return {
+      count: cards.length,
+      actions,
+      staticCount: staticCards.length,
+      staticAreNonFocusable: staticCards.every((card) => card.tagName === 'ARTICLE' && card.tabIndex === -1),
+    };
+  })()`);
+  assert.equal(semantics.count, 9, 'dashboard still shows all nine KPI cards');
+  assert.deepEqual(semantics.actions.map((card) => card.tagName), ['BUTTON', 'BUTTON', 'BUTTON']);
+  assert.deepEqual(semantics.actions.map((card) => card.tabIndex), [0, 0, 0]);
+  assert.equal(semantics.staticCount, 6, 'six read-only KPIs remain static');
+  assert.equal(semantics.staticAreNonFocusable, true, 'read-only metrics remain outside the tab order');
+
+  const focusCard = (label) => evalJs(`(() => {
+    const button = [...document.querySelectorAll('button[data-testid="dashboard-card"]')]
+      .find((card) => card.textContent.includes(${JSON.stringify(label)}));
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.equal(await focusCard('Khối memory'), true, 'memory KPI receives focus');
+  await pressKey('Enter', 'Enter', 13, '\r');
+  await waitFor(`window.__lastDashboardAction === 'memory'`, 2_000, 'Enter activates the memory KPI');
+
+  await evalJs('window.__lastDashboardAction = null');
+  assert.equal(await focusCard('Automation'), true, 'automations KPI receives focus');
+  await pressKey(' ', 'Space', 32, ' ');
+  await waitFor(`window.__lastDashboardAction === 'automations'`, 2_000, 'Space activates the automations KPI');
 });
 
 test('renderer: seeded stuck plan shows the stuck banner on mount', { skip: !hasDisplay }, async () => {

@@ -32,8 +32,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStatusView, HarnessThreadLogEntryView, HarnessThreadLogView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import { appendLiveEventLogEntries, eventLogEntryKey, mergeEventLogEntries } from './eventLogMerge';
 import EventLogViewer from './EventLogViewer';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -174,7 +176,7 @@ function summarize(entry: HarnessThreadLogEntryView): string {
 
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(getLocale());
   } catch {
     return iso;
   }
@@ -680,7 +682,7 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
                           wordBreak: 'break-word',
                         }}
                       >
-                        {JSON.stringify(entry.payload, null, 2)}
+                        {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
                       </pre>
                     )}
                   </li>

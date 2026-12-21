@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CrashReportSummaryView, CrashReportView } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * CrashReportsSection (v0.86, P2-7) — opt-in crash reporting UI,
@@ -107,7 +108,7 @@ export default function CrashReportsSection() {
 
   const formatDate = (iso: string) => {
     try {
-      return new Date(iso).toLocaleString();
+      return new Date(iso).toLocaleString(getLocale());
     } catch {
       return iso;
     }
