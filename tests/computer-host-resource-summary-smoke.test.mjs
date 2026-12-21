@@ -250,7 +250,7 @@ test('real Electron Computers route renders host resources and responsive access
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
     + 'const grid = root?.querySelector(".computer-host-summary__grid");'
     + 'if (!root || !grid) return null;'
-    + 'return { columns: getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length,'
+    + 'return { columns: getComputedStyle(grid).gridTemplateColumns.trim().split(' ').filter(Boolean).length,'
     + 'gridFits: grid.scrollWidth <= grid.clientWidth,'
     + 'summaryFits: root.scrollWidth <= root.clientWidth,'
     + 'pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth };'
