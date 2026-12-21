@@ -1,6 +1,6 @@
 import type { MachineProfileView } from '../types';
 import { useT } from '../i18n/useT';
-import { ratioToPercent, usedPercentFromFreeRatio } from './computerResourcePresentation';
+import { usedPercentFromFreeRatio } from './computerResourcePresentation';
 import './ComputerHostSummary.css';
 
 interface Props {
@@ -44,12 +44,11 @@ function ResourceMeter({ label, value, valueText, testId }: ResourceMeterProps) 
  */
 export default function ComputerHostSummary({ profile }: Props) {
   const t = useT();
-  const cpuLoad = profile.cpu.loadPerCore === null || !Number.isFinite(profile.cpu.loadPerCore)
+  // loadPerCore is the one-minute load average divided by logical cores,
+  // not CPU utilization. Present the ratio as a number, never as a percent bar.
+  const cpuLoadPerCore = profile.cpu.loadPerCore === null || !Number.isFinite(profile.cpu.loadPerCore)
     ? null
-    : Math.max(0, Math.round(profile.cpu.loadPerCore * 100));
-  const cpuMeter = profile.cpu.loadPerCore === null
-    ? null
-    : ratioToPercent(profile.cpu.loadPerCore);
+    : Math.max(0, profile.cpu.loadPerCore).toFixed(2);
   const memoryUsed = usedPercentFromFreeRatio(profile.memory.freeRatio);
 
   return (
@@ -81,22 +80,9 @@ export default function ComputerHostSummary({ profile }: Props) {
               : '—'}
             {profile.cpu.speedMhz !== null ? ` · ${profile.cpu.speedMhz} MHz` : ''}
           </p>
-          {cpuMeter !== null && cpuLoad !== null ? (
-            <div className="computer-host-summary__meter-group">
-              <div className="computer-host-summary__meter-label">
-                <span>{t('computers.load')}</span>
-                <strong>{cpuLoad}% / core</strong>
-              </div>
-              <ResourceMeter
-                label={t('computers.load')}
-                value={cpuMeter}
-                valueText={`${cpuLoad}% per core`}
-                testId="computer-host-cpu-load"
-              />
-            </div>
-          ) : (
-            <p className="computer-host-summary__meta">—</p>
-          )}
+          <p className="computer-host-summary__meta">
+            {t('computers.load')}: {cpuLoadPerCore !== null ? `${cpuLoadPerCore} / core` : '—'}
+          </p>
         </section>
 
         <section className="computer-host-summary__card" data-testid="computer-host-memory">
