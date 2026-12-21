@@ -7337,6 +7337,7 @@
   "settings.enginesFilterAll": "すべての状態",
   "settings.enginesFilterAttention": "要確認",
   "settings.enginesFilterAvailable": "利用可能",
+  "settings.enginesFilterClear": "フィルターを解除",
   "settings.enginesFilterNoResults": "条件に一致するエンジンはありません。",
   "settings.enginesIntro": "このマシンにすでにあるCLI（Claude Code、Codex、Grok、OpenCode、Gemini、Cursor）のモデルとサインイン済みアカウントを借ります。ソースは有効にしたあとでのみプロバイダー選択に表示されます。すべて既定ではオフです。open-botがCLIのトークンや認証情報を読むことはありません。",
   "settings.enginesLoadError": "エンジン一覧を読み込めませんでした。",
