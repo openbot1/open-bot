@@ -184,6 +184,10 @@ jobs:
       - name: Fleet workspace create and remove wait for audit lease
         run: node --test tests/fleet-workspace-create-remove-audit-lock-contention-v1.test.mjs
 
+      # A denied workspace write must still append its audit event after another process releases the shared lease.
+      - name: Fleet denied workspace write records audit event after held lease
+        run: node --test --test-name-pattern="denied workspace write waits for audit lease" tests/fleet-manager.test.mjs
+
       # Multiple independent FleetManager processes update one shared registry.
       - name: Fleet registry mutations serialize across independent processes
         run: node --test --test-name-pattern="independent processes serialize Fleet registry mutations" tests/fleet-manager.test.mjs
