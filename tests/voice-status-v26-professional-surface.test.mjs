@@ -38,7 +38,7 @@ test('Voice v26 audio level is an accessible bounded meter with a clamped 0..100
 test('Voice v26 latency is an accessible progress meter against the configured budget', () => {
   assert.match(component, /function budgetPercent\(value: number, budget: number\): number/);
   assert.ok(component.includes('Math.max(0, Math.min(100, (finiteValue / safeBudget) * 100))'));
-  assert.ok(component.includes('const latencyPercent = snapshot.latencyMs === null'));
+  assert.ok(component.includes('const latencyPercent = latencyMs === null'));
   assert.ok(component.includes('role="meter"'));
   assert.ok(component.includes('aria-valuenow={latencyPercent}'));
   assert.ok(component.includes('const latencyValueText = latencyMs === null'));
