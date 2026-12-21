@@ -321,6 +321,7 @@ test('engine readiness filter groups unknown and unavailable sources as attentio
     { label: 'Codex', status: 'available' },
     { label: 'Claude', status: 'unknown' },
     { label: 'Cursor', status: 'unavailable' },
+    { label: 'Custom ACP', status: 'unknown', binaryPath: null, version: null, account: null, reasonDetail: null },
   ];
 
   assert.deepEqual(
@@ -329,7 +330,7 @@ test('engine readiness filter groups unknown and unavailable sources as attentio
   );
   assert.deepEqual(
     filterEngineInventory(engines, '', 'attention').map((engine) => engine.label),
-    ['Claude', 'Cursor'],
+    ['Claude', 'Cursor', 'Custom ACP'],
   );
   assert.deepEqual(filterEngineInventory(engines, '   ', 'all'), engines);
 });
