@@ -5,6 +5,8 @@ on:
     branches: ["**"]
     paths:
       - "apps/desktop/src/renderer/components/ComputersView.tsx"
+      - "apps/desktop/src/renderer/components/ComputersView.css"
+      - "tests/computer-host-resource-summary-v1.test.mjs"
       - "apps/desktop/src/renderer/components/ComputerHostSummary.tsx"
       - "apps/desktop/src/renderer/components/ComputerHostSummary.css"
       - "tests/computer-host-resource-summary-smoke.test.mjs"
@@ -19,7 +21,7 @@ concurrency:
 
 jobs:
   screenshots:
-    name: capture real Electron Computers UI at desktop and mobile viewports
+    name: capture real Electron Computers UI at desktop, mobile and scrollable-table viewports
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -59,7 +61,8 @@ jobs:
         run: |
           for file in \
             computer-host-summary-desktop.png \
-            computer-host-summary-mobile-390.png
+            computer-host-summary-mobile-390.png \
+            computer-host-summary-mobile-plan-table-390.png
           do
             test -s "artifacts/ui-acceptance/$file" || {
               echo "::error::Missing Computers host visual evidence: $file"

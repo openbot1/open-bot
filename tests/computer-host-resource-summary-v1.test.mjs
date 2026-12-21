@@ -14,6 +14,10 @@ const STYLES = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/ComputerHostSummary.css'),
   'utf8',
 );
+const VIEW_STYLES = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.css'),
+  'utf8',
+);
 const SCREEN = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.tsx'),
   'utf8',
@@ -127,4 +131,19 @@ test('progressbar value text is localized instead of hard-coded English', () => 
   assert.match(COMPONENT, /valueText=\{t\('computers\.resourceUsedPercent', \{ percent: memoryUsed \}\)\}/);
   assert.match(COMPONENT, /valueText=\{t\('computers\.resourceUsedPercent', \{ percent: used \}\)\}/);
   assert.doesNotMatch(COMPONENT, /\$\{(?:memoryUsed|used)\}% used/);
+});
+
+
+test('Computers plan, queue and allocation tables use focusable horizontal scroll regions', () => {
+  const wrappers = [...SCREEN.matchAll(/<div className="computers-view__table-wrap" role="region" tabIndex=\{0\}/g)];
+  assert.equal(wrappers.length, 3, 'plan, queue and allocations each have a keyboard-focusable scroll region');
+  for (const marker of [
+    'data-testid="computers-plan-table-wrap"',
+    'data-testid="computers-queue-table-wrap"',
+    'data-testid="computers-allocations-table-wrap"',
+  ]) assert.ok(SCREEN.includes(marker), 'missing table region marker: ' + marker);
+  assert.match(VIEW_STYLES, /overflow-x:\s*auto/);
+  assert.match(VIEW_STYLES, /overscroll-behavior-x:\s*contain/);
+  assert.match(VIEW_STYLES, /:focus-visible\s*\{/);
+  assert.match(VIEW_STYLES, /@media\s*\(forced-colors:\s*active\)/);
 });

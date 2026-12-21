@@ -260,4 +260,30 @@ test('real Electron Computers route renders host resources and responsive access
   assert.equal(layout.summaryFits, true, 'host resource summary must not overflow at 390px: ' + JSON.stringify(layout));
   assert.equal(layout.pageFits, true, 'Computers page must not overflow horizontally at 390px: ' + JSON.stringify(layout));
   await captureVisualEvidence('computer-host-summary-mobile-390.png');
+
+  // Planning is a read-only calculation: it does not create, start, stop or
+  // otherwise mutate bot-computer resources. Exercise the real table route.
+  assert.equal(await clickTestId('computers-plan-button'), true, 'calculate the read-only resource plan');
+  await waitFor('!!document.querySelector("[data-testid=\\"computers-plan-table-wrap\\"] table")', 20_000, 'read-only plan table');
+
+  const tableLayout = await evalJs('(() => {'
+    + 'const region = document.querySelector("[data-testid=\\"computers-plan-table-wrap\\"]");'
+    + 'const table = region?.querySelector("table");'
+    + 'if (!region || !table) return null;'
+    + 'return { role: region.getAttribute("role"), tabIndex: region.tabIndex,'
+    + 'overflowX: getComputedStyle(region).overflowX,'
+    + 'tableWidth: table.getBoundingClientRect().width, regionWidth: region.clientWidth,'
+    + 'regionFitsParent: region.getBoundingClientRect().width <= region.parentElement.getBoundingClientRect().width + 1,'
+    + 'pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,'
+    + 'label: region.getAttribute("aria-label") };'
+    + '})()');
+  assert.ok(tableLayout, 'plan table has a responsive wrapper');
+  assert.equal(tableLayout.role, 'region', 'table wrapper is exposed as a named region');
+  assert.equal(tableLayout.tabIndex, 0, 'table wrapper is keyboard focusable');
+  assert.equal(tableLayout.overflowX, 'auto', 'table can scroll horizontally inside its own region');
+  assert.equal(tableLayout.regionFitsParent, true, 'table wrapper must stay within the page width: ' + JSON.stringify(tableLayout));
+  assert.equal(tableLayout.pageFits, true, 'narrow Computers page must not overflow: ' + JSON.stringify(tableLayout));
+  assert.ok(tableLayout.label, 'table wrapper has an accessible name');
+  await evalJs('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]").scrollIntoView({ block: "center" })');
+  await captureVisualEvidence('computer-host-summary-mobile-plan-table-390.png');
 });
