@@ -835,6 +835,8 @@ try {
     "        if (!card) throw new Error('Engine reason is detached from its status card');",
     "        const style = getComputedStyle(reason);",
     "        const cardStyle = getComputedStyle(card);",
+    '        // Force a descendant layout flush after root data-theme changes; Windows Chromium can otherwise return a stale computed color while the custom property has already updated.',
+    "        void reason.offsetWidth;",
     '        const matchedRules = [];',
     '        const visitRules = (rules, source) => {',
     '          for (const rule of Array.from(rules)) {',
