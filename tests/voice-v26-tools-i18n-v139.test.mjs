@@ -238,3 +238,40 @@ test('voice v26 i18n: all keys present in all 6 locales with equal counts', () =
   }
   assert.equal(new Set(counts).size, 1, `locale key counts differ: ${counts.join(', ')}`);
 });
+
+test('voice v26 host telemetry publishes meter samples and removes closed sessions without late resurrection', async () => {
+  const snapshots = [];
+  const closed = [];
+  const tools = createVoiceV26Tools({
+    onStatusChanged: (snapshot) => snapshots.push(snapshot),
+    onSessionClosed: (sessionId) => closed.push(sessionId),
+  });
+  const sessionId = 'host-integration-live-1';
+
+  parseOk(await run(tools, 'voice_v26_session', { action: 'open', sessionId, atMs: 0 }));
+  assert.ok(snapshots.length >= 1, 'opening a host-owned session must publish a status snapshot');
+  assert.equal(snapshots.at(-1).sessionId, sessionId);
+  assert.equal(snapshots.at(-1).floorHolder, 'none');
+
+  const beforeAudio = snapshots.length;
+  const audio = parseOk(await run(tools, 'voice_v26_audio', {
+    action: 'simulate', sessionId, pattern: 'speech', frames: 12, frameMs: 40, atMs: 100,
+  }));
+  assert.equal(audio.frames, 12);
+  assert.ok(snapshots.length > beforeAudio, 'audio tool completion must publish a refreshed status snapshot');
+  assert.ok(snapshots.at(-1).level, 'host snapshot must contain the StatusPanelV26 audio meter sample');
+  assert.ok(snapshots.at(-1).level.smoothed > 0, 'synthetic speech must produce a non-zero smoothed meter level');
+
+  const beforeClose = snapshots.length;
+  const result = parseOk(await run(tools, 'voice_v26_session', { action: 'close', sessionId, atMs: 1000 }));
+  assert.ok(result.closedAtMs !== null, 'session close must set closedAtMs');
+  assert.ok(closed.includes(sessionId), 'host must emit the exact closed session id');
+  assert.equal(snapshots.length, beforeClose, 'closing a session must not publish another live snapshot');
+
+  // A late status request against the retained-but-closed session object must
+  // emit a removal event, never resurrect the cached renderer row.
+  await run(tools, 'voice_v26_status', { action: 'snapshot', sessionId, atMs: 1100 });
+  assert.equal(snapshots.length, beforeClose, 'late status work must not publish after close');
+  assert.equal(closed.at(-1), sessionId, 'late work must keep the closed row removed');
+});
+
