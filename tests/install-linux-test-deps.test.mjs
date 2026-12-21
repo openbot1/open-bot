@@ -16,26 +16,9 @@ import test from 'node:test';
 const SCRIPT = new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url);
 const SUPPORTED = process.platform === 'linux' && existsSync('/usr/bin/timeout');
 
-const SUDO = String.raw\`#!/usr/bin/env bash
-set -euo pipefail
-if [[ "$#" -ge 3 && "$1" == "mv" && "$3" == "$SOURCE_TO_BREAK" ]]; then
-  echo "mocked apt source restoration failure" >&2
-  exit 77
-fi
-exec "$@"
-\`;
-const APT_GET = String.raw\`#!/usr/bin/env bash
-set -euo pipefail
-count=0
-if [[ -f "$APT_CALL_COUNT_FILE" ]]; then read -r count < "$APT_CALL_COUNT_FILE"; fi
-count=$((count + 1))
-printf '%s' "$count" > "$APT_CALL_COUNT_FILE"
-printf '%s\\n' "$*" >> "$APT_CALL_LOG_FILE"
-if [[ "$APT_FAIL_MODE" == "always" ]]; then exit 42; fi
-if [[ "$APT_FAIL_MODE" == "first" && "$count" -eq 1 ]]; then exit 42; fi
-exit 0
-\`;
-const NOOP = '#!/usr/bin/env bash\\nexit 0\\n';
+const SUDO = '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$#" -ge 3 && "$1" == "mv" && "$3" == "$SOURCE_TO_BREAK" ]]; then\n  echo "mocked apt source restoration failure" >&2\n  exit 77\nfi\nexec "$@"\n';
+const APT_GET = '#!/usr/bin/env bash\nset -euo pipefail\ncount=0\nif [[ -f "$APT_CALL_COUNT_FILE" ]]; then read -r count < "$APT_CALL_COUNT_FILE"; fi\ncount=$((count + 1))\nprintf "%s\\n" "$count" > "$APT_CALL_COUNT_FILE"\nprintf "%s\\n" "$*" >> "$APT_CALL_LOG_FILE"\nif [[ "$APT_FAIL_MODE" == "always" ]]; then exit 42; fi\nif [[ "$APT_FAIL_MODE" == "first" && "$count" -eq 1 ]]; then exit 42; fi\nexit 0\n';
+const NOOP = '#!/usr/bin/env bash\nexit 0\n';
 
 function createHarness(failureMode = 'none') {
   const root = mkdtempSync(join(tmpdir(), 'openbot-apt-restore-test-'));
@@ -45,9 +28,9 @@ function createHarness(failureMode = 'none') {
   mkdirSync(sourceDir, { recursive: true });
 
   const sources = [
-    ['microsoft-azure.list', 'deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\\n'],
-    ['microsoft-prod.list', 'deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main\\n'],
-    ['ubuntu-extra.list', 'deb http://archive.ubuntu.com/ubuntu noble main\\n'],
+    ['microsoft-azure.list', 'deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\n'],
+    ['microsoft-prod.list', 'deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main\n'],
+    ['ubuntu-extra.list', 'deb http://archive.ubuntu.com/ubuntu noble main\n'],
   ];
   for (const [name, contents] of sources) {
     writeFileSync(join(sourceDir, name), contents);
@@ -100,7 +83,7 @@ function runInstall(env) {
 
 function aptCalls(env) {
   const file = env.APT_CALL_LOG_FILE;
-  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\\n').filter(Boolean) : [];
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : [];
 }
 
 function cleanup(root) {
@@ -139,7 +122,7 @@ test('Linux apt installer preserves the final apt exit status and restores sourc
     const result = runInstall(harness.env);
     assert.equal(result.status, 42, result.stderr);
     assert.equal(aptCalls(harness.env).length, 2, 'update must be attempted exactly twice');
-    assert.match(result.stderr, /failed after 2 bounded attempt\\(s\\) \\(exit 42\\)/);
+    assert.match(result.stderr, /failed after 2 bounded attempt\(s\) \(exit 42\)/);
     for (const [name, contents] of harness.sources) {
       assert.equal(readFileSync(join(harness.sourceDir, name), 'utf8'), contents);
     }
@@ -159,7 +142,7 @@ test('Linux apt installer fails closed and retains the backup when source restor
     const result = runInstall(harness.env);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /could not restore apt source/);
-    const match = result.stderr.match(/apt source backup retained at (.+); restore it manually\\./);
+    const match = result.stderr.match(/apt source backup retained at (.+); restore it manually\./);
     assert.ok(match, result.stderr);
     retainedBackup = match[1];
     assert.ok(existsSync(retainedBackup), 'failed restore backup must remain available');
