@@ -617,6 +617,72 @@ test('renderer: real Settings Engine cards dispatch isolated toggle, redetect, e
     });
   }
 
+  // Exercise the new inventory search and readiness filter through React's
+  // real input/change handlers, then verify the one-click reset restores both
+  // cards. This runs in the native Electron renderer, not only in helper tests.
+  const searchInputReady = await evalJs(`Boolean(document.querySelector('[data-testid="engine-status-search"]'))`);
+  assert.equal(searchInputReady, true, 'Engine search control must be mounted and accessible');
+  await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="engine-status-search"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'Mock CLI');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(
+    `document.querySelectorAll('[data-testid^="engine-status-card-"]').length === 1`,
+    5_000,
+    'search must filter the Engine inventory to the matching custom CLI',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('.engine-status-card__title')?.textContent?.trim() === 'Mock CLI'`),
+    true,
+    'search result must be the matching visible Engine card',
+  );
+
+  await evalJs(`(() => {
+    const input = document.querySelector('[data-testid="engine-status-search"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'no-engine-matches-this-query');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(
+    `!!document.querySelector('[data-testid="engine-status-filter-empty"]')`,
+    5_000,
+    'no-results state must appear when the search has no matches',
+  );
+
+  await evalJs(`(() => {
+    const select = document.querySelector('[data-testid="engine-status-filter"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(select, 'attention');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="engine-status-filter"]')?.value === 'attention'`),
+    true,
+    'native status filter must accept the Needs attention selection',
+  );
+
+  await evalJs(`(() => {
+    const clear = document.querySelector('[data-testid="engine-status-filter-empty"] button');
+    if (!clear) throw new Error('Clear filters action is missing');
+    clear.click();
+    return true;
+  })()`);
+  await waitFor(
+    `document.querySelectorAll('[data-testid^="engine-status-card-"]').length === 2`,
+    5_000,
+    'Clear filters must restore the full Engine inventory',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="engine-status-search"]')?.value === '' && document.querySelector('[data-testid="engine-status-filter"]')?.value === 'all'`),
+    true,
+    'Clear filters must reset both search text and status',
+  );
+
   const cardState = (label) => `(() => {
     const card = [...document.querySelectorAll('.engine-status-card')]
       .find((element) => element.querySelector('.engine-status-card__title')?.textContent?.trim() === ${JSON.stringify(label)});
