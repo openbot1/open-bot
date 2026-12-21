@@ -61,3 +61,9 @@ test('dashboard cards and sections use application theme tokens', () => {
   assert.match(STYLES, /color:\s*var\(--text\)/);
   assert.match(STYLES, /color:\s*var\(--text-dim\)/);
 });
+
+test('loading status uses primary ink on the chat surface in the Paper theme', () => {
+  const loadingRule = STYLES.match(/\.dashboard-view__loading\\s*\\{([^}]+)\\}/);
+  assert.ok(loadingRule, 'loading state has a scoped style rule');
+  assert.match(loadingRule[1], /color:\\s*var\\(--text\\)/);
+});
