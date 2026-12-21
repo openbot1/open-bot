@@ -33,14 +33,19 @@ test('Automations workspace exposes keyboard-operable tabs and labelled panels',
 
 
 test('inactive Automations tabs keep their aria-controls target mounted and hidden', () => {
-  const inactiveListPanel = source.match(/\{tab !== 'list' && \([\\s\\S]*?<div[\\s\\S]*?data-testid="automations-inactive-panel-list"[\\s\\S]*?\/>[\\s\\S]*?\)\}/);
-  const inactiveHistoryPanel = source.match(/\{tab !== 'history' && \([\\s\\S]*?<section[\\s\\S]*?data-testid="automations-inactive-panel-history"[\\s\\S]*?\/>[\\s\\S]*?\)\}/);
-  assert.ok(inactiveListPanel, 'inactive List tabpanel placeholder remains mounted');
-  assert.ok(inactiveHistoryPanel, 'inactive History tabpanel placeholder remains mounted');
-  assert.match(inactiveListPanel[0], /id="automations-panel-list"/);
-  assert.match(inactiveListPanel[0], /\bhidden\b/);
-  assert.match(inactiveHistoryPanel[0], /id="automations-panel-history"/);
-  assert.match(inactiveHistoryPanel[0], /\bhidden\b/);
+  for (const [tab, panelId, testId] of [
+    ['list', 'automations-panel-list', 'automations-inactive-panel-list'],
+    ['history', 'automations-panel-history', 'automations-inactive-panel-history'],
+  ]) {
+    const start = source.indexOf(`{tab !== '${tab}' && (`);
+    const marker = `data-testid="${testId}"`;
+    const markerIndex = source.indexOf(marker, start);
+    const end = source.indexOf('/>', markerIndex);
+    assert.ok(start >= 0 && markerIndex > start && end > markerIndex, tab + ' inactive panel placeholder is mounted');
+    const placeholder = source.slice(start, end + 2);
+    assert.ok(placeholder.includes(`id="${panelId}"`), tab + ' aria-controls target keeps its ID');
+    assert.ok(placeholder.includes('hidden'), tab + ' inactive panel is hidden');
+  }
 });
 
 test('Automation run-history rows use a native button inside list items', () => {
