@@ -1582,6 +1582,7 @@
   "computers.ram": "RAM",
   "computers.ramAlloc": "RAM allouée",
   "computers.ramFree": "libre",
+  "computers.resourceUsedPercent": "{percent} % utilisé",
   "computers.rejectedReason": "Raison",
   "computers.rejectedTitle": "Allocation impossible",
   "computers.resume": "Reprendre",

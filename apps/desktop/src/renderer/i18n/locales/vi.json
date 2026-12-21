@@ -1582,6 +1582,7 @@
   "computers.ram": "RAM",
   "computers.ramAlloc": "RAM đã cấp",
   "computers.ramFree": "trống",
+  "computers.resourceUsedPercent": "{percent}% đã dùng",
   "computers.rejectedReason": "Lý do",
   "computers.rejectedTitle": "Không cấp được",
   "computers.resume": "Chạy lại",

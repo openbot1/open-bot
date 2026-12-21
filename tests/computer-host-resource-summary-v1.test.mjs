@@ -121,3 +121,10 @@ test('Computers actions consistently use the shared button component styles', ()
     assert.match(button, /\bclassName="btn(?:\s+(?:secondary|danger))?"/, button);
   }
 });
+
+
+test('progressbar value text is localized instead of hard-coded English', () => {
+  assert.match(COMPONENT, /valueText=\{t\('computers\.resourceUsedPercent', \{ percent: memoryUsed \}\)\}/);
+  assert.match(COMPONENT, /valueText=\{t\('computers\.resourceUsedPercent', \{ percent: used \}\)\}/);
+  assert.doesNotMatch(COMPONENT, /\$\{(?:memoryUsed|used)\}% used/);
+});

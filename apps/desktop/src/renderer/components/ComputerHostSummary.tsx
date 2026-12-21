@@ -107,7 +107,7 @@ export default function ComputerHostSummary({ profile }: Props) {
               <ResourceMeter
                 label={t('computers.ram')}
                 value={memoryUsed}
-                valueText={`${memoryUsed}% used`}
+                valueText={t('computers.resourceUsedPercent', { percent: memoryUsed })}
                 testId="computer-host-memory-used"
               />
             </div>
@@ -139,7 +139,7 @@ export default function ComputerHostSummary({ profile }: Props) {
                       <ResourceMeter
                         label={label}
                         value={used}
-                        valueText={`${used}% used`}
+                        valueText={t('computers.resourceUsedPercent', { percent: used })}
                         testId="computer-host-disk-used"
                       />
                     )}

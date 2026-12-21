@@ -1582,6 +1582,7 @@
   "computers.ram": "RAM",
   "computers.ramAlloc": "RAM asignada",
   "computers.ramFree": "libre",
+  "computers.resourceUsedPercent": "{percent}% utilizado",
   "computers.rejectedReason": "Motivo",
   "computers.rejectedTitle": "No se pudo asignar",
   "computers.resume": "Reanudar",
