@@ -59,18 +59,24 @@ test('Computers host probe delegates to a read-only summary component', () => {
   assert.doesNotMatch(COMPONENT, /window\.openBot|setBotTool|computers:/);
 });
 
-test('CPU, RAM and disk meters expose bounded accessible progress semantics', () => {
+test('RAM and disk meters expose bounded accessible progress semantics', () => {
   assert.match(COMPONENT, /role="progressbar"/);
   assert.match(COMPONENT, /aria-label=\{label\}/);
   assert.match(COMPONENT, /aria-valuemin=\{0\}/);
   assert.match(COMPONENT, /aria-valuemax=\{100\}/);
   assert.match(COMPONENT, /aria-valuenow=\{value\}/);
   assert.match(COMPONENT, /aria-valuetext=\{valueText\}/);
-  assert.match(COMPONENT, /data-testid="computer-host-cpu-load"/);
   assert.match(COMPONENT, /data-testid="computer-host-memory-used"/);
   assert.match(COMPONENT, /data-testid="computer-host-disk-used"/);
   assert.match(COMPONENT, /usedPercentFromFreeRatio\(profile\.memory\.freeRatio\)/);
   assert.match(COMPONENT, /usedPercentFromFreeRatio\(disk\.freeRatio\)/);
+});
+
+test('normalized one-minute load average is not misrepresented as CPU utilization percent', () => {
+  assert.match(COMPONENT, /loadPerCore is the one-minute load average divided by logical cores/);
+  assert.match(COMPONENT, /profile\.cpu\.loadPerCore\.toFixed\(2\)/);
+  assert.match(COMPONENT, /\$\{cpuLoadPerCore\} \/ core/);
+  assert.doesNotMatch(COMPONENT, /cpuLoadPerCore[^\n]*%/);
 });
 
 test('host metadata, virtualization, GPUs and warnings remain visible', () => {
