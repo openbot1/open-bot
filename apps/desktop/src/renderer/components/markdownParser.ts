@@ -53,7 +53,14 @@ export function isSafeLinkUrl(href: string): boolean {
 export function isSafeImageUrl(src: string): boolean {
   const value = src.trim();
   if (!value || CONTROL_CHARS.test(value)) return false;
-  return /^https?:\/\//i.test(value);
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:')
+      && !url.username
+      && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 /** Inline child tokens of a marked token, if any. */
