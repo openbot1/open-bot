@@ -180,6 +180,10 @@ jobs:
       - name: Fleet manager registry mutations wait for audit lease
         run: node --test tests/fleet-manager-registry-audit-lock-contention-v1.test.mjs
 
+      # Workspace creation and removal also reserve business state under the same audit lease.
+      - name: Fleet workspace create and remove wait for audit lease
+        run: node --test tests/fleet-workspace-create-remove-audit-lock-contention-v1.test.mjs
+
       # Multiple independent FleetManager processes update one shared registry.
       - name: Fleet registry mutations serialize across independent processes
         run: node --test --test-name-pattern="independent processes serialize Fleet registry mutations" tests/fleet-manager.test.mjs
