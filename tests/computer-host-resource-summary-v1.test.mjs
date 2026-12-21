@@ -81,8 +81,24 @@ test('RAM and disk meters expose bounded accessible progress semantics', () => {
 test('normalized one-minute load average is not misrepresented as CPU utilization percent', () => {
   assert.match(COMPONENT, /loadPerCore is the one-minute load average divided by logical cores/);
   assert.match(COMPONENT, /Math.max\(0, profile\.cpu\.loadPerCore\)\.toFixed\(2\)/);
-  assert.match(COMPONENT, /\$\{cpuLoadPerCore\} \/ core/);
+  assert.match(COMPONENT, /t\('computers\.loadPerCore', \{ ratio: cpuLoadPerCore \}\)/);
   assert.doesNotMatch(COMPONENT, /cpuLoadPerCore[^\n]*%/);
+});
+
+test('logical core count and one-minute load-per-core labels are translated in all supported locales', () => {
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      path.join(REPO, 'apps/desktop/src/renderer/i18n/locales', locale + '.json'),
+      'utf8',
+    ));
+    assert.equal(typeof messages['computers.logicalCores'], 'string', locale + ' logical-core label');
+    assert.ok(messages['computers.logicalCores'].includes('{count}'), locale + ' logical-core count placeholder');
+    assert.equal(typeof messages['computers.loadPerCore'], 'string', locale + ' load-per-core label');
+    assert.ok(messages['computers.loadPerCore'].includes('{ratio}'), locale + ' load-per-core ratio placeholder');
+  }
+  assert.match(COMPONENT, /t\('computers\.logicalCores', \{ count: profile\.cpu\.logicalCores \}\)/);
+  assert.match(COMPONENT, /t\('computers\.loadPerCore', \{ ratio: cpuLoadPerCore \}\)/);
+  assert.doesNotMatch(COMPONENT, /\\$\{profile\.cpu\.logicalCores\} core/);
 });
 
 test('host metadata, virtualization, GPUs and warnings remain visible', () => {
