@@ -244,10 +244,19 @@ export class WorkspaceSnapshotStore {
     }
     // Reject non-portable or malformed path names before creating a partial snapshot.
     for (const file of files) validateManifestPath(toRelPath(filesDir, file));
+    // Do not let a planted snapshots/ symlink redirect new snapshot writes
+    // outside the workspace. Validate before creating anything, then re-check
+    // the created directory and use exclusive mkdirs for the snapshot identity.
+    const snapshotsRoot = resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, false);
+    fs.mkdirSync(snapshotsRoot, { recursive: true });
+    resolveSnapshotPath(meta.dir, SNAPSHOTS_REL_DIR, true);
+
     const id = `snap-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
-    const dir = snapshotDir(meta.dir, id);
-    const snapFilesDir = path.join(dir, 'files');
-    fs.mkdirSync(snapFilesDir, { recursive: true });
+    const dir = resolveSnapshotPath(snapshotsRoot, id, false);
+    fs.mkdirSync(dir);
+    const snapFilesDir = resolveSnapshotPath(dir, 'files', false);
+    fs.mkdirSync(snapFilesDir);
+    resolveSnapshotPath(dir, 'files', true);
     const manifest: WorkspaceSnapshotManifestEntry[] = [];
     let totalBytes = 0;
     for (const file of files) {
