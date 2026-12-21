@@ -377,8 +377,16 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     }, null, 2) + '\n');
   }
 
-  // Run once, then verify the busy control cannot dispatch a second IPC call.
-  assert.equal(await clickTestId('automation-run-now'), true, 'clicking run now');
+  // Send two activations within the same renderer task so the second arrives
+  // before a React disabled-state render can guard it. The synchronous ref
+  // reservation must reject the duplicate before a second IPC request.
+  assert.equal(await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="automation-run-now"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return true;
+  })()`), true, 'dispatching two same-task Run now activations');
   await waitFor(
     `(() => {
       const button = document.querySelector('[data-testid="automation-run-now"]');
@@ -388,14 +396,6 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     5_000,
     'Run now becomes disabled and announces Running immediately',
   );
-  assert.equal(await evalJs(`(() => {
-    const button = document.querySelector('[data-testid="automation-run-now"]');
-    if (!button?.disabled || button.getAttribute('aria-busy') !== 'true') return false;
-    // A synthetic second activation bypasses the browser's disabled-button
-    // suppression and exercises the renderer's synchronous reservation guard.
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    return true;
-  })()`), true, 'dispatching a second Run now activation while the first is pending');
   await pressKey('End', 35);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
