@@ -106,7 +106,7 @@ test('FleetManager.suspendWorkspace waits for audit lease before stopping worker
         "import { existsSync } from 'node:fs';",
         'import { withFleetAuditTransactionAsync } from ' + JSON.stringify(moduleUrl) + ';',
         'await withFleetAuditTransactionAsync(' + JSON.stringify(rootDir) + ', { actor: "lock-holder", action: "test.lock-holder", target: "workspace-suspend" }, async () => {',
-        "  process.stdout.write('FLEET_SUSPEND_AUDIT_LOCK_HELD\\\\n');",
+        "  process.stdout.write('FLEET_SUSPEND_AUDIT_LOCK_HELD\\n');",
         '  const deadline = Date.now() + 20000;',
         '  while (!existsSync(' + JSON.stringify(releasePath) + ')) {',
         "    if (Date.now() >= deadline) throw new Error('test did not release workspace-suspend audit lease');",
@@ -127,10 +127,10 @@ test('FleetManager.suspendWorkspace waits for audit lease before stopping worker
       const writerSource = [
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
-        "process.stdout.write('FLEET_SUSPEND_ATTEMPTING\\\\n');",
+        "process.stdout.write('FLEET_SUSPEND_ATTEMPTING\\n');",
         'const result = await manager.suspendWorkspace(' + JSON.stringify(workspace.id) + ', "operator");',
         "if (result.status !== 'suspended' || result.serviceState !== 'stopped') throw new Error('suspendWorkspace did not confirm stopped + suspended state');",
-        "process.stdout.write('FLEET_SUSPEND_COMPLETED\\\\n');",
+        "process.stdout.write('FLEET_SUSPEND_COMPLETED\\n');",
         'await manager.dispose();',
       ].join('\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
