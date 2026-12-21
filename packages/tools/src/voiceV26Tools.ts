@@ -971,8 +971,16 @@ export function createVoiceV26Tools(opts: VoiceV26ToolOptions = {}): Tool[] {
           const session = opts.getSession?.(sessionId) ?? sessions.get(sessionId);
           if (session) {
             try {
+              // Session state owns turn/floor/provider/latency. The audio meter
+              // is intentionally a separate StatusPanelV26 object, so combine
+              // its latest sample without replacing the session-owned fields.
+              const panel = needPanel(sessionId);
+              const snapshot = session.statusSnapshot(Date.now());
+              const level = panel.currentLevel() ?? panel.snapshotNow()?.level ?? null;
+              const combined = { ...snapshot, level };
+              panel.update(combined);
               // Host timestamp orders observations; inputs remain local/synthetic.
-              opts.onStatusChanged?.(session.statusSnapshot(Date.now()));
+              opts.onStatusChanged?.(combined);
             } catch {
               // UI telemetry must never fail an otherwise successful tool call.
             }

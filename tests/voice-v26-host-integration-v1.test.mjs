@@ -11,6 +11,8 @@ test('Voice v26 tool host emits only a read-only snapshot after tool execution',
   const tools = read('packages/tools/src/voiceV26Tools.ts');
   assert.match(tools, /onStatusChanged\?: \(snapshot: VoiceV26StatusSnapshot\) => void/);
   assert.match(tools, /session\.statusSnapshot\(Date\.now\(\)\)/);
+  assert.match(tools, /panel\.currentLevel\(\) \?\? panel\.snapshotNow\(\)\?\.level/);
+  assert.match(tools, /panel\.update\(combined\)/);
   assert.match(tools, /opts\.onStatusChanged\?\./);
   assert.match(tools, /return result;/);
 });
