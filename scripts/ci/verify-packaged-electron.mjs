@@ -373,34 +373,34 @@ try {
 
   // Verify the real Memory workspace at a narrow viewport. The packaged
   // security checks above remain in this same process/session.
-  const memoryNavOpened = await evaluate(\`(() => {
+  const memoryNavOpened = await evaluate(`(() => {
     const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
     if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
     menu.click();
     return true;
-  })()\`);
+  })()`);
   assert.equal(memoryNavOpened, true, 'packaged navigation menu must open for Memory');
 
   const memoryNavDeadline = Date.now() + 5_000;
   let memoryNavReady = false;
   while (Date.now() < memoryNavDeadline) {
-    memoryNavReady = await evaluate(\`Boolean(
+    memoryNavReady = await evaluate(`Boolean(
       document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]')
-    )\`);
+    )`);
     if (memoryNavReady) break;
     await sleep(100);
   }
   assert.equal(memoryNavReady, true, 'packaged navigation menu must expose Memory');
-  await evaluate(\`(() => {
+  await evaluate(`(() => {
     const item = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]');
     item.click();
     return true;
-  })()\`);
+  })()`);
 
   const memoryDeadline = Date.now() + 20_000;
   let memoryReady = false;
   while (Date.now() < memoryDeadline) {
-    memoryReady = await evaluate(\`Boolean(document.querySelector('.memory-workspace [role="tablist"]'))\`);
+    memoryReady = await evaluate(`Boolean(document.querySelector('.memory-workspace [role="tablist"]'))`);
     if (memoryReady) break;
     await sleep(200);
   }
@@ -418,16 +418,16 @@ try {
     });
     memoryMetricsApplied = true;
 
-    const sidebarCollapsed = await evaluate(\`(() => {
+    const sidebarCollapsed = await evaluate(`(() => {
       const sidebar = document.querySelector('[data-testid="sidebar"]');
       const toggle = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
       if (!sidebar || !toggle) return false;
       if (!sidebar.classList.contains('collapsed')) toggle.click();
       return true;
-    })()\`);
+    })()`);
     assert.equal(sidebarCollapsed, true, 'Memory mobile viewport must expose the sidebar collapse control');
 
-    const memorySurface = await evaluate(\`(() => {
+    const memorySurface = await evaluate(`(() => {
       const workspace = document.querySelector('.memory-workspace');
       const tablist = workspace?.querySelector('[role="tablist"]');
       const tabs = Array.from(tablist?.querySelectorAll('[role="tab"]') ?? []);
@@ -445,7 +445,7 @@ try {
         documentWidth: document.documentElement.scrollWidth,
         sidebarCollapsed: document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed') === true,
       };
-    })()\`);
+    })()`);
     assert.ok(memorySurface, 'Memory workspace must expose its mobile navigation surface');
     assert.equal(memorySurface.tabCount, 14, 'Memory workspace must render all 14 tab destinations');
     assert.equal(memorySurface.selectedCount, 1, 'Memory workspace must expose exactly one selected tab');
@@ -457,11 +457,11 @@ try {
 
     const firstTabId = memorySurface.firstTabId;
     assert.ok(firstTabId, 'Memory workspace must expose a first tab id');
-    const focusStart = await evaluate(\`(() => {
+    const focusStart = await evaluate(`(() => {
       const first = document.getElementById('${firstTabId}');
       first?.focus();
       return { focusedFirst: Boolean(first && document.activeElement?.id === first.id) };
-    })()\`);
+    })()`);
     assert.equal(focusStart.focusedFirst, true, 'Memory first tab must be keyboard focusable');
 
     const keyDown = await sendCommand('Input.dispatchKeyEvent', {
@@ -479,10 +479,10 @@ try {
       nativeVirtualKeyCode: 35,
     });
     await sleep(100);
-    const focusedLast = await evaluate(\`(() => {
+    const focusedLast = await evaluate(`(() => {
       const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
       return tabs.length > 0 && document.activeElement?.id === tabs[tabs.length - 1]?.id;
-    })()\`);
+    })()`);
     assert.equal(focusedLast, true, 'End key must move focus to the last Memory tab');
   } finally {
     if (memoryMetricsApplied) {
