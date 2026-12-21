@@ -1207,6 +1207,22 @@ export class Vault {
     return plaintext.toString('utf8');
   }
 
+  /**
+   * Read only the persisted, encrypted Vault entry, ignoring any session-only
+   * shadow. Startup migrations use this to prove a destination survives restart
+   * before deleting a durable legacy source. Expired disk entries are treated
+   * as absent; this read does not mutate the store.
+   */
+  getDurableSecret(namespace: string, key: string): string | null {
+    assertName(namespace, 'namespace');
+    assertName(key, 'key');
+    const composite = `${namespace}:${key}`;
+    const stored = this.secrets[composite];
+    if (stored === undefined || this.isExpired(composite)) return null;
+    const plaintext = this.encryptor.decrypt(Buffer.from(stored, 'base64'));
+    return plaintext.toString('utf8');
+  }
+
   /** Returns true when a secret was removed, false when it did not exist. */
   deleteSecret(namespace: string, key: string): boolean {
     assertName(namespace, 'namespace');
