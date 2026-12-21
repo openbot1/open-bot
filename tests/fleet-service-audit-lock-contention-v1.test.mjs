@@ -99,6 +99,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
     holder.stderr.setEncoding('utf8');
     holder.stderr.on('data', (chunk) => { holderStderr += chunk; });
     let writer;
+    let writerCompleted = false;
     try {
       await waitForMarker(holder, 'FLEET_SERVICE_AUDIT_LOCK_HELD\\n', () => holderStderr);
       const writerSource = `
@@ -147,6 +148,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
       await waitForExit(holder);
       const exit = await writerExit;
       assert.equal(exit.code, 0, 'the service writer must finish start + stop cleanly');
+      writerCompleted = true;
       assert.equal(existsSync(spawnMarkerPath), true, 'the worker may spawn after the transaction lease is released');
 
       const events = readFleetAuditEvents(rootDir);
@@ -165,7 +167,7 @@ test('FleetManager.startService does not spawn a worker before acquiring the sha
     } finally {
       if (writer && writer.exitCode === null && writer.signalCode === null) writer.kill();
       if (holder.exitCode === null && holder.signalCode === null) holder.kill();
-      if (existsSync(spawnMarkerPath)) {
+      if (!writerCompleted && existsSync(spawnMarkerPath)) {
         const pid = Number(readFileSync(spawnMarkerPath, 'utf8'));
         if (Number.isInteger(pid) && pid > 0) {
           try { process.kill(pid, 'SIGTERM'); } catch { /* worker already exited */ }
