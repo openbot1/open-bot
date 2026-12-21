@@ -65,6 +65,7 @@ import {
   type VoiceV26DegradedLevel,
   type VoiceV26LatencyStage,
   type VoiceV26ProviderKind,
+  type VoiceV26StatusSnapshot,
 } from '@open-bot/core';
 
 function errorResult(message: string): string {
@@ -157,6 +158,10 @@ export interface VoiceV26ToolOptions {
   getPanel?: (sessionId: string) => StatusPanelV26 | null;
   /** Shared session accessor (per session). */
   getSession?: (sessionId: string) => VoiceSessionV26 | null;
+  /** Host-owned, read-only status snapshot sink for the desktop UI. */
+  onStatusChanged?: (snapshot: VoiceV26StatusSnapshot) => void;
+  /** Remove a session from the read-only desktop status cache after close. */
+  onSessionClosed?: (sessionId: string) => void;
   bargeInOptions?: Partial<BargeInV26Options>;
   turnTakingOptions?: Partial<TurnTakingV26Options>;
   latencyOptions?: Partial<LatencyBudgetV26Options>;
@@ -954,7 +959,46 @@ export function createVoiceV26Tools(opts: VoiceV26ToolOptions = {}): Tool[] {
     },
   };
 
-  return [bargeInTool, turnTool, latencyTool, providersTool, sessionTool, statusTool, audioTool, reportTool];
+  const tools = [bargeInTool, turnTool, latencyTool, providersTool, sessionTool, statusTool, audioTool, reportTool];
+  if (opts.onStatusChanged || opts.onSessionClosed) {
+    for (const tool of tools) {
+      const execute = tool.execute.bind(tool);
+      tool.execute = async (args, context) => {
+        const result = await execute(args, context);
+        const sessionId =
+          args !== null && typeof args === 'object' && typeof args.sessionId === 'string'
+            ? args.sessionId.trim()
+            : '';
+        if (sessionId !== '') {
+          const session = opts.getSession?.(sessionId) ?? sessions.get(sessionId);
+          if (session) {
+            try {
+              // A delayed status/audio tool may complete after a parallel close.
+              // Never publish a new snapshot for an already-closed session.
+              if (session.snapshot().closedAtMs !== null) {
+                opts.onSessionClosed?.(sessionId);
+                return result;
+              }
+              // Session state owns turn/floor/provider/latency. The audio meter
+              // is intentionally a separate StatusPanelV26 object, so combine
+              // its latest sample without replacing the session-owned fields.
+              const panel = needPanel(sessionId);
+              const snapshot = session.statusSnapshot(Date.now());
+              const level = panel.currentLevel() ?? panel.snapshotNow()?.level ?? null;
+              const combined = { ...snapshot, level };
+              panel.update(combined);
+              // Host timestamp orders observations; inputs remain local/synthetic.
+              opts.onStatusChanged?.(combined);
+            } catch {
+              // UI telemetry must never fail an otherwise successful tool call.
+            }
+          }
+        }
+        return result;
+      };
+    }
+  }
+  return tools;
 }
 
 export const VOICE_V26_TOOLS: Tool[] = createVoiceV26Tools();

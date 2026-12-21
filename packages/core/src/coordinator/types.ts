@@ -168,7 +168,11 @@ export type AgentEventKind =
    * Main forward về renderer (`internet:watch-changed`) và bắn OS
    * notification kind `watch-change`.
    */
-  | 'internet.watch-changed';
+  | 'internet.watch-changed'
+  /** Read-only Voice v26 session telemetry emitted by the tool host. */
+  | 'voice-v26.status'
+  /** Remove one closed session from the read-only Voice v26 desktop inventory. */
+  | 'voice-v26.closed';
 
 /** One forwarded agent event, always scoped to a bot. */
 export interface AgentEvent {

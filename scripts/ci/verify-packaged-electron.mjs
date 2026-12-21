@@ -357,7 +357,269 @@ try {
   assert.ok(vaultSection.title.length > 0, 'Vault section title must be localized and visible');
   assert.equal(vaultSection.visible, true, 'Vault section must be visible in packaged Settings');
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser egress IPC, Security → Vault and Browser status card are live.`);
+  // Navigate through the real desktop sidebar to the Voice sessions workspace,
+  // then open the new Voice v26 route through its visible button.
+  const voiceMenuOpened = await evaluate(`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
+    menu.click();
+    return true;
+  })()`);
+  assert.equal(voiceMenuOpened, true, 'packaged sidebar navigation menu must open for Voice');
+
+  const voiceNavDeadline = Date.now() + 5_000;
+  let voiceNavReady = false;
+  while (Date.now() < voiceNavDeadline) {
+    voiceNavReady = await evaluate(`Boolean(
+      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="voice-sessions"]')
+    )`);
+    if (voiceNavReady) break;
+    await sleep(100);
+  }
+  assert.equal(voiceNavReady, true, 'packaged navigation must expose Voice sessions');
+  await evaluate(`(() => {
+    const voice = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="voice-sessions"]');
+    if (!voice) throw new Error('Voice sessions navigation item is missing');
+    voice.click();
+    return true;
+  })()`);
+
+  const voiceButtonDeadline = Date.now() + 10_000;
+  let voiceButtonReady = false;
+  while (Date.now() < voiceButtonDeadline) {
+    voiceButtonReady = await evaluate(`Boolean(document.querySelector('[data-testid="voice-v26-open"]'))`);
+    if (voiceButtonReady) break;
+    await sleep(100);
+  }
+  assert.equal(voiceButtonReady, true, 'packaged Voice sessions panel must expose the Voice v26 entry action');
+  await evaluate(`(() => {
+    const button = document.querySelector('[data-testid="voice-v26-open"]');
+    if (!button || button.disabled) throw new Error('Voice v26 entry action is unavailable');
+    button.click();
+    return true;
+  })()`);
+
+  const voiceWorkspaceDeadline = Date.now() + 10_000;
+  let voiceWorkspace = null;
+  while (Date.now() < voiceWorkspaceDeadline) {
+    voiceWorkspace = await evaluate(`(() => {
+      const root = document.querySelector('[data-testid=voice-v26-workspace]');
+      const panel = document.querySelector('[data-testid="voice-status-panel-v26"]');
+      const empty = document.querySelector('[data-testid=voice-v26-empty]');
+      return {
+        mounted: Boolean(root),
+        panel: Boolean(panel),
+        emptyText: empty?.textContent?.trim() ?? '',
+        emptyRole: empty?.getAttribute('role') ?? '',
+        simulationDisclosure: root?.querySelector('[data-testid="voice-v26-simulation-disclosure"]')?.textContent?.trim() ?? '',
+        demo: Boolean(root?.querySelector('.voice-v26-demo')),
+      };
+    })()`);
+    if (voiceWorkspace?.mounted && voiceWorkspace?.emptyText) break;
+    await sleep(150);
+  }
+  assert.equal(voiceWorkspace?.mounted, true, 'packaged desktop must mount the Voice v26 workspace route');
+  assert.equal(voiceWorkspace?.panel, true, 'Voice v26 workspace must mount its read-only status panel');
+  assert.ok(voiceWorkspace?.emptyText.length > 0, 'empty session state must be explicitly visible');
+  assert.equal(voiceWorkspace?.emptyRole, 'status', 'empty session state must be announced as a status');
+  assert.ok(voiceWorkspace?.simulationDisclosure.length >= 30,
+    'Voice v26 simulation disclosure must be visible and non-empty in the selected app locale');
+  assert.equal(voiceWorkspace?.demo, false, 'empty host state must never be silently replaced by demo data');
+
+  const voiceApiState = await evaluate(`(async () => {
+    const list = window.openBot?.voiceV26List;
+    if (typeof list !== 'function') throw new Error('Read-only voiceV26List preload API is missing');
+    const rows = await list();
+    return {
+      array: Array.isArray(rows),
+      count: Array.isArray(rows) ? rows.length : -1,
+      startApi: typeof window.openBot?.voiceV26Start,
+      stopApi: typeof window.openBot?.voiceV26Stop,
+    };
+  })()`);
+  assert.equal(voiceApiState?.array, true, 'Voice v26 list IPC must return an array through the preload bridge');
+  assert.equal(voiceApiState?.count, 0, 'isolated packaged profile must start with no Voice v26 sessions');
+  assert.equal(voiceApiState?.startApi, 'undefined', 'renderer must not receive a Voice v26 start/control API');
+  assert.equal(voiceApiState?.stopApi, 'undefined', 'renderer must not receive a Voice v26 stop/control API');
+
+  // Exercise a populated Voice v26 session through the real local Harness
+  // run-tool path. The renderer still receives only voiceV26List snapshots;
+  // no test-only or renderer-controlled Voice session IPC is introduced.
+  let smokeBotId = '';
+  let createdSmokeBot = false;
+  let smokeSessionMayBeOpen = false;
+  const smokeRoutineIds = new Set();
+  const smokeSessionId = 'packaged-voice-v26-' + platform + '-' + Date.now();
+
+  const runVoiceTool = async (tool, args, label) => {
+    const routine = await evaluate("window.openBot.createHarnessRoutine(" + JSON.stringify({
+      botId: smokeBotId,
+      name: 'Packaged Voice v26 ' + label,
+      description: 'Ephemeral packaged smoke routine using the existing local Harness run-tool path.',
+      trigger: { kind: 'manual' },
+      action: { kind: 'run-tool', tool, args },
+      enabled: true,
+      maxAttempts: 1,
+      retryBackoffMs: 0,
+      maxQueuedRuns: 1,
+    }) + ")");
+    if (!routine?.id) throw new Error('Harness did not create Voice v26 routine: ' + label);
+    smokeRoutineIds.add(routine.id);
+    try {
+      const queued = await evaluate("window.openBot.runHarnessRoutineNow(" + JSON.stringify(routine.id) + ")");
+      if (!queued?.id) throw new Error('Harness did not enqueue Voice v26 routine: ' + label);
+      const completed = await evaluate(
+        "(async () => {"
+        + "const routineId = " + JSON.stringify(routine.id) + ";"
+        + "const runId = " + JSON.stringify(queued.id) + ";"
+        + "const deadline = Date.now() + 15_000;"
+        + "while (Date.now() < deadline) {"
+        + "const runs = await window.openBot.listHarnessRoutineRuns(routineId);"
+        + "const run = Array.isArray(runs) ? runs.find((item) => item.id === runId) : null;"
+        + "if (run && ['ok', 'error', 'skipped'].includes(run.status)) return run;"
+        + "await new Promise((resolve) => setTimeout(resolve, 100));"
+        + "}"
+        + "throw new Error('Harness Voice v26 run timed out: ' + routineId + '/' + runId);"
+        + "})()"
+      );
+      assert.equal(completed?.status, 'ok',
+        'Harness Voice v26 ' + label + ' run must succeed: ' + (completed?.error ?? completed?.status ?? 'missing run'));
+      if (typeof completed.output === 'string' && completed.output.startsWith('Error:')) {
+        throw new Error('Voice v26 ' + label + ' tool returned an error: ' + completed.output);
+      }
+      return completed;
+    } finally {
+      await evaluate("window.openBot.deleteHarnessRoutine(" + JSON.stringify(routine.id) + ")").catch(() => false);
+      smokeRoutineIds.delete(routine.id);
+    }
+  };
+
+  try {
+    const setup = await evaluate("(async () => {"
+      + "const api = window.openBot;"
+      + "const existing = await api.listBots();"
+      + "let bot = Array.isArray(existing) ? existing[0] : null;"
+      + "let created = false;"
+      + "if (!bot) { bot = await api.createBot({ name: 'Packaged Voice v26 smoke', providerId: 'xai' }); created = true; }"
+      + "if (!bot || !bot.id) throw new Error('No bot available for the packaged Voice v26 Harness smoke');"
+      // Initializes the real coordinator/runtime without sending a chat turn.
+      + "const catalog = await api.listBotTools(bot.id);"
+      + "return { botId: bot.id, created, hasVoiceTool: JSON.stringify(catalog).includes('voice_v26_session') };"
+      + "})()");
+    smokeBotId = setup?.botId ?? '';
+    createdSmokeBot = setup?.created === true;
+    assert.ok(smokeBotId, 'isolated packaged profile must provide a bot for the Harness tool path');
+    assert.equal(setup?.hasVoiceTool, true, 'initialized coordinator tool catalog must include voice_v26_session');
+
+    // Mark cleanup necessary before opening, so even a partially completed
+    // routine is followed by a best-effort close before the temporary bot is deleted.
+    smokeSessionMayBeOpen = true;
+    const opened = await runVoiceTool('voice_v26_session', {
+      action: 'open', sessionId: smokeSessionId, atMs: 0,
+    }, 'open');
+    const openedOutput = JSON.parse(opened.output ?? '{}');
+    assert.equal(openedOutput.ok, true, 'local Voice v26 session tool must open the synthetic session');
+
+    const hostDeadline = Date.now() + 10_000;
+    let hostEntry = null;
+    while (Date.now() < hostDeadline) {
+      const rows = await evaluate("window.openBot.voiceV26List()");
+      hostEntry = Array.isArray(rows)
+        ? rows.find((row) => row.botId === smokeBotId && row.snapshot?.sessionId === smokeSessionId)
+        : null;
+      if (hostEntry) break;
+      await sleep(150);
+    }
+    assert.ok(hostEntry, 'coordinator tool execution must publish a populated host-owned Voice v26 snapshot');
+    assert.ok(Number.isFinite(hostEntry.snapshot.budgetMs) && hostEntry.snapshot.budgetMs > 0,
+      'Voice v26 session snapshot must expose a positive latency budget');
+
+    await runVoiceTool('voice_v26_session', {
+      action: 'turn-latency',
+      sessionId: smokeSessionId,
+      turnId: 'packaged-smoke-turn',
+      sttMs: 250,
+      modelMs: hostEntry.snapshot.budgetMs * 2,
+      ttsMs: 250,
+      atMs: 2_000,
+    }, 'latency');
+    await runVoiceTool('voice_v26_status', {
+      action: 'feed-level',
+      sessionId: smokeSessionId,
+      level: 0.72,
+      speaking: 'true',
+      atMs: 2_100,
+    }, 'audio-level');
+
+    const liveDeadline = Date.now() + 12_000;
+    let livePanel = null;
+    while (Date.now() < liveDeadline) {
+      livePanel = await evaluate("(() => {"
+        + "const root = document.querySelector('[data-testid=voice-v26-workspace]');"
+        + "const latency = root?.querySelector('[data-testid=voice-v26-latency-meter]');"
+        + "const audio = root?.querySelector('[data-testid=voice-v26-audio-meter]');"
+        + "const resource = root?.querySelector('.voice-v26-detail--resource code');"
+        + "return { populated: Boolean(root && latency && audio),"
+        + " empty: Boolean(root?.querySelector('[data-testid=voice-v26-empty]')),"
+        + " latencyRole: latency?.getAttribute('role') ?? '',"
+        + " latencyNow: latency?.getAttribute('aria-valuenow') ?? '',"
+        + " latencyText: latency?.getAttribute('aria-valuetext') ?? '',"
+        + " overBudget: Boolean(latency?.classList.contains('is-over')),"
+        + " audioRole: audio?.getAttribute('role') ?? '',"
+        + " audioNow: audio?.getAttribute('aria-valuenow') ?? '',"
+        + " resourceText: resource?.textContent ?? '' };"
+        + "})()");
+      if (livePanel?.populated) break;
+      await sleep(200);
+    }
+    assert.equal(livePanel?.populated, true,
+      'real coordinator snapshot must reach packaged Voice v26 renderer and mount both meters');
+    assert.equal(livePanel?.empty, false, 'populated Voice v26 view must replace its empty state');
+    assert.equal(livePanel?.latencyRole, 'meter', 'latency budget indicator must keep meter semantics');
+    assert.equal(livePanel?.latencyNow, '100', 'over-budget latency must clamp accessible meter at 100');
+    assert.match(livePanel?.latencyText ?? '', /[\d,]+ms\s*\/\s*[\d,]+ms/i,
+      'latency meter must announce observed milliseconds and configured budget');
+    assert.equal(livePanel?.overBudget, true, 'latency beyond budget must expose the over-budget visual state');
+    assert.equal(livePanel?.audioRole, 'meter', 'synthetic level must reach the accessible audio meter');
+    assert.ok(Number(livePanel?.audioNow) > 0, 'synthetic audio meter must expose a non-zero sample');
+    assert.ok(livePanel?.resourceText.includes(smokeSessionId),
+      'populated Voice panel must identify the coordinator session in its resource URI');
+
+    await runVoiceTool('voice_v26_session', {
+      action: 'close', sessionId: smokeSessionId, atMs: 15_000,
+    }, 'close');
+    smokeSessionMayBeOpen = false;
+
+    const closedDeadline = Date.now() + 10_000;
+    let closedState = null;
+    while (Date.now() < closedDeadline) {
+      const rows = await evaluate("window.openBot.voiceV26List()");
+      const remaining = Array.isArray(rows)
+        && rows.some((row) => row.botId === smokeBotId && row.snapshot?.sessionId === smokeSessionId);
+      const empty = await evaluate("Boolean(document.querySelector('[data-testid=voice-v26-empty]'))");
+      closedState = { remaining, empty };
+      if (!remaining && empty) break;
+      await sleep(200);
+    }
+    assert.equal(closedState?.remaining, false,
+      'close event must evict the host snapshot instead of leaving a stale session row');
+    assert.equal(closedState?.empty, true,
+      'packaged Voice renderer must return to its explicit empty state after close');
+  } finally {
+    if (smokeSessionMayBeOpen && smokeBotId) {
+      await runVoiceTool('voice_v26_session', {
+        action: 'close', sessionId: smokeSessionId, atMs: 20_000,
+      }, 'cleanup-close').catch(() => undefined);
+    }
+    for (const routineId of smokeRoutineIds) {
+      await evaluate("window.openBot.deleteHarnessRoutine(" + JSON.stringify(routineId) + ")").catch(() => false);
+    }
+    if (createdSmokeBot && smokeBotId) {
+      await evaluate("window.openBot.deleteBot(" + JSON.stringify(smokeBotId) + ")").catch(() => false);
+    }
+  }
+
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser fail-closed status, Security → Vault, and Voice v26 read-only live telemetry round-trip.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }

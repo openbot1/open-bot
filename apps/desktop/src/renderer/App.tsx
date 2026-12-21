@@ -24,6 +24,7 @@ import HarnessV2View from './components/HarnessV2View';
 import TraceView from './components/TraceView';
 import EventLogView from './components/EventLogView';
 import VoiceSessionPanel from './components/VoiceSessionPanel';
+import VoiceStatusWorkspaceV26 from './components/VoiceStatusWorkspaceV26';
 import RunReplayView from './components/RunReplayView';
 import AgUiPanel from './components/agui/AgUiPanel';
 import InternetDataView from './components/InternetDataView';
@@ -127,7 +128,7 @@ export default function App() {
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
-  const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
+  const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'voice-v26' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
   // v0.98 (Team T4 — planning v2): run plan attached to the NEXT chat
   // run (one-shot — `send` consumes it). The plan's owner bot must
   // match the bot being sent to, otherwise the run ignores it.
@@ -1550,7 +1551,11 @@ export default function App() {
           </div>
         ) : view === 'voice-sessions' ? (
           <div className="main">
-            <VoiceSessionPanel onBack={() => setView('chat')} />
+            <VoiceSessionPanel onBack={() => setView('chat')} onOpenV26={() => setView('voice-v26')} />
+          </div>
+        ) : view === 'voice-v26' ? (
+          <div className="main">
+            <VoiceStatusWorkspaceV26 onBack={() => setView('voice-sessions')} />
           </div>
         ) : view === 'runlog' ? (
           <div className="main">
