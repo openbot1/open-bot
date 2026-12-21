@@ -126,7 +126,6 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
 
       const writerSource = [
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
-        '}',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
         "process.stdout.write('FLEET_STOP_ATTEMPTING\\n');",
         'const result = await manager.stopService(' + JSON.stringify(workspace.id) + ', "operator");',
