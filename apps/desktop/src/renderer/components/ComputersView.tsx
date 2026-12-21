@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ComputerPlanView, ComputerQueueView, ComputerStatusView, ComputersProbeView, GuestAgentHealthView } from '../types';
 import { useT } from '../i18n/useT';
+import ComputerHostSummary from './ComputerHostSummary';
 
 /**
  * One computer per bot (Team B, platform wave) — screen showing the
@@ -388,45 +389,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         {probeLoading ? (
           <p>{t('computers.probing')}</p>
         ) : profile ? (
-          <div>
-            <p>
-              <strong>{t('computers.os')}:</strong> {profile.osVersion} ({profile.os} {profile.arch}) —{' '}
-              {profile.hostname}
-            </p>
-            <p>
-              <strong>{t('computers.cpu')}:</strong> {profile.cpu.model} — {profile.cpu.logicalCores} core
-              {profile.cpu.physicalCores !== null ? ` ${t('computers.physicalCores', { count: profile.cpu.physicalCores })}` : ''}
-              {profile.cpu.speedMhz !== null ? ` — ${profile.cpu.speedMhz} MHz` : ''}
-              {profile.cpu.loadPerCore !== null
-                ? ` — ${t('computers.load')}: ${(profile.cpu.loadPerCore * 100).toFixed(0)}%/core`
-                : ''}
-            </p>
-            <p>
-              <strong>{t('computers.ram')}:</strong> {formatBytes(profile.memory.freeBytes)} {t('computers.ramFree')} /{' '}
-              {formatBytes(profile.memory.totalBytes)}
-            </p>
-            <p>
-              <strong>{t('computers.disk')}:</strong>{' '}
-              {profile.disks.map((d) => `${d.mount}: ${formatBytes(d.freeBytes)} ${t('computers.ramFree')} / ${formatBytes(d.totalBytes)}`).join(' · ') ||
-                '—'}
-            </p>
-            <p>
-              <strong>{t('computers.virtualization')}:</strong> {profile.virtualization.detail} (
-              {profile.virtualization.supported
-                ? t('computers.virtualizationSupported')
-                : t('computers.virtualizationUnsupported')}
-              )
-            </p>
-            <p>
-              <strong>{t('computers.gpu')}:</strong>{' '}
-              {profile.gpus.length > 0 ? profile.gpus.map((g) => g.model).join(' · ') : t('computers.noGpu')}
-            </p>
-            {profile.warnings.length > 0 && (
-              <p>
-                <strong>{t('computers.planWarnings')}:</strong> {profile.warnings.join(' ')}
-              </p>
-            )}
-          </div>
+          <ComputerHostSummary profile={profile} />
         ) : null}
         <button type="button" onClick={() => void loadProbe()} disabled={probeLoading}>
           {t('computers.probeAgain')}
