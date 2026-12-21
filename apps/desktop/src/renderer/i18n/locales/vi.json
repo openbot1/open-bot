@@ -7337,6 +7337,7 @@
   "settings.enginesFilterAll": "Tất cả trạng thái",
   "settings.enginesFilterAttention": "Cần chú ý",
   "settings.enginesFilterAvailable": "Sẵn sàng",
+  "settings.enginesFilterClear": "Xoá bộ lọc",
   "settings.enginesFilterNoResults": "Không có engine nào khớp bộ lọc.",
   "settings.enginesIntro": "Mượn model và tài khoản đăng nhập sẵn của CLI trên máy bạn (Claude Code, Codex, Grok, OpenCode, Gemini, Cursor). Bật nguồn nào thì provider đó mới hiện trong danh sách chọn provider — mặc định tất cả đều TẮT. Open-bot không đọc token hay credential của CLI.",
   "settings.enginesLoadError": "Không tải được danh sách engines.",
