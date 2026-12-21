@@ -21,7 +21,7 @@ export function filterEngineInventory<T extends EngineInventorySearchable>(
   const normalizedQuery = query
     .normalize('NFKC')
     .trim()
-    .toLocaleLowerCase()
+    .toLowerCase()
     .normalize('NFKD')
     .replace(/\p{M}/gu, '');
 
@@ -40,7 +40,7 @@ export function filterEngineInventory<T extends EngineInventorySearchable>(
       .filter((value): value is string => typeof value === 'string' && value.length > 0)
       .join(' ')
       .normalize('NFKC')
-      .toLocaleLowerCase()
+      .toLowerCase()
       .normalize('NFKD')
       .replace(/\p{M}/gu, '');
 
