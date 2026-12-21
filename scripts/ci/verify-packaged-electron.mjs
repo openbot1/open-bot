@@ -389,7 +389,7 @@ try {
         panel: Boolean(panel),
         emptyText: empty?.textContent?.trim() ?? '',
         emptyRole: empty?.getAttribute('role') ?? '',
-        hostStatus: root?.querySelector('p.hint')?.textContent?.trim() ?? '',
+        simulationDisclosure: root?.querySelector('[data-testid="voice-v26-simulation-disclosure"]')?.textContent?.trim() ?? '',
         demo: Boolean(root?.querySelector('.voice-v26-demo')),
       };
     })()`);
@@ -400,8 +400,8 @@ try {
   assert.equal(voiceWorkspace?.panel, true, 'Voice v26 workspace must mount its read-only status panel');
   assert.ok(voiceWorkspace?.emptyText.length > 0, 'empty session state must be explicitly visible');
   assert.equal(voiceWorkspace?.emptyRole, 'status', 'empty session state must be announced as a status');
-  assert.ok(voiceWorkspace?.hostStatus.includes('Local simulation telemetry only'),
-    'Voice v26 must disclose that it is local simulation telemetry without microphone/live provider');
+  assert.ok(voiceWorkspace?.simulationDisclosure.length >= 30,
+    'Voice v26 simulation disclosure must be visible and non-empty in the selected app locale');
   assert.equal(voiceWorkspace?.demo, false, 'empty host state must never be silently replaced by demo data');
 
   const voiceApiState = await evaluate(`(async () => {

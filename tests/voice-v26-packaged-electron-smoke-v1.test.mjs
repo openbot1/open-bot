@@ -31,7 +31,7 @@ test('packaged Electron verifier navigates into Voice v26 and checks a real host
     'data-testid="voice-status-panel-v26"',
     'data-testid="voice-v26-empty"',
     'window.openBot?.voiceV26List',
-    'Local simulation telemetry only',
+    'data-testid="voice-v26-simulation-disclosure"',
     'empty host state must never be silently replaced by demo data',
     'renderer must not receive a Voice v26 start/control API',
   ]) {
@@ -50,4 +50,23 @@ test('Voice v26 route exposes stable packaged-test selectors while keeping empty
   assert.match(workspace, /data-testid="voice-v26-workspace"/);
   assert.match(workspace, /voice\.v26\.panel\.session/);
   assert.match(statusPanel, /data-testid="voice-v26-empty"[^>]*role="status"/);
+});
+test('all six Voice v26 locales disclose local simulation, no microphone and no live provider', () => {
+  const markers = {
+    en: ['local simulation', 'microphone', 'live provider'],
+    es: ['simulación local', 'micrófono', 'proveedor en vivo'],
+    fr: ['simulation locale', 'microphone', 'fournisseur en direct'],
+    ja: ['ローカルシミュレーション', 'マイク', 'ライブプロバイダー'],
+    vi: ['mô phỏng cục bộ', 'microphone', 'nhà cung cấp thời gian thực'],
+    zh: ['本地模拟遥测', '麦克风', '实时服务提供商'],
+  };
+  for (const [locale, required] of Object.entries(markers)) {
+    const translations = JSON.parse(read(`apps/desktop/src/renderer/i18n/locales/${locale}.json`));
+    const disclosure = translations['voice.v26.panel.hostStatus'];
+    assert.equal(typeof disclosure, 'string', locale + ' must have a localized host disclosure');
+    for (const marker of required) {
+      assert.ok(disclosure.toLowerCase().includes(marker.toLowerCase()),
+        locale + ' disclosure must communicate: ' + marker);
+    }
+  }
 });

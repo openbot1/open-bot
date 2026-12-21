@@ -71,7 +71,7 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
         </button>
       )}
       <h2 id="voice-v26-workspace-title">{t('voice.v26.panel.title')}</h2>
-      <p className="hint">{t('voice.v26.panel.hostStatus')}</p>
+      <p className="hint" data-testid="voice-v26-simulation-disclosure">{t('voice.v26.panel.hostStatus')}</p>
       {entries.length > 1 && (
         <label className="row" htmlFor="voice-v26-session-select">
           <span>{t('voice.v26.panel.session')}</span>
