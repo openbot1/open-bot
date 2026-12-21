@@ -9112,12 +9112,14 @@
   "voice.v26.panel.floorNone": "Turno: nadie",
   "voice.v26.panel.floorUser": "Turno: usuario",
   "voice.v26.panel.heavy": "Fuerte",
+  "voice.v26.panel.hostStatus": "Solo telemetría de simulación local. No hay micrófono, dispositivo de audio ni proveedor en vivo conectado.",
   "voice.v26.panel.idle": "Inactivo",
   "voice.v26.panel.interrupted": "Interrumpido",
   "voice.v26.panel.latency": "Latencia",
   "voice.v26.panel.level": "Nivel",
   "voice.v26.panel.light": "Leve",
   "voice.v26.panel.listening": "Escuchando",
+  "voice.v26.panel.loadError": "No se pudo cargar el estado de la sesión Voice v26. Es posible que el coordinador se esté reiniciando.",
   "voice.v26.panel.noSession": "Sin sesión",
   "voice.v26.panel.off": "Desactivado",
   "voice.v26.panel.openAsResource": "Abrir como recurso ui://",
@@ -9125,6 +9127,7 @@
   "voice.v26.panel.peak": "Pico",
   "voice.v26.panel.provider": "Proveedor",
   "voice.v26.panel.resourceUri": "Recurso de IU",
+  "voice.v26.panel.session": "Sesión",
   "voice.v26.panel.speaking": "Hablando",
   "voice.v26.panel.state": "Estado",
   "voice.v26.panel.thinking": "Pensando",
@@ -9583,8 +9586,5 @@
   "workspace.snapshot": "Instantánea",
   "workspace.snapshotCreate": "Crear instantánea",
   "workspace.snapshotRestore": "Restaurar instantánea",
-  "workspace.title": "Espacios de trabajo",
-  "voice.v26.panel.hostStatus": "Solo telemetría de simulación local. No hay micrófono, dispositivo de audio ni proveedor en vivo conectado.",
-  "voice.v26.panel.loadError": "No se pudo cargar el estado de la sesión Voice v26. Es posible que el coordinador se esté reiniciando.",
-  "voice.v26.panel.session": "Sesión"
+  "workspace.title": "Espacios de trabajo"
 }
