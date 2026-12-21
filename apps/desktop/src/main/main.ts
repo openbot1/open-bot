@@ -2817,6 +2817,12 @@ function forgetVoiceV26Status(botId: string, value: unknown): void {
   voiceV26StatusSnapshots.delete(`${botId}:${sessionId}`);
 }
 
+function forgetVoiceV26StatusesForBot(botId: string): void {
+  for (const [key, entry] of voiceV26StatusSnapshots) {
+    if (entry.botId === botId) voiceV26StatusSnapshots.delete(key);
+  }
+}
+
 function rememberVoiceV26Status(botId: string, value: unknown): void {
   if (!botId || botId.length > 128 || !isVoiceV26StatusSnapshot(value)) return;
   const snapshot = value;
@@ -4800,6 +4806,8 @@ function registerIpc(): void {
     }
     const bot = settings.bots.find((b) => b.id === id);
     settings.bots = settings.bots.filter((b) => b.id !== id);
+    // A deleted bot must not leave orphaned Voice v26 rows in the read-only workspace.
+    forgetVoiceV26StatusesForBot(id);
     await invalidateRuntime(id);
     fileWatchers.get(id)?.close();
     fileWatchers.delete(id);
