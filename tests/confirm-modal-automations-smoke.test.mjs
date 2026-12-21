@@ -382,6 +382,13 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   // test; this fast notify action is intentionally not used as a timing-sensitive
   // busy-state fixture.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
+  await pressKey('End', 35);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real End input opens Run history after Run now',
+  );
+  await recordKeyboardObservation('End-after-run', 'automations-tab-history');
   await waitFor(
     `!!document.querySelector('[data-testid="run-history-row"][data-run-status="ok"]')`,
     15_000,
