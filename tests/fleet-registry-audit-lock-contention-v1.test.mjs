@@ -112,7 +112,7 @@ test('FleetManager.renameWorkspace does not change registry before acquiring the
           const updated = manager.renameWorkspace(${JSON.stringify(workspace.id)}, 'after-rename', 'operator');
           process.stdout.write('FLEET_REGISTRY_RENAMED:' + updated.name + '\\n');
         } finally {
-          void manager.dispose();
+          await manager.dispose();
         }
       `;
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
