@@ -80,6 +80,19 @@ function loadEngineStatusAnnouncementHelper() {
 }
 
 const { changedEngineStatusEntries } = loadEngineStatusAnnouncementHelper();
+function loadEngineInventoryFilterHelper() {
+  const outDir = mkdtempSync(join(tmpdir(), 'engine-inventory-filter-'));
+  execFileSync(process.execPath, [
+    join(repo, 'node_modules/typescript/bin/tsc'),
+    '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck',
+    '--outDir', outDir,
+    join(repo, 'apps/desktop/src/renderer/components/engineInventoryFilter.ts'),
+  ], { stdio: 'pipe' });
+  return createRequire(import.meta.url)(findCompiled(outDir, 'engineInventoryFilter.js'));
+}
+
+const { filterEngineInventory } = loadEngineInventoryFilterHelper();
+
 
 test('overlapping per-engine redetects keep independent spinners and same-engine requests single-flight', () => {
   const pending = new Set();
@@ -272,4 +285,64 @@ test('Engine reason and muted metadata text meet WCAG AA 4.5:1 in light, system-
       }
     }
   }
+});
+
+
+test('engine inventory search indexes only visible metadata and normalizes accents', () => {
+  const engines = [
+    {
+      kind: 'claude',
+      label: 'Résumé CLI',
+      status: 'available',
+      binaryPath: '/opt/homebrew/bin/claude',
+      version: '1.8.2',
+      account: { label: 'Alice@example.test' },
+    },
+    {
+      kind: 'cursor',
+      label: 'Cursor CLI',
+      status: 'unavailable',
+      binaryPath: 'C:\\Tools\\cursor.exe',
+      version: '0.48.0',
+      reasonDetail: 'Not installed',
+      account: { label: 'Local profile' },
+    },
+  ];
+
+  assert.deepEqual(filterEngineInventory(engines, 'resume', 'all'), [engines[0]]);
+  assert.deepEqual(filterEngineInventory(engines, 'HOMEbrew', 'all'), [engines[0]]);
+  assert.deepEqual(filterEngineInventory(engines, 'ALICE@EXAMPLE', 'all'), [engines[0]]);
+  assert.deepEqual(filterEngineInventory(engines, '0.48', 'all'), [engines[1]]);
+  assert.deepEqual(filterEngineInventory(engines, 'private-internal-kind', 'all'), []);
+});
+
+test('engine readiness filter groups unknown and unavailable sources as attention', () => {
+  const engines = [
+    { label: 'Codex', status: 'available' },
+    { label: 'Claude', status: 'unknown' },
+    { label: 'Cursor', status: 'unavailable' },
+  ];
+
+  assert.deepEqual(
+    filterEngineInventory(engines, '', 'available').map((engine) => engine.label),
+    ['Codex'],
+  );
+  assert.deepEqual(
+    filterEngineInventory(engines, '', 'attention').map((engine) => engine.label),
+    ['Claude', 'Cursor'],
+  );
+  assert.deepEqual(filterEngineInventory(engines, '   ', 'all'), engines);
+});
+
+test('engine inventory toolbar has labelled search, native status filter and explicit no-results state', () => {
+  assert.match(component, /className="engine-status-toolbar" role="search"/);
+  assert.match(component, /htmlFor="engine-status-search"/);
+  assert.match(component, /type="search"/);
+  assert.match(component, /htmlFor="engine-status-filter"/);
+  assert.match(component, /data-testid="engine-status-filter"/);
+  assert.match(component, /engine-status-filter-empty/);
+  assert.match(component, /settings\.enginesVisibleCount/);
+  assert.match(styles, /\.engine-status-toolbar\s*\{/);
+  assert.match(styles, /@media \(max-width: 680px\)/);
+  assert.match(styles, /@media \(max-width: 360px\)/);
 });
