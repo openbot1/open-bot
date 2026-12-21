@@ -90,6 +90,41 @@ test('unavailable Vault: namespace audit remains read-only and preserves OS-keyc
   assert.deepEqual(fs.readFileSync(storePath), before);
 });
 
+test('NO_STORAGE mode defers legacy API-key and namespace migrations until writes are durable', () => {
+  const dir = tempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const opened = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  assert.equal(opened.status, 'available');
+  opened.vault.setSecret('oauth', 'google', 'refresh-token-value');
+  const before = fs.readFileSync(storePath);
+
+  // Demonstrate why startup must skip migrateCredentials while NO_STORAGE is on:
+  // the helper would mutate only this process's memory, not the durable store.
+  opened.vault.setNoStorage(true);
+  const attempted = migrateCredentials(opened.vault);
+  assert.equal(attempted.moved.length, 1);
+  assert.deepEqual(fs.readFileSync(storePath), before);
+
+  const restarted = openVaultWithSafeStorage({ storePath, safeStorage: fakeSafeStorage() });
+  assert.equal(restarted.status, 'available');
+  assert.equal(restarted.vault.getSecret('oauth', 'google'), 'refresh-token-value');
+  assert.equal(restarted.vault.hasSecret('oauth-refresh', 'google'), false);
+
+  const main = fs.readFileSync(path.join(process.cwd(), 'apps/desktop/src/main/main.ts'), 'utf8');
+  assert.match(main, /if \(vaultStorageStatus === 'available' && !vault\.isNoStorage\(\)\)/);
+
+  const apiStart = main.indexOf('function migrateApiKeysToVault(): void {');
+  const apiEnd = main.indexOf('\n}', apiStart);
+  assert.ok(apiStart >= 0 && apiEnd > apiStart, 'legacy API-key migration function must exist');
+  const apiMigration = main.slice(apiStart, apiEnd);
+  const noStorageGuard = apiMigration.indexOf('if (vault.isNoStorage())');
+  const providerLoop = apiMigration.indexOf('for (const [id, p] of Object.entries(settings.providers))');
+  const clearLegacyValue = apiMigration.indexOf("p.apiKey = ''");
+  assert.ok(noStorageGuard >= 0 && noStorageGuard < providerLoop, 'NO_STORAGE must return before reading/writing legacy API keys');
+  assert.ok(noStorageGuard < clearLegacyValue, 'NO_STORAGE must return before clearing settings.json API keys');
+  assert.match(apiMigration, /Deferred legacy API-key migration because NO_STORAGE is enabled; settings\.json values were preserved/);
+});
+
 test('desktop startup defers namespace migration outside the OS-backed state and exposes pending status in Settings', () => {
   const root = process.cwd();
   const main = fs.readFileSync(path.join(root, 'apps/desktop/src/main/main.ts'), 'utf8');

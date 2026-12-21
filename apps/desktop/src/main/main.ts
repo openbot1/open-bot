@@ -1201,6 +1201,12 @@ function getOnePasswordBroker(): OnePasswordBroker {
  * đã rỗng.
  */
 function migrateApiKeysToVault(): void {
+  // NO_STORAGE keeps Vault changes in memory only. Never clear the durable
+  // settings.json source unless the destination credential can survive restart.
+  if (vault.isNoStorage()) {
+    console.error('[open-bot] Deferred legacy API-key migration because NO_STORAGE is enabled; settings.json values were preserved.');
+    return;
+  }
   // Never clear legacy plaintext settings while any existing Vault entry is
   // unreadable; the old value may be the only recoverable copy.
   if (vaultStorageStatus === 'unavailable') {
@@ -12800,9 +12806,10 @@ async function bootstrap(): Promise<void> {
   // oauth-refresh, ...); audit còn sót thì log để admin xử lý.
   // Credential relocation writes a new encrypted Vault entry before it deletes
   // the legacy source. Never treat an upgrade as consent to weaker storage:
-  // defer the entire migration unless OS-backed encryption is available.
+  // defer unless OS-backed encryption AND durable-write mode are both available.
+  // In NO_STORAGE, Vault mutations are memory-only and would be lost on restart.
   let migration: ReturnType<typeof migrateCredentials> | null = null;
-  if (vaultStorageStatus === 'available') {
+  if (vaultStorageStatus === 'available' && !vault.isNoStorage()) {
     try {
       migration = migrateCredentials(vault);
       credentialMigrationStatus = 'complete';
