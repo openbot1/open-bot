@@ -440,6 +440,7 @@ try {
         panelLabelledBy: panel?.getAttribute('aria-labelledby') ?? '',
         firstTabId: tabs[0]?.id ?? '',
         lastTabId: tabs[tabs.length - 1]?.id ?? '',
+        width: window.innerWidth,
         tabOverflowX: tablist ? getComputedStyle(tablist).overflowX : '',
         documentWidth: document.documentElement.scrollWidth,
         sidebarCollapsed: document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed') === true,
@@ -449,21 +450,19 @@ try {
     assert.equal(memorySurface.tabCount, 14, 'Memory workspace must render all 14 tab destinations');
     assert.equal(memorySurface.selectedCount, 1, 'Memory workspace must expose exactly one selected tab');
     assert.equal(memorySurface.panelLabelledBy, memorySurface.selectedId, 'Memory panel must be labelled by its selected tab');
-    assert.equal(memorySurface.width ?? 390, 390);
+    assert.equal(memorySurface.width, 390, 'CDP viewport must be 390px wide');
     assert.equal(memorySurface.documentWidth <= 391, true, 'Memory mobile route must not overflow horizontally');
     assert.equal(memorySurface.tabOverflowX, 'auto', 'Memory tabs must remain horizontally scrollable on mobile');
     assert.equal(memorySurface.sidebarCollapsed, true, 'Memory route must use the collapsed mobile sidebar');
 
+    const firstTabId = memorySurface.firstTabId;
+    assert.ok(firstTabId, 'Memory workspace must expose a first tab id');
     const focusStart = await evaluate(\`(() => {
-      const first = document.getElementById("");
-      return { focusedFirst: Boolean(first) };
-    })()\`);
-    const focusedFirst = await evaluate(\`(() => {
-      const first = document.querySelector('.memory-workspace [role="tab"]');
+      const first = document.getElementById('${firstTabId}');
       first?.focus();
-      return document.activeElement?.id === first?.id;
+      return { focusedFirst: Boolean(first && document.activeElement?.id === first.id) };
     })()\`);
-    assert.equal(focusedFirst, true, 'Memory first tab must be keyboard focusable');
+    assert.equal(focusStart.focusedFirst, true, 'Memory first tab must be keyboard focusable');
 
     const keyDown = await sendCommand('Input.dispatchKeyEvent', {
       type: 'keyDown',
