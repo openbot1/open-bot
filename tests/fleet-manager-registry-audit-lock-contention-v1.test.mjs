@@ -102,13 +102,14 @@ async function assertRegistryMutationWaitsForAuditLease({
 
       const registryPath = join(rootDir, 'fleet.json');
       const registryBefore = readFileSync(registryPath, 'utf8');
+      const resolvedArgs = args.map((value) => value === 'workspace-id-placeholder' ? workspace.id : value);
       const releasePath = join(rootDir, 'release-registry-audit-holder');
 
       const holderSource = [
         "import { existsSync } from 'node:fs';",
         'import { withFleetAuditTransactionAsync } from ' + JSON.stringify(moduleUrl) + ';',
         'await withFleetAuditTransactionAsync(' + JSON.stringify(rootDir) + ', { actor: "lock-holder", action: "test.lock-holder", target: "fleet-registry" }, async () => {',
-        "  process.stdout.write('FLEET_MANAGER_LOCK_HELD\\\\n');",
+        "  process.stdout.write('FLEET_MANAGER_LOCK_HELD\\n');",
         '  const deadline = Date.now() + 15000;',
         '  while (!existsSync(' + JSON.stringify(releasePath) + ')) {',
         "    if (Date.now() >= deadline) throw new Error('test did not release registry audit lease');",
@@ -124,14 +125,14 @@ async function assertRegistryMutationWaitsForAuditLease({
       let holderStderr = '';
       holder.stderr.setEncoding('utf8');
       holder.stderr.on('data', (chunk) => { holderStderr += chunk; });
-      await waitForMarker(holder, 'FLEET_MANAGER_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_MANAGER_LOCK_HELD\n', () => holderStderr);
 
       const writerSource = [
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
-        "process.stdout.write('FLEET_MANAGER_MUTATION_ATTEMPTING\\\\n');",
-        'await manager.' + method + '(' + JSON.stringify(args) + ');',
-        "process.stdout.write('FLEET_MANAGER_MUTATION_COMPLETED\\\\n');",
+        "process.stdout.write('FLEET_MANAGER_MUTATION_ATTEMPTING\\n');",
+        'await manager.' + method + '(' + JSON.stringify(resolvedArgs) + ');',
+        "process.stdout.write('FLEET_MANAGER_MUTATION_COMPLETED\\n');",
         'await manager.dispose();',
       ].join('\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
@@ -141,8 +142,8 @@ async function assertRegistryMutationWaitsForAuditLease({
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      await waitForMarker(writer, 'FLEET_MANAGER_MUTATION_ATTEMPTING\\n', () => writerStderr);
-      const completed = waitForMarker(writer, 'FLEET_MANAGER_MUTATION_COMPLETED\\n', () => writerStderr);
+      await waitForMarker(writer, 'FLEET_MANAGER_MUTATION_ATTEMPTING\n', () => writerStderr);
+      const completed = waitForMarker(writer, 'FLEET_MANAGER_MUTATION_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 150));
