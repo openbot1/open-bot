@@ -41,7 +41,9 @@ test('Voice v26 latency is an accessible progress meter against the configured b
   assert.ok(component.includes('const latencyPercent = snapshot.latencyMs === null'));
   assert.ok(component.includes('role="meter"'));
   assert.ok(component.includes('aria-valuenow={latencyPercent}'));
-  assert.ok(component.includes('aria-valuetext={String(snapshot.latencyMs.toLocaleString())'));
+  assert.ok(component.includes('const latencyValueText = latencyMs === null'));
+  assert.ok(component.includes("aria-valuetext={latencyValueText}"));
+  assert.ok(component.includes("String(latencyMs.toLocaleString()) + 'ms / '"));
   assert.ok(component.includes('data-testid="voice-v26-latency-meter"'));
   assert.ok(component.includes("snapshot.overBudget ? ' is-over' : ''"));
   assert.ok(styles.includes('.voice-v26-latency-meter__fill'));
