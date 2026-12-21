@@ -48,5 +48,6 @@ test('Voice v26 route exposes stable packaged-test selectors while keeping empty
   const statusPanel = read('apps/desktop/src/renderer/components/VoiceStatusPanelV26.tsx');
   assert.match(sessionPanel, /data-testid="voice-v26-open"/);
   assert.match(workspace, /data-testid="voice-v26-workspace"/);
+  assert.match(workspace, /voice\.v26\.panel\.session/);
   assert.match(statusPanel, /data-testid="voice-v26-empty"[^>]*role="status"/);
 });

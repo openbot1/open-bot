@@ -74,10 +74,10 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
       <p className="hint">{t('voice.v26.panel.hostStatus')}</p>
       {entries.length > 1 && (
         <label className="row" htmlFor="voice-v26-session-select">
-          <span>{t('voice.v26.panel.turn')}</span>
+          <span>{t('voice.v26.panel.session')}</span>
           <select
             id="voice-v26-session-select"
-            aria-label={t('voice.v26.panel.title')}
+            aria-label={t('voice.v26.panel.session')}
             value={selected ? entryKey(selected) : ''}
             onChange={(event) => setSelectedKey(event.target.value)}
           >
