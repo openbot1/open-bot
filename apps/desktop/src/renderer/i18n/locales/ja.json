@@ -9583,5 +9583,8 @@
   "workspace.snapshot": "スナップショット",
   "workspace.snapshotCreate": "スナップショットを作成",
   "workspace.snapshotRestore": "スナップショットを復元",
-  "workspace.title": "ワークスペース"
+  "workspace.title": "ワークスペース",
+  "voice.v26.panel.hostStatus": "ローカルシミュレーションのテレメトリのみです。マイク、オーディオデバイス、ライブプロバイダーには接続しません。",
+  "voice.v26.panel.loadError": "Voice v26 セッションの状態を読み込めませんでした。コーディネーターが再起動中の可能性があります。",
+  "voice.v26.panel.session": "セッション"
 }

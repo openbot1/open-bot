@@ -9583,5 +9583,8 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
-  "workspace.title": "Workspace"
+  "workspace.title": "Workspace",
+  "voice.v26.panel.hostStatus": "Chỉ hiển thị telemetry mô phỏng cục bộ. Không kết nối microphone, thiết bị âm thanh hoặc nhà cung cấp thời gian thực.",
+  "voice.v26.panel.loadError": "Không tải được trạng thái phiên Voice v26. Có thể coordinator đang khởi động lại.",
+  "voice.v26.panel.session": "Phiên"
 }

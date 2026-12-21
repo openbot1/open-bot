@@ -9583,5 +9583,8 @@
   "workspace.snapshot": "Instantané",
   "workspace.snapshotCreate": "Prendre un instantané",
   "workspace.snapshotRestore": "Restaurer l’instantané",
-  "workspace.title": "Espaces de travail"
+  "workspace.title": "Espaces de travail",
+  "voice.v26.panel.hostStatus": "Télémétrie de simulation locale uniquement. Aucun microphone, périphérique audio ni fournisseur en direct n’est connecté.",
+  "voice.v26.panel.loadError": "Impossible de charger l’état de la session Voice v26. Le coordinateur est peut-être en cours de redémarrage.",
+  "voice.v26.panel.session": "Session"
 }

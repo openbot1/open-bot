@@ -9583,5 +9583,8 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区"
+  "workspace.title": "工作区",
+  "voice.v26.panel.hostStatus": "仅显示本地模拟遥测数据。未连接麦克风、音频设备或实时服务提供商。",
+  "voice.v26.panel.loadError": "无法加载 Voice v26 会话状态。协调器可能正在重启。",
+  "voice.v26.panel.session": "会话"
 }
