@@ -9,8 +9,10 @@ export function ratioToPercent(ratio: number): number | null {
   return Math.round(Math.max(0, Math.min(1, ratio)) * 100);
 }
 
-export function usedPercentFromFreeRatio(freeRatio: number): number | null {
-  if (!Number.isFinite(freeRatio)) return null;
+export function usedPercentFromFreeRatio(freeRatio: number, totalBytes: number): number | null {
+  // The probe uses freeRatio=0 when it cannot determine a positive total.
+  // Do not turn that sentinel into a false 100%-used reading.
+  if (!Number.isFinite(freeRatio) || !Number.isFinite(totalBytes) || totalBytes <= 0) return null;
   const boundedFree = Math.max(0, Math.min(1, freeRatio));
   return ratioToPercent(1 - boundedFree);
 }
