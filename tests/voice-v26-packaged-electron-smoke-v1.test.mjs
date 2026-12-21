@@ -42,6 +42,36 @@ test('packaged Electron verifier navigates into Voice v26 and checks a real host
     'packaged Voice profile must be removed on pass and failure');
 });
 
+test('packaged Voice v26 verifies a populated coordinator session through the existing Harness run-tool path', () => {
+  const verifier = read('scripts/ci/verify-packaged-electron.mjs');
+  for (const fragment of [
+    'createHarnessRoutine',
+    'runHarnessRoutineNow',
+    'listHarnessRoutineRuns',
+    'deleteHarnessRoutine',
+    'listBotTools',
+    'voice_v26_session',
+    'voice_v26_status',
+    "action: 'open'",
+    "action: 'turn-latency'",
+    "action: 'feed-level'",
+    "action: 'close'",
+    'voiceV26List()',
+    'data-testid=voice-v26-latency-meter',
+    'data-testid=voice-v26-audio-meter',
+    'aria-valuenow',
+    'overBudget',
+    'deleteBot',
+    'coordinator-backed synthetic session',
+  ]) {
+    assert.ok(verifier.includes(fragment), 'missing populated Voice v26 packaged acceptance: ' + fragment);
+  }
+  assert.match(verifier, /maxAttempts: 1/);
+  assert.match(verifier, /finally\s*\{[\s\S]*deleteHarnessRoutine/);
+  assert.match(verifier, /if \(createdSmokeBot && smokeBotId\)[\s\S]*deleteBot/);
+  assert.doesNotMatch(verifier, /window\.openBot\.voiceV26(?:Start|Stop)\s*\(/);
+});
+
 test('Voice v26 route exposes stable packaged-test selectors while keeping empty state accessible', () => {
   const sessionPanel = read('apps/desktop/src/renderer/components/VoiceSessionPanel.tsx');
   const workspace = read('apps/desktop/src/renderer/components/VoiceStatusWorkspaceV26.tsx');
