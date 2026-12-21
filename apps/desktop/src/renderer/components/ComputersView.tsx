@@ -356,7 +356,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   return (
     <div>
       <button type="button" className="btn secondary" onClick={onBack}>
-        ← {t('computers.back')}
+        {t('computers.back')}
       </button>
       <h2>{t('computers.title')}</h2>
       <p>{t('computers.intro')}</p>
