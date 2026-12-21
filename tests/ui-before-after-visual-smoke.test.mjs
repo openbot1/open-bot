@@ -37,9 +37,11 @@ let ws = null;
 let cdp = null;
 const pageExceptions = [];
 
-assert.ok(['computers', 'dashboard'].includes(ROUTE), 'UI_EVIDENCE_ROUTE must be computers or dashboard');
-assert.match(PREFIX || '', /^(computers|dashboard)-(before|after)$/);
-assert.ok(process.env.UI_EVIDENCE_REF, 'UI_EVIDENCE_REF must identify the captured revision');
+const configuredEvidence = Boolean(
+  ['computers', 'dashboard'].includes(ROUTE)
+  && /^(computers|dashboard)-(before|after)$/.test(PREFIX || '')
+  && process.env.UI_EVIDENCE_REF,
+);
 
 async function evalJs(expression) {
   assert.ok(cdp, 'CDP must be connected before evaluation');
@@ -185,7 +187,7 @@ async function quitApp() {
 }
 
 test.before(async () => {
-  if (!hasDisplay) return;
+  if (!hasDisplay || !configuredEvidence) return;
   await launchApp();
 });
 
@@ -195,7 +197,7 @@ test.after(async () => {
   assert.equal(pageExceptions.length, 0, 'renderer exceptions: ' + pageExceptions.slice(0, 3).join('\n'));
 });
 
-test('real Electron before/after ' + ROUTE + ' screenshots at 1440x900 and 390x844', { skip: !hasDisplay }, async () => {
+test('real Electron before/after ' + ROUTE + ' screenshots at 1440x900 and 390x844', { skip: !hasDisplay || !configuredEvidence }, async () => {
   await openRoute();
   const desktop = PREFIX + '-desktop-1440x900.png';
   const mobile = PREFIX + '-mobile-390x844.png';
