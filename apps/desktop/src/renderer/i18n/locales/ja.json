@@ -7686,6 +7686,8 @@
   "settings.usageToday": "今日：{cost} · {tokens}トークン",
   "settings.usageUnknown": "不明（一部のモデルに価格がありません）",
   "settings.usageUnpriced": "{count}回の呼び出しで価格のないモデルが使われたため、表示されるコストは実際の支出より低くなる可能性があります。",
+  "settings.vaultCredentialMigrationAttention": "対応が必要な旧資格情報: {count} 件。元のエントリは保持されています。再試行する前にVaultデータをバックアップし、ストレージ状態を確認してください。",
+  "settings.vaultCredentialMigrationDeferred": "移行待ちの旧資格情報: {count}。永続書き込みが無効（NO_STORAGE が有効、または OS の暗号化ストレージが利用不可）のため、Vault の移行を延期しています。元のエントリは保持され、OS の永続暗号化ストレージが利用可能になった後に再試行できます。",
   "settings.vaultDelete": "削除",
   "settings.vaultDeleteConfirm": "シークレット「{key}」をVaultから削除しますか？",
   "settings.vaultEmpty": "Vaultにはまだシークレットがありません。",

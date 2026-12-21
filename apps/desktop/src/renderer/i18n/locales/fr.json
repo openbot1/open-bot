@@ -7686,6 +7686,8 @@
   "settings.usageToday": "Aujourd'hui : {cost} · {tokens} tokens",
   "settings.usageUnknown": "inconnu (un modèle n'a pas de prix)",
   "settings.usageUnpriced": "{count} appels ont utilisé un modèle sans prix, le coût affiché peut donc être inférieur aux dépenses réelles.",
+  "settings.vaultCredentialMigrationAttention": "Anciens identifiants nécessitant une intervention : {count}. Les entrées sources ont été conservées ; sauvegardez les données du coffre et vérifiez l’état du stockage avant de réessayer.",
+  "settings.vaultCredentialMigrationDeferred": "Anciens identifiants en attente : {count}. La migration du coffre est différée car les écritures persistantes sont désactivées (NO_STORAGE est activé ou le stockage sécurisé du système n’est pas disponible). Les entrées d’origine sont conservées ; la migration pourra être relancée lorsque le stockage sécurisé persistant sera disponible.",
   "settings.vaultDelete": "Supprimer",
   "settings.vaultDeleteConfirm": "Supprimer le secret « {key} » du coffre ?",
   "settings.vaultEmpty": "Aucun secret dans le coffre pour l'instant.",
