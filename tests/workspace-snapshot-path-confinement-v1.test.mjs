@@ -137,7 +137,7 @@ test('snapshot rejects file-parent conflicts and platform-specific path aliases'
     });
     const verified = new WorkspaceSnapshotStore().verify(workspace.meta, snapshot.id);
     assert.equal(verified.ok, false);
-    assert.match(verified.problems.join('; '), /conflicting path/);
+    assert.match(verified.problems.join('; '), /conflicts with a file parent/);
   }
 
   if (process.platform === 'win32' || process.platform === 'darwin') {
