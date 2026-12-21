@@ -7337,6 +7337,7 @@
   "settings.enginesFilterAll": "Tous les états",
   "settings.enginesFilterAttention": "À vérifier",
   "settings.enginesFilterAvailable": "Disponibles",
+  "settings.enginesFilterClear": "Effacer les filtres",
   "settings.enginesFilterNoResults": "Aucun moteur ne correspond à ces filtres.",
   "settings.enginesIntro": "Empruntez le modèle et le compte connecté d'un CLI déjà présent sur votre machine (Claude Code, Codex, Grok, OpenCode, Gemini, Cursor). Une source n'apparaît dans le sélecteur de fournisseurs qu'une fois activée — tout est DÉSACTIVÉ par défaut. Open-bot ne lit jamais le jeton ni l'identifiant d'un CLI.",
   "settings.enginesLoadError": "Impossible de charger la liste des moteurs.",
