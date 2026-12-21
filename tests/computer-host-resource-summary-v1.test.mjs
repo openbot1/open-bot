@@ -106,3 +106,7 @@ test('resource cards use theme tokens, responsive columns and forced-colors over
   assert.match(STYLES, /background:\s*var\(--accent\)/);
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
 });
+
+test('Paper warning copy uses primary ink on its chat-surface background', () => {
+  assert.match(STYLES, /\.computer-host-summary__warnings li\\s*\\{[^}]*color:\\s*var\\(--text\\)/s);
+});
