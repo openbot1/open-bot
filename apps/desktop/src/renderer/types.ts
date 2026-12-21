@@ -886,6 +886,12 @@ export interface A2aSendResultView {
   artifacts: Array<{ artifactId: string; name: string | null; text: string }>;
 }
 
+/** Read-only Browser security posture returned by the main-process gate. */
+export interface BrowserEgressStatusView {
+  available: boolean;
+  reason: string;
+}
+
 /** Settings as sent to the renderer (API keys never leave main). */
 export interface SettingsView {
   providers: Record<string, { apiKeySet: boolean; baseUrl: string; defaultModel: string }>;

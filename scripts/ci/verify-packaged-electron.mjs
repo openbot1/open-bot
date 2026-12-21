@@ -190,11 +190,10 @@ function waitForExit(proc, timeoutMs) {
 }
 
 function signalPackagedApp(proc, signal) {
-  if (!proc) return;
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
   if (platform === 'win32') {
-    if (proc.exitCode !== null || proc.signalCode !== null) return;
-    // Electron starts renderer/GPU/utility descendants. Killing only the
-    // parent leaves those children holding Chromium's profile directory.
+    // Electron starts renderer/GPU/utility descendants. Kill the process tree,
+    // not only the root process, so all children release the isolated profile.
     try {
       execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
         stdio: 'ignore',
@@ -206,7 +205,6 @@ function signalPackagedApp(proc, signal) {
     }
     return;
   }
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
   try { process.kill(-proc.pid, signal); }
   catch { proc.kill(signal); }
 }
@@ -271,7 +269,15 @@ try {
   assert.equal(state?.rootMounted, true, 'React must mount into the packaged renderer');
   assert.equal(state?.preloadBridge, true, 'the context-isolated preload bridge must be exposed');
 
-
+  const browserStatusApi = await evaluate('typeof window.openBot?.getBrowserEgressStatus === "function"');
+  assert.equal(browserStatusApi, true, 'packaged preload must expose the read-only Browser egress status method');
+  const browserStatus = await evaluate('window.openBot.getBrowserEgressStatus()');
+  assert.equal(browserStatus?.available, false, 'Browser stays disabled until native process-tree egress containment is verified');
+  assert.equal(typeof browserStatus?.reason, 'string', 'main-process Browser posture must include a reason');
+  assert.ok(
+    browserStatus.reason.includes('TCP/UDP egress boundary is installed'),
+    'packaged main IPC must return the current fail-closed reason',
+  );
 
   // Exercise the user-visible card, not only the preload method.
   const navOpened = await evaluate(`(() => {
@@ -316,6 +322,32 @@ try {
     return true;
   })()`);
 
+  const browserCardDeadline = Date.now() + 20_000;
+  let browserCard = null;
+  while (Date.now() < browserCardDeadline) {
+    browserCard = await evaluate(`(() => {
+      const section = document.querySelector('[data-testid="browser-egress-section"]');
+      const status = section?.querySelector('[data-testid="browser-egress-disabled"]');
+      if (!section || !status) return null;
+      const bounds = section.getBoundingClientRect();
+      return {
+        title: section.querySelector('h3')?.textContent?.trim() ?? '',
+        status: status.textContent?.trim() ?? '',
+        role: status.getAttribute('role'),
+        visible: bounds.width > 0 && bounds.height > 0 && getComputedStyle(section).visibility !== 'hidden',
+        controls: section.querySelectorAll('button').length,
+      };
+    })()`);
+    if (browserCard?.status) break;
+    await sleep(200);
+  }
+  assert.ok(browserCard, 'Settings → Security must render the Browser egress status card');
+  assert.ok(browserCard.title.length > 0, 'Browser security card title must be localized and visible');
+  assert.ok(browserCard.status.length > 0, 'Browser disabled posture must be rendered');
+  assert.equal(browserCard.role, 'status', 'disabled posture must use an accessible status role');
+  assert.equal(browserCard.visible, true, 'Browser security status card must be visible');
+  assert.equal(browserCard.controls, 0, 'read-only Browser security card must not expose enable/retry controls on the healthy status path');
+
   const vaultDeadline = Date.now() + 20_000;
   let vaultSection = null;
   while (Date.now() < vaultDeadline) {
@@ -335,7 +367,7 @@ try {
   assert.ok(vaultSection.title.length > 0, 'Vault section title must be localized and visible');
   assert.equal(vaultSection.visible, true, 'Vault section must be visible in packaged Settings');
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload bridge, Settings navigation and Security → Vault section are live.`);
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser egress IPC, Security → Vault and Browser status card are live.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }

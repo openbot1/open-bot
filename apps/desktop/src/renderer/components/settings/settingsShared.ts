@@ -11,6 +11,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   ApiStatusView,
+  BrowserEgressStatusView,
   DetectedEnginesView,
   HookCommandView,
   HookLogView,
@@ -167,8 +168,14 @@ export interface SettingsShared {
   /** v0.68c: re-run the update-status load (retry button after a load error). */
   reloadUpdateStatus: () => Promise<void>;
 
+  // Browser egress (security tab, read-only; never grants an enable override).
+  browserEgressStatus: BrowserEgressStatusView | null;
+  browserEgressLoading: boolean;
+  browserEgressError: string;
+  reloadBrowserEgress: () => Promise<void>;
+
   // Vault (security tab).
-  vaultStorageStatus: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null;
+  vaultStorageStatus: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null;
   vaultSecrets: Record<string, string[]>;
   deleteVaultKey: (ns: string, key: string) => Promise<void>;
   /** v0.68c: true only while the first Vault load is in flight. */
