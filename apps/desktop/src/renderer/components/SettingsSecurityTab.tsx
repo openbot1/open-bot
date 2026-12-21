@@ -162,13 +162,13 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           {vaultStorageStatus?.credentialMigration?.status === 'deferred' &&
             (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
               <p className="hint" role="status" data-testid="vault-credential-migration-pending">
-                {t('settings.vaultCredentialMigrationDeferred')}
+                {t('settings.vaultCredentialMigrationDeferred', { count: vaultStorageStatus.credentialMigration.pendingCount })}
               </p>
           )}
           {vaultStorageStatus?.credentialMigration?.status === 'attention' &&
             (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
               <p className="error" role="alert" data-testid="vault-credential-migration-attention">
-                {t('settings.vaultCredentialMigrationAttention')}
+                {t('settings.vaultCredentialMigrationAttention', { count: vaultStorageStatus.credentialMigration.pendingCount })}
               </p>
           )}
           {/* v0.68c: the Vault used to show "empty" while its list was

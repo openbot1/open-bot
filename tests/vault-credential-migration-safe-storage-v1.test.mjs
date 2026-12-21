@@ -110,6 +110,8 @@ test('desktop startup defers namespace migration outside the OS-backed state and
   assert.match(globalTypes, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
   assert.ok(security.includes('data-testid="vault-credential-migration-pending"'));
   assert.ok(security.includes('data-testid="vault-credential-migration-attention"'));
+  assert.ok(security.includes("t('settings.vaultCredentialMigrationDeferred', { count: vaultStorageStatus.credentialMigration.pendingCount })"));
+  assert.ok(security.includes("t('settings.vaultCredentialMigrationAttention', { count: vaultStorageStatus.credentialMigration.pendingCount })"));
 });
 
 test('Vault migration warning translations are valid JSON and present in every supported locale', () => {
