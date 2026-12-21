@@ -106,7 +106,7 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
         "import { existsSync } from 'node:fs';",
         'import { withFleetAuditTransactionAsync } from ' + JSON.stringify(moduleUrl) + ';',
         'await withFleetAuditTransactionAsync(' + JSON.stringify(rootDir) + ', { actor: "lock-holder", action: "test.lock-holder", target: "service-stop" }, async () => {',
-        "  process.stdout.write('FLEET_STOP_AUDIT_LOCK_HELD\\\\n');",
+        "  process.stdout.write('FLEET_STOP_AUDIT_LOCK_HELD\\n');",
         '  const deadline = Date.now() + 20000;',
         '  while (!existsSync(' + JSON.stringify(releasePath) + ')) {',
         "    if (Date.now() >= deadline) throw new Error('test did not release service-stop audit lease');",
@@ -122,15 +122,15 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
       let holderStderr = '';
       holder.stderr.setEncoding('utf8');
       holder.stderr.on('data', (chunk) => { holderStderr += chunk; });
-      await waitForMarker(holder, 'FLEET_STOP_AUDIT_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_STOP_AUDIT_LOCK_HELD\n', () => holderStderr);
 
       const writerSource = [
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
         'const manager = new FleetManager({ rootDir: ' + JSON.stringify(rootDir) + ' });',
-        "process.stdout.write('FLEET_STOP_ATTEMPTING\\\\n');",
+        "process.stdout.write('FLEET_STOP_ATTEMPTING\\n');",
         'const result = await manager.stopService(' + JSON.stringify(workspace.id) + ', "operator");',
         "if (result.service.state !== 'stopped') throw new Error('stopService did not confirm stopped state');",
-        "process.stdout.write('FLEET_STOP_COMPLETED\\\\n');",
+        "process.stdout.write('FLEET_STOP_COMPLETED\\n');",
         'await manager.dispose();',
       ].join('\n');
       writer = spawn(process.execPath, ['--input-type=module', '-e', writerSource], {
@@ -140,8 +140,8 @@ test('FleetManager.stopService waits for the audit lease before killing the serv
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      await waitForMarker(writer, 'FLEET_STOP_ATTEMPTING\\n', () => writerStderr);
-      const completed = waitForMarker(writer, 'FLEET_STOP_COMPLETED\\n', () => writerStderr);
+      await waitForMarker(writer, 'FLEET_STOP_ATTEMPTING\n', () => writerStderr);
+      const completed = waitForMarker(writer, 'FLEET_STOP_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 200));
