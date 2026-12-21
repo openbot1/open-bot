@@ -122,7 +122,7 @@ test('FleetManager.suspendWorkspace waits for audit lease before stopping worker
       let holderStderr = '';
       holder.stderr.setEncoding('utf8');
       holder.stderr.on('data', (chunk) => { holderStderr += chunk; });
-      await waitForMarker(holder, 'FLEET_SUSPEND_AUDIT_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_SUSPEND_AUDIT_LOCK_HELD\n', () => holderStderr);
 
       const writerSource = [
         'import { FleetManager } from ' + JSON.stringify(moduleUrl) + ';',
@@ -140,8 +140,8 @@ test('FleetManager.suspendWorkspace waits for audit lease before stopping worker
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      await waitForMarker(writer, 'FLEET_SUSPEND_ATTEMPTING\\n', () => writerStderr);
-      const completed = waitForMarker(writer, 'FLEET_SUSPEND_COMPLETED\\n', () => writerStderr);
+      await waitForMarker(writer, 'FLEET_SUSPEND_ATTEMPTING\n', () => writerStderr);
+      const completed = waitForMarker(writer, 'FLEET_SUSPEND_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 200));
