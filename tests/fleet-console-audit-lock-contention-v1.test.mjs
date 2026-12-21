@@ -94,7 +94,7 @@ test('FleetConsole.addUser waits for the shared audit lease before persisting a 
     let writer;
 
     try {
-      await waitForMarker(holder, 'FLEET_CONSOLE_AUDIT_LOCK_HELD\\n', () => holderStderr);
+      await waitForMarker(holder, 'FLEET_CONSOLE_AUDIT_LOCK_HELD\n', () => holderStderr);
       const usersPath = getFleetConsoleUsersPath(rootDir);
       const writerSource = `
         import { FleetConsole } from ${JSON.stringify(moduleUrl)};
@@ -108,7 +108,7 @@ test('FleetConsole.addUser waits for the shared audit lease before persisting a 
       let writerStderr = '';
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
-      const writerMarker = waitForMarker(writer, 'FLEET_CONSOLE_USER_ADDED\\n', () => writerStderr);
+      const writerMarker = waitForMarker(writer, 'FLEET_CONSOLE_USER_ADDED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       // While another process owns the audit lease, addUser must not enter its
