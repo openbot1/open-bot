@@ -96,7 +96,7 @@ export default function VoiceStatusWorkspaceV26({ onBack }: Props) {
       )}
       {loading && <p className="hint" role="status">{t('voice.v7.loading')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <VoiceStatusPanelV26 snapshot={selected?.snapshot ?? null} />
+      {!error ? <VoiceStatusPanelV26 snapshot={selected?.snapshot ?? null} /> : null}
     </section>
   );
 }
