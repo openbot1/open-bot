@@ -178,7 +178,9 @@ export default function EngineStatusView({
                 <p>{t('settings.enginesAccount', { label: engine.account.label })}</p>
               )}
               {engine.status !== 'available' && (
-                <p className="engine-status-card__reason">{engineReasonText(engine)}</p>
+                <p className="engine-status-card__reason" style={{ color: 'var(--warn-text)' }}>
+                  {engineReasonText(engine)}
+                </p>
               )}
             </div>
 

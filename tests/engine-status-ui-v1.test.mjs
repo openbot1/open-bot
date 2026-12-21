@@ -253,6 +253,11 @@ test('Engine reason and muted metadata text meet WCAG AA 4.5:1 in light, system-
     const close = styles.indexOf('}', open);
     return styles.slice(open + 1, close);
   };
+  assert.match(
+    component,
+    /className="engine-status-card__reason" style=\{\{ color: 'var\(--warn-text\)' \}\}/,
+    'Engine reason foreground must resolve from the active theme token on every packaged platform',
+  );
   assert.ok(rule('.engine-status-card__details .engine-status-card__reason').includes('color: var(--warn-text);'));
   assert.ok(rule('.engine-status-card__kind').includes('color: var(--engine-muted-text);'));
   assert.ok(rule('.engine-status-card__details p').includes('color: var(--engine-muted-text);'));
