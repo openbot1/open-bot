@@ -129,23 +129,20 @@ test('FleetManager.createWorkspace does not publish registry or data root before
       writer.stderr.setEncoding('utf8');
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
       await waitForMarker(writer, 'FLEET_CREATE_ATTEMPTING\n', () => writerStderr);
-      const completed = waitForMarker(writer, 'FLEET_CREATE_COMPLETED\n', () => writerStderr);
       const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 200));
       assert.equal(writer.exitCode, null, 'createWorkspace writer must remain blocked while another process owns the audit lease');
       assert.equal(readFileSync(registryPath, 'utf8'), registryBefore, 'registry must remain byte-for-byte unchanged while locked');
       assert.equal(existsSync(createdRoot), false, 'new workspace data root must not be created before the audit lease is acquired');
-      assert.equal(
-        setup.listAudit().some((event) => (
-          event.action.startsWith('workspace.create.') && event.target === 'workspace:create-lock-target'
-        )),
-        false,
-        'no create audit transaction may be published before lock acquisition',
-      );
+      const auditWhileLocked = readFileSync(join(rootDir, 'fleet.jsonl'), 'utf8');
+      const targetCreateEvents = auditWhileLocked.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line)).filter((event) => (
+        event.action.startsWith('workspace.create.') && event.target === 'workspace:create-lock-target'
+      ));
+      assert.deepEqual(targetCreateEvents, [], 'no create audit transaction may be published before lock acquisition');
 
       writeFileSync(releasePath, 'release');
-      const output = await completed;
+      const output = await waitForMarker(writer, 'FLEET_CREATE_COMPLETED\n', () => writerStderr);
       const resultLine = output.split(/\r?\n/).find((line) => line.startsWith('FLEET_CREATE_RESULT '));
       assert.ok(resultLine, 'create child must return the created workspace identity');
       assert.equal(JSON.parse(resultLine.slice('FLEET_CREATE_RESULT '.length)).id, 'create-lock-target');
