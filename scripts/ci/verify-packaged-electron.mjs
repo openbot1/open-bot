@@ -173,6 +173,19 @@ function evaluate(expression) {
   });
 }
 
+
+function sendCommand(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('Timed out waiting for packaged CDP command: ' + method));
+    }, 5_000);
+    pending.set(id, { resolve, reject, timer });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
 function waitForExit(proc, timeoutMs) {
   if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
   return new Promise((resolve) => {
@@ -356,6 +369,127 @@ try {
   assert.ok(vaultSection, 'Settings → Security must render the Vault section');
   assert.ok(vaultSection.title.length > 0, 'Vault section title must be localized and visible');
   assert.equal(vaultSection.visible, true, 'Vault section must be visible in packaged Settings');
+
+
+  // Verify the real Memory workspace at a narrow viewport. The packaged
+  // security checks above remain in this same process/session.
+  const memoryNavOpened = await evaluate(\`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
+    menu.click();
+    return true;
+  })()\`);
+  assert.equal(memoryNavOpened, true, 'packaged navigation menu must open for Memory');
+
+  const memoryNavDeadline = Date.now() + 5_000;
+  let memoryNavReady = false;
+  while (Date.now() < memoryNavDeadline) {
+    memoryNavReady = await evaluate(\`Boolean(
+      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]')
+    )\`);
+    if (memoryNavReady) break;
+    await sleep(100);
+  }
+  assert.equal(memoryNavReady, true, 'packaged navigation menu must expose Memory');
+  await evaluate(\`(() => {
+    const item = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]');
+    item.click();
+    return true;
+  })()\`);
+
+  const memoryDeadline = Date.now() + 20_000;
+  let memoryReady = false;
+  while (Date.now() < memoryDeadline) {
+    memoryReady = await evaluate(\`Boolean(document.querySelector('.memory-workspace [role="tablist"]'))\`);
+    if (memoryReady) break;
+    await sleep(200);
+  }
+  assert.equal(memoryReady, true, 'packaged Memory route must render its tab workspace');
+
+  let memoryMetricsApplied = false;
+  try {
+    await sendCommand('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+      screenWidth: 390,
+      screenHeight: 844,
+    });
+    memoryMetricsApplied = true;
+
+    const sidebarCollapsed = await evaluate(\`(() => {
+      const sidebar = document.querySelector('[data-testid="sidebar"]');
+      const toggle = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!sidebar || !toggle) return false;
+      if (!sidebar.classList.contains('collapsed')) toggle.click();
+      return true;
+    })()\`);
+    assert.equal(sidebarCollapsed, true, 'Memory mobile viewport must expose the sidebar collapse control');
+
+    const memorySurface = await evaluate(\`(() => {
+      const workspace = document.querySelector('.memory-workspace');
+      const tablist = workspace?.querySelector('[role="tablist"]');
+      const tabs = Array.from(tablist?.querySelectorAll('[role="tab"]') ?? []);
+      const selected = tabs.filter((item) => item.getAttribute('aria-selected') === 'true');
+      const panel = workspace?.querySelector('[role="tabpanel"]');
+      return {
+        tabCount: tabs.length,
+        selectedCount: selected.length,
+        selectedId: selected[0]?.id ?? '',
+        panelLabelledBy: panel?.getAttribute('aria-labelledby') ?? '',
+        firstTabId: tabs[0]?.id ?? '',
+        lastTabId: tabs[tabs.length - 1]?.id ?? '',
+        tabOverflowX: tablist ? getComputedStyle(tablist).overflowX : '',
+        documentWidth: document.documentElement.scrollWidth,
+        sidebarCollapsed: document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed') === true,
+      };
+    })()\`);
+    assert.ok(memorySurface, 'Memory workspace must expose its mobile navigation surface');
+    assert.equal(memorySurface.tabCount, 14, 'Memory workspace must render all 14 tab destinations');
+    assert.equal(memorySurface.selectedCount, 1, 'Memory workspace must expose exactly one selected tab');
+    assert.equal(memorySurface.panelLabelledBy, memorySurface.selectedId, 'Memory panel must be labelled by its selected tab');
+    assert.equal(memorySurface.width ?? 390, 390);
+    assert.equal(memorySurface.documentWidth <= 391, true, 'Memory mobile route must not overflow horizontally');
+    assert.equal(memorySurface.tabOverflowX, 'auto', 'Memory tabs must remain horizontally scrollable on mobile');
+    assert.equal(memorySurface.sidebarCollapsed, true, 'Memory route must use the collapsed mobile sidebar');
+
+    const focusStart = await evaluate(\`(() => {
+      const first = document.getElementById("");
+      return { focusedFirst: Boolean(first) };
+    })()\`);
+    const focusedFirst = await evaluate(\`(() => {
+      const first = document.querySelector('.memory-workspace [role="tab"]');
+      first?.focus();
+      return document.activeElement?.id === first?.id;
+    })()\`);
+    assert.equal(focusedFirst, true, 'Memory first tab must be keyboard focusable');
+
+    const keyDown = await sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'End',
+      code: 'End',
+      windowsVirtualKeyCode: 35,
+      nativeVirtualKeyCode: 35,
+    });
+    const keyUp = await sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'End',
+      code: 'End',
+      windowsVirtualKeyCode: 35,
+      nativeVirtualKeyCode: 35,
+    });
+    await sleep(100);
+    const focusedLast = await evaluate(\`(() => {
+      const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
+      return tabs.length > 0 && document.activeElement?.id === tabs[tabs.length - 1]?.id;
+    })()\`);
+    assert.equal(focusedLast, true, 'End key must move focus to the last Memory tab');
+  } finally {
+    if (memoryMetricsApplied) {
+      await sendCommand('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
+    }
+  }
 
   console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser egress IPC, Security → Vault and Browser status card are live.`);
 } finally {
