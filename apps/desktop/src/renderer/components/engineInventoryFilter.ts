@@ -3,10 +3,10 @@ export type EngineInventoryStatusFilter = 'all' | 'available' | 'attention';
 export interface EngineInventorySearchable {
   label: string;
   status: string;
-  binaryPath?: string;
-  version?: string;
-  reasonDetail?: string;
-  account?: { label?: string };
+  binaryPath?: string | null;
+  version?: string | null;
+  reasonDetail?: string | null;
+  account?: { label?: string | null } | null;
 }
 
 /**
