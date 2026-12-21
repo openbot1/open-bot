@@ -4,6 +4,7 @@ import type { TFunction } from '../i18n/useT';
 import { changedEngineStatusEntries } from './engineStatusAnnouncement';
 import { useT } from '../i18n/useT';
 import { engineStatusDomId } from './engineStatusDomId';
+import { filterEngineInventory, type EngineInventoryStatusFilter } from './engineInventoryFilter';
 
 /**
  * EngineStatusView (M4) — the engine status inventory for Settings →
@@ -51,6 +52,10 @@ export default function EngineStatusView({
   onRemoveCustom,
 }: Props) {
   const t = useT();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<EngineInventoryStatusFilter>('all');
+  const allEngines = Object.values(engines.engines);
+  const visibleEngines = filterEngineInventory(allEngines, searchQuery, statusFilter);
 
   /** An engine's unavailable reason (code -> i18n text). */
   const engineReasonText = (engine: Engine): string => {
@@ -106,12 +111,52 @@ export default function EngineStatusView({
       >
         {statusAnnouncement}
       </span>
-      <ul
-      className="engine-status-list"
-      aria-label={t('settings.enginesTitle')}
-      data-testid="engine-status-list"
-    >
-      {Object.values(engines.engines).map((engine) => {
+      <div className="engine-status-toolbar" role="search" aria-label={t('settings.enginesTitle')}>
+        <div className="engine-status-search">
+          <label className="engine-status-visually-hidden" htmlFor="engine-status-search">
+            {t('settings.enginesSearchLabel')}
+          </label>
+          <input
+            id="engine-status-search"
+            type="search"
+            value={searchQuery}
+            placeholder={t('settings.enginesSearchPlaceholder')}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            data-testid="engine-status-search"
+          />
+        </div>
+        <div className="engine-status-filter">
+          <label className="engine-status-visually-hidden" htmlFor="engine-status-filter">
+            {t('settings.enginesStatusFilterLabel')}
+          </label>
+          <select
+            id="engine-status-filter"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as EngineInventoryStatusFilter)}
+            data-testid="engine-status-filter"
+          >
+            <option value="all">{t('settings.enginesFilterAll')}</option>
+            <option value="available">{t('settings.enginesFilterAvailable')}</option>
+            <option value="attention">{t('settings.enginesFilterAttention')}</option>
+          </select>
+        </div>
+        <span className="engine-status-count" aria-live="off">
+          {t('settings.enginesVisibleCount', { visible: visibleEngines.length, total: allEngines.length })}
+        </span>
+      </div>
+      {visibleEngines.length === 0 ? (
+        <p className="engine-status-empty" role="status" data-testid="engine-status-filter-empty">
+          {t('settings.enginesFilterNoResults')}
+        </p>
+      ) : (
+        <ul
+          className="engine-status-list"
+          aria-label={t('settings.enginesTitle')}
+          data-testid="engine-status-list"
+        >
+      {visibleEngines.map((engine) => {
         // Engine kinds are internal identifiers; normalize them for stable,
         // selector-safe DOM ids without displaying paths or credentials.
         const safeId = engineStatusDomId(engine.kind);
@@ -226,7 +271,8 @@ export default function EngineStatusView({
           </li>
         );
       })}
-      </ul>
+        </ul>
+      )}
     </>
   );
 }
