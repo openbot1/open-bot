@@ -151,7 +151,6 @@ test('FleetManager.restartService waits for audit lease before stopping old work
       writer.stderr.on('data', (chunk) => { writerStderr += chunk; });
       await waitForMarker(writer, 'FLEET_RESTART_ATTEMPTING\n', () => writerStderr);
       const completed = waitForMarker(writer, 'FLEET_RESTART_COMPLETED\n', () => writerStderr);
-      const writerExit = waitForExit(writer);
 
       await new Promise((resolve) => setTimeout(resolve, 200));
       assert.equal(writer.exitCode, null, 'restart writer must remain blocked while another process owns the audit lease');
@@ -166,8 +165,6 @@ test('FleetManager.restartService waits for audit lease before stopping old work
 
       writeFileSync(releasePath, 'release');
       const output = await completed;
-      const exit = await writerExit.then(async (result) => result);
-      assert.equal(exit.code, null, 'writer should stay alive until the parent inspects and disposes its replacement manager');
       const resultLine = output.split(/\r?\n/).find((line) => line.startsWith('FLEET_RESTART_RESULT '));
       assert.ok(resultLine, 'restart child must emit the confirmed replacement PID');
       const replacementPid = JSON.parse(resultLine.slice('FLEET_RESTART_RESULT '.length)).pid;
