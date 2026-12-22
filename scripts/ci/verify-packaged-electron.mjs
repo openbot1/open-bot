@@ -609,6 +609,45 @@ try {
     }
   }
 
+  // Memory keyboard checks navigate away from Settings. Reopen the real Settings
+  // route before asserting its Bot & Model tab or exercising engine controls.
+  const settingsMenuOpened = await evaluate(`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu) throw new Error('Packaged sidebar navigation menu is missing after Memory checks');
+    menu.click();
+    return true;
+  })()`);
+  assert.equal(settingsMenuOpened, true, 'packaged sidebar menu must reopen after Memory checks');
+
+  const settingsReturnNavDeadline = Date.now() + 5_000;
+  let settingsReturnNavReady = false;
+  while (Date.now() < settingsReturnNavDeadline) {
+    settingsReturnNavReady = await evaluate(`Boolean(
+      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]')
+    )`);
+    if (settingsReturnNavReady) break;
+    await sleep(100);
+  }
+  assert.equal(settingsReturnNavReady, true, 'packaged navigation menu must expose Settings after Memory checks');
+  await evaluate(`() => {
+    const item = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]');
+    if (!item) throw new Error('Settings navigation item is missing');
+    item.click();
+    return true;
+  }`);
+
+  const settingsReturnDeadline = Date.now() + 20_000;
+  let settingsReturnReady = false;
+  while (Date.now() < settingsReturnDeadline) {
+    settingsReturnReady = await evaluate(`Boolean(
+      document.querySelector('[data-testid="settings-search"]') &&
+      document.querySelector('[data-tab="bot-model"]')
+    )`);
+    if (settingsReturnReady) break;
+    await sleep(200);
+  }
+  assert.equal(settingsReturnReady, true, 'packaged Settings must return to its Bot & Model tab bar');
+
   // Settings → Engines: prove the production engine inventory is mounted
   // inside the packaged Electron app, not only covered by source assertions.
   const engineTabDeadline = Date.now() + 5_000;
