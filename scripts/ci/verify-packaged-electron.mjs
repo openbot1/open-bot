@@ -964,40 +964,35 @@ try {
       const list = section.querySelector('[data-testid="engine-status-list"]');
       const cards = list ? Array.from(list.querySelectorAll('.engine-status-card')) : [];
       const loading = Boolean(section.querySelector('[data-testid="engines-loading"]'));
-      const cardStates = cards.map((card) => {
-        const cardBounds = card.getBoundingClientRect();
+      let accessibleCards = 0;
+      const inaccessibleSamples = [];
+      for (const card of cards) {
+        const title = card.querySelector('.engine-status-card__title');
+        const status = card.querySelector('.engine-status-badge[role="status"]');
         const toggle = card.querySelector('input[type="checkbox"][aria-labelledby]');
-        const ariaLabelledBy = toggle?.getAttribute('aria-labelledby') ?? '';
-        const labelIds = ariaLabelledBy.trim().split(' ').filter(Boolean);
-        const resolvedLabelIds = labelIds.filter((id) => Boolean(document.getElementById(id)));
-        const statusText = card.querySelector('[role="status"]')?.textContent?.trim() ?? '';
-        return {
-          visible: cardBounds.width > 0 && cardBounds.height > 0 &&
-            getComputedStyle(card).visibility !== 'hidden',
-          bounds: { width: cardBounds.width, height: cardBounds.height },
-          display: getComputedStyle(card).display,
-          statusText,
-          hasToggle: Boolean(toggle),
-          ariaLabelledBy,
-          labelIds,
-          resolvedLabelIds,
-          accessibleName: resolvedLabelIds
-            .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
-            .filter(Boolean)
-            .join(' '),
-        };
-      });
+        const labelIds = (toggle?.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/).filter(Boolean);
+        const labels = labelIds.map((id) => document.getElementById(id)?.textContent?.trim() ?? '');
+        const accessible = Boolean(
+          title?.textContent?.trim() &&
+          status?.textContent?.trim() &&
+          toggle &&
+          labelIds.length === 2 &&
+          labels.length === 2 &&
+          labels.every(Boolean)
+        );
+        if (accessible) accessibleCards += 1;
+        else if (inaccessibleSamples.length < 10) {
+          inaccessibleSamples.push(title?.textContent?.trim() ?? 'unnamed engine');
+        }
+      }
       return {
         title: section.querySelector('h3')?.textContent?.trim() ?? '',
         visible: bounds.width > 0 && bounds.height > 0 &&
           getComputedStyle(section).visibility !== 'hidden',
-        cards: cardStates.length,
+        cards: cards.length,
         loading,
-        accessibleCards: cardStates.filter((card) =>
-          card.visible && card.statusText.length > 0 && card.hasToggle &&
-          card.labelIds.length === 2 && card.resolvedLabelIds.length === 2
-        ).length,
-        cardDiagnostics: cardStates,
+        accessibleCards,
+        inaccessibleSamples,
         statusAnnouncement: (() => {
           const region = section.querySelector(
             '.engine-status-announcement[role="status"][aria-live="polite"][aria-atomic="true"]',
@@ -1033,7 +1028,7 @@ try {
     engineSurface.accessibleCards,
     engineSurface.cards,
     'every packaged engine card must expose a status and a correctly associated accessible toggle: ' +
-      JSON.stringify(engineSurface.cardDiagnostics),
+      JSON.stringify(engineSurface.inaccessibleSamples),
   );
 
   // Inspect Chromium's computed accessibility tree, not only DOM attributes:
