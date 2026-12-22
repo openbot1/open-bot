@@ -70,3 +70,10 @@ test('packaged Electron smoke verifies the real Memory route at a 390px mobile v
   assert.match(packagedVerifier, /state\.selectedIds, \[expectedId\]/);
   assert.match(packagedVerifier, /Emulation\.clearDeviceMetricsOverride/);
 });
+
+
+test('packaged Electron smoke terminates the Windows process tree and retries transient profile cleanup locks', () => {
+  assert.match(packagedVerifier, /execFileSync\('taskkill', \['\/PID', String\(proc\.pid\), '\/T', '\/F'\]/);
+  assert.match(packagedVerifier, /maxRetries:\s*20/);
+  assert.match(packagedVerifier, /retryDelay:\s*250/);
+});

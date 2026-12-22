@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -205,7 +205,14 @@ function waitForExit(proc, timeoutMs) {
 function signalPackagedApp(proc, signal) {
   if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
   if (platform === 'win32') {
-    proc.kill(signal);
+    // Electron owns renderer/GPU/crash-handler children which can keep the
+    // isolated profile open after the main process exits. Terminate the
+    // complete process tree before removing the profile directory.
+    try {
+      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+    } catch {
+      try { proc.kill(signal); } catch { /* process tree may already be gone */ }
+    }
     return;
   }
   try { process.kill(-proc.pid, signal); }
@@ -541,5 +548,7 @@ try {
     signalPackagedApp(child, 'SIGKILL');
     await waitForExit(child, 5_000);
   }
-  rmSync(userDataDir, { recursive: true, force: true });
+  // Chromium may release profile handles shortly after process exit (especially on Windows).
+  // Retry transient EPERM/EBUSY cleanup failures instead of failing an otherwise-green smoke.
+  rmSync(userDataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
