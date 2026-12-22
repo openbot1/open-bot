@@ -413,8 +413,17 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   const rowText = await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.textContent ?? ''`);
   assert.ok(rowText.includes('Smoke Notify'), `history row names the automation, got: ${rowText}`);
   const matchingRunRows = await evalJs(`[...document.querySelectorAll('[data-testid="run-history-row"]')]
-    .filter((row) => row.textContent.includes('Smoke Notify')).length`);
-  assert.equal(matchingRunRows, 1, 'second activation while busy must not create a duplicate run record');
+    .filter((row) => row.textContent.includes('Smoke Notify'))
+    .map((row) => ({
+      id: row.getAttribute('data-run-id'),
+      status: row.getAttribute('data-run-status'),
+      text: row.textContent.trim(),
+    }))`);
+  assert.equal(
+    matchingRunRows.length,
+    1,
+    `one click must produce exactly one history row; got ${JSON.stringify(matchingRunRows)}`,
+  );
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.tagName`),
     'BUTTON',
