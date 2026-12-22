@@ -179,8 +179,8 @@ test('real Electron Computers route renders host resources and responsive access
   );
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")', 30_000, 'chat after sample bot creation');
 
-  assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open sidebar navigation');
-  await waitFor('!!document.querySelector("[data-testid=\\"sidebar-nav-dropdown\\"]")', 10_000, 'sidebar navigation menu');
+  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open sidebar navigation');
+  await waitFor('!!document.querySelector("[data-testid=\\"workspace-tools\\"]")', 10_000, 'sidebar navigation menu');
   assert.equal(
     await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\"computers\\"]"); if (!item) return false; item.click(); return true; })()'),
     true,
@@ -190,6 +190,30 @@ test('real Electron Computers route renders host resources and responsive access
     + ' && !!document.querySelector("[data-testid=\\"computer-host-cpu\\"]")'
     + ' && !!document.querySelector("[data-testid=\\"computer-host-memory\\"]")',
   45_000, 'real host probe and CPU/RAM summary cards');
+  const workspace = await evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\\"computers-workspace\\\"]");'
+    + 'if (!root) return null;'
+    + 'const sections = [...root.querySelectorAll(".computers-view__section")];'
+    + 'const hero = root.querySelector(".computers-view__hero");'
+    + 'const tableRegions = [...root.querySelectorAll(".computers-view__table-wrap")];'
+    + 'return { heading: root.querySelector("h1")?.textContent.trim() ?? "",'
+    + 'hero: !!hero, liveNote: !!root.querySelector(".computers-view__live-note"),'
+    + 'sections: sections.length,'
+    + 'sectionHeadingsNamed: sections.every((section) => { const id = section.getAttribute("aria-labelledby"); return !!id && !!document.getElementById(id); }),'
+    + 'hasBackendCards: root.querySelectorAll(".computers-view__backend-grid > li").length > 0,'
+    + 'tableRegionsNamed: tableRegions.every((region) => region.getAttribute("role") === "region" && region.tabIndex === 0 && !!region.getAttribute("aria-label")),'
+    + 'rootFits: root.scrollWidth <= root.clientWidth };'
+    + '})()');
+  assert.ok(workspace, 'Computers route exposes a dedicated workspace root');
+  assert.ok(workspace.heading.length > 0, 'workspace has a visible page heading');
+  assert.equal(workspace.hero, true, 'workspace has a title and back-navigation hero');
+  assert.equal(workspace.liveNote, true, 'refresh cadence remains visible');
+  assert.ok(workspace.sections >= 4, 'host, backend, plan, queue and allocation surfaces are sectioned');
+  assert.equal(workspace.sectionHeadingsNamed, true, 'each workspace section has an accessible named heading');
+  assert.equal(workspace.hasBackendCards, true, 'backend availability is presented as capability cards');
+  assert.equal(workspace.tableRegionsNamed, true, 'wide tables remain named and keyboard focusable');
+  assert.equal(workspace.rootFits, true, 'desktop workspace has no horizontal overflow');
+
 
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
@@ -266,6 +290,19 @@ test('real Electron Computers route renders host resources and responsive access
   assert.equal(layout.summaryFits, true, 'host resource summary must not overflow at 390px: ' + JSON.stringify(layout));
   assert.equal(layout.pageFits, true, 'Computers page must not overflow horizontally at 390px: ' + JSON.stringify(layout));
   await captureVisualEvidence('computer-host-summary-mobile-390.png');
+  const mobileWorkspace = await evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\\"computers-workspace\\\"]");'
+    + 'const sections = [...(root?.querySelectorAll(".computers-view__section") ?? [])];'
+    + 'const cards = root?.querySelector(".computers-view__backend-grid");'
+    + 'return root ? { width: root.clientWidth, fits: root.scrollWidth <= root.clientWidth,'
+    + 'sectionsFit: sections.every((section) => section.scrollWidth <= section.clientWidth),'
+    + 'backendColumns: cards ? getComputedStyle(cards).gridTemplateColumns.trim().split(String.fromCharCode(32)).filter(Boolean).length : 0 } : null;'
+    + '})()');
+  assert.ok(mobileWorkspace, 'mobile Computers workspace remains mounted');
+  assert.equal(mobileWorkspace.fits, true, 'mobile page has no horizontal overflow: ' + JSON.stringify(mobileWorkspace));
+  assert.equal(mobileWorkspace.sectionsFit, true, 'mobile sections fit their cards: ' + JSON.stringify(mobileWorkspace));
+  assert.equal(mobileWorkspace.backendColumns, 1, 'backend capability cards stack on phones: ' + JSON.stringify(mobileWorkspace));
+
 
   // Planning is a read-only calculation: it does not create, start, stop or
   // otherwise mutate bot-computer resources. Exercise the real table route.
