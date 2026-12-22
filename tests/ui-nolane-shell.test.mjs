@@ -72,3 +72,27 @@ test('new i18n keys exist in all six locales', () => {
     for (const k of keys) assert.ok(d[k], `${loc} missing ${k}`);
   }
 });
+
+test('new UI copy is localized in every locale and locale dictionaries remain alphabetically sorted', () => {
+  const locales = ['vi', 'en', 'zh', 'ja', 'es', 'fr'];
+  const localizedKeys = [
+    'sidebar.navGroupMain', 'sidebar.navGroupExplore', 'sidebar.navGroupAdvanced',
+    'sidebar.navFilterPlaceholder', 'sidebar.navNoResults', 'sidebar.botActions',
+    'chat.starterTitle', 'chat.starter1', 'chat.starter2', 'chat.starter3', 'chat.starter4',
+    'chat.offline', 'chat.elapsedSeconds',
+  ];
+  const dictionaries = Object.fromEntries(locales.map((locale) => {
+    const dictionary = JSON.parse(read(`${R}/i18n/locales/${locale}.json`));
+    const keys = Object.keys(dictionary);
+    assert.deepEqual(keys, [...keys].sort(), `${locale} keys must remain alphabetically sorted`);
+    for (const key of localizedKeys) assert.equal(typeof dictionary[key], 'string', `${locale} missing ${key}`);
+    return [locale, dictionary];
+  }));
+  const english = dictionaries.en;
+  for (const locale of ['es', 'fr', 'ja', 'vi', 'zh']) {
+    for (const key of localizedKeys) {
+      assert.notEqual(dictionaries[locale][key], english[key], `${locale} must not silently ship English fallback for ${key}`);
+    }
+  }
+  for (const locale of locales) assert.ok(dictionaries[locale]['chat.elapsedSeconds'].includes('{seconds}'), `${locale} elapsed placeholder`);
+});
