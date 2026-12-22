@@ -279,7 +279,7 @@ test('renderer: ComputersView polls computers:list every 5s while open; queue + 
   assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
   await waitFor(bodyHas('Bot One'), 10_000, 'box computer row to show');
   await waitFor(bodyHas('Hàng đợi'), 10_000, 'queue section to show');
-  assert.equal(await evalJs(bodyHas('Trạng thái tự cập nhật mỗi 5 giây')), true, 'live note shown');
+  assert.equal(await evalJs(bodyHas('Danh sách máy tính và hàng đợi cập nhật mỗi 5 giây; thông tin máy chủ cập nhật mỗi 30 giây')), true, 'accurate list/queue and host refresh cadence shown');
   // Queue: waiting bot + its reason.
   assert.equal(await evalJs(bodyHas('Bot Three')), true, 'queued bot shown');
   assert.equal(await evalJs(bodyHas('hết chỗ lúc tạo')), true, 'queue reason shown');
@@ -326,4 +326,30 @@ test('renderer: ComputersView guest health — unknown first, Check shows health
   assert.deepEqual(await evalJs(`window.__guestHealthCalls[0]`), 'bot-2', 'guest-health called for the VM bot');
   await waitFor(bodyHas('đang chạy tốt'), 10_000, 'guest healthy label to show');
   assert.equal(await evalJs(bodyHas('bản 0.90c')), true, 'guest version shown');
+});
+
+
+test('renderer: manual probe overlapping a quiet refresh does not wedge loading', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
+  await waitFor(bodyHas('test-machine'), 10_000, 'initial host probe to render');
+  const probeButtonEnabled = `(() => {
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Dò lại máy');
+    return !!button && !button.disabled;
+  })()`;
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button enabled after initial load');
+
+  // Hold a quiet visibility refresh open, then click the manual button while
+  // that request owns the in-flight guard.
+  assert.equal(await evalJs(`(() => {
+    window.__holdNextProbe = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return true;
+  })()`), true, 'triggering a quiet visibility refresh');
+  await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 5_000, 'quiet host probe to start');
+
+  assert.equal(await evalJs(clickButton('Dò lại máy')), true, 'clicking manual probe during the quiet refresh');
+  await waitFor(probeButtonEnabled, 1_500, 'manual probe button must remain enabled while quiet refresh is in flight');
+  assert.equal(await evalJs(`window.__releaseProbe !== null`), true, 'quiet probe remains pending until explicitly released');
+  await evalJs(`window.__releaseProbe?.(); window.__releaseProbe = null; true`);
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button remains enabled after quiet refresh settles');
 });

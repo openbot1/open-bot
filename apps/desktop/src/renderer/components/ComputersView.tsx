@@ -76,6 +76,7 @@ interface Props {
 export default function ComputersView({ bots, onBack }: Props) {
   const t = useT();
   const [probe, setProbe] = useState<ComputersProbeView | null>(null);
+  const [probeStale, setProbeStale] = useState(false);
   const [probeLoading, setProbeLoading] = useState(true);
   const [plan, setPlan] = useState<ComputerPlanView | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
@@ -99,15 +100,23 @@ export default function ComputersView({ bots, onBack }: Props) {
   );
 
   const loadProbe = useCallback(async (quiet = false) => {
-    if (!quiet) setProbeLoading(true);
+    // Check the guard before setting UI state: a manual click that overlaps
+    // a quiet poll must not leave a spinner that the quiet poll will not clear.
     if (probeInFlight.current) return;
+    if (!quiet) setProbeLoading(true);
     probeInFlight.current = true;
     setError(null);
     try {
       const data = await callOpenBot<ComputersProbeView>('computers:probe', 'probeComputers');
-      if (data) setProbe((prev) => (sameJson(prev, data) ? prev : data));
-      else if (!quiet) setError(t('computers.loadError'));
+      if (data) {
+        setProbe((prev) => (sameJson(prev, data) ? prev : data));
+        setProbeStale(false);
+      } else {
+        setProbeStale(true);
+        if (!quiet) setError(t('computers.loadError'));
+      }
     } catch (err) {
+      setProbeStale(true);
       if (!quiet) setError((err as Error).message || t('computers.loadError'));
     } finally {
       probeInFlight.current = false;
@@ -116,8 +125,8 @@ export default function ComputersView({ bots, onBack }: Props) {
   }, [t]);
 
   const loadComputers = useCallback(async (quiet = false) => {
-    if (!quiet) setComputersLoading(true);
     if (listInFlight.current) return;
+    if (!quiet) setComputersLoading(true);
     listInFlight.current = true;
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:list', 'listComputers');
@@ -390,7 +399,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         {probeLoading ? (
           <p>{t('computers.probing')}</p>
         ) : profile ? (
-          <ComputerHostSummary profile={profile} />
+          <ComputerHostSummary profile={profile} stale={probeStale} />
         ) : null}
         <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
           {t('computers.probeAgain')}
