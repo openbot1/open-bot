@@ -240,7 +240,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(await evalJs('document.querySelector("[data-testid=\\\"thread-new\\\"]")?.getAttribute("aria-label")?.trim().length > 0'),
     'new conversation action has an accessible name');
   const initialThreadCount = await evalJs('document.querySelectorAll(".workspace-conversation-wrap").length');
-  assert.equal(await clickTestId('thread-new'), true, 'create a new conversation');
+  const focusedNewThread = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.focus(); return document.activeElement === button; })()');
+  assert.equal(focusedNewThread, true, 'new conversation action is keyboard focusable');
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length > ' + initialThreadCount,
     10_000, 'new conversation row');
   assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
@@ -297,15 +300,30 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(dialogSemantics.title.length > 0, 'delete confirmation has a programmatic title');
   assert.ok(dialogSemantics.description.length > 0, 'delete confirmation has programmatic explanatory text');
   assert.equal(dialogSemantics.cancelFocused, true, 'safe cancel action receives initial focus');
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await waitFor('!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
+    5_000, 'Escape dismisses the deletion alert dialog');
+  assert.equal(await evalJs('document.querySelectorAll(".workspace-conversation-wrap").length'), initialThreadCount + 1,
+    'Escape cancels deletion without removing the conversation');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
+    + 'const actions = row?.querySelectorAll(".workspace-conversation-actions button");'
+    + 'if (!actions || actions.length < 2) return false; actions[1].click(); return true; })()'),
+    true, 'reopen deletion after cancelling with Escape');
+  await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
+    5_000, 'deletion alert dialog reopens');
   assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger"); if (!button) return false; button.click(); return true; })()'),
     true, 'confirm conversation deletion');
   await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
     10_000, 'conversation deleted and original list count restored');
 
-  // Exercise the native task disclosure and its search, then return to Chat.
-  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open Tools & Destinations');
+  // Exercise the native task disclosure with an actual keyboard Enter press.
+  const focusedToolsToggle = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
+  assert.equal(focusedToolsToggle, true, 'Tools & Destinations disclosure is keyboard focusable');
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
-    5_000, 'native disclosure open');
+    5_000, 'native disclosure opens from keyboard');
   const searchResult = await evalJs('(() => {'
     + 'const input = document.querySelector("[data-testid=\\\"workspace-tool-search\\\"]");'
     + 'if (!input) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
