@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -124,13 +124,62 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ThreadView | null>(null);
+  const newThreadButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogWasOpenRef = useRef(false);
   useEffect(() => {
-    if (!deleteTarget) return undefined;
+    if (!deleteTarget) {
+      if (deleteDialogWasOpenRef.current) {
+        if (deleteTriggerRef.current?.isConnected) {
+          deleteTriggerRef.current.focus();
+        } else {
+          newThreadButtonRef.current?.focus();
+        }
+        deleteTriggerRef.current = null;
+        deleteDialogWasOpenRef.current = false;
+      }
+      return undefined;
+    }
+
+    deleteDialogWasOpenRef.current = true;
+    const dialog = deleteDialogRef.current;
+    const getFocusable = () => Array.from(
+      dialog?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
+    ).filter((element) => element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true');
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDeleteTarget(null);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setDeleteTarget(null);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialog?.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !dialog?.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+
+    getFocusable()[0]?.focus();
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [deleteTarget]);
   const [toolFilter, setToolFilter] = useState('');
   const navItems = [
@@ -378,6 +427,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           <div className="workspace-section-heading">
             <h2 id="workspace-conversations-heading">{t('workspace.conversations')}</h2>
             <button
+              ref={newThreadButtonRef}
               className="icon-btn-quiet"
               onClick={onCreateThread}
               aria-label={t('thread.new')}
@@ -458,7 +508,15 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                     }}>
                       <Icon name="pencil" size={13} />
                     </button>
-                    <button className="icon-btn-quiet" title={t('thread.delete')} aria-label={t('thread.delete')} onClick={() => setDeleteTarget(thread)}>
+                    <button
+                      className="icon-btn-quiet"
+                      title={t('thread.delete')}
+                      aria-label={t('thread.delete')}
+                      onClick={(event) => {
+                        deleteTriggerRef.current = event.currentTarget;
+                        setDeleteTarget(thread);
+                      }}
+                    >
                       <Icon name="trash" size={13} />
                     </button>
                   </div>
@@ -531,6 +589,8 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
             aria-labelledby="workspace-thread-delete-heading"
             aria-describedby="workspace-thread-delete-description"
             data-testid="thread-delete-dialog"
+            ref={deleteDialogRef}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="workspace-thread-delete-heading">{t('thread.deleteTitle')}</h2>
