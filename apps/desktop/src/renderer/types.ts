@@ -1711,6 +1711,8 @@ export interface MachineProfileView {
   osVersion: string;
   arch: string;
   hostname: string;
+  /** ISO timestamp produced by the core host probe, not renderer response time. */
+  probedAt: string;
   cpu: {
     model: string;
     logicalCores: number;

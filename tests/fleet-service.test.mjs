@@ -12,8 +12,17 @@ import * as path from 'node:path';
 import { FleetServiceManager } from '../packages/core/dist/fleet/service.js';
 
 function randomPort() {
-  return 18000 + Math.floor(Math.random() * 900);
+  // Keep test-only listeners outside FleetManager's automatic 18000–18999
+  // allocation range. Node's test runner executes files in parallel processes,
+  // so sharing that range can race with FleetManager's free-port probe.
+  return 30_000 + Math.floor(Math.random() * 20_000);
 }
+
+test('service tests keep explicit ports outside FleetManager auto-allocation range', () => {
+  const ports = Array.from({ length: 20 }, () => randomPort());
+  assert.ok(ports.every((port) => port >= 30_000 && port < 50_000));
+  assert.ok(ports.every((port) => port < 18_000 || port > 18_999));
+});
 
 function ws(overrides = {}) {
   return {

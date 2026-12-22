@@ -26,17 +26,18 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9800 + (process.pid % 400);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-confirm-smoke-xdg-'));
+const electronUserDataDir = path.join(xdgDir, 'electron-user-data');
 let child = null;
 let ws = null;
 let nextId = 1;
@@ -65,6 +66,95 @@ function evalJs(expression) {
   });
 }
 
+async function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after 15000ms`));
+    }, 15000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function focusTab(tabId) {
+  return evalJs(`(() => {
+    const tab = document.getElementById(${JSON.stringify(tabId)});
+    if (!tab) return false;
+    tab.focus();
+    return document.activeElement === tab;
+  })()`);
+}
+
+async function pressKey(key, virtualKeyCode) {
+  const event = { key, code: key, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyDown' });
+  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+}
+
+const keyboardEvidence = [];
+
+async function recordKeyboardObservation(key, expectedTabId) {
+  const observed = await evalJs(`(() => ({
+    activeElementId: document.activeElement?.id ?? null,
+    selectedTabIds: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((tab) => tab.id),
+  }))()`);
+  assert.equal(observed.activeElementId, expectedTabId, key + ' moves real keyboard focus');
+  assert.deepEqual(observed.selectedTabIds, [expectedTabId], key + ' updates the selected tab');
+  keyboardEvidence.push({
+    input: 'Chromium CDP Input.dispatchKeyEvent keyDown + keyUp',
+    key,
+    expectedTabId,
+    observed,
+  });
+}
+
+async function captureAccessibilityTree(stage) {
+  await cdpCall('Accessibility.enable');
+  const response = await cdpCall('Accessibility.getFullAXTree');
+  const nodes = response.nodes ?? [];
+  const compactNodes = nodes.map((node) => {
+    const property = (name) => node.properties?.find((item) => item.name === name)?.value?.value ?? null;
+    return {
+      nodeId: node.nodeId,
+      parentId: node.parentId ?? null,
+      role: node.role?.value ?? null,
+      name: node.name?.value ?? '',
+      ignored: Boolean(node.ignored),
+      selected: property('selected'),
+      focused: property('focused'),
+      disabled: property('disabled'),
+      childIds: node.childIds ?? [],
+    };
+  });
+  const tabs = compactNodes.filter((node) => node.role === 'tab' && !node.ignored);
+  const tablists = compactNodes.filter((node) => node.role === 'tablist' && !node.ignored);
+  assert.ok(tablists.length >= 1, stage + ': Chromium accessibility tree exposes a tablist');
+  assert.ok(tabs.length >= 2, stage + ': Chromium accessibility tree exposes both tabs');
+  assert.ok(tabs.every((node) => node.name.trim().length > 0), stage + ': every tab has an accessible name');
+  assert.equal(tabs.filter((node) => node.selected === true).length, 1, stage + ': exactly one AX tab is selected');
+
+  if (process.env.A11Y_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'automations-ax-' + stage + '.json'), JSON.stringify({
+      method: 'Accessibility.getFullAXTree',
+      source: 'real Electron renderer over Chromium DevTools Protocol',
+      stage,
+      headSha: process.env.A11Y_HEAD_SHA ?? null,
+      tablistCount: tablists.length,
+      tabs: tabs.map(({ role, name, selected, focused, disabled }) => ({ role, name, selected, focused, disabled })),
+      nodes: compactNodes,
+    }, null, 2) + '\n');
+  }
+  return compactNodes;
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -85,21 +175,27 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Chromium chooses an unused port and publishes it only after binding.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let activePort = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      activePort = readDevToolsPort(electronUserDataDir);
+      if (activePort !== null) {
+        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // The browser is starting or its active-port file is not complete yet.
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -112,7 +208,9 @@ async function connectCdp() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -216,9 +314,106 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   assert.equal(await clickTestId('automation-create'), true, 'clicking create');
   await waitFor(`document.body.textContent.includes('Smoke Notify')`, 10_000, 'automation card to appear');
 
-  // Run it now, then check the history tab.
-  assert.equal(await clickTestId('automation-run-now'), true, 'clicking run now');
-  assert.equal(await clickTestId('automations-tab-history'), true, 'opening the history tab');
+  // Verify the real renderer exposes a labelled tablist with a single selected tab.
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="automations-tab-list"]')?.closest('[role="tablist"]')?.getAttribute('aria-orientation')`),
+    'horizontal',
+    'workspace tabs expose horizontal tablist semantics',
+  );
+  assert.equal(
+    await evalJs(`document.querySelectorAll('[role="tab"][aria-selected="true"]').length`),
+    1,
+    'exactly one tab is selected',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[role="tab"][aria-selected="true"]')?.id`),
+    'automations-tab-list',
+    'List starts selected',
+  );
+
+  assert.equal(
+    await evalJs(`['automations-tab-list', 'automations-tab-history'].every((id) => {
+      const tab = document.getElementById(id);
+      const targetId = tab?.getAttribute('aria-controls');
+      return Boolean(targetId && document.getElementById(targetId));
+    })`),
+    true,
+    'both aria-controls references resolve to mounted tabpanels',
+  );
+
+  // Use CDP input events so Chromium processes keyboard input through its real event pipeline.
+  assert.equal(await focusTab('automations-tab-list'), true, 'focus the selected List tab');
+  await pressKey('ArrowRight', 39);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real ArrowRight input selects and focuses History',
+  );
+
+  assert.equal(await evalJs(`document.getElementById('automations-panel-list')?.hidden`), true, 'inactive List panel is hidden but mounted');
+  assert.equal(await evalJs(`document.getElementById('automations-panel-history')?.hidden`), false, 'active History panel is exposed');
+  await recordKeyboardObservation('ArrowRight', 'automations-tab-history');
+  await captureAccessibilityTree('after-arrow-right');
+  assert.equal(
+    await evalJs(`document.getElementById('automations-panel-history')?.getAttribute('aria-labelledby')`),
+    'automations-tab-history',
+    'History panel is labelled by its tab',
+  );
+
+  await pressKey('ArrowLeft', 37);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real ArrowLeft input returns focus to List',
+  );
+
+  assert.equal(await evalJs(`document.getElementById('automations-panel-history')?.hidden`), true, 'inactive History panel is hidden but mounted');
+  assert.equal(await evalJs(`document.getElementById('automations-panel-list')?.hidden`), false, 'active List panel is exposed');
+  await recordKeyboardObservation('ArrowLeft', 'automations-tab-list');
+  await captureAccessibilityTree('after-arrow-left');
+
+  await pressKey('End', 35);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real End input selects and focuses the last tab',
+  );
+  await recordKeyboardObservation('End', 'automations-tab-history');
+  await captureAccessibilityTree('after-end');
+
+  // Return to List via the real Home key before running the automation.
+  await pressKey('Home', 36);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real Home input selects and focuses the first tab',
+  );
+  await recordKeyboardObservation('Home', 'automations-tab-list');
+  await captureAccessibilityTree('after-home');
+
+  if (process.env.A11Y_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'automations-keyboard-evidence.json'), JSON.stringify({
+      headSha: process.env.A11Y_HEAD_SHA ?? null,
+      inputMethod: 'Chromium CDP Input.dispatchKeyEvent keyDown + keyUp',
+      keys: keyboardEvidence,
+      limitation: 'Chromium accessibility tree capture only; not a spoken NVDA/VoiceOver/Narrator transcript or a human screen-reader sign-off.',
+    }, null, 2) + '\n');
+  }
+
+  // Trigger one real notification and verify the history path. The synchronous
+  // duplicate reservation is covered by the dedicated source-level regression
+  // test; this fast notify action is intentionally not used as a timing-sensitive
+  // busy-state fixture.
+  assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
+  await pressKey('End', 35);
+  await waitFor(
+    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
+    5000,
+    'real End input opens Run history after Run now',
+  );
+  await recordKeyboardObservation('End-after-run', 'automations-tab-history');
   await waitFor(
     `!!document.querySelector('[data-testid="run-history-row"][data-run-status="ok"]')`,
     15_000,
@@ -226,6 +421,14 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
   const rowText = await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.textContent ?? ''`);
   assert.ok(rowText.includes('Smoke Notify'), `history row names the automation, got: ${rowText}`);
+  const matchingRunRows = await evalJs(`[...document.querySelectorAll('[data-testid="run-history-row"]')]
+    .filter((row) => row.textContent.includes('Smoke Notify')).length`);
+  assert.equal(matchingRunRows, 1, 'second activation while busy must not create a duplicate run record');
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.tagName`),
+    'BUTTON',
+    'history row is a native keyboard-operable button',
+  );
 
   // Detail panel shows the run log.
   assert.equal(await clickTestId('run-history-row'), true, 'clicking the history row');

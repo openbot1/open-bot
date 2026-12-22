@@ -1735,12 +1735,11 @@ export interface OpenBotApi {
     readiness?: unknown;
     error?: string;
   }>;
-  // Read-only Voice v26 snapshots; no session object/control API crosses IPC.
-  voiceV26List: () => Promise<Array<{ botId: string; snapshot: VoiceV26StatusSnapshot }>>;
   // v1.08 (Đội T5): voice v7 sessions — panel quản lý session
   // (VoiceSessionPanel): list/create/connect/stop/delete,
   // transcript streaming, scripted mock turn, VAD, barge-in.
-  voiceV7List: () => Promise<{ sessions?: unknown; manager?: unknown }>; 
+  voiceV26List: () => Promise<Array<{ botId: string; snapshot: VoiceV26StatusSnapshot }>>;
+  voiceV7List: () => Promise<{ sessions?: unknown; manager?: unknown }>;
   voiceV7Create: (payload: {
     id?: string;
     provider?: string;
@@ -3111,9 +3110,8 @@ const openBot: OpenBotApi = {
   voiceRealtimeHealth: (botId) => ipcRenderer.invoke('voice:realtime-health', { botId }),
   voiceRealtimeKeyStatus: () => ipcRenderer.invoke('voice:realtime-key-status'),
   voiceGeminiLiveReadiness: () => ipcRenderer.invoke('voice:gemini-live-readiness'),
-  // Read-only Voice v26 status snapshots from coordinator-owned sessions.
-  voiceV26List: () => ipcRenderer.invoke('voice-v26:list'),
   // v1.08 (Đội T5): voice v7 sessions (VoiceSessionPanel).
+  voiceV26List: () => ipcRenderer.invoke('voice-v26:list'),
   voiceV7List: () => ipcRenderer.invoke('voice-v7:list'),
   voiceV7Create: (payload) => ipcRenderer.invoke('voice-v7:create', payload),
   voiceV7Connect: (payload) => ipcRenderer.invoke('voice-v7:connect', payload),

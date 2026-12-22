@@ -758,12 +758,11 @@ export interface OpenBotApi {
     readiness?: unknown;
     error?: string;
   }>;
-  // Read-only Voice v26 snapshots emitted by the coordinator's synthetic/local session tools.
-  voiceV26List(): Promise<VoiceV26StatusEntryView[]>;
   // v1.08 (Đội T5): voice v7 sessions — panel quản lý session
   // (VoiceSessionPanel): list/create/connect/stop/delete,
   // transcript streaming, scripted mock turn, VAD, barge-in.
-  voiceV7List(): Promise<{ sessions?: unknown; manager?: unknown }>; 
+  voiceV26List(): Promise<VoiceV26StatusEntryView[]>;
+  voiceV7List(): Promise<{ sessions?: unknown; manager?: unknown }>;
   voiceV7Create(payload: {
     id?: string;
     provider?: string;

@@ -3573,13 +3573,10 @@ function routeCoordinatorEvent(event: AgentEvent): void {
       break;
     }
     case 'voice-v26.status': {
-      // Validate child telemetry, scope it to its bot and expose no control API.
       rememberVoiceV26Status(botId, event.payload);
       break;
     }
     case 'voice-v26.closed': {
-      // A close event removes one exact bot/session row rather than leaving
-      // a stale "live" snapshot in Settings → Voice status.
       forgetVoiceV26Status(botId, event.payload);
       break;
     }
@@ -4838,14 +4835,13 @@ function registerIpc(): void {
     }
     const bot = settings.bots.find((b) => b.id === id);
     settings.bots = settings.bots.filter((b) => b.id !== id);
-    // A deleted bot must not leave orphaned Voice v26 rows in the read-only workspace.
-    forgetVoiceV26StatusesForBot(id);
     await invalidateRuntime(id);
     fileWatchers.get(id)?.close();
     fileWatchers.delete(id);
     // v0.56: xoá bot thì dọn luôn voice session (ngắt gọi + quên surfaces).
     voiceSessions.get(id)?.dispose();
     voiceSessions.delete(id);
+    forgetVoiceV26StatusesForBot(id);
     // Fix v0.59 leftover (b): xoá bot thì xoá luôn thread + message +
     // mọi dòng BotMemory của bot đó (tasks, goals, checkpoints, …) —
     // trước đây chỉ gỡ khỏi settings nên history vẫn nằm trong

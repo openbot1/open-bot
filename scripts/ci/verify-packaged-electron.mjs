@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -157,23 +157,32 @@ function attachDebugger(url) {
   });
 }
 
-const rendererEvaluationTimeoutMs = 15_000;
-
 function evaluate(expression) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(
-        `Timed out after ${rendererEvaluationTimeoutMs}ms waiting for packaged ${platform} renderer evaluation: ${expression.slice(0, 180)}\\n${stderr}`,
-      ));
-    }, rendererEvaluationTimeoutMs);
+      reject(new Error('Timed out waiting for packaged renderer evaluation'));
+    }, 5_000);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({
       id,
       method: 'Runtime.evaluate',
       params: { expression, returnByValue: true, awaitPromise: true },
     }));
+  });
+}
+
+
+function sendCommand(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('Timed out waiting for packaged CDP command: ' + method));
+    }, 5_000);
+    pending.set(id, { resolve, reject, timer });
+    ws.send(JSON.stringify({ id, method, params }));
   });
 }
 
@@ -196,7 +205,18 @@ function waitForExit(proc, timeoutMs) {
 function signalPackagedApp(proc, signal) {
   if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
   if (platform === 'win32') {
-    proc.kill(signal);
+    // Electron owns renderer/GPU/crash-handler children which can keep the
+    // isolated profile open after the main process exits. Terminate the
+    // complete process tree before removing the profile directory.
+    try {
+      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 10_000,
+        windowsHide: true,
+      });
+    } catch {
+      try { proc.kill(signal); } catch { /* process tree may already be gone */ }
+    }
     return;
   }
   try { process.kill(-proc.pid, signal); }
@@ -245,30 +265,20 @@ try {
   assert.ok(targets, `Packaged renderer page did not become available within ${deadlineMs}ms on ${platform}.\n${stderr}`);
 
   await attachDebugger(targets.webSocketDebuggerUrl);
-  const readyDeadline = Date.now() + 30_000;
+  const readyDeadline = Date.now() + 15_000;
   let state = null;
-  let lastReadinessError = '';
   while (Date.now() < readyDeadline) {
-    try {
-      state = await evaluate(`(() => ({
-        readyState: document.readyState,
-        title: document.title,
-        rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
-        preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
-        location: location.href
-      }))()`);
-      lastReadinessError = '';
-      if (state?.readyState === 'complete' && state.rootMounted && state.preloadBridge) break;
-    } catch (error) {
-      lastReadinessError = error instanceof Error ? error.message : String(error);
-    }
+    state = await evaluate(`(() => ({
+      readyState: document.readyState,
+      title: document.title,
+      rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
+      preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
+      location: location.href
+    }))()`);
+    if (state?.readyState === 'complete' && state.rootMounted && state.preloadBridge) break;
     await sleep(250);
   }
-  assert.equal(
-    state?.readyState,
-    'complete',
-    `packaged renderer must finish loading on ${platform}. Last state: ${JSON.stringify(state)}. ${lastReadinessError}\\n${stderr}`,
-  );
+  assert.equal(state?.readyState, 'complete', 'packaged renderer must finish loading');
   assert.equal(state?.title, 'Open Bot', 'packaged renderer must load the product HTML');
   assert.equal(state?.rootMounted, true, 'React must mount into the packaged renderer');
   assert.equal(state?.preloadBridge, true, 'the context-isolated preload bridge must be exposed');
@@ -370,6 +380,162 @@ try {
   assert.ok(vaultSection, 'Settings → Security must render the Vault section');
   assert.ok(vaultSection.title.length > 0, 'Vault section title must be localized and visible');
   assert.equal(vaultSection.visible, true, 'Vault section must be visible in packaged Settings');
+
+
+  // Verify the real Memory workspace at a narrow viewport. The packaged
+  // security checks above remain in this same process/session.
+  const memoryNavOpened = await evaluate(`(() => {
+    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
+    menu.click();
+    return true;
+  })()`);
+  assert.equal(memoryNavOpened, true, 'packaged navigation menu must open for Memory');
+
+  const memoryNavDeadline = Date.now() + 5_000;
+  let memoryNavReady = false;
+  while (Date.now() < memoryNavDeadline) {
+    memoryNavReady = await evaluate(`Boolean(
+      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]')
+    )`);
+    if (memoryNavReady) break;
+    await sleep(100);
+  }
+  assert.equal(memoryNavReady, true, 'packaged navigation menu must expose Memory');
+  await evaluate(`(() => {
+    const item = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]');
+    item.click();
+    return true;
+  })()`);
+
+  const memoryDeadline = Date.now() + 20_000;
+  let memoryReady = false;
+  while (Date.now() < memoryDeadline) {
+    memoryReady = await evaluate(`Boolean(document.querySelector('.memory-workspace [role="tablist"]'))`);
+    if (memoryReady) break;
+    await sleep(200);
+  }
+  assert.equal(memoryReady, true, 'packaged Memory route must render its tab workspace');
+
+  let memoryMetricsApplied = false;
+  try {
+    await sendCommand('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+      screenWidth: 390,
+      screenHeight: 844,
+    });
+    memoryMetricsApplied = true;
+
+    const sidebarCollapsed = await evaluate(`(() => {
+      const sidebar = document.querySelector('[data-testid="sidebar"]');
+      const toggle = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!sidebar || !toggle) return false;
+      if (!sidebar.classList.contains('collapsed')) toggle.click();
+      return true;
+    })()`);
+    assert.equal(sidebarCollapsed, true, 'Memory mobile viewport must expose the sidebar collapse control');
+
+    const memorySurface = await evaluate(`(() => {
+      const workspace = document.querySelector('.memory-workspace');
+      const tablist = workspace?.querySelector('[role="tablist"]');
+      const tabs = Array.from(tablist?.querySelectorAll('[role="tab"]') ?? []);
+      const selected = tabs.filter((item) => item.getAttribute('aria-selected') === 'true');
+      const panel = workspace?.querySelector('[role="tabpanel"]');
+      return {
+        tabCount: tabs.length,
+        selectedCount: selected.length,
+        selectedId: selected[0]?.id ?? '',
+        panelLabelledBy: panel?.getAttribute('aria-labelledby') ?? '',
+        firstTabId: tabs[0]?.id ?? '',
+        lastTabId: tabs[tabs.length - 1]?.id ?? '',
+        width: window.innerWidth,
+        tabOverflowX: tablist ? getComputedStyle(tablist).overflowX : '',
+        documentWidth: document.documentElement.scrollWidth,
+        sidebarCollapsed: document.querySelector('[data-testid="sidebar"]')?.classList.contains('collapsed') === true,
+      };
+    })()`);
+    assert.ok(memorySurface, 'Memory workspace must expose its mobile navigation surface');
+    assert.equal(memorySurface.tabCount, 14, 'Memory workspace must render all 14 tab destinations');
+    assert.equal(memorySurface.selectedCount, 1, 'Memory workspace must expose exactly one selected tab');
+    assert.equal(memorySurface.panelLabelledBy, memorySurface.selectedId, 'Memory panel must be labelled by its selected tab');
+    assert.equal(memorySurface.width, 390, 'CDP viewport must be 390px wide');
+    assert.equal(memorySurface.documentWidth <= 391, true, 'Memory mobile route must not overflow horizontally');
+    assert.equal(memorySurface.tabOverflowX, 'auto', 'Memory tabs must remain horizontally scrollable on mobile');
+    assert.equal(memorySurface.sidebarCollapsed, true, 'Memory route must use the collapsed mobile sidebar');
+
+    const memoryTabIds = [
+      'memory-tab-memories',
+      'memory-tab-blocks',
+      'memory-tab-blocks-editor',
+      'memory-tab-v2',
+      'memory-tab-graph',
+      'memory-tab-verbatim',
+      'memory-tab-notes',
+      'memory-tab-v3',
+      'memory-tab-v5',
+      'memory-tab-timeline',
+      'memory-tab-letta',
+      'memory-tab-v10',
+      'memory-tab-v11',
+      'memory-tab-v11-panel',
+    ];
+    assert.equal(memoryTabIds.length, memorySurface.tabCount, 'keyboard smoke tab order must match all rendered destinations');
+    const focusStart = await evaluate(`(() => {
+      const first = document.getElementById('memory-tab-memories');
+      first?.focus();
+      return { focusedFirst: Boolean(first && document.activeElement?.id === first.id) };
+    })()`);
+    assert.equal(focusStart.focusedFirst, true, 'Memory first tab must be keyboard focusable');
+
+    const memoryKeyCodes = { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 };
+    const assertMemoryTabMove = async (key, expectedIndex, description) => {
+      const code = memoryKeyCodes[key];
+      assert.ok(code, `unsupported Memory keyboard test key: ${key}`);
+      await sendCommand('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+      });
+      await sendCommand('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+      });
+      await sleep(100);
+      const state = await evaluate(`(() => {
+        const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
+        return {
+          focusedId: document.activeElement?.id ?? '',
+          selectedIds: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.id),
+          tabCount: tabs.length,
+        };
+      })()`);
+      const expectedId = memoryTabIds[expectedIndex];
+      assert.equal(state.tabCount, memoryTabIds.length, `${description}: all Memory tabs must remain rendered`);
+      assert.equal(state.focusedId, expectedId, `${description}: keyboard focus must move to the expected tab`);
+      assert.deepEqual(state.selectedIds, [expectedId], `${description}: focused and selected tabs must stay synchronized`);
+    };
+
+    // Exercise both directions, Home/End, and wrapping in the real packaged
+    // renderer instead of relying only on source-pattern assertions.
+    await assertMemoryTabMove('ArrowRight', 1, 'ArrowRight');
+    await assertMemoryTabMove('ArrowLeft', 0, 'ArrowLeft');
+    await assertMemoryTabMove('End', 13, 'End');
+    await assertMemoryTabMove('ArrowRight', 0, 'ArrowRight wrap-around');
+    await assertMemoryTabMove('ArrowLeft', 13, 'ArrowLeft wrap-around');
+    await assertMemoryTabMove('Home', 0, 'Home');
+  } finally {
+    if (memoryMetricsApplied) {
+      await sendCommand('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
+    }
+  }
 
   // Navigate through the real desktop sidebar to the Voice sessions workspace,
   // then open the new Voice v26 route through its visible button.
@@ -634,7 +800,7 @@ try {
     }
   }
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser fail-closed status, Security → Vault, and Voice v26 read-only live telemetry round-trip.`);
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser fail-closed posture, Security → Vault, Memory keyboard navigation and Voice v26 read-only live telemetry round-trip.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -649,5 +815,7 @@ try {
     signalPackagedApp(child, 'SIGKILL');
     await waitForExit(child, 5_000);
   }
-  rmSync(userDataDir, { recursive: true, force: true });
+  // Chromium may release profile handles shortly after process exit (especially on Windows).
+  // Retry transient EPERM/EBUSY cleanup failures instead of failing an otherwise-green smoke.
+  rmSync(userDataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
