@@ -327,11 +327,11 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             {botMenuId === bot.id && (
               <span className="bot-actions-menu" role="menu">
                 <button type="button" onClick={() => { setBotMenuId(null); onTogglePin(bot.id); }}><Icon name="pin" size={14} />{botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')}</button>
-                <button type="button" onClick={() => { setBotMenuId(null); onEdit(bot); }}><Icon name="pencil" size={14} />{t('sidebar.editBot')}</button>
-                <button type="button" onClick={() => { setBotMenuId(null); onClone(bot); }}><Icon name="copy" size={14} />{t('sidebar.cloneBot')}</button>
+                <button type="button" title={t('sidebar.editBot')} onClick={() => { setBotMenuId(null); onEdit(bot); }}><Icon name="pencil" size={14} />{t('sidebar.editBot')}</button>
+                <button type="button" title={t('sidebar.cloneBot')} onClick={() => { setBotMenuId(null); onClone(bot); }}><Icon name="copy" size={14} />{t('sidebar.cloneBot')}</button>
                 <button type="button" onClick={() => { setBotMenuId(null); onCopyConversationId(bot.id); }}><Icon name="link" size={14} />{t('botMgmt.copyId')}</button>
                 <button type="button" onClick={() => { setBotMenuId(null); onToggleHide(bot.id); }}><Icon name="eyeOff" size={14} />{t('botMgmt.hide')}</button>
-                <button type="button" className="danger" onClick={() => { setBotMenuId(null); onDelete(bot); }}><Icon name="trash" size={14} />{t('sidebar.deleteBot')}</button>
+                <button type="button" className="danger" title={t('sidebar.deleteBot')} onClick={() => { setBotMenuId(null); onDelete(bot); }}><Icon name="trash" size={14} />{t('sidebar.deleteBot')}</button>
               </span>
             )}
           </span>
@@ -460,7 +460,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
         >
-          <Icon name="dots" size={16} />{!collapsed && t('sidebar.navMenu').replace(/^⋯\s*/, '')}
+          {collapsed ? <Icon name="dots" size={16} /> : t('sidebar.navMenu')}
         </button>
         {navOpen && (
           <>
