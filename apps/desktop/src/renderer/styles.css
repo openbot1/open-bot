@@ -288,10 +288,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .composer-chip-remove { background: none; border: none; color: var(--text-dim); padding: 0 3px; font-size: 14px; line-height: 1; }
 .composer-drop-hint { font-size: 13px; color: var(--accent); }
 
-/* v0.62 (UI-13): sidebar nav menu — the 10 bottom nav buttons collapse
- * into one "⋯ Menu" button; the dropdown lists every destination. The
- * bot/thread lists above keep their full height instead of being pushed
- * up by a wall of buttons. */
+/* Persistent workspace routes stay visible; secondary destinations
+ * are searchable inside the native Tools & Destinations disclosure.
+ * The agent list remains selectable in the compact rail. */
 
 /* v0.62 (UI-13): command palette (Cmd/Ctrl+K) — one input + grouped
  * results (bots, slash commands, views). Reuses the modal shell; rows
