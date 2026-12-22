@@ -182,9 +182,9 @@ async function waitFor(expression, timeoutMs, label) {
 }
 
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
-// Visibility of a bot name: the `.name` span is display:none in the
-// collapsed rail (CSS), visible when expanded.
-const nameVisible = (botName) => `(() => { const els = [...document.querySelectorAll('.bot-item .name')].filter((e) => e.textContent.includes(${JSON.stringify(botName)})); if (els.length === 0) return 'missing'; return getComputedStyle(els[0]).display !== 'none' ? 'visible' : 'hidden'; })()`;
+// The workbench keeps an agent avatar in the compact rail while hiding
+// the text metadata; check layout visibility, not just the child display.
+const nameVisible = (botName) => `(() => { const els = [...document.querySelectorAll('.workspace-agent-copy strong')].filter((e) => e.textContent.includes(${JSON.stringify(botName)})); if (els.length === 0) return 'missing'; return els[0].getClientRects().length > 0 ? 'visible' : 'hidden'; })()`;
 
 test.before(async () => {
   if (!hasDisplay) return;
@@ -206,27 +206,36 @@ test('renderer: expanded sidebar shows bot names; collapsed rail hides them', { 
     false,
     'aside has no collapsed class when expanded',
   );
+  assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded')`), 'true', 'expanded rail announces expanded state');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-controls')`), 'workspace-sidebar-scroll', 'toggle points to the controlled scroll region');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="workspace-sidebar-scroll"]')?.id`), 'workspace-sidebar-scroll', 'controlled scroll region has a stable id');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar"]').getBoundingClientRect().width`), 296, 'expanded workspace rail keeps its desktop width');
 
   assert.equal(await evalJs(`window.__mountSidebar(true)`), true, 'mounting Sidebar collapsed');
   await waitFor(bodyHas('Bot A'), 10_000, 'collapsed sidebar to mount');
-  assert.equal(await evalJs(nameVisible('Bot A')), 'hidden', 'Bot A name hidden when collapsed');
+  assert.equal(await evalJs(nameVisible('Bot A')), 'hidden', 'Bot A text metadata hides when collapsed');
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="sidebar"]').classList.contains('collapsed')`),
     true,
     'aside has collapsed class when collapsed',
   );
-  // The sidebar is 64px wide in the collapsed rail.
+  assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded')`), 'false', 'collapsed rail announces collapsed state');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="workspace-sidebar-scroll"]')?.getClientRects().length > 0`), true, 'compact rail remains visible');
+  assert.equal(await evalJs(`document.querySelector('.workspace-agent-row[data-bot-id="bot-b"]')?.getClientRects().length > 0`), true, 'agent avatar remains available in compact rail');
+  assert.equal(await evalJs(`document.querySelector('.workspace-conversations') ? getComputedStyle(document.querySelector('.workspace-conversations')).display : 'missing'`), 'none', 'conversation text list hides in compact rail');
+  // The compact workspace rail is 72px wide; its 32px agent avatars remain
+  // directly selectable and are not replaced by a dead decorative icon.
   const width = await evalJs(`document.querySelector('[data-testid="sidebar"]').getBoundingClientRect().width`);
-  assert.equal(width, 64, 'collapsed sidebar is a 64px rail');
+  assert.equal(width, 72, 'collapsed sidebar is a 72px compact rail');
 });
 
 test('renderer: avatar button still selects the bot while collapsed', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountSidebar(true)`), true, 'mounting Sidebar collapsed');
   await waitFor(bodyHas('Bot A'), 10_000, 'collapsed sidebar to mount');
   assert.equal(
-    await evalJs(`(() => { const b = document.querySelector('button.bot-avatar[data-bot-id="bot-b"]'); if (!b) return false; b.click(); return true; })()`),
+    await evalJs(`(() => { const b = document.querySelector('button.workspace-agent-select[data-bot-id="bot-b"]'); if (!b) return false; b.click(); return true; })()`),
     true,
-    'clicking the collapsed avatar button',
+    'clicking the collapsed agent avatar control',
   );
   assert.equal(await evalJs(`window.__selectedBot`), 'bot-b', 'avatar click selects Bot B');
 });
