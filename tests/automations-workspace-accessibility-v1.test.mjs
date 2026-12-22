@@ -112,6 +112,11 @@ test('Automation run-now control exposes and enforces its in-flight state', () =
   assert.match(source, /isRunning \? t\('automations\.runStatus\.running'\) : t\('automations\.runNow'\)/);
 });
 
+test('history prefers any persisted run over the local in-flight placeholder', () => {
+  assert.match(source, /const storedRunAutomationIds = new Set\(allRuns\.map\(\(r\) => r\.automationId\)\)/);
+  assert.match(source, /filter\(\(\[automationId\]\) => !storedRunAutomationIds\.has\(automationId\)\)/);
+});
+
 test('Automation run and retry reserve synchronously before invoking IPC', () => {
   assert.match(source, /runningAutomationIdsRef = useRef\(new Set<string>\(\)\)/);
   assert.match(source, /const reserveAutomationRun = \(automationId: string\): boolean =>/);
