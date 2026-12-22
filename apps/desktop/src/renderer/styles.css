@@ -753,10 +753,15 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .workspace-sidebar.collapsed .workspace-brand-copy,
 .workspace-sidebar.collapsed .workspace-new-agent span,
 .workspace-sidebar.collapsed .workspace-section-label,
-.workspace-sidebar.collapsed .workspace-agents,
 .workspace-sidebar.collapsed .workspace-conversations,
 .workspace-sidebar.collapsed .workspace-tools,
-.workspace-sidebar.collapsed .workspace-sidebar-footer small { display: none; }
+.workspace-sidebar.collapsed .workspace-sidebar-footer small,
+.workspace-sidebar.collapsed .workspace-agents .workspace-section-heading,
+.workspace-sidebar.collapsed .workspace-agents .workspace-search,
+.workspace-sidebar.collapsed .workspace-agent-copy,
+.workspace-sidebar.collapsed .workspace-agent-actions,
+.workspace-sidebar.collapsed .workspace-hidden-agents,
+.workspace-sidebar.collapsed .workspace-count { display: none; }
 .workspace-sidebar.collapsed .workspace-sidebar-header { padding: 12px 8px; flex-direction: column; gap: 9px; }
 .workspace-sidebar.collapsed .workspace-brand { justify-content: center; }
 .workspace-sidebar.collapsed .workspace-new-agent { margin: 10px 8px; justify-content: center; padding: 0; }
@@ -764,6 +769,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .workspace-sidebar.collapsed .workspace-primary-nav { gap: 4px; }
 .workspace-sidebar.collapsed .workspace-nav-row { justify-content: center; padding: 0; }
 .workspace-sidebar.collapsed .workspace-nav-row span { display: none; }
+.workspace-sidebar.collapsed .workspace-agents { display: block; }
+.workspace-sidebar.collapsed .workspace-agent-list { gap: 5px; }
+.workspace-sidebar.collapsed .workspace-agent-row { justify-content: center; border-color: transparent; }
+.workspace-sidebar.collapsed .workspace-agent-select { width: 100%; min-height: 42px; justify-content: center; padding: 4px; }
+.workspace-sidebar.collapsed .workspace-agent-avatar { width: 32px; height: 32px; }
+.workspace-sidebar.collapsed .workspace-agent-row .workspace-running-dot { position: absolute; right: 6px; bottom: 4px; }
+.workspace-sidebar.collapsed .workspace-agent-row .badge.approval { position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 3px; font-size: 9px; }
 .workspace-sidebar.collapsed .workspace-sidebar-footer { padding: 10px 8px; align-items: center; }
 .workspace-sidebar.collapsed .workspace-local-indicator { font-size: 0; }
 .workspace-sidebar.collapsed .workspace-local-indicator > span { width: 9px; height: 9px; }
