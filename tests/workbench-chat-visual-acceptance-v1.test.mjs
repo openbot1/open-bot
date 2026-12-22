@@ -229,7 +229,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(hasAx('log'), 'Chromium AX tree exposes the conversation log role');
   assert.ok(hasAx('textbox', initial.composerName), 'Chromium AX names the composer textbox');
   assert.ok(hasAx('button', initial.collapseName), 'Chromium AX names the sidebar collapse control');
-  assert.ok(hasAx('button', initial.toolsName), 'Chromium AX names the native Tools & Destinations control');
+  assert.ok(
+    hasAx('DisclosureTriangle', initial.toolsName),
+    'Chromium AX exposes the native Tools & Destinations summary as a named disclosure triangle',
+  );
   assert.ok(hasAx('button', initial.contextName), 'Chromium AX names the session inspector control');
   for (const name of initial.agentNames) {
     assert.ok(hasAx('button', name), 'Chromium AX exposes the named agent selector: ' + name);
