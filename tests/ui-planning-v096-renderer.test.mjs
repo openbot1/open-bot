@@ -239,7 +239,7 @@ test('renderer: dashboard aggregates the mocked sources into cards', { skip: !ha
     ['Token ước tính hôm nay', '300'],
     ['Khối memory', '12'],
     ['App Composio đã kết nối', '2'],
-    ['Automation', '3'],
+    ['Tự động hoá', '3'],
   ]) {
     assert.ok(cards.includes(label), `card ${label} present`);
     assert.ok(cards.includes(value), `card ${label} shows ${value}`);
