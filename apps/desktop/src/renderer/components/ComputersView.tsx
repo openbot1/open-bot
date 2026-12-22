@@ -380,7 +380,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       </header>
 
       {(error || actionError || shedMessage || busy) && (
-        <div className="computers-view__alerts" aria-label={t('computers.title')}>
+        <div className="computers-view__alerts">
           {error && (
             <div className="computers-view__alert computers-view__alert--error" role="alert">
               <span>{error}</span>
@@ -412,7 +412,6 @@ export default function ComputersView({ bots, onBack }: Props) {
         <div className="computers-view__section-heading">
           <div>
             <h2 id="computers-probe-heading">{t('computers.probeTitle')}</h2>
-            <p>{t('computers.liveNote')}</p>
           </div>
           <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
             {t('computers.probeAgain')}
