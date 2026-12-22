@@ -982,7 +982,15 @@ try {
         );
         if (accessible) accessibleCards += 1;
         else if (inaccessibleSamples.length < 10) {
-          inaccessibleSamples.push(title?.textContent?.trim() ?? 'unnamed engine');
+          inaccessibleSamples.push({
+            title: title?.textContent?.trim() ?? 'unnamed engine',
+            hasStatus: Boolean(status),
+            statusText: status?.textContent?.trim() ?? '',
+            hasToggle: Boolean(toggle),
+            ariaLabelledBy: toggle?.getAttribute('aria-labelledby') ?? '',
+            labelIds,
+            labels,
+          });
         }
       }
       return {
