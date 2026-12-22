@@ -95,3 +95,12 @@ test('new shell/chat copy is translated in all six shipped locales', () => {
     }
   }
 });
+
+test('collapsed rail hides row actions; bot menu is a real menu', () => {
+  const css = read(`${R}/styles.css`);
+  assert.match(css, /\.sidebar\.collapsed \.icon-btn-quiet/);
+  assert.match(css, /@media \(max-width: 720px\) \{ \.chat-body > \.msg/);
+  const s = read(`${R}/components/Sidebar.tsx`);
+  assert.match(s, /role="menuitem"/);
+  assert.match(s, /aria-label=\{t\('sidebar\.createBot'\)\}/);
+});
