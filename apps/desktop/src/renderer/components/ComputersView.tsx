@@ -422,9 +422,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <p className="computers-view__empty">{t('computers.probing')}</p>
         ) : profile ? (
           <ComputerHostSummary profile={profile} stale={probeStale} />
-        ) : (
-          <p className="computers-view__empty">{t('computers.hostProbeTimeUnavailable')}</p>
-        )}
+        ) : null}
       </section>
 
       {probe && (
