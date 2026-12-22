@@ -331,8 +331,20 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     5_000, 'deletion alert dialog reopens');
   assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger"); if (!button) return false; button.click(); return true; })()'),
     true, 'confirm conversation deletion');
-  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
-    10_000, 'conversation deleted and original list count restored');
+  try {
+    await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
+      10_000, 'conversation deleted and original list count restored');
+  } catch (error) {
+    const diagnostic = await evalJs('(async () => {'
+      + 'const bot = document.querySelector(".workspace-agent-row.active");'
+      + 'const botId = bot?.getAttribute("data-bot-id") ?? "";'
+      + 'const persisted = botId ? await window.openBot.listThreads(botId) : [];'
+      + 'return { domRows: [...document.querySelectorAll(".workspace-conversation-wrap")].map((row) => ({ id: row.getAttribute("data-thread-id"), title: row.querySelector(".workspace-conversation-title")?.textContent ?? "" })),'
+      + 'persistedRows: persisted.map((thread) => ({ id: thread.id, title: thread.title })),'
+      + 'botId, loadErrors: [...document.querySelectorAll("[role=\\\"alert\\\"]")].map((node) => node.textContent.trim()) };'
+      + '})()');
+    throw new Error(String(error.message) + '; delete diagnostic: ' + JSON.stringify(diagnostic));
+  }
   assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-new\\\"]")'),
     true, 'after deleting the active thread, focus returns to the persistent new-conversation action');
 
