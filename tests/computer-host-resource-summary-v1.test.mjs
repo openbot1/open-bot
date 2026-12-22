@@ -157,7 +157,9 @@ test('Computers actions consistently use the shared button component styles', ()
   const buttons = [...SCREEN.matchAll(/<button\b[\s\S]*?>/g)].map(([markup]) => markup);
   assert.equal(buttons.length, 13, 'the current Computers view exposes thirteen explicit button actions');
   for (const button of buttons) {
-    assert.match(button, /\bclassName="btn(?:\s+(?:secondary|danger))?"/, button);
+    const className = button.match(/\bclassName="([^"]+)"/)?.[1] ?? '';
+    assert.ok(className.split(/\s+/).includes('btn'), 'action uses shared btn styling: ' + button);
+    assert.ok(className.split(/\s+/).every((name) => /^[a-z0-9_-]+$/.test(name)), 'button classes are stable tokens: ' + button);
   }
 });
 
@@ -181,4 +183,49 @@ test('Computers plan, queue and allocation tables use focusable horizontal scrol
   assert.match(VIEW_STYLES, /overscroll-behavior-x:\s*contain/);
   assert.match(VIEW_STYLES, /:focus-visible\s*\{/);
   assert.match(VIEW_STYLES, /@media\s*\(forced-colors:\s*active\)/);
+});
+
+
+test('Computers route presents a structured production workspace without changing IPC ownership', () => {
+  assert.match(SCREEN, /<main className="computers-view" data-testid="computers-workspace">/);
+  assert.match(SCREEN, /<header className="computers-view__hero">/);
+  assert.match(SCREEN, /<h1>\{t\('computers\.title'\)\}<\/h1>/);
+  assert.match(SCREEN, /computers-view__live-note/);
+  assert.match(SCREEN, /computers-view__alerts/);
+  assert.match(SCREEN, /role="status" aria-live="polite"/);
+  assert.match(SCREEN, /role="alert"/);
+  for (const [id, key] of [
+    ['computers-probe-heading', 'computers.probeTitle'],
+    ['computers-backends-heading', 'computers.backendsTitle'],
+    ['computers-plan-heading', 'computers.planTitle'],
+    ['computers-queue-heading', 'computers.queueTitle'],
+    ['computers-allocations-heading', 'computers.allocationsTitle'],
+  ]) {
+    assert.ok(SCREEN.includes('id="' + id + '"'), 'missing section heading id: ' + id);
+    assert.ok(SCREEN.includes('aria-labelledby="' + id + '"'), 'missing section landmark label: ' + id);
+    assert.ok(SCREEN.includes("t('" + key + "')"), 'section title remains localized: ' + key);
+  }
+  assert.match(SCREEN, /computers-view__backend-grid/);
+  assert.match(SCREEN, /data-available=\{b\.available \? 'true' : 'false'\}/);
+  assert.match(SCREEN, /computers-view__auto-shed/);
+  assert.match(SCREEN, /data-testid="computers-plan-table-wrap"/);
+  assert.match(SCREEN, /data-testid="computers-queue-table-wrap"/);
+  assert.match(SCREEN, /data-testid="computers-allocations-table-wrap"/);
+  assert.match(SCREEN, /callOpenBot<ComputersProbeView>\('computers:probe', 'probeComputers'\)/);
+  assert.match(SCREEN, /callOpenBot<ComputerStatusView\[]>\('computers:list', 'listComputers'\)/);
+  assert.match(SCREEN, /callOpenBot<ComputerQueueView>\('computers:set-auto-shed', 'setComputerAutoShed'/);
+});
+
+test('Computers workspace layout adapts at desktop, tablet and phone widths', () => {
+  assert.match(VIEW_STYLES, /\.computers-view \{[\s\S]*?max-width:\s*1680px/);
+  assert.match(VIEW_STYLES, /\.computers-view__hero/);
+  assert.match(VIEW_STYLES, /\.computers-view__section/);
+  assert.match(VIEW_STYLES, /\.computers-view__backend-grid/);
+  assert.match(VIEW_STYLES, /@media\s*\(max-width:\s*920px\)/);
+  assert.match(VIEW_STYLES, /@media\s*\(max-width:\s*720px\)/);
+  assert.match(VIEW_STYLES, /grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(VIEW_STYLES, /\.computers-view__table-wrap:focus-visible/);
+  assert.match(VIEW_STYLES, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.match(VIEW_STYLES, /@media\s*\(forced-colors:\s*active\)/);
+  assert.doesNotMatch(VIEW_STYLES, /#[0-9a-fA-F]{3,8}\b/);
 });
