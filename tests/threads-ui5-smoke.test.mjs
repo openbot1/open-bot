@@ -299,7 +299,12 @@ test('UI-5 smoke: thread list, create, resume, search, delete', async (t) => {
   );
 
   // Create a second thread from the sidebar.
-  await clickButton('Hội thoại mới');
+  assert.equal(
+    await evalJs(`(() => { const button = document.querySelector('[data-testid="thread-new"]'); if (!button || button.disabled) return false; button.click(); return true; })()`),
+    true,
+    'new conversation action is reachable by its stable accessible control',
+  );
+  await sleep(500);
   await waitFor(`document.querySelectorAll('[data-testid="thread-row"]').length === 2`, 10_000, 'second thread row');
   assert.equal(await threadRowCount(), 2);
 
