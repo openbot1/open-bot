@@ -56,7 +56,13 @@ test('agents and conversations remain separate, searchable, native workspace lis
   assert.match(sidebar, /aria-label=\{t\('sidebar\.pendingApprovals'/);
   assert.match(sidebar, /<details className="workspace-agent-actions">/);
   assert.match(sidebar, /<summary data-testid="bot-actions"/);
-  assert.doesNotMatch(sidebar, /role="menuitem"|aria-haspopup="menu"/);
+  assert.match(sidebar, /aria-controls="workspace-sidebar-scroll"/);
+  assert.match(sidebar, /aria-expanded=\{!collapsed\}/);
+  assert.match(sidebar, /data-testid="workspace-tools-toggle"/);
+  assert.match(sidebar, /data-testid="bot-description"/);
+  assert.match(sidebar, /aria-label=\{t\('sidebar\.pendingApprovals'/);
+  assert.match(sidebar, /data-testid="bot-status"/);
+  assert.doesNotMatch(sidebar, /data-testid="sidebar-nav-menu"|role="menuitem"|aria-haspopup="menu"/);
 });
 
 test('chat uses a reading surface, a document-style empty state and a collapsible context inspector', () => {
@@ -87,6 +93,7 @@ test('App shell exposes a stable root and sends current route state to persisten
   assert.match(app, /onOpenChat=\{\(\) => setView\('chat'\)\}/);
   assert.match(app, /collapsed=\{sidebarCollapsed\}/);
   assert.match(app, /onToggleCollapse=\{\(\) => setSidebarCollapsed/);
+  assert.match(app, /data-testid="app-shell"/);
 });
 
 test('workbench layout has a resizable-feeling three-region desktop grid and narrow-window adaptation', () => {
