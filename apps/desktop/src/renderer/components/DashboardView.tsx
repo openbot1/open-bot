@@ -168,10 +168,10 @@ export default function DashboardView({
     : 1;
 
   return (
-    <main className="main dashboard-view" data-testid="dashboard-view" aria-busy={loading}>
+    <main className="main dashboard-view" data-testid="dashboard-view" aria-labelledby="dashboard-heading" aria-busy={loading}>
       <header className="dashboard-header">
         <div className="dashboard-heading">
-          <h2>{t('dashboard.title')}</h2>
+          <h2 id="dashboard-heading">{t('dashboard.title')}</h2>
         </div>
         <div className="dashboard-header-actions">
           <button type="button" className="btn secondary dashboard-header-button" onClick={onOpenEventLog}>
