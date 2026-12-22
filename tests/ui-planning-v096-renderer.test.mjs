@@ -351,7 +351,7 @@ test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !
   await waitFor(`window.__lastDashboardAction === 'memory'`, 2_000, 'Enter activates the memory KPI');
 
   await evalJs('window.__lastDashboardAction = null');
-  assert.equal(await focusCard('Automation'), true, 'automations KPI receives focus');
+  assert.equal(await focusCard('Tự động hoá'), true, 'automations KPI receives focus');
   await pressKey(' ', 'Space', 32, ' ');
   await waitFor(`window.__lastDashboardAction === 'automations'`, 2_000, 'Space activates the automations KPI');
 });
