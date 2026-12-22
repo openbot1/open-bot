@@ -173,6 +173,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   );
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector("[data-testid=\\\"chat-workbench\\\"] .chat-input textarea")',
     30_000, 'Chat composer after sample agent creation');
+  await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+    width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+  });
+  await sleep(500);
 
   const initial = await evalJs('(() => {'
     + 'const shell = document.querySelector(".workspace-sidebar");'
@@ -213,7 +217,8 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     5_000, 'native disclosure open');
   const searchResult = await evalJs('(() => {'
     + 'const input = document.querySelector("[data-testid=\\\"workspace-tool-search\\\"]");'
-    + 'if (!input) return false; input.value = "Canvas"; input.dispatchEvent(new Event("input", { bubbles: true }));'
+    + 'if (!input) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
+    + 'if (!setter) return false; setter.call(input, "Canvas"); input.dispatchEvent(new Event("input", { bubbles: true }));'
     + 'return !!document.querySelector("[data-nav-key=\\\"canvas\\\"]");'
     + '})()');
   assert.equal(searchResult, true, 'tool destination search filters to an actionable destination');
@@ -295,7 +300,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(phoneExpanded.overflowY, 'auto', 'expanded phone drawer exposes a real scroll container');
   assert.ok(phoneExpanded.navCount >= 7, 'all seven primary workspaces remain available on phone');
   assert.ok(phoneExpanded.composerVisible, 'expanding navigation does not remove the Chat surface');
-  assert.ok(phoneExpanded.regionScrollHeight >= phoneExpanded.regionClientHeight, 'expanded drawer reports a measurable scroll region');
+  assert.ok(phoneExpanded.regionScrollHeight > phoneExpanded.regionClientHeight, 'expanded drawer content exceeds its viewport and can be scrolled: ' + JSON.stringify(phoneExpanded));
   await capture('workbench-chat-mobile-expanded-390x844.png');
 
   // The inspector is a side sheet over history, never over the composer.
