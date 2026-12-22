@@ -1289,7 +1289,7 @@ export default function App() {
     view === 'chat' && botsLoaded && shouldShowOnboarding(bots.length, onboardingDone);
 
   return (
-    <div className="app">
+    <div className="app app-shell" data-testid="app-shell">
       <Sidebar
         activeView={view === 'planner' ? 'plans' : view}
         onOpenChat={() => setView('chat')}
