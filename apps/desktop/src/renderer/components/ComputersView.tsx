@@ -76,7 +76,6 @@ interface Props {
 export default function ComputersView({ bots, onBack }: Props) {
   const t = useT();
   const [probe, setProbe] = useState<ComputersProbeView | null>(null);
-  const [probeUpdatedAt, setProbeUpdatedAt] = useState<number | null>(null);
   const [probeStale, setProbeStale] = useState(false);
   const [probeLoading, setProbeLoading] = useState(true);
   const [plan, setPlan] = useState<ComputerPlanView | null>(null);
@@ -109,7 +108,6 @@ export default function ComputersView({ bots, onBack }: Props) {
       const data = await callOpenBot<ComputersProbeView>('computers:probe', 'probeComputers');
       if (data) {
         setProbe((prev) => (sameJson(prev, data) ? prev : data));
-        setProbeUpdatedAt(Date.now());
         setProbeStale(false);
       } else {
         setProbeStale(true);
@@ -399,7 +397,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         {probeLoading ? (
           <p>{t('computers.probing')}</p>
         ) : profile ? (
-          <ComputerHostSummary profile={profile} lastUpdatedAt={probeUpdatedAt} stale={probeStale} />
+          <ComputerHostSummary profile={profile} stale={probeStale} />
         ) : null}
         <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
           {t('computers.probeAgain')}
