@@ -132,12 +132,15 @@ async function openRoute() {
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")',
     30_000, 'chat after sample-bot creation');
 
-  // The before/after workflow intentionally launches the PR base as a
-  // visual baseline. That historical base still has the old sidebar menu;
-  // the PR-after capture must use only the replacement workspace disclosure.
+  // The baseline is the PR's actual base checkout. For #679 this is
+  // main's legacy sidebar; for a stacked child such as #682 it is already
+  // the replacement workbench. Select the navigation contract by inspecting
+  // the rendered DOM rather than assuming every "-before" image is legacy.
   const baselineCapture = PREFIX.endsWith('-before');
+  const hasWorkspaceShell = !!await evalJs('!!document.querySelector(".workspace-sidebar")');
+  const useLegacyNavigation = baselineCapture && !hasWorkspaceShell;
   let navRoot;
-  if (baselineCapture) {
+  if (useLegacyNavigation) {
     assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open legacy baseline navigation');
     await waitFor(
       '!!document.querySelector("[data-testid=\\\"sidebar-nav-dropdown\\\"]")',
