@@ -72,3 +72,26 @@ test('new i18n keys exist in all six locales', () => {
     for (const k of keys) assert.ok(d[k], `${loc} missing ${k}`);
   }
 });
+
+test('new shell/chat copy is translated in all six shipped locales', () => {
+  const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
+  const keys = [
+    'sidebar.navGroupMain', 'sidebar.navGroupExplore', 'sidebar.navGroupAdvanced',
+    'sidebar.navFilterPlaceholder', 'sidebar.navNoResults', 'sidebar.botActions',
+    'chat.starterTitle', 'chat.starter1', 'chat.starter2', 'chat.starter3', 'chat.starter4',
+    'chat.offline', 'chat.elapsedSeconds',
+  ];
+  const dictionaries = Object.fromEntries(locales.map((locale) => {
+    const dictionary = JSON.parse(read(`${R}/i18n/locales/${locale}.json`));
+    const entries = Object.keys(dictionary);
+    assert.deepEqual(entries, [...entries].sort(), `${locale} locale keys must remain sorted`);
+    for (const key of keys) assert.equal(typeof dictionary[key], 'string', `${locale} missing ${key}`);
+    assert.ok(dictionary['chat.elapsedSeconds'].includes('{seconds}'), `${locale} elapsed placeholder`);
+    return [locale, dictionary];
+  }));
+  for (const locale of ['vi', 'es', 'fr', 'ja', 'zh']) {
+    for (const key of keys) {
+      assert.notEqual(dictionaries[locale][key], dictionaries.en[key], `${locale} ships English fallback for ${key}`);
+    }
+  }
+});
