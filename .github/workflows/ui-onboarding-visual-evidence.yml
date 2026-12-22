@@ -1,0 +1,101 @@
+name: UI visual review evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/App.tsx"
+      - "apps/desktop/src/renderer/components/OnboardingView.tsx"
+      - "apps/desktop/src/renderer/components/OnboardingView.css"
+      - "apps/desktop/src/renderer/components/SkillsView.tsx"
+      - "apps/desktop/src/renderer/components/SkillsView.css"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/responsive-v079.test.mjs"
+      - "tests/skills-view-v066b-smoke.test.mjs"
+      - "tests/fixtures/**skills*"
+      - ".github/workflows/ui-onboarding-visual-evidence.yml"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/desktop/src/renderer/App.tsx"
+      - "apps/desktop/src/renderer/components/OnboardingView.tsx"
+      - "apps/desktop/src/renderer/components/OnboardingView.css"
+      - "apps/desktop/src/renderer/components/SkillsView.tsx"
+      - "apps/desktop/src/renderer/components/SkillsView.css"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/responsive-v079.test.mjs"
+      - "tests/skills-view-v066b-smoke.test.mjs"
+      - "tests/fixtures/**skills*"
+      - ".github/workflows/ui-onboarding-visual-evidence.yml"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-onboarding-visual-evidence-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: capture real Electron onboarding and Skills UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Electron runtime binary
+        run: node node_modules/electron/install.js
+      - name: Verify synchronized versions
+        run: npm run version:check
+      - name: Build workspace packages
+        run: npm run build
+      - name: Install Linux display/test dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+      - name: Run real Electron UI acceptance and capture screenshots
+        run: xvfb-run -a node --test tests/onboarding-professional-first-run.test.mjs tests/skills-view-v066b-smoke.test.mjs
+      - name: Verify the complete visual evidence matrix
+        if: always()
+        shell: bash
+        run: |
+          for file in \
+            onboarding-1280.png \
+            onboarding-960.png \
+            onboarding-800.png \
+            onboarding-390.png \
+            onboarding-390-actions.png \
+            skills-list.png \
+            skills-code-review-detail.png
+          do
+            test -s "artifacts/ui-acceptance/$file" || {
+              echo "::error::Missing visual evidence image: $file"
+              exit 1
+            }
+          done
+
+      - name: Upload visual review evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onboarding-ui-visual-evidence
+          path: artifacts/ui-acceptance/*.png
+          if-no-files-found: error
+          retention-days: 14

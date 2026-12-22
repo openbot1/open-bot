@@ -45,6 +45,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v067a-smoke-xdg-'));
 const electronUserDataDir = path.join(xdgDir, 'electron-user-data');
 let child = null;
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -146,23 +149,47 @@ async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
   let cdpPort = null;
+  let lastTargets = [];
+  let lastFetchError = null;
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
       cdpPort = await readDevToolsPort(electronUserDataDir);
-      if (cdpPort !== null) {
-        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
-        if (response.ok) {
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+          signal: AbortSignal.timeout(1_500),
+        });
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
           const list = await response.json();
-          const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('index.html'))
+            : null;
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
       }
-    } catch {
-      // The Chromium profile/DevTools endpoint is not ready yet.
+    } catch (error) {
+      lastFetchError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}`);
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-4000) || '<empty>';
+    throw new Error(
+      `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; ` +
+      `DevToolsActivePort=${cdpPort ?? 'not-published'}; ` +
+      `childSpawnError=${childSpawnError ?? 'none'}; childExit=${exit}; ` +
+      `lastFetchError=${lastFetchError ?? 'none'}; targets=${JSON.stringify(lastTargets)}; ` +
+      `stderrTail=${stderrTail}`,
+    );
+  }
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -182,7 +209,11 @@ async function launchApp() {
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk.toString('utf8')).slice(-12_000);
+  });
+  child.once('error', (error) => { childSpawnError = error instanceof Error ? `${error.name}: ${error.message}` : String(error); });
+  child.once('exit', (code, signal) => { childExit = { code, signal }; });
   await connectCdp();
 }
 

@@ -173,7 +173,7 @@ test.after(async () => {
 test('real Electron Computers route renders host resources and responsive accessible meters', { skip: !hasDisplay }, async () => {
   await waitFor('!!document.querySelector(".onboarding")', 30_000, 'first-run onboarding');
   assert.equal(
-    await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    await clickTestId('onboarding-create-sample'),
     true,
     'create sample bot in the isolated Electron profile',
   );

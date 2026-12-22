@@ -143,7 +143,7 @@ async function captureVisualEvidence(fileName) {
   const result = await cdp.cdpCall('Page.captureScreenshot', {
     format: 'png',
     captureBeyondViewport: false,
-  });
+  }, 15_000);
   assert.ok(result?.data, 'Chromium must return PNG screenshot bytes for ' + fileName);
   const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
   fs.mkdirSync(directory, { recursive: true });
@@ -184,7 +184,7 @@ test.after(async () => {
 test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Memory', { skip: !hasDisplay }, async () => {
   await waitFor('!!document.querySelector(".onboarding")', 30_000, 'first-run onboarding');
   assert.equal(
-    await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    await clickTestId('onboarding-create-sample'),
     true,
     'create sample bot from onboarding',
   );
