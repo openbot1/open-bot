@@ -213,6 +213,7 @@ export default function DashboardView({
                   type="button"
                   className="dashboard-metric dashboard-metric-action"
                   data-testid="dashboard-card"
+                  aria-label={`${card.label}: ${card.value}`}
                   onClick={card.onClick}
                 >
                   {content}
