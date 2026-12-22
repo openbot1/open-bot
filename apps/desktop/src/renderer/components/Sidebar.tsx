@@ -524,11 +524,19 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
 
       {deleteTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t('thread.deleteTitle')}</h2>
-            <p>{t('thread.deleteConfirm', { title: deleteTarget.title })}</p>
+          <div
+            className="modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="workspace-thread-delete-heading"
+            aria-describedby="workspace-thread-delete-description"
+            data-testid="thread-delete-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="workspace-thread-delete-heading">{t('thread.deleteTitle')}</h2>
+            <p id="workspace-thread-delete-description">{t('thread.deleteConfirm', { title: deleteTarget.title })}</p>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setDeleteTarget(null)}>{t('botForm.cancel')}</button>
+              <button className="btn secondary" autoFocus onClick={() => setDeleteTarget(null)}>{t('botForm.cancel')}</button>
               <button className="btn danger" onClick={() => {
                 onDeleteThread(deleteTarget.id);
                 setDeleteTarget(null);
