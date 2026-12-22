@@ -23,7 +23,10 @@ const expected = new Map([
     '48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e',
   ]],
   ['actions/setup-python', 'ece7cb06caefa5fff74198d8649806c4678c61a1'],
-  ['actions/upload-artifact', 'ea165f8d65b6e75b540449e92b4886f43607fa02'],
+  ['actions/upload-artifact', [
+    'ea165f8d65b6e75b540449e92b4886f43607fa02',
+    'cf430e030ddbb5b0abf93d22962f4752f3646cd9',
+  ]],
   ['actions/attest', '1e69f48acb82d1966a394da916b4c1698aa569d6'],
   ['sigstore/cosign-installer', 'ba7bc0a3fef59531c69a25acd34668d6d3fe6f22'],
 ]);
