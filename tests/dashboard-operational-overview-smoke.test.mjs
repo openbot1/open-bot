@@ -190,8 +190,8 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
   );
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")', 30_000, 'chat after sample bot creation');
 
-  assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open sidebar navigation');
-  await waitFor('!!document.querySelector("[data-testid=\\"sidebar-nav-dropdown\\"]")', 10_000, 'sidebar navigation menu');
+  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open sidebar navigation');
+  await waitFor('!!document.querySelector("[data-testid=\\"workspace-nav-scroll\\"]")', 10_000, 'sidebar navigation menu');
   assert.equal(
     await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\"dashboard\\"]"); if (!item) return false; item.click(); return true; })()'),
     true,

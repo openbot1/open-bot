@@ -26,25 +26,20 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8');
 
-test('responsive: styles.css has breakpoints + collapsed + stacking rules', () => {
+test('responsive: workspace rail, context inspector and stacked panels adapt at breakpoints', () => {
   const css = read('apps/desktop/src/renderer/styles.css');
   for (const bp of ['@media (max-width: 1100px)', '@media (max-width: 900px)', '@media (max-width: 720px)']) {
-    assert.ok(css.includes(bp), `styles.css thiếu breakpoint ${bp}`);
+    assert.ok(css.includes(bp), `styles.css missing breakpoint ${bp}`);
   }
-  // Collapsed sidebar: 64px rail, text hidden, dropdown still usable.
-  assert.match(css, /\.sidebar\.collapsed\s*\{[^}]*width:\s*64px/);
-  assert.ok(css.includes('.sidebar.collapsed .bot-item .name'), 'collapsed phải ẩn tên bot');
-  assert.ok(css.includes('.sidebar.collapsed .sidebar-note'), 'collapsed phải ẩn ghi chú local-first');
-  assert.match(css, /\.sidebar\.collapsed \.sidebar-nav-dropdown\s*\{[^}]*width:\s*220px/);
-  // Group columns + tray stack at 720px.
-  assert.ok(css.includes('.group-layout { flex: 1; display: flex;'), 'group-layout class');
-  assert.ok(css.includes('.group-side { width: 260px;'), 'group-side class');
-  assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.group-layout \{ flex-direction: column/);
-  assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.app-body \{ flex-direction: column/);
-  assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.approval-tray \{ width: auto/);
-  // Bubbles widen as the window narrows.
-  assert.match(css, /@media \(max-width: 900px\)[\s\S]*\.msg \{ max-width: 92%/);
-  assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.msg \{ max-width: 100%/);
+  assert.ok(css.includes('.workspace-sidebar {'), 'desktop workspace rail rule exists');
+  assert.ok(css.includes('width: 296px;'), 'desktop workspace rail has stable width');
+  assert.ok(css.includes('.workspace-sidebar.collapsed { width: 72px'), 'compact rail has stable width');
+  assert.ok(css.includes('.workspace-sidebar.collapsed .workspace-nav-row { justify-content: center'), 'compact rail keeps navigation icons reachable');
+  assert.ok(css.includes('.workspace-sidebar-scroll {') && css.includes('overflow-y: auto;'), 'workspace rail scrolls independently');
+  assert.ok(css.includes('.chat-workspace-grid {') && css.includes('grid-template-columns: minmax(0, 1fr) 276px;'), 'chat and inspector have distinct desktop columns');
+  assert.ok(css.includes('@media (max-width: 920px)') && css.includes('position: absolute;'), 'context inspector becomes an overlay at tablet widths');
+  assert.ok(css.includes('@media (max-width: 720px)') && css.includes('max-height: 42vh;'), 'sidebar is height-bounded on mobile');
+  assert.ok(css.includes('flex-direction: column;') && css.includes('width: auto;'), 'mobile panels stack and approval tray expands');
 });
 
 test('responsive: GroupView uses layout classes, no inline fixed column', () => {
@@ -59,7 +54,7 @@ test('responsive: Sidebar collapse prop + App owns the state', () => {
   const sidebar = read('apps/desktop/src/renderer/components/Sidebar.tsx');
   assert.ok(sidebar.includes('collapsed: boolean;'), 'Sidebar nhận prop collapsed');
   assert.ok(sidebar.includes('onToggleCollapse: () => void;'), 'Sidebar nhận onToggleCollapse');
-  assert.ok(sidebar.includes("className={collapsed ? 'sidebar collapsed' : 'sidebar'}"), 'aside đổi class khi gập');
+  assert.ok(sidebar.includes("className={'sidebar workspace-sidebar' + (collapsed ? ' collapsed' : '')}"), 'aside exposes the replacement workspace rail state');
   assert.ok(sidebar.includes('data-testid="sidebar-collapse-toggle"'), 'nút thu gọn có testid');
   assert.ok(sidebar.includes("title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}"), 'toggle có title theo trạng thái');
   assert.ok(sidebar.includes('sidebar.collapse'), 'dùng key i18n collapse');

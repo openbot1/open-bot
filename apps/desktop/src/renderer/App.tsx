@@ -1291,6 +1291,8 @@ export default function App() {
   return (
     <div className="app">
       <Sidebar
+        activeView={view === 'planner' ? 'plans' : view}
+        onOpenChat={() => setView('chat')}
         bots={bots}
         selectedBotId={selectedBotId}
         onSelect={(id) => {

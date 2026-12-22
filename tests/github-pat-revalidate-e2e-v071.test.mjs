@@ -333,8 +333,8 @@ async function clickButtonByText(text) {
 
 /** Mở Connected apps từ nav menu (dùng lại sau mỗi lần quay về chat). */
 async function openConnectedApps() {
-  assert.equal(await clickTestId('sidebar-nav-menu'), true, 'opening the nav menu');
-  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
+  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'opening the nav menu');
+  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="connected-apps"]'); if (!b) return false; b.click(); return true; })()`),
     true,

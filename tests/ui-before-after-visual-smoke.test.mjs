@@ -132,12 +132,16 @@ async function openRoute() {
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")',
     30_000, 'chat after sample-bot creation');
 
-  let opened = await clickTestId('sidebar-nav-menu');
+  let opened = await clickTestId('workspace-tools-toggle');
+  // Before/after runs execute this helper against both the current main
+  // baseline (legacy nav menu) and the replacement workbench. Keep the
+  // old selector strictly as a baseline compatibility path.
+  if (!opened) opened = await clickTestId('sidebar-nav-menu');
   if (!opened) {
-    opened = await evalJs('(() => { const b = [...document.querySelectorAll("button")].find(x => /menu/i.test(x.textContent)); if (!b || b.disabled) return false; b.click(); return true; })()');
+    opened = await evalJs('(() => { const d = document.querySelector("[data-testid=\\\"workspace-tools\\\"]"); const s = d?.querySelector("summary"); if (!d || !s) return false; if (!d.open) s.click(); return true; })()');
   }
   assert.equal(opened, true, 'open sidebar navigation');
-  await waitFor('!!document.querySelector("[data-testid=\\\"sidebar-nav-dropdown\\\"]")', 10_000, 'sidebar navigation dropdown');
+  await waitFor('!!document.querySelector("[data-testid=\\\"workspace-nav-scroll\\\"]") || !!document.querySelector("[data-testid=\\\"sidebar-nav-dropdown\\\"]")', 10_000, 'sidebar navigation surface');
   assert.equal(await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\\"' + ROUTE + '\\\"]"); if (!item) return false; item.click(); return true; })()'),
     true, 'navigate to ' + ROUTE);
   if (ROUTE === 'dashboard') {

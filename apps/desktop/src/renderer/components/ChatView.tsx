@@ -163,7 +163,27 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
 export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
   const [input, setInput] = useState('');
+  const [contextOpen, setContextOpen] = useState(true);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const followLatestRef = useRef(true);
+  const firstMessageIdRef = useRef(messages[0]?.id ?? null);
+
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+    followLatestRef.current = nearBottom;
+    setShowJumpToLatest(!nearBottom);
+  };
+
+  const jumpToLatest = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    followLatestRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setShowJumpToLatest(false);
+  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -514,6 +534,26 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, toolEvents, status]);
+
+  useEffect(() => {
+    const firstMessageId = messages[0]?.id ?? null;
+    if (firstMessageIdRef.current !== firstMessageId) {
+      firstMessageIdRef.current = firstMessageId;
+      followLatestRef.current = true;
+      setShowJumpToLatest(false);
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    if (followLatestRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    } else {
+      setShowJumpToLatest(true);
+    }
   }, [messages, toolEvents, status]);
 
   useEffect(() => {
@@ -1252,8 +1292,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
 
   return (
-    <div className="main">
-      <header className="chat-header">
+    <div className="main chat-workbench-main" data-testid="chat-workbench">
+      <header className="chat-header workspace-chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
           {botInitial(bot.name)}
@@ -1323,40 +1363,38 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </div>
         )}
+        <button
+          type="button"
+          className={'chat-context-toggle' + (contextOpen ? ' active' : '')}
+          data-testid="chat-context-toggle"
+          aria-controls="chat-context-panel"
+          aria-expanded={contextOpen}
+          onClick={() => setContextOpen((value) => !value)}
+          title={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
+        >
+          <Icon name="sliders" size={15} />
+          <span>{contextOpen ? t('chat.hideContext') : t('chat.showContext')}</span>
+        </button>
       </header>
 
+      <div className="chat-workspace-grid">
+        <section className="chat-workspace-primary" aria-label={t('workspace.chat')}>
       {!online && (
         <div className="offline-banner" role="status" data-testid="offline-banner">
           <Icon name="alert" size={16} />
           {t('chat.offline')}
         </div>
       )}
-      <div className="chat-body" ref={bodyRef}>
+      <div className="chat-body-wrap">
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll}>
         {messages.length === 0 && (
-          <div className="chat-empty" data-testid="chat-empty">
-            <span
-              className="bot-avatar empty-avatar"
-              style={{ background: botColor(bot.color) }}
-              aria-hidden="true"
-            >
-              {botInitial(bot.name)}
-            </span>
+          <div className="chat-empty-workbench" data-testid="chat-empty">
+            <span className="chat-empty-eyebrow">{t('workspace.emptyStateEyebrow')}</span>
             <h2>{bot.name}</h2>
-            <p>{t('chat.emptyGreeting', { name: bot.name })}</p>
-            <div className="starter-grid">
-              {(['chat.starter1', 'chat.starter2', 'chat.starter3', 'chat.starter4'] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="starter-card"
-                  data-testid="starter-prompt"
-                  disabled={status !== 'idle'}
-                  onClick={() => onSend(t(key))}
-                >
-                  <Icon name="spark" size={15} />
-                  <span>{t(key)}</span>
-                </button>
-              ))}
+            <p>{t('workspace.emptyStateDescription')}</p>
+            <div className="chat-shortcut-hints">
+              <span><kbd>@</kbd>{t('workspace.referenceFiles')}</span>
+              <span><kbd>/</kbd>{t('workspace.slashCommands')}</span>
             </div>
           </div>
         )}
@@ -1693,6 +1731,72 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         </div>
       )}
       {dictationBusy && <div className="status">{t('voice.dictationTranscribing')}</div>}
+      {showJumpToLatest && (
+        <button
+          className="btn secondary chat-jump-latest"
+          type="button"
+          data-testid="chat-jump-to-latest"
+          onClick={jumpToLatest}
+        >
+          {t('chat.jumpToLatest')}
+        </button>
+      )}
+      </div>
+        </section>
+        <aside className="chat-context-panel" id="chat-context-panel" data-testid="chat-context-panel" hidden={!contextOpen} aria-label={t('workspace.context')}>
+            <div className="chat-context-panel-header">
+              <div>
+                <span className="chat-context-eyebrow">{t('workspace.context')}</span>
+                <h3>{t('workspace.session')}</h3>
+              </div>
+              <span className="chat-context-status">
+                <span className={status === 'idle' ? 'idle' : 'running'} />
+                {status === 'idle' ? t('workspace.idle') : status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}
+              </span>
+            </div>
+            <section className="chat-context-section">
+              <h4>{t('workspace.agent')}</h4>
+              <div className="chat-context-agent">
+                <span className="workspace-agent-avatar" style={{ background: botColor(bot.color) }}>{botInitial(bot.name)}</span>
+                <div><strong>{bot.name}</strong><small>{bot.providerId}</small></div>
+              </div>
+              <dl className="chat-context-facts">
+                <div><dt>{t('workspace.model')}</dt><dd>{bot.model || t('chat.defaultModel')}</dd></div>
+                {sourceLabel && <div><dt>{t('workspace.modelSource')}</dt><dd>{sourceLabel}</dd></div>}
+                <div><dt>{t('workspace.approvalMode')}</dt><dd>{
+                  bot.confirmationPolicy === 'allow-all'
+                    ? t('workspace.approvalAllowAll')
+                    : bot.confirmationPolicy === 'confirm-all' || bot.approvalLevel === 'ask-always'
+                      ? t('workspace.approvalConfirmAll')
+                      : bot.confirmationPolicy === 'confirm-risky'
+                        ? t('workspace.approvalConfirmRisky')
+                        : bot.approvalLevel === 'ask-for-writes'
+                          ? t('workspace.approvalConfirmWrites')
+                          : bot.approvalLevel === 'auto-approve-safe' || bot.autoApprove
+                            ? t('workspace.approvalAutoSafe')
+                            : t('workspace.approvalConfirmRisky')
+                }</dd></div>
+              </dl>
+            </section>
+            <section className="chat-context-section">
+              <h4>{t('workspace.activity')}</h4>
+              <div className="chat-context-metrics">
+                <div><strong>{messages.length}</strong><span>{t('workspace.messageCount')}</span></div>
+                <div><strong>{toolEvents.length}</strong><span>{t('workspace.toolCalls')}</span></div>
+              </div>
+              <div className="chat-context-activity">
+                {toolEvents.length === 0 ? (
+                  <p className="workspace-empty-note">{t('workspace.noRecentActivity')}</p>
+                ) : toolEvents.slice(-5).reverse().map((event) => (
+                  <div className="chat-context-activity-row" key={event.id}>
+                    <span className={event.done ? 'complete' : 'in-progress'} />
+                    <div><strong>{toolLabel(event.call)}</strong><small>{event.done ? (event.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}</small></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </aside>
+      </div>
       {/* v0.63 (vision channel): click a thumbnail to view the image
           large. Click the backdrop or the button to close. */}
       {previewImage && (

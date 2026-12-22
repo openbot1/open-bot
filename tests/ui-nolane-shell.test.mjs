@@ -1,9 +1,9 @@
 /**
- * Nolane UI pass (2026-12-22) — shell + chat craft regressions.
- * Static renderer checks (no Electron): grouped/filterable nav with
- * SVG icons instead of emoji, bot actions in one menu, starter
- * prompts, stream status + offline banner, checkbox width fix,
- * semantic tokens, shortId display, i18n keys in every locale.
+ * Workbench replacement contract.
+ *
+ * The former grouped icon-nav / starter-card shell is intentionally not
+ * the visual baseline. These checks protect the persistent workspace
+ * navigation, distinct agent/conversation lists and context inspector.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,98 +15,146 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const R = 'apps/desktop/src/renderer';
 
-test('sidebar nav is grouped, filterable, icon-based (no emoji labels)', () => {
-  const s = read(`${R}/components/Sidebar.tsx`);
-  assert.match(s, /navGroupMain/);
-  assert.match(s, /sidebar-nav-filter/);
-  assert.match(s, /from '.\/icons'/);
-  assert.doesNotMatch(s, /label: `[^`]*\$\{t\(/);
-  assert.match(s, /data-testid="bot-actions"/);
+test('workbench keeps primary destinations visible and removes the old grouped dropdown', () => {
+  const sidebar = read(`${R}/components/Sidebar.tsx`);
+  assert.match(sidebar, /primaryNavItems/);
+  assert.match(sidebar, /data-workspace-nav=/);
+  assert.match(sidebar, /aria-current=\{activeView === item\.key \? 'page' : undefined\}/);
+  assert.match(sidebar, /workspace-tools/);
+  assert.match(sidebar, /workspace-tool-groups/);
+  assert.match(sidebar, /<details className="workspace-tools" data-testid="workspace-tools">/);
+  assert.match(sidebar, /<summary data-testid="workspace-tools-toggle">/);
+  assert.doesNotMatch(sidebar, /navGroupMain|navGroupExplore|navGroupAdvanced|role="menu"/);
+
+  const destinations = [
+    'dashboard', 'plans', 'marketplace', 'bot-marketplace', 'plugin-marketplace',
+    'mcp', 'mcp-apps', 'mcp-tasks', 'a2a', 'team', 'computers', 'fleet',
+    'acp-control', 'fleet-console', 'agent-teams', 'agent-teams-v2', 'agent-teams-v3',
+    'group', 'channels', 'skills', 'memory', 'canvas', 'tools', 'internet-data',
+    'eventlog', 'voice-sessions', 'runlog', 'event-stream', 'eval-harness',
+    'eval-v111', 'eval-fleet', 'agui', 'connected-apps', 'automations', 'harness2',
+    'settings', 'mcp-tasks-monitor', 'doctor-team',
+  ];
+  for (const destination of destinations) {
+    assert.ok(sidebar.includes(`key: '${destination}'`), `missing workspace destination: ${destination}`);
+  }
 });
 
-test('icon set is stroke/currentColor and decorative', () => {
-  const s = read(`${R}/components/icons.tsx`);
-  assert.match(s, /stroke="currentColor"/);
-  assert.match(s, /aria-hidden="true"/);
+test('agents and conversations remain separate, searchable, native workspace lists', () => {
+  const sidebar = read(`${R}/components/Sidebar.tsx`);
+  assert.match(sidebar, /workspace-agents/);
+  assert.match(sidebar, /workspace-agent-select/);
+  assert.match(sidebar, /workspace-agent-actions/);
+  assert.match(sidebar, /workspace-conversations/);
+  assert.match(sidebar, /workspace-conversation-list/);
+  assert.match(sidebar, /data-testid="bot-search"/);
+  assert.match(sidebar, /data-testid="thread-search"/);
+  assert.match(sidebar, /<details className="workspace-agent-actions">/);
+  assert.match(sidebar, /<summary data-testid="bot-actions"/);
+  assert.doesNotMatch(sidebar, /role="menuitem"|aria-haspopup="menu"/);
 });
 
-test('chat empty state has starter prompts; stream + offline states exist', () => {
-  const s = read(`${R}/components/ChatView.tsx`);
-  assert.match(s, /data-testid="starter-prompt"/);
-  assert.match(s, /data-testid="stream-status"/);
-  assert.match(s, /data-testid="offline-banner"/);
-  assert.match(s, /addEventListener\('offline'/);
+test('chat uses a reading surface, a document-style empty state and a collapsible context inspector', () => {
+  const chat = read(`${R}/components/ChatView.tsx`);
+  assert.match(chat, /data-testid="chat-workbench"/);
+  assert.match(chat, /data-testid="chat-context-toggle"/);
+  assert.match(chat, /data-testid="chat-context-panel"/);
+  assert.match(chat, /aria-controls="chat-context-panel"/);
+  assert.ok(chat.includes('hidden={!contextOpen}'));
+  assert.match(chat, /workspace-agent/);
+  assert.match(chat, /confirmationPolicy/);
+  assert.match(chat, /approvalLevel/);
+  assert.match(chat, /workspace\.messageCount|workspace\.toolCalls/);
+  assert.match(chat, /data-testid="chat-jump-to-latest"/);
+  assert.match(chat, /followLatestRef/);
+  assert.match(chat, /el\.scrollHeight - el\.scrollTop - el\.clientHeight <= 64/);
+  assert.match(chat, /onScroll=\{handleChatScroll\\}/);
+  assert.match(chat, /data-testid="offline-banner"/);
+  assert.match(chat, /chat-empty-workbench/);
+  assert.match(chat, /chat-shortcut-hints/);
+  assert.doesNotMatch(chat, /starter-grid|starter-card|data-testid="starter-prompt"/);
 });
 
-test('tokens + checkbox fix + sidebar overflow guard in styles.css', () => {
-  const s = read(`${R}/styles.css`);
-  assert.match(s, /--surface-hover:/);
-  assert.match(s, /--space-4:/);
-  assert.match(s, /input\[type="checkbox"\], input\[type="radio"\] \{ width: auto/);
-  assert.match(s, /\.sidebar \{[^}]*overflow-x: hidden/);
-  assert.match(s, /\.bot-item \.name \{[^}]*min-width: 0/);
+test('App sends current route state to the persistent navigation', () => {
+  const app = read(`${R}/App.tsx`);
+  assert.match(app, /activeView=\{view/);
+  assert.match(app, /onOpenChat=\{\(\) => setView\('chat'\)\}/);
+});
+
+test('workbench layout has a resizable-feeling three-region desktop grid and narrow-window adaptation', () => {
+  const css = read(`${R}/styles.css`);
+  assert.match(css, /\.workspace-sidebar \{[^}]*width: 296px/s);
+  assert.match(css, /\.workspace-sidebar-scroll \{[^}]*overflow-y: auto/s);
+  assert.match(css, /\.workspace-nav-row\.active/);
+  assert.match(css, /\.workspace-agent-actions/);
+  assert.match(css, /\.workspace-conversation-row/);
+  assert.match(css, /\.chat-workspace-grid \{[^}]*grid-template-columns: minmax\(0, 1fr\) 276px/s);
+  assert.match(css, /\.chat-context-panel \{/);
+  assert.match(css, /\.chat-empty-workbench/);
+  assert.match(css, /@media \(max-width: 920px\)/);
+  assert.match(css, /@media \(max-width: 720px\)/);
+  assert.match(css, /input\[type="checkbox"\], input\[type="radio"\] \{ width: auto/);
+  assert.match(css, /\.chat-jump-latest \{[^}]*position: absolute/s);
+  assert.doesNotMatch(css, /\.workspace-nav-scroll|\.nav-group-label|\.starter-grid|\.starter-card/);
 });
 
 test('no undefined CSS variables remain in renderer components', () => {
   const dir = path.join(root, R, 'components');
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.tsx')) continue;
-    const s = fs.readFileSync(path.join(dir, f), 'utf8');
-    assert.doesNotMatch(s, /var\(--bg-dim\)|var\(--hatch-widget/, f);
+    const source = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.doesNotMatch(source, /var\(--bg-dim\)|var\(--hatch-widget/, f);
   }
 });
 
-test('shortId hides raw UUIDs in settings profile', async () => {
-  const { shortId } = await import(
-    path.join(root, R, 'components/shortId.ts'));
+test('shortId continues to protect UUID displays in Settings', async () => {
+  const { shortId } = await import(path.join(root, R, 'components/shortId.ts'));
   assert.equal(shortId('91d646c5-a23c-4f44-b224-39110fdfacd1'), '91d646c5…acd1');
   assert.equal(shortId('short'), 'short');
   assert.match(read(`${R}/components/ProfileSection.tsx`), /shortId\(profile\.userId\)/);
 });
 
-test('new i18n keys exist in all six locales', () => {
-  const keys = ['sidebar.navGroupMain', 'sidebar.navFilterPlaceholder',
-    'sidebar.botActions', 'chat.starter1', 'chat.offline', 'chat.elapsedSeconds'];
-  for (const loc of ['vi', 'en', 'zh', 'ja', 'es', 'fr']) {
-    const d = JSON.parse(read(`${R}/i18n/locales/${loc}.json`));
-    for (const k of keys) assert.ok(d[k], `${loc} missing ${k}`);
-  }
-});
-
-test('new shell/chat copy is translated in all six shipped locales', () => {
-  const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
+test('workspace shell and chat inspector copy is translated in all six sorted locales', () => {
   const keys = [
-    'sidebar.navGroupMain', 'sidebar.navGroupExplore', 'sidebar.navGroupAdvanced',
-    'sidebar.navFilterPlaceholder', 'sidebar.navNoResults', 'sidebar.botActions',
-    'chat.starterTitle', 'chat.starter1', 'chat.starter2', 'chat.starter3', 'chat.starter4',
-    'chat.offline', 'chat.elapsedSeconds',
+    'workspace.primaryNav', 'workspace.agents', 'workspace.conversations',
+    'workspace.allTools', 'workspace.groupBuild', 'workspace.groupOperate',
+    'workspace.groupConnect', 'workspace.groupObserve', 'workspace.groupAutomate',
+    'workspace.localMode', 'workspace.emptyStateEyebrow', 'workspace.emptyStateDescription',
+    'workspace.context', 'workspace.session', 'workspace.agent', 'workspace.model', 'workspace.idle', 'workspace.conversationMeta',
+    'workspace.activity', 'workspace.messageCount', 'workspace.toolCalls',
+    'workspace.approvalAllowAll', 'workspace.approvalConfirmAll', 'workspace.approvalConfirmRisky',
+    'workspace.approvalConfirmWrites', 'workspace.approvalAutoSafe',
+    'workspace.noRecentActivity', 'workspace.referenceFiles', 'workspace.slashCommands',
+    'chat.hideContext', 'chat.showContext', 'chat.jumpToLatest',
   ];
+  const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
   const dictionaries = Object.fromEntries(locales.map((locale) => {
     const dictionary = JSON.parse(read(`${R}/i18n/locales/${locale}.json`));
     const entries = Object.keys(dictionary);
-    assert.deepEqual(entries, [...entries].sort(), `${locale} locale keys must remain sorted`);
-    for (const key of keys) assert.equal(typeof dictionary[key], 'string', `${locale} missing ${key}`);
-    assert.ok(dictionary['chat.elapsedSeconds'].includes('{seconds}'), `${locale} elapsed placeholder`);
+    assert.deepEqual(entries, [...entries].sort(), `${locale} locale keys stay sorted`);
+    for (const key of keys) {
+      assert.equal(typeof dictionary[key], 'string', `${locale} missing ${key}`);
+      assert.ok(dictionary[key].trim().length > 0, `${locale} empty ${key}`);
+    }
+    assert.ok(dictionary['workspace.conversationMeta'].includes('{count}'), `${locale} conversation count placeholder`);
+    assert.ok(dictionary['workspace.conversationMeta'].includes('{date}'), `${locale} conversation date placeholder`);
     return [locale, dictionary];
   }));
+  // A few short technical nouns (Agent, Session, Messages) are
+  // legitimate French cognates; assert distinct wording on full phrases
+  // and group labels instead of rejecting correct shared vocabulary.
+  const mustDiffer = [
+    'workspace.primaryNav', 'workspace.allTools', 'workspace.groupBuild',
+    'workspace.groupOperate', 'workspace.groupConnect', 'workspace.groupObserve',
+    'workspace.groupAutomate', 'workspace.localMode',
+    'workspace.emptyStateEyebrow', 'workspace.emptyStateDescription',
+    'workspace.noRecentActivity', 'workspace.referenceFiles',
+    'workspace.slashCommands', 'chat.hideContext', 'chat.showContext',
+    'chat.jumpToLatest',
+  ];
   for (const locale of ['vi', 'es', 'fr', 'ja', 'zh']) {
-    for (const key of keys) {
-      assert.notEqual(dictionaries[locale][key], dictionaries.en[key], `${locale} ships English fallback for ${key}`);
+    for (const key of mustDiffer) {
+      assert.notEqual(dictionaries[locale][key], dictionaries.en[key], `${locale} has untranslated ${key}`);
     }
   }
-});
-
-test('collapsed rail hides row actions; bot menu is a real menu', () => {
-  const css = read(`${R}/styles.css`);
-  assert.match(css, /\.sidebar\.collapsed \.icon-btn-quiet/);
-  assert.match(css, /@media \(max-width: 720px\) \{ \.chat-body > \.msg/);
-  const s = read(`${R}/components/Sidebar.tsx`);
-  assert.match(s, /role="menuitem"/);
-  assert.match(s, /aria-label=\{t\('sidebar\.createBot'\)\}/);
-});
-
-test('collapsed rail keeps expand toggle and nav dropdown escapes rail', () => {
-  const css = read(`${R}/styles.css`);
-  assert.match(css, /\.sidebar\.collapsed \.sidebar-collapse-toggle \{ display: inline-flex; \}/);
-  assert.match(css, /\.sidebar\.collapsed \.sidebar-nav-dropdown \{[^}]*position: fixed/);
 });

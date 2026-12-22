@@ -224,20 +224,17 @@ async function main() {
       btns[0].click();
       return 'ok:' + btns.length;
     })()`);
-    // v0.62 (UI-13): nav dưới sidebar gộp thành 1 menu "⋯ Menu" —
-    // EventLogView nằm trong dropdown, không phải nút trực tiếp.
-    const openEventLog = async () => {
-      const menu = await clickButton('⋯ Menu');
-      if (!menu.startsWith('ok')) return menu;
-      await waitFor('nav dropdown mở', async () =>
-        (await evalJs(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`)) ? 'ok' : '', 15000);
-      return evalJs(`(() => {
-        const el = document.querySelector('[data-nav-key="eventlog"]');
-        if (!el) return 'missing';
-        el.click();
-        return 'ok';
-      })()`);
-    };
+    // Open EventLog from the task-oriented tools disclosure.
+    const openEventLog = async () => evalJs(`(() => {
+      const details = document.querySelector('[data-testid="workspace-tools"]');
+      const summary = details?.querySelector('summary');
+      if (!details || !summary) return 'missing';
+      if (!details.open) summary.click();
+      const item = details.querySelector('[data-nav-key="eventlog"]');
+      if (!item) return 'missing';
+      item.click();
+      return 'ok';
+    })()`);
     const shot = async (name) => {
       const res = await send('Page.captureScreenshot', { format: 'png' });
       const file = path.join(SHOTS_DIR, name);

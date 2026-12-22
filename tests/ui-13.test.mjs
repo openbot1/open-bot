@@ -207,25 +207,28 @@ test('theme: appearance is a real Settings section (tab + search)', () => {
   assert.deepEqual(filterSections('dark'), ['appearance'], 'search "dark" must find the theme section');
 });
 
-// --- nav menu ---------------------------------------------------------------
+// --- persistent workbench navigation ---------------------------------------
 
-test('nav menu: Sidebar collapses the 10 bottom buttons into one menu', () => {
-  assert.ok(sidebarSrc.includes('data-testid="sidebar-nav-menu"'), 'menu toggle button must exist');
-  assert.ok(sidebarSrc.includes('data-testid="sidebar-nav-dropdown"'), 'dropdown must exist');
-  assert.ok(sidebarSrc.includes('data-nav-key'), 'dropdown rows must carry data-nav-key');
-  assert.ok(sidebarSrc.includes('navItems'), 'destinations must be one data list, not 10 loose buttons');
+test('workbench: persistent destinations, separate agent/conversation lists and a native tool directory', () => {
+  assert.ok(sidebarSrc.includes('data-workspace-nav'), 'primary workspace destinations must remain visible');
+  assert.ok(sidebarSrc.includes('workspace-agents'), 'agent list stays distinct');
+  assert.ok(sidebarSrc.includes('workspace-conversations'), 'conversation list stays distinct');
+  assert.ok(sidebarSrc.includes('data-testid="bot-search"'), 'agent list remains searchable');
+  assert.ok(sidebarSrc.includes('data-testid="thread-search"'), 'conversation list remains searchable');
+  assert.ok(sidebarSrc.includes('<details className="workspace-tools"'), 'tools directory is a native disclosure');
+  assert.ok(sidebarSrc.includes('workspace-tool-groups'), 'tool destinations are grouped by task');
+  assert.ok(sidebarSrc.includes('data-nav-key'), 'destination rows retain stable keys');
+  assert.ok(!sidebarSrc.includes('navGroupMain') && !sidebarSrc.includes('navGroupExplore') && !sidebarSrc.includes('navGroupAdvanced'), 'rejected Main/Explore/Advanced model is removed');
+  assert.ok(!sidebarSrc.includes('role="menu"') && !sidebarSrc.includes('aria-haspopup="menu"'), 'tool directory is not misrepresented as an ARIA menu');
   for (const key of ['marketplace', 'mcp', 'a2a', 'team', 'group', 'skills', 'tools', 'connected-apps', 'automations', 'settings']) {
-    assert.ok(sidebarSrc.includes(`key: '${key}'`), `nav menu must list ${key}`);
+    assert.ok(sidebarSrc.includes(`key: '${key}'`), `workspace must retain ${key}`);
   }
-  assert.ok(!sidebarSrc.includes('data-testid="nav-tools"'), 'the old loose Tools button (nav-tools) must be gone');
-  assert.ok(sidebarSrc.includes("t('sidebar.navMenu')"), 'menu button uses the i18n label');
-  assert.ok(sidebarSrc.includes("if (e.key === 'Escape')"), 'Esc must close the menu');
-  assert.ok(sidebarSrc.includes('sidebar-nav-overlay'), 'a click-outside overlay must close the menu');
-  assert.ok(sidebarSrc.includes("title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}"), 'menu button title must follow open/closed state');
-  assert.ok(cssSrc.includes('.sidebar-nav-overlay'), 'overlay needs its CSS');
-  assert.ok(automationsSrc.includes('setCronFields({ ...CRON_DEFAULT_FIELDS'), 'creating an automation must reset the cron builder to the default');
+  assert.ok(cssSrc.includes('.workspace-sidebar'), 'workspace shell has its own layout');
+  assert.ok(cssSrc.includes('.workspace-tool-group'), 'functional destination groups have dedicated styling');
+  assert.ok(!cssSrc.includes('.sidebar-nav-dropdown'), 'retired grouped dropdown styling is removed');
+  assert.ok(!cssSrc.includes('.nav-group-label'), 'retired group labels are removed');
 });
-
+ 
 // --- delete-bot modal --------------------------------------------------------
 
 test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
