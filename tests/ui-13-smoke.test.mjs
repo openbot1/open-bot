@@ -245,20 +245,20 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     await evalJsStrict("document.activeElement?.getAttribute('data-testid') === 'bot-actions'"),
     'Escape must return focus to the bot actions trigger',
   );
-  assert.equal(await evalJsStrict("(() => { const button = document.querySelector('[data-testid=\\\"bot-actions\\\"]'); if (!button) return false; button.click(); return true; })()"), true, 'reopening the bot actions menu');
-  await waitFor("!!document.querySelector('.bot-actions-menu[role=\\\"menu\\\"]')", 10_000, 'bot actions menu to reopen');
+  assert.equal(await evalJsStrict("(() => { const button = document.querySelector('[data-testid=\"bot-actions\"]'); if (!button) return false; button.click(); return true; })()"), true, 'reopening the bot actions menu');
+  await waitFor("!!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'bot actions menu to reopen');
   await waitForMenuItem(botMenuLabels[0], 'focus to re-enter the first bot menu item');
   assert.equal(await dispatchKey('.bot-actions-menu', 'Tab', { shiftKey: true }), true);
-  await waitFor("!document.querySelector('.bot-actions-menu[role=\\\"menu\\\"]')", 10_000, 'Shift+Tab to close the bot actions menu');
+  await waitFor("!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'Shift+Tab to close the bot actions menu');
   assert.ok(
     await evalJsStrict("document.activeElement?.getAttribute('data-testid') === 'bot-actions'"),
     'Shift+Tab must return focus to the bot actions trigger',
   );
-  assert.equal(await evalJsStrict("(() => { const button = document.querySelector('[data-testid=\\\"bot-actions\\\"]'); if (!button) return false; button.click(); return true; })()"), true, 'reopening the bot actions menu for Tab');
-  await waitFor("!!document.querySelector('.bot-actions-menu[role=\\\"menu\\\"]')", 10_000, 'bot actions menu to reopen for Tab');
+  assert.equal(await evalJsStrict("(() => { const button = document.querySelector('[data-testid=\"bot-actions\"]'); if (!button) return false; button.click(); return true; })()"), true, 'reopening the bot actions menu for Tab');
+  await waitFor("!!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'bot actions menu to reopen for Tab');
   await waitForMenuItem(botMenuLabels[0], 'focus to re-enter the first bot menu item for Tab');
   assert.equal(await dispatchKey('.bot-actions-menu', 'Tab'), true);
-  await waitFor("!document.querySelector('.bot-actions-menu[role=\\\"menu\\\"]')", 10_000, 'Tab to close the bot actions menu');
+  await waitFor("!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'Tab to close the bot actions menu');
   assert.ok(
     await evalJsStrict("document.activeElement !== document.body && document.activeElement?.getAttribute('role') !== 'menuitem' && document.activeElement?.getAttribute('data-testid') !== 'bot-actions'"),
     'Tab must leave the menu and continue forward in the sidebar tab order',
