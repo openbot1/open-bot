@@ -10,6 +10,7 @@
 import type { SettingsSectionId } from './settings/settingsTabs';
 import type { SettingsShared } from './settings/settingsShared';
 import CrashReportsSection from './CrashReportsSection';
+import { shortId } from './shortId';
 import RiskSettingsSection from './RiskSettingsSection';
 
 interface Props {
@@ -62,7 +63,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
                 placeholder={t('settings.authDisplayNamePlaceholder')}
                 onChange={(e) => setProfileName(e.target.value)}
               />
-              <p className="hint">{t('settings.authUserId', { userId: profile.userId })}</p>
+              <p className="hint">{t('settings.authUserId', { userId: shortId(profile.userId) })}</p>
               <button className="btn secondary" onClick={() => void saveProfileName()}>
                 {t('settings.authSaveName')}
               </button>

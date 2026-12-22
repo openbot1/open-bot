@@ -411,6 +411,12 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
 
   // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
+  // Nolane pass: bot actions live in the row's ⋯ menu.
+  assert.equal(
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="bot-actions"]'); if (!b) return false; b.click(); return true; })()`),
+    true,
+    'opening the bot actions menu',
+  );
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('button[title="Sửa bot"]'); if (!b) return false; b.click(); return true; })()`),
     true,
@@ -470,6 +476,12 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Enter'), true, 'Enter on the bot row');
   await waitFor(`!!document.querySelector('.chat-input textarea')`, 15_000, 'chat to show again');
   assert.equal(
+    await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const m = row?.querySelector('[data-testid="bot-actions"]'); if (!m) return false; m.click(); return true; })()`),
+    true,
+    'opening the bot actions menu',
+  );
+  await waitFor(`!!document.querySelector('button[title="Xoá bot"]')`, 10_000, 'delete action in menu');
+  assert.equal(
     await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const b = row?.querySelector('button[title="Xoá bot"]'); if (!b) return false; b.click(); return true; })()`),
     true,
     'clicking the bot delete button',
@@ -484,6 +496,12 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     true,
     'bot must still exist after Esc-cancel',
   );
+  assert.equal(
+    await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const m = row?.querySelector('[data-testid="bot-actions"]'); if (!m) return false; m.click(); return true; })()`),
+    true,
+    'opening the bot actions menu',
+  );
+  await waitFor(`!!document.querySelector('button[title="Xoá bot"]')`, 10_000, 'delete action in menu');
   assert.equal(
     await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const b = row?.querySelector('button[title="Xoá bot"]'); if (!b) return false; b.click(); return true; })()`),
     true,
