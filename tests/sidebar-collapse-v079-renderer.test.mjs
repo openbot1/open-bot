@@ -220,7 +220,7 @@ test('renderer: expanded sidebar shows bot names; collapsed rail hides them', { 
     'aside has collapsed class when collapsed',
   );
   assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded')`), 'false', 'collapsed rail announces collapsed state');
-  assert.equal(await evalJs(`document.querySelector('[data-testid="workspace-sidebar-scroll"]')?.getClientRects().length > 0`), true, 'compact rail remains visible');
+  assert.equal(await evalJs(`document.getElementById('workspace-sidebar-scroll')?.getClientRects().length > 0`), true, 'compact workspace scroll region remains visible');
   assert.equal(await evalJs(`document.querySelector('.workspace-agent-row[data-bot-id="bot-b"]')?.getClientRects().length > 0`), true, 'agent avatar remains available in compact rail');
   assert.equal(await evalJs(`document.querySelector('.workspace-conversations') ? getComputedStyle(document.querySelector('.workspace-conversations')).display : 'missing'`), 'none', 'conversation text list hides in compact rail');
   // The compact workspace rail is 72px wide; its 32px agent avatars remain
