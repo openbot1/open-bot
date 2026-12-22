@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { assertReleaseTagPinned } from './release-tag-guard.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const platform = process.argv[2];
@@ -38,13 +39,28 @@ if (status.status !== 0) throw new Error('Unable to inspect git working tree.');
 if (status.stdout.trim()) throw new Error('Release requires a clean git working tree.');
 const tag = git(['describe', '--tags', '--exact-match', 'HEAD']);
 if (tag.status !== 0) throw new Error('Release must be built from a commit with an exact version tag.');
-const escapedVersion = version.split('.').join('\\.');
-const tagPattern = new RegExp('^v' + escapedVersion + '(?:-(?:dogfood|nightly|lab)(?:\\.[0-9A-Za-z.-]+)?)?$');
-if (!tagPattern.test(tag.stdout.trim())) {
-  throw new Error(`Tag ${tag.stdout.trim()} does not match root package version ${version}.`);
+const releaseTag = process.env.RELEASE_TAG ?? tag.stdout.trim();
+if (tag.stdout.trim() !== releaseTag) {
+  throw new Error('Requested release tag differs from the exact tag on the checked-out commit.');
 }
 
 if (!process.env.GH_TOKEN) throw new Error('Missing GH_TOKEN for electron-builder GitHub Releases publishing.');
+const head = git(['rev-parse', 'HEAD']);
+if (head.status !== 0) throw new Error('Unable to resolve the release source commit SHA.');
+const sourceSha = process.env.SOURCE_SHA ?? head.stdout.trim();
+if (sourceSha !== head.stdout.trim()) {
+  throw new Error('Release source SHA differs from the checked-out commit.');
+}
+
+// Resolve the remote ref immediately before electron-builder starts packaging
+// and uploading. This is separate from the local exact-tag check above.
+await assertReleaseTagPinned({
+  repository: process.env.GITHUB_REPOSITORY ?? 'openbot1/open-bot',
+  tag: releaseTag,
+  sourceSha,
+  token: process.env.GH_TOKEN,
+  version,
+});
 
 if (platform === 'mac') {
   if (process.platform !== 'darwin') throw new Error('macOS signing/notarization must run on a macOS host.');

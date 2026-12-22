@@ -27,7 +27,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -38,12 +38,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-bot-desc-v077-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
-const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
+const cdpUserDataDir = path.join(tmpDir, 'electron-cdp-profile');
 
 let child = null;
 let childSpawnError = null;
 let childExit = null;
 let childStderr = '';
+let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -91,21 +92,19 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // Use Chromium's OS-assigned port from this isolated harness profile.
-  // A PID-derived port is not a reservation and can collide across shards.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let cdpPort = null;
   let lastTargets = [];
   let lastFetchError = null;
   while (Date.now() < deadline) {
     if (childSpawnError || childExit) break;
-    try {
-      if (cdpPort === null) cdpPort = readDevToolsPort(cdpUserDataDir);
-      if (cdpPort === null) {
-        lastFetchError = 'DevToolsActivePort not published yet';
-      } else {
-        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    if (port === null) {
+      lastFetchError = 'DevToolsActivePort not published yet';
+    } else {
+      cdpPort = port;
+      try {
+        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
         if (!response.ok) {
           lastFetchError = 'HTTP ' + response.status;
         } else {
@@ -118,9 +117,9 @@ async function connectCdp() {
             : null;
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
+      } catch (error) {
+        lastFetchError = error.name + ': ' + error.message;
       }
-    } catch (error) {
-      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
@@ -182,6 +181,7 @@ app.whenReady().then(() => {
   childSpawnError = null;
   childExit = null;
   childStderr = '';
+  cdpPort = null;
   child = spawn(ELECTRON, [
     tmpDir,
     '--no-sandbox',
@@ -189,6 +189,7 @@ app.whenReady().then(() => {
     '--user-data-dir=' + cdpUserDataDir,
   ], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -205,15 +206,43 @@ app.whenReady().then(() => {
   await connectCdp();
 }
 
+function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.removeListener('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+function signalAppProcessTree(proc, signal) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return;
+  try {
+    if (process.platform === 'win32') process.kill(proc.pid, signal);
+    else process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch { /* process may already be gone */ }
+  }
+}
+
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   pending.clear();
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  signalAppProcessTree(proc, 'SIGTERM');
+  if (!(await waitForExit(proc, 5_000))) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    await waitForExit(proc, 5_000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {

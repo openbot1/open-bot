@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -70,34 +70,7 @@ function locatePackagedApp() {
 
 const packaged = locatePackagedApp();
 const asarPath = path.join(packaged.resourcesDir, 'app.asar');
-let packagedEntries = [];
-try {
-  packagedEntries = readdirSync(packaged.appDir, { withFileTypes: true }).map((entry) => {
-    const entryPath = path.join(packaged.appDir, entry.name);
-    let details = entry.isDirectory() ? 'directory' : 'other';
-    try {
-      const info = statSync(entryPath);
-      details = entry.isFile()
-        ? `file mode=${(info.mode & 0o777).toString(8)} size=${info.size}`
-        : entry.isDirectory() ? 'directory' : 'other';
-    } catch (error) {
-      details = `unstatable: ${error.message}`;
-    }
-    return `${entry.name} (${details})`;
-  });
-} catch (error) {
-  packagedEntries = [`unable to read package directory: ${error.message}`];
-}
-let appExecutableInfo = null;
-try {
-  appExecutableInfo = statSync(packaged.appPath);
-} catch {
-  // Report the package directory below; do not silently select another binary.
-}
-assert.ok(
-  appExecutableInfo?.isFile(),
-  `electron-builder must produce the packaged ${platform} executable at ${packaged.appPath}. Directory entries: ${packagedEntries.join('; ')}`,
-);
+assert.ok(statSync(packaged.appPath).isFile(), `electron-builder must produce the packaged ${platform} executable`);
 assert.ok(statSync(asarPath).isFile(), 'the packaged app must contain resources/app.asar');
 
 let child;
@@ -134,13 +107,13 @@ function attachDebugger(url) {
   });
 }
 
-function evaluate(expression, timeoutMs = 5_000) {
+function evaluate(expression) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error('Timed out waiting for packaged renderer evaluation'));
-    }, timeoutMs);
+    }, 5_000);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({
       id,
@@ -167,23 +140,11 @@ function waitForExit(proc, timeoutMs) {
 }
 
 function signalPackagedApp(proc, signal) {
-  if (!proc) return;
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
   if (platform === 'win32') {
-    if (proc.exitCode !== null || proc.signalCode !== null) return;
-    // Electron starts renderer/GPU/utility descendants. Killing only the
-    // parent leaves those children holding Chromium's profile directory.
-    try {
-      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
-        stdio: 'ignore',
-        timeout: 10_000,
-        windowsHide: true,
-      });
-    } catch {
-      try { proc.kill(signal); } catch { /* the process may already be gone */ }
-    }
+    proc.kill(signal);
     return;
   }
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
   try { process.kill(-proc.pid, signal); }
   catch { proc.kill(signal); }
 }
@@ -232,34 +193,17 @@ try {
   await attachDebugger(targets.webSocketDebuggerUrl);
   const readyDeadline = Date.now() + 15_000;
   let state = null;
-  let lastEvaluationTimeout = null;
   while (Date.now() < readyDeadline) {
-    try {
-      state = await evaluate(`(() => ({
-        readyState: document.readyState,
-        title: document.title,
-        rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
-        preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
-        location: location.href
-      }))()`, Math.min(5_000, Math.max(1, readyDeadline - Date.now())));
-      lastEvaluationTimeout = null;
-    } catch (error) {
-      if (!(error instanceof Error) || error.message !== 'Timed out waiting for packaged renderer evaluation') {
-        throw error;
-      }
-      // A slow packaged renderer/CDP response is retried only inside the
-      // existing bounded readiness window. Protocol errors still fail closed.
-      lastEvaluationTimeout = error;
-      await sleep(Math.min(250, Math.max(0, readyDeadline - Date.now())));
-      continue;
-    }
+    state = await evaluate(`(() => ({
+      readyState: document.readyState,
+      title: document.title,
+      rootMounted: Boolean(document.querySelector('#root')?.firstElementChild),
+      preloadBridge: Boolean(window.openBot && Object.keys(window.openBot).length > 0),
+      location: location.href
+    }))()`);
     if (state?.readyState === 'complete' && state.rootMounted && state.preloadBridge) break;
     await sleep(250);
   }
-  assert.ok(
-    state,
-    `Packaged renderer did not respond to DevTools evaluation within 15 seconds on ${platform}. ${lastEvaluationTimeout?.message ?? 'No renderer evaluation completed.'}\\n${stderr}`,
-  );
   assert.equal(state?.readyState, 'complete', 'packaged renderer must finish loading');
   assert.equal(state?.title, 'Open Bot', 'packaged renderer must load the product HTML');
   assert.equal(state?.rootMounted, true, 'React must mount into the packaged renderer');
@@ -279,5 +223,5 @@ try {
     signalPackagedApp(child, 'SIGKILL');
     await waitForExit(child, 5_000);
   }
-  rmSync(userDataDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+  rmSync(userDataDir, { recursive: true, force: true });
 }

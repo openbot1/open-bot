@@ -28,7 +28,6 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -38,11 +37,11 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-badge-preview-v077-'));
+const USER_DATA_DIR = path.join(tmpDir, 'electron-user-data');
+const DEVTOOLS_ACTIVE_PORT = path.join(USER_DATA_DIR, 'DevToolsActivePort');
 const bundlePath = path.join(tmpDir, 'bundle.js');
-const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 
 let child = null;
-let childSpawnError = null;
 let childExit = null;
 let childStderr = '';
 let ws = null;
@@ -92,53 +91,29 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // Use Chromium's OS-assigned port from this test's dedicated profile.
-  // A PID-derived port is not a reservation and can collide across shards.
+  // v0.85: 60s, not 30s — a cold Electron under full-suite load
+  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let cdpPort = null;
-  let lastTargets = [];
-  let lastFetchError = null;
-
   while (Date.now() < deadline) {
-    if (childSpawnError || childExit) break;
     try {
-      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
-      if (cdpPort === null) {
-        lastFetchError = 'DevToolsActivePort not published yet';
-      } else {
-        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
-        if (!response.ok) {
-          lastFetchError = 'HTTP ' + response.status;
-        } else {
-          const list = await response.json();
-          lastTargets = Array.isArray(list)
-            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
-            : [];
-          const main = Array.isArray(list)
-            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
-            : null;
-          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-        }
-      }
-    } catch (error) {
-      lastFetchError = error.name + ': ' + error.message;
+      // Chromium chooses an OS-assigned port. A pid-modulo port is not unique
+      // across Node's concurrent, process-isolated test workers.
+      const [portLine] = fs.readFileSync(DEVTOOLS_ACTIVE_PORT, 'utf8').split(/\r?\n/);
+      const port = Number(portLine);
+      assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'DevToolsActivePort contains a valid TCP port');
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+    } catch {
+      // Chromium has not written DevToolsActivePort or DevTools is not ready.
     }
     await sleep(500);
   }
-
-  if (!pageUrl) {
-    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
-    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
-    throw new Error(
-      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
-      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
-      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
-      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
-      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
-    );
-  }
-
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; exit=${JSON.stringify(childExit)}; stderr=${childStderr.slice(-2000)}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -181,31 +156,18 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  fs.mkdirSync(cdpUserDataDir, { recursive: true });
-  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
-  childSpawnError = null;
+  fs.mkdirSync(USER_DATA_DIR, { recursive: true });
   childExit = null;
   childStderr = '';
-  child = spawn(ELECTRON, [
-    tmpDir,
-    '--no-sandbox',
-    '--remote-debugging-port=0',
-    '--user-data-dir=' + cdpUserDataDir,
-  ], {
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${USER_DATA_DIR}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.once('error', (error) => {
-    childSpawnError = error.name + ': ' + error.message;
-  });
-  child.once('exit', (code, signal) => {
-    childExit = { code, signal };
-  });
-  child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
-    childStderr = (childStderr + chunk).slice(-8_000);
+    childStderr = (childStderr + chunk.toString()).slice(-4000);
   });
+  child.once('exit', (code, signal) => { childExit = { code, signal }; });
   await connectCdp();
 }
 

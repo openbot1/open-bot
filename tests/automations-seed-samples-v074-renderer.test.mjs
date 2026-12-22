@@ -28,6 +28,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -37,11 +38,10 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-auto-seed-v074-'));
+const userDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
-const USER_DATA_DIR = path.join(tmpDir, 'electron-user-data');
 
 let child = null;
-let childExit = null;
 let childStderr = '';
 let ws = null;
 let nextId = 1;
@@ -89,58 +89,45 @@ function attachWs(pageUrl) {
   });
 }
 
-function readDevToolsPort() {
-  let raw;
-  try {
-    raw = fs.readFileSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), 'utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT' || error?.code === 'EBUSY') return null;
-    throw error;
-  }
-  const [portLine, webSocketPath] = raw.split(/\r?\n/);
-  if (!/^[0-9]+$/.test(portLine ?? '') || !webSocketPath?.startsWith('/devtools/browser/')) {
-    throw new Error('Electron wrote an invalid DevToolsActivePort file.');
-  }
-  const port = Number(portLine);
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
-    throw new Error('Electron wrote an invalid DevTools port.');
-  }
-  return port;
-}
-
 async function connectCdp() {
-  // Ask Chromium for an OS-assigned port to avoid collisions among parallel
-  // Electron smoke tests. Read its published port from this test's isolated
-  // profile instead of deriving a fixed port from process.pid.
+  // Chromium chooses an available port atomically; avoid PID-derived ranges that
+  // can collide with other Electron smoke tests running on the same worker.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let cdpPort = null;
   while (Date.now() < deadline) {
-    if (childExit) {
-      throw new Error(`Electron exited before publishing DevToolsActivePort: ${JSON.stringify(childExit)}\n${childStderr}`);
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      const exitReason = child.exitCode !== null ? `code ${child.exitCode}` : `signal ${child.signalCode}`;
+      throw new Error(`Electron exited before exposing DevTools (${exitReason}).\n${childStderr}`);
     }
-    const port = readDevToolsPort();
-    if (port !== null) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
-        const list = await response.json();
-        const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-      } catch {
-        // DevTools port is published before the page target is ready.
+    try {
+      cdpPort = await readDevToolsPort(userDataDir);
+      if (cdpPort !== null) {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
       }
+    } catch {
+      // Chromium can publish the active-port file before its page target is ready.
     }
-    await sleep(500);
+    await sleep(250);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s. Electron stderr: ${childStderr.slice(-4000)}`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; port=${cdpPort ?? 'not-published'}.\n${childStderr}`,
+  );
   await attachWs(pageUrl);
-  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable' }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
     const ok = await evalJs(`typeof window.__mountAutomations === 'function'`);
     if (ok) return;
     await sleep(500);
   }
-  throw new Error('harness did not expose __mountAutomations within 30s');
+  throw new Error(`harness did not expose __mountAutomations within 30s.\n${childStderr}`);
 }
 
 async function launchHarness() {
@@ -174,17 +161,18 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  fs.mkdirSync(USER_DATA_DIR, { recursive: true });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${USER_DATA_DIR}`], {
+  // Chromium 136+ ignores --remote-debugging-port with the default profile.
+  // Isolate the profile and let Chromium ask the OS for an unused DevTools port.
+  fs.mkdirSync(userDataDir, { recursive: true });
+  fs.rmSync(path.join(userDataDir, 'DevToolsActivePort'), { force: true });
+  childStderr = '';
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', (chunk) => {
-    childStderr = (childStderr + chunk.toString()).slice(-8000);
-  });
-  child.on('exit', (code, signal) => { childExit = { code, signal }; });
-  child.on('error', (error) => { childExit = { error: error.message }; });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { childStderr = (childStderr + chunk).slice(-8000); });
   await connectCdp();
 }
 

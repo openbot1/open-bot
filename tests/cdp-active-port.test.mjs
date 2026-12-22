@@ -56,6 +56,19 @@ test('PAT GitHub E2E uses an isolated Chromium-assigned CDP endpoint', () => {
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 300'), false);
 });
+
+test('BotDescription renderer E2E uses an isolated Chromium-assigned CDP endpoint and captures launch diagnostics', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/bot-description-v077-renderer.test.mjs'), 'utf8');
+  assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
+  assert.ok(source.includes('childStderr'));
+  assert.ok(source.includes('signalAppProcessTree'));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 200'), false);
+});
+
 test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and captures launch diagnostics', () => {
   const source = readFileSync(new URL('./computers-v090c-renderer.test.mjs', import.meta.url), 'utf8');
   assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'")); 
@@ -68,3 +81,15 @@ test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and
   assert.equal(source.includes('process.pid % 200'), false);
 });
 
+
+test('packaged Electron verifier retries transient Windows profile cleanup locks', () => {
+  const source = readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
+  assert.match(source, /rmSync\(userDataDir, \{ recursive: true, force: true, maxRetries: 20, retryDelay: 250 \}\)/);
+});
+
+test('Windows packaged Electron cleanup terminates the entire process tree with bounded hidden taskkill', () => {
+  const source = readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes("execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F']"));
+  assert.match(source, /timeout:\s*10_000/);
+  assert.match(source, /windowsHide:\s*true/);
+});

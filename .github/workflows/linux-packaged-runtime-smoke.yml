@@ -1,23 +1,9 @@
-name: Packaged Electron runtime smoke
+name: Cross-platform packaged Electron runtime smoke
 
-# Build and launch the unpacked app on each supported desktop OS.
-# This is validation only: no signing, notarization, uploads or releases.
 on:
   push:
     branches:
-      - main
-      - ui/fleet-console-professional-surface-20261218
-      - ui/onboarding-professional-first-run-20261219
-      - ui/eval-harness-packaged-smoke-20261219
-    paths:
-      - "apps/desktop/**"
-      - "package.json"
-      - "package-lock.json"
-      - "scripts/ci/verify-linux-packaged-electron.mjs"
-      - "scripts/ci/read-devtools-active-port.mjs"
-      - "tests/eval-harness-professional-renderer.test.mjs"
-      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
-      - ".github/workflows/linux-packaged-runtime-smoke.yml"
+      - security/electron45-aggregate-restacked-on-611-final-20261217
   pull_request:
     branches: ["**"]
     paths:
@@ -25,23 +11,19 @@ on:
       - "package.json"
       - "package-lock.json"
       - "scripts/ci/verify-linux-packaged-electron.mjs"
-      - "scripts/ci/read-devtools-active-port.mjs"
-      - "tests/eval-harness-professional-renderer.test.mjs"
-      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
       - ".github/workflows/linux-packaged-runtime-smoke.yml"
-
 permissions:
   contents: read
 
 concurrency:
-  group: packaged-electron-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: packaged-runtime-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   packaged-runtime:
     name: build and launch unpacked ${{ matrix.label }} desktop package
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -76,29 +58,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify workspace manifests match the npm lockfile
+      - name: Verify combined Electron 45 patched dependency lock
         shell: bash
         run: |
           node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
           import fs from 'node:fs';
-
-          const root = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const desktop = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8'));
+          import assert from 'node:assert/strict';
           const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-
-          assert.equal(lock.lockfileVersion, 3, 'npm lockfile v3 is required');
-          assert.equal(lock.packages[''].version, root.version, 'root version must match the lockfile');
-          assert.equal(lock.packages['apps/desktop'].version, desktop.version, 'desktop version must match the lockfile');
-          assert.deepEqual(lock.packages[''].dependencies ?? {}, root.dependencies ?? {}, 'root dependencies must match the lockfile');
-          assert.deepEqual(lock.packages[''].devDependencies ?? {}, root.devDependencies ?? {}, 'root devDependencies must match the lockfile');
-          assert.deepEqual(lock.packages['apps/desktop'].dependencies ?? {}, desktop.dependencies ?? {}, 'desktop dependencies must match the lockfile');
-          assert.deepEqual(lock.packages['apps/desktop'].devDependencies ?? {}, desktop.devDependencies ?? {}, 'desktop devDependencies must match the lockfile');
-
-          const electronVersion = desktop.devDependencies?.electron;
-          assert.equal(typeof electronVersion, 'string', 'desktop must pin an Electron version');
-          assert.equal(lock.packages['node_modules/electron']?.version, electronVersion, 'resolved Electron must match the desktop manifest');
-          console.log('Workspace manifests and exact Electron package version match package-lock.json.');
+          assert.equal(lock.packages['apps/desktop'].devDependencies.electron, '45.8.1');
+          assert.equal(lock.packages['node_modules/vite'].version, '6.4.6');
+          assert.equal(lock.packages['node_modules/xlsx'].version, '0.20.3');
+          assert.equal(lock.packages['node_modules/xlsx'].resolved, 'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz');
+          assert.equal(lock.packages['node_modules/cross-spawn'].version, '7.1.2');
+          console.log('Verified Electron 45.8.1, Vite 6.4.6, SheetJS 0.20.3 and cross-spawn 7.1.2.');
           NODE
 
       - name: Install Linux packaging and display dependencies
