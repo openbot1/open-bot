@@ -255,7 +255,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
   const navName = await evalJsStrict("document.querySelector('[data-testid=\"sidebar-nav-dropdown\"]')?.getAttribute('aria-label')");
   const navLabels = await evalJsStrict("[...document.querySelectorAll('[data-testid=\"sidebar-nav-dropdown\"] [data-nav-key]')].map((item) => item.textContent.trim())");
-  const groupLabels = await evalJsStrict("[...document.querySelectorAll('[data-testid=\"sidebar-nav-dropdown\"] [role=\"group\"]')].map((group) => document.getElementById(group.getAttribute('aria-labelledby'))?.textContent.trim()).filter(Boolean)");
+  const groupLabels = await evalJsStrict("[...document.querySelectorAll('[data-testid=\"sidebar-nav-dropdown\"] [role=\"group\"]')].map((group) => group.getAttribute('aria-label')?.trim()).filter(Boolean)");
   const navFilterLabel = await evalJsStrict("document.querySelector('[data-testid=\"sidebar-nav-filter\"]')?.getAttribute('aria-label')");
   const navAx = await readAxTree();
   assert.ok(navName, 'navigation landmark must have an accessible name');
