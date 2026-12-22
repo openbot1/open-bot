@@ -166,6 +166,7 @@ import type {
   TraceSummaryView,
   TrustedA2aAgentView,
   UpdateStatusView,
+  VoiceV26StatusEntryView,
   UserProfilePatch,
   UserProfileView,
   WebhookView,
@@ -760,6 +761,7 @@ export interface OpenBotApi {
   // v1.08 (Đội T5): voice v7 sessions — panel quản lý session
   // (VoiceSessionPanel): list/create/connect/stop/delete,
   // transcript streaming, scripted mock turn, VAD, barge-in.
+  voiceV26List(): Promise<VoiceV26StatusEntryView[]>;
   voiceV7List(): Promise<{ sessions?: unknown; manager?: unknown }>;
   voiceV7Create(payload: {
     id?: string;

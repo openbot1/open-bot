@@ -86,9 +86,10 @@ function newSessionId(): string {
 
 interface Props {
   onBack?: () => void;
+  onOpenV26?: () => void;
 }
 
-export default function VoiceSessionPanel({ onBack }: Props) {
+export default function VoiceSessionPanel({ onBack, onOpenV26 }: Props) {
   const t = useT();
   const [sessions, setSessions] = useState<VoiceSessionV7RowView[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -362,9 +363,16 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       <h2>{t('voice.v7.title')}</h2>
       <p className="hint">{t('voice.v7.intro')}</p>
       <p className="hint">{t('voice.v7.mockOnly')}</p>
-      <button className="btn secondary" onClick={() => setShowV11Panel((v) => !v)}>
-        {t('voicePanelV11.title')}
-      </button>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <button className="btn secondary" onClick={() => setShowV11Panel((v) => !v)}>
+          {t('voicePanelV11.title')}
+        </button>
+        {onOpenV26 && (
+          <button type="button" className="btn secondary" data-testid="voice-v26-open" onClick={onOpenV26}>
+            {t('voice.v26.panel.title')}
+          </button>
+        )}
+      </div>
       {showV11Panel && <VoicePanelV11 />}
       {loading && <p className="hint">{t('voice.v7.loading')}</p>}
       {error && <p className="error">{error}</p>}

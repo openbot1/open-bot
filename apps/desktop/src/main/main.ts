@@ -375,7 +375,7 @@ import {
   measureDirSizeMb,
   runDoctorChecks,
 } from '@open-bot/core';
-import type { BotComputerStatusView, DoctorReport, ModelRefreshStatus } from '@open-bot/core';
+import type { BotComputerStatusView, DoctorReport, ModelRefreshStatus, VoiceV26StatusSnapshot } from '@open-bot/core';
 // v1.01 (Đội T4): verbatim memory (nguyên văn, local-first) cho IPC `verbatim-memory:*`.
 import {
   openVerbatimStoreForWorkspace,
@@ -2803,6 +2803,76 @@ const voiceSessions = new Map<string, VoiceCallSession>();
  */
 const voiceV7Manager = new VoiceV7Manager();
 
+/** Latest bounded Voice v26 UI snapshots; session objects never leave the coordinator. */
+const voiceV26StatusSnapshots = new Map<string, { botId: string; snapshot: VoiceV26StatusSnapshot }>();
+
+function isVoiceV26StatusSnapshot(value: unknown): value is VoiceV26StatusSnapshot {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const snapshot = value as Record<string, unknown>;
+  const states = ['idle', 'listening', 'thinking', 'speaking', 'interrupted', 'degraded', 'error'];
+  const floors = ['idle', 'listening', 'thinking', 'speaking', 'interrupted', 'done'];
+  const holders = ['none', 'user', 'agent'];
+  const degraded = ['off', 'light', 'heavy'];
+  const finiteNonNegative = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const nullableFinite = (v: unknown): boolean => v === null || finiteNonNegative(v);
+  const nullableString = (v: unknown, max = 256): boolean => v === null || (typeof v === 'string' && v.length <= max);
+  const level = snapshot.level;
+  const levelOk = level === null || (
+    level !== null && typeof level === 'object' && !Array.isArray(level) &&
+    finiteNonNegative((level as Record<string, unknown>).atMs) &&
+    typeof (level as Record<string, unknown>).speaking === 'boolean' &&
+    ['level', 'smoothed', 'peak'].every((key) => {
+      const n = (level as Record<string, unknown>)[key];
+      return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+    })
+  );
+  return (
+    typeof snapshot.sessionId === 'string' && snapshot.sessionId.trim().length > 0 && snapshot.sessionId.length <= 128 &&
+    typeof snapshot.state === 'string' && states.includes(snapshot.state) &&
+    typeof snapshot.floor === 'string' && floors.includes(snapshot.floor) &&
+    typeof snapshot.floorHolder === 'string' && holders.includes(snapshot.floorHolder) &&
+    levelOk && nullableFinite(snapshot.latencyMs) && nullableFinite(snapshot.latencyP50Ms) &&
+    finiteNonNegative(snapshot.budgetMs) && typeof snapshot.overBudget === 'boolean' &&
+    typeof snapshot.degradedLevel === 'string' && degraded.includes(snapshot.degradedLevel) &&
+    nullableString(snapshot.providerId) && nullableString(snapshot.providerName) && nullableString(snapshot.turnId, 128) &&
+    (snapshot.turnIndex === null || (Number.isInteger(snapshot.turnIndex) && finiteNonNegative(snapshot.turnIndex))) &&
+    Number.isInteger(snapshot.bargeIns) && finiteNonNegative(snapshot.bargeIns) &&
+    Number.isInteger(snapshot.turns) && finiteNonNegative(snapshot.turns) &&
+    finiteNonNegative(snapshot.updatedAtMs)
+  );
+}
+
+function forgetVoiceV26Status(botId: string, value: unknown): void {
+  if (!botId || botId.length > 128 || value === null || typeof value !== 'object' || Array.isArray(value)) return;
+  const sessionId = (value as Record<string, unknown>).sessionId;
+  if (typeof sessionId !== 'string' || sessionId.trim().length === 0 || sessionId.length > 128) return;
+  voiceV26StatusSnapshots.delete(`${botId}:${sessionId}`);
+}
+
+function forgetVoiceV26StatusesForBot(botId: string): void {
+  for (const [key, entry] of voiceV26StatusSnapshots) {
+    if (entry.botId === botId) voiceV26StatusSnapshots.delete(key);
+  }
+}
+
+function rememberVoiceV26Status(botId: string, value: unknown): void {
+  if (!botId || botId.length > 128 || !isVoiceV26StatusSnapshot(value)) return;
+  const snapshot = value;
+  const key = `${botId}:${snapshot.sessionId}`;
+  const current = voiceV26StatusSnapshots.get(key);
+  if (current && current.snapshot.updatedAtMs > snapshot.updatedAtMs) return;
+  voiceV26StatusSnapshots.set(key, { botId, snapshot: { ...snapshot, level: snapshot.level ? { ...snapshot.level } : null } });
+  while (voiceV26StatusSnapshots.size > 100) {
+    let oldestKey: string | null = null;
+    let oldestAt = Number.POSITIVE_INFINITY;
+    for (const [entryKey, entry] of voiceV26StatusSnapshots) {
+      if (entry.snapshot.updatedAtMs < oldestAt) { oldestAt = entry.snapshot.updatedAtMs; oldestKey = entryKey; }
+    }
+    if (oldestKey === null) break;
+    voiceV26StatusSnapshots.delete(oldestKey);
+  }
+}
+
 /**
  * v0.59: đọc lịch sử tool-call của một bot để `peek_changes` dùng.
  * File `<workspace>/.open-bot/tool-calls.jsonl` do agent loop ghi
@@ -3236,6 +3306,7 @@ function getCoordinator(): CoordinatorClient {
     void client.waitForExit().then(() => {
       if (coordinator === client) {
         console.error('[open-bot] Coordinator đã thoát — sẽ khởi động lại khi cần.');
+        voiceV26StatusSnapshots.clear();
         coordinator = null;
         runtimes.clear();
       }
@@ -3499,6 +3570,14 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         saveSettings();
         sendToRenderer('bots:changed', { botId: bot.id });
       }
+      break;
+    }
+    case 'voice-v26.status': {
+      rememberVoiceV26Status(botId, event.payload);
+      break;
+    }
+    case 'voice-v26.closed': {
+      forgetVoiceV26Status(botId, event.payload);
       break;
     }
     case 'mcp.oauth-token': {
@@ -4762,6 +4841,7 @@ function registerIpc(): void {
     // v0.56: xoá bot thì dọn luôn voice session (ngắt gọi + quên surfaces).
     voiceSessions.get(id)?.dispose();
     voiceSessions.delete(id);
+    forgetVoiceV26StatusesForBot(id);
     // Fix v0.59 leftover (b): xoá bot thì xoá luôn thread + message +
     // mọi dòng BotMemory của bot đó (tasks, goals, checkpoints, …) —
     // trước đây chỉ gỡ khỏi settings nên history vẫn nằm trong
@@ -9803,6 +9883,15 @@ function registerIpc(): void {
     if (!session) return { session: undefined, error: `Không tìm thấy voice v7 session "${String(id ?? '')}".` };
     return { session };
   };
+  registerMainWindowIpcHandler('voice-v26:list', () =>
+    [...voiceV26StatusSnapshots.values()]
+      .sort((a, b) => b.snapshot.updatedAtMs - a.snapshot.updatedAtMs)
+      .map((entry) => ({
+        botId: entry.botId,
+        snapshot: { ...entry.snapshot, level: entry.snapshot.level ? { ...entry.snapshot.level } : null },
+      })),
+  );
+
   registerMainWindowIpcHandler('voice-v7:list', () => {
     return { sessions: voiceV7Manager.listSessions(), manager: voiceV7Manager.getStats() };
   });
