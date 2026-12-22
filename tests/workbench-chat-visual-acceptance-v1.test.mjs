@@ -224,6 +224,9 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(searchResult, true, 'tool destination search filters to an actionable destination');
   assert.equal(await evalJs('(() => { const b = document.querySelector("[data-nav-key=\\\"canvas\\\"]"); if (!b) return false; b.click(); return true; })()'),
     true, 'select the filtered Canvas destination');
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === false'
+    + ' && document.querySelector("[data-testid=\\\"workspace-tool-search\\\"]")?.value === ""',
+    5_000, 'destination selection closes and resets Tools & Destinations');
   await waitFor('!!document.querySelector(".main") && !document.querySelector("[data-testid=\\\"chat-workbench\\\"]")',
     10_000, 'secondary destination route');
   assert.equal(await evalJs('(() => { const b = document.querySelector("[data-workspace-nav=\\\"chat\\\"]"); if (!b) return false; b.click(); return true; })()'),
@@ -271,11 +274,11 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"'
     + ' && document.querySelector(".workspace-sidebar-scroll")?.getClientRects().length === 0',
   5_000, 'phone navigation collapsed and controlled region hidden');
-  const phoneCollapsed = await evalJs('(() => ({'
+  const phoneCollapsed = await evalJs('(() => { return {'
     + 'viewport: innerWidth, pageFits: document.documentElement.scrollWidth <= innerWidth,'
     + 'composerVisible: !!document.querySelector(".chat-input textarea")?.getClientRects().length,'
     + 'headerHeight: Math.round(document.querySelector(".workspace-sidebar")?.getBoundingClientRect().height ?? 0)'
-    + '})())');
+    + '}; })()');
   assert.ok(phoneCollapsed.pageFits, 'collapsed phone workbench has no horizontal overflow: ' + JSON.stringify(phoneCollapsed));
   assert.ok(phoneCollapsed.composerVisible, 'composer remains available with the phone drawer collapsed');
   assert.ok(phoneCollapsed.headerHeight <= 60, 'collapsed mobile workspace is a compact header');
