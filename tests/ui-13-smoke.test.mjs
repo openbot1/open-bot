@@ -202,7 +202,8 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
 
   // --- Workbench shell: persistent primary navigation + functional tool directory. ---
-  await waitFor(`!document.querySelector('[data-testid="chat-context-panel"]')?.hidden === true`, 10_000, 'chat context inspector');
+  assert.equal(await evalJsStrict(`!!document.querySelector('[data-testid="app-shell"]')`), true, 'desktop app shell has its stable root selector');
+  await waitFor(`!!document.querySelector('[data-testid="chat-context-panel"]') && document.querySelector('[data-testid="chat-context-panel"]').hidden === false`, 10_000, 'chat context inspector visible');
   assert.equal(
     await evalJsStrict(`document.querySelectorAll('[data-workspace-nav]').length`),
     7,
@@ -227,10 +228,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`document.querySelector('[data-testid="chat-context-panel"]')?.hidden === false`, 10_000, 'context panel to reopen');
 
   const navKeys = await evalJsStrict(`(() => {
-    const tools = document.querySelector('[data-testid="workspace-tools"]');
-    const summary = tools?.querySelector('summary');
-    if (!tools || !summary) return '';
-    if (!tools.open) summary.click();
+    const toggle = document.querySelector('[data-testid="workspace-tools-toggle"]');
+    const tools = toggle?.closest('details');
+    if (!toggle || !tools) return '';
+    if (!tools.open) toggle.click();
     if (!tools.open) return '';
     return [...document.querySelectorAll('[data-nav-key]')].map((b) => b.getAttribute('data-nav-key')).sort().join(',');
   })()`);
@@ -445,11 +446,11 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'saving the bot form',
   );
   await waitFor(
-    `(() => { const av = document.querySelector('[data-testid="bot-avatar"]'); return av && getComputedStyle(av).backgroundColor === 'rgb(124, 58, 237)'; })()`,
+    `(() => { const av = document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]'); return av && getComputedStyle(av).backgroundColor === 'rgb(124, 58, 237)'; })()`,
     15_000,
     'sidebar avatar to turn violet (#7c3aed)',
   );
-  const avatarLetter = await evalJsStrict(`document.querySelector('[data-testid="bot-avatar"]')?.textContent ?? ''`);
+  const avatarLetter = await evalJsStrict(`document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]')?.textContent ?? ''`);
   assert.equal(avatarLetter, 'T', `avatar must show the bot initial, got ${JSON.stringify(avatarLetter)}`);
   // saveBot does not switch views (the edit started from Automations),
   // so jump back to chat first, then check the header avatar there.
