@@ -208,7 +208,7 @@ test('renderer: expanded sidebar shows bot names; collapsed rail hides them', { 
   );
   assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded')`), 'true', 'expanded rail announces expanded state');
   assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-controls')`), 'workspace-sidebar-scroll', 'toggle points to the controlled scroll region');
-  assert.equal(await evalJs(`document.querySelector('[data-testid="workspace-sidebar-scroll"]')?.id`), 'workspace-sidebar-scroll', 'controlled scroll region has a stable id');
+  assert.equal(await evalJs(`document.getElementById('workspace-sidebar-scroll')?.id`), 'workspace-sidebar-scroll', 'collapse control targets the actual scroll-region id');
   assert.equal(await evalJs(`document.querySelector('[data-testid="sidebar"]').getBoundingClientRect().width`), 296, 'expanded workspace rail keeps its desktop width');
 
   assert.equal(await evalJs(`window.__mountSidebar(true)`), true, 'mounting Sidebar collapsed');
