@@ -480,6 +480,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                   key={thread.id}
                   className={'workspace-conversation-wrap' + (thread.id === selectedThreadId ? ' active' : '')}
                   data-testid="thread-row"
+                  data-thread-id={thread.id}
                 >
                   {renamingId === thread.id ? (
                     <input
