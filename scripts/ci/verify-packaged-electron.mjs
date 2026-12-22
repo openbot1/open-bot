@@ -236,21 +236,7 @@ async function dispatchCdpCommand(method, params) {
     ws.send(JSON.stringify({ id, method, params }));
   });
 }
-function evaluate(expression) {
-  return new Promise((resolve, reject) => {
-    const id = nextId++;
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error('Timed out waiting for packaged renderer evaluation'));
-    }, 5_000);
-    pending.set(id, { resolve, reject, timer });
-    ws.send(JSON.stringify({
-      id,
-      method: 'Runtime.evaluate',
-      params: { expression, returnByValue: true, awaitPromise: true },
-    }));
-  });
-}
+
 
 function dispatchKey(key, code, keyCode) {
   const send = (type) => new Promise((resolve, reject) => {
