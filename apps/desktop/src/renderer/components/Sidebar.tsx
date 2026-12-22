@@ -474,7 +474,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
             <div className="sidebar-nav-overlay" onClick={() => { setNavOpen(false); setNavFilter(''); }} />
-            <div className="sidebar-nav-dropdown" role="menu" data-testid="sidebar-nav-dropdown">
+            <nav className="sidebar-nav-dropdown" aria-label={t('sidebar.navMenu')} data-testid="sidebar-nav-dropdown">
               <input
                 type="search"
                 className="nav-filter"
@@ -491,10 +491,17 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                     && item.label.toLowerCase().includes(navFilter.trim().toLowerCase()),
                 );
                 if (items.length === 0) return null;
+                const groupLabel = t(
+                  group === 'main'
+                    ? 'sidebar.navGroupMain'
+                    : group === 'explore'
+                      ? 'sidebar.navGroupExplore'
+                      : 'sidebar.navGroupAdvanced',
+                );
                 return (
-                  <div key={group}>
+                  <div key={group} role="group" aria-label={groupLabel}>
                     <div className="nav-group-label">
-                      {t(group === 'main' ? 'sidebar.navGroupMain' : group === 'explore' ? 'sidebar.navGroupExplore' : 'sidebar.navGroupAdvanced')}
+                      {groupLabel}
                     </div>
                     {items.map((item) => (
                       <button
@@ -518,7 +525,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               {navItems.every((item) => !item.label.toLowerCase().includes(navFilter.trim().toLowerCase())) && (
                 <p className="nav-empty">{t('sidebar.navNoResults')}</p>
               )}
-            </div>
+            </nav>
           </>
         )}
       </div>
