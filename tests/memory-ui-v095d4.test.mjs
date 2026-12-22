@@ -595,3 +595,40 @@ test('renderer: ProfileSection — tải hồ sơ, đổi cách xưng hô, lưu 
   assert.equal(await evalJs(`window.__memoryCalls.profileUpdates.length`), 1, 'one profile update recorded');
   assert.equal(await evalJs(`window.__memoryCalls.profileUpdates[0].addressForm`), 'anh', 'patch carries new address form');
 });
+
+
+test('renderer: late bot-A export is cancelled after switching to bot B', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryExport()`), undefined, 'defer export response');
+  assert.equal(await evalJs(clickTestId('memory-export')), true, 'start bot A export');
+  await waitFor(`window.__memoryCalls.exports.length === 1`, 5_000, 'bot A export reaches host');
+  assert.equal(await evalJs(`window.__memoryCalls.exports[0]`), 'bot-a', 'export captures bot A');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B before export settles');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B memory row loaded');
+  assert.equal(await evalJs(`window.__resolvePendingMemoryExport()`), true, 'resolve stale bot A export');
+  await waitFor(`window.__memoryCalls.pendingExportResolutions === 1`, 5_000, 'host export response settled');
+  await sleep(150);
+  assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 0, 'stale export must not create a download');
+  assert.equal(await evalJs(bodyHas('Đã xuất file JSON.')), false, 'stale export must not announce success in bot B');
+});
+
+test('renderer: pending export performs no DOM side effect after MemoryView unmount', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryExport()`), undefined, 'defer export response');
+  assert.equal(await evalJs(clickTestId('memory-export')), true, 'start export');
+  await waitFor(`window.__memoryCalls.exports.length === 1`, 5_000, 'export reaches host');
+  assert.equal(await evalJs(`window.__unmountMemory()`), true, 'unmount MemoryView while export is pending');
+  assert.equal(await evalJs(`document.querySelector('.memory-workspace') === null`), true, 'MemoryView DOM is removed');
+
+  assert.equal(await evalJs(`window.__resolvePendingMemoryExport()`), true, 'resolve export after unmount');
+  await waitFor(`window.__memoryCalls.pendingExportResolutions === 1`, 5_000, 'host export response settles');
+  await sleep(150);
+  assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 0, 'unmounted view must not create a download');
+});

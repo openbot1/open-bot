@@ -54,12 +54,15 @@ const calls = {
   blobUrls: [] as string[],
   pendingUpdateResolutions: 0,
   pendingDeleteResolutions: 0,
+  pendingExportResolutions: 0,
 };
 let deferNextMemoryUpdate = false;
 let deferNextMemoryDelete = false;
+let deferNextMemoryExport = false;
 let failNextMemoryListBotId: string | null = null;
 let resolvePendingMemoryUpdate: (() => void) | null = null;
 let resolvePendingMemoryDelete: (() => void) | null = null;
+let resolvePendingMemoryExport: (() => void) | null = null;
 let selectMemoryBot: ((id: string) => boolean) | null = null;
 
 function installMock(): void {
@@ -75,11 +78,14 @@ function installMock(): void {
   calls.blobUrls = [];
   calls.pendingUpdateResolutions = 0;
   calls.pendingDeleteResolutions = 0;
+  calls.pendingExportResolutions = 0;
   deferNextMemoryUpdate = false;
   deferNextMemoryDelete = false;
+  deferNextMemoryExport = false;
   failNextMemoryListBotId = null;
   resolvePendingMemoryUpdate = null;
   resolvePendingMemoryDelete = null;
+  resolvePendingMemoryExport = null;
   selectMemoryBot = null;
   // Export downloads a Blob — in the harness, capture the URL instead
   // of letting Electron open a download dialog.
@@ -161,7 +167,17 @@ function installMock(): void {
     },
     exportMemories: (payload: { botId: string }) => {
       calls.exports.push(payload.botId);
-      return Promise.resolve(JSON.stringify({ version: 1, entries: memories }, null, 2));
+      const json = JSON.stringify({ version: 1, entries: memories }, null, 2);
+      if (deferNextMemoryExport) {
+        deferNextMemoryExport = false;
+        return new Promise<string>((resolve) => {
+          resolvePendingMemoryExport = () => {
+            calls.pendingExportResolutions += 1;
+            resolve(json);
+          };
+        });
+      }
+      return Promise.resolve(json);
     },
     getMemoryStatus: () => Promise.resolve({
       total: memories.length, embedded: 1, ollamaAvailable: true, embeddingModel: 'nomic-embed-text',
@@ -206,6 +222,13 @@ function mountMemory(): boolean {
   return true;
 }
 
+function unmountMemory(): boolean {
+  if (!root) return false;
+  root.unmount();
+  root = null;
+  return true;
+}
+
 function mountProfile(): boolean {
   installMock();
   const el = document.getElementById('root');
@@ -221,6 +244,17 @@ function mountProfile(): boolean {
 
 (window as unknown as { __mountMemory: () => boolean }).__mountMemory = mountMemory;
 (window as unknown as { __mountProfile: () => boolean }).__mountProfile = mountProfile;
+(window as unknown as { __unmountMemory: () => boolean }).__unmountMemory = unmountMemory;
+(window as unknown as { __deferNextMemoryExport: () => void }).__deferNextMemoryExport = () => {
+  deferNextMemoryExport = true;
+};
+(window as unknown as { __resolvePendingMemoryExport: () => boolean }).__resolvePendingMemoryExport = () => {
+  const resolve = resolvePendingMemoryExport;
+  resolvePendingMemoryExport = null;
+  if (!resolve) return false;
+  resolve();
+  return true;
+};
 (window as unknown as {
   __deferNextMemoryUpdate: () => void;
   __resolvePendingMemoryUpdate: () => boolean;
