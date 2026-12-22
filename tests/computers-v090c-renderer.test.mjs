@@ -37,32 +37,20 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-let electronOutput = '';
-let electronSpawnError = null;
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function captureElectronOutput(chunk) {
-  electronOutput += chunk.toString();
-  if (electronOutput.length > 12_000) electronOutput = electronOutput.slice(-12_000);
-}
-
-function electronFailureDetails() {
-  if (electronSpawnError) return `spawn error: ${electronSpawnError}`;
-  if (!child) return 'Electron process was not created';
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return `Electron exited before CDP became ready (exit=${child.exitCode}, signal=${child.signalCode})`;
-  }
-  return '';
-}
-
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-computers-v090c-'));
-const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-cdp-profile');
 
 let child = null;
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
+let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -112,28 +100,46 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let activePort = null;
+  let lastTargets = [];
+  let lastFetchError = null;
   while (Date.now() < deadline) {
-    try {
-      activePort = await readDevToolsPort(electronUserDataDir);
-      if (activePort !== null) {
-        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
-        if (response.ok) {
+    if (childSpawnError || childExit) break;
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    if (port === null) {
+      lastFetchError = 'DevToolsActivePort not published yet';
+    } else {
+      cdpPort = port;
+      try {
+        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
           const list = await response.json();
-          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
+            : null;
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
+      } catch (error) {
+        lastFetchError = error.name + ': ' + error.message;
       }
-    } catch {
-      // Electron is starting or Chromium has not published a complete active-port record.
-    }
-    const failure = electronFailureDetails();
-    if (failure) {
-      throw new Error(`${failure}\nElectron output:\n${electronOutput || '(no output captured)'}`);
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s on 127.0.0.1:${activePort ?? 'pending ephemeral port'} (DevToolsActivePort published: ${activePort !== null}).\nElectron output:\n${electronOutput || '(no output captured)'}`);
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
+    throw new Error(
+      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -176,17 +182,55 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  fs.mkdirSync(electronUserDataDir, { recursive: true });
-  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
+  cdpPort = null;
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + cdpUserDataDir], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stdout.on('data', captureElectronOutput);
-  child.stderr.on('data', captureElectronOutput);
-  child.on('error', (error) => { electronSpawnError = error.message; });
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
+}
+
+function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.removeListener('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+function signalAppProcessTree(proc, signal) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  try {
+    if (process.platform === 'win32') process.kill(proc.pid, signal);
+    else process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch { /* process may already be gone */ }
+  }
 }
 
 async function quitApp() {
@@ -195,9 +239,11 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  signalAppProcessTree(proc, 'SIGTERM');
+  if (!(await waitForExit(proc, 5_000))) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    await waitForExit(proc, 5_000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -233,7 +279,7 @@ test('renderer: ComputersView polls computers:list every 5s while open; queue + 
   assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
   await waitFor(bodyHas('Bot One'), 10_000, 'box computer row to show');
   await waitFor(bodyHas('Hàng đợi'), 10_000, 'queue section to show');
-  assert.equal(await evalJs(bodyHas('Trạng thái tự cập nhật mỗi 5 giây')), true, 'live note shown');
+  assert.equal(await evalJs(bodyHas('Danh sách máy tính và hàng đợi cập nhật mỗi 5 giây; thông tin máy chủ cập nhật mỗi 30 giây')), true, 'accurate list/queue and host refresh cadence shown');
   // Queue: waiting bot + its reason.
   assert.equal(await evalJs(bodyHas('Bot Three')), true, 'queued bot shown');
   assert.equal(await evalJs(bodyHas('hết chỗ lúc tạo')), true, 'queue reason shown');
@@ -280,4 +326,30 @@ test('renderer: ComputersView guest health — unknown first, Check shows health
   assert.deepEqual(await evalJs(`window.__guestHealthCalls[0]`), 'bot-2', 'guest-health called for the VM bot');
   await waitFor(bodyHas('đang chạy tốt'), 10_000, 'guest healthy label to show');
   assert.equal(await evalJs(bodyHas('bản 0.90c')), true, 'guest version shown');
+});
+
+
+test('renderer: manual probe overlapping a quiet refresh does not wedge loading', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
+  await waitFor(bodyHas('test-machine'), 10_000, 'initial host probe to render');
+  const probeButtonEnabled = `(() => {
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Dò lại máy');
+    return !!button && !button.disabled;
+  })()`;
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button enabled after initial load');
+
+  // Hold a quiet visibility refresh open, then click the manual button while
+  // that request owns the in-flight guard.
+  assert.equal(await evalJs(`(() => {
+    window.__holdNextProbe = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return true;
+  })()`), true, 'triggering a quiet visibility refresh');
+  await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 5_000, 'quiet host probe to start');
+
+  assert.equal(await evalJs(clickButton('Dò lại máy')), true, 'clicking manual probe during the quiet refresh');
+  await waitFor(probeButtonEnabled, 1_500, 'manual probe button must remain enabled while quiet refresh is in flight');
+  assert.equal(await evalJs(`window.__releaseProbe !== null`), true, 'quiet probe remains pending until explicitly released');
+  await evalJs(`window.__releaseProbe?.(); window.__releaseProbe = null; true`);
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button remains enabled after quiet refresh settles');
 });

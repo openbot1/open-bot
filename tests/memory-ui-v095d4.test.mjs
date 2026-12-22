@@ -28,7 +28,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from './cdp-active-port.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -38,14 +38,17 @@ const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-memory-ui-v095d4-'));
-const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
 
 let child = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -91,24 +94,52 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let activePort = null;
+  let cdpPort = null;
+  let lastTargets = [];
+  let lastFetchError = null;
+
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
-      activePort = await readDevToolsPort(electronUserDataDir);
-      if (activePort !== null) {
-        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
-        if (response.ok) {
+      if (cdpPort === null) cdpPort = readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
           const list = await response.json();
-          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
+            : null;
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
       }
-    } catch {
-      // Electron is starting or Chromium has not published a complete active-port record.
+    } catch (error) {
+      if (error?.message?.includes('invalid DevToolsActivePort') || error?.message?.includes('invalid DevTools port')) {
+        throw error;
+      }
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
+
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
+    throw new Error(
+      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
+
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -119,7 +150,6 @@ async function connectCdp() {
   }
   throw new Error('harness did not expose __mountMemory/__mountProfile within 30s');
 }
-
 async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v095d4-harness', private: true, version: '0.0.0', main: 'main.js',
@@ -151,15 +181,59 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  fs.mkdirSync(electronUserDataDir, { recursive: true });
-  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + cdpUserDataDir,
+  ], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
+}
+
+function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.off('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+function signalHarnessProcessTree(proc, signal) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  try {
+    if (process.platform === 'win32') process.kill(proc.pid, signal);
+    else process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch { /* the process may already be gone */ }
+  }
 }
 
 async function quitApp() {
@@ -168,9 +242,11 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  signalHarnessProcessTree(proc, 'SIGTERM');
+  if (!(await waitForExit(proc, 5_000))) {
+    signalHarnessProcessTree(proc, 'SIGKILL');
+    await waitForExit(proc, 5_000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -252,6 +328,46 @@ test('wiring: preload expose đủ 7 API profile/memory, main đăng ký đủ 7
 });
 
 // ---------------------------------------------------------------------------
+// Part A.5: Memory-specific theme contrast contract (no display needed)
+// ---------------------------------------------------------------------------
+
+test('a11y: Memory workspace Paper secondary text meets WCAG AA on app surfaces', () => {
+  const memoryCss = fs.readFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/components/MemoryView.css'),
+    'utf-8',
+  );
+  const globalCss = fs.readFileSync(
+    path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
+    'utf-8',
+  );
+  const workspaceRule = memoryCss.match(
+    /:root\[data-theme="paper"\]\s+\.memory-workspace\s*\{([^}]*)\}/,
+  );
+  assert.ok(workspaceRule, 'Memory workspace overrides Paper secondary text');
+  const foreground = workspaceRule[1].match(/--text-dim\s*:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(foreground, 'Paper workspace rule declares its muted text color');
+
+  const paperTheme = globalCss.match(/:root\[data-theme="paper"\]\s*\{([^}]*)\}/);
+  assert.ok(paperTheme, 'Paper theme tokens exist');
+  const luminance = (hex) => {
+    const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045
+      ? value / 12.92
+      : ((value + 0.055) / 1.055) ** 2.4);
+    return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+  };
+  const foregroundLuminance = luminance(foreground);
+  for (const surface of ['--bg', '--bg-chat', '--bg-panel']) {
+    const background = paperTheme[1].match(new RegExp(`${surface}\\s*:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+    assert.ok(background, `Paper theme declares ${surface}`);
+    const backgroundLuminance = luminance(background);
+    const ratio = (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
+      / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+    assert.ok(ratio >= 4.5, `Paper Memory secondary text contrast on ${surface} is ${ratio.toFixed(2)}:1`);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Part B: real renderer (needs DISPLAY)
 // ---------------------------------------------------------------------------
 
@@ -283,6 +399,7 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
   assert.equal(await evalJs(clickTestId('memory-search-btn')), true, 're-listing');
   await waitFor(`document.querySelectorAll('[data-testid^="memory-row-"]').length === 2`, 10_000, 'both rows back');
   assert.equal(await evalJs(clickTestId('memory-edit-mem-1')), true, 'clicking edit');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-1'", 3000, 'editing focuses the memory value editor');
   assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-1"]', 'thích phở gà')), true, 'editing value');
   assert.equal(await evalJs(clickTestId('memory-save-mem-1')), true, 'clicking save');
   await waitFor(bodyHas('Đã cập nhật memory.'), 10_000, 'update notice');
@@ -303,6 +420,169 @@ test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inl
   assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 1, 'blob URL created for download');
 });
 
+test('renderer: a pending delete is single-flight and disables confirmation until the host settles', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryDelete()`), undefined, 'defer the next delete response');
+  assert.equal(await evalJs(clickTestId('memory-delete-mem-2')), true, 'open delete confirmation');
+  await waitFor(bodyHas('Xoá thật?'), 5_000, 'delete confirmation');
+  assert.equal(await evalJs(clickTestId('memory-delete-confirm-mem-2')), true, 'submit delete');
+  await waitFor(`window.__memoryCalls.memoryDeletes.length === 1`, 5_000, 'host delete request starts');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-delete-confirm-mem-2"]')?.disabled`), true, 'confirmation is disabled while delete is pending');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-row-mem-2"]')?.getAttribute('aria-busy')`), 'true', 'the row exposes its pending state');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryDeletes.length`), 1, 'only one host delete was sent');
+
+  assert.equal(await evalJs(`window.__resolvePendingMemoryDelete()`), true, 'resolve the host delete');
+  await waitFor(bodyHas('Đã xoá memory.'), 5_000, 'delete success notice');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`), true, 'deleted row is removed');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryDeletes.length`), 1, 'delete remains single-flight through completion');
+  assert.equal(await evalJs(`window.__memoryCalls.pendingDeleteResolutions`), 1, 'one host delete response resolved');
+});
+
+test('renderer: late Memory mutations from bot A cannot overwrite bot B after switching', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryUpdate()`), undefined, 'defer next update response');
+  assert.equal(await evalJs(clickTestId('memory-edit-mem-2')), true, 'start editing bot A row');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-2'", 3_000, 'bot A editor receives focus');
+  assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-2"]', 'updated only by bot A')), true);
+  assert.equal(await evalJs(clickTestId('memory-save-mem-2')), true, 'start async save on bot A');
+  await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'bot A save request reached the host');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-save-mem-2"]')?.disabled`), true, 'save button is disabled while the host mutation is pending');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-2"]')?.disabled`), true, 'value editor is disabled while the save is pending');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-tags-mem-2"]')?.disabled`), true, 'tags editor is disabled while the save is pending');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates.length`), 1, 'a pending save is not submitted twice');
+  assert.equal(await evalJs(`window.__memoryCalls.memoryUpdates[0].botId`), 'bot-a');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B and hide bot A rows/status before paint');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B memory row loaded');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`, 5_000, 'bot A row is not shown in bot B');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-2"]') === null`), true, 'bot A editor is cleared on switch');
+
+  assert.equal(await evalJs(`window.__resolvePendingMemoryUpdate()`), true, 'resolve the old bot A request');
+  await waitFor(`window.__memoryCalls.pendingUpdateResolutions === 1`, 5_000, 'deferred bot A host response completed');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-3"]') !== null`, 3_000, 'bot B row remains mounted after stale response');
+  assert.equal(await evalJs(bodyHas('nội dung riêng bot B')), true, 'bot B content remains visible');
+  assert.equal(await evalJs(bodyHas('updated only by bot A')), false, 'bot A result does not leak into bot B');
+  assert.equal(await evalJs(bodyHas('Đã cập nhật memory.')), false, 'stale bot A success is not announced in bot B');
+  assert.equal(await evalJs(bodyHas('Không tìm thấy memory.')), false, 'stale bot A error is not shown in bot B');
+});
+
+test('renderer: late bot-A save does not close a new editor after A → B → A', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryUpdate()`), undefined, 'defer bot A save');
+  assert.equal(await evalJs(clickTestId('memory-edit-mem-2')), true, 'edit bot A memory');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-2'", 3_000, 'bot A editor focused');
+  assert.equal(await evalJs(setInput('[data-testid="memory-edit-value-mem-2"]', 'late save from bot A')), true);
+  assert.equal(await evalJs(clickTestId('memory-save-mem-2')), true, 'start pending save');
+  await waitFor(`window.__memoryCalls.memoryUpdates.length === 1`, 5_000, 'pending save reached host');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch A → B');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B loaded');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-a')`), true, 'switch B → A');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') !== null`, 5_000, 'bot A loaded again');
+
+  assert.equal(await evalJs(clickTestId('memory-edit-mem-1')), true, 'start editing a different shared memory');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'memory-edit-value-mem-1'", 3_000, 'new editor focused');
+  assert.equal(await evalJs(`window.__resolvePendingMemoryUpdate()`), true, 'settle the old bot A save');
+  await waitFor(bodyHas('late save from bot A'), 5_000, 'saved bot A row refreshes');
+
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="memory-edit-value-mem-1"]') !== null`),
+    true,
+    'late save for mem-2 must not close the new mem-1 editor',
+  );
+});
+
+test('renderer: late bot-A delete does not close a new confirmation after A → B → A', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryDelete()`), undefined, 'defer bot A delete');
+  assert.equal(await evalJs(clickTestId('memory-delete-mem-2')), true, 'open bot A delete confirmation');
+  await waitFor(bodyHas('Xoá thật?'), 5_000, 'bot A delete confirmation');
+  assert.equal(await evalJs(clickTestId('memory-delete-confirm-mem-2')), true, 'start pending delete');
+  await waitFor(`window.__memoryCalls.memoryDeletes.length === 1`, 5_000, 'pending delete reached host');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch A → B');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B loaded');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-a')`), true, 'switch B → A');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') !== null`, 5_000, 'bot A loaded again');
+
+  assert.equal(await evalJs(clickTestId('memory-delete-mem-1')), true, 'open confirmation for a different shared memory');
+  await waitFor(`document.querySelector('[data-testid="memory-delete-confirm-mem-1"]') !== null`, 5_000, 'new delete confirmation is visible');
+  assert.equal(await evalJs(`window.__resolvePendingMemoryDelete()`), true, 'settle the old bot A delete');
+  await waitFor(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`, 5_000, 'old delete completes for mem-2');
+
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="memory-delete-confirm-mem-1"]') !== null`),
+    true,
+    'late delete for mem-2 must not dismiss the new mem-1 confirmation',
+  );
+});
+
+test('renderer: a failed bot-B load never re-exposes bot-A memory', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__failNextMemoryList()`), undefined, 'inject bot B list failure');
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B');
+  await waitFor(bodyHas('Bot B memory load failed.'), 5_000, 'bot B load failure');
+
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-row-mem-2"]') === null`), true, 'bot A row stays hidden after bot B load fails');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-list"]') === null`), true, 'stale memory list is not rendered');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-status"]') === null`), true, 'stale bot A status is not rendered');
+  assert.equal(await evalJs(bodyHas('đang làm open-bot')), false, 'bot A memory content is not shown in bot B');
+});
+
+test('renderer: MemoryView tabs — ArrowLeft/ArrowRight/Home/End keep focus and ARIA state synchronized', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="memory-tabs"]')?.getAttribute('role')`), 'tablist');
+  assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="memory-tab-"]').length`), 14, 'all 14 existing destinations remain available');
+  assert.equal(await evalJs(`document.getElementById('memory-tab-panel')?.getAttribute('aria-labelledby')`), 'memory-tab-memories');
+
+  const press = (tabId, key) => evalJs(`(() => {
+    const tab = document.getElementById('${tabId}');
+    if (!tab) return false;
+    tab.focus();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }));
+    return true;
+  })()`);
+  const selected = (tabId) => `document.activeElement?.id === '${tabId}' &&
+    document.getElementById('${tabId}')?.getAttribute('aria-selected') === 'true' &&
+    document.getElementById('${tabId}')?.tabIndex === 0 &&
+    document.querySelectorAll('[role="tab"][aria-selected="true"]').length === 1`;
+
+  assert.equal(await press('memory-tab-memories', 'ArrowRight'), true);
+  await waitFor(selected('memory-tab-blocks'), 5_000, 'ArrowRight selects and focuses the next tab');
+  assert.equal(await evalJs(`document.getElementById('memory-tab-panel')?.getAttribute('aria-labelledby')`), 'memory-tab-blocks');
+
+  assert.equal(await press('memory-tab-blocks', 'ArrowLeft'), true);
+  await waitFor(selected('memory-tab-memories'), 5_000, 'ArrowLeft returns to the previous tab');
+
+  assert.equal(await press('memory-tab-notes', 'Home'), true);
+  await waitFor(selected('memory-tab-memories'), 5_000, 'Home moves to the first tab');
+
+  assert.equal(await press('memory-tab-memories', 'End'), true);
+  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'End moves to the final tab');
+
+  assert.equal(await press('memory-tab-v11-panel', 'ArrowRight'), true);
+  await waitFor(selected('memory-tab-memories'), 5_000, 'ArrowRight wraps from last to first');
+
+  assert.equal(await press('memory-tab-memories', 'ArrowLeft'), true);
+  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'ArrowLeft wraps from first to last');
+});
+
 test('renderer: ProfileSection — tải hồ sơ, đổi cách xưng hô, lưu xong báo đã lưu', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountProfile()`), true, 'mounting ProfileSection ok');
   await waitFor(bodyHas('Hồ sơ của bạn'), 10_000, 'ProfileSection title');
@@ -314,4 +594,41 @@ test('renderer: ProfileSection — tải hồ sơ, đổi cách xưng hô, lưu 
   await waitFor(bodyHas('Đã lưu hồ sơ.'), 10_000, 'save notice');
   assert.equal(await evalJs(`window.__memoryCalls.profileUpdates.length`), 1, 'one profile update recorded');
   assert.equal(await evalJs(`window.__memoryCalls.profileUpdates[0].addressForm`), 'anh', 'patch carries new address form');
+});
+
+
+test('renderer: late bot-A export is cancelled after switching to bot B', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'bot A memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryExport()`), undefined, 'defer export response');
+  assert.equal(await evalJs(clickTestId('memory-export')), true, 'start bot A export');
+  await waitFor(`window.__memoryCalls.exports.length === 1`, 5_000, 'bot A export reaches host');
+  assert.equal(await evalJs(`window.__memoryCalls.exports[0]`), 'bot-a', 'export captures bot A');
+
+  assert.equal(await evalJs(`window.__selectMemoryBot('bot-b')`), true, 'switch to bot B before export settles');
+  await waitFor(bodyHas('ghi chú bot B'), 5_000, 'bot B memory row loaded');
+  assert.equal(await evalJs(`window.__resolvePendingMemoryExport()`), true, 'resolve stale bot A export');
+  await waitFor(`window.__memoryCalls.pendingExportResolutions === 1`, 5_000, 'host export response settled');
+  await sleep(150);
+  assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 0, 'stale export must not create a download');
+  assert.equal(await evalJs(bodyHas('Đã xuất file JSON.')), false, 'stale export must not announce success in bot B');
+});
+
+test('renderer: pending export performs no DOM side effect after MemoryView unmount', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
+  await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
+  await waitFor(bodyHas('đang làm open-bot'), 10_000, 'memory row');
+
+  assert.equal(await evalJs(`window.__deferNextMemoryExport()`), undefined, 'defer export response');
+  assert.equal(await evalJs(clickTestId('memory-export')), true, 'start export');
+  await waitFor(`window.__memoryCalls.exports.length === 1`, 5_000, 'export reaches host');
+  assert.equal(await evalJs(`window.__unmountMemory()`), true, 'unmount MemoryView while export is pending');
+  assert.equal(await evalJs(`document.querySelector('.memory-workspace') === null`), true, 'MemoryView DOM is removed');
+
+  assert.equal(await evalJs(`window.__resolvePendingMemoryExport()`), true, 'resolve export after unmount');
+  await waitFor(`window.__memoryCalls.pendingExportResolutions === 1`, 5_000, 'host export response settles');
+  await sleep(150);
+  assert.equal(await evalJs(`window.__memoryCalls.blobUrls.length`), 0, 'unmounted view must not create a download');
 });

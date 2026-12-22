@@ -24,6 +24,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
     authLoading, authError, reloadAuth,
     signOutProvider, oauthProviders, oauthClientId, setOAuthClientId,
     oauthClientSecret, setOAuthClientSecret, oauthBusy, startOAuth, oauthMessage,
+    browserEgressStatus, browserEgressLoading, browserEgressError, reloadBrowserEgress,
     vaultSecrets, vaultStorageStatus, deleteVaultKey, noStorage, changeNoStorage,
     noStorageLoading, noStorageError, reloadNoStorage,
     vaultLoading, vaultError, reloadVault,
@@ -117,6 +118,37 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
         </section>
       )}
 
+      {show('browserEgress') && (
+        <section data-section="browserEgress" className="card" data-testid="browser-egress-section">
+          <h3>{t('settings.browserEgressTitle')}</h3>
+          <p className="hint">{t('settings.browserEgressIntro')}</p>
+          {browserEgressLoading && (
+            <p className="hint" data-testid="browser-egress-loading" role="status">
+              {t('settings.browserEgressLoading')}
+            </p>
+          )}
+          {browserEgressError && (
+            <>
+              <p className="error" role="alert" data-testid="browser-egress-load-error">{browserEgressError}</p>
+              <button className="btn secondary" data-testid="browser-egress-retry" onClick={() => void reloadBrowserEgress()}>
+                {t('settings.retry')}
+              </button>
+            </>
+          )}
+          {!browserEgressLoading && !browserEgressError && browserEgressStatus && (
+            <p
+              className={browserEgressStatus.available ? 'success' : 'hint'}
+              data-testid="browser-egress-disabled"
+              role="status"
+            >
+              {browserEgressStatus.available
+                ? t('settings.browserEgressAvailable')
+                : t('settings.browserEgressDisabled')}
+            </p>
+          )}
+        </section>
+      )}
+
       {show('vault') && (
         <section data-section="vault" className="card">
           <h3>{t('settings.vaultTitle')}</h3>
@@ -158,6 +190,18 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
             <p className="error" role="alert" data-testid="vault-webhook-storage-unavailable">
               {t('settings.vaultStorageUnavailable')}
             </p>
+          )}
+          {vaultStorageStatus?.credentialMigration?.status === 'deferred' &&
+            (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
+              <p className="hint" role="status" data-testid="vault-credential-migration-pending">
+                {t('settings.vaultCredentialMigrationDeferred', { count: vaultStorageStatus.credentialMigration.pendingCount })}
+              </p>
+          )}
+          {vaultStorageStatus?.credentialMigration?.status === 'attention' &&
+            (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
+              <p className="error" role="alert" data-testid="vault-credential-migration-attention">
+                {t('settings.vaultCredentialMigrationAttention', { count: vaultStorageStatus.credentialMigration.pendingCount })}
+              </p>
           )}
           {/* v0.68c: the Vault used to show "empty" while its list was
               still loading, and a failed load looked exactly like an

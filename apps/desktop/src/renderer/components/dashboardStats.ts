@@ -69,9 +69,9 @@ function startOfDay(d: Date): number {
   return copy.getTime();
 }
 
-function isToday(at: string, dayStart: number): boolean {
+function isToday(at: string, dayStart: number, nowMs: number): boolean {
   const ms = Date.parse(at);
-  return Number.isFinite(ms) && ms >= dayStart;
+  return Number.isFinite(ms) && ms >= dayStart && ms <= nowMs;
 }
 
 function toolNameOf(entry: DashboardLogEntry): string | null {
@@ -98,11 +98,11 @@ function isRouterDecision(entry: DashboardLogEntry): boolean {
  * the fallback rarely matters; when neither exists the count is 0
  * rather than a made-up number.
  */
-function countRunsToday(entries: readonly DashboardLogEntry[], dayStart: number): number {
+function countRunsToday(entries: readonly DashboardLogEntry[], dayStart: number, nowMs: number): number {
   let runs = 0;
   let sawLifecycle = false;
   for (const entry of entries) {
-    if (!isToday(entry.at, dayStart)) continue;
+    if (!isToday(entry.at, dayStart, nowMs)) continue;
     if (entry.kind === 'lifecycle' && entry.payload?.['phase'] === 'run-start') {
       sawLifecycle = true;
       runs++;
@@ -112,7 +112,7 @@ function countRunsToday(entries: readonly DashboardLogEntry[], dayStart: number)
   // Fallback: a `text` entry after a terminal entry starts a turn.
   let inTurn = false;
   for (const entry of entries) {
-    if (!isToday(entry.at, dayStart)) continue;
+    if (!isToday(entry.at, dayStart, nowMs)) continue;
     if (entry.kind === 'text' && !inTurn) {
       runs++;
       inTurn = true;
@@ -126,10 +126,11 @@ function countRunsToday(entries: readonly DashboardLogEntry[], dayStart: number)
 export function aggregateDashboard(input: DashboardInputs): DashboardStats {
   const now = input.now ?? new Date();
   const dayStart = startOfDay(now);
+  const nowMs = now.getTime();
   const entries = input.entries;
   const botIds = [...input.botIds];
 
-  const today = entries.filter((e) => isToday(e.at, dayStart));
+  const today = entries.filter((e) => isToday(e.at, dayStart, nowMs));
   const toolCallsToday = today.filter((e) => e.kind === 'tool_call').length;
   const errorsToday = today.filter((e) => e.kind === 'error').length;
   const approvalsToday = today.filter(
@@ -172,7 +173,7 @@ export function aggregateDashboard(input: DashboardInputs): DashboardStats {
     const mine = today.filter((e) => e.botId === botId);
     return {
       botId,
-      runs: countRunsToday(mine, dayStart),
+      runs: countRunsToday(mine, dayStart, nowMs),
       toolCalls: mine.filter((e) => e.kind === 'tool_call').length,
       errors: mine.filter((e) => e.kind === 'error').length,
     };
