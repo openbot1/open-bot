@@ -211,6 +211,30 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(initial.hasOldMenu, false, 'rejected icon-only navigation is absent');
   assert.equal(initial.hasStarterCards, false, 'rejected starter-card grid is absent');
 
+  // Inspect Chromium's computed accessibility tree for the actual mounted UI,
+  // not just JSX attributes. Keep the compact snapshot as a review artifact.
+  const chatAx = await cdp.cdpCall('Accessibility.getFullAXTree');
+  assert.ok(Array.isArray(chatAx?.nodes) && chatAx.nodes.length > 0, 'Chromium exposes a non-empty accessibility tree');
+  const normalizeAx = (nodes) => nodes.filter((node) => !node.ignored).map((node) => ({
+    role: node.role?.value ?? '',
+    name: node.name?.value ?? '',
+    description: node.description?.value ?? '',
+    value: node.value?.value ?? '',
+  }));
+  const chatAxNodes = normalizeAx(chatAx.nodes);
+  const hasAx = (role, name = '') => chatAxNodes.some((node) =>
+    node.role === role && (!name || node.name.includes(name)),
+  );
+  assert.ok(hasAx('main'), 'Chromium AX tree includes the primary main landmark');
+  assert.ok(hasAx('log'), 'Chromium AX tree exposes the conversation log role');
+  assert.ok(hasAx('textbox', initial.composerName), 'Chromium AX names the composer textbox');
+  assert.ok(hasAx('button', initial.collapseName), 'Chromium AX names the sidebar collapse control');
+  assert.ok(hasAx('button', initial.toolsName), 'Chromium AX names the native Tools & Destinations control');
+  assert.ok(hasAx('button', initial.contextName), 'Chromium AX names the session inspector control');
+  for (const name of initial.agentNames) {
+    assert.ok(hasAx('button', name), 'Chromium AX exposes the named agent selector: ' + name);
+  }
+
   // Exercise actual conversation lifecycle in the isolated Electron profile:
   // create -> rename -> search/select -> delete with an accessible alert dialog.
   assert.ok(await evalJs('document.querySelector("[data-testid=\\\"thread-new\\\"]")?.getAttribute("aria-label")?.trim().length > 0'),
@@ -255,6 +279,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     true, 'open the delete confirmation for the selected conversation');
   await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
     5_000, 'accessible conversation deletion alert dialog');
+  const dialogAx = await cdp.cdpCall('Accessibility.getFullAXTree');
+  const dialogAxNodes = normalizeAx(dialogAx.nodes);
+  assert.ok(dialogAxNodes.some((node) => node.role === 'alertdialog'),
+    'Chromium AX tree exposes the deletion confirmation as an alert dialog');
   const dialogSemantics = await evalJs('(() => {'
     + 'const dialog = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]");'
     + 'const title = dialog?.getAttribute("aria-labelledby");'
@@ -393,6 +421,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
 
   const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'workbench-chat');
   fs.mkdirSync(output, { recursive: true });
+  fs.writeFileSync(path.join(output, 'workbench-chat-accessibility-tree.json'), JSON.stringify({
+    chat: chatAxNodes,
+    deletionDialog: dialogAxNodes,
+  }, null, 2) + '\\n');
   const manifest = {
     route: 'chat',
     revision: process.env.GITHUB_SHA || 'workflow checkout',
@@ -415,6 +447,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
       'workbench-chat-mobile-collapsed-390x844.png',
       'workbench-chat-mobile-expanded-390x844.png',
       'workbench-chat-mobile-inspector-390x844.png',
+      'workbench-chat-accessibility-tree.json',
     ],
   };
   fs.writeFileSync(path.join(output, 'workbench-chat-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
