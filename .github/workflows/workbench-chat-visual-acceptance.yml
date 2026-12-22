@@ -67,6 +67,7 @@ jobs:
             "workbench-chat-mobile-collapsed-390x844.png" \
             "workbench-chat-mobile-expanded-390x844.png" \
             "workbench-chat-mobile-inspector-390x844.png" \
+            "workbench-chat-accessibility-tree.json" \
             "workbench-chat-manifest.json"
           do
             test -s "$directory/$file" || {
