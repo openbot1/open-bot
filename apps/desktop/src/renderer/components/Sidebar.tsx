@@ -598,6 +598,9 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
               <button className="btn secondary" autoFocus onClick={() => setDeleteTarget(null)}>{t('botForm.cancel')}</button>
               <button className="btn danger" onClick={() => {
+                // The triggering row is removed after deletion; return focus
+                // to the persistent new-thread action when the dialog closes.
+                deleteTriggerRef.current = null;
                 onDeleteThread(deleteTarget.id);
                 setDeleteTarget(null);
               }}>{t('thread.delete')}</button>
