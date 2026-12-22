@@ -217,6 +217,11 @@ test('workbench: persistent destinations, separate agent/conversation lists and 
   assert.ok(sidebarSrc.includes('data-testid="thread-search"'), 'conversation list remains searchable');
   assert.ok(sidebarSrc.includes('<details className="workspace-tools"'), 'tools directory is a native disclosure');
   assert.ok(sidebarSrc.includes('workspace-tool-groups'), 'tool destinations are grouped by task');
+  assert.ok(sidebarSrc.includes('data-testid="workspace-tools-toggle"'), 'the native disclosure uses the current workspace selector');
+  assert.ok(!sidebarSrc.includes('data-testid="sidebar-nav-menu"'), 'the retired menu selector is not present');
+  assert.ok(sidebarSrc.includes('data-testid="bot-select"'), 'agent avatar selection has a stable button selector');
+  assert.ok(sidebarSrc.includes('data-testid="bot-description"'), 'agent descriptions remain visible in the agent list');
+  assert.ok(sidebarSrc.includes('aria-controls="workspace-sidebar-scroll"'), 'collapse control names its scroll region');
   assert.ok(sidebarSrc.includes('data-nav-key'), 'destination rows retain stable keys');
   assert.ok(!sidebarSrc.includes('navGroupMain') && !sidebarSrc.includes('navGroupExplore') && !sidebarSrc.includes('navGroupAdvanced'), 'rejected Main/Explore/Advanced model is removed');
   assert.ok(!sidebarSrc.includes('role="menu"') && !sidebarSrc.includes('aria-haspopup="menu"'), 'tool directory is not misrepresented as an ARIA menu');
