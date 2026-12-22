@@ -176,6 +176,7 @@ test('UI-9: Sidebar renders the per-bot approval badge', () => {
   assert.ok(sidebarSrc.includes('data-testid="bot-approval-badge"'), 'Sidebar must render the approval badge');
   assert.ok(sidebarSrc.includes('pendingCounts[bot.id]'), 'Badge must read the per-bot pending count');
   assert.ok(sidebarSrc.includes("t('sidebar.pendingApprovals'"), 'Badge must have an accessible label');
+  assert.ok(sidebarSrc.includes('aria-label={t(\'sidebar.pendingApprovals\''), 'approval count is announced with a localized count label');
 });
 
 // ---------------------------------------------------------------------------
@@ -183,7 +184,7 @@ test('UI-9: Sidebar renders the per-bot approval badge', () => {
 // ---------------------------------------------------------------------------
 
 const bots = [
-  { id: '1', name: 'Quản lý kho', providerId: 'gemini', model: 'gemini-2.5-flash', systemPrompt: '', workspaceDir: '', autoApprove: false },
+  { id: '1', name: 'Quản lý kho', description: 'Theo dõi hàng tồn kho và vận hành kho', providerId: 'gemini', model: 'gemini-2.5-flash', systemPrompt: '', workspaceDir: '', autoApprove: false },
   { id: '2', name: 'Trợ lý viết', providerId: 'openai', model: 'gpt-5', systemPrompt: '', workspaceDir: '', autoApprove: false },
   { id: '3', name: 'Code Helper', providerId: 'codex', model: '', systemPrompt: '', workspaceDir: '', autoApprove: false },
 ];
@@ -193,6 +194,7 @@ test('UI-11: filterBots matches name, provider and model', () => {
   assert.deepEqual(filterBots(bots, 'gemini').map((b) => b.id), ['1']);
   assert.deepEqual(filterBots(bots, 'gpt-5').map((b) => b.id), ['2']);
   assert.deepEqual(filterBots(bots, 'codex').map((b) => b.id), ['3']);
+  assert.deepEqual(filterBots(bots, 'ton kho').map((b) => b.id), ['1'], 'search also finds a bot by its description');
 });
 
 test('UI-11: filterBots is diacritic-insensitive and every token must match', () => {
@@ -213,7 +215,11 @@ test('UI-11: Sidebar has a bot search box, a running/idle dot and App feeds it l
   assert.ok(sidebarSrc.includes("t('sidebar.searchBotsPlaceholder'"), 'Bot search must use the i18n placeholder');
   assert.ok(sidebarSrc.includes("t('sidebar.noBotResults'"), 'Bot search must show an empty state');
   assert.ok(sidebarSrc.includes('bot-status'), 'Sidebar must render a running/idle dot per bot');
+  assert.ok(sidebarSrc.includes('data-testid="bot-status"'), 'running state dot has a stable renderer selector');
   assert.ok(sidebarSrc.includes('runningBotIds.has(bot.id)'), 'Dot must read the live running set');
+  assert.ok(sidebarSrc.includes('data-testid="bot-description"'), 'agent description remains available in the workbench row');
+  assert.ok(sidebarSrc.includes('bot.description?.trim()'), 'agent description is rendered and included in accessible identity');
+  assert.ok(sidebarSrc.includes('data-bot-id={bot.id}'), 'agent avatar button has a stable identity for selection tests');
   assert.ok(appSrc.includes('runningBotIds={runningBotIds}'), 'App must pass the running set to Sidebar');
   assert.ok((appSrc.match(/markBotRunning\(botId\)/g) ?? []).length >= 3, 'App must mark bots running on delta, tool call and send');
   assert.ok(appSrc.includes('clearBotRunning(botId)'), 'App must clear the running mark when a run settles');
