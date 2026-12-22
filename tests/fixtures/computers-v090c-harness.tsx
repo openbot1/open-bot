@@ -37,6 +37,8 @@ let root: Root | null = null;
 type Win = typeof window & {
   __listCalls?: number;
   __probeCalls?: number;
+  __holdNextProbe?: boolean;
+  __releaseProbe?: (() => void) | null;
   __queueCalls?: number;
   __priorityCalls?: Array<{ botId: string; priority: number }>;
   __autoShedCalls?: Array<{ enabled: boolean }>;
@@ -135,6 +137,8 @@ function installMock(): void {
   const w = window as Win;
   w.__listCalls = 0;
   w.__probeCalls = 0;
+  w.__holdNextProbe = false;
+  w.__releaseProbe = null;
   w.__queueCalls = 0;
   w.__priorityCalls = [];
   w.__autoShedCalls = [];
@@ -142,6 +146,12 @@ function installMock(): void {
   const api: Record<string, unknown> = {
     'computers:probe': () => {
       w.__probeCalls = (w.__probeCalls ?? 0) + 1;
+      if (w.__holdNextProbe) {
+        w.__holdNextProbe = false;
+        return new Promise<ComputersProbeView>((resolve) => {
+          w.__releaseProbe = () => resolve(PROBE);
+        });
+      }
       return Promise.resolve(PROBE);
     },
     'computers:plan': () => Promise.resolve({ allocations: [], rejected: [], hostHeadroom: { cpuCores: 0, ramBytes: 0, diskBytes: 0 }, busy: false, warnings: [] }),
