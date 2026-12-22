@@ -491,7 +491,6 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                     && item.label.toLowerCase().includes(navFilter.trim().toLowerCase()),
                 );
                 if (items.length === 0) return null;
-                const groupLabelId = 'sidebar-nav-group-' + group;
                 const groupLabel = t(
                   group === 'main'
                     ? 'sidebar.navGroupMain'
@@ -500,8 +499,8 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
                       : 'sidebar.navGroupAdvanced',
                 );
                 return (
-                  <div key={group} role="group" aria-labelledby={groupLabelId}>
-                    <div id={groupLabelId} className="nav-group-label">
+                  <div key={group} role="group" aria-label={groupLabel}>
+                    <div className="nav-group-label">
                       {groupLabel}
                     </div>
                     {items.map((item) => (
