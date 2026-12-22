@@ -279,7 +279,7 @@ test('renderer: ComputersView polls computers:list every 5s while open; queue + 
   assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
   await waitFor(bodyHas('Bot One'), 10_000, 'box computer row to show');
   await waitFor(bodyHas('Hàng đợi'), 10_000, 'queue section to show');
-  assert.equal(await evalJs(bodyHas('Trạng thái tự cập nhật mỗi 5 giây')), true, 'live note shown');
+  assert.equal(await evalJs(bodyHas('Danh sách máy tính và hàng đợi cập nhật mỗi 5 giây; thông tin máy chủ cập nhật mỗi 30 giây')), true, 'accurate list/queue and host refresh cadence shown');
   // Queue: waiting bot + its reason.
   assert.equal(await evalJs(bodyHas('Bot Three')), true, 'queued bot shown');
   assert.equal(await evalJs(bodyHas('hết chỗ lúc tạo')), true, 'queue reason shown');
