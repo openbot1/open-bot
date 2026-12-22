@@ -211,7 +211,7 @@ test('IPC the panel needs exists in main + preload + global.d.ts', () => {
 test('doctor/team panel wired into App view + Sidebar nav (appended at the end)', () => {
   const app = read(['apps', 'desktop', 'src', 'renderer', 'App.tsx']);
   const sidebar = read(['apps', 'desktop', 'src', 'renderer', 'components', 'Sidebar.tsx']);
-  assert.ok(app.includes("import DoctorTeamPanel from './components/DoctorTeamPanel'"));
+  assert.ok(app.includes("const DoctorTeamPanel = lazy(() => import('./components/DoctorTeamPanel'));"), 'Doctor/Team panel must be lazy-loaded');
   assert.ok(app.includes("'doctor-team'"));
   assert.ok(app.includes('<DoctorTeamPanel'));
   assert.ok(app.includes('onOpenDoctorTeam={() => setView(\'doctor-team\')}'));

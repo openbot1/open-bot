@@ -566,6 +566,45 @@ export class BotMemory {
     });
   }
 
+  /**
+   * Display-only history projection. Unlike getHistory(), this retains the
+   * SQLite creation timestamp for chat bubbles. Keep timestamps out of the
+   * agent transcript shape so they can never be forwarded to a model.
+   */
+  getHistoryForDisplay(
+    botId: string,
+    limit = 50,
+    threadId?: string,
+  ): Array<{ role: Role; content: string; createdAt: number; attachments?: VisionAttachment[] }> {
+    const rows =
+      threadId === undefined
+        ? (this.db
+            .prepare(
+              `SELECT id, role, content, createdAt FROM messages
+               WHERE botId = ?
+               ORDER BY createdAt DESC, rowid DESC
+               LIMIT ?`,
+            )
+            .all(botId, limit) as Array<{ id: string; role: Role; content: string; createdAt: string }>)
+        : (this.db
+            .prepare(
+              `SELECT id, role, content, createdAt FROM messages
+               WHERE botId = ? AND threadId = ?
+               ORDER BY createdAt DESC, rowid DESC
+               LIMIT ?`,
+            )
+            .all(botId, threadId, limit) as Array<{ id: string; role: Role; content: string; createdAt: string }>);
+    const byMessage = this.loadAttachmentsForMessages(rows.map((row) => row.id));
+    return rows.reverse().map((row) => ({
+      role: row.role,
+      content: row.content,
+      createdAt: Date.parse(row.createdAt),
+      ...(byMessage.get(row.id)?.length
+        ? { attachments: byMessage.get(row.id) }
+        : {}),
+    }));
+  }
+
   // -------------------------------------------------------------------------
   // Message attachments (v0.65 — files + DB reference, option B)
   // -------------------------------------------------------------------------

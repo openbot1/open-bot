@@ -143,7 +143,7 @@ async function captureVisualEvidence(fileName) {
   const result = await cdp.cdpCall('Page.captureScreenshot', {
     format: 'png',
     captureBeyondViewport: false,
-  });
+  }, 15_000);
   assert.ok(result?.data, 'Chromium must return PNG screenshot bytes for ' + fileName);
   const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
   fs.mkdirSync(directory, { recursive: true });
@@ -201,10 +201,10 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
 
   const semantics = await evalJs('(() => {'
     + 'const cards = [...document.querySelectorAll("[data-testid=\\"dashboard-card\\"]")];'
-    + 'const actions = cards.filter((card) => card.classList.contains("dashboard-card--action"));'
+    + 'const actions = cards.filter((card) => card.classList.contains("dashboard-metric-action"));'
     + 'return { cards: cards.length, actionButtons: actions.length,'
     + 'allActionsAreButtons: actions.every((card) => card.tagName === "BUTTON" && card.getAttribute("aria-label")),'
-    + 'staticCardsAreArticles: cards.filter((card) => !card.classList.contains("dashboard-card--action")).every((card) => card.tagName === "ARTICLE") };'
+    + 'staticCardsAreArticles: cards.filter((card) => !card.classList.contains("dashboard-metric-action")).every((card) => card.tagName === "ARTICLE") };'
     + '})()');
   assert.deepEqual(semantics, {
     cards: 9,
@@ -256,12 +256,12 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
   assert.equal(collapsedThreadButton.buttonFits, true, 'collapsed new-thread action does not wrap or overflow');
   assert.equal(collapsedThreadButton.withinSidebar, true, 'collapsed new-thread action fits inside the icon rail');
   const layout = await evalJs('(() => {'
-    + 'const grid = document.querySelector(".dashboard-card-grid");'
+    + 'const grid = document.querySelector(".dashboard-metrics");'
     + 'if (!grid) return null;'
     + 'return { columns: getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length,'
     + 'gridFits: grid.scrollWidth <= grid.clientWidth, gridWidth: grid.clientWidth };'
     + '})()');
-  assert.ok(layout && layout.columns === 2, '390px KPI grid should use two columns; got ' + JSON.stringify(layout));
+  assert.ok(layout && layout.columns === 1, '390px KPI grid should use one readable column; got ' + JSON.stringify(layout));
   assert.equal(layout.gridFits, true, 'KPI cards must not overflow their grid at 390px: ' + JSON.stringify(layout));
   await captureVisualEvidence('dashboard-operational-mobile-390.png');
 
@@ -269,7 +269,7 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
   // owns input focus before sending a native CDP key sequence.
   assert.equal(await cdp.ensureFocus(), true, 'Electron page receives OS focus before keyboard input');
   assert.equal(
-    await evalJs('(() => { const button = document.querySelector("button.dashboard-card--action"); if (!button) return false; button.focus(); return document.activeElement === button; })()'),
+    await evalJs('(() => { const button = document.querySelector("button.dashboard-metric-action"); if (!button) return false; button.focus(); return document.activeElement === button; })()'),
     true,
     'first KPI action receives keyboard focus',
   );
@@ -277,7 +277,7 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
     + 'window.__dashboardKeyboardTrace = [];'
     + 'for (const type of ["keydown", "keypress", "keyup", "click"]) {'
     + 'document.addEventListener(type, (event) => {'
-    + 'const action = event.target?.closest?.(".dashboard-card--action");'
+    + 'const action = event.target?.closest?.(".dashboard-metric-action");'
     + 'if (action) window.__dashboardKeyboardTrace.push({ type, key: event.key, code: event.code, tag: event.target.tagName, defaultPrevented: event.defaultPrevented });'
     + '}, true);'
     + '}'

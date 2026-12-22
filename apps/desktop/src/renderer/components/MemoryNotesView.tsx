@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import type {
   BenchmarkReportView,
   BotConfigLike,
@@ -47,7 +48,7 @@ function linkKindLabel(t: ReturnType<typeof useT>, kind: string): string {
 
 function formatDate(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(getLocale());
   } catch {
     return iso;
   }

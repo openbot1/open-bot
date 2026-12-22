@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
+import { handleRendererCrashReport } from './rendererCrashReportIpc';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -4253,7 +4254,7 @@ async function historyFromMemory(
           id: randomUUID(),
           role: r.role as 'user' | 'assistant' | 'system',
           text: r.content,
-          createdAt: Date.now(),
+          createdAt: r.createdAt ?? Number.NaN,
           ...(r.attachments && r.attachments.length > 0
             ? { attachments: r.attachments }
             : {}),
@@ -8890,13 +8891,7 @@ function registerIpc(): void {
 
   registerMainWindowIpcHandler(
     'crash-report:renderer',
-    (_event: unknown, payload: { message?: unknown; stack?: unknown }) => {
-      const message = typeof payload?.message === 'string' ? payload.message.slice(0, 65536) : '';
-      const stack = typeof payload?.stack === 'string' ? payload.stack.slice(0, 65536) : undefined;
-      if (message.trim() === '') return { saved: false };
-      const report = getCrashCollector().captureRendererError({ message, ...(stack ? { stack } : {}) });
-      return { saved: report !== null, ...(report ? { id: report.id } : {}) };
-    },
+    (_event: unknown, payload: unknown) => handleRendererCrashReport(payload, getCrashCollector()),
   );
 
   // --- v0.29 (P0-2): hooks — liệt kê + bật/tắt trong Settings ---

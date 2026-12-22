@@ -60,7 +60,7 @@ test('renderer: every t() key used by AcpControlCenterView exists in all 6 local
 
 test('renderer: App + Sidebar wire the acp-control view', () => {
   const app = read('apps/desktop/src/renderer/App.tsx');
-  assert.ok(app.includes("import AcpControlCenterView from './components/AcpControlCenterView';"));
+  assert.ok(app.includes("const AcpControlCenterView = lazy(() => import('./components/AcpControlCenterView'));"), 'ACP Control Center must be lazy-loaded');
   assert.ok(app.includes("'acp-control'>('chat')") || app.includes("| 'acp-control'"));
   assert.ok(app.includes("onOpenAcpControl={() => setView('acp-control')}"));
   assert.ok(app.includes("view === 'acp-control'"));

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { BotConfigLike, ServiceAccountView, TeamBundleView, TeamConfigLike, TeamImportConflictView, TeamImportSummaryView, TeamRoleLike } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
 /**
@@ -44,7 +45,7 @@ async function copyText(text: string): Promise<boolean> {
 /** Format an ISO date for display; falls back to the raw value when invalid. */
 function formatDate(raw: string): string {
   const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? raw : d.toLocaleDateString();
+  return Number.isNaN(d.getTime()) ? raw : d.toLocaleDateString(getLocale());
 }
 
 const SERVICE_ACCOUNT_SCOPES = ['run', 'admin'];

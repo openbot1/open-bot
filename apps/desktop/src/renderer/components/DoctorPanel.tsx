@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 
 /**
  * DoctorPanel (v1.05, Team T3) — runs `open-bot doctor` inside the
@@ -81,7 +82,7 @@ export default function DoctorPanel() {
             ))}
           </ul>
           <p className="hint">
-            {t('doctor.checkedAt', { time: new Date(report.checkedAt).toLocaleTimeString() })}
+            {t('doctor.checkedAt', { time: new Date(report.checkedAt).toLocaleTimeString(getLocale()) })}
           </p>
         </div>
       )}
