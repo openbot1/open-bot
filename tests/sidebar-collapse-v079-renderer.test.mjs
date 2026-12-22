@@ -40,6 +40,22 @@ let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
 
+function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('CDP command timed out: ' + method));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error('CDP ' + method + ': ' + message.error.message));
+      resolve(message.result);
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
@@ -315,10 +331,24 @@ test('renderer: conversation create, rename and delete are wired to owner callba
   assert.ok(accessibleDialog.description.length > 0, 'confirmation has programmatic description');
   assert.equal(accessibleDialog.focusedCancel, true, 'safe Cancel control receives initial focus');
 
-  assert.equal(await evalJs('(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()'),
-    true, 'dispatch Escape to the renderer');
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger")'),
+    true, 'Tab moves from safe Cancel to the destructive action');
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.secondary")'),
+    true, 'Tab from the final action wraps to the first dialog control');
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger")'),
+    true, 'Shift+Tab from the first control wraps to the final dialog control');
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await waitFor('!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
     5_000, 'Escape dismisses the delete confirmation');
+  assert.equal(await evalJs('document.activeElement === document.querySelector(".workspace-conversation-actions button[aria-label] + button[aria-label]")'),
+    true, 'closing the dialog restores focus to the triggering delete action');
   assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "deleteThread")'),
     false, 'Escape cancels deletion without invoking the parent callback');
 
