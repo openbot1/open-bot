@@ -1713,7 +1713,7 @@
   "convV112.subtitle": "Toàn bộ hội thoại lưu dưới dạng event append-only — replay để tái tạo state.",
   "convV112.title": "Hội thoại (event log v1.12)",
   "convV112.toolCalls": "Tool call",
-  "dashboard.automations": "Automation",
+  "dashboard.automations": "Tự động hoá",
   "dashboard.back": "← Quay lại chat",
   "dashboard.botColumn": "Bot",
   "dashboard.bots": "Bot",
