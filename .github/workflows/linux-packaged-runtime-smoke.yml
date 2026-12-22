@@ -5,6 +5,7 @@ on:
     branches:
       - security/electron45-aggregate-restacked-on-611-final-20261217
       - ui/onboarding-professional-first-run-20261219
+      - ui/eval-harness-packaged-smoke-20261219
   pull_request:
     branches: ["**"]
     paths:

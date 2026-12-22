@@ -184,7 +184,7 @@ test.after(async () => {
 test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Memory', { skip: !hasDisplay }, async () => {
   await waitFor('!!document.querySelector(".onboarding")', 30_000, 'first-run onboarding');
   assert.equal(
-    await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    await clickTestId('onboarding-create-sample'),
     true,
     'create sample bot from onboarding',
   );

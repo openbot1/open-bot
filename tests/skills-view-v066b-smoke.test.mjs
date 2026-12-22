@@ -270,7 +270,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
   await captureUiEvidence('onboarding-390-actions.png', 390, 844, { scrollActions: true });
   await sendCdp('Emulation.clearDeviceMetricsOverride');
   await sleep(250);
-  assert.equal(await clickButtonByText('Tạo bot mẫu'), true, 'clicking the sample-bot button');
+  assert.equal(await clickTestId('onboarding-create-sample'), true, 'clicking the sample-bot button');
   await waitFor(
     `!document.querySelector('.onboarding') && !!document.querySelector('.chat-input textarea')`,
     30_000,

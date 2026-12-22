@@ -102,6 +102,7 @@ export default function OnboardingView({
               <button
                 type="button"
                 className="btn onboarding-create-sample"
+                data-testid="onboarding-create-sample"
                 disabled={creatingSample}
                 onClick={onCreateSample}
               >
