@@ -360,4 +360,6 @@ test('renderer: conversation create, rename and delete are wired to owner callba
     true, 'confirm the conversation deletion');
   assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "deleteThread" && call.threadId === "thread-a")'),
     true, 'delete confirmation invokes the parent callback with the selected thread id');
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-new\\\"]")'),
+    true, 'deleting the thread restores focus to the persistent new-thread action');
 });
