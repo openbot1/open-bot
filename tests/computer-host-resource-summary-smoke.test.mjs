@@ -1,0 +1,289 @@
+/**
+ * Real Electron production-route smoke for the Computers host resource summary.
+ *
+ * Verifies first-run sample bot -> sidebar Computers -> live host probe ->
+ * semantic resource meters and responsive layout. The smoke does not create,
+ * start, stop, or modify any bot-computer; it only reads the host probe/list/
+ * scheduler queue from the isolated Electron profile.
+ *
+ * Set UI_VISUAL_EVIDENCE=1 to capture desktop and 390px PNGs for the
+ * dedicated read-only artifact workflow.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
+import { createCdpHarness, isEvalBusy } from './cdp-wait.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const APP_DIR = path.join(REPO, 'apps', 'desktop');
+const JS_TIMEOUT_MS = 15_000;
+const hasDisplay = Boolean(process.env.DISPLAY);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const profileRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-computers-host-smoke-'));
+const userDataDir = path.join(profileRoot, 'profile');
+const xdgDir = path.join(profileRoot, 'xdg');
+fs.mkdirSync(userDataDir, { recursive: true });
+fs.mkdirSync(xdgDir, { recursive: true });
+
+let child = null;
+let ws = null;
+let cdp = null;
+const pageExceptions = [];
+
+async function evalJs(expression) {
+  assert.ok(cdp, 'CDP must be connected before evaluation');
+  return cdp.evalJsStrict(expression, JS_TIMEOUT_MS);
+}
+
+async function waitFor(expression, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      last = await cdp.evalJs(expression);
+      if (!isEvalBusy(last) && last) return last;
+    } catch {
+      // Renderer may be navigating or waiting on host-probe IPC; retry to the step deadline.
+    }
+    await sleep(300);
+  }
+  throw new Error('timed out waiting for ' + label + '; last value: ' + String(last));
+}
+
+async function attachCdp() {
+  const portDeadline = Date.now() + CDP_DEADLINE_MS;
+  let port = null;
+  while (Date.now() < portDeadline) {
+    port = readDevToolsPort(userDataDir);
+    if (port !== null) break;
+    await sleep(250);
+  }
+  assert.ok(port, 'DevToolsActivePort did not appear within ' + (CDP_DEADLINE_MS / 1000) + 's');
+
+  const pageDeadline = Date.now() + CDP_DEADLINE_MS;
+  let pageUrl = null;
+  while (Date.now() < pageDeadline) {
+    try {
+      const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+      const page = targets.find((target) => target.type === 'page' && target.url.includes('index.html'));
+      if (page) {
+        pageUrl = page.webSocketDebuggerUrl;
+        break;
+      }
+    } catch {
+      // Chromium may publish DevToolsActivePort before the page target is ready.
+    }
+    await sleep(300);
+  }
+  assert.ok(pageUrl, 'Electron index.html page target did not appear');
+
+  ws = new WebSocket(pageUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', () => reject(new Error('Computers CDP websocket failed')), { once: true });
+  });
+  cdp = createCdpHarness((message) => ws.send(message), { evaluateTimeoutMs: JS_TIMEOUT_MS });
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method === 'Runtime.exceptionThrown') {
+      pageExceptions.push(JSON.stringify(message.params?.exceptionDetails ?? message).slice(0, 1000));
+      return;
+    }
+    cdp.handleMessage(message);
+  });
+  await cdp.cdpCall('Runtime.enable');
+  await cdp.waitFor('document.getElementById("root")?.children.length > 0', 30_000, 'React root to mount');
+}
+
+async function launchApp() {
+  child = spawn(
+    ELECTRON,
+    ['.', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + userDataDir],
+    {
+      cwd: APP_DIR,
+      env: {
+        ...process.env,
+        XDG_CONFIG_HOME: xdgDir,
+        ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  child.stderr.on('data', () => {});
+  await attachCdp();
+}
+
+async function clickTestId(testId) {
+  const selector = JSON.stringify('[data-testid="' + testId + '"]');
+  return evalJs('(() => { const element = document.querySelector(' + selector
+    + '); if (!element || element.disabled) return false; element.click(); return true; })()');
+}
+
+async function captureVisualEvidence(fileName) {
+  if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
+  await cdp.cdpCall('Page.enable');
+  const result = await cdp.cdpCall('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+  });
+  assert.ok(result?.data, 'Chromium must return PNG screenshot bytes for ' + fileName);
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, fileName), Buffer.from(result.data, 'base64'));
+}
+
+async function quitApp() {
+  if (ws) {
+    try { ws.close(); } catch { /* already closed */ }
+    ws = null;
+  }
+  cdp?.clearPending();
+  cdp = null;
+  if (!child) return;
+  const proc = child;
+  child = null;
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  const exited = new Promise((resolve) => proc.once('exit', resolve));
+  proc.kill('SIGTERM');
+  const didExit = await Promise.race([exited.then(() => true), sleep(5_000).then(() => false)]);
+  if (!didExit && proc.exitCode === null && proc.signalCode === null) {
+    proc.kill('SIGKILL');
+    await Promise.race([exited, sleep(2_000)]);
+  }
+}
+
+test.before(async () => {
+  if (!hasDisplay) return;
+  await launchApp();
+});
+
+test.after(async () => {
+  await quitApp();
+  fs.rmSync(profileRoot, { recursive: true, force: true });
+  assert.equal(pageExceptions.length, 0, 'Computers renderer threw: ' + pageExceptions.slice(0, 3).join('\n'));
+});
+
+test('real Electron Computers route renders host resources and responsive accessible meters', { skip: !hasDisplay }, async () => {
+  await waitFor('!!document.querySelector(".onboarding")', 30_000, 'first-run onboarding');
+  assert.equal(
+    await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    true,
+    'create sample bot in the isolated Electron profile',
+  );
+  await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")', 30_000, 'chat after sample bot creation');
+
+  assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open sidebar navigation');
+  await waitFor('!!document.querySelector("[data-testid=\\"sidebar-nav-dropdown\\"]")', 10_000, 'sidebar navigation menu');
+  assert.equal(
+    await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\"computers\\"]"); if (!item) return false; item.click(); return true; })()'),
+    true,
+    'open Computers from the production sidebar route',
+  );
+  await waitFor('!!document.querySelector("[data-testid=\\"computer-host-summary\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\"computer-host-cpu\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\"computer-host-memory\\"]")',
+  45_000, 'real host probe and CPU/RAM summary cards');
+
+  const semantics = await evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
+    + 'if (!root) return null;'
+    + 'const identity = root.querySelector(".computer-host-summary__identity h4")?.textContent.trim() ?? "";'
+    + 'const cards = [...root.querySelectorAll(".computer-host-summary__card")];'
+    + 'const meters = [...root.querySelectorAll("[role=\\"progressbar\\"]")];'
+    + 'return { identityPresent: identity.length > 0, cardCount: cards.length,'
+    + 'cpu: !!root.querySelector("[data-testid=\\"computer-host-cpu\\"]"),'
+    + 'memory: !!root.querySelector("[data-testid=\\"computer-host-memory\\"]"),'
+    + 'disks: !!root.querySelector("[data-testid=\\"computer-host-disks\\"]"),'
+    + 'capabilities: !!root.querySelector("[data-testid=\\"computer-host-capabilities\\"]"),'
+    + 'memoryMeter: !!root.querySelector("[data-testid=\\"computer-host-memory-used\\"]"),'
+    + 'metersAccessible: meters.length > 0 && meters.every((m) => m.getAttribute("aria-label")'
+    + ' && m.getAttribute("aria-valuemin") === "0" && m.getAttribute("aria-valuemax") === "100"'
+    + ' && Number.isFinite(Number(m.getAttribute("aria-valuenow")))'
+    + ' && Number(m.getAttribute("aria-valuenow")) >= 0 && Number(m.getAttribute("aria-valuenow")) <= 100'
+    + ' && m.getAttribute("aria-valuetext"))'
+    + '};'
+    + '})()');
+  assert.deepEqual(semantics, {
+    identityPresent: true,
+    cardCount: 4,
+    cpu: true,
+    memory: true,
+    disks: true,
+    capabilities: true,
+    memoryMeter: true,
+    metersAccessible: true,
+  }, 'real host probe renders four summary cards and bounded accessible resource meters');
+
+  if (process.env.UI_VISUAL_EVIDENCE === '1') {
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await captureVisualEvidence('computer-host-summary-desktop.png');
+  }
+
+  await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  assert.equal(
+    await evalJs('(() => { const sidebar = document.querySelector("[data-testid=\\\"sidebar\\\"]");'
+      + 'const toggle = document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]");'
+      + 'if (!sidebar || !toggle) return false; if (!sidebar.classList.contains("collapsed")) toggle.click(); return true; })()'),
+    true,
+    'compact the sidebar for the narrow viewport',
+  );
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")', 5_000, 'compact sidebar state');
+
+  const layout = await evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
+    + 'const grid = root?.querySelector(".computer-host-summary__grid");'
+    + 'if (!root || !grid) return null;'
+    + 'return { columns: getComputedStyle(grid).gridTemplateColumns.trim().split(String.fromCharCode(32)).filter(Boolean).length,'
+    + 'gridFits: grid.scrollWidth <= grid.clientWidth,'
+    + 'summaryFits: root.scrollWidth <= root.clientWidth,'
+    + 'pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth };'
+    + '})()');
+  assert.ok(layout && layout.columns === 1, '390px host summary should use one column; got ' + JSON.stringify(layout));
+  assert.equal(layout.gridFits, true, 'host resource cards must fit their grid at 390px: ' + JSON.stringify(layout));
+  assert.equal(layout.summaryFits, true, 'host resource summary must not overflow at 390px: ' + JSON.stringify(layout));
+  assert.equal(layout.pageFits, true, 'Computers page must not overflow horizontally at 390px: ' + JSON.stringify(layout));
+  await captureVisualEvidence('computer-host-summary-mobile-390.png');
+
+  // Planning is a read-only calculation: it does not create, start, stop or
+  // otherwise mutate bot-computer resources. Exercise the real table route.
+  assert.equal(await clickTestId('computers-plan-button'), true, 'calculate the read-only resource plan');
+  await waitFor('!!document.querySelector("[data-testid=\\"computers-plan-table-wrap\\"] table")', 20_000, 'read-only plan table');
+
+  const tableLayout = await evalJs('(() => {'
+    + 'const region = document.querySelector("[data-testid=\\"computers-plan-table-wrap\\"]");'
+    + 'const table = region?.querySelector("table");'
+    + 'if (!region || !table) return null;'
+    + 'return { role: region.getAttribute("role"), tabIndex: region.tabIndex,'
+    + 'overflowX: getComputedStyle(region).overflowX,'
+    + 'tableWidth: table.getBoundingClientRect().width, regionWidth: region.clientWidth,'
+    + 'regionFitsParent: region.getBoundingClientRect().width <= region.parentElement.getBoundingClientRect().width + 1,'
+    + 'pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,'
+    + 'label: region.getAttribute("aria-label") };'
+    + '})()');
+  assert.ok(tableLayout, 'plan table has a responsive wrapper');
+  assert.equal(tableLayout.role, 'region', 'table wrapper is exposed as a named region');
+  assert.equal(tableLayout.tabIndex, 0, 'table wrapper is keyboard focusable');
+  assert.equal(tableLayout.overflowX, 'auto', 'table can scroll horizontally inside its own region');
+  assert.equal(tableLayout.regionFitsParent, true, 'table wrapper must stay within the page width: ' + JSON.stringify(tableLayout));
+  assert.equal(tableLayout.pageFits, true, 'narrow Computers page must not overflow: ' + JSON.stringify(tableLayout));
+  assert.ok(tableLayout.label, 'table wrapper has an accessible name');
+  await evalJs('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]").scrollIntoView({ block: "center" })');
+  await captureVisualEvidence('computer-host-summary-mobile-plan-table-390.png');
+});
