@@ -684,7 +684,7 @@ try {
     );
   }
 
-  // Settings → Engines: prove the production engine inventory is mounted
+  // Settings → Bot & Model → Engines: prove the production inventory is mounted
   // inside the packaged Electron app, not only covered by source assertions.
   const engineTabDeadline = Date.now() + 5_000;
   let engineTabReady = false;
@@ -970,7 +970,7 @@ try {
         const title = card.querySelector('.engine-status-card__title');
         const status = card.querySelector('.engine-status-badge[role="status"]');
         const toggle = card.querySelector('input[type="checkbox"][aria-labelledby]');
-        const labelIds = (toggle?.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/).filter(Boolean);
+        const labelIds = (toggle?.getAttribute('aria-labelledby') ?? '').trim().split(' ').filter(Boolean);
         const labels = labelIds.map((id) => document.getElementById(id)?.textContent?.trim() ?? '');
         const accessible = Boolean(
           title?.textContent?.trim() &&
