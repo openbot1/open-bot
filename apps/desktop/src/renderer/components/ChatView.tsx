@@ -57,6 +57,7 @@ import {
 } from './composer';
 import { formatTokenCount, formatTurnCostUsd } from './turnUsage';
 import { botColor, botInitial } from './botColors';
+import { Icon } from './icons';
 
 export type ChatStatus = 'idle' | 'thinking' | 'tool';
 
@@ -390,6 +391,29 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   useEffect(() => {
     if (status === 'idle') setStopping(false);
   }, [status]);
+  // Nolane pass: stream status shows elapsed time (a run that is
+  // working must not look hung), and offline is a visible state,
+  // not a silent send failure.
+  const [runSeconds, setRunSeconds] = useState(0);
+  useEffect(() => {
+    if (status === 'idle') { setRunSeconds(0); return undefined; }
+    const started = Date.now();
+    const timer = window.setInterval(
+      () => setRunSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [status]);
+  const [online, setOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
   // v0.54 (P1-10): draft id of the composer for the current bot (UUID key,
   // stored in the persisted store `open-bot:composer-drafts`).
   const draftIdRef = useRef<string | null>(null);
@@ -1228,7 +1252,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
           {botInitial(bot.name)}
         </span>
-        <div>
+        <div className="chat-header-title">
           <h2>{bot.name}</h2>
           <span className="sub">{bot.providerId} · {bot.model || t('chat.defaultModel')}{sourceLabel ? ` · ${sourceLabel}` : ''}{bot.autoApprove ? ` · ${t('chat.autoApprove')}` : ''}</span>
         </div>
@@ -1295,9 +1319,40 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         )}
       </header>
 
+      {!online && (
+        <div className="offline-banner" role="status" data-testid="offline-banner">
+          <Icon name="alert" size={16} />
+          {t('chat.offline')}
+        </div>
+      )}
       <div className="chat-body" ref={bodyRef}>
         {messages.length === 0 && (
-          <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
+          <div className="chat-empty" data-testid="chat-empty">
+            <span
+              className="bot-avatar empty-avatar"
+              style={{ background: botColor(bot.color) }}
+              aria-hidden="true"
+            >
+              {botInitial(bot.name)}
+            </span>
+            <h2>{bot.name}</h2>
+            <p>{t('chat.emptyGreeting', { name: bot.name })}</p>
+            <div className="starter-grid">
+              {(['chat.starter1', 'chat.starter2', 'chat.starter3', 'chat.starter4'] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="starter-card"
+                  data-testid="starter-prompt"
+                  disabled={status !== 'idle'}
+                  onClick={() => onSend(t(key))}
+                >
+                  <Icon name="spark" size={15} />
+                  <span>{t(key)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
@@ -1320,7 +1375,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                       className="msg-image-unavailable"
                       title={att.name ?? t('chat.attachedImageFallback')}
                     >
-                      <span aria-hidden="true">🖼️</span>
+                      <Icon name="image" size={16} />
                       <span>{att.name ?? t('chat.attachedImageFallback')}</span>
                       <span>{t('chat.imageUnavailable')}</span>
                     </div>
@@ -1378,7 +1433,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 }
                 title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
               >
-                {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
+                {speakingId === m.id ? <><Icon name="stop" size={13} /> {t('chat.stopSpeak')}</> : <><Icon name="volume" size={13} /> {t('chat.speak')}</>}
               </button>
             )}
           </div>
@@ -1386,7 +1441,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         {toolEvents.map((ev) => (
           <details key={ev.id} className="tool-card" open={!ev.done}>
             <summary>
-              🔧 {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
+              <Icon name="tools" size={13} /> {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
             </summary>
             <pre>{JSON.stringify(ev.call.args ?? ev.call.arguments ?? ev.call, null, 2)}</pre>
             {(() => {
@@ -1404,8 +1459,15 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </details>
         ))}
-        {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
-        {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
+        {status !== 'idle' && (
+          <div className="status-line" role="status" data-testid="stream-status">
+            <span className="spinner" aria-hidden="true" />
+            <span>
+              {status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}
+              {runSeconds > 0 && <> · {t('chat.elapsedSeconds', { seconds: String(runSeconds) })}</>}
+            </span>
+          </div>
+        )}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
@@ -1435,7 +1497,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                   title={att.relPath ?? att.name}
                 >
                   <span aria-hidden="true">
-                    {att.kind === 'image' ? '🖼️' : att.kind === 'text' ? '📄' : '📎'}
+                    <Icon name={att.kind === 'image' ? 'image' : att.kind === 'text' ? 'file' : 'paperclip'} size={13} />
                   </span>
                   <span className="composer-chip-name">{att.name}</span>
                   <span className="composer-chip-size">{formatFileSize(att.size)}</span>
@@ -1513,17 +1575,18 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           }}
         />
         <button
-          className="btn secondary"
+          className="btn secondary icon-only"
           data-testid="attach-button"
           onClick={() => fileInputRef.current?.click()}
           disabled={status !== 'idle'}
           title={t('chat.attachHint')}
+          aria-label={t('chat.attachHint')}
         >
-          📎
+          <Icon name="paperclip" size={17} />
         </button>
         {voiceAvailable && workletReady && (
           <button
-            className="btn"
+            className="btn secondary"
             onClick={() => void toggleVoice()}
             disabled={status !== 'idle' || dictating}
             title={t('voice.callHint')}
@@ -1536,7 +1599,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             `voice:dictation` transcribes it into the input box. */}
         {voiceAvailable && (
           <button
-            className="btn"
+            className="btn secondary"
             data-testid="dictation-button"
             onClick={() => void toggleDictation()}
             disabled={status !== 'idle' || voiceOn || memoRecording || dictationBusy}
@@ -1547,7 +1610,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </button>
         )}
         <button
-          className="btn"
+          className="btn secondary"
           onClick={() => void toggleMemo()}
           disabled={status !== 'idle' || memoBusy}
           title={t('voice.memoHint')}

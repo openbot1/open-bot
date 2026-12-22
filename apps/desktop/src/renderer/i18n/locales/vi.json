@@ -9589,5 +9589,18 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
-  "workspace.title": "Workspace"
+  "workspace.title": "Workspace",
+  "sidebar.navGroupMain": "Chính",
+  "sidebar.navGroupExplore": "Khám phá",
+  "sidebar.navGroupAdvanced": "Nâng cao",
+  "sidebar.navFilterPlaceholder": "Lọc menu…",
+  "sidebar.navNoResults": "Không có mục nào khớp.",
+  "sidebar.botActions": "Hành động với bot",
+  "chat.starterTitle": "Bắt đầu nhanh",
+  "chat.starter1": "Tóm tắt những việc quan trọng hôm nay giúp tôi",
+  "chat.starter2": "Lên kế hoạch cho một việc tôi đang trì hoãn",
+  "chat.starter3": "Viết bản nháp đầu tiên cho ý tưởng của tôi",
+  "chat.starter4": "Giải thích một chủ đề khó theo cách dễ hiểu",
+  "chat.offline": "Đang ngoại tuyến — tin nhắn có thể không gửi được. Kiểm tra kết nối rồi thử lại.",
+  "chat.elapsedSeconds": "{seconds} giây"
 }

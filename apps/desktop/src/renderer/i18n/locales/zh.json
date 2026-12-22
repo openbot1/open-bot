@@ -9589,5 +9589,18 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区"
+  "workspace.title": "工作区",
+  "sidebar.navGroupMain": "Main",
+  "sidebar.navGroupExplore": "Explore",
+  "sidebar.navGroupAdvanced": "Advanced",
+  "sidebar.navFilterPlaceholder": "Filter menu…",
+  "sidebar.navNoResults": "No matching items.",
+  "sidebar.botActions": "Bot actions",
+  "chat.starterTitle": "Quick start",
+  "chat.starter1": "Summarize what matters most today for me",
+  "chat.starter2": "Make a plan for something I have been putting off",
+  "chat.starter3": "Draft a first version of my idea",
+  "chat.starter4": "Explain a hard topic in simple terms",
+  "chat.offline": "You are offline — messages may not send. Check your connection and try again.",
+  "chat.elapsedSeconds": "{seconds}s"
 }

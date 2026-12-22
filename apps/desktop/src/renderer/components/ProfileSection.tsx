@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { UserProfileView } from '../types';
+import { shortId } from './shortId';
 
 function parseList(text: string): string[] {
   const seen = new Set<string>();
@@ -155,7 +156,7 @@ export default function ProfileSection() {
           </label>
           {profile && (
             <p className="hint" data-testid="profile-user-id">
-              {t('profile.userId')}: {profile.userId}
+              {t('profile.userId')}: <span title={profile.userId}>{shortId(profile.userId)}</span>
             </p>
           )}
           <div className="row">
