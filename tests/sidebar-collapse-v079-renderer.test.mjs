@@ -239,3 +239,96 @@ test('renderer: avatar button still selects the bot while collapsed', { skip: !h
   );
   assert.equal(await evalJs(`window.__selectedBot`), 'bot-b', 'avatar click selects Bot B');
 });
+
+test('renderer: primary and secondary workspace navigation invoke callbacks and reset the native disclosure', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mount the expanded live Sidebar');
+  await waitFor(bodyHas('Bot A'), 10_000, 'expanded Sidebar to mount');
+
+  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-nav-key=\\\"dashboard\\\"]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'activate the persistent Dashboard destination');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openDashboard")'),
+    true, 'Dashboard activation reaches the owning App callback');
+
+  assert.equal(await evalJs('(() => { const disclosure = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!disclosure) return false; disclosure.click(); return true; })()'),
+    true, 'open the native Tools & Destinations disclosure');
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
+    5_000, 'native disclosure open');
+  const filtered = await evalJs('(() => {'
+    + 'const input = document.querySelector("[data-testid=\\\"workspace-tool-search\\\"]");'
+    + 'if (!input) return false;'
+    + 'const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
+    + 'if (!setter) return false; setter.call(input, "Canvas");'
+    + 'input.dispatchEvent(new Event("input", { bubbles: true }));'
+    + 'return [...document.querySelectorAll(".workspace-tool-row")].some((button) => button.textContent.includes("Canvas"));'
+    + '})()');
+  assert.equal(filtered, true, 'tool search narrows to a real Canvas destination');
+  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-nav-key=\\\"canvas\\\"]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'activate the filtered Canvas destination');
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === false'
+    + ' && document.querySelector("[data-testid=\\\"workspace-tool-search\\\"]")?.value === ""',
+    5_000, 'destination activation closes disclosure and clears its filter');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openCanvas")'),
+    true, 'Canvas activation reaches the owning App callback');
+});
+
+test('renderer: conversation create, rename and delete are wired to owner callbacks with an accessible confirmation', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mount Sidebar with a real conversation fixture');
+  await waitFor(bodyHas('Conversation A'), 10_000, 'conversation fixture to render');
+
+  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    true, 'create conversation action is available');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "createThread")'),
+    true, 'create action invokes the parent callback');
+
+  assert.equal(await evalJs('(() => { const button = document.querySelector(".workspace-conversation-actions button[aria-label]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'open the visible conversation rename action');
+  await waitFor('!!document.querySelector("[data-testid=\\\"thread-rename-input\\\"]")',
+    5_000, 'rename input');
+  const renamed = await evalJs('(() => {'
+    + 'const input = document.querySelector("[data-testid=\\\"thread-rename-input\\\"]");'
+    + 'if (!input) return false;'
+    + 'const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
+    + 'if (!setter) return false; setter.call(input, "Sidebar Harness Renamed");'
+    + 'input.dispatchEvent(new Event("input", { bubbles: true }));'
+    + 'input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));'
+    + 'return true; })()');
+  assert.equal(renamed, true, 'rename action accepts a new title');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "renameThread" && call.title === "Sidebar Harness Renamed")'),
+    true, 'rename action invokes the parent callback with the changed title');
+
+  assert.equal(await evalJs('(() => { const button = document.querySelector(".workspace-conversation-actions button[aria-label] + button[aria-label]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'open the conversation delete confirmation');
+  await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
+    5_000, 'conversation delete alert dialog');
+  const accessibleDialog = await evalJs('(() => {'
+    + 'const dialog = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]");'
+    + 'const labelledBy = dialog?.getAttribute("aria-labelledby");'
+    + 'const describedBy = dialog?.getAttribute("aria-describedby");'
+    + 'return { role: dialog?.getAttribute("role"), modal: dialog?.getAttribute("aria-modal"),'
+    + 'title: labelledBy ? document.getElementById(labelledBy)?.textContent.trim() : "",'
+    + 'description: describedBy ? document.getElementById(describedBy)?.textContent.trim() : "",'
+    + 'focusedCancel: document.activeElement === dialog?.querySelector(".btn.secondary") };'
+    + '})()');
+  assert.equal(accessibleDialog.role, 'alertdialog', 'confirmation has alertdialog role');
+  assert.equal(accessibleDialog.modal, 'true', 'confirmation is modal');
+  assert.ok(accessibleDialog.title.length > 0, 'confirmation has a programmatic title');
+  assert.ok(accessibleDialog.description.length > 0, 'confirmation has programmatic description');
+  assert.equal(accessibleDialog.focusedCancel, true, 'safe Cancel control receives initial focus');
+
+  document; // keep this test's following Escape interaction expressed only through renderer evaluation
+  assert.equal(await evalJs('(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()'),
+    true, 'dispatch Escape to the renderer');
+  await waitFor('!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
+    5_000, 'Escape dismisses the delete confirmation');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "deleteThread")'),
+    false, 'Escape cancels deletion without invoking the parent callback');
+
+  assert.equal(await evalJs('(() => { const button = document.querySelector(".workspace-conversation-actions button[aria-label] + button[aria-label]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'reopen the delete confirmation');
+  await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
+    5_000, 'delete confirmation reopened');
+  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger"); if (!button) return false; button.click(); return true; })()'),
+    true, 'confirm the conversation deletion');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "deleteThread" && call.threadId === "thread-a")'),
+    true, 'delete confirmation invokes the parent callback with the selected thread id');
+});
