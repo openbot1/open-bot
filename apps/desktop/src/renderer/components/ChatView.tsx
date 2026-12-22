@@ -1292,7 +1292,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
 
   return (
-    <div className="main chat-workbench-main" data-testid="chat-workbench">
+    <main className="main chat-workbench-main" data-testid="chat-workbench">
       <header className="chat-header workspace-chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
@@ -1386,7 +1386,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         </div>
       )}
       <div className="chat-body-wrap">
-      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll}>
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll} role="log" aria-live="polite" aria-relevant="additions text" aria-label={t('workspace.chat')}>
         {messages.length === 0 && (
           <div className="chat-empty-workbench" data-testid="chat-empty">
             <span className="chat-empty-eyebrow">{t('workspace.emptyStateEyebrow')}</span>
@@ -1586,6 +1586,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               }
             }}
             placeholder={t('chat.inputPlaceholder')}
+            aria-label={t('chat.inputPlaceholder')}
             disabled={status !== 'idle'}
           />
           {autocomplete && (
@@ -1817,6 +1818,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }
