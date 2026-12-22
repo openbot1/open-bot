@@ -1,0 +1,191 @@
+.computer-host-summary {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 12px;
+}
+
+.computer-host-summary__identity {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--bg-panel);
+}
+
+.computer-host-summary__identity-copy {
+  min-width: 0;
+}
+
+.computer-host-summary__identity h4,
+.computer-host-summary__card h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.computer-host-summary__identity-copy p {
+  margin: 4px 0 0;
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.computer-host-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+.computer-host-summary__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--bg-panel);
+}
+
+.computer-host-summary__card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.computer-host-summary__metric {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.computer-host-summary__primary {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.computer-host-summary__meta {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.computer-host-summary__meter-group {
+  display: grid;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 5px;
+}
+
+.computer-host-summary__meter-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.computer-host-summary__meter-label strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.computer-host-summary__meter {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.computer-host-summary__meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.computer-host-summary__disk-list,
+.computer-host-summary__gpu-list,
+.computer-host-summary__warnings {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.computer-host-summary__disk-list li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.computer-host-summary__gpu-list li,
+.computer-host-summary__warnings li {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.computer-host-summary__gpu-list li {
+  color: var(--text-dim);
+}
+
+/* Warning copy sits on --bg-chat; use the primary ink token so Paper
+ * theme keeps normal-size text above the WCAG AA contrast threshold. */
+.computer-host-summary__warnings li {
+  color: var(--text);
+}
+
+.computer-host-summary__warnings {
+  margin-top: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-chat);
+}
+
+@media (max-width: 480px) {
+  .computer-host-summary__identity,
+  .computer-host-summary__card {
+    padding: 12px;
+  }
+}
+
+@media (forced-colors: active) {
+  .computer-host-summary__identity,
+  .computer-host-summary__card,
+  .computer-host-summary__warnings {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .computer-host-summary__meter {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .computer-host-summary__meter span {
+    background: Highlight;
+  }
+}
