@@ -43,13 +43,13 @@ test('dashboard presentation does not rely on per-element inline styles', () => 
 });
 
 test('KPI cards use responsive auto-fit layout and usable narrow-screen columns', () => {
-  assert.match(STYLES, /grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(100%, 188px\), 1fr\)\)/);
+  assert.match(STYLES, /grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(100%, 174px\), 1fr\)\)/);
   assert.match(STYLES, /@media \(max-width: 520px\)/);
   assert.match(STYLES, /@media \(max-width: 360px\)/);
 });
 
 test('keyboard focus, reduced motion and forced-colors modes are explicitly styled', () => {
-  assert.match(STYLES, /\.dashboard-card--action:focus-visible/);
+  assert.match(STYLES, /\.dashboard-metric-action:focus-visible/);
   assert.match(STYLES, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(STYLES, /@media \(forced-colors: active\)/);
   assert.match(STYLES, /outline-color: Highlight/);
@@ -63,7 +63,7 @@ test('dashboard cards and sections use application theme tokens', () => {
 });
 
 test('loading status uses primary ink on the chat surface in the Paper theme', () => {
-  const loadingRule = STYLES.match(/\.dashboard-view__loading\s*\{([^}]+)\}/);
+  const loadingRule = STYLES.match(/\.dashboard-loading\s*\{([^}]+)\}/);
   assert.ok(loadingRule, 'loading state has a scoped style rule');
   assert.match(loadingRule[1], /color:\s*var\(--text\)/);
 });

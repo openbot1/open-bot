@@ -297,7 +297,7 @@
 
 .dashboard-loading {
   align-items: center;
-  color: var(--text-dim);
+  color: var(--text);
   display: grid;
   gap: 12px;
   grid-template-columns: 8px minmax(0, 1fr);
