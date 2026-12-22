@@ -1990,25 +1990,28 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // is independent and best-effort so one missing IPC does not block the rest.
   useEffect(() => {
     const loadExtras = async () => {
-    // Engine inventory can populate independently of slower Vault/plugin/history IPC.
-    // Starting it first keeps Engine cards responsive without blocking the rest of Settings.
-    void loadEngines();
-    await loadBrowserEgress();
-    await loadVault();
-    await loadUsage();
-    await loadLimits();
-    await loadDream();
-    await loadPerformance();
-    await loadPlugins();
-    await loadMcp();
-    await loadComposio();
-    await loadUpdates();
-    await loadNotifications();
-    await loadTestGate();
-    await loadHookLog();
-    await loadAutoApproveRules();
-    await loadAuth();
-  };
+      // Engine inventory can populate independently of slower Vault/plugin/history IPC.
+      // Starting it first keeps Engine cards responsive without blocking the rest of Settings.
+      void loadEngines();
+      await loadBrowserEgress();
+      await loadVault();
+      await loadUsage();
+      await loadLimits();
+      await loadDream();
+      await loadPerformance();
+      await loadPlugins();
+      await loadMcp();
+      await loadComposio();
+      await loadUpdates();
+      await loadNotifications();
+      await loadTestGate();
+      await loadHookLog();
+      await loadAutoApproveRules();
+      await loadAuth();
+    };
+    void loadExtras();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (typeof window.openBot.onEnginesChanged !== 'function') return undefined;
