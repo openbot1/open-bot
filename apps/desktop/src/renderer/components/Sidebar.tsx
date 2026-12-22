@@ -231,6 +231,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-expanded={!collapsed}
+          aria-controls="workspace-sidebar-scroll"
           onClick={onToggleCollapse}
         >
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
@@ -247,7 +248,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
         <span>{t('sidebar.createBot')}</span>
       </button>
 
-      <div className="workspace-sidebar-scroll" data-testid="workspace-nav-scroll">
+      <div className="workspace-sidebar-scroll" id="workspace-sidebar-scroll" data-testid="workspace-nav-scroll">
         <nav className="workspace-primary-nav" aria-label={t('workspace.primaryNav')}>
           <div className="workspace-section-label">{t('workspace.sectionWorkspace')}</div>
           {primaryNavItems.map((item) => (
@@ -297,8 +298,11 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                 <button
                   className="workspace-agent-select"
                   type="button"
+                  data-bot-id={bot.id}
+                  data-testid="bot-select"
                   onClick={() => onSelect(bot.id)}
                   title={bot.description?.trim() ? bot.name + ' — ' + bot.description.trim() : bot.name}
+                  aria-label={bot.description?.trim() ? bot.name + '. ' + bot.description.trim() : bot.name}
                   aria-current={bot.id === selectedBotId ? 'true' : undefined}
                 >
                   <span
@@ -313,9 +317,9 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                     {bot.description?.trim() && <small data-testid="bot-description">{bot.description.trim()}</small>}
                     <small className="workspace-agent-meta">{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</small>
                   </span>
-                  {runningBotIds.has(bot.id) && <span className="workspace-running-dot" aria-label={t('sidebar.botRunning')} />}
+                  {runningBotIds.has(bot.id) && <span className="bot-status workspace-running-dot" data-testid="bot-status" role="status" aria-label={t('sidebar.botRunning')} title={t('sidebar.botRunning')} />}
                   {(pendingCounts[bot.id] ?? 0) > 0 && (
-                    <span className="badge approval" data-testid="bot-approval-badge">{pendingCounts[bot.id]}</span>
+                    <span className="badge approval" data-testid="bot-approval-badge" aria-label={t('sidebar.pendingApprovals', { count: String(pendingCounts[bot.id] ?? 0) })}>{pendingCounts[bot.id]}</span>
                   )}
                   {botMeta[bot.id]?.unread === true && <span className="workspace-unread-dot" aria-label={t('botMgmt.unread')} />}
                   {botMeta[bot.id]?.pinned === true && <Icon name="pin" size={12} />}
@@ -458,7 +462,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
         </section>
 
         <details className="workspace-tools" data-testid="workspace-tools">
-          <summary data-testid="workspace-tools-toggle">
+          <summary data-testid="workspace-tools-toggle" aria-label={t('workspace.allTools')}>
             <span><Icon name="tools" size={15} />{t('workspace.allTools')}</span>
           </summary>
           <label className="workspace-search">
