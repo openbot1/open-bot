@@ -14,9 +14,8 @@
   --ok: #16a34a;
   --warn: #d97706;
   --radius: 10px;
-  /* Nolane pass 2026-12-22: semantic tokens beyond colour — spacing,
-   * type, elevation, interaction states. Components consume these
-   * instead of inventing literals per screen. */
+  /* Shared workbench tokens: spacing, type, elevation and interaction
+   * states stay consistent across navigation, chat and destination views. */
   --surface-muted: #eef0f3;
   --surface-hover: #f0f2f5;
   --surface-active: #e6eaf0;
@@ -913,7 +912,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
     z-index: 20;
     top: 0;
     right: 0;
-    bottom: 0;
+    /* Keep the composer and its actions reachable while the inspector
+       is open on touch layouts; it overlays message history only. */
+    bottom: max(148px, env(safe-area-inset-bottom) + 132px);
+    max-height: calc(100% - max(148px, env(safe-area-inset-bottom) + 132px));
     width: min(320px, 88vw);
     box-shadow: var(--shadow-pop);
   }
@@ -935,7 +937,16 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   .workspace-sidebar.collapsed .workspace-sidebar-scroll,
   .workspace-sidebar.collapsed .workspace-sidebar-footer { display: none; }
   .workspace-sidebar:not(.collapsed) .workspace-new-agent { display: flex; min-height: 36px; margin: 0 14px 8px; }
-  .workspace-sidebar:not(.collapsed) .workspace-sidebar-scroll { display: flex; max-height: 19vh; padding: 4px 8px 9px; }
+  .workspace-sidebar:not(.collapsed) .workspace-sidebar-scroll {
+    display: flex;
+    min-height: 0;
+    max-height: 19vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    padding: 4px 8px 9px;
+  }
   .workspace-sidebar:not(.collapsed) .workspace-primary-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 5px; }
   .workspace-sidebar:not(.collapsed) .workspace-nav-row { justify-content: flex-start; padding: 0 8px; min-height: 31px; gap: 7px; }
   .workspace-sidebar:not(.collapsed) .workspace-nav-row span { display: inline; font-size: 11px; }
