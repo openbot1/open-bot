@@ -100,3 +100,21 @@ test('all six Voice v26 locales disclose local simulation, no microphone and no 
     }
   }
 });
+
+test('packaged Voice v26 captures real empty and populated desktop/mobile views and uploads them per OS', () => {
+  const verifier = read('scripts/ci/verify-packaged-electron.mjs');
+  const workflow = read('.github/workflows/packaged-electron-runtime-smoke.yml');
+  for (const state of ['empty', 'populated']) {
+    for (const viewport of ['desktop', 'mobile']) {
+      assert.ok(verifier.includes("captureVoiceEvidence('" + state + "', '" + viewport + "'"),
+        'packaged Voice verifier must capture ' + state + ' ' + viewport);
+      assert.ok(workflow.includes('artifacts/packaged-ui/voice-v26-' + state + '-' + viewport + '-${{ matrix.platform }}.png'),
+        'packaged workflow must upload ' + state + ' ' + viewport + ' for every OS');
+    }
+  }
+  assert.ok(verifier.includes("sendCommand('Page.captureScreenshot'"));
+  assert.ok(verifier.includes("Buffer.from(screenshot.data, 'base64')"));
+  assert.ok(workflow.includes('name: packaged-voice-v26-${{ matrix.platform }}'));
+  assert.ok(workflow.includes('if-no-files-found: error'));
+  assert.ok(workflow.includes('retention-days: 14'));
+});

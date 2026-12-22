@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 function readDevToolsPort(userDataDir) {
@@ -622,6 +622,34 @@ try {
   assert.equal(voiceApiState?.startApi, 'undefined', 'renderer must not receive a Voice v26 start/control API');
   assert.equal(voiceApiState?.stopApi, 'undefined', 'renderer must not receive a Voice v26 stop/control API');
 
+  // Capture the packaged host-empty Voice state before creating the synthetic session.
+  const voiceEvidenceDirectory = path.join(repo, 'artifacts', 'packaged-ui');
+  mkdirSync(voiceEvidenceDirectory, { recursive: true });
+  await sendCommand('Page.enable', {});
+  const captureVoiceEvidence = async (state, viewport, width, height) => {
+    let metricsApplied = false;
+    try {
+      await sendCommand('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: viewport === 'mobile',
+        screenWidth: width, screenHeight: height,
+      });
+      metricsApplied = true;
+      await sleep(180);
+      const screenshot = await sendCommand('Page.captureScreenshot', {
+        format: 'png', fromSurface: true, captureBeyondViewport: true,
+      });
+      assert.ok(typeof screenshot?.data === 'string' && screenshot.data.length > 0,
+        'packaged Voice ' + state + ' ' + viewport + ' screenshot must contain PNG bytes');
+      const output = path.join(voiceEvidenceDirectory, 'voice-v26-' + state + '-' + viewport + '-' + platform + '.png');
+      writeFileSync(output, Buffer.from(screenshot.data, 'base64'));
+      assert.ok(statSync(output).size > 0, 'packaged Voice screenshot must be non-empty: ' + path.basename(output));
+    } finally {
+      if (metricsApplied) await sendCommand('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
+    }
+  };
+  await captureVoiceEvidence('empty', 'desktop', 1280, 900);
+  await captureVoiceEvidence('empty', 'mobile', 390, 844);
+
   // Exercise a coordinator-backed synthetic session through the existing Harness run-tool path.
   // Exercise a populated Voice v26 session through the real local Harness
   // run-tool path. The renderer still receives only voiceV26List snapshots;
@@ -766,6 +794,10 @@ try {
     assert.ok(livePanel?.resourceText.includes(smokeSessionId),
       'populated Voice panel must identify the coordinator session in its resource URI');
 
+    // Capture actual coordinator-backed telemetry at desktop and mobile widths.
+    await captureVoiceEvidence('populated', 'desktop', 1280, 900);
+    await captureVoiceEvidence('populated', 'mobile', 390, 844);
+
     await runVoiceTool('voice_v26_session', {
       action: 'close', sessionId: smokeSessionId, atMs: 15_000,
     }, 'close');
@@ -800,7 +832,7 @@ try {
     }
   }
 
-  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser fail-closed posture, Security → Vault, Memory keyboard navigation and Voice v26 read-only live telemetry round-trip.`);
+  console.log(`Packaged ${platform} Electron smoke passed: app.asar, renderer, preload, Browser fail-closed posture, Security → Vault, Memory keyboard navigation and Voice v26 read-only live telemetry round-trip; four visual captures.`);
 } finally {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
