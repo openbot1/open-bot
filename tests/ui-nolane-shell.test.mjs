@@ -68,7 +68,7 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
   assert.match(chat, /data-testid="chat-jump-to-latest"/);
   assert.match(chat, /followLatestRef/);
   assert.match(chat, /el\.scrollHeight - el\.scrollTop - el\.clientHeight <= 64/);
-  assert.match(chat, /onScroll=\{handleChatScroll\\}/);
+  assert.match(chat, /onScroll=\{handleChatScroll\}/);
   assert.match(chat, /data-testid="offline-banner"/);
   assert.match(chat, /chat-empty-workbench/);
   assert.match(chat, /chat-shortcut-hints/);
