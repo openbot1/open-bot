@@ -1006,7 +1006,11 @@ export default function App() {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
     try {
-      await window.openBot.deleteThread(threadId);
+      const result = await window.openBot.deleteThread(threadId);
+      if (!result.deleted) {
+        setLoadError(t('thread.deleteError'));
+        return;
+      }
       const chosen = await loadThreads(botId);
       void loadHistory(botId, chosen ?? undefined);
     } catch {
