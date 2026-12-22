@@ -143,6 +143,15 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen, deleteTarget, botMenuId]);
+  // Move focus into each opened bot menu; menu navigation is managed
+  // with ArrowUp/ArrowDown/Home/End so Tab order does not walk every row.
+  useEffect(() => {
+    if (!botMenuId) return;
+    const row = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="bot-row"]'),
+    ).find((element) => element.dataset.botId === botMenuId);
+    row?.querySelector<HTMLButtonElement>('.bot-actions-menu [role="menuitem"]')?.focus();
+  }, [botMenuId]);
   const navItems = [
     { key: 'dashboard', icon: 'dashboard' as IconName, group: 'main', label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
     { key: 'plans', icon: 'plans' as IconName, group: 'main', label: t('sidebar.plans'), onOpen: onOpenPlanner },
@@ -329,7 +338,35 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             {botMenuId === bot.id && (
               <>
               <span className="sidebar-nav-overlay" onClick={() => setBotMenuId(null)} />
-              <span className="bot-actions-menu" role="menu" onKeyDown={(e) => { if (e.key === 'Escape') setBotMenuId(null); }}>
+              <span
+                className="bot-actions-menu"
+                role="menu"
+                aria-label={t('sidebar.botActions')}
+                onKeyDown={(e) => {
+                  const items = Array.from(
+                    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+                  );
+                  const current = items.indexOf(document.activeElement as HTMLButtonElement);
+                  let nextIndex: number | null = null;
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.parentElement
+                      ?.querySelector<HTMLButtonElement>('[data-testid="bot-actions"]')
+                      ?.focus();
+                    setBotMenuId(null);
+                    return;
+                  }
+                  if (e.key === 'ArrowDown') nextIndex = (current + 1 + items.length) % items.length;
+                  else if (e.key === 'ArrowUp') nextIndex = (current - 1 + items.length) % items.length;
+                  else if (e.key === 'Home') nextIndex = 0;
+                  else if (e.key === 'End') nextIndex = items.length - 1;
+                  if (nextIndex !== null && items[nextIndex]) {
+                    e.preventDefault();
+                    items[nextIndex].focus();
+                  }
+                }}
+              >
                 <button type="button" role="menuitem" onClick={() => { setBotMenuId(null); onTogglePin(bot.id); }}><Icon name="pin" size={14} />{botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')}</button>
                 <button type="button" role="menuitem" title={t('sidebar.editBot')} onClick={() => { setBotMenuId(null); onEdit(bot); }}><Icon name="pencil" size={14} />{t('sidebar.editBot')}</button>
                 <button type="button" role="menuitem" title={t('sidebar.cloneBot')} onClick={() => { setBotMenuId(null); onClone(bot); }}><Icon name="copy" size={14} />{t('sidebar.cloneBot')}</button>
