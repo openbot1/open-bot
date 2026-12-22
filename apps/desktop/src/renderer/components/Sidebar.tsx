@@ -261,7 +261,14 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
               aria-current={activeView === item.key ? 'page' : undefined}
               aria-label={item.label}
               title={item.label}
-              onClick={item.onOpen}
+              onClick={(event) => {
+                const toolsDisclosure = event.currentTarget
+                  .closest('.workspace-sidebar-scroll')
+                  ?.querySelector('details.workspace-tools');
+                toolsDisclosure?.removeAttribute('open');
+                setToolFilter('');
+                item.onOpen();
+              }}
             >
               <Icon name={item.icon} size={16} />
               <span>{item.label}</span>
@@ -493,7 +500,11 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                       className={'workspace-tool-row' + (activeView === item.key ? ' active' : '')}
                       data-nav-key={item.key}
                       aria-current={activeView === item.key ? 'page' : undefined}
-                      onClick={item.onOpen}
+                      onClick={(event) => {
+                        event.currentTarget.closest('details.workspace-tools')?.removeAttribute('open');
+                        setToolFilter('');
+                        item.onOpen();
+                      }}
                     >
                       <Icon name={item.icon} size={14} />
                       <span>{item.label}</span>
