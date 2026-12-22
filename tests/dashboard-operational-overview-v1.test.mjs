@@ -15,12 +15,12 @@ const STYLES = readFileSync(
 );
 
 test('interactive dashboard metrics use native, labelled buttons', () => {
-  assert.match(COMPONENT, /<button[\s\S]*?className="dashboard-card dashboard-card--action"/);
+  assert.match(COMPONENT, /<button[\s\S]*?className="dashboard-metric dashboard-metric-action"/);
   assert.match(COMPONENT, /aria-label=\{/);
   assert.match(COMPONENT, /card\.label/);
   assert.match(COMPONENT, /card\.value/);
   assert.match(COMPONENT, /onClick=\{card\.onClick\}/);
-  assert.match(COMPONENT, /<article[^>]*className="dashboard-card"/);
+  assert.match(COMPONENT, /<article[^>]*className="dashboard-metric"/);
   assert.doesNotMatch(COMPONENT, /<div[^>]*data-testid="dashboard-card"[^>]*onClick=/);
 });
 
@@ -31,21 +31,22 @@ test('dashboard exposes a named main landmark and announces loading state', () =
 });
 
 test('per-bot metrics remain a semantic table in a keyboard-scrollable region', () => {
-  assert.match(COMPONENT, /role="region" tabIndex=\{0\} aria-label=\{t\('dashboard\.perBotToday'\)\}/);
+  assert.match(COMPONENT, /role="region"\s+aria-label=\{t\('dashboard\.perBotToday'\)\}\s+tabIndex=\{0\}/);
   assert.match(COMPONENT, /<table className="dashboard-table">/);
   assert.match(COMPONENT, /<th scope="col"/);
   assert.match(COMPONENT, /className="dashboard-bot-link"/);
 });
 
 test('dashboard presentation does not rely on per-element inline styles', () => {
-  assert.doesNotMatch(COMPONENT, /\bstyle=\{/);
+  assert.equal((COMPONENT.match(/\bstyle=\{/g) ?? []).length, 1, 'only the data-driven tool-call bar may use an inline width');
+  assert.ok(COMPONENT.includes('className="dashboard-tool-fill" style={{ width: `${share}%` }}'));
   assert.match(COMPONENT, /import '\.\/DashboardView\.css';/);
 });
 
 test('KPI cards use responsive auto-fit layout and usable narrow-screen columns', () => {
   assert.match(STYLES, /grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(100%, 174px\), 1fr\)\)/);
-  assert.match(STYLES, /@media \(max-width: 520px\)/);
-  assert.match(STYLES, /@media \(max-width: 360px\)/);
+  assert.match(STYLES, /@media \(max-width: 680px\)/);
+  assert.match(STYLES, /@media \(max-width: 390px\)/);
 });
 
 test('keyboard focus, reduced motion and forced-colors modes are explicitly styled', () => {

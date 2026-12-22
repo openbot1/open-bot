@@ -320,7 +320,7 @@ test('renderer: actionable dashboard KPI cards are keyboard operable', { skip: !
   const semantics = await evalJs(`(() => {
     const cards = [...document.querySelectorAll('[data-testid="dashboard-card"]')];
     const find = (label) => cards.find((card) => card.textContent.includes(label));
-    const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Automation'];
+    const actionLabels = ['Khối memory', 'App Composio đã kết nối', 'Tự động hoá'];
     const actions = actionLabels.map((label) => {
       const card = find(label);
       return { label, tagName: card?.tagName, tabIndex: card?.tabIndex };
