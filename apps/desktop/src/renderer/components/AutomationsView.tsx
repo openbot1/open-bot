@@ -1267,7 +1267,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           {a.triggerPresentation?.detail && <p>{a.triggerPresentation.label} · {a.triggerPresentation.detail}</p>}
           <p>{actionSummary(a)}</p>
           <p>
-            {t('automations.nextRun')}: {a.nextRunAt ? new Date(a.nextRunAt).toLocaleString() : '—'}
+            {t('automations.nextRun')}: {a.nextRunAt ? new Date(a.nextRunAt).toLocaleString(getLocale()) : '—'}
           </p>
           {a.trigger.kind === 'webhook' && (
             <div>
@@ -1474,7 +1474,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                   const detail = (r.output ?? r.error ?? '').slice(0, 200);
                   return (
                     <li key={r.id} title={r.output ?? r.error ?? ''}>
-                      {new Date(r.startedAt).toLocaleString()} · {runStatusText(r.status)}
+                      {new Date(r.startedAt).toLocaleString(getLocale())} · {runStatusText(r.status)}
                       {r.retriedFromRunId ? ` · ${t('automations.retriedFrom')}` : ''}
                       {detail ? ` · ${detail}` : ''}
                       {r.status === 'error' && (
@@ -1568,16 +1568,16 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             <div className="card" data-testid="run-history-detail">
               <h4>{t('automations.historyDetailTitle')}</h4>
               <p>
-                {automationName(selectedRun.automationId)} · {new Date(selectedRun.startedAt).toLocaleString()}
+                {automationName(selectedRun.automationId)} · {new Date(selectedRun.startedAt).toLocaleString(getLocale())}
               </p>
               <p>
                 {runStatusText(selectedRun.status)} · {t('automations.historyTrigger')}: {triggerLabel(selectedRun)} ·{' '}
                 {t('automations.historyDuration')}: {durationText(selectedRun.startedAt, selectedRun.finishedAt)}
               </p>
               <p>
-                {t('automations.historyStarted')}: {new Date(selectedRun.startedAt).toLocaleString()} ·{' '}
+                {t('automations.historyStarted')}: {new Date(selectedRun.startedAt).toLocaleString(getLocale())} ·{' '}
                 {t('automations.historyFinished')}:{' '}
-                {selectedRun.finishedAt ? new Date(selectedRun.finishedAt).toLocaleString() : '—'}
+                {selectedRun.finishedAt ? new Date(selectedRun.finishedAt).toLocaleString(getLocale()) : '—'}
               </p>
               {selectedRun.retriedFromRunId && <p>{t('automations.retriedFrom')}</p>}
               {selectedRun.error && (

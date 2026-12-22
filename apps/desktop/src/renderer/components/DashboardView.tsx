@@ -9,10 +9,11 @@
  * automations); the view makes no network call and adds no IPC.
  *
  * A source that is unavailable (preload not exposing it yet, or an
- * IPC error) contributes nothing instead of breaking the screen — a
- * card shows the aggregate the available local sources can support.
+ * IPC error) contributes nothing instead of breaking the screen —
+ * the card shows "—" and the view still renders the rest.
  */
 import { useEffect, useState } from 'react';
+import './DashboardView.css';
 import type {
   BotConfigLike,
   ComposioStateView,
@@ -20,8 +21,8 @@ import type {
   SpendStatusData,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { getLocale } from '../i18n';
 import { aggregateDashboard, type DashboardLogEntry, type DashboardStats } from './dashboardStats';
-import './DashboardView.css';
 
 interface Props {
   bots: BotConfigLike[];
@@ -47,7 +48,7 @@ async function callOpenBot<T>(method: string, ...args: unknown[]): Promise<T | n
 }
 
 function formatNumber(n: number): string {
-  return n.toLocaleString();
+  return n.toLocaleString(getLocale());
 }
 
 function formatCost(costUsd: number | null): string {
@@ -70,7 +71,6 @@ export default function DashboardView({
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
     void (async () => {
       const entries: DashboardLogEntry[] = [];
       const usageByBot: Record<string, { today?: { inputTokens?: number; outputTokens?: number; costUsd?: number | null } }> = {};
@@ -163,46 +163,63 @@ export default function DashboardView({
         },
       ]
     : [];
+  const maxToolCalls = stats
+    ? Math.max(1, ...stats.topToolsToday.map((row) => row.calls))
+    : 1;
 
   return (
-    <main className="main dashboard-view" data-testid="dashboard-view" aria-labelledby="dashboard-heading">
-      <header className="dashboard-view__header">
-        <h2 id="dashboard-heading">{t('dashboard.title')}</h2>
-        <button type="button" className="btn secondary dashboard-view__back" onClick={onBack}>
-          {t('dashboard.back')}
-        </button>
+    <main className="main dashboard-view" data-testid="dashboard-view" aria-busy={loading}>
+      <header className="dashboard-header">
+        <div className="dashboard-heading">
+          <h2>{t('dashboard.title')}</h2>
+        </div>
+        <div className="dashboard-header-actions">
+          <button type="button" className="btn secondary dashboard-header-button" onClick={onOpenEventLog}>
+            {t('dashboard.openEventLog')}
+          </button>
+          <button type="button" className="btn secondary dashboard-header-button" onClick={onBack}>
+            {t('dashboard.back')}
+          </button>
+        </div>
       </header>
 
       {loading && (
-        <p className="dashboard-view__loading" role="status" aria-live="polite">
-          {t('dashboard.loading')}
-        </p>
+        <div className="dashboard-loading" role="status" aria-live="polite" aria-atomic="true" data-testid="dashboard-loading">
+          <span className="dashboard-loading-indicator" aria-hidden="true" />
+          <span>{t('dashboard.loading')}</span>
+          <div className="dashboard-skeleton-grid" aria-hidden="true">
+            {Array.from({ length: 6 }, (_, index) => (
+              <span key={index} className="dashboard-skeleton-card" />
+            ))}
+          </div>
+        </div>
       )}
 
       {!loading && stats && (
         <>
-          <section className="dashboard-card-grid" aria-label={t('dashboard.title')}>
+          <section className="dashboard-metrics" aria-label={t('dashboard.title')}>
             {cards.map((card) => {
               const content = (
                 <>
-                  <span className="dashboard-card__label">{card.label}</span>
-                  <strong className="dashboard-card__value">{card.value}</strong>
-                  {card.hint && <span className="dashboard-card__hint">{card.hint}</span>}
+                  <span className="dashboard-metric-label">{card.label}</span>
+                  <span className="dashboard-metric-value">{card.value}</span>
+                  {card.hint && <span className="dashboard-metric-hint">{card.hint}</span>}
                 </>
               );
+
               return card.onClick ? (
                 <button
                   key={card.label}
                   type="button"
-                  className="dashboard-card dashboard-card--action"
+                  className="dashboard-metric dashboard-metric-action"
                   data-testid="dashboard-card"
-                  aria-label={`${card.label}: ${card.value}`}
                   onClick={card.onClick}
                 >
                   {content}
+                  <span className="dashboard-metric-action-mark" aria-hidden="true">↗</span>
                 </button>
               ) : (
-                <article key={card.label} className="dashboard-card" data-testid="dashboard-card">
+                <article key={card.label} className="dashboard-metric" data-testid="dashboard-card">
                   {content}
                 </article>
               );
@@ -210,37 +227,58 @@ export default function DashboardView({
           </section>
 
           <div className="dashboard-detail-grid">
-            <section className="dashboard-section" aria-labelledby="dashboard-tools-heading">
-              <h3 id="dashboard-tools-heading">{t('dashboard.topToolsToday')}</h3>
+            <section className="dashboard-panel" aria-labelledby="dashboard-tools-heading">
+              <div className="dashboard-panel-header">
+                <h3 id="dashboard-tools-heading">{t('dashboard.topToolsToday')}</h3>
+              </div>
               {stats.topToolsToday.length === 0 ? (
-                <p className="empty">{t('dashboard.noToolCallsToday')}</p>
+                <p className="dashboard-empty">{t('dashboard.noToolCallsToday')}</p>
               ) : (
-                <ul className="dashboard-tool-list">
-                  {stats.topToolsToday.map((row) => (
-                    <li key={row.tool} className="dashboard-tool-row">
-                      <code className="dashboard-tool-name">{row.tool}</code>
-                      <span className="dashboard-tool-count">
-                        {t('dashboard.callsCount', { count: String(row.calls) })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <ol className="dashboard-tools-list">
+                  {stats.topToolsToday.map((row, index) => {
+                    const share = Math.max(4, Math.round((row.calls / maxToolCalls) * 100));
+                    return (
+                      <li key={row.tool} className="dashboard-tool-row">
+                        <span className="dashboard-tool-rank" aria-hidden="true">{index + 1}</span>
+                        <div className="dashboard-tool-content">
+                          <div className="dashboard-tool-summary">
+                            <code className="dashboard-tool-name">{row.tool}</code>
+                            <span className="dashboard-tool-count">
+                              {t('dashboard.callsCount', { count: String(row.calls) })}
+                            </span>
+                          </div>
+                          <div className="dashboard-tool-track" aria-hidden="true">
+                            <span className="dashboard-tool-fill" style={{ width: `${share}%` }} />
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </section>
 
-            <section className="dashboard-section" aria-labelledby="dashboard-bots-heading">
-              <h3 id="dashboard-bots-heading">{t('dashboard.perBotToday')}</h3>
+            <section className="dashboard-panel" aria-labelledby="dashboard-bots-heading">
+              <div className="dashboard-panel-header">
+                <h3 id="dashboard-bots-heading">{t('dashboard.perBotToday')}</h3>
+              </div>
               {stats.runsTodayByBot.length === 0 ? (
-                <p className="empty">{t('dashboard.noBots')}</p>
+                <p className="dashboard-empty">{t('dashboard.noBots')}</p>
               ) : (
-                <div className="dashboard-table-wrap" role="region" tabIndex={0} aria-label={t('dashboard.perBotToday')}>
+                <div
+                  className="dashboard-table-wrap"
+                  role="region"
+                  aria-label={t('dashboard.perBotToday')}
+                  tabIndex={0}
+                >
                   <table className="dashboard-table">
+                    <caption className="dashboard-sr-only">{t('dashboard.perBotToday')}</caption>
                     <thead>
                       <tr>
                         <th scope="col">{t('dashboard.botColumn')}</th>
-                        <th scope="col" className="dashboard-table__number">{t('dashboard.runsColumn')}</th>
-                        <th scope="col" className="dashboard-table__number">{t('dashboard.toolCallsColumn')}</th>
-                        <th scope="col" className="dashboard-table__number">{t('dashboard.errorsColumn')}</th>
+                        <th scope="col">{t('dashboard.runsColumn')}</th>
+                        <th scope="col">{t('dashboard.toolCallsColumn')}</th>
+                        <th scope="col">{t('dashboard.errorsColumn')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -255,9 +293,9 @@ export default function DashboardView({
                               {botName(row.botId)}
                             </button>
                           </td>
-                          <td className="dashboard-table__number">{row.runs}</td>
-                          <td className="dashboard-table__number">{row.toolCalls}</td>
-                          <td className="dashboard-table__number">{row.errors}</td>
+                          <td className="dashboard-table-number">{formatNumber(row.runs)}</td>
+                          <td className="dashboard-table-number">{formatNumber(row.toolCalls)}</td>
+                          <td className="dashboard-table-number">{formatNumber(row.errors)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -266,16 +304,6 @@ export default function DashboardView({
               )}
             </section>
           </div>
-
-          <footer className="dashboard-view__footer">
-            <button
-              type="button"
-              className="btn secondary dashboard-view__event-log"
-              onClick={onOpenEventLog}
-            >
-              {t('dashboard.openEventLog')}
-            </button>
-          </footer>
         </>
       )}
     </main>
