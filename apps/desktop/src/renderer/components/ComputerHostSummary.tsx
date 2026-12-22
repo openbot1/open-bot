@@ -5,6 +5,8 @@ import './ComputerHostSummary.css';
 
 interface Props {
   profile: MachineProfileView;
+  lastUpdatedAt: number | null;
+  stale: boolean;
 }
 
 function formatBytes(bytes: number): string {
@@ -42,8 +44,9 @@ function ResourceMeter({ label, value, valueText, testId }: ResourceMeterProps) 
  * Read-only host diagnostics for Computers. Keeps host capacity information
  * scannable without changing probe/IPC ownership or allocation policy.
  */
-export default function ComputerHostSummary({ profile }: Props) {
+export default function ComputerHostSummary({ profile, lastUpdatedAt, stale }: Props) {
   const t = useT();
+  const lastUpdatedLabel = lastUpdatedAt === null ? null : new Date(lastUpdatedAt).toLocaleString();
   // loadPerCore is the one-minute load average divided by logical cores,
   // not CPU utilization. Present the ratio as a number, never as a percent bar.
   const cpuLoadPerCore = profile.cpu.loadPerCore === null || !Number.isFinite(profile.cpu.loadPerCore)
@@ -64,6 +67,20 @@ export default function ComputerHostSummary({ profile }: Props) {
             : t('computers.virtualizationUnsupported')}
         </span>
       </header>
+
+      <p
+        className={`computer-host-summary__freshness${stale ? ' computer-host-summary__freshness--stale' : ''}`}
+        data-testid="computer-host-freshness"
+        data-stale={stale ? 'true' : 'false'}
+        role={stale ? 'status' : undefined}
+        aria-live={stale ? 'polite' : undefined}
+      >
+        {lastUpdatedLabel === null
+          ? t('computers.probing')
+          : stale
+            ? t('computers.hostProbeStale', { time: lastUpdatedLabel })
+            : t('computers.hostProbeLastUpdated', { time: lastUpdatedLabel })}
+      </p>
 
       <div className="computer-host-summary__grid">
         <section className="computer-host-summary__card" data-testid="computer-host-cpu">
