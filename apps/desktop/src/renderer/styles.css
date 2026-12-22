@@ -433,3 +433,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .sidebar.collapsed .bot-actions-wrap { display: none; }
 @media (max-width: 900px) { .chat-body > .msg, .chat-body > .tool-card { max-width: 92%; } }
 @media (max-width: 720px) { .chat-body > .msg, .chat-body > .tool-card { max-width: 100%; } }
+
+/* Collapsed rail: keep the expand toggle reachable; nav dropdown
+ * escapes the 64px rail instead of being clipped by overflow-x. */
+.sidebar.collapsed .sidebar-collapse-toggle { display: inline-flex; }
+.sidebar.collapsed .sidebar-nav-dropdown {
+  position: fixed; left: 72px; bottom: 56px; width: 260px; right: auto;
+}

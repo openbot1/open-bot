@@ -104,3 +104,9 @@ test('collapsed rail hides row actions; bot menu is a real menu', () => {
   assert.match(s, /role="menuitem"/);
   assert.match(s, /aria-label=\{t\('sidebar\.createBot'\)\}/);
 });
+
+test('collapsed rail keeps expand toggle and nav dropdown escapes rail', () => {
+  const css = read(`${R}/styles.css`);
+  assert.match(css, /\.sidebar\.collapsed \.sidebar-collapse-toggle \{ display: inline-flex; \}/);
+  assert.match(css, /\.sidebar\.collapsed \.sidebar-nav-dropdown \{[^}]*position: fixed/);
+});

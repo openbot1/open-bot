@@ -217,7 +217,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           <h1>Open Bot</h1>
         </div>
         <button
-          className="icon-btn-quiet"
+          className="icon-btn-quiet sidebar-collapse-toggle"
           data-testid="sidebar-collapse-toggle"
           title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
@@ -464,6 +464,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           aria-haspopup="menu"
           onClick={() => setNavOpen((v) => !v)}
           title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
+          aria-label={t('sidebar.navMenu')}
         >
           {collapsed ? <Icon name="dots" size={16} /> : t('sidebar.navMenu')}
         </button>
