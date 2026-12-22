@@ -204,6 +204,7 @@ test('real Electron Computers route renders host resources and responsive access
     + 'capabilities: !!root.querySelector("[data-testid=\\"computer-host-capabilities\\"]"),'
     + 'freshness: !!root.querySelector("[data-testid=\\"computer-host-freshness\\"]"),'
     + 'freshnessIsFresh: root.querySelector("[data-testid=\\"computer-host-freshness\\"]")?.getAttribute("data-stale") === "false",'
+    + 'freshnessHasProbeTime: /\\d{1,2}\\D+\\d{1,2}/.test(root.querySelector("[data-testid=\\"computer-host-freshness\\"]")?.textContent || ""),'
     + 'memoryMeter: !!root.querySelector("[data-testid=\\"computer-host-memory-used\\"]"),'
     + 'metersAccessible: meters.length > 0 && meters.every((m) => m.getAttribute("aria-label")'
     + ' && m.getAttribute("aria-valuemin") === "0" && m.getAttribute("aria-valuemax") === "100"'
@@ -221,6 +222,7 @@ test('real Electron Computers route renders host resources and responsive access
     capabilities: true,
     freshness: true,
     freshnessIsFresh: true,
+    freshnessHasProbeTime: true,
     memoryMeter: true,
     metersAccessible: true,
   }, 'real host probe renders four summary cards and bounded accessible resource meters');
