@@ -5,7 +5,6 @@ import './ComputerHostSummary.css';
 
 interface Props {
   profile: MachineProfileView;
-  lastUpdatedAt: number | null;
   stale: boolean;
 }
 
@@ -44,9 +43,10 @@ function ResourceMeter({ label, value, valueText, testId }: ResourceMeterProps) 
  * Read-only host diagnostics for Computers. Keeps host capacity information
  * scannable without changing probe/IPC ownership or allocation policy.
  */
-export default function ComputerHostSummary({ profile, lastUpdatedAt, stale }: Props) {
+export default function ComputerHostSummary({ profile, stale }: Props) {
   const t = useT();
-  const lastUpdatedLabel = lastUpdatedAt === null ? null : new Date(lastUpdatedAt).toLocaleString();
+  const probeTimestamp = Date.parse(profile.probedAt);
+  const lastUpdatedLabel = Number.isFinite(probeTimestamp) ? new Date(probeTimestamp).toLocaleString() : null;
   // loadPerCore is the one-minute load average divided by logical cores,
   // not CPU utilization. Present the ratio as a number, never as a percent bar.
   const cpuLoadPerCore = profile.cpu.loadPerCore === null || !Number.isFinite(profile.cpu.loadPerCore)
@@ -76,7 +76,7 @@ export default function ComputerHostSummary({ profile, lastUpdatedAt, stale }: P
         aria-live={stale ? 'polite' : undefined}
       >
         {lastUpdatedLabel === null
-          ? t('computers.probing')
+          ? t('computers.hostProbeTimeUnavailable')
           : stale
             ? t('computers.hostProbeStale', { time: lastUpdatedLabel })
             : t('computers.hostProbeLastUpdated', { time: lastUpdatedLabel })}
