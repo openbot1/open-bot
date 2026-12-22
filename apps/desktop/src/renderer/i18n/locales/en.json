@@ -799,6 +799,7 @@
   "chat.attachmentTruncated": "(Truncated: only the first {taken} were included — original file {total}.)",
   "chat.autoApprove": "auto-approve tools",
   "chat.closeImagePreview": "Close image preview",
+  "chat.codeBlockRegion": "Scrollable code block",
   "chat.copiedCode": "Copied",
   "chat.copiedMessage": "Copied",
   "chat.copyCode": "Copy code",
