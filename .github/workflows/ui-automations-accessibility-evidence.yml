@@ -1,0 +1,64 @@
+name: Automations keyboard and accessibility-tree evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/AutomationsView.tsx"
+      - "apps/desktop/src/renderer/components/AutomationsView.css"
+      - "tests/confirm-modal-automations-smoke.test.mjs"
+      - "tests/automations-workspace-accessibility-v1.test.mjs"
+      - ".github/workflows/ui-automations-accessibility-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automations-accessibility-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  accessibility:
+    name: real Electron keyboard input and Chromium accessibility tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+      - name: Install dependencies and Electron
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify versions and build the application
+        run: |
+          npm run version:check
+          npm run build
+      - name: Exercise real keyboard input and capture accessibility tree
+        env:
+          A11Y_EVIDENCE: "1"
+          A11Y_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/confirm-modal-automations-smoke.test.mjs
+      - name: Verify keyboard and accessibility evidence files
+        if: always()
+        shell: bash
+        run: |
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-keyboard-evidence.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-arrow-right.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-arrow-left.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-end.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-home.json
+      - name: Upload real keyboard and accessibility-tree evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: automations-keyboard-accessibility-tree
+          path: artifacts/ui-acceptance/automations-accessibility/*.json
+          if-no-files-found: error
+          retention-days: 14
