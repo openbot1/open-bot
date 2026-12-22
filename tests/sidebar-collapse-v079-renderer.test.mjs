@@ -315,7 +315,6 @@ test('renderer: conversation create, rename and delete are wired to owner callba
   assert.ok(accessibleDialog.description.length > 0, 'confirmation has programmatic description');
   assert.equal(accessibleDialog.focusedCancel, true, 'safe Cancel control receives initial focus');
 
-  document; // keep this test's following Escape interaction expressed only through renderer evaluation
   assert.equal(await evalJs('(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()'),
     true, 'dispatch Escape to the renderer');
   await waitFor('!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
