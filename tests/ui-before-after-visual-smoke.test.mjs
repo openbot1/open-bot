@@ -180,6 +180,25 @@ async function capture(fileName, width, height, mobile) {
   await cdp.cdpCall('Page.enable');
   const result = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   assert.ok(result?.data, 'Chromium screenshot bytes must exist for ' + fileName);
+
+  // The replacement workbench starts with a genuinely collapsed mobile drawer.
+  // Verify the ARIA state matches visibility, then exercise open/close before
+  // leaving the captured viewport. The legacy main-before shell is unaffected.
+  if (mobile) {
+    const hasWorkbenchDrawer = await evalJs('!!document.querySelector(".workspace-sidebar")');
+    if (hasWorkbenchDrawer) {
+      assert.equal(await evalJs('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded")'), 'false', 'collapsed mobile drawer announces collapsed state');
+      assert.equal(await evalJs('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0'), false, 'collapsed mobile drawer does not consume viewport space');
+      await evalJs('(() => { document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.click(); return true; })()');
+      await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"', 3_000, 'mobile drawer to expand');
+      assert.equal(await evalJs('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0'), true, 'expanded mobile drawer reveals the controlled routes');
+      assert.ok(await evalJs('document.querySelectorAll(".workspace-primary-nav .workspace-nav-row").length >= 7'), 'expanded mobile drawer exposes all primary routes');
+      await evalJs('(() => { document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.click(); return true; })()');
+      await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"', 3_000, 'mobile drawer to collapse');
+      assert.equal(await evalJs('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0'), false, 'collapsed mobile drawer hides the controlled routes again');
+    }
+  }
+
   const outputDir = path.join(HARNESS_REPO, 'artifacts', 'ui-acceptance', 'before-after');
   fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(path.join(outputDir, fileName), Buffer.from(result.data, 'base64'));
