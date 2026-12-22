@@ -46,7 +46,7 @@ test('deleting a bot removes only that bot\'s cached Voice v26 snapshots', () =>
   assert.match(main, /function forgetVoiceV26StatusesForBot\(botId: string\): void \{\s*for \(const \[key, entry\] of voiceV26StatusSnapshots\) \{\s*if \(entry\.botId === botId\) voiceV26StatusSnapshots\.delete\(key\);\s*\}\s*\}/);
   assert.match(
     main,
-    /registerMainWindowIpcHandler\('bots:delete'[\s\S]*?settings\.bots = settings\.bots\.filter\(\(b\) => b\.id !== id\);\s*\/\/ A deleted bot must not leave orphaned Voice v26 rows in the read-only workspace\.\s*forgetVoiceV26StatusesForBot\(id\);/,
+    /registerMainWindowIpcHandler\('bots:delete'[\s\S]*?voiceSessions\.delete\(id\);\s*forgetVoiceV26StatusesForBot\(id\);[\s\S]*?if \(bot\)\s*\{/,
   );
 });
 
