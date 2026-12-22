@@ -191,6 +191,30 @@ test('real Electron Computers route renders host resources and responsive access
     + ' && !!document.querySelector("[data-testid=\\"computer-host-memory\\"]")',
   45_000, 'real host probe and CPU/RAM summary cards');
 
+  const workspace = await evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\\"computers-workspace\\\"]");'
+    + 'if (!root) return null;'
+    + 'const sections = [...root.querySelectorAll(".computers-view__section")];'
+    + 'const hero = root.querySelector(".computers-view__hero");'
+    + 'const tableRegions = [...root.querySelectorAll(".computers-view__table-wrap")];'
+    + 'return { heading: root.querySelector("h1")?.textContent.trim() ?? "",'
+    + 'hero: !!hero, liveNote: !!root.querySelector(".computers-view__live-note"),'
+    + 'sections: sections.length,'
+    + 'sectionHeadingsNamed: sections.every((section) => { const id = section.getAttribute("aria-labelledby"); return !!id && !!document.getElementById(id); }),'
+    + 'hasBackendCards: root.querySelectorAll(".computers-view__backend-grid > li").length > 0,'
+    + 'tableRegionsNamed: tableRegions.every((region) => region.getAttribute("role") === "region" && region.tabIndex === 0 && !!region.getAttribute("aria-label")),'
+    + 'rootFits: root.scrollWidth <= root.clientWidth };'
+    + '})()');
+  assert.ok(workspace, 'Computers route exposes a dedicated workspace root');
+  assert.ok(workspace.heading.length > 0, 'workspace has a visible page heading');
+  assert.equal(workspace.hero, true, 'workspace has a title and back-navigation hero');
+  assert.equal(workspace.liveNote, true, 'refresh cadence remains visible');
+  assert.ok(workspace.sections >= 4, 'host, backend, plan, queue and allocation surfaces are sectioned');
+  assert.equal(workspace.sectionHeadingsNamed, true, 'each workspace section has an accessible named heading');
+  assert.equal(workspace.hasBackendCards, true, 'backend availability is presented as capability cards');
+  assert.equal(workspace.tableRegionsNamed, true, 'wide tables remain named and keyboard focusable');
+  assert.equal(workspace.rootFits, true, 'desktop workspace has no horizontal overflow');
+
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
     + 'if (!root) return null;'
