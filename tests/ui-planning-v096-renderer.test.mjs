@@ -19,7 +19,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -29,7 +29,11 @@ import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9690 + (process.pid % 150);
+const PLAN_VIEW_CSS = fs.readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/PlanView.css'),
+  'utf8',
+);
+const USER_DATA_DIR = path.join(os.tmpdir(), 'open-bot-ui-planning-v096-profile-' + process.pid);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -43,6 +47,19 @@ let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
+let stderr = '';
+
+function readDevToolsPort() {
+  try {
+    const contents = fs.readFileSync(path.join(USER_DATA_DIR, 'DevToolsActivePort'), 'utf8');
+    const firstLine = contents.split(/\r?\n/, 1)[0] ?? '';
+    const port = Number.parseInt(firstLine, 10);
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -88,17 +105,44 @@ function attachWs(pageUrl) {
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let lastError = 'DevToolsActivePort has not been published';
+  let observedTargets = [];
   while (Date.now() < deadline) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      throw new Error(
+        `Electron exited before its CDP page target (code=${child.exitCode}, signal=${child.signalCode}). stderr: ${stderr}`,
+      );
     }
-    await sleep(500);
+    let port = null;
+    try {
+      port = readDevToolsPort();
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    if (port !== null) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) {
+          lastError = `DevTools /json/list returned HTTP ${response.status}`;
+        } else {
+          const list = await response.json();
+          observedTargets = list.map((target) => ({ type: target.type, url: target.url }));
+          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+          lastError = 'DevTools is live but the harness.html page target is absent';
+        }
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    await sleep(250);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; last error: ${lastError}; targets: ${JSON.stringify(observedTargets)}; stderr: ${stderr}`,
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -107,7 +151,7 @@ async function connectCdp() {
     if (ok) return;
     await sleep(500);
   }
-  throw new Error('harness did not expose __mountDashboard/__mountPlan within 30s');
+  throw new Error(`harness did not expose __mountDashboard/__mountPlan within 30s; renderer exceptions: ${pageExceptions.join(' | ')}`);
 }
 
 async function launchHarness() {
@@ -127,8 +171,11 @@ app.whenReady().then(() => {
 `, 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UI planning v0.96 harness</title>
 <link rel="stylesheet" href="./styles.css">
+<style id="plan-view-styles">${PLAN_VIEW_CSS}</style>
+<style>#root { display: flex; width: 100vw; height: 100vh; min-width: 0; }</style>
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -136,7 +183,6 @@ app.whenReady().then(() => {
     path.join(REPO, 'apps/desktop/src/renderer/styles.css'),
     path.join(tmpDir, 'styles.css'),
   );
-  await build({
     entryPoints: [path.join(REPO, 'tests', 'fixtures', 'ui-planning-v096-harness.tsx')],
     bundle: true,
     format: 'iife',
@@ -146,24 +192,53 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
+  fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+  stderr = '';
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${USER_DATA_DIR}`], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-8000); });
   await connectCdp();
 }
 
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
+  for (const item of pending.values()) {
+    clearTimeout(item.timer);
+  }
   pending.clear();
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  const waitForExit = (timeoutMs) => new Promise((resolve) => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return resolve(true);
+    const timer = setTimeout(() => { proc.off('exit', onExit); resolve(false); }, timeoutMs);
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    proc.once('exit', onExit);
+  });
+  const signalTree = (signal) => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    if (process.platform === 'win32') {
+      try {
+        execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+          stdio: 'ignore', timeout: 10000, windowsHide: true,
+        });
+      } catch { try { proc.kill(signal); } catch { /* process already exited */ } }
+      return;
+    }
+    try { process.kill(-proc.pid, signal); }
+    catch { try { proc.kill(signal); } catch { /* process already exited */ } }
+  };
+  signalTree('SIGTERM');
+  if (!(await waitForExit(5000))) {
+    signalTree('SIGKILL');
+    await waitForExit(5000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -209,6 +284,7 @@ test.before(async () => {
 
 test.after(async () => {
   await quitApp();
+  fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
   fs.rmSync(tmpDir, { recursive: true, force: true });
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
@@ -304,4 +380,51 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
   );
   await waitFor(bodyHas('1/3'), 10_000, 'progress moves to 1/3');
   assert.ok(await evalJs(bodyHas('xong')), 'completed step shows the done status');
+});
+
+test('renderer: Planner workspace adapts at desktop, tablet and phone widths', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSeededPlan()`), true, 'mounting seeded PlanView');
+  await waitFor(bodyHas('Seeded plan'), 10_000, 'seeded plan to mount');
+  await waitFor(`!!document.querySelector('.plan-workspace')`, 10_000, 'Planner workspace to mount');
+
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 1200, height: 800, deviceScaleFactor: 1, mobile: false,
+  });
+  const desktopColumns = await evalJs(
+    `getComputedStyle(document.querySelector('.plan-workspace')).gridTemplateColumns`,
+  );
+  assert.equal(desktopColumns.trim().split(/\s+/).length, 2, 'desktop shows authoring and detail columns');
+
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 800, height: 900, deviceScaleFactor: 1, mobile: false,
+  });
+  const tablet = await evalJs(`(() => ({
+    workspace: getComputedStyle(document.querySelector('.plan-workspace')).gridTemplateColumns,
+    sidebar: getComputedStyle(document.querySelector('.plan-sidebar')).gridTemplateColumns,
+  }))()`);
+  assert.equal(tablet.workspace.trim().split(/\s+/).length, 1, 'tablet stacks authoring above detail');
+  assert.equal(tablet.sidebar.trim().split(/\s+/).length, 2, 'tablet keeps compact authoring panels side by side');
+
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+  });
+  const phone = await evalJs(`(() => {
+    const workspace = document.querySelector('.plan-workspace');
+    const sidebar = document.querySelector('.plan-sidebar');
+    const selected = document.querySelector('[data-testid="plan-row"]');
+    const progress = document.querySelector('[role="progressbar"]');
+    return {
+      workspaceColumns: getComputedStyle(workspace).gridTemplateColumns,
+      sidebarColumns: getComputedStyle(sidebar).gridTemplateColumns,
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      selected: selected?.getAttribute('aria-pressed'),
+      progressName: progress?.getAttribute('aria-labelledby'),
+    };
+  })()`);
+  assert.equal(phone.workspaceColumns.trim().split(/\s+/).length, 1, 'phone uses one workspace column');
+  assert.equal(phone.sidebarColumns.trim().split(/\s+/).length, 1, 'phone stacks authoring panels; layout=' + JSON.stringify(phone));
+  assert.ok(phone.documentWidth <= phone.viewportWidth + 1, 'phone layout has no horizontal page overflow');
+  assert.equal(phone.selected, 'true', 'selected plan remains exposed to assistive technology');
+  assert.equal(phone.progressName, 'plan-progress-summary', 'progress bar remains named by its visible summary');
 });
