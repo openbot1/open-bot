@@ -71,7 +71,7 @@ jobs:
       - name: Install Linux display/test dependencies
         run: bash .github/scripts/install-linux-test-deps.sh
       - name: Run real Electron UI acceptance and capture screenshots
-        run: xvfb-run -a node --test tests/skills-view-v066b-smoke.test.mjs
+        run: xvfb-run -a node --test tests/onboarding-professional-first-run.test.mjs tests/skills-view-v066b-smoke.test.mjs
       - name: Verify the complete visual evidence matrix
         if: always()
         shell: bash

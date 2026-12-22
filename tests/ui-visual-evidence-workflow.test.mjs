@@ -11,7 +11,7 @@ test('UI screenshot evidence workflow is read-only and uses immutable action pin
   assert.ok(workflow.includes('actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38'));
   assert.ok(workflow.includes('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'));
   assert.ok(workflow.includes('npm run build'));
-  assert.ok(workflow.includes('xvfb-run -a node --test tests/skills-view-v066b-smoke.test.mjs'));
+  assert.ok(workflow.includes('xvfb-run -a node --test tests/onboarding-professional-first-run.test.mjs tests/skills-view-v066b-smoke.test.mjs'));
   assert.ok(workflow.includes('artifacts/ui-acceptance/*.png'));
   assert.ok(workflow.includes('retention-days: 14'));
   assert.ok(workflow.includes('if-no-files-found: error'), 'missing visual evidence must fail the workflow');

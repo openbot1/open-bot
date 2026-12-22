@@ -167,6 +167,55 @@ async function waitFor(expression, timeoutMs, label) {
   throw new Error(`timed out waiting for: ${label} (last value: ${JSON.stringify(last)})`);
 }
 
+async function sendCdp(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after ${JS_TIMEOUT_MS}ms`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function captureUiEvidence(filename, width, height, { scrollActions = false } = {}) {
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+    screenWidth: width,
+    screenHeight: height,
+  });
+  await sleep(180);
+  if (scrollActions) {
+    const revealed = await evalJs(`(() => {
+      const actions = document.querySelector('.onboarding-actions');
+      if (!actions) return false;
+      actions.scrollIntoView({ block: 'end', inline: 'nearest' });
+      return true;
+    })()`);
+    assert.equal(revealed, true, 'mobile onboarding actions must remain reachable for visual evidence');
+    await sleep(180);
+  }
+  const screenshot = await sendCdp('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+    captureBeyondViewport: true,
+  });
+  assert.ok(screenshot.data, `Chromium must return screenshot bytes for ${filename}`);
+  const outputDirectory = path.join(REPO, 'artifacts', 'ui-acceptance');
+  fs.mkdirSync(outputDirectory, { recursive: true });
+  const outputPath = path.join(outputDirectory, filename);
+  fs.writeFileSync(outputPath, Buffer.from(screenshot.data, 'base64'));
+  assert.ok(fs.statSync(outputPath).size > 0, `visual evidence must be non-empty: ${filename}`);
+}
+
 async function clickButtonByText(text) {
   return evalJs(`(() => {
     const b = [...document.querySelectorAll('button')].find((el) => el.textContent.includes(${JSON.stringify(text)}));
@@ -213,6 +262,14 @@ test.after(async () => {
 test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay }, async () => {
   // Fresh profile → onboarding → one-click sample bot.
   await waitFor(`!!document.querySelector('.onboarding')`, 30_000, 'onboarding on a fresh profile');
+  await sendCdp('Page.enable');
+  await captureUiEvidence('onboarding-1280.png', 1280, 900);
+  await captureUiEvidence('onboarding-960.png', 960, 900);
+  await captureUiEvidence('onboarding-800.png', 800, 900);
+  await captureUiEvidence('onboarding-390.png', 390, 844);
+  await captureUiEvidence('onboarding-390-actions.png', 390, 844, { scrollActions: true });
+  await sendCdp('Emulation.clearDeviceMetricsOverride');
+  await sleep(250);
   assert.equal(await clickButtonByText('Tạo bot mẫu'), true, 'clicking the sample-bot button');
   await waitFor(
     `!document.querySelector('.onboarding') && !!document.querySelector('.chat-input textarea')`,
@@ -229,6 +286,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'picking Skills in the menu',
   );
   await waitFor(`document.body.textContent.includes('code-review')`, 15_000, 'builtin skills to list');
+  await captureUiEvidence('skills-list.png', 1280, 900);
 
   // View the full SKILL.md of a builtin skill.
   assert.equal(await clickTestId('skill-view-code-review'), true, 'clicking view content on code-review');
@@ -240,6 +298,7 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
   const content = await evalJs(`document.querySelector('[data-testid="skill-content"]').textContent`);
   assert.ok(content.includes('name: code-review'), 'panel shows the frontmatter');
   assert.ok(content.includes('description: Review code changes'), 'panel shows the description');
+  await captureUiEvidence('skills-code-review-detail.png', 1280, 900);
 
   // Install a new skill through the form.
   assert.equal(await typeInto('#skill-install-name', 'ghi-chep-nhanh'), true, 'typing the new skill name');
