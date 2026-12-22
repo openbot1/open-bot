@@ -330,6 +330,8 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     true, 'confirm conversation deletion');
   await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
     10_000, 'conversation deleted and original list count restored');
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-new\\\"]")'),
+    true, 'after deleting the active thread, focus returns to the persistent new-conversation action');
 
   // Exercise the native task disclosure with an actual keyboard Enter press.
   const focusedToolsToggle = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
