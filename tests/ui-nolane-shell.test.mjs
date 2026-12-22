@@ -23,7 +23,7 @@ test('workbench keeps primary destinations visible and removes the old grouped d
   assert.match(sidebar, /workspace-tools/);
   assert.match(sidebar, /workspace-tool-groups/);
   assert.match(sidebar, /<details className="workspace-tools" data-testid="workspace-tools">/);
-  assert.match(sidebar, /<summary data-testid="workspace-tools-toggle">/);
+  assert.match(sidebar, /<summary data-testid="workspace-tools-toggle" aria-label=\{t\('workspace\.allTools'\)\}>/);
   assert.doesNotMatch(sidebar, /navGroupMain|navGroupExplore|navGroupAdvanced|role="menu"/);
 
   const destinations = [
