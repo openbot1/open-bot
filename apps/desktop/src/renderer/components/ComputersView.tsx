@@ -364,64 +364,97 @@ export default function ComputersView({ bots, onBack }: Props) {
   const busy = probe?.busy || plan?.busy || false;
 
   return (
-    <div className="computers-view">
-      <button type="button" className="btn secondary" onClick={onBack}>
-        {t('computers.back')}
-      </button>
-      <h2>{t('computers.title')}</h2>
-      <p>{t('computers.intro')}</p>
-      <p>
-        <small>{t('computers.liveNote')}</small>
-      </p>
+    <main className="computers-view" data-testid="computers-workspace">
+      <header className="computers-view__hero">
+        <div className="computers-view__title-block">
+          <h1>{t('computers.title')}</h1>
+          <p className="computers-view__intro">{t('computers.intro')}</p>
+          <p className="computers-view__live-note">
+            <span aria-hidden="true" />
+            {t('computers.liveNote')}
+          </p>
+        </div>
+        <button type="button" className="btn secondary computers-view__back" onClick={onBack}>
+          {t('computers.back')}
+        </button>
+      </header>
 
-      {error && (
-        <p role="alert">
-          {error}{' '}
-          <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
-            {t('computers.retry')}
-          </button>
-        </p>
+      {(error || actionError || shedMessage || busy) && (
+        <div className="computers-view__alerts">
+          {error && (
+            <div className="computers-view__alert computers-view__alert--error" role="alert">
+              <span>{error}</span>
+              <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
+                {t('computers.retry')}
+              </button>
+            </div>
+          )}
+          {actionError && (
+            <p className="computers-view__alert computers-view__alert--error" role="alert">{actionError}</p>
+          )}
+          {shedMessage && (
+            <p className="computers-view__alert computers-view__alert--success" role="status" aria-live="polite">
+              {shedMessage}
+            </p>
+          )}
+          {busy && (
+            <div className="computers-view__alert computers-view__alert--busy" role="status" aria-live="polite">
+              <span>{t('computers.busy')}</span>
+              <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
+                {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
+              </button>
+            </div>
+          )}
+        </div>
       )}
-      {actionError && <p role="alert">{actionError}</p>}
-      {shedMessage && <p>{shedMessage}</p>}
 
-      {busy && (
-        <p role="alert">
-          {t('computers.busy')}{' '}
-          <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
-            {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
+      <section className="computers-view__section computers-view__section--host" aria-labelledby="computers-probe-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-probe-heading">{t('computers.probeTitle')}</h2>
+          </div>
+          <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
+            {t('computers.probeAgain')}
           </button>
-        </p>
-      )}
-
-      <section>
-        <h3>{t('computers.probeTitle')}</h3>
+        </div>
         {probeLoading ? (
-          <p>{t('computers.probing')}</p>
+          <p className="computers-view__empty">{t('computers.probing')}</p>
         ) : profile ? (
           <ComputerHostSummary profile={profile} stale={probeStale} />
         ) : null}
-        <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
-          {t('computers.probeAgain')}
-        </button>
       </section>
 
       {probe && (
-        <section>
-          <h3>{t('computers.backendsTitle')}</h3>
-          <ul>
+        <section className="computers-view__section" aria-labelledby="computers-backends-heading">
+          <div className="computers-view__section-heading">
+            <div>
+              <h2 id="computers-backends-heading">{t('computers.backendsTitle')}</h2>
+            </div>
+          </div>
+          <ul className="computers-view__backend-grid">
             {probe.backends.map((b) => (
-              <li key={b.kind}>
-                {b.kind} ({levelLabel(t, b.level)}):{' '}
-                {b.available ? t('computers.backendAvailable') : t('computers.backendUnavailable')} — {b.detail}
+              <li key={b.kind} data-available={b.available ? 'true' : 'false'}>
+                <div className="computers-view__backend-heading">
+                  <strong>{b.kind}</strong>
+                  <span>{levelLabel(t, b.level)}</span>
+                </div>
+                <span className="computers-view__backend-status">
+                  <span aria-hidden="true" />
+                  {b.available ? t('computers.backendAvailable') : t('computers.backendUnavailable')}
+                </span>
+                <p>{b.detail}</p>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      <section>
-        <h3>{t('computers.planTitle')}</h3>
+      <section className="computers-view__section" aria-labelledby="computers-plan-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-plan-heading">{t('computers.planTitle')}</h2>
+          </div>
+        </div>
         {bots.length === 0 ? (
           <p>{t('computers.noBots')}</p>
         ) : botsWithoutComputers.length === 0 ? (
@@ -502,20 +535,24 @@ export default function ComputersView({ bots, onBack }: Props) {
         )}
       </section>
 
-      <section>
-        <h3>{t('computers.queueTitle')}</h3>
-        <label>
+      <section className="computers-view__section" aria-labelledby="computers-queue-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-queue-heading">{t('computers.queueTitle')}</h2>
+          </div>
+        </div>
+        <label className="computers-view__auto-shed">
           <input
             type="checkbox"
             checked={queue?.autoShed ?? false}
             disabled={busyAction === 'auto-shed'}
             onChange={(e) => void handleSetAutoShed(e.target.checked)}
-          />{' '}
-          {t('computers.autoShedLabel')}
+          />
+          <span>
+            <strong>{t('computers.autoShedLabel')}</strong>
+            <small>{t('computers.autoShedHint')}</small>
+          </span>
         </label>
-        <p>
-          <small>{t('computers.autoShedHint')}</small>
-        </p>
         {!queue || queue.queue.length === 0 ? (
           <p>{t('computers.queueEmpty')}</p>
         ) : (
@@ -567,8 +604,12 @@ export default function ComputersView({ bots, onBack }: Props) {
         )}
       </section>
 
-      <section>
-        <h3>{t('computers.allocationsTitle')}</h3>
+      <section className="computers-view__section computers-view__section--allocations" aria-labelledby="computers-allocations-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-allocations-heading">{t('computers.allocationsTitle')}</h2>
+          </div>
+        </div>
         {computersLoading ? (
           <p>{t('computers.loading')}</p>
         ) : computers.length === 0 ? (
@@ -744,6 +785,6 @@ export default function ComputersView({ bots, onBack }: Props) {
           </div>
         )}
       </section>
-    </div>
+    </main>
   );
 }
