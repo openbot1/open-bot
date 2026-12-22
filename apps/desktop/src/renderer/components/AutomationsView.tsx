@@ -825,16 +825,16 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     automations.find((a) => a.id === automationId)?.name ?? automationId;
 
   /** History rows: stored runs plus one synthetic row per in-flight run.
-   * The store now also writes a `running` record at start for every
-   * source (scheduler/webhook/event/run-now), so a synthetic row is
-   * only added when no stored `running` record exists yet for that
-   * automation — otherwise the same run would show twice. */
-  const storedRunningAutomationIds = new Set(
-    allRuns.filter((r) => r.status === 'running').map((r) => r.automationId),
-  );
+   * The store appends the `running` record at start and updates that same
+   * id to its final status. An async history refresh can briefly land
+   * after the finished row while the component's local `running` map
+   * is still settling; ANY stored row is therefore authoritative and
+   * suppresses the synthetic fallback. This prevents a completed run
+   * from appearing twice as both a stored row and a stale local marker. */
+  const storedRunAutomationIds = new Set(allRuns.map((r) => r.automationId));
   const historyRows: HistoryRow[] = [
     ...Object.entries(running)
-      .filter(([automationId]) => !storedRunningAutomationIds.has(automationId))
+      .filter(([automationId]) => !storedRunAutomationIds.has(automationId))
       .map(([automationId, startedAt]): HistoryRow => ({
         id: `running:${automationId}`,
         automationId,
