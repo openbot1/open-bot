@@ -164,6 +164,25 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const t = useT();
   const [input, setInput] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const followLatestRef = useRef(true);
+  const firstMessageIdRef = useRef(messages[0]?.id ?? null);
+
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+    followLatestRef.current = nearBottom;
+    setShowJumpToLatest(!nearBottom);
+  };
+
+  const jumpToLatest = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    followLatestRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setShowJumpToLatest(false);
+  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -512,8 +531,23 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   onVoiceErrorRef.current = onVoiceError;
 
   useEffect(() => {
+    const firstMessageId = messages[0]?.id ?? null;
+    if (firstMessageIdRef.current !== firstMessageId) {
+      firstMessageIdRef.current = firstMessageId;
+      followLatestRef.current = true;
+      setShowJumpToLatest(false);
+    }
+  }, [messages]);
+
+  useEffect(() => {
     const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (followLatestRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    } else {
+      setShowJumpToLatest(true);
+    }
   }, [messages, toolEvents, status]);
 
   useEffect(() => {
@@ -1331,7 +1365,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           {t('chat.offline')}
         </div>
       )}
-      <div className="chat-body" ref={bodyRef}>
+      <div className="chat-body-wrap">
+        <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll}>
         {messages.length === 0 && (
           <div className="chat-empty" data-testid="chat-empty">
             <span
@@ -1475,6 +1510,17 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </div>
         )}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
+        </div>
+        {showJumpToLatest && (
+          <button
+            className="btn secondary chat-jump-latest"
+            type="button"
+            data-testid="chat-jump-to-latest"
+            onClick={jumpToLatest}
+          >
+            {t('chat.jumpToLatest')}
+          </button>
+        )}
       </div>
 
       <div className="chat-input">

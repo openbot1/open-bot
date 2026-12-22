@@ -799,6 +799,7 @@
   "chat.imageAttachedNote": "Đã đính kèm ảnh “{name}” ({size}) — bot chưa xem được ảnh, hãy mô tả nội dung ảnh bằng chữ.",
   "chat.imageUnavailable": "Không xem được ảnh — file đã mất hoặc hỏng.",
   "chat.inputPlaceholder": "Nhắn cho bot… (Enter để gửi, Shift+Enter để xuống dòng)",
+  "chat.jumpToLatest": "Đến tin nhắn mới nhất",
   "chat.mentionDocsDesc": "Chèn nội dung tài liệu trong workspace",
   "chat.mentionFilesDesc": "Chèn nội dung file trong workspace",
   "chat.noBotSelected": "Chọn một bot ở cột bên trái, hoặc tạo bot mới để bắt đầu trò chuyện.",

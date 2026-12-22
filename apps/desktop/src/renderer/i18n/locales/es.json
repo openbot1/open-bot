@@ -799,6 +799,7 @@
   "chat.imageAttachedNote": "Imagen adjunta “{name}” ({size}): el bot aún no puede ver imágenes, descríbela con palabras.",
   "chat.imageUnavailable": "Imagen no disponible: el archivo falta o está dañado.",
   "chat.inputPlaceholder": "Escribe al bot… (Intro para enviar, Mayús+Intro para una línea nueva)",
+  "chat.jumpToLatest": "Ir al mensaje más reciente",
   "chat.mentionDocsDesc": "Insertar el contenido de un documento del espacio de trabajo",
   "chat.mentionFilesDesc": "Insertar el contenido de un archivo del espacio de trabajo",
   "chat.noBotSelected": "Elige un bot en la columna izquierda o crea un bot nuevo para empezar a chatear.",

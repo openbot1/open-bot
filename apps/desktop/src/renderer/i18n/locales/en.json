@@ -799,6 +799,7 @@
   "chat.imageAttachedNote": "Attached image “{name}” ({size}) — the bot cannot view images yet, please describe the image in words.",
   "chat.imageUnavailable": "Image unavailable — the file is missing or damaged.",
   "chat.inputPlaceholder": "Message the bot… (Enter to send, Shift+Enter for a new line)",
+  "chat.jumpToLatest": "Jump to latest",
   "chat.mentionDocsDesc": "Insert the contents of a workspace doc",
   "chat.mentionFilesDesc": "Insert the contents of a workspace file",
   "chat.noBotSelected": "Pick a bot in the left column, or create a new bot to start chatting.",
