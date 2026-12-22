@@ -132,14 +132,33 @@ async function openRoute() {
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")',
     30_000, 'chat after sample-bot creation');
 
-  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open Tools & destinations');
-  await waitFor(
-    'document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
-    10_000,
-    'native Tools & destinations disclosure',
+  // The before/after workflow intentionally launches the PR base as a
+  // visual baseline. That historical base still has the old sidebar menu;
+  // the PR-after capture must use only the replacement workspace disclosure.
+  const baselineCapture = PREFIX.endsWith('-before');
+  let navRoot;
+  if (baselineCapture) {
+    assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open legacy baseline navigation');
+    await waitFor(
+      '!!document.querySelector("[data-testid=\\\"sidebar-nav-dropdown\\\"]")',
+      10_000,
+      'legacy baseline navigation dropdown',
+    );
+    navRoot = '[data-testid="sidebar-nav-dropdown"]';
+  } else {
+    assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open Tools & destinations');
+    await waitFor(
+      'document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
+      10_000,
+      'native Tools & destinations disclosure',
+    );
+    navRoot = '[data-testid="workspace-nav-scroll"]';
+  }
+  assert.equal(
+    await evalJs('(() => { const item = document.querySelector(' + JSON.stringify(navRoot + ' [data-nav-key="' + ROUTE + '"]') + '); if (!item) return false; item.click(); return true; })()'),
+    true,
+    'navigate to ' + ROUTE,
   );
-  assert.equal(await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\\"' + ROUTE + '\\\"]"); if (!item) return false; item.click(); return true; })()'),
-    true, 'navigate to ' + ROUTE);
   if (ROUTE === 'dashboard') {
     await waitFor('!!document.querySelector("[data-testid=\\\"dashboard-view\\\"]")', 30_000, 'Dashboard route');
   } else {
