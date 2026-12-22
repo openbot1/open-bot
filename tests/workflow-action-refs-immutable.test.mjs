@@ -18,10 +18,11 @@ function collectWorkflowFiles(directory) {
 const workflows = collectWorkflowFiles(workflowsDirectory).sort();
 const expected = new Map([
   ['actions/checkout', 'd23441a48e516b6c34aea4fa41551a30e30af803'],
-  ['actions/setup-node', '249970729cb0ef3589644e2896645e5dc5ba9c38'],
+  ['actions/setup-node', [
+    '249970729cb0ef3589644e2896645e5dc5ba9c38',
+    '48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e',
+  ]],
   ['actions/setup-python', 'ece7cb06caefa5fff74198d8649806c4678c61a1'],
-  // Existing workflows still use the audited v4 pin; packaged UI evidence
-  // uses the audited v7 pin. Both must remain full immutable commit SHAs.
   ['actions/upload-artifact', [
     'ea165f8d65b6e75b540449e92b4886f43607fa02',
     'cf430e030ddbb5b0abf93d22962f4752f3646cd9',

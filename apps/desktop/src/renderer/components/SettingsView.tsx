@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   ApiStatusView,
+  BrowserEgressStatusView,
   DetectedEnginesView,
   HookCommandView,
   HookLogView,
@@ -164,7 +165,10 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // v0.4: Vault + usage + limits + dream + performance.
   const [vaultSecrets, setVaultSecrets] = useState<Record<string, string[]>>({});
-  const [vaultStorageStatus, setVaultStorageStatus] = useState<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null>(null);
+  const [vaultStorageStatus, setVaultStorageStatus] = useState<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null>(null);
+  const [browserEgressStatus, setBrowserEgressStatus] = useState<BrowserEgressStatusView | null>(null);
+  const [browserEgressLoading, setBrowserEgressLoading] = useState(true);
+  const [browserEgressError, setBrowserEgressError] = useState('');
   const [usage, setUsage] = useState<SpendStatusData | null>(null);
   const [limits, setLimits] = useState<{ dailyUsd?: number; monthlyUsd?: number }>({});
   const [dream, setDream] = useState<{ enabled: boolean; idleMinutes: number }>({ enabled: false, idleMinutes: 15 });
@@ -1890,6 +1894,23 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
   };
 
+  const loadBrowserEgress = async () => {
+    setBrowserEgressLoading(true);
+    setBrowserEgressError('');
+    try {
+      const status = await window.openBot.getBrowserEgressStatus();
+      if (!status || typeof status.available !== 'boolean' || typeof status.reason !== 'string') {
+        throw new Error('Invalid Browser egress status response.');
+      }
+      setBrowserEgressStatus(status);
+    } catch {
+      setBrowserEgressStatus(null);
+      setBrowserEgressError(t('settings.browserEgressLoadError'));
+    } finally {
+      setBrowserEgressLoading(false);
+    }
+  };
+
   const loadVault = async () => {
     const showLoading = !vaultLoadedOnce.current;
     if (showLoading) {
@@ -1969,34 +1990,26 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // is independent and best-effort so one missing IPC does not block the rest.
   useEffect(() => {
     const loadExtras = async () => {
-      // Engine inventory is independent of the other Settings reads. Start it
-      // immediately so slow usage/plugin/history IPC cannot hold its loading
-      // state open after live engine snapshots have already populated cards.
-      void loadEngines();
-      await loadVault();
-      await loadUsage();
-      await loadLimits();
-      await loadDream();
-      await loadPerf();
-      await loadRegistry();
-      await loadOllama();
-      await loadApi();
-      await loadNoStorage();
-      await loadOnePasswordStatus();
-      await loadPlugins();
-      await loadHooks();
-      await loadHookCommands();
-      await loadTestGate();
-      await loadHookLog();
-      await loadAutoApproveRules();
-      await loadAuth();
-    };
-    void loadExtras();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // Engine inventory can populate independently of slower Vault/plugin/history IPC.
+    // Starting it first keeps Engine cards responsive without blocking the rest of Settings.
+    void loadEngines();
+    await loadBrowserEgress();
+    await loadVault();
+    await loadUsage();
+    await loadLimits();
+    await loadDream();
+    await loadPerformance();
+    await loadPlugins();
+    await loadMcp();
+    await loadComposio();
+    await loadUpdates();
+    await loadNotifications();
+    await loadTestGate();
+    await loadHookLog();
+    await loadAutoApproveRules();
+    await loadAuth();
+  };
 
-  // M3: live engines snapshot pushed by main after redetect, toggle,
-  // or a custom CLI change — refresh this list without a reload.
   useEffect(() => {
     if (typeof window.openBot.onEnginesChanged !== 'function') return undefined;
     return window.openBot.onEnginesChanged((snapshot) =>
@@ -2114,6 +2127,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     connectorMessage, connectorBusy, startConnector,
     updateInfo, checkingUpdate, checkUpdate, openUpdateDownload, updateStatus, updateTrack,
     changeUpdateTrack, updateStatusError, updateStatusLoading, reloadUpdateStatus: loadUpdateStatus,
+    browserEgressStatus, browserEgressLoading, browserEgressError, reloadBrowserEgress: loadBrowserEgress,
     vaultSecrets, vaultStorageStatus, deleteVaultKey, noStorage, changeNoStorage,
     noStorageLoading, noStorageError, reloadNoStorage: loadNoStorage,
     vaultLoading, vaultError, reloadVault: loadVault,

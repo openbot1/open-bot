@@ -44,16 +44,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-computers-v090c-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
-const cdpUserDataDir = path.join(tmpDir, 'electron-profile');
+const cdpUserDataDir = path.join(tmpDir, 'electron-cdp-profile');
 
 let child = null;
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
+let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
-let childSpawnError = null;
-let childExit = null;
-let childStderr = '';
 
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
@@ -97,22 +98,19 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // Resolve the port Chromium actually bound; do not guess or pre-bind a port.
-  // A PID-derived port is not a reservation and can collide with parallel shards.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let cdpPort = null;
   let lastTargets = [];
   let lastFetchError = null;
-
   while (Date.now() < deadline) {
     if (childSpawnError || childExit) break;
-    try {
-      if (cdpPort === null) cdpPort = await readDevToolsPort(cdpUserDataDir);
-      if (cdpPort === null) {
-        lastFetchError = 'DevToolsActivePort not published yet';
-      } else {
-        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    if (port === null) {
+      lastFetchError = 'DevToolsActivePort not published yet';
+    } else {
+      cdpPort = port;
+      try {
+        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
         if (!response.ok) {
           lastFetchError = 'HTTP ' + response.status;
         } else {
@@ -120,16 +118,17 @@ async function connectCdp() {
           lastTargets = Array.isArray(list)
             ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
             : [];
-          const main = list.find((target) => target.type === 'page' && target.url.includes('harness.html'));
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
+            : null;
           if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
         }
+      } catch (error) {
+        lastFetchError = error.name + ': ' + error.message;
       }
-    } catch (error) {
-      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-
   if (!pageUrl) {
     const exit = childExit ? JSON.stringify(childExit) : 'still-running';
     const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
@@ -141,17 +140,17 @@ async function connectCdp() {
       'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
     );
   }
-
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
-    const ok = await evalJs("typeof window.__mountComputersView === 'function'");
+    const ok = await evalJs(`typeof window.__mountComputersView === 'function'`);
     if (ok) return;
     await sleep(500);
   }
   throw new Error('harness did not expose mount function within 30s');
 }
+
 async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-v090c-harness', private: true, version: '0.0.0', main: 'main.js',
@@ -188,13 +187,10 @@ app.whenReady().then(() => {
   childSpawnError = null;
   childExit = null;
   childStderr = '';
-  child = spawn(ELECTRON, [
-    tmpDir,
-    '--no-sandbox',
-    '--remote-debugging-port=0',
-    '--user-data-dir=' + cdpUserDataDir,
-  ], {
+  cdpPort = null;
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + cdpUserDataDir], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -211,16 +207,43 @@ app.whenReady().then(() => {
   await connectCdp();
 }
 
+function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.removeListener('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+function signalAppProcessTree(proc, signal) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  try {
+    if (process.platform === 'win32') process.kill(proc.pid, signal);
+    else process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch { /* process may already be gone */ }
+  }
+}
+
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   pending.clear();
   if (!child) return;
   const proc = child;
   child = null;
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  signalAppProcessTree(proc, 'SIGTERM');
+  if (!(await waitForExit(proc, 5_000))) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    await waitForExit(proc, 5_000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -256,7 +279,7 @@ test('renderer: ComputersView polls computers:list every 5s while open; queue + 
   assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
   await waitFor(bodyHas('Bot One'), 10_000, 'box computer row to show');
   await waitFor(bodyHas('Hàng đợi'), 10_000, 'queue section to show');
-  assert.equal(await evalJs(bodyHas('Trạng thái tự cập nhật mỗi 5 giây')), true, 'live note shown');
+  assert.equal(await evalJs(bodyHas('Danh sách máy tính và hàng đợi cập nhật mỗi 5 giây; thông tin máy chủ cập nhật mỗi 30 giây')), true, 'accurate list/queue and host refresh cadence shown');
   // Queue: waiting bot + its reason.
   assert.equal(await evalJs(bodyHas('Bot Three')), true, 'queued bot shown');
   assert.equal(await evalJs(bodyHas('hết chỗ lúc tạo')), true, 'queue reason shown');
@@ -303,4 +326,30 @@ test('renderer: ComputersView guest health — unknown first, Check shows health
   assert.deepEqual(await evalJs(`window.__guestHealthCalls[0]`), 'bot-2', 'guest-health called for the VM bot');
   await waitFor(bodyHas('đang chạy tốt'), 10_000, 'guest healthy label to show');
   assert.equal(await evalJs(bodyHas('bản 0.90c')), true, 'guest version shown');
+});
+
+
+test('renderer: manual probe overlapping a quiet refresh does not wedge loading', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
+  await waitFor(bodyHas('test-machine'), 10_000, 'initial host probe to render');
+  const probeButtonEnabled = `(() => {
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Dò lại máy');
+    return !!button && !button.disabled;
+  })()`;
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button enabled after initial load');
+
+  // Hold a quiet visibility refresh open, then click the manual button while
+  // that request owns the in-flight guard.
+  assert.equal(await evalJs(`(() => {
+    window.__holdNextProbe = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return true;
+  })()`), true, 'triggering a quiet visibility refresh');
+  await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 5_000, 'quiet host probe to start');
+
+  assert.equal(await evalJs(clickButton('Dò lại máy')), true, 'clicking manual probe during the quiet refresh');
+  await waitFor(probeButtonEnabled, 1_500, 'manual probe button must remain enabled while quiet refresh is in flight');
+  assert.equal(await evalJs(`window.__releaseProbe !== null`), true, 'quiet probe remains pending until explicitly released');
+  await evalJs(`window.__releaseProbe?.(); window.__releaseProbe = null; true`);
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button remains enabled after quiet refresh settles');
 });

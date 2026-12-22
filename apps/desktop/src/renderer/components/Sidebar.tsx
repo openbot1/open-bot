@@ -347,8 +347,15 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
         <>
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 4 }}>
             <h2 style={{ margin: 0 }}>{t('thread.title')}</h2>
-            <button className="btn secondary" style={{ padding: '4px 10px' }} onClick={onCreateThread} title={t('thread.new')} data-testid="thread-new">
-              + {t('thread.new')}
+            <button
+              className="btn secondary"
+              style={{ padding: '4px 10px' }}
+              onClick={onCreateThread}
+              aria-label={t('thread.new')}
+              title={t('thread.new')}
+              data-testid="thread-new"
+            >
+              {collapsed ? '+' : `+ ${t('thread.new')}`}
             </button>
           </div>
           <input
