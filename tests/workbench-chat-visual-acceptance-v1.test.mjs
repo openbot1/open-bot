@@ -300,12 +300,26 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(dialogSemantics.title.length > 0, 'delete confirmation has a programmatic title');
   assert.ok(dialogSemantics.description.length > 0, 'delete confirmation has programmatic explanatory text');
   assert.equal(dialogSemantics.cancelFocused, true, 'safe cancel action receives initial focus');
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger")'),
+    true, 'Tab moves to the destructive action inside the alert dialog');
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.secondary")'),
+    true, 'Tab at the final dialog control wraps to Cancel');
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger")'),
+    true, 'Shift+Tab at the first dialog control wraps to the final control');
   await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await waitFor('!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
     5_000, 'Escape dismisses the deletion alert dialog');
   assert.equal(await evalJs('document.querySelectorAll(".workspace-conversation-wrap").length'), initialThreadCount + 1,
     'Escape cancels deletion without removing the conversation');
+  assert.equal(await evalJs('document.activeElement === document.querySelector(".workspace-conversation-actions button[aria-label] + button[aria-label]")'),
+    true, 'closing the dialog restores focus to the delete trigger');
   assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
     + 'const actions = row?.querySelectorAll(".workspace-conversation-actions button");'
     + 'if (!actions || actions.length < 2) return false; actions[1].click(); return true; })()'),
