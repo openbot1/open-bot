@@ -9118,12 +9118,14 @@
   "voice.v26.panel.floorNone": "发言权：无",
   "voice.v26.panel.floorUser": "发言权：用户",
   "voice.v26.panel.heavy": "重度",
+  "voice.v26.panel.hostStatus": "仅显示本地模拟遥测数据。未连接麦克风、音频设备或实时服务提供商。",
   "voice.v26.panel.idle": "空闲",
   "voice.v26.panel.interrupted": "被打断",
   "voice.v26.panel.latency": "延迟",
   "voice.v26.panel.level": "音量",
   "voice.v26.panel.light": "轻度",
   "voice.v26.panel.listening": "正在聆听",
+  "voice.v26.panel.loadError": "无法加载 Voice v26 会话状态。协调器可能正在重启。",
   "voice.v26.panel.noSession": "无会话",
   "voice.v26.panel.off": "关闭",
   "voice.v26.panel.openAsResource": "以 ui:// 资源打开",
@@ -9131,6 +9133,7 @@
   "voice.v26.panel.peak": "峰值",
   "voice.v26.panel.provider": "提供方",
   "voice.v26.panel.resourceUri": "UI 资源",
+  "voice.v26.panel.session": "会话",
   "voice.v26.panel.speaking": "正在说话",
   "voice.v26.panel.state": "状态",
   "voice.v26.panel.thinking": "思考中",
@@ -9589,8 +9592,5 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
-  "workspace.title": "工作区",
-  "voice.v26.panel.hostStatus": "仅显示本地模拟遥测数据。未连接麦克风、音频设备或实时服务提供商。",
-  "voice.v26.panel.loadError": "无法加载 Voice v26 会话状态。协调器可能正在重启。",
-  "voice.v26.panel.session": "会话"
+  "workspace.title": "工作区"
 }
