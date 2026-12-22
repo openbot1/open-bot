@@ -211,6 +211,70 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(initial.hasOldMenu, false, 'rejected icon-only navigation is absent');
   assert.equal(initial.hasStarterCards, false, 'rejected starter-card grid is absent');
 
+  // Exercise actual conversation lifecycle in the isolated Electron profile:
+  // create -> rename -> search/select -> delete with an accessible alert dialog.
+  assert.ok(await evalJs('document.querySelector("[data-testid=\\\"thread-new\\\"]")?.getAttribute("aria-label")?.trim().length > 0'),
+    'new conversation action has an accessible name');
+  const initialThreadCount = await evalJs('document.querySelectorAll(".workspace-conversation-wrap").length');
+  assert.equal(await clickTestId('thread-new'), true, 'create a new conversation');
+  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length > ' + initialThreadCount,
+    10_000, 'new conversation row');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
+    + 'const rename = row?.querySelector(".workspace-conversation-actions button[aria-label]");'
+    + 'if (!rename) return false; rename.click(); return true; })()'),
+  true, 'open the conversation rename action');
+  await waitFor('!!document.querySelector("[data-testid=\\\"thread-rename-input\\\"]")',
+    5_000, 'conversation rename input');
+  const renameInput = await evalJs('(() => {'
+    + 'const input = document.querySelector("[data-testid=\\\"thread-rename-input\\\"]");'
+    + 'if (!input) return false;'
+    + 'const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
+    + 'if (!setter) return false; setter.call(input, "Workbench Acceptance Thread");'
+    + 'input.dispatchEvent(new Event("input", { bubbles: true }));'
+    + 'input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));'
+    + 'return true; })()');
+  assert.equal(renameInput, true, 'rename conversation through the visible control');
+  await waitFor('document.querySelector(".workspace-conversation-wrap .workspace-conversation-title")?.textContent.includes("Workbench Acceptance Thread")',
+    10_000, 'renamed conversation title');
+  const searchResult = await evalJs('(() => {'
+    + 'const input = document.querySelector("[data-testid=\\\"thread-search\\\"]");'
+    + 'if (!input) return false;'
+    + 'const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
+    + 'if (!setter) return false; setter.call(input, "Workbench Acceptance Thread");'
+    + 'input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+  assert.equal(searchResult, true, 'enter a conversation title into thread search');
+  await waitFor('[...document.querySelectorAll(".workspace-conversation-title")].some((node) => node.textContent.includes("Workbench Acceptance Thread"))',
+    10_000, 'conversation search result');
+  assert.equal(await evalJs('(() => { const row = [...document.querySelectorAll(".workspace-conversation-row")].find((node) => node.textContent.includes("Workbench Acceptance Thread")); if (!row) return false; row.click(); return true; })()'),
+    true, 'select the matching conversation search result');
+  await waitFor('document.querySelector("[data-testid=\\\"thread-search\\\"]")?.value === ""',
+    5_000, 'conversation search resets after selection');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap.active");'
+    + 'const actions = row?.querySelectorAll(".workspace-conversation-actions button");'
+    + 'if (!actions || actions.length < 2) return false; actions[1].click(); return true; })()'),
+    true, 'open the delete confirmation for the selected conversation');
+  await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
+    5_000, 'accessible conversation deletion alert dialog');
+  const dialogSemantics = await evalJs('(() => {'
+    + 'const dialog = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]");'
+    + 'const title = dialog?.getAttribute("aria-labelledby");'
+    + 'const description = dialog?.getAttribute("aria-describedby");'
+    + 'return { role: dialog?.getAttribute("role") ?? "", modal: dialog?.getAttribute("aria-modal") ?? "",'
+    + 'title: title ? document.getElementById(title)?.textContent.trim() : "",'
+    + 'description: description ? document.getElementById(description)?.textContent.trim() : "",'
+    + 'cancelFocused: document.activeElement?.textContent.trim() === dialog?.querySelector(".btn.secondary")?.textContent.trim() };'
+    + '})()');
+  assert.equal(dialogSemantics.role, 'alertdialog', 'delete confirmation uses alertdialog semantics');
+  assert.equal(dialogSemantics.modal, 'true', 'delete confirmation is announced as modal');
+  assert.ok(dialogSemantics.title.length > 0, 'delete confirmation has a programmatic title');
+  assert.ok(dialogSemantics.description.length > 0, 'delete confirmation has programmatic explanatory text');
+  assert.equal(dialogSemantics.cancelFocused, true, 'safe cancel action receives initial focus');
+  assert.equal(await clickTestId('thread-delete-dialog-confirm'), false, 'there is no inert delete confirmation test hook');
+  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger"); if (!button) return false; button.click(); return true; })()'),
+    true, 'confirm conversation deletion');
+  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
+    10_000, 'conversation deleted and original list count restored');
+
   // Exercise the native task disclosure and its search, then return to Chat.
   assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open Tools & Destinations');
   await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
