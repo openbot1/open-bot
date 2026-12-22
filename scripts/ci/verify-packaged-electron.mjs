@@ -151,6 +151,7 @@ function attachDebugger(url) {
       pending.delete(message.id);
       clearTimeout(item.timer);
       if (message.error) item.reject(new Error(message.error.message ?? 'CDP request failed'));
+      else if (item.rawResult) item.resolve(message.result ?? {});
       else if (message.result?.exceptionDetails) item.reject(new Error('Packaged renderer evaluation threw'));
       else item.resolve(message.result?.result?.value);
     });
@@ -181,7 +182,7 @@ function sendCommand(method, params = {}) {
       pending.delete(id);
       reject(new Error('Timed out waiting for packaged CDP command: ' + method));
     }, 5_000);
-    pending.set(id, { resolve, reject, timer });
+    pending.set(id, { resolve, reject, timer, rawResult: true });
     ws.send(JSON.stringify({ id, method, params }));
   });
 }

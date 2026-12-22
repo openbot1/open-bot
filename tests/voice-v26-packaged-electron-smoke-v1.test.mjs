@@ -118,3 +118,16 @@ test('packaged Voice v26 captures real empty and populated desktop/mobile views 
   assert.ok(workflow.includes('if-no-files-found: error'));
   assert.ok(workflow.includes('retention-days: 14'));
 });
+
+test('packaged Voice screenshots receive raw CDP Page.captureScreenshot bytes without changing Runtime.evaluate values', () => {
+  const verifier = read('scripts/ci/verify-packaged-electron.mjs');
+  assert.ok(verifier.includes('else if (item.rawResult) item.resolve(message.result ?? {});'),
+    'CDP command mode must return the complete protocol result object');
+  assert.ok(verifier.includes('pending.set(id, { resolve, reject, timer, rawResult: true });'),
+    'sendCommand must request raw CDP results');
+  assert.ok(verifier.includes('else item.resolve(message.result?.result?.value);'),
+    'renderer evaluate must continue returning Runtime.evaluate by-value payloads');
+  assert.ok(verifier.includes("sendCommand('Page.captureScreenshot'"));
+  assert.ok(verifier.includes("typeof screenshot?.data === 'string' && screenshot.data.length > 0"),
+    'packaged Voice visual evidence must still require actual screenshot bytes');
+});
