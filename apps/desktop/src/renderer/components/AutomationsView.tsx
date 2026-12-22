@@ -826,16 +826,17 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     automations.find((a) => a.id === automationId)?.name ?? automationId;
 
   /** History rows: stored runs plus one synthetic row per in-flight run.
-   * The store now also writes a `running` record at start for every
-   * source (scheduler/webhook/event/run-now), so a synthetic row is
-   * only added when no stored `running` record exists yet for that
-   * automation — otherwise the same run would show twice. */
-  const storedRunningAutomationIds = new Set(
-    allRuns.filter((r) => r.status === 'running').map((r) => r.automationId),
-  );
+   * The host may return the completed record before this view's IPC promise
+   * unwinds and clears its optimistic running marker. Suppress that marker
+   * once a stored row for the same automation has started at or after it;
+   * otherwise the just-finished run appears twice for one render cycle. */
   const historyRows: HistoryRow[] = [
     ...Object.entries(running)
-      .filter(([automationId]) => !storedRunningAutomationIds.has(automationId))
+      .filter(([automationId, startedAt]) => !allRuns.some((run) => (
+        run.automationId === automationId &&
+        Number.isFinite(Date.parse(run.startedAt)) &&
+        Date.parse(run.startedAt) >= Date.parse(startedAt)
+      )))
       .map(([automationId, startedAt]): HistoryRow => ({
         id: `running:${automationId}`,
         automationId,
