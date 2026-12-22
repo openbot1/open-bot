@@ -93,3 +93,34 @@ test('Windows packaged Electron cleanup terminates the entire process tree with 
   assert.match(source, /timeout:\s*10_000/);
   assert.match(source, /windowsHide:\s*true/);
 });
+
+test('MediaKeysSection renderer smoke uses an isolated Chromium-assigned CDP port', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/media-keys-v095d2-renderer.test.mjs'), 'utf8');
+  assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes("readDevToolsPort(cdpUserDataDir)"));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 200'), false);
+});
+
+test('ComputersView renderer smoke uses an isolated Chromium-assigned CDP port', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/computers-v090c-renderer.test.mjs'), 'utf8');
+  assert.match(source, /import \{ readDevToolsPort \} from '\.\/cdp-active-port\.mjs'/);
+  assert.match(source, /--remote-debugging-port=0/);
+  assert.match(source, /['"]--user-data-dir=['"]\s*\+\s*cdpUserDataDir/);
+  assert.match(source, /readDevToolsPort\(cdpUserDataDir\)/);
+  assert.match(source, /childStderr/);
+  assert.doesNotMatch(source, /\bCDP_PORT\b|process\.pid % 200/);
+});
+
+test('Model Picker renderer smoke uses an isolated Chromium-assigned CDP port', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/model-picker-v090b-renderer.test.mjs'), 'utf8');
+  assert.match(source, /import \{ readDevToolsPort \} from '\.\/cdp-active-port\.mjs'/);
+  assert.match(source, /--remote-debugging-port=0/);
+  assert.match(source, /['"]--user-data-dir=['"]\s*\+\s*cdpUserDataDir/);
+  assert.match(source, /readDevToolsPort\(cdpUserDataDir\)/);
+  assert.match(source, /childStderr/);
+  assert.match(source, /signalHarnessProcessTree/);
+  assert.doesNotMatch(source, /\bCDP_PORT\b|process\.pid % 200/);
+});

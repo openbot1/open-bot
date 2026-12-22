@@ -29,6 +29,17 @@ import SettingsSecurityTab from './SettingsSecurityTab';
 import SettingsAdvancedTab from './SettingsAdvancedTab';
 import { SETTINGS_TABS, SECTION_TAB, filterSections, type SettingsSectionId, type SettingsTabId } from './settings/settingsTabs';
 import type { SettingsShared } from './settings/settingsShared';
+import {
+  mergeEngineToggleResult,
+  mergeEngineSnapshotPreservingPending,
+  mergeEngineRedetectResult,
+  releaseEngineToggle,
+  reserveEngineToggle,
+  rollbackEngineToggle,
+} from './engineToggleState';
+import { releaseEngineRedetect, reserveEngineRedetect } from './engineRedetectState';
+import { releaseCustomCliRemoval, reserveCustomCliRemoval } from './engineCustomCliRemovalState';
+import { applyLatestCustomCliEditRequest, beginCustomCliEditRequest, formatCustomCliArgs, parseCustomCliArgs, readCustomCliEditConfiguration } from './customCliEditConfiguration';
 
 /**
  * Call a v0.5 window.openBot method by its IPC channel name, falling back
@@ -318,8 +329,17 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const [engines, setEngines] = useState<DetectedEnginesView | null>(null);
   const [enginesError, setEnginesError] = useState('');
   const [redetecting, setRedetecting] = useState(false);
-  // M4: kind currently being re-detected one by one (its button spins).
-  const [redetectingKind, setRedetectingKind] = useState<string | null>(null);
+  const redetectingRef = useRef(false);
+  // M4: track per-engine redetects independently so overlapping scans do
+  // not clear another engine's in-flight indicator.
+  const redetectingEngineKindsRef = useRef(new Set<string>());
+  const [redetectingEngineKinds, setRedetectingEngineKinds] = useState<Set<string>>(new Set());
+  const pendingEngineToggleKindsRef = useRef(new Set<string>());
+  const [pendingEngineToggleKinds, setPendingEngineToggleKinds] = useState<Set<string>>(new Set());
+  const pendingCustomCliRemovalKindsRef = useRef(new Set<string>());
+  // Ignore late Custom CLI list responses after a newer edit, save or removal action.
+  const customCliEditRequestRef = useRef(0);
+  const [pendingCustomCliRemovalKinds, setPendingCustomCliRemovalKinds] = useState<Set<string>>(new Set());
   // M3: "Set CLI…" form for a custom ACP CLI (add, or edit the one
   // being edited). Args are typed as one space-separated string and
   // split on save; the slug (id) cannot change while editing.
@@ -847,7 +867,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const res = await callOpenBot<DetectedEnginesView>('engines:list', 'listEngines');
       if (res) {
-        setEngines(res);
+        setEngines((cur) => mergeEngineSnapshotPreservingPending(cur, res, pendingEngineToggleKindsRef.current));
         setEnginesError('');
         enginesLoadedOnce.current = true;
       } else {
@@ -862,41 +882,57 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
 
   /** M1: re-scan the machine for CLIs (Re-detect button). */
   const redetectEngines = async () => {
+    if (redetectingRef.current || redetectingEngineKindsRef.current.size > 0 || pendingCustomCliRemovalKindsRef.current.size > 0 || customSaving) return;
+    redetectingRef.current = true;
     setRedetecting(true);
     try {
       const res = await callOpenBot<DetectedEnginesView>('engines:redetect', 'redetectEngines');
       if (res) {
-        setEngines(res);
+        setEngines((cur) => mergeEngineSnapshotPreservingPending(cur, res, pendingEngineToggleKindsRef.current));
         setEnginesError('');
       }
     } catch {
       setEnginesError(t('settings.enginesLoadError'));
     } finally {
+      redetectingRef.current = false;
       setRedetecting(false);
     }
   };
 
-  /** M4: re-scan just one engine (per-engine Re-detect button). */
+  /** M4: re-scan one engine; concurrent scans keep independent busy state. */
   const redetectOneEngine = async (kind: string) => {
-    setRedetectingKind(kind);
+    if (redetectingRef.current || customSaving || pendingCustomCliRemovalKindsRef.current.has(kind) || pendingEngineToggleKindsRef.current.has(kind) || !reserveEngineRedetect(redetectingEngineKindsRef.current, kind)) return;
+    setRedetectingEngineKinds(new Set(redetectingEngineKindsRef.current));
     try {
       const res = await callOpenBot<DetectedEnginesView>('engines:redetect-one', 'redetectEngine', {
         kind,
       });
       if (res) {
-        setEngines(res);
+        setEngines((cur) => mergeEngineRedetectResult(cur, res, kind, pendingEngineToggleKindsRef.current));
         setEnginesError('');
       }
     } catch {
       setEnginesError(t('settings.enginesLoadError'));
     } finally {
-      setRedetectingKind(null);
+      releaseEngineRedetect(redetectingEngineKindsRef.current, kind);
+      setRedetectingEngineKinds(new Set(redetectingEngineKindsRef.current));
     }
   };
 
-  /** M1: enable/disable one source; reverts the checkbox when the IPC call fails. */
+  /** M1: serialize same-engine intent and merge/roll back only that engine. */
   const toggleEngine = async (kind: string, enabled: boolean) => {
-    const prev = engines;
+    const previousEnabled = engines?.engines[kind]?.enabled;
+    if (
+      previousEnabled === undefined ||
+      redetectingRef.current ||
+      customSaving ||
+      pendingCustomCliRemovalKindsRef.current.has(kind) ||
+      redetectingEngineKindsRef.current.has(kind) ||
+      !reserveEngineToggle(pendingEngineToggleKindsRef.current, kind)
+    ) {
+      return;
+    }
+    setPendingEngineToggleKinds((cur) => new Set(cur).add(kind));
     setEngines((cur) =>
       cur
         ? {
@@ -911,27 +947,40 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         enabled,
       });
       if (res === null) {
-        setEngines(prev);
+        setEngines((cur) => rollbackEngineToggle(cur, kind, previousEnabled));
         setEnginesError(t('settings.enginesToggleError'));
         return;
       }
-      setEngines(res);
+      setEngines((cur) => mergeEngineToggleResult(cur, res, kind));
     } catch {
-      setEngines(prev);
+      setEngines((cur) => rollbackEngineToggle(cur, kind, previousEnabled));
       setEnginesError(t('settings.enginesToggleError'));
+    } finally {
+      releaseEngineToggle(pendingEngineToggleKindsRef.current, kind);
+      setPendingEngineToggleKinds((cur) => {
+        const next = new Set(cur);
+        next.delete(kind);
+        return next;
+      });
     }
   };
 
   /**
-   * M3: save the "Set CLI…" form — add a new custom ACP CLI, or update
-   * the one being edited. Args are split on whitespace; an empty
-   * status-args field means "no sign-in check" (status 'unknown').
+   * M3: save the custom ACP CLI form. Whitespace separates argv tokens;
+   * double-quoted JSON strings preserve tokens containing spaces. No shell
+   * is invoked. An empty status-args field means no sign-in check.
    * Errors come from the core validator (bad slug, missing binary,
    * secret-looking flag) and are shown verbatim — they carry no secret.
    */
   const saveCustomCli = async () => {
-    const acpArgs = customAcpArgs.split(/\s+/).filter((s) => s.length > 0);
-    const statusArgs = customStatusArgs.split(/\s+/).filter((s) => s.length > 0);
+    if (customEditingId !== null && pendingCustomCliRemovalKindsRef.current.has('custom-acp:' + customEditingId)) return;
+    beginCustomCliEditRequest(customCliEditRequestRef);
+    const acpArgs = parseCustomCliArgs(customAcpArgs);
+    const statusArgs = parseCustomCliArgs(customStatusArgs);
+    if (acpArgs === null || statusArgs === null) {
+      setEnginesError(t('settings.customCliArgsSyntaxError'));
+      return;
+    }
     setCustomSaving(true);
     try {
       const res = customEditingId
@@ -953,7 +1002,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setEnginesError(t('settings.customCliSaveError'));
         return;
       }
-      setEngines(res);
+      setEngines((cur) => mergeEngineSnapshotPreservingPending(cur, res, pendingEngineToggleKindsRef.current));
       setEnginesError('');
       setCustomEditingId(null);
       setCustomId('');
@@ -970,28 +1019,31 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
 
   /** M3: fill the "Set CLI…" form with a custom engine to edit it (args re-read from the stored config). */
   const editCustomCli = async (engine: DetectedEnginesView['engines'][string]) => {
+    if (customSaving || pendingCustomCliRemovalKindsRef.current.has(engine.kind)) return;
+    const requestId = beginCustomCliEditRequest(customCliEditRequestRef);
     const slug = engine.kind.slice('custom-acp:'.length);
-    let acpArgs = 'acp';
-    let statusArgs = '';
-    try {
-      const list = await callOpenBot<
-        Array<{ id: string; acpArgs: string[]; statusArgs?: string[] }>
-      >('engines:custom-list', 'listCustomClis');
-      const cfg = list?.find((c) => c.id === slug);
-      if (cfg) {
-        acpArgs = cfg.acpArgs.join(' ');
-        statusArgs = (cfg.statusArgs ?? []).join(' ');
-      }
-    } catch {
-      // Fall back to the defaults below; saving still validates.
-    }
-    setCustomEditingId(slug);
-    setCustomId(slug);
-    setCustomLabel(engine.label);
-    setCustomBinaryPath(engine.binaryPath ?? '');
-    setCustomAcpArgs(acpArgs);
-    setCustomStatusArgs(statusArgs);
-    setEnginesError('');
+    await applyLatestCustomCliEditRequest(
+      customCliEditRequestRef,
+      requestId,
+      () => callOpenBot<unknown>('engines:custom-list', 'listCustomClis'),
+      (list) => {
+        const config = readCustomCliEditConfiguration(list, slug);
+        if (!config) {
+          setEnginesError(t('settings.customCliLoadError'));
+          return;
+        }
+        // Populate the form only from the saved configuration. Never replace
+        // unreadable arguments with defaults that could overwrite user settings.
+        setCustomEditingId(slug);
+        setCustomId(slug);
+        setCustomLabel(engine.label);
+        setCustomBinaryPath(engine.binaryPath ?? '');
+        setCustomAcpArgs(formatCustomCliArgs(config.acpArgs));
+        setCustomStatusArgs(formatCustomCliArgs(config.statusArgs));
+        setEnginesError('');
+      },
+      () => setEnginesError(t('settings.customCliLoadError')),
+    );
   };
 
   /** M3: remove a custom ACP CLI (after a confirm); bots using it fail closed afterwards. */
@@ -1005,19 +1057,29 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   };
 
   const doRemoveCustomCli = async (engine: DetectedEnginesView['engines'][string]) => {
+    const kind = engine.kind;
+    const slug = kind.slice('custom-acp:'.length);
+    if (
+      redetectingRef.current ||
+      redetectingEngineKindsRef.current.has(kind) ||
+      pendingEngineToggleKindsRef.current.has(kind) ||
+      !reserveCustomCliRemoval(pendingCustomCliRemovalKindsRef.current, kind)
+    ) return;
+    beginCustomCliEditRequest(customCliEditRequestRef);
+    setPendingCustomCliRemovalKinds(new Set(pendingCustomCliRemovalKindsRef.current));
     try {
       const res = await callOpenBot<DetectedEnginesView>(
         'engines:custom-remove',
         'removeCustomCli',
-        { id: engine.kind.slice('custom-acp:'.length) },
+        { id: slug },
       );
       if (!res) {
         setEnginesError(t('settings.customCliSaveError'));
         return;
       }
-      setEngines(res);
+      setEngines((cur) => mergeEngineSnapshotPreservingPending(cur, res, pendingEngineToggleKindsRef.current));
       setEnginesError('');
-      if (customEditingId === engine.kind.slice('custom-acp:'.length)) {
+      if (customEditingId === slug) {
         setCustomEditingId(null);
         setCustomId('');
         setCustomLabel('');
@@ -1027,6 +1089,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       }
     } catch (e) {
       setEnginesError(e instanceof Error ? e.message : t('settings.customCliSaveError'));
+    } finally {
+      releaseCustomCliRemoval(pendingCustomCliRemovalKindsRef.current, kind);
+      setPendingCustomCliRemovalKinds(new Set(pendingCustomCliRemovalKindsRef.current));
     }
   };
 
@@ -1925,6 +1990,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // is independent and best-effort so one missing IPC does not block the rest.
   useEffect(() => {
     const loadExtras = async () => {
+      // Engine inventory can populate independently of slower Vault/plugin/history IPC.
+      // Starting it first keeps Engine cards responsive without blocking the rest of Settings.
+      void loadEngines();
       await loadBrowserEgress();
       await loadVault();
       await loadUsage();
@@ -1942,18 +2010,17 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       await loadTestGate();
       await loadHookLog();
       await loadAutoApproveRules();
-      await loadEngines();
       await loadAuth();
     };
     void loadExtras();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // M3: live engines snapshot pushed by main after redetect, toggle,
-  // or a custom CLI change — refresh this list without a reload.
   useEffect(() => {
     if (typeof window.openBot.onEnginesChanged !== 'function') return undefined;
-    return window.openBot.onEnginesChanged((snapshot) => setEngines(snapshot));
+    return window.openBot.onEnginesChanged((snapshot) =>
+      setEngines((cur) => mergeEngineSnapshotPreservingPending(cur, snapshot, pendingEngineToggleKindsRef.current)),
+    );
   }, []);
 
   const setField = (id: string, field: 'apiKey' | 'baseUrl' | 'defaultModel', value: string) => {
@@ -2091,9 +2158,15 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     apiToken, setApiToken, showApiToken, setShowApiToken, showToken, regenerateToken,
     copied, copyAndMark, webhooks, webhookUrl, setWebhookUrl, webhookEvents, setWebhookEvents,
     addWebhook, removeWebhook,
-    engines, enginesError, enginesLoading, reloadEngines: loadEngines, redetecting, redetectEngines, redetectingKind,
-    toggleEngine, redetectOneEngine, editCustomCli, removeCustomCli,
-    customEditingId, setCustomEditingId, customId, setCustomId, customLabel, setCustomLabel,
+    engines, enginesError, enginesLoading, reloadEngines: loadEngines, redetecting, redetectEngines, redetectingEngineKinds,
+    pendingEngineToggleKinds, pendingCustomCliRemovalKinds, toggleEngine, redetectOneEngine, editCustomCli, removeCustomCli,
+    customEditingId,
+    // Canceling in the child form must invalidate any saved-config read still in flight.
+    setCustomEditingId: (value) => {
+      if (value === null) beginCustomCliEditRequest(customCliEditRequestRef);
+      setCustomEditingId(value);
+    },
+    customId, setCustomId, customLabel, setCustomLabel,
     customBinaryPath, setCustomBinaryPath, customAcpArgs, setCustomAcpArgs,
     customStatusArgs, setCustomStatusArgs, customSaving, saveCustomCli,
   };

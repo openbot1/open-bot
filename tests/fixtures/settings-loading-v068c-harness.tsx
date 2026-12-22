@@ -26,6 +26,7 @@
  * Vietnamese diacritics, comments included.
  */
 import { createRoot, type Root } from 'react-dom/client';
+import '../../apps/desktop/src/renderer/styles.css';
 import SettingsView from '../../apps/desktop/src/renderer/components/SettingsView';
 import SettingsGeneralTab from '../../apps/desktop/src/renderer/components/SettingsGeneralTab';
 import SettingsBotModelTab from '../../apps/desktop/src/renderer/components/SettingsBotModelTab';
@@ -262,7 +263,9 @@ function baseShared(): Record<string, unknown> {
     reloadEngines: reloadStub('reloadEngines', 'engines-loaded'),
     redetecting: false,
     redetectEngines: asyncNoop,
-    redetectingKind: null,
+    redetectingEngineKinds: new Set<string>(),
+    pendingEngineToggleKinds: new Set<string>(),
+    pendingCustomCliRemovalKinds: new Set<string>(),
     toggleEngine: asyncNoop,
     redetectOneEngine: asyncNoop,
     editCustomCli: asyncNoop,
@@ -428,13 +431,40 @@ function mountTab(tab: SettingsTabId, scenario: string): boolean {
 
 let settingsCalls = 0;
 
-function installSettingsMock(): void {
+let engineActionCalls: Array<{ action: string; payload: unknown }> = [];
+let pendingEngineActions: Array<{
+  action: string;
+  key: string;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+}> = [];
+
+function installSettingsMock(options: {
+  failFirstSettings?: boolean;
+  engines?: { detectedAt: string; engines: Record<string, Record<string, unknown>> };
+  customClis?: Array<{ id: string; acpArgs: string[]; statusArgs?: string[] }>;
+  deferEngineActions?: boolean;
+} = {}): void {
   settingsCalls = 0;
   const getSettings = () => {
     settingsCalls += 1;
-    if (settingsCalls === 1) return Promise.reject(new Error('settings failed'));
+    if (options.failFirstSettings !== false && settingsCalls === 1) {
+      return Promise.reject(new Error('settings failed'));
+    }
     return Promise.resolve({ providers: {}, bots: [], locale: 'vi' });
   };
+  const queueEngineAction = (action: string, payload: unknown): Promise<unknown> => {
+    const record = payload && typeof payload === 'object'
+      ? payload as { kind?: string; id?: string }
+      : {};
+    const key = record.kind ?? record.id ?? '';
+    engineActionCalls.push({ action, payload });
+    if (!options.deferEngineActions) return Promise.resolve(options.engines ?? { engines: {}, detectedAt: '' });
+    return new Promise((resolve, reject) => {
+      pendingEngineActions.push({ action, key, resolve, reject });
+    });
+  };
+  const engineInventory = options.engines ?? { engines: {}, detectedAt: '' };
   const api: Record<string, unknown> = {
     getSettings,
     setSettings: () => Promise.resolve({ providers: {}, bots: [], locale: 'vi' }),
@@ -463,8 +493,17 @@ function installSettingsMock(): void {
     listHooks: () => Promise.resolve([]),
     'auto-approve:list': () => Promise.resolve([]),
     listAutoApproveRules: () => Promise.resolve([]),
-    'engines:list': () => Promise.resolve({ engines: {}, detectedAt: '' }),
-    listEngines: () => Promise.resolve({ engines: {}, detectedAt: '' }),
+    'engines:list': () => Promise.resolve(engineInventory),
+    listEngines: () => Promise.resolve(engineInventory),
+    'engines:custom-list': () => Promise.resolve(options.customClis ?? []),
+    listCustomClis: () => Promise.resolve(options.customClis ?? []),
+    'engines:redetect-one': (payload: unknown) => queueEngineAction('redetect-one', payload),
+    redetectEngine: (payload: unknown) => queueEngineAction('redetect-one', payload),
+    'engines:set-enabled': (payload: unknown) => queueEngineAction('set-enabled', payload),
+    setEngineEnabled: (payload: unknown) => queueEngineAction('set-enabled', payload),
+    'engines:custom-remove': (payload: unknown) => queueEngineAction('custom-remove', payload),
+    removeCustomCli: (payload: unknown) => queueEngineAction('custom-remove', payload),
+    onEnginesChanged: () => () => {},
     'auth:profile-get': () => Promise.resolve(null),
     getLocalProfile: () => Promise.resolve(null),
     // v0.95 (merge): General tab mounts ProfileSection (D4) + MediaKeysSection
@@ -488,6 +527,50 @@ function installSettingsMock(): void {
     getUpdateStatus: () => Promise.resolve(null),
   };
   (window as unknown as { openBot: unknown }).openBot = api;
+  const host = window as unknown as Record<string, unknown>;
+  host.__engineCalls = () => engineActionCalls.map((call) => ({ ...call }));
+  host.__settleEngineAction = (
+    action: string,
+    key: string,
+    outcome: 'resolve' | 'reject',
+    value: unknown,
+  ): boolean => {
+    const index = pendingEngineActions.findIndex((call) => call.action === action && call.key === key);
+    if (index < 0) return false;
+    const pending = pendingEngineActions.splice(index, 1)[0];
+    if (!pending) return false;
+    if (outcome === 'reject') pending.reject(new Error(String(value ?? 'mock engine action failed')));
+    else pending.resolve(value);
+    return true;
+  };
+}
+
+function mountSettingsEngineInteractions(): boolean {
+  // Each browser interaction test starts with an empty IPC history and queue.
+  engineActionCalls = [];
+  pendingEngineActions = [];
+  const engines = {
+    detectedAt: '2026-12-21T00:00:00.000Z',
+    engines: {
+      codex: {
+        kind: 'codex', label: 'Codex', binary: 'codex', status: 'available', enabled: false,
+        binaryPath: '/fixture/codex', version: '1.0.0', minVersion: '1.0.0', authMethod: 'none',
+        detectedAt: '2026-12-21T00:00:00.000Z',
+      },
+      'custom-acp:test-agent': {
+        kind: 'custom-acp:test-agent', label: 'Mock CLI', binary: '/fixture/custom-cli',
+        status: 'available', enabled: false, binaryPath: '/fixture/custom-cli', version: '1.0.0',
+        minVersion: '1.0.0', authMethod: 'custom', detectedAt: '2026-12-21T00:00:00.000Z',
+      },
+    },
+  };
+  installSettingsMock({
+    failFirstSettings: false,
+    engines,
+    customClis: [{ id: 'test-agent', acpArgs: ['acp'], statusArgs: [] }],
+    deferEngineActions: true,
+  });
+  return renderIntoRoot(<SettingsView onBack={() => {}} />);
 }
 
 function mountSettingsTopError(): boolean {
@@ -528,6 +611,7 @@ function unmount(): void {
 
 (window as unknown as Record<string, unknown>).__mountSettingsTab = mountTab;
 (window as unknown as Record<string, unknown>).__mountSettingsTopError = mountSettingsTopError;
+(window as unknown as Record<string, unknown>).__mountSettingsEngineInteractions = mountSettingsEngineInteractions;
 (window as unknown as Record<string, unknown>).__mountSkills = mountSkills;
 (window as unknown as Record<string, unknown>).__reloadCalls = () => [...calls];
 (window as unknown as Record<string, unknown>).__unmountSettings = unmount;

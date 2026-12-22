@@ -32,7 +32,7 @@ export default function SettingsBotModelTab({ s, onlySections }: Props) {
     featureValue, setModelChoice, changeFeatureModel, changeFeatureFlag,
     ollamaModels, ollamaInput, setOllamaInput, pulling, pullOllama, ollamaMessage,
     ollamaLoading, ollamaError, reloadOllama,
-    engines, enginesError, enginesLoading, reloadEngines, redetecting, redetectEngines, redetectingKind,
+    engines, enginesError, enginesLoading, reloadEngines, redetecting, redetectEngines, redetectingEngineKinds, pendingEngineToggleKinds, pendingCustomCliRemovalKinds,
     toggleEngine, redetectOneEngine, editCustomCli, removeCustomCli,
     customEditingId, setCustomEditingId, customId, setCustomId, customLabel, setCustomLabel,
     customBinaryPath, setCustomBinaryPath, customAcpArgs, setCustomAcpArgs,
@@ -352,13 +352,13 @@ export default function SettingsBotModelTab({ s, onlySections }: Props) {
           )}
           {enginesError && (
             <>
-              <p className="error">{enginesError}</p>
+              <p className="error" role="alert">{enginesError}</p>
               <button className="btn secondary" data-testid="engines-retry" onClick={() => void reloadEngines()}>
                 {t('settings.retry')}
               </button>
             </>
           )}
-          <button className="btn secondary" onClick={() => void redetectEngines()} disabled={redetecting}>
+          <button className="btn secondary" onClick={() => void redetectEngines()} disabled={redetecting || redetectingEngineKinds.size > 0 || pendingCustomCliRemovalKinds.size > 0 || customSaving}>
             {redetecting ? t('settings.enginesRedetecting') : t('settings.enginesRedetect')}
           </button>
           {!enginesLoading && !enginesError && engines && Object.keys(engines.engines).length === 0 && (
@@ -367,7 +367,11 @@ export default function SettingsBotModelTab({ s, onlySections }: Props) {
           {engines && Object.keys(engines.engines).length > 0 && (
             <EngineStatusView
               engines={engines}
-              redetectingKind={redetectingKind}
+              fullRedetecting={redetecting}
+              redetectingKinds={redetectingEngineKinds}
+              pendingEngineKinds={pendingEngineToggleKinds}
+              pendingCustomCliRemovalKinds={pendingCustomCliRemovalKinds}
+              customCliSaving={customSaving}
               onToggle={(kind, enabled) => void toggleEngine(kind, enabled)}
               onRedetectOne={(kind) => void redetectOneEngine(kind)}
               onEditCustom={(engine) => void editCustomCli(engine)}
@@ -425,7 +429,7 @@ export default function SettingsBotModelTab({ s, onlySections }: Props) {
             />
           </div>
           <div className="row">
-            <button className="btn secondary" onClick={() => void saveCustomCli()} disabled={customSaving}>
+            <button className="btn secondary" onClick={() => void saveCustomCli()} disabled={customSaving || (customEditingId !== null && pendingCustomCliRemovalKinds.has('custom-acp:' + customEditingId))}>
               {customEditingId !== null ? t('settings.customCliSave') : t('settings.customCliAdd')}
             </button>
             {customEditingId !== null && (

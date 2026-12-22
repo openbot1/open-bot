@@ -320,7 +320,9 @@ export interface SettingsShared {
   reloadEngines: () => Promise<void>;
   redetecting: boolean;
   redetectEngines: () => Promise<void>;
-  redetectingKind: string | null;
+  redetectingEngineKinds: ReadonlySet<string>;
+  pendingEngineToggleKinds: ReadonlySet<string>;
+  pendingCustomCliRemovalKinds: ReadonlySet<string>;
   toggleEngine: (kind: string, enabled: boolean) => Promise<void>;
   redetectOneEngine: (kind: string) => Promise<void>;
   editCustomCli: (engine: DetectedEnginesView['engines'][string]) => Promise<void>;
