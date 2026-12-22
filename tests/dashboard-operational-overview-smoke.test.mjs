@@ -143,7 +143,7 @@ async function captureVisualEvidence(fileName) {
   const result = await cdp.cdpCall('Page.captureScreenshot', {
     format: 'png',
     captureBeyondViewport: false,
-  });
+  }, 15_000);
   assert.ok(result?.data, 'Chromium must return PNG screenshot bytes for ' + fileName);
   const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
   fs.mkdirSync(directory, { recursive: true });
