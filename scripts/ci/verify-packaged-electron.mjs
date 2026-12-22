@@ -629,12 +629,13 @@ try {
     await sleep(100);
   }
   assert.equal(settingsReturnNavReady, true, 'packaged navigation menu must expose Settings after Memory checks');
-  await evaluate(`() => {
+  const settingsNavSelected = await evaluate(`(() => {
     const item = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]');
     if (!item) throw new Error('Settings navigation item is missing');
     item.click();
     return true;
-  }`);
+  })()`);
+  assert.equal(settingsNavSelected, true, 'packaged Settings navigation click must execute in the renderer');
 
   const settingsTabBarReady = async () => evaluate(`Boolean(
     document.querySelector('[data-testid="settings-search"]') &&
@@ -655,25 +656,27 @@ try {
     // rejects. Exercise that recovery path rather than accepting a stuck loader.
     const retryVisible = await evaluate(`Boolean(document.querySelector('[data-testid="settings-retry"]'))`);
     if (retryVisible) {
-      const retryClicked = await evaluate(`() => {
+      const retryClicked = await evaluate(`(() => {
         const button = document.querySelector('[data-testid="settings-retry"]');
         if (!button || button.disabled) return false;
         button.click();
         return true;
-      }`);
+      })()`);
       assert.equal(retryClicked, true, 'packaged Settings retry must be enabled after a failed load');
       settingsReturnReady = await waitForSettingsTabBar(20_000);
     }
   }
   if (!settingsReturnReady) {
-    const settingsDiagnostics = await evaluate(`() => ({
+    const settingsDiagnostics = await evaluate(`(() => ({
+      href: location.href,
       body: document.body?.innerText?.slice(-2000) ?? '',
       retryVisible: Boolean(document.querySelector('[data-testid="settings-retry"]')),
       searchVisible: Boolean(document.querySelector('[data-testid="settings-search"]')),
       tabIds: [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.id).slice(0, 12),
       navigationOpen: Boolean(document.querySelector('[data-testid="sidebar-nav-dropdown"]')),
+      sidebarMenuExpanded: document.querySelector('[data-testid="sidebar-nav-menu"]')?.getAttribute('aria-expanded') ?? null,
       settingsHeading: [...document.querySelectorAll('h1,h2,h3')].map((node) => node.textContent?.trim()).filter(Boolean).slice(-12),
-    })`);
+    }))()`);
     assert.equal(
       settingsReturnReady,
       true,
