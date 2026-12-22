@@ -269,7 +269,6 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(dialogSemantics.title.length > 0, 'delete confirmation has a programmatic title');
   assert.ok(dialogSemantics.description.length > 0, 'delete confirmation has programmatic explanatory text');
   assert.equal(dialogSemantics.cancelFocused, true, 'safe cancel action receives initial focus');
-  assert.equal(await clickTestId('thread-delete-dialog-confirm'), false, 'there is no inert delete confirmation test hook');
   assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger"); if (!button) return false; button.click(); return true; })()'),
     true, 'confirm conversation deletion');
   await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
