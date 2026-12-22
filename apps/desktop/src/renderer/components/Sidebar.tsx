@@ -301,12 +301,17 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                   title={bot.description?.trim() ? bot.name + ' — ' + bot.description.trim() : bot.name}
                   aria-current={bot.id === selectedBotId ? 'true' : undefined}
                 >
-                  <span className={'workspace-agent-avatar' + (runningBotIds.has(bot.id) ? ' running' : '')} style={{ background: botColor(bot.color) }}>
+                  <span
+                    className={'workspace-agent-avatar' + (runningBotIds.has(bot.id) ? ' running' : '')}
+                    data-testid="bot-avatar"
+                    style={{ background: botColor(bot.color) }}
+                  >
                     {botInitial(bot.name)}
                   </span>
                   <span className="workspace-agent-copy">
                     <strong>{bot.name}</strong>
-                    <small>{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</small>
+                    {bot.description?.trim() && <small data-testid="bot-description">{bot.description.trim()}</small>}
+                    <small className="workspace-agent-meta">{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</small>
                   </span>
                   {runningBotIds.has(bot.id) && <span className="workspace-running-dot" aria-label={t('sidebar.botRunning')} />}
                   {(pendingCounts[bot.id] ?? 0) > 0 && (
