@@ -9,8 +9,8 @@
  * automations); the view makes no network call and adds no IPC.
  *
  * A source that is unavailable (preload not exposing it yet, or an
- * IPC error) contributes nothing instead of breaking the screen —
- * the card shows "—" and the view still renders the rest.
+ * IPC error) contributes nothing instead of breaking the screen — a
+ * card shows the aggregate the available local sources can support.
  */
 import { useEffect, useState } from 'react';
 import type {
@@ -21,6 +21,7 @@ import type {
 } from '../types';
 import { useT } from '../i18n/useT';
 import { aggregateDashboard, type DashboardLogEntry, type DashboardStats } from './dashboardStats';
+import './DashboardView.css';
 
 interface Props {
   bots: BotConfigLike[];
@@ -69,6 +70,7 @@ export default function DashboardView({
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
     void (async () => {
       const entries: DashboardLogEntry[] = [];
       const usageByBot: Record<string, { today?: { inputTokens?: number; outputTokens?: number; costUsd?: number | null } }> = {};
@@ -163,101 +165,119 @@ export default function DashboardView({
     : [];
 
   return (
-    <div className="main" data-testid="dashboard-view">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>{t('dashboard.title')}</h2>
-        <button className="btn secondary" onClick={onBack}>
+    <main className="main dashboard-view" data-testid="dashboard-view" aria-labelledby="dashboard-heading">
+      <header className="dashboard-view__header">
+        <h2 id="dashboard-heading">{t('dashboard.title')}</h2>
+        <button type="button" className="btn secondary dashboard-view__back" onClick={onBack}>
           {t('dashboard.back')}
         </button>
-      </div>
-      {loading && <p className="empty">{t('dashboard.loading')}</p>}
+      </header>
+
+      {loading && (
+        <p className="dashboard-view__loading" role="status" aria-live="polite">
+          {t('dashboard.loading')}
+        </p>
+      )}
+
       {!loading && stats && (
         <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-              gap: 12,
-              marginTop: 16,
-            }}
-          >
-            {cards.map((card) => (
-              <div
-                key={card.label}
-                data-testid="dashboard-card"
-                onClick={card.onClick}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  padding: '12px 14px',
-                  cursor: card.onClick ? 'pointer' : 'default',
-                }}
-              >
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{card.label}</div>
-                <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>{card.value}</div>
-                {card.hint && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                    {card.hint}
-                  </div>
-                )}
-              </div>
-            ))}
+          <section className="dashboard-card-grid" aria-label={t('dashboard.title')}>
+            {cards.map((card) => {
+              const content = (
+                <>
+                  <span className="dashboard-card__label">{card.label}</span>
+                  <strong className="dashboard-card__value">{card.value}</strong>
+                  {card.hint && <span className="dashboard-card__hint">{card.hint}</span>}
+                </>
+              );
+              return card.onClick ? (
+                <button
+                  key={card.label}
+                  type="button"
+                  className="dashboard-card dashboard-card--action"
+                  data-testid="dashboard-card"
+                  aria-label={`${card.label}: ${card.value}`}
+                  onClick={card.onClick}
+                >
+                  {content}
+                </button>
+              ) : (
+                <article key={card.label} className="dashboard-card" data-testid="dashboard-card">
+                  {content}
+                </article>
+              );
+            })}
+          </section>
+
+          <div className="dashboard-detail-grid">
+            <section className="dashboard-section" aria-labelledby="dashboard-tools-heading">
+              <h3 id="dashboard-tools-heading">{t('dashboard.topToolsToday')}</h3>
+              {stats.topToolsToday.length === 0 ? (
+                <p className="empty">{t('dashboard.noToolCallsToday')}</p>
+              ) : (
+                <ul className="dashboard-tool-list">
+                  {stats.topToolsToday.map((row) => (
+                    <li key={row.tool} className="dashboard-tool-row">
+                      <code className="dashboard-tool-name">{row.tool}</code>
+                      <span className="dashboard-tool-count">
+                        {t('dashboard.callsCount', { count: String(row.calls) })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="dashboard-section" aria-labelledby="dashboard-bots-heading">
+              <h3 id="dashboard-bots-heading">{t('dashboard.perBotToday')}</h3>
+              {stats.runsTodayByBot.length === 0 ? (
+                <p className="empty">{t('dashboard.noBots')}</p>
+              ) : (
+                <div className="dashboard-table-wrap" role="region" tabIndex={0} aria-label={t('dashboard.perBotToday')}>
+                  <table className="dashboard-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('dashboard.botColumn')}</th>
+                        <th scope="col" className="dashboard-table__number">{t('dashboard.runsColumn')}</th>
+                        <th scope="col" className="dashboard-table__number">{t('dashboard.toolCallsColumn')}</th>
+                        <th scope="col" className="dashboard-table__number">{t('dashboard.errorsColumn')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.runsTodayByBot.map((row) => (
+                        <tr key={row.botId}>
+                          <td>
+                            <button
+                              type="button"
+                              className="dashboard-bot-link"
+                              onClick={() => onOpenBot(row.botId)}
+                            >
+                              {botName(row.botId)}
+                            </button>
+                          </td>
+                          <td className="dashboard-table__number">{row.runs}</td>
+                          <td className="dashboard-table__number">{row.toolCalls}</td>
+                          <td className="dashboard-table__number">{row.errors}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           </div>
 
-          <h3 style={{ marginTop: 24 }}>{t('dashboard.topToolsToday')}</h3>
-          {stats.topToolsToday.length === 0 ? (
-            <p className="empty">{t('dashboard.noToolCallsToday')}</p>
-          ) : (
-            <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
-              {stats.topToolsToday.map((row) => (
-                <li key={row.tool}>
-                  <code>{row.tool}</code> — {t('dashboard.callsCount', { count: String(row.calls) })}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <h3 style={{ marginTop: 24 }}>{t('dashboard.perBotToday')}</h3>
-          {stats.runsTodayByBot.length === 0 ? (
-            <p className="empty">{t('dashboard.noBots')}</p>
-          ) : (
-            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'var(--text-dim)', fontSize: 12 }}>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.botColumn')}</th>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.runsColumn')}</th>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.toolCallsColumn')}</th>
-                  <th style={{ padding: '6px 8px' }}>{t('dashboard.errorsColumn')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.runsTodayByBot.map((row) => (
-                  <tr key={row.botId} style={{ borderTop: '1px solid var(--border)' }}>
-                    <td style={{ padding: '6px 8px' }}>
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        style={{ padding: '2px 8px' }}
-                        onClick={() => onOpenBot(row.botId)}
-                      >
-                        {botName(row.botId)}
-                      </button>
-                    </td>
-                    <td style={{ padding: '6px 8px' }}>{row.runs}</td>
-                    <td style={{ padding: '6px 8px' }}>{row.toolCalls}</td>
-                    <td style={{ padding: '6px 8px' }}>{row.errors}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <p style={{ marginTop: 16 }}>
-            <button className="btn secondary" onClick={onOpenEventLog}>
+          <footer className="dashboard-view__footer">
+            <button
+              type="button"
+              className="btn secondary dashboard-view__event-log"
+              onClick={onOpenEventLog}
+            >
               {t('dashboard.openEventLog')}
             </button>
-          </p>
+          </footer>
         </>
       )}
-    </div>
+    </main>
   );
 }
