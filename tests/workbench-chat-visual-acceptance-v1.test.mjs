@@ -263,13 +263,13 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(renameInput, true, 'rename conversation through the visible control');
   await waitFor('document.querySelector(".workspace-conversation-wrap .workspace-conversation-title")?.textContent.includes("Workbench Acceptance Thread")',
     10_000, 'renamed conversation title');
-  const searchResult = await evalJs('(() => {'
+  const threadSearchResult = await evalJs('(() => {'
     + 'const input = document.querySelector("[data-testid=\\\"thread-search\\\"]");'
     + 'if (!input) return false;'
     + 'const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;'
     + 'if (!setter) return false; setter.call(input, "Workbench Acceptance Thread");'
     + 'input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
-  assert.equal(searchResult, true, 'enter a conversation title into thread search');
+  assert.equal(threadSearchResult, true, 'enter a conversation title into thread search');
   await waitFor('[...document.querySelectorAll(".workspace-conversation-title")].some((node) => node.textContent.includes("Workbench Acceptance Thread"))',
     10_000, 'conversation search result');
   assert.equal(await evalJs('(() => { const row = [...document.querySelectorAll(".workspace-conversation-row")].find((node) => node.textContent.includes("Workbench Acceptance Thread")); if (!row) return false; row.click(); return true; })()'),
