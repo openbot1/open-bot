@@ -57,9 +57,15 @@ test('responsive: Sidebar collapse prop + App owns the state', () => {
   assert.ok(sidebar.includes("className={'sidebar workspace-sidebar' + (collapsed ? ' collapsed' : '')}"), 'aside exposes the replacement workspace rail state');
   assert.ok(sidebar.includes('data-testid="sidebar-collapse-toggle"'), 'nút thu gọn có testid');
   assert.ok(sidebar.includes("title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}"), 'toggle có title theo trạng thái');
+  assert.ok(sidebar.includes('aria-expanded={!collapsed}'), 'toggle exposes the expanded/collapsed state');
+  assert.ok(sidebar.includes('aria-controls="workspace-sidebar-scroll"'), 'toggle controls the sidebar scroll region');
+  assert.ok(sidebar.includes('data-testid="workspace-tools-toggle"'), 'tools disclosure has a stable current selector');
+  assert.ok(sidebar.includes('data-testid="bot-select"'), 'compact agent avatars stay selectable');
   assert.ok(sidebar.includes('sidebar.collapse'), 'dùng key i18n collapse');
   const app = read('apps/desktop/src/renderer/App.tsx');
   assert.ok(app.includes('sidebarCollapsed'), 'App có state sidebarCollapsed');
+  assert.ok(app.includes('data-testid="app-shell"'), 'desktop shell exposes a stable root');
+  assert.ok(app.includes('app-body'), 'app body retains its responsive flex container');
   assert.ok(app.includes('window.innerWidth < 760'), 'cửa sổ hẹp (< 760px) bắt đầu ở trạng thái gập');
   assert.ok(app.includes('collapsed={sidebarCollapsed}'), 'App truyền collapsed xuống Sidebar');
   assert.ok(app.includes('className="app-body"'), 'app body có class cho breakpoint 720px');
