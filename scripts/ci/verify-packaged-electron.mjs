@@ -966,12 +966,19 @@ try {
       const loading = Boolean(section.querySelector('[data-testid="engines-loading"]'));
       let accessibleCards = 0;
       const inaccessibleSamples = [];
+      const cardDiagnostics = [];
       for (const card of cards) {
         const title = card.querySelector('.engine-status-card__title');
         const status = card.querySelector('.engine-status-badge[role="status"]');
         const toggle = card.querySelector('input[type="checkbox"][aria-labelledby]');
         const labelIds = (toggle?.getAttribute('aria-labelledby') ?? '').trim().split(' ').filter(Boolean);
         const labels = labelIds.map((id) => document.getElementById(id)?.textContent?.trim() ?? '');
+        const accessibleName = labels.join(' ').trim();
+        cardDiagnostics.push({
+          accessibleName,
+          statusText: status?.textContent?.trim() ?? '',
+          ariaLabelledBy: toggle?.getAttribute('aria-labelledby') ?? '',
+        });
         const accessible = Boolean(
           title?.textContent?.trim() &&
           status?.textContent?.trim() &&
@@ -1001,6 +1008,7 @@ try {
         loading,
         accessibleCards,
         inaccessibleSamples,
+        cardDiagnostics,
         statusAnnouncement: (() => {
           const region = section.querySelector(
             '.engine-status-announcement[role="status"][aria-live="polite"][aria-atomic="true"]',
@@ -1057,6 +1065,8 @@ try {
   const engineAxStatusCount = engineAxNodes.filter(
     (node) => !node.ignored && node.role?.value === 'status',
   ).length;
+  assert.equal(engineSurface.cardDiagnostics.length, engineSurface.cards,
+    'each packaged Engine card must produce a computed-name record for AX-tree comparison');
   const missingAxCheckboxes = engineSurface.cardDiagnostics.filter((card) => {
     const expectedName = normalizeAxName(card.accessibleName);
     return !expectedName || !engineAxCheckboxNames.includes(expectedName);

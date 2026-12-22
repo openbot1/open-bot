@@ -72,6 +72,14 @@ test('packaged Electron smoke exercises Settings → Engines and checks accessib
   ]) {
     assert.ok(verifier.includes(fragment), 'missing packaged Engines acceptance: ' + fragment);
   }
+  for (const fragment of [
+    'const cardDiagnostics = [];',
+    'cardDiagnostics.push({',
+    'cardDiagnostics,',
+    'engineSurface.cardDiagnostics.length, engineSurface.cards',
+  ]) {
+    assert.ok(verifier.includes(fragment), 'missing complete per-card AX diagnostics: ' + fragment);
+  }
   assert.ok(
     verifier.includes('engineSurface.accessibleCards,'),
     'every detected engine card must be covered by the accessibility assertions',
