@@ -327,3 +327,29 @@ test('renderer: ComputersView guest health — unknown first, Check shows health
   await waitFor(bodyHas('đang chạy tốt'), 10_000, 'guest healthy label to show');
   assert.equal(await evalJs(bodyHas('bản 0.90c')), true, 'guest version shown');
 });
+
+
+test('renderer: manual probe overlapping a quiet refresh does not wedge loading', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
+  await waitFor(bodyHas('test-machine'), 10_000, 'initial host probe to render');
+  const probeButtonEnabled = `(() => {
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Dò lại máy');
+    return !!button && !button.disabled;
+  })()`;
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button enabled after initial load');
+
+  // Hold a quiet visibility refresh open, then click the manual button while
+  // that request owns the in-flight guard.
+  assert.equal(await evalJs(`(() => {
+    window.__holdNextProbe = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return true;
+  })()`), true, 'triggering a quiet visibility refresh');
+  await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 5_000, 'quiet host probe to start');
+
+  assert.equal(await evalJs(clickButton('Dò lại máy')), true, 'clicking manual probe during the quiet refresh');
+  await waitFor(probeButtonEnabled, 1_500, 'manual probe button must remain enabled while quiet refresh is in flight');
+  assert.equal(await evalJs(`window.__releaseProbe !== null`), true, 'quiet probe remains pending until explicitly released');
+  await evalJs(`window.__releaseProbe?.(); window.__releaseProbe = null; true`);
+  await waitFor(probeButtonEnabled, 5_000, 'manual probe button remains enabled after quiet refresh settles');
+});

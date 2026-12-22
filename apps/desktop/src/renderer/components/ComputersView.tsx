@@ -100,8 +100,10 @@ export default function ComputersView({ bots, onBack }: Props) {
   );
 
   const loadProbe = useCallback(async (quiet = false) => {
-    if (!quiet) setProbeLoading(true);
+    // Check the guard before setting UI state: a manual click that overlaps
+    // a quiet poll must not leave a spinner that the quiet poll will not clear.
     if (probeInFlight.current) return;
+    if (!quiet) setProbeLoading(true);
     probeInFlight.current = true;
     setError(null);
     try {
@@ -123,8 +125,8 @@ export default function ComputersView({ bots, onBack }: Props) {
   }, [t]);
 
   const loadComputers = useCallback(async (quiet = false) => {
-    if (!quiet) setComputersLoading(true);
     if (listInFlight.current) return;
+    if (!quiet) setComputersLoading(true);
     listInFlight.current = true;
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:list', 'listComputers');
