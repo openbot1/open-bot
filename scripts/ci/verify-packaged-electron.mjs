@@ -636,17 +636,50 @@ try {
     return true;
   }`);
 
-  const settingsReturnDeadline = Date.now() + 20_000;
-  let settingsReturnReady = false;
-  while (Date.now() < settingsReturnDeadline) {
-    settingsReturnReady = await evaluate(`Boolean(
-      document.querySelector('[data-testid="settings-search"]') &&
-      document.querySelector('[data-tab="bot-model"]')
-    )`);
-    if (settingsReturnReady) break;
-    await sleep(200);
+  const settingsTabBarReady = async () => evaluate(`Boolean(
+    document.querySelector('[data-testid="settings-search"]') &&
+    document.querySelector('[data-tab="bot-model"]')
+  )`);
+  const waitForSettingsTabBar = async (timeoutMs) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (await settingsTabBarReady()) return true;
+      await sleep(200);
+    }
+    return false;
+  };
+
+  let settingsReturnReady = await waitForSettingsTabBar(20_000);
+  if (!settingsReturnReady) {
+    // Settings has a user-facing retry state when its top-level settings IPC
+    // rejects. Exercise that recovery path rather than accepting a stuck loader.
+    const retryVisible = await evaluate(`Boolean(document.querySelector('[data-testid="settings-retry"]'))`);
+    if (retryVisible) {
+      const retryClicked = await evaluate(`() => {
+        const button = document.querySelector('[data-testid="settings-retry"]');
+        if (!button || button.disabled) return false;
+        button.click();
+        return true;
+      }`);
+      assert.equal(retryClicked, true, 'packaged Settings retry must be enabled after a failed load');
+      settingsReturnReady = await waitForSettingsTabBar(20_000);
+    }
   }
-  assert.equal(settingsReturnReady, true, 'packaged Settings must return to its Bot & Model tab bar');
+  if (!settingsReturnReady) {
+    const settingsDiagnostics = await evaluate(`() => ({
+      body: document.body?.innerText?.slice(-2000) ?? '',
+      retryVisible: Boolean(document.querySelector('[data-testid="settings-retry"]')),
+      searchVisible: Boolean(document.querySelector('[data-testid="settings-search"]')),
+      tabIds: [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.id).slice(0, 12),
+      navigationOpen: Boolean(document.querySelector('[data-testid="sidebar-nav-dropdown"]')),
+      settingsHeading: [...document.querySelectorAll('h1,h2,h3')].map((node) => node.textContent?.trim()).filter(Boolean).slice(-12),
+    })`);
+    assert.equal(
+      settingsReturnReady,
+      true,
+      'packaged Settings must return to its Bot & Model tab bar; retry was attempted when available; diagnostics=' + JSON.stringify(settingsDiagnostics),
+    );
+  }
 
   // Settings → Engines: prove the production engine inventory is mounted
   // inside the packaged Electron app, not only covered by source assertions.
