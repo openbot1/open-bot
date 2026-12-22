@@ -222,8 +222,29 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   const botMenuAx = await readAxTree();
   const axMenuItemNames = botMenuAx.filter((node) => node.role?.value === 'menuitem').map((node) => node.name?.value ?? '');
   for (const label of botMenuLabels) assert.ok(axMenuItemNames.includes(label), 'Chromium AX tree must expose menu item "' + label + '"');
-  assert.equal(await dispatchKey(null, 'Escape'), true, 'dispatching Escape to close the bot menu');
+  const activeMenuItem = "document.activeElement?.textContent.trim()";
+  const waitForMenuItem = async (label, description) => {
+    await waitFor(activeMenuItem + " === " + JSON.stringify(label), 10_000, description);
+  };
+  await waitForMenuItem(botMenuLabels[0], 'focus to enter the first bot menu item');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'ArrowDown'), true);
+  await waitForMenuItem(botMenuLabels[1], 'ArrowDown to move to the next bot menu item');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'ArrowUp'), true);
+  await waitForMenuItem(botMenuLabels[0], 'ArrowUp to move to the previous bot menu item');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'End'), true);
+  await waitForMenuItem(botMenuLabels[5], 'End to move to the last bot menu item');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'ArrowDown'), true);
+  await waitForMenuItem(botMenuLabels[0], 'ArrowDown to wrap from the last item to the first');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'ArrowUp'), true);
+  await waitForMenuItem(botMenuLabels[5], 'ArrowUp to wrap from the first item to the last');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'Home'), true);
+  await waitForMenuItem(botMenuLabels[0], 'Home to move to the first bot menu item');
+  assert.equal(await dispatchKey('.bot-actions-menu', 'Escape'), true, 'dispatching Escape to close the bot menu');
   await waitFor("!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'bot actions menu to close on Escape');
+  assert.ok(
+    await evalJsStrict("document.activeElement?.getAttribute('data-testid') === 'bot-actions'"),
+    'Escape must return focus to the bot actions trigger',
+  );
 
   // Offline status must be announced in the accessibility tree and clear on recovery.
   assert.equal(await evalJsStrict("(() => { window.dispatchEvent(new Event('offline')); return true; })()"), true);
