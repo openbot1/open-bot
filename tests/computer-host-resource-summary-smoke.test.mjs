@@ -179,9 +179,9 @@ test('real Electron Computers route renders host resources and responsive access
   );
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")', 30_000, 'chat after sample bot creation');
 
-  const navOpened = await evalJs('(() => { const toggle = document.querySelector("[data-testid=\"workspace-tools-toggle\"]") || document.querySelector("[data-testid=\"sidebar-nav-menu\"]"); if (!toggle) return false; toggle.click(); return true; })()');
+  const navOpened = await evalJs('(() => { const toggle = document.querySelector("[data-testid=\\"workspace-tools-toggle\\"]") || document.querySelector("[data-testid=\\"sidebar-nav-menu\\"]"); if (!toggle) return false; toggle.click(); return true; })()');
   assert.equal(navOpened, true, 'open the available workspace destinations disclosure');
-  await waitFor('!!document.querySelector("[data-testid=\"workspace-tools\"]") || !!document.querySelector("[data-testid=\"sidebar-nav-dropdown\"]")', 10_000, 'workspace destinations disclosure');
+  await waitFor('!!document.querySelector("[data-testid=\\"workspace-tools\\"]") || !!document.querySelector("[data-testid=\\"sidebar-nav-dropdown\\"]")', 10_000, 'workspace destinations disclosure');
   assert.equal(
     await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\"computers\\"]"); if (!item) return false; item.click(); return true; })()'),
     true,
