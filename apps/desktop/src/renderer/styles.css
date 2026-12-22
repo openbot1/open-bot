@@ -921,16 +921,25 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @media (max-width: 720px) {
   .app { flex-direction: column; }
   .app-body { flex: 1; min-height: 0; }
-  .workspace-sidebar { width: 100%; min-width: 0; max-width: 100%; height: auto; max-height: 42vh; }
-  .workspace-sidebar.collapsed { width: 100%; min-width: 0; max-width: 100%; }
-  .workspace-sidebar.collapsed .workspace-sidebar-header { flex-direction: row; padding: 8px 14px; }
-  .workspace-sidebar.collapsed .workspace-brand { justify-content: flex-start; }
-  .workspace-sidebar.collapsed .workspace-sidebar-scroll { display: flex; max-height: 19vh; padding: 4px 8px 9px; }
-  .workspace-sidebar.collapsed .workspace-brand-copy { display: flex; }
-  .workspace-sidebar.collapsed .workspace-new-agent span { display: inline; }
-  .workspace-sidebar.collapsed .workspace-primary-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 5px; }
-  .workspace-sidebar.collapsed .workspace-nav-row { justify-content: flex-start; padding: 0 8px; min-height: 31px; gap: 7px; }
-  .workspace-sidebar.collapsed .workspace-nav-row span { display: inline; font-size: 11px; }
+  .workspace-sidebar { width: 100%; min-width: 0; max-width: 100%; height: auto; max-height: 42vh; overflow: hidden; }
+  /* On phones the initial collapsed state is a real compact header, not a
+     half-screen nav panel with aria-expanded=false. Open it on demand. */
+  .workspace-sidebar.collapsed { width: 100%; min-width: 0; max-width: 100%; min-height: 56px; max-height: 56px; }
+  .workspace-sidebar.collapsed .workspace-sidebar-header,
+  .workspace-sidebar:not(.collapsed) .workspace-sidebar-header { flex-direction: row; min-height: 56px; padding: 8px 14px; }
+  .workspace-sidebar.collapsed .workspace-brand,
+  .workspace-sidebar:not(.collapsed) .workspace-brand { justify-content: flex-start; }
+  .workspace-sidebar.collapsed .workspace-brand-copy,
+  .workspace-sidebar:not(.collapsed) .workspace-brand-copy { display: flex; }
+  .workspace-sidebar.collapsed .workspace-new-agent,
+  .workspace-sidebar.collapsed .workspace-sidebar-scroll,
+  .workspace-sidebar.collapsed .workspace-sidebar-footer { display: none; }
+  .workspace-sidebar:not(.collapsed) .workspace-new-agent { display: flex; min-height: 36px; margin: 0 14px 8px; }
+  .workspace-sidebar:not(.collapsed) .workspace-sidebar-scroll { display: flex; max-height: 19vh; padding: 4px 8px 9px; }
+  .workspace-sidebar:not(.collapsed) .workspace-primary-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 5px; }
+  .workspace-sidebar:not(.collapsed) .workspace-nav-row { justify-content: flex-start; padding: 0 8px; min-height: 31px; gap: 7px; }
+  .workspace-sidebar:not(.collapsed) .workspace-nav-row span { display: inline; font-size: 11px; }
+  .workspace-sidebar:not(.collapsed) .workspace-sidebar-footer { display: none; }
   .workspace-chat-header { padding: 9px 12px; }
   .chat-context-toggle span { display: none; }
   .chat-workbench-main .chat-body { padding: 18px 14px; }
