@@ -49,6 +49,11 @@ test('agents and conversations remain separate, searchable, native workspace lis
   assert.match(sidebar, /workspace-conversation-list/);
   assert.match(sidebar, /data-testid="bot-search"/);
   assert.match(sidebar, /data-testid="thread-search"/);
+  assert.match(sidebar, /data-testid="bot-description"/);
+  assert.match(sidebar, /aria-label=\{bot\.description\?\.trim\(\)/);
+  assert.match(sidebar, /data-bot-id=\{bot\.id\}/);
+  assert.match(sidebar, /data-testid="bot-status"/);
+  assert.match(sidebar, /aria-label=\{t\('sidebar\.pendingApprovals'/);
   assert.match(sidebar, /<details className="workspace-agent-actions">/);
   assert.match(sidebar, /<summary data-testid="bot-actions"/);
   assert.doesNotMatch(sidebar, /role="menuitem"|aria-haspopup="menu"/);
@@ -64,7 +69,7 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
   assert.match(chat, /workspace-agent/);
   assert.match(chat, /confirmationPolicy/);
   assert.match(chat, /approvalLevel/);
-  assert.match(chat, /workspace\.messageCount|workspace\.toolCalls/);
+  assert.ok(chat.includes("t('workspace.messageCount')") || chat.includes("t('workspace.toolCalls')"), 'inspector metrics use explicit localized workspace keys');
   assert.match(chat, /data-testid="chat-jump-to-latest"/);
   assert.match(chat, /followLatestRef/);
   assert.match(chat, /el\.scrollHeight - el\.scrollTop - el\.clientHeight <= 64/);
@@ -75,10 +80,13 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
   assert.doesNotMatch(chat, /starter-grid|starter-card|data-testid="starter-prompt"/);
 });
 
-test('App sends current route state to the persistent navigation', () => {
+test('App shell exposes a stable root and sends current route state to persistent navigation', () => {
   const app = read(`${R}/App.tsx`);
+  assert.match(app, /className="app app-shell" data-testid="app-shell"/);
   assert.match(app, /activeView=\{view/);
   assert.match(app, /onOpenChat=\{\(\) => setView\('chat'\)\}/);
+  assert.match(app, /collapsed=\{sidebarCollapsed\}/);
+  assert.match(app, /onToggleCollapse=\{\(\) => setSidebarCollapsed/);
 });
 
 test('workbench layout has a resizable-feeling three-region desktop grid and narrow-window adaptation', () => {
@@ -95,6 +103,8 @@ test('workbench layout has a resizable-feeling three-region desktop grid and nar
   assert.match(css, /@media \(max-width: 720px\)/);
   assert.match(css, /input\[type="checkbox"\], input\[type="radio"\] \{ width: auto/);
   assert.match(css, /\.chat-jump-latest \{[^}]*position: absolute/s);
+  assert.match(css, /\.workspace-sidebar\.collapsed \.workspace-agent-avatar/);
+  assert.match(css, /\.workspace-sidebar\.collapsed \.workspace-agent-list/);
   assert.doesNotMatch(css, /\.workspace-nav-scroll|\.nav-group-label|\.starter-grid|\.starter-card/);
 });
 
