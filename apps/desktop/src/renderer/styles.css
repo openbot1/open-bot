@@ -396,8 +396,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .sidebar-nav-btn { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; }
 /* Chat: centred reading column, calm header */
 .chat-body { align-items: center; }
-.chat-body > * { width: 100%; max-width: var(--content-max); }
-.msg { max-width: 78%; }
+.chat-body > *:not(.msg):not(.tool-card) { width: 100%; max-width: var(--content-max); }
+.chat-body > .msg, .chat-body > .tool-card { max-width: min(78%, var(--content-max)); }
 .msg.user { align-self: flex-end; }
 .chat-header .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-header-title { min-width: 0; }
@@ -424,3 +424,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 /* Composer: quiet secondary actions */
 .composer-actions { display: flex; gap: var(--space-2); align-items: flex-end; }
 .btn.icon-only { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
+
+/* Review fixes: collapsed rail hides row actions; responsive bubble
+ * widening must win over the centred column at narrow widths. */
+.sidebar.collapsed .icon-btn-quiet,
+.sidebar.collapsed .pin-mark,
+.sidebar.collapsed .brand h1,
+.sidebar.collapsed .bot-actions-wrap { display: none; }
+@media (max-width: 900px) { .chat-body > .msg, .chat-body > .tool-card { max-width: 92%; } }
+@media (max-width: 720px) { .chat-body > .msg, .chat-body > .tool-card { max-width: 100%; } }

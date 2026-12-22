@@ -131,16 +131,18 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
   const [navFilter, setNavFilter] = useState('');
   const [botMenuId, setBotMenuId] = useState<string | null>(null);
   useEffect(() => {
-    if (!navOpen && !deleteTarget) return undefined;
+    if (!navOpen && !deleteTarget && !botMenuId) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setNavOpen(false);
+        setNavFilter('');
         setDeleteTarget(null);
+        setBotMenuId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navOpen, deleteTarget]);
+  }, [navOpen, deleteTarget, botMenuId]);
   const navItems = [
     { key: 'dashboard', icon: 'dashboard' as IconName, group: 'main', label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
     { key: 'plans', icon: 'plans' as IconName, group: 'main', label: t('sidebar.plans'), onOpen: onOpenPlanner },
@@ -225,7 +227,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
         </button>
       </div>
-      <button className="btn sidebar-nav-btn" onClick={onCreate}><Icon name="plus" size={15} />{!collapsed && t('sidebar.createBot')}</button>
+      <button className="btn sidebar-nav-btn" onClick={onCreate} aria-label={t('sidebar.createBot')} title={t('sidebar.createBot')}><Icon name="plus" size={15} />{!collapsed && t('sidebar.createBot')}</button>
       <h2>{t('sidebar.yourBots')}</h2>
       <input
         type="search"
@@ -325,14 +327,17 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               <Icon name="dots" size={16} />
             </button>
             {botMenuId === bot.id && (
-              <span className="bot-actions-menu" role="menu">
-                <button type="button" onClick={() => { setBotMenuId(null); onTogglePin(bot.id); }}><Icon name="pin" size={14} />{botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')}</button>
-                <button type="button" title={t('sidebar.editBot')} onClick={() => { setBotMenuId(null); onEdit(bot); }}><Icon name="pencil" size={14} />{t('sidebar.editBot')}</button>
-                <button type="button" title={t('sidebar.cloneBot')} onClick={() => { setBotMenuId(null); onClone(bot); }}><Icon name="copy" size={14} />{t('sidebar.cloneBot')}</button>
-                <button type="button" onClick={() => { setBotMenuId(null); onCopyConversationId(bot.id); }}><Icon name="link" size={14} />{t('botMgmt.copyId')}</button>
-                <button type="button" onClick={() => { setBotMenuId(null); onToggleHide(bot.id); }}><Icon name="eyeOff" size={14} />{t('botMgmt.hide')}</button>
-                <button type="button" className="danger" title={t('sidebar.deleteBot')} onClick={() => { setBotMenuId(null); onDelete(bot); }}><Icon name="trash" size={14} />{t('sidebar.deleteBot')}</button>
+              <>
+              <span className="sidebar-nav-overlay" onClick={() => setBotMenuId(null)} />
+              <span className="bot-actions-menu" role="menu" onKeyDown={(e) => { if (e.key === 'Escape') setBotMenuId(null); }}>
+                <button type="button" role="menuitem" onClick={() => { setBotMenuId(null); onTogglePin(bot.id); }}><Icon name="pin" size={14} />{botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')}</button>
+                <button type="button" role="menuitem" title={t('sidebar.editBot')} onClick={() => { setBotMenuId(null); onEdit(bot); }}><Icon name="pencil" size={14} />{t('sidebar.editBot')}</button>
+                <button type="button" role="menuitem" title={t('sidebar.cloneBot')} onClick={() => { setBotMenuId(null); onClone(bot); }}><Icon name="copy" size={14} />{t('sidebar.cloneBot')}</button>
+                <button type="button" role="menuitem" onClick={() => { setBotMenuId(null); onCopyConversationId(bot.id); }}><Icon name="link" size={14} />{t('botMgmt.copyId')}</button>
+                <button type="button" role="menuitem" onClick={() => { setBotMenuId(null); onToggleHide(bot.id); }}><Icon name="eyeOff" size={14} />{t('botMgmt.hide')}</button>
+                <button type="button" role="menuitem" className="danger" title={t('sidebar.deleteBot')} onClick={() => { setBotMenuId(null); onDelete(bot); }}><Icon name="trash" size={14} />{t('sidebar.deleteBot')}</button>
               </span>
+              </>
             )}
           </span>
         </div>
@@ -467,7 +472,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
             {/* Click-outside closes the menu (Esc and picking a
                 destination already did); the overlay sits under the
                 dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
-            <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
+            <div className="sidebar-nav-overlay" onClick={() => { setNavOpen(false); setNavFilter(''); }} />
             <div className="sidebar-nav-dropdown" role="menu" data-testid="sidebar-nav-dropdown">
               <input
                 type="search"

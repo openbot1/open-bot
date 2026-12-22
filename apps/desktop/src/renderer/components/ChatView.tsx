@@ -395,9 +395,15 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // working must not look hung), and offline is a visible state,
   // not a silent send failure.
   const [runSeconds, setRunSeconds] = useState(0);
+  const runStartedRef = useRef<number | null>(null);
   useEffect(() => {
-    if (status === 'idle') { setRunSeconds(0); return undefined; }
-    const started = Date.now();
+    if (status === 'idle') {
+      runStartedRef.current = null;
+      setRunSeconds(0);
+      return undefined;
+    }
+    if (runStartedRef.current === null) runStartedRef.current = Date.now();
+    const started = runStartedRef.current;
     const timer = window.setInterval(
       () => setRunSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
     return () => window.clearInterval(timer);
@@ -1263,7 +1269,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 system engine) — the options are then the browser's
                 voices, and the hint names the source honestly. */}
             {(ttsAvailable || browserVoices.length > 0) && (
-              <span className="tts-controls" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <span className="tts-controls">
                 <label htmlFor="tts-voice">{t('tts.voice')}</label>
                 <select
                   id="tts-voice"
@@ -1462,10 +1468,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         {status !== 'idle' && (
           <div className="status-line" role="status" data-testid="stream-status">
             <span className="spinner" aria-hidden="true" />
-            <span>
-              {status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}
-              {runSeconds > 0 && <> · {t('chat.elapsedSeconds', { seconds: String(runSeconds) })}</>}
-            </span>
+            <span>{status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}</span>
+            {runSeconds > 0 && (
+              <span aria-hidden="true">· {t('chat.elapsedSeconds', { seconds: String(runSeconds) })}</span>
+            )}
           </div>
         )}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
