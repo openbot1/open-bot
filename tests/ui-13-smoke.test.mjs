@@ -202,6 +202,37 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
+  // Verify the Chromium accessibility tree in the actual Electron window.
+  // These checks catch regressions that source/DOM assertions cannot see.
+  await cdp.cdpCall('Accessibility.enable');
+  const readAxTree = async () => (await cdp.cdpCall('Accessibility.getFullAXTree')).nodes;
+  const initialAx = await readAxTree();
+  const controlLabels = await evalJsStrict("(() => ({\n  collapse: document.querySelector('[data-testid=\"sidebar-collapse-toggle\"]')?.getAttribute('aria-label'),\n  botActions: document.querySelector('[data-testid=\"bot-actions\"]')?.getAttribute('aria-label'),\n  botSearch: document.querySelector('[data-testid=\"bot-search\"]')?.getAttribute('aria-label'),\n}))()");
+  for (const [key, role] of [['collapse', 'button'], ['botActions', 'button'], ['botSearch', 'searchbox']]) {
+    const name = controlLabels[key];
+    assert.ok(name, 'sidebar ' + key + ' control must have a non-empty accessible name');
+    assert.ok(initialAx.some((node) => node.role?.value === role && node.name?.value === name), 'Chromium AX tree must expose sidebar ' + key + ' as ' + role + ' named "' + name + '"');
+  }
+
+  // The bot menu must expose six named menu items and close on Escape.
+  assert.equal(await evalJsStrict("(() => { const button = document.querySelector('[data-testid=\"bot-actions\"]'); if (!button) return false; button.click(); return true; })()"), true, 'opening the bot actions menu');
+  await waitFor("!!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'bot actions menu to open');
+  const botMenuLabels = await evalJsStrict("[...document.querySelectorAll('.bot-actions-menu [role=\"menuitem\"]')].map((item) => item.textContent.trim()).filter(Boolean)");
+  assert.equal(botMenuLabels.length, 6, 'bot actions menu must expose all six actions');
+  const botMenuAx = await readAxTree();
+  const axMenuItemNames = botMenuAx.filter((node) => node.role?.value === 'menuitem').map((node) => node.name?.value ?? '');
+  for (const label of botMenuLabels) assert.ok(axMenuItemNames.includes(label), 'Chromium AX tree must expose menu item "' + label + '"');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'dispatching Escape to close the bot menu');
+  await waitFor("!document.querySelector('.bot-actions-menu[role=\"menu\"]')", 10_000, 'bot actions menu to close on Escape');
+
+  // Offline status must be announced in the accessibility tree and clear on recovery.
+  assert.equal(await evalJsStrict("(() => { window.dispatchEvent(new Event('offline')); return true; })()"), true);
+  await waitFor("!!document.querySelector('[data-testid=\"offline-banner\"]')", 10_000, 'offline status banner');
+  assert.ok((await readAxTree()).some((node) => node.role?.value === 'status'), 'Chromium AX tree must expose the offline banner as a live status');
+  assert.ok(await evalJsStrict("document.querySelector('[data-testid=\"offline-banner\"]')?.textContent.trim().length > 0"), 'offline banner must contain an explanatory message');
+  await evalJsStrict("window.dispatchEvent(new Event('online')); true");
+  await waitFor("!document.querySelector('[data-testid=\"offline-banner\"]')", 10_000, 'offline banner to clear after recovery');
+
   // --- Nav menu: one button, 27 destinations, pick Settings. ---
   // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
   // v0.95 (merge): thêm 'internet-data' (Đội D1) + 'memory' (Đội D4) → 14 → 16.
@@ -222,6 +253,18 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
   assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu');
   await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
+  const navName = await evalJsStrict("document.querySelector('[data-testid=\"sidebar-nav-dropdown\"]')?.getAttribute('aria-label')");
+  const navLabels = await evalJsStrict("[...document.querySelectorAll('[data-testid=\"sidebar-nav-dropdown\"] [data-nav-key]')].map((item) => item.textContent.trim())");
+  const groupLabels = await evalJsStrict("[...document.querySelectorAll('[data-testid=\"sidebar-nav-dropdown\"] [role=\"group\"]')].map((group) => document.getElementById(group.getAttribute('aria-labelledby'))?.textContent.trim()).filter(Boolean)");
+  const navFilterLabel = await evalJsStrict("document.querySelector('[data-testid=\"sidebar-nav-filter\"]')?.getAttribute('aria-label')");
+  const navAx = await readAxTree();
+  assert.ok(navName, 'navigation landmark must have an accessible name');
+  assert.ok(navAx.some((node) => node.role?.value === 'navigation' && node.name?.value === navName), 'Chromium AX tree must expose the filterable destinations as a named navigation landmark');
+  assert.equal(groupLabels.length, 3, 'Main, Explore and Advanced must each be a labelled group');
+  for (const label of groupLabels) assert.ok(navAx.some((node) => node.role?.value === 'group' && node.name?.value === label), 'Chromium AX tree must expose navigation group "' + label + '"');
+  assert.ok(navAx.some((node) => node.role?.value === 'searchbox' && node.name?.value === navFilterLabel), 'navigation filter must remain a named searchbox');
+  assert.equal(navLabels.length, 38, 'navigation landmark must contain all 38 destinations');
+  for (const label of navLabels) assert.ok(navAx.some((node) => node.role?.value === 'button' && node.name?.value === label), 'Chromium AX tree must expose destination "' + label + '" as a named button');
   const navKeys = await evalJsStrict(`[...document.querySelectorAll('[data-testid="sidebar-nav-dropdown"] [data-nav-key]')].map((b) => b.getAttribute('data-nav-key')).sort().join(',')`);
   assert.equal(
     navKeys,
