@@ -59,10 +59,21 @@ test('free-space ratios require valid capacity and become bounded used-space per
 
 test('Computers host probe delegates to a read-only summary component', () => {
   assert.match(SCREEN, /import ComputerHostSummary from '\.\/ComputerHostSummary';/);
-  assert.match(SCREEN, /<ComputerHostSummary profile=\{profile\} \/>/);
+  assert.match(SCREEN, /<ComputerHostSummary profile=\{profile\} lastUpdatedAt=\{probeUpdatedAt\} stale=\{probeStale\} \/>/);
   assert.match(SCREEN, /callOpenBot<ComputersProbeView>\('computers:probe', 'probeComputers'\)/);
   assert.match(SCREEN, /callOpenBot<ComputerStatusView\[]>\('computers:list', 'listComputers'\)/);
   assert.doesNotMatch(COMPONENT, /window\.openBot|setBotTool|computers:/);
+});
+
+test('host probe freshness records successful snapshots and marks failed refreshes stale', () => {
+  assert.match(SCREEN, /const \[probeUpdatedAt, setProbeUpdatedAt\] = useState<number \| null>\(null\)/);
+  assert.match(SCREEN, /setProbeUpdatedAt\(Date\.now\(\)\)/);
+  assert.match(SCREEN, /setProbeStale\(false\)/);
+  assert.match(SCREEN, /setProbeStale\(true\)/);
+  assert.match(COMPONENT, /data-testid="computer-host-freshness"/);
+  assert.match(COMPONENT, /data-stale=\{stale \? 'true' : 'false'\}/);
+  assert.match(COMPONENT, /t\('computers\.hostProbeLastUpdated', \{ time: lastUpdatedLabel \}\)/);
+  assert.match(COMPONENT, /t\('computers\.hostProbeStale', \{ time: lastUpdatedLabel \}\)/);
 });
 
 test('RAM and disk meters expose bounded accessible progress semantics', () => {
@@ -95,6 +106,11 @@ test('logical core count and one-minute load-per-core labels are translated in a
     assert.ok(messages['computers.logicalCores'].includes('{count}'), locale + ' logical-core count placeholder');
     assert.equal(typeof messages['computers.loadPerCore'], 'string', locale + ' load-per-core label');
     assert.ok(messages['computers.loadPerCore'].includes('{ratio}'), locale + ' load-per-core ratio placeholder');
+    assert.equal(typeof messages['computers.hostProbeLastUpdated'], 'string', locale + ' host snapshot freshness');
+    assert.ok(messages['computers.hostProbeLastUpdated'].includes('{time}'), locale + ' freshness time placeholder');
+    assert.equal(typeof messages['computers.hostProbeStale'], 'string', locale + ' stale host snapshot');
+    assert.ok(messages['computers.hostProbeStale'].includes('{time}'), locale + ' stale time placeholder');
+    assert.ok(messages['computers.liveNote'].includes('5') && messages['computers.liveNote'].includes('30'), locale + ' distinct list/queue and host refresh intervals');
   }
   assert.match(COMPONENT, /t\('computers\.logicalCores', \{ count: profile\.cpu\.logicalCores \}\)/);
   assert.match(COMPONENT, /t\('computers\.loadPerCore', \{ ratio: cpuLoadPerCore \}\)/);
