@@ -135,16 +135,16 @@ test('active executions render as named live rows apart from settled run history
   const end = source.indexOf('const selectedBot =', start);
   assert.ok(start >= 0 && end > start, 'live execution model is derived before rendering');
   const liveRows = source.slice(start, end);
-  assert.match(liveRows, /allRuns[\\s\\S]*?run\\.status === 'running'/);
-  assert.match(liveRows, /Object\\.entries\\(running\\)/);
-  assert.match(liveRows, /persistedAutomationIds\\.has\\(automationId\\)/);
-  assert.match(source, /data-testid="automation-live-runs"[\\s\\S]*?role="region"[\\s\\S]*?aria-labelledby="automation-live-runs-title"/);
-  assert.match(source, /data-testid="automation-live-run-list"[\\s\\S]*?aria-live="polite"[\\s\\S]*?aria-relevant="additions removals"/);
+  assert.match(liveRows, /allRuns[\s\S]*?run\.status === 'running'/);
+  assert.match(liveRows, /Object\.entries\(running\)/);
+  assert.match(liveRows, /persistedAutomationIds\.has\(automationId\)/);
+  assert.match(source, /data-testid="automation-live-runs"[\s\S]*?role="region"[\s\S]*?aria-labelledby="automation-live-runs-title"/);
+  assert.match(source, /data-testid="automation-live-run-list"[\s\S]*?aria-live="polite"[\s\S]*?aria-relevant="additions removals"/);
   assert.match(source, /data-testid="automation-live-run-row"/);
-  assert.match(source, /automationName\\(run\\.automationId\\)/);
-  assert.match(css, /\\.automation-live-runs/);
-  assert.match(css, /\\.automation-live-run-row/);
-  assert.match(css, /@media \\(max-width: 640px\\)/);
+  assert.match(source, /automationName\(run\.automationId\)/);
+  assert.match(css, /\.automation-live-runs/);
+  assert.match(css, /\.automation-live-run-row/);
+  assert.match(css, /@media \(max-width: 640px\)/);
 });
 
 test('per-automation recent runs suppress active executions and history count is settled-only', () => {
