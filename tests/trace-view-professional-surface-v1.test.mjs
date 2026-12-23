@@ -334,8 +334,7 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
   ]) {
     assert.ok(!displayedSpanText.includes(raw), 'persisted span credential never reaches the renderer: ' + raw);
   }
-  const lowerCaseSpanText = displayedSpanText.toLowerCase();
-  assert.ok(lowerCaseSpanText.includes("input") && lowerCaseSpanText.includes("output"), 'ordinary trace labels remain visible');
+  assert.ok(displayedSpanText.includes("Read workspace files"), 'ordinary trace content remains visible after redaction');
 
   await cdpCall('Page.enable');
   const desktop = await captureViewport({
