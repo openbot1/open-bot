@@ -2247,3 +2247,14 @@ progress::-moz-progress-bar { background: var(--accent); }
     padding: 8px 14px;
   }
 }
+
+
+/* Manual Light uses the Obsidian ink accent even against legacy theme selectors.
+ * The type-qualified root selector deliberately outranks older
+ * :root[data-theme="light"] declarations that still carry the violet palette. */
+html:root[data-theme="light"] {
+  --accent: #17171A;
+  --accent-text: #FAF9F6;
+  --bubble-user: #17171A;
+  --bubble-user-text: #FAF9F6;
+}
