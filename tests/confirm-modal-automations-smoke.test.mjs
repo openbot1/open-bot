@@ -210,6 +210,14 @@ async function launchApp() {
   await connectCdp();
 }
 
+async function captureScreenshot(fileName) {
+  await cdpCall('Page.enable');
+  const result = await cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, fileName), Buffer.from(result.data, 'base64'));
+}
+
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   pending.clear();
@@ -407,7 +415,47 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   // duplicate reservation is covered by the dedicated source-level regression
   // test; this fast notify action is intentionally not used as a timing-sensitive
   // busy-state fixture.
-  assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
+  const liveRunEvidence = await evalJs(`(async () => {
+    const button = document.querySelector('[data-testid="automation-run-now"]');
+    if (!button || button.disabled) return null;
+    button.click();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const region = document.querySelector('[data-testid="automation-live-runs"]');
+    const list = document.querySelector('[data-testid="automation-live-run-list"]');
+    const row = document.querySelector('[data-testid="automation-live-run-row"]');
+    return {
+      regionRole: region?.getAttribute('role') ?? null,
+      regionLabelledBy: region?.getAttribute('aria-labelledby') ?? null,
+      listLive: list?.getAttribute('aria-live') ?? null,
+      listRelevant: list?.getAttribute('aria-relevant') ?? null,
+      rowName: row?.querySelector('.automation-live-run-row__name')?.textContent?.trim() ?? null,
+      rowStatus: row?.querySelector('.automation-live-run-row__status')?.textContent?.trim() ?? null,
+      automationId: row?.getAttribute('data-automation-id') ?? null,
+      runButtonBusy: button.getAttribute('aria-busy'),
+      runButtonDisabled: button.disabled,
+    };
+  })()`);
+  assert.ok(liveRunEvidence, 'Run Now starts a local execution and renders a live-run row before completion');
+  assert.equal(liveRunEvidence.regionRole, 'region', 'Live runs has a named landmark');
+  assert.equal(liveRunEvidence.regionLabelledBy, 'automation-live-runs-title', 'Live runs landmark has a visible heading');
+  assert.equal(liveRunEvidence.listLive, 'polite', 'live execution updates are announced politely');
+  assert.equal(liveRunEvidence.listRelevant, 'additions removals', 'live list announces execution arrival and completion');
+  assert.equal(liveRunEvidence.rowName, 'Smoke Notify', 'the live row names the active automation');
+  assert.ok(liveRunEvidence.rowStatus, 'the live row exposes a readable running status');
+  assert.ok(liveRunEvidence.automationId, 'the live row exposes its automation identity');
+  assert.equal(liveRunEvidence.runButtonBusy, 'true', 'Run Now exposes aria-busy during execution');
+  assert.equal(liveRunEvidence.runButtonDisabled, true, 'Run Now is disabled during execution');
+  if (process.env.A11Y_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'automations-live-run-dom.json'), JSON.stringify({
+      headSha: process.env.A11Y_HEAD_SHA ?? null,
+      source: 'real Electron renderer over Chromium DevTools Protocol',
+      method: 'Run Now UI click followed by one animation frame before the fast notify action settles',
+      evidence: liveRunEvidence,
+    }, null, 2) + '\\n');
+    await captureScreenshot('automations-live-run-desktop.png');
+  }
   await pressKey('End', 35);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
