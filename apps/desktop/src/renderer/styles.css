@@ -1639,9 +1639,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   .chat-session-toolbar > button,
   .chat-session-more__toggle {
     min-height: 31px;
+    padding-block: 0;
     font-size: 10px;
   }
-  .chat-session-more__toggle { padding: 0 8px; }
+  .chat-session-toolbar > .btn,
+  .chat-session-toolbar > button { padding-inline: 8px; }
+  .chat-session-more__toggle { padding-inline: 8px; }
   .chat-session-more__menu { min-width: 174px; }
 }
 @media (prefers-reduced-motion: reduce) {
