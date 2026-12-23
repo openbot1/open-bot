@@ -9,6 +9,8 @@ on:
       - "apps/desktop/src/renderer/components/ChatView.tsx"
       - "apps/desktop/src/renderer/components/PlanView.tsx"
       - "apps/desktop/src/renderer/components/PlanView.css"
+      - "apps/desktop/src/renderer/components/AutomationsView.tsx"
+      - "apps/desktop/src/renderer/components/AutomationsView.css"
       - "apps/desktop/src/renderer/styles.css"
       - "tests/workbench-primary-visual-smoke.test.mjs"
       - ".github/workflows/ui-workbench-primary-visual-evidence.yml"
@@ -31,6 +33,14 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Verify checkout is the exact pull request head
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          expected="${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $expected"
+          test "$actual" = "$expected"
       - name: Setup Node.js 24.24.0 / npm 11.21.3
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
