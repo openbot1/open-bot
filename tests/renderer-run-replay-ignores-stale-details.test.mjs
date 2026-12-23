@@ -50,3 +50,32 @@ test('all five Run Replay error paths use display-only credential redaction', ()
   assert.equal(source.split(expression).length - 1, 5);
   assert.doesNotMatch(source, /setError\(e instanceof Error \? e\.message/);
 });
+
+test('pause/resume, fork and export results cannot overwrite a newly selected run', () => {
+  assert.ok(source.includes('const selectedRunIdRef = useRef<string | null>(selectedRunId);'));
+  assert.ok(source.includes('selectedRunIdRef.current = selectedRunId;'));
+  assert.ok(source.includes('const mountedRef = useRef(false);'));
+  for (const [handler, next] of [
+    ['doPauseResume', 'const doFork = useCallback('],
+    ['doFork', 'const doExport = useCallback('],
+    ['doExport', 'const toggleType ='],
+  ]) {
+    const start = source.indexOf('const ' + handler + ' =');
+    const end = source.indexOf(next, start);
+    assert.ok(start >= 0 && end > start, handler + ' block exists');
+    const body = source.slice(start, end);
+    assert.ok(body.includes('const operationRunId = selectedRunId;'), handler + ' snapshots the initiating run');
+    assert.ok(body.includes('const isCurrentRun = () =>'), handler + ' has a current-run guard');
+    assert.ok(body.includes('mountedRef.current && selectedRunIdRef.current === operationRunId'), handler + ' guards unmount and selection changes');
+    assert.ok(body.includes('if (!isCurrentRun()) return;'), handler + ' discards late IPC results');
+    assert.ok(body.includes('{ runId: operationRunId'), handler + ' sends IPC to the initiating run');
+    assert.ok(body.includes('if (isCurrentRun()) {'), handler + ' guards late error/UI effects');
+  }
+  const pause = source.slice(source.indexOf('const doPauseResume ='), source.indexOf('const doFork ='));
+  assert.ok(pause.includes('if (isCurrentRun()) refreshAll();'), 'late pause/resume cannot refresh an older selected run');
+  const fork = source.slice(source.indexOf('const doFork ='), source.indexOf('const doExport ='));
+  assert.ok(fork.indexOf('if (!isCurrentRun()) return;') < fork.indexOf('setSelectedRunId(res.childRunId)'), 'late fork cannot hijack the current selection');
+  const exportBlock = source.slice(source.indexOf('const doExport ='), source.indexOf('const toggleType ='));
+  assert.ok(exportBlock.indexOf('if (!isCurrentRun()) return;') < exportBlock.indexOf('URL.createObjectURL(res.jsonl)'), 'late export cannot download or announce for another selection');
+});
+
