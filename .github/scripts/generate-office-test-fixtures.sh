@@ -10,7 +10,7 @@ python -m venv "$venv"
   "Pillow==11.0.0" \
   "pikepdf==9.5.2" \
   "msoffcrypto-tool==5.4.2" \
-  "reportlab==4.2.5"
+  "reportlab==5.2.0"
 
 "$venv/bin/python" tests/fixtures/gen-office-v087.py
 
