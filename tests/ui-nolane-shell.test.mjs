@@ -96,7 +96,7 @@ test('sidebar conversation empty state cannot overlap the secondary tools disclo
 
 test('low-frequency session destinations are progressively disclosed without hiding live controls', () => {
   const app = read(`${R}/App.tsx`);
-  assert.match(app, /className="chat-session-toolbar" data-testid="chat-session-toolbar"/);
+  assert.match(app, /className="chat-session-toolbar"\s+data-testid="chat-session-toolbar"/);
   assert.match(app, /data-testid="chat-session-more-toggle"/);
   assert.match(app, /aria-expanded=\{sessionToolsOpen\}/);
   assert.match(app, /aria-controls="chat-session-more-menu"/);
