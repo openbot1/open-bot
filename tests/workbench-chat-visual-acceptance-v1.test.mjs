@@ -288,7 +288,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   const createdRowSelector = '.workspace-conversation-wrap[data-thread-id=' + JSON.stringify(createdThreadId) + ']';
   await waitFor('!!document.querySelector(' + JSON.stringify(createdRowSelector) + ')',
     10_000, 'new conversation row with the exact persisted identity');
-  assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
+  assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(createdRowSelector) + ');'
     + 'const rename = row?.querySelector(".workspace-conversation-actions button[aria-label]");'
     + 'if (!rename) return false; rename.click(); return true; })()'),
   true, 'open the conversation rename action');
@@ -303,8 +303,8 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));'
     + 'return true; })()');
   assert.equal(renameInput, true, 'rename conversation through the visible control');
-  await waitFor('document.querySelector(".workspace-conversation-wrap .workspace-conversation-title")?.textContent.includes("Workbench Acceptance Thread")',
-    10_000, 'renamed conversation title');
+  await waitFor('document.querySelector(' + JSON.stringify(createdRowSelector + ' .workspace-conversation-title') + ')?.textContent.includes("Workbench Acceptance Thread")',
+    10_000, 'renamed conversation with the exact persisted identity');
   const threadSearchResult = await evalJs('(() => {'
     + 'const input = document.querySelector("[data-testid=\\\"thread-search\\\"]");'
     + 'if (!input) return false;'
@@ -312,16 +312,18 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'if (!setter) return false; setter.call(input, "Workbench Acceptance Thread");'
     + 'input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
   assert.equal(threadSearchResult, true, 'enter a conversation title into thread search');
-  await waitFor('[...document.querySelectorAll(".workspace-conversation-title")].some((node) => node.textContent.includes("Workbench Acceptance Thread"))',
-    10_000, 'conversation search result');
-  assert.equal(await evalJs('(() => { const row = [...document.querySelectorAll(".workspace-conversation-row")].find((node) => node.textContent.includes("Workbench Acceptance Thread")); if (!row) return false; row.click(); return true; })()'),
-    true, 'select the matching conversation search result');
-  await waitFor('document.querySelector("[data-testid=\\\"thread-search\\\"]")?.value === ""',
-    5_000, 'conversation search resets after selection');
-  assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap.active");'
+  const searchResultSelector = '.workspace-conversation-row[data-thread-id=' + JSON.stringify(createdThreadId) + ']';
+  await waitFor('!!document.querySelector(' + JSON.stringify(searchResultSelector) + ')',
+    10_000, 'search result for the exact created conversation');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(searchResultSelector) + '); if (!row) return false; row.click(); return true; })()'),
+    true, 'select the exact matching conversation search result');
+  await waitFor('document.querySelector("[data-testid=\\\"thread-search\\\"]")?.value === ""'
+    + ' && !!document.querySelector(' + JSON.stringify(createdRowSelector + '.active') + ')',
+    5_000, 'conversation search resets and the intended conversation is active');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(createdRowSelector) + ');'
     + 'const actions = row?.querySelectorAll(".workspace-conversation-actions button");'
     + 'if (!actions || actions.length < 2) return false; actions[1].click(); return true; })()'),
-    true, 'open the delete confirmation for the selected conversation');
+    true, 'open the delete confirmation for the exact selected conversation');
   await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
     5_000, 'accessible conversation deletion alert dialog');
   const dialogAx = await cdp.cdpCall('Accessibility.getFullAXTree');
@@ -358,31 +360,41 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await waitFor('!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
     5_000, 'Escape dismisses the deletion alert dialog');
-  assert.equal(await evalJs('document.querySelectorAll(".workspace-conversation-wrap").length'), initialThreadCount + 1,
-    'Escape cancels deletion without removing the conversation');
-  assert.equal(await evalJs('document.activeElement === document.querySelector(".workspace-conversation-actions button[aria-label] + button[aria-label]")'),
-    true, 'closing the dialog restores focus to the delete trigger');
-  assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
+  const expectedBeforeDeleteIds = [...initialThreadIds, createdThreadId].sort();
+  const domIdsBeforeDelete = await evalJs('[...document.querySelectorAll(".workspace-conversation-wrap")].map((row) => row.getAttribute("data-thread-id")).sort()');
+  assert.deepEqual(domIdsBeforeDelete, expectedBeforeDeleteIds,
+    'Escape cancels deletion without removing or substituting any conversation');
+  assert.equal(await evalJs('document.activeElement === document.querySelector(' + JSON.stringify(createdRowSelector + ' .workspace-conversation-actions button[aria-label] + button[aria-label]') + ')'),
+    true, 'closing the dialog restores focus to the exact delete trigger');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(createdRowSelector) + ');'
     + 'const actions = row?.querySelectorAll(".workspace-conversation-actions button");'
     + 'if (!actions || actions.length < 2) return false; actions[1].click(); return true; })()'),
-    true, 'reopen deletion after cancelling with Escape');
+    true, 'reopen deletion on the exact conversation after cancelling with Escape');
   await waitFor('!!document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"]")',
     5_000, 'deletion alert dialog reopens');
   assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-delete-dialog\\\"] .btn.danger"); if (!button) return false; button.click(); return true; })()'),
     true, 'confirm conversation deletion');
+  const expectedAfterDeleteIds = [...initialThreadIds].sort();
+  const persistedDeletePredicate = 'window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => {'
+    + 'const ids = threads.map((thread) => thread.id).sort();'
+    + 'return !ids.includes(' + JSON.stringify(createdThreadId) + ')'
+    + ' && JSON.stringify(ids) === ' + JSON.stringify(JSON.stringify(expectedAfterDeleteIds)) + '; })';
   try {
-    await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
-      10_000, 'conversation deleted and original list count restored');
+    await waitFor(persistedDeletePredicate, 10_000,
+      'delete removes the created conversation while preserving every pre-existing conversation ID');
+    await waitFor('JSON.stringify([...document.querySelectorAll(".workspace-conversation-wrap")].map((row) => row.getAttribute("data-thread-id")).sort()) === '
+      + JSON.stringify(JSON.stringify(expectedAfterDeleteIds)),
+      10_000, 'Sidebar renders exactly the pre-existing conversation identities after deletion');
   } catch (error) {
     const diagnostic = await evalJs('(async () => {'
-      + 'const bot = document.querySelector(".workspace-agent-row.active");'
-      + 'const botId = bot?.getAttribute("data-bot-id") ?? "";'
-      + 'const persisted = botId ? await window.openBot.listThreads(botId) : [];'
+      + 'const persisted = await window.openBot.listThreads(' + JSON.stringify(activeBotId) + ');'
       + 'return { domRows: [...document.querySelectorAll(".workspace-conversation-wrap")].map((row) => ({ id: row.getAttribute("data-thread-id"), title: row.querySelector(".workspace-conversation-title")?.textContent ?? "" })),'
       + 'persistedRows: persisted.map((thread) => ({ id: thread.id, title: thread.title })),'
-      + 'botId, loadErrors: [...document.querySelectorAll("[role=\\\"alert\\\"]")].map((node) => node.textContent.trim()) };'
+      + 'expectedOriginalIds: ' + JSON.stringify(expectedAfterDeleteIds) + ','
+      + 'createdThreadId: ' + JSON.stringify(createdThreadId) + ','
+      + 'loadErrors: [...document.querySelectorAll("[role=\\\"alert\\\"]")].map((node) => node.textContent.trim()) };'
       + '})()');
-    throw new Error(String(error.message) + '; delete diagnostic: ' + JSON.stringify(diagnostic));
+    throw new Error(String(error.message) + '; delete identity diagnostic: ' + JSON.stringify(diagnostic));
   }
   assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-new\\\"]")'),
     true, 'after deleting the active thread, focus returns to the persistent new-conversation action');
