@@ -1,0 +1,53 @@
+name: Run Replay professional surface regression
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/RunReplayView.tsx"
+      - "apps/desktop/src/renderer/components/RunReplayView.css"
+      - "tests/run-replay-professional-surface-v1.test.mjs"
+      - ".github/workflows/ui-run-replay-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: run-replay-ui-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run-replay-ui:
+    name: build, typecheck and verify Run Replay presentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact source revision
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          expected="${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $actual"
+          echo "Expected: $expected"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify versions, build and typecheck
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm run version:check
+          npm run build
+          npm run typecheck
+      - name: Verify Run Replay UI and existing secret-redaction guards
+        run: node --test tests/run-replay-professional-surface-v1.test.mjs tests/renderer-tool-event-secret-redaction.test.mjs
