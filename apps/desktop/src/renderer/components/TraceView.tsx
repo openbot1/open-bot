@@ -242,6 +242,17 @@ export default function TraceView({ onBack, botId }: Props) {
                   traceTotal > 0 && span.durationMs !== null
                     ? Math.max(1.5, (span.durationMs / traceTotal) * 100)
                     : 1.5;
+                // Defence in depth: sanitize every persisted free-text boundary
+                // before it reaches the renderer, even if the core trace was
+                // already sanitized before persistence.
+                const inputSummary = span.inputSummary ? redactTraceError(span.inputSummary) : '';
+                const outputSummary = span.outputSummary ? redactTraceError(span.outputSummary) : '';
+                const errorText = span.error ? redactTraceError(span.error) : '';
+                const attributesText = span.attributes
+                  ? Object.entries(span.attributes)
+                    .map(([key, value]) => `${key}=${redactTraceError(String(value))}`)
+                    .join(' · ')
+                  : '';
                 return (
                   <li key={span.id} className="trace-span">
                     <div className="row trace-span__header">
@@ -276,25 +287,21 @@ export default function TraceView({ onBack, botId }: Props) {
                         }}
                       />
                     </div>
-                    {span.inputSummary && (
+                    {inputSummary && (
                       <p className="trace-span__summary">
                         <span style={{ color: 'var(--text-dim)' }}>{t('trace.input')}: </span>
-                        {span.inputSummary}
+                        {inputSummary}
                       </p>
                     )}
-                    {span.outputSummary && (
+                    {outputSummary && (
                       <p className="trace-span__summary">
                         <span>{t('trace.output')}: </span>
-                        {span.outputSummary}
+                        {outputSummary}
                       </p>
                     )}
-                    {span.error && <p className="error trace-span__error">{span.error}</p>}
-                    {span.attributes && Object.keys(span.attributes).length > 0 && (
-                      <p className="trace-span__attributes">
-                        {Object.entries(span.attributes)
-                          .map(([k, v]) => `${k}=${String(v)}`)
-                          .join(' · ')}
-                      </p>
+                    {errorText && <p className="error trace-span__error">{errorText}</p>}
+                    {attributesText && (
+                      <p className="trace-span__attributes">{attributesText}</p>
                     )}
                   </li>
                 );
