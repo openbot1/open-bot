@@ -2390,7 +2390,7 @@ export interface TraceSpanView {
   traceId: string;
   runId: string;
   botId: string;
-  kind: 'llm' | 'tool' | 'handoff' | 'guardrail' | 'approval' | 'error';
+  kind: 'llm' | 'tool' | 'handoff' | 'guardrail' | 'approval' | 'error' | 'router';
   name: string;
   startedAt: number;
   endedAt: number | null;
