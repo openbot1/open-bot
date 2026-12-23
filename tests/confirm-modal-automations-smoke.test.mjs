@@ -413,21 +413,8 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     }, null, 2) + '\n');
   }
 
-  // Hold the real IPC request briefly so the optimistic running UI is
-  // observable deterministically. The wrapper forwards to the actual
-  // runAutomationNow bridge method after the evidence snapshot.
-  const deferredRunInstalled = await evalJs(`(() => {
-    const original = window.openBot.runAutomationNow;
-    if (typeof original !== 'function') return false;
-    window.__automationEvidenceOriginalRunNow = original;
-    const delayed = async (id) => {
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      return original(id);
-    };
-    window.openBot.runAutomationNow = delayed;
-    return window.openBot.runAutomationNow === delayed;
-  })()`);
-  assert.equal(deferredRunInstalled, true, 'installing a short deterministic delay before the real automation IPC call');
+  // Click the real Run Now control, then wait for React to commit the
+  // optimistic running state while the real IPC request is in flight.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
   const liveRunEvidence = await waitFor(`(() => {
     const button = document.querySelector('[data-testid="automation-run-now"]');
@@ -462,17 +449,11 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     fs.writeFileSync(path.join(dir, 'automations-live-run-dom.json'), JSON.stringify({
       headSha: process.env.A11Y_HEAD_SHA ?? null,
       source: 'real Electron renderer over Chromium DevTools Protocol',
-      method: 'real Run Now UI click with a 1200ms test-only delay before forwarding to the actual automation IPC call',
+      method: 'real Run Now UI click followed by 20ms CDP polling for the React-committed optimistic running DOM; no bridge mocking',
       evidence: liveRunEvidence,
     }, null, 2) + '\\n');
     await captureScreenshot('automations-live-run-desktop.png');
   }
-  await evalJs(`(() => {
-    const original = window.__automationEvidenceOriginalRunNow;
-    if (typeof original === 'function') window.openBot.runAutomationNow = original;
-    delete window.__automationEvidenceOriginalRunNow;
-    return true;
-  })()`);
   await pressKey('End', 35);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
