@@ -13,7 +13,7 @@ import type {
   HarnessThreadLogView,
   SpendStatusData,
 } from '../types';
-import { useT } from '../i18n/useT';
+import { useLocale, useT } from '../i18n/useT';
 import { aggregateDashboard, type DashboardLogEntry, type DashboardStats } from './dashboardStats';
 import './DashboardView.css';
 
@@ -59,6 +59,7 @@ export default function DashboardView({
   onOpenConnectedApps,
 }: Props) {
   const t = useT();
+  const locale = useLocale();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -124,7 +125,7 @@ export default function DashboardView({
   const botName = (botId: string): string =>
     bots.find((b) => b.id === botId)?.name ?? botId;
 
-  const todayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date());
+  const todayLabel = new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(new Date());
 
   const primaryMetrics = stats
     ? [
