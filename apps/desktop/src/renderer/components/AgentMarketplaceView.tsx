@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentTemplateLike, BotConfigLike, PublishedAgentLike } from '../types';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -29,18 +29,80 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     | { kind: 'published'; entry: PublishedAgentLike }
     | null
   >(null);
+  const previewTitleId = useId();
+  const previewDescriptionId = useId();
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewCloseRef = useRef<HTMLButtonElement | null>(null);
+  const previewOpenerRef = useRef<HTMLElement | null>(null);
 
-  // Esc closes the preview (same pattern as ConfirmModal).
+  // Treat the preview as a keyboard-contained modal and return focus to its opener.
   useEffect(() => {
     if (!preview) return undefined;
+    previewCloseRef.current?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setPreview(null);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const dialog = previewDialogRef.current;
+      if (!dialog) return;
+      const selector = [
+        'a[href]', 'area[href]', 'button:not([disabled])',
+        'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])',
+        'textarea:not([disabled])', '[contenteditable="true"]',
+        '[tabindex]:not([tabindex="-1"])',
+      ].join(', ');
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(selector))
+        .filter((element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+        );
+      if (focusable.length === 0) {
+        e.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();
-      setPreview(null);
+      if (e.shiftKey) {
+        const previousIndex = activeIndex <= 0 ? focusable.length - 1 : activeIndex - 1;
+        focusable[previousIndex].focus();
+      } else {
+        const nextIndex =
+          activeIndex < 0 || activeIndex >= focusable.length - 1 ? 0 : activeIndex + 1;
+        focusable[nextIndex].focus();
+      }
     };
+
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const opener = previewOpenerRef.current;
+      const canRestoreFocus = (element: HTMLElement | null): element is HTMLElement =>
+        Boolean(
+          element &&
+          element.isConnected &&
+          element !== document.body &&
+          element !== document.documentElement &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+        );
+      if (canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      document.querySelector<HTMLButtonElement>('[data-testid="marketplace-view-back"]')?.focus();
+    };
   }, [preview]);
 
   const load = async () => {
@@ -156,7 +218,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
 
   return (
     <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('marketplace.back')}</button>
+      <button type="button" className="btn secondary" data-testid="marketplace-view-back" onClick={onBack}>{t('marketplace.back')}</button>
       <h2>{t('marketplace.title')}</h2>
       <p className="hint">{t('marketplace.localNote')}</p>
       {error && (
@@ -186,7 +248,10 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
             <div className="row">
               <button
                 className="btn secondary"
-                onClick={() => setPreview({ kind: 'template', tpl })}
+                onClick={(event) => {
+                  previewOpenerRef.current = event.currentTarget;
+                  setPreview({ kind: 'template', tpl });
+                }}
               >
                 {t('marketplace.preview')}
               </button>
@@ -216,7 +281,10 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
             <div className="row">
               <button
                 className="btn secondary"
-                onClick={() => setPreview({ kind: 'published', entry })}
+                onClick={(event) => {
+                  previewOpenerRef.current = event.currentTarget;
+                  setPreview({ kind: 'published', entry });
+                }}
               >
                 {t('marketplace.preview')}
               </button>
@@ -266,14 +334,18 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       {preview && (
         <div className="modal-backdrop" onClick={() => setPreview(null)}>
           <div
+            ref={previewDialogRef}
             className="modal"
             role="dialog"
-            aria-label={preview.kind === 'template' ? preview.tpl.name : preview.entry.name}
+            aria-modal="true"
+            aria-labelledby={previewTitleId}
+            aria-describedby={previewDescriptionId}
             data-testid="marketplace-preview"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2>{preview.kind === 'template' ? preview.tpl.name : preview.entry.name}</h2>
-            <p>
+            <h2 id={previewTitleId}>{preview.kind === 'template' ? preview.tpl.name : preview.entry.name}</h2>
+            <p id={previewDescriptionId}>
               {preview.kind === 'template'
                 ? preview.tpl.description
                 : preview.entry.description || preview.entry.config.systemPrompt}
@@ -295,7 +367,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
               {preview.kind === 'template' ? preview.tpl.systemPrompt : preview.entry.config.systemPrompt}
             </pre>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" data-testid="marketplace-preview-close" onClick={() => setPreview(null)}>
+              <button ref={previewCloseRef} className="btn secondary" data-testid="marketplace-preview-close" onClick={() => setPreview(null)}>
                 {t('marketplace.previewClose')}
               </button>
               <button
