@@ -231,7 +231,7 @@ async function quitApp() {
   await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
-async function waitFor(expression, timeoutMs, label) {
+async function waitFor(expression, timeoutMs, label, intervalMs = 300) {
   const deadline = Date.now() + timeoutMs;
   let last = null;
   while (Date.now() < deadline) {
@@ -241,7 +241,7 @@ async function waitFor(expression, timeoutMs, label) {
     } catch {
       // Page busy / reloading — keep polling.
     }
-    await sleep(300);
+    await sleep(intervalMs);
   }
   throw new Error(`timed out waiting for: ${label} (last value: ${JSON.stringify(last)})`);
 }
@@ -413,28 +413,40 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     }, null, 2) + '\n');
   }
 
-  // Trigger one real notification and snapshot the optimistic running state
-  // from the real Run Now control before the no-provider action settles.
-  const liveRunEvidence = await evalJs(`(async () => {
+  // Hold the real IPC request briefly so the optimistic running UI is
+  // observable deterministically. The wrapper forwards to the actual
+  // runAutomationNow bridge method after the evidence snapshot.
+  const deferredRunInstalled = await evalJs(`(() => {
+    const original = window.openBot.runAutomationNow;
+    if (typeof original !== 'function') return false;
+    window.__automationEvidenceOriginalRunNow = original;
+    const delayed = async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      return original(id);
+    };
+    window.openBot.runAutomationNow = delayed;
+    return window.openBot.runAutomationNow === delayed;
+  })()`);
+  assert.equal(deferredRunInstalled, true, 'installing a short deterministic delay before the real automation IPC call');
+  assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
+  const liveRunEvidence = await waitFor(`(() => {
     const button = document.querySelector('[data-testid="automation-run-now"]');
-    if (!button || button.disabled) return null;
-    button.click();
     const region = document.querySelector('[data-testid="automation-live-runs"]');
     const list = document.querySelector('[data-testid="automation-live-run-list"]');
     const row = document.querySelector('[data-testid="automation-live-run-row"]');
+    if (!button || !region || !list || !row) return null;
     return {
-      regionRole: region?.getAttribute('role') ?? null,
-      regionLabelledBy: region?.getAttribute('aria-labelledby') ?? null,
-      listLive: list?.getAttribute('aria-live') ?? null,
-      listRelevant: list?.getAttribute('aria-relevant') ?? null,
-      rowName: row?.querySelector('.automation-live-run-row__name')?.textContent?.trim() ?? null,
-      rowStatus: row?.querySelector('.automation-live-run-row__status')?.textContent?.trim() ?? null,
-      automationId: row?.getAttribute('data-automation-id') ?? null,
+      regionRole: region.getAttribute('role'),
+      regionLabelledBy: region.getAttribute('aria-labelledby'),
+      listLive: list.getAttribute('aria-live'),
+      listRelevant: list.getAttribute('aria-relevant'),
+      rowName: row.querySelector('.automation-live-run-row__name')?.textContent?.trim() ?? null,
+      rowStatus: row.querySelector('.automation-live-run-row__status')?.textContent?.trim() ?? null,
+      automationId: row.getAttribute('data-automation-id'),
       runButtonBusy: button.getAttribute('aria-busy'),
       runButtonDisabled: button.disabled,
     };
-  })()`);
-  assert.ok(liveRunEvidence, 'Run Now starts a local execution and renders a live-run row before completion');
+  })()`, 5000, 'the React-rendered Live runs row during the deferred real IPC request', 20);
   assert.equal(liveRunEvidence.regionRole, 'region', 'Live runs has a named landmark');
   assert.equal(liveRunEvidence.regionLabelledBy, 'automation-live-runs-title', 'Live runs landmark has a visible heading');
   assert.equal(liveRunEvidence.listLive, 'polite', 'live execution updates are announced politely');
@@ -450,11 +462,17 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     fs.writeFileSync(path.join(dir, 'automations-live-run-dom.json'), JSON.stringify({
       headSha: process.env.A11Y_HEAD_SHA ?? null,
       source: 'real Electron renderer over Chromium DevTools Protocol',
-      method: 'synchronous DOM snapshot in the same DevTools evaluation immediately after the real Run Now click',
+      method: 'real Run Now UI click with a 1200ms test-only delay before forwarding to the actual automation IPC call',
       evidence: liveRunEvidence,
-    }, null, 2) + '\n');
+    }, null, 2) + '\\n');
     await captureScreenshot('automations-live-run-desktop.png');
   }
+  await evalJs(`(() => {
+    const original = window.__automationEvidenceOriginalRunNow;
+    if (typeof original === 'function') window.openBot.runAutomationNow = original;
+    delete window.__automationEvidenceOriginalRunNow;
+    return true;
+  })()`);
   await pressKey('End', 35);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
