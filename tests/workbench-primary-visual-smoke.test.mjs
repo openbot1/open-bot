@@ -189,9 +189,10 @@ async function readLayout() {
 }
 
 function parseComputedColor(value) {
-  const match = value.match(/rgba?\\(([^)]+)\\)/);
-  assert.ok(match, 'computed color is a resolved rgb/rgba value: ' + value);
-  const channels = match[1].split(',').map((part) => Number(part.trim()));
+  const open = value.indexOf('(');
+  const close = value.lastIndexOf(')');
+  assert.ok(open >= 0 && close > open, 'computed color is a resolved rgb/rgba value: ' + value);
+  const channels = value.slice(open + 1, close).split(',').map((part) => Number(part.trim()));
   return {
     r: channels[0],
     g: channels[1],
