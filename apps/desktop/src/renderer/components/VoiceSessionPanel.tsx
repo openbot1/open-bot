@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import VoicePanelV11 from './VoicePanelV11';
 import {
   filterTranscriptV7Lines,
@@ -130,7 +131,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         setSelectedId(rows.length > 0 ? rows[0]!.id : '');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -216,7 +217,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       setSelectedId(res.sessionId ?? id);
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.createError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.createError'))));
     }
   };
 
@@ -230,7 +231,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       else setNotice(t('voice.v7.connected', { id }));
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.connectError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.connectError'))));
     }
   };
 
@@ -244,7 +245,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       else setNotice(t('voice.v7.stopped', { id }));
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.stopError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.stopError'))));
     }
   };
 
@@ -264,7 +265,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       }
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.deleteError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.deleteError'))));
     }
   };
 
@@ -291,7 +292,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       setNotice(t('voice.v7.simulated', { id }));
       await loadTranscript();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.simulateError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.simulateError'))));
     }
   };
 
@@ -321,7 +322,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       await loadTranscript();
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.bargeInError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.bargeInError'))));
     }
   };
 
@@ -339,7 +340,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         setNotice(t('voice.v7.vadPresetSet', { preset }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.vadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('voice.v7.vadError'))));
     }
   };
 
