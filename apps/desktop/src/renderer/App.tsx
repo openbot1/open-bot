@@ -1724,7 +1724,7 @@ export default function App() {
               )}
               {notices.map((n) => (
                 <div key={n.id} className={`notice ${n.kind}`}>
-                  {n.kind === 'summary' ? '✅ ' : '⏳ '}{n.text}
+                  {n.text}
                 </div>
               ))}
               <div

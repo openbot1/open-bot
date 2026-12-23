@@ -337,3 +337,49 @@
   .automation-workspace #automations-panel-list,
   .automation-workspace [data-testid="run-history-detail"] { background: Canvas; }
 }
+
+
+/* Obsidian & Signal — compact, ink-selected automation tabs and flat run ledger. */
+.automation-workspace { --automation-tab-muted: #6E6A63; }
+:root[data-theme="dark"] .automation-workspace,
+:root:not([data-theme]) .automation-workspace { --automation-tab-muted: #A8A29A; }
+:root[data-theme="paper"] .automation-workspace { --automation-tab-muted: #75634D; }
+.automation-workspace-title {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 550;
+  letter-spacing: -.02em;
+}
+.automation-workspace-tabs {
+  align-items: center;
+  gap: 7px;
+  padding: 4px 2px 6px;
+  border-bottom: 0;
+}
+.automation-workspace-tab {
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+.automation-workspace-tab:hover { background: var(--surface-muted); }
+.automation-workspace-tab.is-selected {
+  background: var(--text);
+  border-color: transparent;
+  color: var(--bg);
+}
+.automation-workspace-tab.is-selected::after { display: none; }
+.automation-workspace-tab:focus-visible,
+.automation-workspace-panel:focus-visible,
+.automation-run-history-row:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.automation-run-history-row {
+  border-color: transparent;
+  border-radius: 12px;
+}
+.automation-run-history-row:hover {
+  border-color: transparent;
+  background: var(--surface-muted);
+}

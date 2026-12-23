@@ -540,7 +540,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
                 aria-pressed={selectedPlan?.id === plan.id}
                 onClick={() => setSelectedPlanId(plan.id)}
                 style={{
-                  borderColor: selectedPlan?.id === plan.id ? 'var(--accent, #2563eb)' : undefined,
+                  borderColor: selectedPlan?.id === plan.id ? 'var(--accent, #17171A)' : undefined,
                 }}
               >
                 {plan.title} ({planProgressOf(plan).percent}%)
@@ -612,7 +612,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               style={{
                 width: `${progress.percent}%`,
                 height: '100%',
-                background: 'var(--accent, #2563eb)',
+                background: 'var(--accent, #17171A)',
               }}
             />
           </div>
@@ -653,7 +653,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               role="alert"
               data-testid="plan-replan-banner"
               style={{
-                border: '1px solid #2563eb',
+                border: '1px solid #8A8578',
                 borderRadius: 8,
                 padding: '10px 12px',
                 marginTop: 8,

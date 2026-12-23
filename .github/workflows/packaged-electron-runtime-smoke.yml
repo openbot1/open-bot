@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: packaged-electron-runtime-smoke-${{ github.ref }}-${{ github.run_attempt }}
+  group: packaged-electron-runtime-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,10 +38,20 @@ jobs:
             runner: macos-latest
             platform: darwin
     steps:
-      - name: Checkout
+      - name: Checkout exact PR head
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Verify exact PR head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
       - name: Setup Node.js 24.24.0 / npm 11.21.3
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:

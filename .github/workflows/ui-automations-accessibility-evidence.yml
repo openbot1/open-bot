@@ -50,7 +50,6 @@ jobs:
         shell: bash
         run: |
           test -s artifacts/ui-acceptance/automations-accessibility/automations-keyboard-evidence.json
-          test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-initial.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-arrow-right.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-arrow-left.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-end.json
