@@ -62,14 +62,18 @@ test('legacy saved bot colours map to distinct Obsidian picker colours', () => {
   assert.match(COLORS, /'#2563eb': '#3f4a5a'/);
   assert.match(COLORS, /'#16a34a': '#5f7161'/);
   assert.match(COLORS, /if \(typeof color === 'string' && LEGACY_BOT_COLORS\[color\]\)/);
-  assert.doesNotMatch(COLORS, /export const BOT_COLORS[\s\S]*'#2563eb'/);
+  const picker = COLORS.match(/export const BOT_COLORS: string\\[\\] = \\[([\\s\\S]*?)\\];/)?.[1] ?? '';
+  assert.ok(picker, 'picker palette is explicit');
+  assert.doesNotMatch(picker, /#2563eb/i);
 });
 
 test('Automations and Memory headings, tabs and focus use the unified ink surface', () => {
   assert.match(AUTOMATIONS_CSS, /font-family:\s*var\(--font-display\)/);
   assert.match(AUTOMATIONS_CSS, /\.automation-workspace-tab\.is-selected\s*\{[\s\S]*?background:\s*var\(--text\)[\s\S]*?color:\s*var\(--bg\)/);
   assert.match(AUTOMATIONS_CSS, /\.automation-run-history-row:hover\s*\{[\s\S]*?background:\s*var\(--surface-muted\)/);
-  assert.match(MEMORY_CSS, /\.memory-workspace-tab\[aria-selected="true"\]\s*\{[\s\S]*?background:\s*var\(--text\)[\s\S]*?color:\s*var\(--bg\)/);
+  const selectedMemoryTab = MEMORY_CSS.match(/\\.memory-workspace-tab\\[aria-selected="true"\\]\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+  assert.match(selectedMemoryTab, /background:\\s*var\\(--text\\)/);
+  assert.match(selectedMemoryTab, /color:\\s*var\\(--bg\\)/);
   assert.match(MEMORY_CSS, /\.memory-entry-card\s*\{[\s\S]*?background:\s*var\(--surface-muted\)/);
   assert.match(MEMORY_CSS, /focus-visible/);
 });
