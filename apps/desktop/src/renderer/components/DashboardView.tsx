@@ -1,16 +1,10 @@
 /**
- * DashboardView (v0.96, Team T6) — the overview screen.
+ * DashboardView — local runtime operations console.
  *
- * One glance at the whole app: how many bots, how many runs today,
- * estimated tokens, memory blocks, router decisions, Composio
- * connections, automations — plus the top tools today and a per-bot
- * table. Everything comes from stores the app already has
- * (harness thread log, usage, memory status, Composio state,
- * automations); the view makes no network call and adds no IPC.
- *
- * A source that is unavailable (preload not exposing it yet, or an
- * IPC error) contributes nothing instead of breaking the screen — a
- * card shows the aggregate the available local sources can support.
+ * Data is sourced from the existing local usage, harness, memory,
+ * Composio and automation stores. No network request or new IPC.
+ * Keep the surface honest: this view reports aggregates, not a
+ * fabricated live event stream.
  */
 import { useEffect, useState } from 'react';
 import type {
@@ -130,44 +124,36 @@ export default function DashboardView({
   const botName = (botId: string): string =>
     bots.find((b) => b.id === botId)?.name ?? botId;
 
-  const cards: Array<{ label: string; value: string; hint?: string; onClick?: () => void }> = stats
+  const todayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date());
+
+  const primaryMetrics = stats
     ? [
-        { label: t('dashboard.bots'), value: formatNumber(stats.botsTotal) },
-        { label: t('dashboard.runsToday'), value: formatNumber(stats.runsToday) },
-        {
-          label: t('dashboard.tokensToday'),
-          value: formatNumber(stats.tokensToday),
-          hint: formatCost(stats.costUsdToday),
-        },
-        { label: t('dashboard.toolCallsToday'), value: formatNumber(stats.toolCallsToday) },
-        { label: t('dashboard.errorsToday'), value: formatNumber(stats.errorsToday) },
-        {
-          label: t('dashboard.memoryBlocks'),
-          value: formatNumber(stats.memoryBlocks),
-          onClick: onOpenMemory,
-        },
-        {
-          label: t('dashboard.routerDecisions'),
-          value: formatNumber(stats.routerDecisions),
-          hint: t('dashboard.routerDecisionsToday', { count: String(stats.routerDecisionsToday) }),
-        },
-        {
-          label: t('dashboard.composioConnected'),
-          value: formatNumber(stats.composioConnected),
-          onClick: onOpenConnectedApps,
-        },
-        {
-          label: t('dashboard.automations'),
-          value: formatNumber(stats.automationsTotal),
-          onClick: onOpenAutomations,
-        },
+        { id: 'bots', label: t('dashboard.bots'), value: formatNumber(stats.botsTotal) },
+        { id: 'runs', label: t('dashboard.runsToday'), value: formatNumber(stats.runsToday) },
+        { id: 'tokens', label: t('dashboard.tokensToday'), value: formatNumber(stats.tokensToday), hint: formatCost(stats.costUsdToday) },
+        { id: 'tools', label: t('dashboard.toolCallsToday'), value: formatNumber(stats.toolCallsToday) },
+        { id: 'errors', label: t('dashboard.errorsToday'), value: formatNumber(stats.errorsToday), alert: stats.errorsToday > 0 },
       ]
     : [];
+
+  const resources = stats
+    ? [
+        { id: 'memory', label: t('dashboard.memoryBlocks'), value: formatNumber(stats.memoryBlocks), onClick: onOpenMemory },
+        { id: 'router', label: t('dashboard.routerDecisions'), value: formatNumber(stats.routerDecisions), hint: t('dashboard.routerDecisionsToday', { count: String(stats.routerDecisionsToday) }) },
+        { id: 'connected', label: t('dashboard.composioConnected'), value: formatNumber(stats.composioConnected), onClick: onOpenConnectedApps },
+        { id: 'automations', label: t('dashboard.automations'), value: formatNumber(stats.automationsTotal), onClick: onOpenAutomations },
+      ]
+    : [];
+
+  const maxToolCalls = Math.max(1, ...((stats?.topToolsToday ?? []).map((row) => row.calls)));
 
   return (
     <main className="main dashboard-view" data-testid="dashboard-view" aria-labelledby="dashboard-heading">
       <header className="dashboard-view__header">
-        <h2 id="dashboard-heading">{t('dashboard.title')}</h2>
+        <div className="dashboard-view__heading">
+          <h2 id="dashboard-heading">{t('dashboard.title')}</h2>
+          <p className="dashboard-view__date">{todayLabel}</p>
+        </div>
         <button type="button" className="btn secondary dashboard-view__back" onClick={onBack}>
           {t('dashboard.back')}
         </button>
@@ -181,57 +167,95 @@ export default function DashboardView({
 
       {!loading && stats && (
         <>
-          <section className="dashboard-card-grid" aria-label={t('dashboard.title')}>
-            {cards.map((card) => {
+          <section className="dashboard-primary-metrics" data-testid="dashboard-primary-metrics" aria-label={t('dashboard.title')}>
+            {primaryMetrics.map((metric, index) => (
+              <div
+                key={metric.id}
+                className={'dashboard-primary-metric' + (metric.alert ? ' dashboard-primary-metric--alert' : '')}
+                data-testid="dashboard-metric"
+                data-metric={metric.id}
+              >
+                <span className="dashboard-primary-metric__label">{metric.label}</span>
+                <strong className="dashboard-primary-metric__value">{metric.value}</strong>
+                {metric.hint && <span className="dashboard-primary-metric__hint">{metric.hint}</span>}
+                {index === 0 && <span className="dashboard-primary-metric__index">01</span>}
+              </div>
+            ))}
+          </section>
+
+          <section className="dashboard-resource-rail" data-testid="dashboard-resource-rail" aria-label={t('dashboard.memoryBlocks')}>
+            {resources.map((resource) => {
               const content = (
                 <>
-                  <span className="dashboard-card__label">{card.label}</span>
-                  <strong className="dashboard-card__value">{card.value}</strong>
-                  {card.hint && <span className="dashboard-card__hint">{card.hint}</span>}
+                  <span className="dashboard-resource__label">{resource.label}</span>
+                  <strong className="dashboard-resource__value">{resource.value}</strong>
+                  {resource.hint && <span className="dashboard-resource__hint">{resource.hint}</span>}
                 </>
               );
-              return card.onClick ? (
+              return resource.onClick ? (
                 <button
-                  key={card.label}
+                  key={resource.id}
                   type="button"
-                  className="dashboard-card dashboard-card--action"
-                  data-testid="dashboard-card"
-                  aria-label={`${card.label}: ${card.value}`}
-                  onClick={card.onClick}
+                  className="dashboard-resource dashboard-resource--action"
+                  data-testid="dashboard-resource"
+                  data-resource={resource.id}
+                  aria-label={`${resource.label}: ${resource.value}`}
+                  onClick={resource.onClick}
                 >
                   {content}
+                  <span className="dashboard-resource__open" aria-hidden="true">↗</span>
                 </button>
               ) : (
-                <article key={card.label} className="dashboard-card" data-testid="dashboard-card">
+                <div key={resource.id} className="dashboard-resource" data-testid="dashboard-resource" data-resource={resource.id}>
                   {content}
-                </article>
+                </div>
               );
             })}
           </section>
 
-          <div className="dashboard-detail-grid">
-            <section className="dashboard-section" aria-labelledby="dashboard-tools-heading">
-              <h3 id="dashboard-tools-heading">{t('dashboard.topToolsToday')}</h3>
+          <div className="dashboard-operations-grid">
+            <section className="dashboard-operations-section dashboard-operations-section--tools" aria-labelledby="dashboard-tools-heading">
+              <header className="dashboard-section-heading">
+                <div>
+                  <span className="dashboard-section-heading__index">01 / TOOLING</span>
+                  <h3 id="dashboard-tools-heading">{t('dashboard.topToolsToday')}</h3>
+                </div>
+                <span className="dashboard-section-heading__count">{stats.topToolsToday.length.toString().padStart(2, '0')}</span>
+              </header>
               {stats.topToolsToday.length === 0 ? (
-                <p className="empty">{t('dashboard.noToolCallsToday')}</p>
+                <div className="dashboard-tool-empty" data-testid="dashboard-tool-empty">
+                  <span className="dashboard-tool-empty__mark" aria-hidden="true">∅</span>
+                  <p>{t('dashboard.noToolCallsToday')}</p>
+                  <button type="button" className="dashboard-inline-action" onClick={onOpenEventLog}>
+                    {t('dashboard.openEventLog')} <span aria-hidden="true">↗</span>
+                  </button>
+                </div>
               ) : (
-                <ul className="dashboard-tool-list">
-                  {stats.topToolsToday.map((row) => (
+                <ol className="dashboard-tool-list">
+                  {stats.topToolsToday.map((row, index) => (
                     <li key={row.tool} className="dashboard-tool-row">
+                      <span className="dashboard-tool-row__rank">{String(index + 1).padStart(2, '0')}</span>
                       <code className="dashboard-tool-name">{row.tool}</code>
-                      <span className="dashboard-tool-count">
-                        {t('dashboard.callsCount', { count: String(row.calls) })}
+                      <span className="dashboard-tool-track" aria-hidden="true">
+                        <span style={{ width: `${(row.calls / maxToolCalls) * 100}%` }} />
                       </span>
+                      <span className="dashboard-tool-count">{formatNumber(row.calls)}</span>
                     </li>
                   ))}
-                </ul>
+                </ol>
               )}
             </section>
 
-            <section className="dashboard-section" aria-labelledby="dashboard-bots-heading">
-              <h3 id="dashboard-bots-heading">{t('dashboard.perBotToday')}</h3>
+            <section className="dashboard-operations-section dashboard-operations-section--agents" aria-labelledby="dashboard-bots-heading">
+              <header className="dashboard-section-heading">
+                <div>
+                  <span className="dashboard-section-heading__index">02 / AGENTS</span>
+                  <h3 id="dashboard-bots-heading">{t('dashboard.perBotToday')}</h3>
+                </div>
+                <span className="dashboard-section-heading__count">{stats.runsTodayByBot.length.toString().padStart(2, '0')}</span>
+              </header>
               {stats.runsTodayByBot.length === 0 ? (
-                <p className="empty">{t('dashboard.noBots')}</p>
+                <p className="dashboard-agent-empty">{t('dashboard.noBots')}</p>
               ) : (
                 <div className="dashboard-table-wrap" role="region" tabIndex={0} aria-label={t('dashboard.perBotToday')}>
                   <table className="dashboard-table">
@@ -247,17 +271,14 @@ export default function DashboardView({
                       {stats.runsTodayByBot.map((row) => (
                         <tr key={row.botId}>
                           <td>
-                            <button
-                              type="button"
-                              className="dashboard-bot-link"
-                              onClick={() => onOpenBot(row.botId)}
-                            >
+                            <button type="button" className="dashboard-bot-link" onClick={() => onOpenBot(row.botId)}>
+                              <span className="dashboard-bot-link__dot" aria-hidden="true" />
                               {botName(row.botId)}
                             </button>
                           </td>
                           <td className="dashboard-table__number">{row.runs}</td>
                           <td className="dashboard-table__number">{row.toolCalls}</td>
-                          <td className="dashboard-table__number">{row.errors}</td>
+                          <td className={'dashboard-table__number' + (row.errors > 0 ? ' dashboard-table__number--alert' : '')}>{row.errors}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -268,12 +289,9 @@ export default function DashboardView({
           </div>
 
           <footer className="dashboard-view__footer">
-            <button
-              type="button"
-              className="btn secondary dashboard-view__event-log"
-              onClick={onOpenEventLog}
-            >
-              {t('dashboard.openEventLog')}
+            <span className="dashboard-view__source">OPEN BOT / LOCAL AGENT RUNTIME</span>
+            <button type="button" className="dashboard-view__event-log" onClick={onOpenEventLog}>
+              {t('dashboard.openEventLog')} <span aria-hidden="true">↗</span>
             </button>
           </footer>
         </>
