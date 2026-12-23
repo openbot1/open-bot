@@ -43,8 +43,10 @@ const spans: TraceSpanView[] = [
   {
     id: 'span-error', traceId, runId, botId, kind: 'error', name: 'Optional remote lookup',
     startedAt: startedAt + 4100, endedAt: startedAt + 4550, durationMs: 450, status: 'error',
-    inputSummary: 'Attempted a non-essential remote lookup.',
-    error: 'The optional lookup failed; the local analysis continued.',
+    inputSummary: 'Remote lookup request api_key=TRACE_GH_TOKEN_12345678901234567890',
+    outputSummary: 'Provider response carried eyJabcdefghijk.abcdefghijk.abcdefghijk',
+    error: 'The optional lookup failed with credential ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890; local analysis continued.',
+    attributes: { credential: 'AKIAABCDEFGHIJKLMNOP', retry: 1 },
   },
 ];
 
