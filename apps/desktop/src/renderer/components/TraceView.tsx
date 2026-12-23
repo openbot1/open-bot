@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -89,7 +90,7 @@ export default function TraceView({ onBack, botId }: Props) {
         setError('');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('trace.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('trace.loadError'))));
       setTraces([]);
     } finally {
       setLoading(false);
@@ -112,7 +113,7 @@ export default function TraceView({ onBack, botId }: Props) {
         setSelected(detail);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('trace.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('trace.loadError'))));
       setSelected(null);
     } finally {
       setDetailLoading(false);
@@ -132,7 +133,7 @@ export default function TraceView({ onBack, botId }: Props) {
       <h2>{t('trace.title')}</h2>
       <p>{t('trace.intro')}</p>
       {loading && <p>{t('trace.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" data-testid="trace-load-error">{error}</p>}
 
       {!selected && !loading && traces.length === 0 && !error && (
         <p className="empty">
