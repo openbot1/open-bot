@@ -132,43 +132,43 @@ export class PersistedStore<T> {
     this.report = report;
   }
 
-  /** Đọc giá trị đã lưu; lỗi/hỏng/sai version → defaultValue + report. */
-  load(): T {
+  /** Read a stored value and expose whether storage/migration completed reliably. */
+  loadWithStatus(): { value: T; ok: boolean } {
     let raw: string | null;
     try {
       raw = this.storage.getItem(this.key);
     } catch (err) {
       this.reportError('load', err);
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
-    if (raw === null) return this.cloneDefault();
+    if (raw === null) return { value: this.cloneDefault(), ok: true };
+
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch (err) {
       this.reportError('load', err);
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
     if (!isEnvelope(parsed)) {
-      // Dữ liệu legacy (lưu trước khi có envelope): migrate nếu có, không thì bỏ.
       if (this.def.migrate) {
         try {
-          return this.def.migrate(parsed, 0);
+          return { value: this.def.migrate(parsed, 0), ok: true };
         } catch (err) {
           this.reportError('migrate', err);
-          return this.cloneDefault();
+          return { value: this.cloneDefault(), ok: false };
         }
       }
       this.reportError('load', new Error(`Store "${this.key}": dữ liệu lưu không có envelope version.`));
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
     if (parsed.schemaVersion !== this.schemaVersion) {
       if (this.def.migrate) {
         try {
-          return this.def.migrate(parsed.value, parsed.schemaVersion);
+          return { value: this.def.migrate(parsed.value, parsed.schemaVersion), ok: true };
         } catch (err) {
           this.reportError('migrate', err);
-          return this.cloneDefault();
+          return { value: this.cloneDefault(), ok: false };
         }
       }
       this.reportError(
@@ -177,9 +177,14 @@ export class PersistedStore<T> {
           `Store "${this.key}": schemaVersion lưu (${parsed.schemaVersion}) khác hiện tại (${this.schemaVersion}), không có migrate — dùng giá trị mặc định.`,
         ),
       );
-      return this.cloneDefault();
+      return { value: this.cloneDefault(), ok: false };
     }
-    return parsed.value as T;
+    return { value: parsed.value as T, ok: true };
+  }
+
+  /** Backward-compatible value-only read. */
+  load(): T {
+    return this.loadWithStatus().value;
   }
 
   /** Ghi giá trị (kèm envelope version). Lỗi → false + report. */
@@ -199,12 +204,14 @@ export class PersistedStore<T> {
     }
   }
 
-  /** Xoá store khỏi storage. Lỗi → report (không throw). */
-  clear(): void {
+  /** Xoá store khỏi storage. Trả false nếu removeItem ném lỗi. */
+  clear(): boolean {
     try {
       this.storage.removeItem(this.key);
+      return true;
     } catch (err) {
       this.reportError('clear', err);
+      return false;
     }
   }
 
@@ -247,16 +254,21 @@ export class PersistedStoreRegistry {
     return cleared;
   }
 
-  /** Xoá mọi store `client-persisted` (bật NO_STORAGE). Trả về key đã xoá. */
-  clearForNoStorage(): string[] {
+  /** Xóa client-persisted stores and report any deletion that failed. */
+  clearForNoStorageWithStatus(): { cleared: string[]; failed: string[] } {
     const cleared: string[] = [];
+    const failed: string[] = [];
     for (const store of this.stores.values()) {
-      if (store.scope === 'client-persisted') {
-        store.clear();
-        cleared.push(store.key);
-      }
+      if (store.scope !== 'client-persisted') continue;
+      if (store.clear()) cleared.push(store.key);
+      else failed.push(store.key);
     }
-    return cleared;
+    return { cleared, failed };
+  }
+
+  /** Backward-compatible list of keys that were actually removed. */
+  clearForNoStorage(): string[] {
+    return this.clearForNoStorageWithStatus().cleared;
   }
 
   keys(): string[] {
