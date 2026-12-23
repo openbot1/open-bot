@@ -916,7 +916,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         </div>
         <div className="automation-runtime-stat" data-testid="automation-runtime-stat-history">
           <span className="automation-runtime-stat__label">{t('automations.historyTab')}</span>
-          <strong className="automation-runtime-stat__value">{allRuns.length}</strong>
+          <strong className="automation-runtime-stat__value">{historyRows.length}</strong>
         </div>
       </section>
       {seedMessage && (
@@ -1273,6 +1273,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         const isRunning = Boolean(
           running[a.id] || allRuns.some((run) => run.automationId === a.id && run.status === 'running'),
         );
+        const settledRuns = (runs[a.id] ?? []).filter((run) => run.status !== 'running');
         return (
         <section key={a.id} className="card">
           <h3>{a.name}</h3>
@@ -1479,11 +1480,11 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               {t('automations.delete')}
             </button>
           </div>
-          {(runs[a.id]?.length ?? 0) > 0 && (
+          {settledRuns.length > 0 && (
             <div>
               <h4>{t('automations.runsTitle')}</h4>
               <ul className="task-list">
-                {runs[a.id].map((r) => {
+                {settledRuns.map((r) => {
                   const detail = (r.output ?? r.error ?? '').slice(0, 200);
                   return (
                     <li key={r.id} title={r.output ?? r.error ?? ''}>
