@@ -1532,7 +1532,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 .chat-session-toolbar > .btn,
 .chat-session-toolbar > button,
-.chat-session-more > summary {
+.chat-session-more__toggle {
   flex: 0 0 auto;
   min-height: 32px;
   border-radius: 8px;
@@ -1542,7 +1542,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   position: relative;
   flex: 0 0 auto;
 }
-.chat-session-more > summary {
+.chat-session-more__toggle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1554,9 +1554,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   list-style: none;
   font-weight: 620;
 }
-.chat-session-more > summary::-webkit-details-marker { display: none; }
-.chat-session-more[open] > summary,
-.chat-session-more > summary:hover {
+.chat-session-more.is-open > .chat-session-more__toggle,
+.chat-session-more__toggle:hover {
   color: var(--text);
   border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
   background: var(--surface-active);
@@ -1567,7 +1566,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   line-height: 1;
   transition: transform .14s ease;
 }
-.chat-session-more[open] .chat-session-more__chevron { transform: rotate(180deg); }
+.chat-session-more.is-open .chat-session-more__chevron { transform: rotate(180deg); }
+.chat-session-more__menu[hidden] { display: none; }
 .chat-session-more__menu {
   position: absolute;
   z-index: 40;
@@ -1637,23 +1637,23 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   }
   .chat-session-toolbar > .btn,
   .chat-session-toolbar > button,
-  .chat-session-more > summary {
+  .chat-session-more__toggle {
     min-height: 31px;
     font-size: 10px;
   }
-  .chat-session-more > summary { padding: 0 8px; }
+  .chat-session-more__toggle { padding: 0 8px; }
   .chat-session-more__menu { min-width: 174px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-session-more__chevron { transition: none; }
 }
 @media (forced-colors: active) {
-  .chat-session-more > summary,
+  .chat-session-more__toggle,
   .chat-session-more__menu,
   .chat-session-more__menu button {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
   }
-  .chat-session-more[open] > summary { outline: 1px solid Highlight; }
+  .chat-session-more.is-open > .chat-session-more__toggle { outline: 1px solid Highlight; }
 }
