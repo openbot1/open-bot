@@ -125,8 +125,25 @@ const target = window as unknown as {
   openBot: Record<string, (...args: any[]) => Promise<any>>;
   __mountRunReplayView?: () => boolean;
   __runReplayBack?: boolean;
+  __runReplayControl?: {
+    deferPause: boolean;
+    pendingPauseRunId: string | null;
+    resolvePause: (() => void) | null;
+    deferFork: boolean;
+    pendingForkRunId: string | null;
+    resolveFork: (() => void) | null;
+  };
 };
 target.__runReplayBack = false;
+const runReplayControl = {
+  deferPause: false,
+  pendingPauseRunId: null as string | null,
+  resolvePause: null as (() => void) | null,
+  deferFork: false,
+  pendingForkRunId: null as string | null,
+  resolveFork: null as (() => void) | null,
+};
+target.__runReplayControl = runReplayControl;
 target.openBot = {
   'runlog:list': async () => runs,
   listRunLogs: async () => runs,
@@ -144,14 +161,35 @@ target.openBot = {
     eventCount: (eventMap[input.runId as keyof typeof eventMap] ?? []).length,
   }),
   'runlog:replay': async (input: { runId: string }) => replayState(input.runId),
-  'runlog:pause': async (input: { runId: string }) => ({ runId: input.runId, changed: true, seq: 8 }),
+  'runlog:pause': async (input: { runId: string }) => {
+    if (runReplayControl.deferPause) {
+      runReplayControl.pendingPauseRunId = input.runId;
+      return await new Promise<{ runId: string; changed: boolean; seq: number }>((resolve) => {
+        runReplayControl.resolvePause = () => resolve({ runId: input.runId, changed: true, seq: 8 });
+      });
+    }
+    return { runId: input.runId, changed: true, seq: 8 };
+  },
   'runlog:resume': async (input: { runId: string }) => ({ runId: input.runId, changed: true, seq: 9 }),
-  'runlog:fork': async (input: { runId: string; fromSeq?: number }) => ({
-    parentRunId: input.runId,
-    childRunId: 'run-replay-fork-child',
-    forkFromSeq: input.fromSeq ?? 7,
-    copiedEvents: input.fromSeq ?? 7,
-  }),
+  'runlog:fork': async (input: { runId: string; fromSeq?: number }) => {
+    if (runReplayControl.deferFork) {
+      runReplayControl.pendingForkRunId = input.runId;
+      return await new Promise<{ parentRunId: string; childRunId: string; forkFromSeq: number; copiedEvents: number }>((resolve) => {
+        runReplayControl.resolveFork = () => resolve({
+          parentRunId: input.runId,
+          childRunId: 'run-replay-fork-child',
+          forkFromSeq: input.fromSeq ?? 7,
+          copiedEvents: input.fromSeq ?? 7,
+        });
+      });
+    }
+    return {
+      parentRunId: input.runId,
+      childRunId: 'run-replay-fork-child',
+      forkFromSeq: input.fromSeq ?? 7,
+      copiedEvents: input.fromSeq ?? 7,
+    };
+  },
   'runlog:export': async (input: { runId: string }) => ({
     runId: input.runId, jsonl: JSON.stringify(events[0]) + '\n',
   }),
