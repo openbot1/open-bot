@@ -584,7 +584,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .sidebar .bot-item .icon-btn { color: var(--rail-dim); }
 .sidebar .empty { color: var(--rail-dim); }
 .sidebar .pin-mark { color: var(--rail-dim); }
-.bot-status.running { color: var(--signal); }
+.sidebar .bot-status.running { color: var(--signal); }
 .bot-status.idle { color: var(--rail-dim); }
 .sidebar .sidebar-note { color: var(--rail-dim) !important; line-height: 1.5; padding: 0 8px; }
 .sidebar-nav-dropdown {
@@ -730,4 +730,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 @media (max-width: 900px) {
   .main > .computers-view, .main > [class$="-view"]:not(.dashboard-view) { padding: 18px; }
+}
+
+/* Review fixes PR #683: visible focus on selected memory tab, badge
+ * contrast, forced-colors boundaries for tonal surfaces. */
+.memory-workspace-tab[aria-selected="true"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.badge { color: var(--text); }
+@media (forced-colors: active) {
+  .card, .starter-card, .composer-box, .dashboard-section, .memory-entry-card { border: 1px solid CanvasText; }
+  .sidebar .bot-item.active { outline: 1px solid Highlight; }
 }
