@@ -2067,7 +2067,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   background: var(--rail-raised);
   border-top-color: #2A2A2E;
 }
-.workspace-local-indicator { color: var(--rail-text); }
 .workspace-sidebar-footer small { color: var(--rail-dim); }
 
 .workspace-local-indicator { color: var(--rail-text); }
