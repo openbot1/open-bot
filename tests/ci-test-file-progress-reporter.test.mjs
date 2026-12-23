@@ -50,7 +50,131 @@ test('CI test-file reporter emits start and completion records with file metadat
   assert.equal(completed.testId, started.testId);
   assert.equal(completed.passed, true);
   assert.equal(completed.duration_ms, 42);
+  assert.equal('failure' in completed, false);
   assert.equal(typeof completed.at, 'string');
+});
+
+test('CI test-file reporter emits bounded redacted failure details without stacks', async () => {
+  const output = [];
+  const source = events([
+    {
+      type: 'test:complete',
+      data: {
+        file: '/workspace/open-bot/tests/failing.test.mjs',
+        name: 'failing.test.mjs',
+        line: 24,
+        testId: 9,
+        details: {
+          passed: false,
+          duration_ms: 12,
+          error: {
+            name: 'Error',
+            code: 'ERR_TEST_FAILURE',
+            failureType: 'testCodeFailure',
+            message: 'test worker wrapped an assertion failure',
+            cause: {
+              name: 'AssertionError',
+              code: 'ERR_ASSERTION',
+              message: 'expected Authorization: Bearer INLINE_BEARER_SECRET api_key=INLINE_API_KEY password="two word secret" token=INLINE_TOKEN sk-ant-abcdefghijklmnopqrstuvwxyz1234 hf_abcdefghijklmnopqrstuvwxyz1234567890 xoxb-1234567890-abcdefghij AKIAABCDEFGHIJKLMNOP ghp_abcdefghijklmnopqrstuvwxyz1234567890 AWS_SECRET_ACCESS_KEY=AWS_SECRET_MATERIAL_123456 AWS_ACCESS_KEY_ID=INLINE_AWS_ACCESS_KEY_ID AWS_SESSION_TOKEN=INLINE_AWS_SESSION_TOKEN AWS_SECURITY_TOKEN=INLINE_AWS_SECURITY_TOKEN -----BEGIN PRIVATE KEY-----PRIVATE_MATERIAL-----END PRIVATE KEY----- at https://alice:URL_PASSWORD@mcp.example/private',
+              stack: 'must not be logged: /workspace/open-bot/tests/failing.test.mjs:24',
+            },
+          },
+        },
+      },
+    },
+  ]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+
+  assert.equal(output.length, 1);
+  const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
+  assert.equal(completed.passed, false);
+  assert.equal(completed.failure.name, 'AssertionError', 'report the wrapped test's actual failure, not only ERR_TEST_FAILURE');
+  assert.equal(completed.failure.code, 'ERR_ASSERTION');
+  assert.equal(completed.failure.failureType, 'testCodeFailure');
+  assert.ok(completed.failure.message.includes('Bearer [REDACTED]'));
+  assert.ok(completed.failure.message.includes('api_key=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('password=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('token=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_SECRET_ACCESS_KEY=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_ACCESS_KEY_ID=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_SESSION_TOKEN=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('AWS_SECURITY_TOKEN=[REDACTED]'));
+  assert.ok(completed.failure.message.includes('[REDACTED TOKEN]'));
+  assert.ok(completed.failure.message.includes('[REDACTED PRIVATE KEY]'));
+  assert.ok(completed.failure.message.includes('https://[REDACTED]@mcp.example/private'));
+  for (const secret of [
+    'INLINE_BEARER_SECRET', 'INLINE_API_KEY', 'INLINE_TOKEN',
+    'sk-ant-abcdefghijklmnopqrstuvwxyz1234', 'hf_abcdefghijklmnopqrstuvwxyz1234567890',
+    'xoxb-1234567890-abcdefghij', 'AKIAABCDEFGHIJKLMNOP',
+    'ghp_abcdefghijklmnopqrstuvwxyz1234567890',
+    'npm_abcdefghijklmnopqrstuvwxyz1234567890',
+    'glpat-abcdefghijklmnopqrstuvwxyz1234567890',
+    'dop_v1_abcdefghijklmnopqrstuvwxyz1234567890',
+    'eyJabcdefgh12345678.abcdefgh12345678.abcdefgh12345678',
+    'npm_abcdefghijklmnopqrstuvwxyz1234567890',
+    'glpat-abcdefghijklmnopqrstuvwxyz1234567890',
+    'dop_v1_abcdefghijklmnopqrstuvwxyz1234567890',
+    'eyJabcdefgh12345678.abcdefgh12345678.abcdefgh12345678',
+    'AWS_SECRET_MATERIAL_123456', 'INLINE_AWS_ACCESS_KEY_ID',
+    'INLINE_AWS_SESSION_TOKEN', 'INLINE_AWS_SECURITY_TOKEN',
+    'PRIVATE_MATERIAL', 'URL_PASSWORD',
+  ]) {
+    assert.ok(!JSON.stringify(completed).includes(secret), `diagnostic output leaked ${secret}`);
+  }
+  assert.ok(!JSON.stringify(completed).includes('must not be logged'));
+  assert.ok(completed.failure.message.length <= 2000);
+});
+
+test('CI test-file reporter redacts error metadata fields as well as the message', async () => {
+  const output = [];
+  const source = events([{
+    type: 'test:complete',
+    data: {
+      details: {
+        passed: false,
+        error: {
+          failureType: 'AWS_ACCESS_KEY_ID=INLINE_FAILURE_TYPE_SECRET',
+          cause: {
+            name: 'AWS_SECRET_ACCESS_KEY=INLINE_NAME_SECRET',
+            code: 'AWS_SESSION_TOKEN=INLINE_CODE_SECRET',
+            message: 'safe root cause',
+          },
+        },
+      },
+    },
+  }]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+  const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
+
+  assert.equal(completed.failure.name, 'AWS_SECRET_ACCESS_KEY=[REDACTED]');
+  assert.equal(completed.failure.code, 'AWS_SESSION_TOKEN=[REDACTED]');
+  assert.equal(completed.failure.failureType, 'AWS_ACCESS_KEY_ID=[REDACTED]');
+  const serialized = JSON.stringify(completed);
+  for (const secret of ['INLINE_NAME_SECRET', 'INLINE_CODE_SECRET', 'INLINE_FAILURE_TYPE_SECRET']) {
+    assert.ok(!serialized.includes(secret), `diagnostic metadata leaked ${secret}`);
+  }
+});
+
+test('CI test-file reporter marks failure diagnostics unavailable when no error payload exists', async () => {
+  const output = [];
+  const source = events([
+    {
+      type: 'test:complete',
+      data: {
+        file: 'tests/no-detail.test.mjs',
+        name: 'no-detail.test.mjs',
+        line: 1,
+        testId: 11,
+        details: { passed: false, duration_ms: 3 },
+      },
+    },
+  ]);
+
+  for await (const line of testFileProgressReporter(source)) output.push(line);
+  const completed = JSON.parse(output[0].replace(/^\[test-file-complete\] /, ''));
+  assert.deepEqual(completed.failure, { diagnosticUnavailable: true });
 });
 
 test('CI test-file reporter emits interruption and run summary records', async () => {
