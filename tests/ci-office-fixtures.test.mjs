@@ -17,6 +17,21 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
   assert.match(install, /apt-get install[^\n]*libreoffice-writer/);
+  assert.match(install, /readonly APT_COMMAND_TIMEOUT_SECONDS=600/);
+  assert.match(install, /readonly APT_MAX_ATTEMPTS=2/);
+  assert.match(install, /readonly APT_RETRY_DELAY_SECONDS=10/);
+  assert.match(install, /timeout --signal=TERM --kill-after=30s/);
+  assert.doesNotMatch(install, /timeout --foreground/);
+  assert.match(install, /Acquire::Retries=3/);
+  assert.match(install, /Acquire::http::Timeout=30/);
+  assert.match(install, /Acquire::https::Timeout=30/);
+  assert.match(install, /DPkg::Lock::Timeout=120/);
+  assert.match(install, /run_apt update/);
+  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap/);
+  assert.doesNotMatch(install, /sudo apt-get update/);
+  assert.doesNotMatch(install, /sudo apt-get install/);
+  assert.match(install, /trap restore_apt_sources EXIT/);
+  assert.match(install, /Register the restore pair before moving the source/);
   assert.match(install, /command -v soffice/);
   assert.match(generate, /tests\/fixtures\/gen-office-v087\.py/);
   for (const fixture of [
