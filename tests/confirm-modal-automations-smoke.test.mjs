@@ -213,7 +213,6 @@ async function launchApp() {
 }
 
 async function captureScreenshot(fileName) {
-  await cdpCall('Page.enable');
   const result = await cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
   fs.mkdirSync(dir, { recursive: true });
@@ -413,6 +412,8 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     }, null, 2) + '\n');
   }
 
+  // Prime CDP screenshot capture before the short-lived running state starts.
+  if (process.env.A11Y_EVIDENCE === '1') await cdpCall('Page.enable');
   // Click the real Run Now control, then wait for React to commit the
   // optimistic running state while the real IPC request is in flight.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
@@ -434,6 +435,8 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
       runButtonDisabled: button.disabled,
     };
   })()`, 5000, 'the React-rendered Live runs row while the real IPC request is pending', 20);
+  // Capture immediately, before the fast notify action can settle and remove the live row.
+  if (process.env.A11Y_EVIDENCE === '1') await captureScreenshot('automations-live-run-desktop.png');
   assert.equal(liveRunEvidence.regionRole, 'region', 'Live runs has a named landmark');
   assert.equal(liveRunEvidence.regionLabelledBy, 'automation-live-runs-title', 'Live runs landmark has a visible heading');
   assert.equal(liveRunEvidence.listLive, 'polite', 'live execution updates are announced politely');
@@ -452,7 +455,6 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
       method: 'real Run Now UI click followed by 20ms CDP polling for the React-committed optimistic running DOM; no bridge mocking',
       evidence: liveRunEvidence,
     }, null, 2) + '\\n');
-    await captureScreenshot('automations-live-run-desktop.png');
   }
   await pressKey('End', 35);
   await waitFor(
