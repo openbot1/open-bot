@@ -86,22 +86,15 @@ function automationCssRule(selector) {
   return css.slice(open + 1, close);
 }
 
-function automationCssMediaRule(preference, selector) {
-  const expression = new RegExp(
-    `@media \\(prefers-color-scheme: ${preference}\\)\\s*\\{\\s*${selector.replace(/[.*+?^$()|[\\]\\\\]/g, '\\function automationCssRule(selector) {
-  const lines = css.split('\n');
-  const lineIndex = lines.map((line) => line.trim()).lastIndexOf(selector);
-  assert.notEqual(lineIndex, -1, `missing theme rule: ${selector}`);
-  const start = lines.slice(0, lineIndex).reduce((offset, line) => offset + line.length + 1, 0);
-  const open = css.indexOf('{', start);
-  const close = css.indexOf('}', open);
-  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
-  return css.slice(open + 1, close);
-}')}\\s*\\{([^}]*)\\}`,
-  );
-  const match = css.match(expression);
-  assert.ok(match, `missing ${preference}-scheme theme override for ${selector}`);
-  return match[1];
+function automationCssMediaRule(preference) {
+  const marker = `@media (prefers-color-scheme: ${preference})`;
+  const mediaStart = css.indexOf(marker);
+  assert.notEqual(mediaStart, -1, `missing ${preference}-scheme media query`);
+  const mediaOpen = css.indexOf('{', mediaStart);
+  const ruleOpen = css.indexOf('{', mediaOpen + 1);
+  const ruleClose = css.indexOf('}', ruleOpen + 1);
+  assert.ok(ruleOpen > mediaOpen && ruleClose > ruleOpen, `invalid ${preference}-scheme token rule`);
+  return css.slice(ruleOpen + 1, ruleClose);
 }
 
 function automationLinearLuminance(hex) {
@@ -122,10 +115,10 @@ test('System-light tab color is not inherited from the system-dark override', ()
 
 test('unselected Automation tabs meet WCAG AA contrast in all app themes', () => {
   const palettes = [
-    { name: 'system light', rule: automationCssMediaRule('light', ':root:not([data-theme]) .automation-workspace'), background: '#FAF9F6' },
+    { name: 'system light', rule: automationCssMediaRule('light'), background: '#FAF9F6' },
     { name: 'manual light', rule: automationCssRule(':root[data-theme="light"] .automation-workspace {'), background: '#FAF9F6' },
     { name: 'manual dark', rule: automationCssRule(':root[data-theme="dark"] .automation-workspace {'), background: '#131315' },
-    { name: 'system dark', rule: automationCssMediaRule('dark', ':root:not([data-theme]) .automation-workspace'), background: '#131315' },
+    { name: 'system dark', rule: automationCssMediaRule('dark'), background: '#131315' },
     { name: 'paper', rule: automationCssRule(':root[data-theme="paper"] .automation-workspace {'), background: '#f7f2e7' },
   ];
   for (const palette of palettes) {
