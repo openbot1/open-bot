@@ -2258,3 +2258,27 @@ html:root[data-theme="light"] {
   --bubble-user: #17171A;
   --bubble-user-text: #FAF9F6;
 }
+
+/* Obsidian & Signal running badge — the legacy blue state is not part of this palette. */
+:root .badge.running,
+:root[data-theme="dark"] .badge.running {
+  background: var(--signal);
+  border-color: transparent;
+  color: #17171A;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .badge.running {
+    background: var(--signal);
+    border-color: transparent;
+    color: #17171A;
+  }
+}
+@media (forced-colors: active) {
+  :root .badge.running,
+  :root[data-theme="dark"] .badge.running,
+  :root:not([data-theme]) .badge.running {
+    background: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+}
