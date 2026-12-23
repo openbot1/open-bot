@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/desktop/src/renderer/components/TraceView.tsx"
       - "apps/desktop/src/renderer/components/TraceView.css"
+      - "apps/desktop/src/renderer/components/toolEventRedaction.ts"
       - "tests/fixtures/trace-view-v1-harness.tsx"
       - "tests/trace-view-professional-surface-v1.test.mjs"
       - "tests/trace-view-professional-surface-v1-guards.test.mjs"
@@ -52,8 +53,10 @@ jobs:
           npm run version:check
           npm run build
           npm run typecheck
-      - name: Run Trace Inspector regression guards
-        run: node --test tests/trace-view-professional-surface-v1-guards.test.mjs
+      - name: Run Trace Inspector presentation and hardening regression guards
+        run: |
+          node --test tests/trace-view-professional-surface-v1-guards.test.mjs
+          node --test tests/renderer-trace-inspector-hardening.test.mjs
       - name: Exercise production TraceView in real Electron
         env:
           TRACE_VIEW_EVIDENCE: "1"
