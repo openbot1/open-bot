@@ -227,6 +227,17 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(initial.composer, 'primary chat composer is mounted');
   assert.ok(initial.composerName.trim(), 'composer has an explicit accessible name');
   assert.ok(initial.collapseName.trim(), 'sidebar collapse control has an accessible name');
+  const collapseContrast = await evalJs('(() => {'
+    + 'const element = document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]");'
+    + 'if (!element) return 0;'
+    + 'const parse = (color) => { const values = color.match(/[0-9.]+/g); return values?.length >= 3 ? values.slice(0, 3).map(Number) : null; };'
+    + 'const luminance = (color) => { const channels = parse(color); if (!channels) return 0;'
+    + 'const linear = channels.map((value) => { const channel = value / 255; return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4); });'
+    + 'return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722; };'
+    + 'const style = getComputedStyle(element); const foreground = luminance(style.color); const background = luminance(style.backgroundColor);'
+    + 'return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);'
+    + '})()');
+  assert.ok(collapseContrast >= 4.5, 'sidebar collapse chevron meets 4.5:1 contrast against its button surface: ' + collapseContrast.toFixed(2));
   assert.equal(initial.collapseControls, 'workspace-sidebar-scroll', 'collapse control references the real navigation region');
   assert.ok(initial.toolsName.trim(), 'native Tools & Destinations disclosure has an accessible name');
   assert.ok(initial.contextName.trim(), 'session inspector toggle has an explicit accessible name');

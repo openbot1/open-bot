@@ -2023,7 +2023,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .workspace-brand-mark { background: var(--signal); color: #101012; border-color: transparent; }
 .workspace-brand-copy strong { color: var(--rail-text); font-family: var(--font-display); font-weight: 550; }
 .workspace-brand-copy small { color: var(--rail-dim); }
-.workspace-sidebar .sidebar-collapse-toggle { color: var(--rail-dim); border-color: #2A2A2E; }
+.workspace-sidebar .sidebar-collapse-toggle { color: var(--text); border-color: #2A2A2E; }
 .workspace-new-agent {
   background: var(--rail-text); color: #101012; border-color: transparent;
   border-radius: 10px; font-weight: 650;
