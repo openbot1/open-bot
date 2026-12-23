@@ -25,7 +25,7 @@ async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]
 
 const KIND_COLORS: Record<TraceSpanView['kind'], string> = {
   llm: '#7c3aed',
-  tool: '#0369a1',
+  tool: '#4E6E6A',
   handoff: '#b45309',
   guardrail: '#be185d',
   approval: '#15803d',

@@ -11,14 +11,14 @@
 
 /** The 8 picker colours (distinct, readable on light + dark). */
 export const BOT_COLORS: string[] = [
-  '#2563eb', // blue
-  '#16a34a', // green
+  '#57534e', // stone
+  '#5f7161', // sage
   '#7c3aed', // violet
-  '#db2777', // pink
-  '#ea580c', // orange
-  '#0891b2', // cyan
-  '#ca8a04', // amber
-  '#475569', // slate
+  '#9d5c63', // clay rose
+  '#b06a3b', // terracotta
+  '#4e6e6a', // deep teal
+  '#a98a3d', // ochre
+  '#3f4a5a', // ink slate
 ];
 
 /** Colour used when a bot has none stored (or an unknown one). */

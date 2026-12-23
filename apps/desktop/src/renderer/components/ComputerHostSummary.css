@@ -12,10 +12,10 @@
   flex-wrap: wrap;
   gap: 8px 14px;
   min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--bg-panel);
+  padding: 16px 18px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface-muted);
 }
 
 .computer-host-summary__identity-copy {
@@ -38,10 +38,10 @@
 
 .computer-host-summary__freshness {
   margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg-chat);
+  padding: 8px 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--bg-panel);
   color: var(--text-dim);
   font-size: 12px;
   line-height: 1.45;
@@ -65,10 +65,10 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--bg-panel);
+  padding: 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface-muted);
 }
 
 .computer-host-summary__card-heading {
@@ -126,11 +126,11 @@
 
 .computer-host-summary__meter {
   display: block;
-  height: 8px;
+  height: 6px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: none;
   border-radius: 999px;
-  background: var(--bg);
+  background: var(--surface-active);
 }
 
 .computer-host-summary__meter span {
@@ -177,10 +177,10 @@
 
 .computer-host-summary__warnings {
   margin-top: 4px;
-  padding: 9px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg-chat);
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--bg-panel);
 }
 
 @media (max-width: 480px) {

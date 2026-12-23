@@ -144,11 +144,11 @@ const STATE_ORDER: A2aTaskBoardV29State[] = [
 ];
 
 function stateColor(state: A2aTaskBoardV29State): string {
-  if (state === 'completed') return '#16a34a';
+  if (state === 'completed') return '#2E7D4F';
   if (state === 'failed' || state === 'rejected') return '#c0392b';
-  if (state === 'cancelled') return '#6b7280';
-  if (state === 'input-required' || state === 'auth-required') return '#d97706';
-  return '#2563eb';
+  if (state === 'cancelled') return '#8A8578';
+  if (state === 'input-required' || state === 'auth-required') return '#B7791F';
+  return '#44403C';
 }
 
 export interface A2aTaskBoardV29PanelProps {
@@ -244,7 +244,7 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
                 </button>
                 {task.progress !== null && task.state === 'working' && (
                   <div role="meter" aria-valuenow={Math.round(task.progress * 100)} aria-valuemin={0} aria-valuemax={100} style={{ height: 8, borderRadius: 4, background: '#8883', overflow: 'hidden', marginTop: 4, maxWidth: 320 }}>
-                    <div style={{ width: `${Math.round(task.progress * 100)}%`, height: '100%', background: '#2563eb' }} />
+                    <div style={{ width: `${Math.round(task.progress * 100)}%`, height: '100%', background: '#44403C' }} />
                   </div>
                 )}
                 {isOpen && (

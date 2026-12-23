@@ -15,12 +15,16 @@
 
 .dashboard-view__header h2 {
   margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
 }
 
 .dashboard-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
-  gap: 12px;
+  gap: 0 28px;
   min-width: 0;
 }
 
@@ -30,27 +34,31 @@
   min-height: 112px;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 7px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--bg-panel);
+  padding: 16px 4px 14px;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   text-align: left;
 }
 
 .dashboard-card__label {
   color: var(--text-dim);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   line-height: 1.35;
 }
 
 .dashboard-card__value {
   max-width: 100%;
-  font-size: clamp(22px, 2.2vw, 28px);
-  font-weight: 700;
+  font-size: clamp(30px, 3vw, 38px);
+  font-weight: 550;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -70,8 +78,7 @@
 }
 
 .dashboard-card--action:hover {
-  border-color: var(--accent);
-  background: var(--bg-chat);
+  background: var(--surface-hover);
 }
 
 .dashboard-card--action:focus-visible,
@@ -79,7 +86,7 @@
 .dashboard-bot-link:focus-visible,
 .dashboard-view__event-log:focus-visible,
 .dashboard-table-wrap:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
@@ -93,10 +100,10 @@
 
 .dashboard-section {
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--bg-panel);
+  padding: 20px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface-muted);
 }
 
 .dashboard-section h3 {
@@ -178,11 +185,11 @@
 
 .dashboard-bot-link {
   max-width: 220px;
-  padding: 5px 9px;
+  padding: 5px 11px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: transparent;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg-panel);
   color: var(--text);
   cursor: pointer;
   text-overflow: ellipsis;
@@ -190,8 +197,7 @@
 }
 
 .dashboard-bot-link:hover {
-  border-color: var(--accent);
-  background: var(--bg-chat);
+  background: var(--surface-active);
 }
 
 .dashboard-view__loading {
@@ -236,7 +242,7 @@
   }
 
   .dashboard-card__value {
-    font-size: 22px;
+    font-size: 28px;
   }
 
   .dashboard-section {
