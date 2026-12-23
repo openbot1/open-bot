@@ -1718,8 +1718,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @media (max-width: 720px) { .chat-empty-workbench { padding: 28px 2px 32px; } .chat-starter-prompts { margin-top: 21px; } }
 
 
-/* Obsidian & Signal token layer — appended after all legacy route rules. */
-:root {
+/* Obsidian & Signal token layer — appended after all legacy route rules.
+ * Include manual Light explicitly: its older selector has higher specificity
+ * than :root alone, so otherwise the legacy violet accent survives. */
+:root,
+:root[data-theme="light"] {
   --bg: #FAF9F6; --bg-panel: #FFFFFF; --bg-chat: #FAF9F6;
   --text: #17171A; --text-dim: #6E6A63; --border: #E8E4DB;
   --accent: #17171A; --accent-text: #FAF9F6;
