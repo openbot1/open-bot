@@ -355,7 +355,7 @@ function readSavedAttachments(messageId) {
 }
 
 test.before(async () => {
-  if (!hasDisplay || !ollamaOk) return;
+  if (!hasDisplay) return;
   await launchApp();
 });
 
@@ -517,5 +517,132 @@ test('smoke vision renderer: attached PNG reaches the loop and the text-only mod
   const previewAfterReload = await evalJs(`document.querySelector('.image-preview-overlay img.image-preview-img')?.src?.slice(0, 30) ?? null`);
   assert.equal(previewAfterReload, 'data:image/png;base64,iVBORw0K', 'preview after reload shows the same attached PNG');
 
+  assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
+});
+
+test('smoke vision preview focus: modal accessibility does not depend on Ollama availability', { skip: !hasDisplay }, async () => {
+  const botId = await evalJs(`(async () => {
+    const bot = await window.openBot.createBot({
+      name: 'SmokeVisionFocus',
+      providerId: 'ollama',
+      model: 'qwen2.5:0.5b',
+      systemPrompt: 'Test preview focus only.',
+      workspaceDir: ${JSON.stringify(wsDir)},
+      autoApprove: true,
+      smallModelGuard: false,
+    });
+    return bot.id;
+  })()`);
+  assert.ok(typeof botId === 'string' && botId.length > 0, 'createBot must return a bot id');
+  await waitFor(`!!document.querySelector('.chat-input textarea')`, 30_000, 'chat input for preview-focus bot');
+  await waitForChatReady(botId);
+
+  await attachPngViaUi();
+  await waitFor(
+    `[...document.querySelectorAll('.composer-chip')].some((chip) => chip.textContent.includes('test.png'))`,
+    15_000,
+    'composer chip for the test PNG',
+  );
+  await sendViaUi('Kiểm tra focus của ảnh đính kèm.');
+  await waitFor(
+    `!!document.querySelector('.msg.user img.msg-image-thumb')`,
+    15_000,
+    'optimistic user bubble thumbnail without waiting for provider inference',
+  );
+  // The modal's fallback is the Composer textarea. Make sure it can receive
+  // focus before testing that path: if the local provider is still pending,
+  // stop the test-only turn rather than waiting for model inference.
+  await waitFor(
+    `!document.querySelector('.chat-input textarea')?.disabled || !!document.querySelector('[data-testid="stop-run-button"]')`,
+    15_000,
+    'Composer idle or a Stop control for the test-only pending turn',
+  );
+  const stoppedTestTurn = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="stop-run-button"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`);
+  if (stoppedTestTurn) {
+    await waitFor(
+      `!document.querySelector('.chat-input textarea')?.disabled`,
+      15_000,
+      'test-only chat turn to stop and re-enable Composer before focus fallback checks',
+    );
+  }
+
+  assert.equal(await evalJs(`(() => {
+    const opener = document.querySelector('.msg.user .msg-image-thumb-btn');
+    if (!opener) return false;
+    window.__visionPreviewFocusOpener = opener;
+    opener.focus();
+    opener.click();
+    return true;
+  })()`), true, 'opening the preview from the optimistic user bubble');
+  await waitFor(
+    `!!document.querySelector('.image-preview-overlay img.image-preview-img')`,
+    15_000,
+    'image preview dialog to open',
+  );
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('.image-preview-overlay');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-label') === 'test.png';
+  })()`), true, 'preview dialog exposes modal semantics and image name');
+  assert.equal(await evalJs(`document.activeElement?.dataset.testid`), 'image-preview-close', 'initial focus moves to Close');
+  assert.equal(await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Tab stays inside the one-control dialog');
+  assert.equal(await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Shift+Tab stays inside the one-control dialog');
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
+    15_000,
+    'Escape closes preview and restores focus to the exact thumbnail opener',
+  );
+
+  // A disabled thumbnail opener and disabled Composer must fall back to
+  // the persistent ChatView container, not leave focus on <body>.
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__visionPreviewFocusOpener;
+    if (!opener?.isConnected || opener.disabled) return false;
+    opener.click();
+    return true;
+  })()`), true, 'reopening preview for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen');
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__visionPreviewFocusOpener;
+    const composer = document.querySelector('.chat-input textarea');
+    if (!opener || !composer) return false;
+    opener.disabled = true;
+    composer.disabled = true;
+    return opener.disabled && composer.disabled;
+  })()`), true, 'making both the thumbnail opener and Composer unavailable');
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement?.dataset.testid === 'chat-preview-focus-fallback'`,
+    15_000,
+    'unavailable thumbnail and Composer fall back to the persistent ChatView container',
+  );
+  await evalJs(`(() => {
+    if (window.__visionPreviewFocusOpener) window.__visionPreviewFocusOpener.disabled = false;
+    const composer = document.querySelector('.chat-input textarea');
+    if (composer) composer.disabled = false;
+  })()`);
+
+  // Explicit Close remains a working pointer action.
+  await evalJs(`window.__visionPreviewFocusOpener.click()`);
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen for Close');
+  await evalJs(`document.querySelector('[data-testid="image-preview-close"]')?.click()`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
+    15_000,
+    'Close button restores focus to the thumbnail opener',
+  );
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
 });
