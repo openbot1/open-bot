@@ -308,12 +308,17 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
     '(() => ({'
     + 'selected: document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent ?? "",'
     + 'verified: document.querySelector("[data-testid=runlog-verify][role=status]")?.textContent ?? "",'
-    + 'payloadButton: !!document.querySelector(".run-replay-event-actions button[aria-expanded=false]")'
+    + 'payloadButton: !!document.querySelector(".run-replay-event-actions button[aria-expanded=false]"),'
+    + 'payloadLabel: document.querySelector(".run-replay-event-actions button[aria-expanded=false]")?.getAttribute("aria-label") ?? ""'
     + '}))()',
   );
   assert.ok(initial.selected.includes('Production workbench review'), 'first run is selected');
   assert.ok(initial.verified.includes('7'), 'hash verification status is announced');
   assert.equal(initial.payloadButton, true, 'payload disclosure has a collapsed state');
+  assert.ok(
+    initial.payloadLabel.includes('run.started') && initial.payloadLabel.includes('#1'),
+    'payload disclosure accessible name identifies its event type and sequence',
+  );
 
   const payloadFocused = await evalJs(
     '(() => { const button = document.querySelector(".run-replay-event-actions button[aria-expanded=false]");'
@@ -394,6 +399,7 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
       assertions: {
         runSelectionWorks: selectedAlternate === true,
         payloadDisclosureWorks: opened === true,
+        payloadDisclosureName: initial.payloadLabel.includes('run.started') && initial.payloadLabel.includes('#1'),
         mobileLayoutStacks: phone.layoutColumns.split(' ').filter(Boolean).length === 1,
         noHorizontalOverflow: desktop.rootScrollWidth <= desktop.rootWidth + 1
           && phone.rootScrollWidth <= phone.rootWidth + 1,
