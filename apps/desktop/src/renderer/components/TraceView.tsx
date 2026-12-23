@@ -107,6 +107,7 @@ export default function TraceView({ onBack, botId }: Props) {
   }, [loadList]);
 
   useLayoutEffect(() => {
+    listRequestId.current += 1;
     detailRequestId.current += 1;
     setDetailLoading(false);
     setSelected(null);
