@@ -393,7 +393,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   // Exercise the native task disclosure with an actual keyboard Enter press.
   const focusedToolsToggle = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(focusedToolsToggle, true, 'Tools & Destinations disclosure is keyboard focusable');
-  await pressKey('Enter', 13, '\\r');
+  await pressKey('Enter', 13, '\r');
   await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
     5_000, 'native disclosure opens from keyboard');
   const searchResult = await evalJs('(() => {'
