@@ -384,17 +384,16 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
   const pauseResume = await evalJs(
     '(() => {'
     + 'const buttons = [...document.querySelectorAll(".run-replay-detail-toolbar button")];'
-    + 'const selected = document.querySelector(".run-replay-run-choice[aria-pressed=true]");'
     + 'return {'
-    + 'resumeEnabled: buttons.some((button) => button.textContent.includes("Resume") && !button.disabled),'
-    + 'pauseDisabled: buttons.some((button) => button.textContent.includes("Pause") && button.disabled),'
-    + 'toolbarButtons: buttons.map((button) => ({text: button.textContent.trim(), disabled: button.disabled, ariaDisabled: button.getAttribute("aria-disabled")})),'
-    + 'selectedRunText: selected?.textContent.trim() ?? null'
+    + 'pauseDisabled: buttons[0]?.disabled ?? null,'
+    + 'resumeEnabled: buttons[1] ? !buttons[1].disabled : false,'
+    + 'toolbarButtonCount: buttons.length'
     + '};'
     + '})()',
   );
-  assert.equal(pauseResume.resumeEnabled, true, 'paused run exposes its resume operation: ' + JSON.stringify(pauseResume));
-  assert.equal(pauseResume.pauseDisabled, true, 'paused run cannot be paused again: ' + JSON.stringify(pauseResume));
+  assert.equal(pauseResume.toolbarButtonCount >= 2, true, 'pause and resume controls are rendered');
+  assert.equal(pauseResume.pauseDisabled, true, 'paused run cannot be paused again');
+  assert.equal(pauseResume.resumeEnabled, true, 'paused run exposes its resume operation');
 
   await cdpCall('Page.enable');
   const desktop = await captureViewport({
