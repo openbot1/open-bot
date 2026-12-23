@@ -360,19 +360,27 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       const planLayout = await evalJs('(() => {'
         + 'const grid = document.querySelector(".plan-workspace__create-grid");'
         + 'const sections = [...document.querySelectorAll(".plan-workspace__section")];'
+        + 'const back = document.querySelector(".plan-workspace__header > .btn");'
+        + 'const backRect = back?.getBoundingClientRect();'
         + 'return { root: document.querySelector(".plan-workspace")?.tagName,'
         + 'gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(" ").filter(Boolean).length : 0,'
         + 'expectedColumns: window.innerWidth > 900 ? 2 : 1,'
         + 'sections: sections.filter(section => section.getBoundingClientRect().width > 0).length,'
         + 'formWidth: document.querySelector(".plan-workspace__form")?.getBoundingClientRect().width ?? 0,'
-        + 'backWhiteSpace: getComputedStyle(document.querySelector(".plan-workspace__header > .btn")).whiteSpace };'
+        + 'backWhiteSpace: back ? getComputedStyle(back).whiteSpace : null,'
+        + 'backHeight: backRect?.height ?? 0,'
+        + 'backTextFits: !!back && back.scrollWidth <= back.clientWidth + 1 };'
         + '})()');
       assert.equal(planLayout.root, 'MAIN', 'Plans uses a main landmark');
       assert.equal(planLayout.sections >= 2, true, 'Plans shows task-oriented setup sections');
       assert.equal(planLayout.gridColumns, planLayout.expectedColumns,
         'Plans setup sections reflow between desktop and phone');
       assert.equal(planLayout.formWidth > 0, true, 'Plans form remains visible in its section');
-      assert.equal(planLayout.backWhiteSpace, 'nowrap', 'Plans back navigation remains on one line on phone');
+      assert.equal(planLayout.backWhiteSpace, 'nowrap', 'Plans back navigation does not allow text wrapping');
+      assert.equal(planLayout.backHeight <= 44, true,
+        'Plans back navigation stays a single-line control at phone width: ' + JSON.stringify(planLayout));
+      assert.equal(planLayout.backTextFits, true,
+        'Plans back navigation text fits inside its button at phone width: ' + JSON.stringify(planLayout));
     }
     await sleep(350);
     const geometry = await evalJs('(() => {'
