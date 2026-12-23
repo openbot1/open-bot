@@ -44,6 +44,10 @@ test('event-type filters and payload disclosures expose their interactive state'
   assert.match(view, /className="run-replay-filter-group" role="group" aria-label=\{t\('runlog\.filterTypes'\)\}/);
   assert.match(view, /aria-pressed=\{active\}/);
   assert.ok(view.includes('aria-expanded={isOpen}'), 'payload disclosure exposes expanded state');
+  assert.ok(
+    view.includes("aria-label={\`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}\`}"),
+    'payload disclosure name identifies its event type and sequence',
+  );
   assert.match(view, /aria-controls=\{[^}]*run-replay-payload-/);
   assert.match(view, /id=\{[^}]*run-replay-payload-/);
 });
