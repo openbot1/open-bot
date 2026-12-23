@@ -86,7 +86,7 @@ jobs:
           const [file, revision] = process.argv.slice(2);
           const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
           manifest.revision = revision;
-          fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\\n');
+          fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + String.fromCharCode(10));
           const verified = JSON.parse(fs.readFileSync(file, 'utf8'));
           if (verified.revision !== revision) {
             throw new Error('workbench evidence manifest is not pinned to the checked-out PR head');
@@ -97,27 +97,27 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for file in \\
-            "workbench-manual-light-1440x900.png" \\
-            "workbench-desktop-1440x900.png" \\
-            "workbench-desktop-inspector-1440x900.png" \\
-            "workbench-mobile-collapsed-390x844.png" \\
-            "workbench-mobile-drawer-open-390x844.png" \\
-            "workbench-mobile-inspector-390x844.png" \\
-            "primary-chat-desktop-1440x900.png" \\
-            "primary-dashboard-desktop-1440x900.png" \\
-            "primary-plans-desktop-1440x900.png" \\
-            "primary-computers-desktop-1440x900.png" \\
-            "primary-automations-desktop-1440x900.png" \\
-            "primary-memory-desktop-1440x900.png" \\
-            "primary-settings-desktop-1440x900.png" \\
-            "primary-chat-mobile-390x844.png" \\
-            "primary-dashboard-mobile-390x844.png" \\
-            "primary-plans-mobile-390x844.png" \\
-            "primary-computers-mobile-390x844.png" \\
-            "primary-automations-mobile-390x844.png" \\
-            "primary-memory-mobile-390x844.png" \\
-            "primary-settings-mobile-390x844.png" \\
+          for file in \
+            "workbench-manual-light-1440x900.png" \
+            "workbench-desktop-1440x900.png" \
+            "workbench-desktop-inspector-1440x900.png" \
+            "workbench-mobile-collapsed-390x844.png" \
+            "workbench-mobile-drawer-open-390x844.png" \
+            "workbench-mobile-inspector-390x844.png" \
+            "primary-chat-desktop-1440x900.png" \
+            "primary-dashboard-desktop-1440x900.png" \
+            "primary-plans-desktop-1440x900.png" \
+            "primary-computers-desktop-1440x900.png" \
+            "primary-automations-desktop-1440x900.png" \
+            "primary-memory-desktop-1440x900.png" \
+            "primary-settings-desktop-1440x900.png" \
+            "primary-chat-mobile-390x844.png" \
+            "primary-dashboard-mobile-390x844.png" \
+            "primary-plans-mobile-390x844.png" \
+            "primary-computers-mobile-390x844.png" \
+            "primary-automations-mobile-390x844.png" \
+            "primary-memory-mobile-390x844.png" \
+            "primary-settings-mobile-390x844.png" \
             "workbench-main.json"
           do
             test -s "artifacts/ui-acceptance/workbench-main/$file" || {
@@ -131,13 +131,8 @@ jobs:
           const file = 'artifacts/ui-acceptance/workbench-main/workbench-main.json';
           const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
           const actual = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-          if (manifest.revision !== actual) {
-            throw new Error(`workbench evidence revision mismatch: manifest=${manifest.revision ?? 'missing'} checkout=${actual}`);
-          }
-          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' ||
-              manifest.primaryRouteEvidence?.length !== 14) {
-            throw new Error('workbench manifest is missing the real-Electron seven-route desktop/phone matrix');
-          }
+          if (manifest.revision !== actual) throw new Error(`workbench evidence revision mismatch: manifest=${manifest.revision ?? 'missing'} checkout=${actual}`);
+          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' || manifest.primaryRouteEvidence?.length !== 14) throw new Error('workbench manifest is missing the real-Electron seven-route desktop/phone matrix');
           console.log('Verified exact-head workbench evidence:', actual);
           NODE
       - name: Upload full-screen workbench evidence
