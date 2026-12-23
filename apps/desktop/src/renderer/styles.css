@@ -1045,9 +1045,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   outline-offset: 3px;
 }
 .workspace-sidebar {
-  width: 304px;
-  min-width: 304px;
-  max-width: 304px;
+  width: 296px;
+  min-width: 296px;
+  max-width: 296px;
   background: var(--bg-panel);
   border-right: 1px solid var(--border);
 }
