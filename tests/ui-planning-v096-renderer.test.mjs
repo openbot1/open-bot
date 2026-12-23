@@ -316,3 +316,15 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
   await waitFor(bodyHas('1/3'), 10_000, 'progress moves to 1/3');
   assert.ok(await evalJs(bodyHas('xong')), 'completed step shows the done status');
 });
+
+
+test('Plans workspace uses the instrument-panel section language rather than generic cards', () => {
+  const styles = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/PlanView.css'), 'utf8');
+  const sectionRule = styles.match(/\.plan-workspace__section,\.plan-workspace__detail\s*\{([^}]+)\}/);
+  assert.ok(sectionRule, 'Plan sections share one visual contract');
+  assert.match(sectionRule[1], /background:\s*transparent/);
+  assert.match(sectionRule[1], /border-top:\s*2px solid var\(--text\)/);
+  assert.match(sectionRule[1], /border-radius:\s*0/);
+  assert.match(styles, /\.plan-workspace__plan-chip\s*\{[^}]*border-bottom:\s*1px solid var\(--border\)/);
+  assert.match(styles, /\.plan-workspace__steps\s*>\s*li\s*\{[^}]*border-bottom:\s*1px solid var\(--border\)/);
+});
