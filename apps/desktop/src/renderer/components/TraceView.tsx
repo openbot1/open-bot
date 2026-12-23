@@ -129,6 +129,9 @@ export default function TraceView({ onBack, botId }: Props) {
       </header>
       {loading && <p className="trace-view__loading" role="status">{t('trace.loading')}</p>}
       {error && <p className="error trace-view__error" role="alert">{error}</p>}
+      {detailLoading && !selected && (
+        <p className="trace-view__loading" role="status">{t('trace.loading')}</p>
+      )}
 
       {!selected && !loading && traces.length === 0 && !error && (
         <p className="empty">
@@ -245,8 +248,8 @@ export default function TraceView({ onBack, botId }: Props) {
                       </p>
                     )}
                     {span.outputSummary && (
-                      <p style={{ margin: '4px 0', fontSize: 13, wordBreak: 'break-word' }}>
-                        <span style={{ color: 'var(--text-dim)' }}>{t('trace.output')}: </span>
+                      <p className="trace-span__summary">
+                        <span>{t('trace.output')}: </span>
                         {span.outputSummary}
                       </p>
                     )}
