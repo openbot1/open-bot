@@ -353,8 +353,9 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     await waitFor('!!document.querySelector(' + JSON.stringify(route.selector) + ')',
       20_000, route.key + ' primary route content to mount');
     if (route.key === 'dashboard') {
-      await waitFor('!!document.querySelector("[data-testid=\\\"dashboard-view\\\"] .dashboard-card-grid")',
-        20_000, 'Dashboard data to settle');
+      await waitFor('document.querySelectorAll("[data-testid=\\\"dashboard-metric\\\"]").length === 5'
+        + ' && document.querySelectorAll("[data-testid=\\\"dashboard-resource\\\"]").length === 4',
+        20_000, 'Dashboard operational metrics and resource counters to settle');
     }
     if (route.key === 'plans') {
       const planLayout = await evalJs('(() => {'
