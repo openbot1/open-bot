@@ -207,7 +207,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'collapseControls: toggle?.getAttribute("aria-controls") ?? "",'
     + 'toolsName: tools?.getAttribute("aria-label") ?? "",'
     + 'contextName: context?.getAttribute("aria-label") || context?.getAttribute("title") || "",'
-    + 'moreActionsName: document.querySelector("[data-testid=\\\"chat-session-more\\\"] > summary")?.getAttribute("aria-label") ?? "",'
+    + 'moreActionsName: document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-label") ?? "",'
     + 'sessionToolbar: !!document.querySelector("[data-testid=\\\"chat-session-toolbar\\\"]"),'
     + 'chatLogRole: chat?.querySelector(".chat-body")?.getAttribute("role") ?? "",'
     + 'agentCount: agents.length, agentNames: agents.map((a) => a.getAttribute("aria-label") || ""),'
@@ -253,7 +253,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     'Chromium AX exposes the native Tools & Destinations summary as a named disclosure triangle',
   );
   assert.ok(hasAx('button', initial.contextName), 'Chromium AX names the session inspector control');
-  assert.ok(hasAx('DisclosureTriangle', initial.moreActionsName), 'Chromium AX exposes the secondary session tools as a named native disclosure');
+  assert.ok(hasAx('button', initial.moreActionsName), 'Chromium AX exposes the secondary session tools as a named native disclosure');
   for (const name of initial.agentNames) {
     assert.ok(hasAx('button', name), 'Chromium AX exposes the named agent selector: ' + name);
   }
@@ -431,17 +431,20 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
 
   // Low-frequency navigation stays keyboard-operable behind a native
   // disclosure instead of occupying extra rows under the phone composer.
-  const moreSummaryFocused = await evalJs('(() => { const summary = document.querySelector("[data-testid=\\\"chat-session-more\\\"] > summary"); if (!summary) return false; summary.focus(); return document.activeElement === summary; })()');
+  const moreSummaryFocused = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(moreSummaryFocused, true, 'secondary session actions summary is keyboard focusable');
   await pressKey('Enter', 13, '\\r');
-  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more\\\"]")?.open === true',
+  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "true"'
+    + ' && document.querySelector(".chat-session-more__menu")?.hidden === false',
     3_000, 'secondary session actions open from keyboard');
   const moreMenu = await evalJs('(() => { const menu = document.querySelector("[data-testid=\\\"chat-session-more\\\"] .chat-session-more__menu"); return { visible: !!menu && menu.getClientRects().length > 0, actions: [...(menu?.querySelectorAll("button") ?? [])].map((button) => button.textContent.trim()), disabled: [...(menu?.querySelectorAll("button") ?? [])].filter((button) => button.disabled).length }; })()');
   assert.equal(moreMenu.visible, true, 'secondary session menu becomes visible');
   assert.equal(moreMenu.actions.length, 3, 'Trace, Plan and Checkpoint actions remain available in the disclosed menu');
-  await pressKey('Enter', 13, '\\r');
-  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more\\\"]")?.open === false',
-    3_000, 'secondary session actions close from keyboard');
+  await pressKey('Escape', 27);
+  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "false"'
+    + ' && document.querySelector(".chat-session-more__menu")?.hidden === true'
+    + ' && document.activeElement === document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")',
+    3_000, 'secondary session actions close and restore focus on Escape');
 
   // Verify the inspector's expanded state tracks its controlled panel.
   const inspectorBefore = await evalJs('document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]")?.getAttribute("aria-expanded")');
