@@ -24,9 +24,14 @@ test('Obsidian & Signal tokens override legacy blue without changing system ligh
   assert.match(tokens, /--text:\s*#17171A/);
   assert.match(tokens, /--rail:\s*#101012/);
   assert.match(tokens, /--signal:\s*#C8F169/);
-  assert.ok(tokens.includes(':root,\n:root[data-theme="light"] {'), 'manual Light has an equal-specificity Obsidian override');
-  assert.ok(tokens.includes('--accent: #17171A;'), 'manual Light uses the Obsidian ink accent');
-  assert.ok(tokens.includes('--bubble-user: #17171A;'), 'manual Light uses the Obsidian ink message surface');
+  assert.ok(tokens.includes(':root,\n:root[data-theme="light"] {'), 'the unified token block covers system and manual Light');
+  const manualLight = finalCssRule(CSS, 'html:root[data-theme="light"] {');
+  assert.match(manualLight, /--accent:\\s*#17171A/);
+  assert.match(manualLight, /--bubble-user:\\s*#17171A/);
+  assert.ok(
+    CSS.lastIndexOf('html:root[data-theme="light"] {') > CSS.lastIndexOf(':root[data-theme="light"] {'),
+    'Manual Light has a later, more-specific override than the legacy violet theme selector',
+  );
   assert.match(tokens, /:root\[data-theme="dark"\]/);
   assert.match(tokens, /@media \(prefers-color-scheme: dark\)[\s\S]*:root:not\(\[data-theme\]\)/);
   assert.doesNotMatch(tokens, /--accent:\s*#(?:2563eb|4f8cff)/i);
