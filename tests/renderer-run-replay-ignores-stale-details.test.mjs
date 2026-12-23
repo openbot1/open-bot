@@ -8,11 +8,15 @@ const source = readFileSync(
 );
 
 test('run list and selected-run IPC work is discarded after unmount', () => {
-  assert.ok(source.includes('useLayoutEffect(() => () => {'));
-  assert.match(source, /loadGenRef\.current\s*\+=\s*1;[\s\S]*runsLoadGenRef\.current\s*\+=\s*1;/);
-  assert.match(source, /const gen = \+\+runsLoadGenRef\.current;/);
-  assert.match(source, /if \(gen !== runsLoadGenRef\.current\) return;/);
-  assert.match(source, /if \(gen === runsLoadGenRef\.current\) setRunsLoading\(false\);/);
+  assert.ok(source.includes('useLayoutEffect(() => {'));
+  assert.ok(source.includes('mountedRef.current = true;'));
+  assert.ok(source.includes('return () => {'));
+  assert.ok(source.includes('mountedRef.current = false;'));
+  assert.ok(source.includes('loadGenRef.current += 1;'));
+  assert.ok(source.includes('runsLoadGenRef.current += 1;'));
+  assert.ok(source.includes('const gen = ++runsLoadGenRef.current;'));
+  assert.ok(source.includes('if (gen !== runsLoadGenRef.current) return;'));
+  assert.ok(source.includes('if (gen === runsLoadGenRef.current) setRunsLoading(false);'));
 });
 
 test('verify and replay IPC results only update the currently selected generation', () => {
