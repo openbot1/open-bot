@@ -76,7 +76,7 @@ test('Automation workspace navigation stays responsive and visibly focused', () 
 });
 
 function automationCssRule(selector) {
-  const start = css.lastIndexOf(selector);
+  const start = css.lastIndexOf(`\n${selector}`) + 1;
   assert.notEqual(start, -1, `missing theme rule: ${selector}`);
   const open = css.indexOf('{', start);
   const close = css.indexOf('}', open);
@@ -95,7 +95,7 @@ function automationLinearLuminance(hex) {
 test('System-light tab color is not inherited from the system-dark override', () => {
   assert.match(
     css,
-    /@media \\(prefers-color-scheme: dark\\)\\s*\\{\\s*:root:not\\(\\[data-theme\\]\\) \\.automation-workspace\\s*\\{/,
+    /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme\]\) \.automation-workspace\s*\{/,
     'the no-manual-theme override only applies while the OS preference is dark',
   );
 });
