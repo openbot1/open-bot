@@ -181,6 +181,7 @@
   font-weight: 650;
 }
 .trace-kind--llm { --trace-kind-color: var(--accent); }
+.trace-kind--router { --trace-kind-color: var(--accent); }
 .trace-kind--tool { --trace-kind-color: var(--signal); }
 .trace-kind--handoff { --trace-kind-color: var(--warn); }
 .trace-kind--guardrail { --trace-kind-color: var(--focus-ring); }
