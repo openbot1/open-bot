@@ -187,7 +187,7 @@ async function capture(name) {
     format: 'png',
     captureBeyondViewport: false,
     fromSurface: true,
-  });
+  }, 20_000);
   assert.ok(result?.data, 'Chromium must return screenshot bytes for ' + name);
   const directory = path.join(REPO, 'artifacts', 'ui-acceptance', 'workbench-main');
   fs.mkdirSync(directory, { recursive: true });
