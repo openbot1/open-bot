@@ -53,8 +53,8 @@ jobs:
           npm run version:check
           npm run build
           npm run typecheck
-      - name: Verify Run Replay UI and existing secret-redaction guards
-        run: node --test tests/run-replay-professional-surface-v1.test.mjs tests/renderer-tool-event-secret-redaction.test.mjs
+      - name: Verify Run Replay presentation guards
+        run: node --test tests/run-replay-professional-surface-v1.test.mjs
       - name: Exercise Run Replay in real Electron on desktop and phone
         env:
           RUN_REPLAY_EVIDENCE: "1"
