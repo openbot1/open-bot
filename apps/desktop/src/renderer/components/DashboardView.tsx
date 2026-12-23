@@ -237,7 +237,7 @@ export default function DashboardView({
                       <span className="dashboard-tool-row__rank">{String(index + 1).padStart(2, '0')}</span>
                       <code className="dashboard-tool-name">{row.tool}</code>
                       <span className="dashboard-tool-track" aria-hidden="true">
-                        <span style={{ width: `${(row.calls / maxToolCalls) * 100}%` }} />
+                        <span className={`dashboard-tool-track__fill dashboard-tool-track__fill--${Math.max(1, Math.min(10, Math.round((row.calls / maxToolCalls) * 10))) }`} />
                       </span>
                       <span className="dashboard-tool-count">{formatNumber(row.calls)}</span>
                     </li>
