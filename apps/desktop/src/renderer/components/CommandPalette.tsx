@@ -35,6 +35,7 @@ import { filterBots } from './botList';
 import { normalizeSearchText } from './settings/settingsTabs';
 import { fuzzyFilter, fuzzyScore } from './fuzzySearch';
 import { readPaletteRecent, recordPaletteRecent } from './paletteRecent';
+import { Icon, type IconName } from './icons';
 
 export type PaletteViewId =
   | 'chat'
@@ -71,6 +72,7 @@ interface PaletteItem {
   key: string;
   group: 'recent' | 'bots' | 'actions' | 'commands' | 'views';
   label: string;
+  icon: IconName;
   description: string;
   /** Text the fuzzy matcher scores against (label + description). */
   searchText: string;
@@ -182,26 +184,26 @@ export default function CommandPalette({
     };
   }, []);
 
-  const views: Array<{ id: PaletteViewId; label: string }> = [
-    { id: 'chat', label: t('palette.chatView') },
-    { id: 'dashboard', label: `📊 ${t('sidebar.dashboard')}` },
-    { id: 'planner', label: `🗺️ ${t('sidebar.plans')}` },
-    { id: 'marketplace', label: `🛍️ ${t('sidebar.marketplace')}` },
-    { id: 'mcp', label: `🔌 ${t('sidebar.mcpMarketplace')}` },
-    { id: 'a2a', label: `🔗 ${t('sidebar.a2aAgents')}` },
-    { id: 'team', label: `👥 ${t('sidebar.team')}` },
-    { id: 'computers', label: `🖥️ ${t('sidebar.computers')}` },
-    { id: 'fleet', label: `🚢 ${t('sidebar.fleet')}` },
-    { id: 'group', label: `💬 ${t('sidebar.groupChat')}` },
-    { id: 'skills', label: `🧠 ${t('sidebar.skills')}` },
-    { id: 'memory', label: `💭 ${t('sidebar.memory')}` },
-    { id: 'canvas', label: `🎨 ${t('sidebar.canvas')}` },
-    { id: 'tools', label: t('sidebar.tools') },
-    { id: 'internet-data', label: `🌐 ${t('sidebar.internetData')}` },
-    { id: 'eventlog', label: `📜 ${t('sidebar.eventLog')}` },
-    { id: 'connected-apps', label: `🧩 ${t('sidebar.connectedApps')}` },
-    { id: 'automations', label: `⏰ ${t('sidebar.automations')}` },
-    { id: 'settings', label: `⚙️ ${t('sidebar.settings')}` },
+  const views: Array<{ id: PaletteViewId; label: string; icon: IconName }> = [
+    { id: 'chat', label: t('palette.chatView'), icon: 'chat' },
+    { id: 'dashboard', label: t('sidebar.dashboard'), icon: 'dashboard' },
+    { id: 'planner', label: t('sidebar.plans'), icon: 'plans' },
+    { id: 'marketplace', label: t('sidebar.marketplace'), icon: 'store' },
+    { id: 'mcp', label: t('sidebar.mcpMarketplace'), icon: 'plug' },
+    { id: 'a2a', label: t('sidebar.a2aAgents'), icon: 'link' },
+    { id: 'team', label: t('sidebar.team'), icon: 'users' },
+    { id: 'computers', label: t('sidebar.computers'), icon: 'monitor' },
+    { id: 'fleet', label: t('sidebar.fleet'), icon: 'fleet' },
+    { id: 'group', label: t('sidebar.groupChat'), icon: 'users' },
+    { id: 'skills', label: t('sidebar.skills'), icon: 'flask' },
+    { id: 'memory', label: t('sidebar.memory'), icon: 'memory' },
+    { id: 'canvas', label: t('sidebar.canvas'), icon: 'canvas' },
+    { id: 'tools', label: t('sidebar.tools'), icon: 'tools' },
+    { id: 'internet-data', label: t('sidebar.internetData'), icon: 'globe' },
+    { id: 'eventlog', label: t('sidebar.eventLog'), icon: 'scroll' },
+    { id: 'connected-apps', label: t('sidebar.connectedApps'), icon: 'puzzle' },
+    { id: 'automations', label: t('sidebar.automations'), icon: 'alarm' },
+    { id: 'settings', label: t('sidebar.settings'), icon: 'gear' },
   ];
 
   const q = normalizeSearchText(query);
@@ -213,6 +215,7 @@ export default function CommandPalette({
         key: `bot:${bot.id}`,
         group: 'bots',
         label: bot.name,
+        icon: 'bot',
         description: `${bot.providerId} · ${bot.model || ''}`.trim(),
         searchText: `${bot.name} ${bot.providerId} ${bot.model || ''}`,
         run: () => onSelectBot(bot.id),
@@ -223,6 +226,7 @@ export default function CommandPalette({
       {
         key: 'action:create-bot',
         group: 'actions',
+        icon: 'plus',
         label: t('palette.createBot'),
         description: t('palette.createBotDesc'),
         searchText: `${t('palette.createBot')} ${t('palette.createBotDesc')}`,
@@ -231,6 +235,7 @@ export default function CommandPalette({
       {
         key: 'action:open-tools',
         group: 'actions',
+        icon: 'tools',
         label: t('palette.openTools'),
         description: t('palette.openToolsDesc'),
         searchText: `${t('palette.openTools')} ${t('palette.openToolsDesc')}`,
@@ -239,6 +244,7 @@ export default function CommandPalette({
       {
         key: 'action:switch-model',
         group: 'actions',
+        icon: 'sliders',
         label: t('palette.switchModel'),
         description: t('palette.switchModelDesc'),
         searchText: `${t('palette.switchModel')} ${t('palette.switchModelDesc')}`,
@@ -247,6 +253,7 @@ export default function CommandPalette({
       {
         key: 'action:open-settings',
         group: 'actions',
+        icon: 'gear',
         label: t('palette.openSettings'),
         description: t('palette.openSettingsDesc'),
         searchText: `${t('palette.openSettings')} ${t('palette.openSettingsDesc')}`,
@@ -255,6 +262,7 @@ export default function CommandPalette({
       {
         key: 'action:open-group',
         group: 'actions',
+        icon: 'users',
         label: t('palette.openGroup'),
         description: t('palette.openGroupDesc'),
         searchText: `${t('palette.openGroup')} ${t('palette.openGroupDesc')}`,
@@ -265,6 +273,7 @@ export default function CommandPalette({
       actions.push({
         key: `action:run-automation:${automation.id}`,
         group: 'actions',
+        icon: 'alarm',
         label: t('palette.runAutomation', { name: automation.name }),
         description: t('palette.runAutomationDesc'),
         searchText: `${automation.name} ${t('palette.runAutomationDesc')}`,
@@ -280,6 +289,7 @@ export default function CommandPalette({
       out.push({
         key: `cmd:/${cmd.name}`,
         group: 'commands',
+        icon: 'bolt',
         label: `/${cmd.name}`,
         description: cmd.description,
         searchText: `/${cmd.name} ${cmd.description}`,
@@ -292,6 +302,7 @@ export default function CommandPalette({
         key: `view:${view.id}`,
         group: 'views',
         label: view.label,
+        icon: view.icon,
         description: '',
         searchText: view.label,
         run: () => onOpenView(view.id),
@@ -409,7 +420,10 @@ export default function CommandPalette({
                     onMouseDown={(event) => event.preventDefault()}
                     onMouseEnter={() => { if (pointerMovedRef.current) setActiveIndex(index); }}
                     onClick={() => runItem(item)}>
-                    <span className="palette-item-label">{item.label}</span>
+                    <span className="palette-item-main">
+                      <Icon name={item.icon} size={16} />
+                      <span className="palette-item-label">{item.label}</span>
+                    </span>
                     {item.description ? <span className="palette-item-desc">{item.description}</span> : null}
                   </button>
                 ))}
