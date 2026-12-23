@@ -71,6 +71,25 @@ function cdpCall(method, params = {}) {
   });
 }
 
+async function activateElement(selector, text = null) {
+  const point = await evalJs(
+    '(() => {'
+    + 'const nodes = [...document.querySelectorAll(' + JSON.stringify(selector) + ')];'
+    + 'const target = nodes.find((node) => ' + (text===null ? 'true' : 'node.textContent.includes(' + JSON.stringify(text) + ')') + ');'
+    + 'if (!target) return null;'
+    + 'target.scrollIntoView({ block: "center", inline: "center" });'
+    + 'target.focus();'
+    + 'const rect = target.getBoundingClientRect();'
+    + 'return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, focused: document.activeElement === target };'
+    + '})()',
+  );
+  assert.ok(point, 'interactive target exists: ' + selector);
+  assert.equal(point.focused, true, 'interactive target receives focus: ' + selector);
+  await cdpCall('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
+  await cdpCall('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+  await cdpCall('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -320,11 +339,7 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
     'payload disclosure accessible name identifies its event type and sequence',
   );
 
-  const payloadFocused = await evalJs(
-    '(() => { const button = document.querySelector(".run-replay-event-actions button[aria-expanded=false]");'
-    + 'if (!button) return false; button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()',
-  );
-  assert.equal(payloadFocused, true, 'native payload disclosure button is keyboard-focusable');
+  await activateElement('.run-replay-event-actions button[aria-expanded="false"]');
   await waitFor(
     '!!document.querySelector(".run-replay-event-actions button[aria-expanded=true]") && !!document.querySelector(".run-replay-event-payload")',
     5_000,
@@ -336,24 +351,14 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
   );
   assert.equal(opened, true, 'payload handler expands the panel and exposes its state');
 
-  const filter = await evalJs(
-    '(() => {'
-    + 'const button = [...document.querySelectorAll(".run-replay-filter")].find((item) => item.textContent.trim() === "run.prompt");'
-    + 'if (!button) return false; button.click(); return true;'
-    + '})()',
-  );
-  assert.equal(filter, true, 'run.prompt filter is available');
+  await activateElement('.run-replay-filter', 'run.prompt');
   await waitFor(
     '!document.body.textContent.includes("Inspect the local release branch and summarize the UI readiness.")',
     10_000,
     'filtered run.prompt event to disappear',
   );
 
-  const runFocused = await evalJs(
-    '(() => { const button = [...document.querySelectorAll(".run-replay-run-choice")].find((item) => item.textContent.includes("Paused deployment sequence"));'
-    + 'if (!button) return false; button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()',
-  );
-  assert.equal(runFocused, true, 'native run selector button is keyboard-focusable');
+  await activateElement('.run-replay-run-choice', 'Paused deployment sequence');
   await waitFor(
     'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Paused deployment sequence")',
     10_000,
