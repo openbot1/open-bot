@@ -1785,14 +1785,45 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 }
 .tool-card-status-stopped { border-color: var(--border); background: var(--bg-chat); color: var(--text-dim); }
 .tool-card-section { min-width: 0; padding: 11px 14px 13px; border-top: 1px solid var(--border); }
+.tool-card-section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
 .tool-card-section-heading {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--text-dim);
   font-size: 10px;
   font-weight: 750;
   letter-spacing: .09em;
   line-height: 1.4;
   text-transform: uppercase;
+}
+.tool-card-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.tool-card-copy:hover {
+  border-color: var(--accent);
+  background: var(--bg-panel);
+  color: var(--text);
+}
+.tool-card-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .chat-body > .tool-card .tool-card-section pre {
   max-height: 360px;
@@ -1824,6 +1855,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 }
 @media (forced-colors: active) {
   .chat-body > .tool-card { border: 1px solid CanvasText; }
+  .tool-card-copy { border-color: ButtonText; background: Canvas; color: ButtonText; }
+  .tool-card-copy:focus-visible { outline: 2px solid Highlight; }
   .tool-card-status { border-color: ButtonText; }
   .tool-card-status-running { color: Highlight; }
   .tool-card-status-done { color: CanvasText; }

@@ -225,6 +225,24 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
     if (requestId !== messageCopyRequestRef.current) return;
     setMessageCopyState({ id, text, result: copied ? 'copied' : 'failed' });
   };
+  const toolCopyRequestRef = useRef(0);
+  const [toolCopyState, setToolCopyState] = useState<{
+    id: string;
+    section: 'arguments' | 'result';
+    text: string;
+    result: 'copied' | 'failed';
+  } | null>(null);
+  const copyToolOutput = async (
+    id: string,
+    section: 'arguments' | 'result',
+    text: string,
+  ): Promise<void> => {
+    const requestId = ++toolCopyRequestRef.current;
+    setToolCopyState(null);
+    const copied = await copyTextToClipboard(text);
+    if (requestId !== toolCopyRequestRef.current) return;
+    setToolCopyState({ id, section, text, result: copied ? 'copied' : 'failed' });
+  };
   const [input, setInput] = useState('');
   const [messageCopyState, setMessageCopyState] = useState<{ id: string; text: string; result: 'copied' | 'failed' } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -1579,6 +1597,33 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
               ? t('chat.toolStopped')
               : t('chat.toolDone');
           const thumb = screenshotThumbnail(ev);
+          const safeArguments = JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2);
+          const argumentsCopyState =
+            toolCopyState?.id === ev.id && toolCopyState.section === 'arguments' && toolCopyState.text === safeArguments
+              ? toolCopyState.result
+              : 'idle';
+          const argumentCopyLabel = argumentsCopyState === 'copied'
+            ? t('chat.copiedOutput')
+            : argumentsCopyState === 'failed'
+              ? t('chat.copyFailed')
+              : t('chat.copyOutput');
+          const safeResult = redactToolEventValue(ev.result);
+          const safeResultText = safeResult === undefined
+            ? undefined
+            : (typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)) ??
+              String(safeResult);
+          const resultCopyState =
+            safeResultText !== undefined &&
+            toolCopyState?.id === ev.id &&
+            toolCopyState.section === 'result' &&
+            toolCopyState.text === safeResultText
+              ? toolCopyState.result
+              : 'idle';
+          const resultCopyLabel = resultCopyState === 'copied'
+            ? t('chat.copiedOutput')
+            : resultCopyState === 'failed'
+              ? t('chat.copyFailed')
+              : t('chat.copyOutput');
           return (
             <details
               key={ev.id}
@@ -1594,8 +1639,22 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
                 </span>
               </summary>
               <section className="tool-card-section" aria-label={t('chat.toolArguments')}>
-                <h4 className="tool-card-section-heading">{t('chat.toolArguments')}</h4>
-                <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
+                <div className="tool-card-section-heading-row">
+                  <h4 className="tool-card-section-heading">{t('chat.toolArguments')}</h4>
+                  <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+                    {argumentsCopyState === 'idle' ? '' : argumentCopyLabel}
+                  </span>
+                  <button
+                    type="button"
+                    className="tool-card-copy"
+                    data-testid={'copy-tool-arguments-' + ev.id}
+                    aria-label={argumentCopyLabel}
+                    onClick={() => void copyToolOutput(ev.id, 'arguments', safeArguments)}
+                  >
+                    {argumentCopyLabel}
+                  </button>
+                </div>
+                <pre>{safeArguments}</pre>
               </section>
               {thumb && (
                 <div className="tool-card-preview">
@@ -1605,13 +1664,24 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
                   />
                 </div>
               )}
-              {ev.done && ev.result !== undefined && (
+              {ev.done && safeResultText !== undefined && (
                 <section className="tool-card-section tool-card-result" aria-label={t('chat.toolResult')}>
-                  <h4 className="tool-card-section-heading">{t('chat.toolResult')}</h4>
-                  <pre className="result">{(() => {
-                    const safeResult = redactToolEventValue(ev.result);
-                    return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
-                  })()}</pre>
+                  <div className="tool-card-section-heading-row">
+                    <h4 className="tool-card-section-heading">{t('chat.toolResult')}</h4>
+                    <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+                      {resultCopyState === 'idle' ? '' : resultCopyLabel}
+                    </span>
+                    <button
+                      type="button"
+                      className="tool-card-copy"
+                      data-testid={'copy-tool-result-' + ev.id}
+                      aria-label={resultCopyLabel}
+                      onClick={() => void copyToolOutput(ev.id, 'result', safeResultText)}
+                    >
+                      {resultCopyLabel}
+                    </button>
+                  </div>
+                  <pre className="result">{safeResultText}</pre>
                 </section>
               )}
             </details>
