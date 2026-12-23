@@ -135,6 +135,12 @@ async function pressKey(key, virtualKeyCode, textValue) {
   await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
 }
 
+async function pressActivationKey(key, code, virtualKeyCode) {
+  const event = { key, code, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyDown' });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+}
+
 async function capture(name) {
   if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
   await cdp.cdpCall('Page.enable');
@@ -445,7 +451,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + ' && document.querySelector(".chat-session-more__menu")?.hidden === true'
     + ' && document.activeElement === document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")',
     3_000, 'secondary session actions close and restore focus on Escape');
-  await pressKey('Space', 32);
+  await pressActivationKey(' ', 'Space', 32);
   await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "true"',
     3_000, 'secondary session actions also open from Space');
   await pressKey('Escape', 27);
