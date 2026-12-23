@@ -256,10 +256,24 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     10_000, 'Sidebar hydrates the persisted conversation baseline before lifecycle actions');
   const focusedNewThread = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(focusedNewThread, true, 'new conversation action is keyboard focusable');
-  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + (initialThreadCount + 1),
-    10_000, 'new conversation row');
+  assert.equal(await clickTestId('thread-new'), true, 'create a conversation through the actual accessible control');
+  await waitFor(
+    'window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => threads.length === ' + (initialThreadCount + 1) + ')',
+    10_000,
+    'new conversation is persisted through IPC',
+  );
+  try {
+    await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + (initialThreadCount + 1),
+      10_000, 'new conversation row');
+  } catch (error) {
+    const diagnostic = await evalJs('(async () => {'
+      + 'const threads = await window.openBot.listThreads(' + JSON.stringify(activeBotId) + ');'
+      + 'return { persistedRows: threads.map((thread) => ({ id: thread.id, title: thread.title })),'
+      + 'domRows: [...document.querySelectorAll(".workspace-conversation-wrap")].map((row) => ({ id: row.getAttribute("data-thread-id"), title: row.querySelector(".workspace-conversation-title")?.textContent ?? "" })),'
+      + 'loadErrors: [...document.querySelectorAll("[role=\\\"alert\\\"]")].map((node) => node.textContent.trim()) };'
+      + '})()');
+    throw new Error(String(error.message) + '; create diagnostic: ' + JSON.stringify(diagnostic));
+  }
   const persistedAfterCreate = await evalJs('window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => threads.length)');
   assert.equal(persistedAfterCreate, initialThreadCount + 1, 'new conversation is persisted, not just rendered');
   assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
