@@ -514,7 +514,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   fs.writeFileSync(path.join(output, 'workbench-chat-accessibility-tree.json'), JSON.stringify({
     chat: chatAxNodes,
     deletionDialog: dialogAxNodes,
-  }, null, 2) + '\\n');
+  }, null, 2) + '\n');
   const manifest = {
     route: 'chat',
     revision: process.env.GITHUB_SHA || 'workflow checkout',
