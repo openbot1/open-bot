@@ -53,6 +53,7 @@ test('PAT GitHub E2E uses an isolated Chromium-assigned CDP endpoint', () => {
   assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
   assert.ok(source.includes('childStderr'));
   assert.ok(source.includes('signalAppProcessTree'));
+  assert.ok(source.includes("path.join(cdpUserDataDir, appDir, 'marketplace')"), 'the fake MCP registry is seeded in the isolated Electron profile');
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 300'), false);
 });
