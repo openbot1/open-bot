@@ -13,6 +13,8 @@ on:
       - "apps/desktop/src/renderer/components/AutomationsView.css"
       - "apps/desktop/src/renderer/components/MemoryView.tsx"
       - "apps/desktop/src/renderer/components/MemoryView.css"
+      - "apps/desktop/src/renderer/components/SettingsView.tsx"
+      - "apps/desktop/src/renderer/components/SettingsView.css"
       - "apps/desktop/src/renderer/styles.css"
       - "tests/workbench-primary-visual-smoke.test.mjs"
       - ".github/workflows/ui-workbench-primary-visual-evidence.yml"
