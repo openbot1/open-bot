@@ -1303,7 +1303,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           <span className="sub">{bot.providerId} · {bot.model || t('chat.defaultModel')}{sourceLabel ? ` · ${sourceLabel}` : ''}{bot.autoApprove ? ` · ${t('chat.autoApprove')}` : ''}</span>
         </div>
         {(onSwitchModel || ttsAvailable || browserVoices.length > 0) && (
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="chat-header-controls">
             {/* v0.82: TTS voice/rate — only when a real engine exists.
                 v0.83: also shown for the browser-voice fallback (no
                 system engine) — the options are then the browser's
@@ -1359,7 +1359,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               </span>
             )}
             {onSwitchModel && (
-              <button className="btn secondary" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
+              <button className="btn secondary chat-model-switch" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
             )}
           </div>
         )}
@@ -1369,6 +1369,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           data-testid="chat-context-toggle"
           aria-controls="chat-context-panel"
           aria-expanded={contextOpen}
+          aria-label={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
           onClick={() => setContextOpen((value) => !value)}
           title={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
         >
