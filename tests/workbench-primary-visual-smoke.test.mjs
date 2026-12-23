@@ -356,6 +356,22 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       await waitFor('!!document.querySelector("[data-testid=\\\"dashboard-view\\\"] .dashboard-card-grid")',
         20_000, 'Dashboard data to settle');
     }
+    if (route.key === 'plans') {
+      const planLayout = await evalJs('(() => {'
+        + 'const grid = document.querySelector(".plan-workspace__create-grid");'
+        + 'const sections = [...document.querySelectorAll(".plan-workspace__section")];'
+        + 'return { root: document.querySelector(".plan-workspace")?.tagName,'
+        + 'gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(" ").filter(Boolean).length : 0,'
+        + 'expectedColumns: window.innerWidth > 900 ? 2 : 1,'
+        + 'sections: sections.filter(section => section.getBoundingClientRect().width > 0).length,'
+        + 'formWidth: document.querySelector(".plan-workspace__form")?.getBoundingClientRect().width ?? 0 };'
+        + '})()');
+      assert.equal(planLayout.root, 'MAIN', 'Plans uses a main landmark');
+      assert.equal(planLayout.sections >= 2, true, 'Plans shows task-oriented setup sections');
+      assert.equal(planLayout.gridColumns, planLayout.expectedColumns,
+        'Plans setup sections reflow between desktop and phone');
+      assert.equal(planLayout.formWidth > 0, true, 'Plans form remains visible in its section');
+    }
     await sleep(350);
     const geometry = await evalJs('(() => {'
       + 'const route = document.querySelector(' + JSON.stringify(route.selector) + ');'

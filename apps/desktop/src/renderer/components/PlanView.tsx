@@ -56,6 +56,8 @@ import {
   type UiStuckReport,
 } from './planStore';
 
+import './PlanView.css';
+
 interface PlanTemplateOption {
   id: string;
   title: string;
@@ -396,17 +398,18 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   };
 
   return (
-    <div className="main" data-testid="plan-view">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>{t('planner.title')}</h2>
-        <button className="btn secondary" onClick={onBack}>
-          {t('planner.back')}
-        </button>
-      </div>
-      <p style={{ color: 'var(--text-dim)', margin: '8px 0 0' }}>{t('planner.intro')}</p>
-
-      <h3 style={{ marginTop: 20 }}>{t('planner.createTitle')}</h3>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+    <main className="main plan-workspace" data-testid="plan-view" aria-labelledby="plan-workspace-heading">
+      <header className="row plan-workspace__header">
+        <div className="plan-workspace__heading">
+          <h2 id="plan-workspace-heading">{t('planner.title')}</h2>
+          <p className="plan-workspace__intro">{t('planner.intro')}</p>
+        </div>
+        <button className="btn secondary" onClick={onBack}>{t('planner.back')}</button>
+      </header>
+      <div className="plan-workspace__create-grid">
+        <section className="plan-workspace__section">
+          <h3 className="plan-workspace__section-title">{t('planner.createTitle')}</h3>
+          <div className="plan-workspace__form">
         <input
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
@@ -433,12 +436,13 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             {t('planner.create')}
           </button>
         </div>
-      </div>
-
-      {/* v0.98: run-bound plan — the same title/steps, created in the
-          coordinator so a real run executes them. */}
-      <h3 style={{ marginTop: 20 }}>{t('planner.createRunPlan')}</h3>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+          </div>
+        </section>
+        {/* v0.98: run-bound plan — the same title/steps, created in the
+            coordinator so a real run executes them. */}
+        <section className="plan-workspace__section">
+          <h3 className="plan-workspace__section-title">{t('planner.createRunPlan')}</h3>
+          <div className="plan-workspace__form">
         <select
           value={runPlanBotId}
           onChange={(e) => setRunPlanBotId(e.target.value)}
@@ -462,13 +466,13 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             {t('planner.createRunPlan')}
           </button>
         </div>
-      </div>
-
-      {/* v0.98: create a run plan from a coordinator template. */}
-      {templates.length > 0 && (
-        <>
-          <h3 style={{ marginTop: 20 }}>{t('planner.templatesTitle')}</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+          </div>
+        </section>
+        {/* v0.98: create a run plan from a coordinator template. */}
+        {templates.length > 0 && (
+          <section className="plan-workspace__section">
+            <h3 className="plan-workspace__section-title">{t('planner.templatesTitle')}</h3>
+            <div className="plan-workspace__form">
             <select
               value={selectedTemplateId}
               onChange={(e) => {
@@ -516,23 +520,24 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
                 {t('planner.createFromTemplate')}
               </button>
             </div>
-          </div>
-        </>
-      )}
-
-      {notice && <p role="status" style={{ color: 'var(--text-dim)' }}>{notice}</p>}
+            </div>
+          </section>
+        )}
+      </div>
+      {notice && <p className="plan-workspace__notice" role="status">{notice}</p>}
 
       {store.plans.length > 0 && (
-        <>
-          <h3 style={{ marginTop: 24 }}>{t('planner.listTitle')}</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <section className="plan-workspace__list-section">
+          <h3 className="plan-workspace__section-title">{t('planner.listTitle')}</h3>
+          <div className="plan-workspace__plan-list">
             {store.plans.map((plan) => (
               <button
                 key={plan.id}
                 type="button"
-                className="btn secondary"
+                className="btn secondary plan-workspace__plan-chip"
                 data-testid="plan-row"
                 data-plan-id={plan.id}
+                aria-pressed={selectedPlan?.id === plan.id}
                 onClick={() => setSelectedPlanId(plan.id)}
                 style={{
                   borderColor: selectedPlan?.id === plan.id ? 'var(--accent, #2563eb)' : undefined,
@@ -542,11 +547,10 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               </button>
             ))}
           </div>
-        </>
+        </section>
       )}
-
       {selectedPlan && progress && (
-        <div style={{ marginTop: 20 }} data-testid="plan-detail" data-plan-id={selectedPlan.id}>
+        <section className="plan-workspace__detail" data-testid="plan-detail" data-plan-id={selectedPlan.id}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h3 style={{ margin: 0 }}>{selectedPlan.title}</h3>
             <button
@@ -713,7 +717,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             </div>
           )}
 
-          <ol style={{ marginTop: 16, paddingLeft: 20 }}>
+          <ol className="plan-workspace__steps">
             {selectedPlan.steps.map((step) => (
               <li key={step.id} data-testid="plan-step" data-step-id={step.id} style={{ marginBottom: 10 }}>
                 <span style={{ marginRight: 8 }}>{STATUS_ICON[step.status]}</span>
@@ -829,7 +833,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
               </button>
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {store.plans.length === 0 && (
@@ -837,6 +841,6 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           {t('planner.empty')}
         </p>
       )}
-    </div>
+    </main>
   );
 }

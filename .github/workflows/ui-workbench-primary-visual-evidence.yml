@@ -7,6 +7,8 @@ on:
       - "apps/desktop/src/renderer/App.tsx"
       - "apps/desktop/src/renderer/components/Sidebar.tsx"
       - "apps/desktop/src/renderer/components/ChatView.tsx"
+      - "apps/desktop/src/renderer/components/PlanView.tsx"
+      - "apps/desktop/src/renderer/components/PlanView.css"
       - "apps/desktop/src/renderer/styles.css"
       - "tests/workbench-primary-visual-smoke.test.mjs"
       - ".github/workflows/ui-workbench-primary-visual-evidence.yml"
