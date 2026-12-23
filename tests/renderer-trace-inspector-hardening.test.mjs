@@ -44,6 +44,15 @@ test('TraceView drops stale list/detail responses and invalidates requests on bo
   assert.match(COMPONENT, /detailRequestId\.current \+= 1;[\s\S]*?setDetailLoading\(false\);[\s\S]*?setSelected\(null\);/);
 });
 
+test('TraceView display-redacts persisted span text and attributes in addition to IPC load errors', () => {
+  for (const field of ['span.inputSummary', 'span.outputSummary', 'span.error', 'String(value)']) {
+    assert.ok(COMPONENT.includes('redactTraceError(' + field + ')') || COMPONENT.includes('redactTraceError(String(value))'),
+      'persisted span field is redacted before render: ' + field);
+  }
+  assert.ok(COMPONENT.includes('const attributesText = span.attributes'));
+  assert.ok(COMPONENT.includes('{attributesText && ('));
+});
+
 test('TraceView display redaction hides credentials but preserves ordinary diagnostics', () => {
   const messages = [
     'OAuth failed: Bearer INLINE_TRACE_TOKEN',
