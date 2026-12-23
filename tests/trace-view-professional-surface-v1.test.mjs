@@ -324,6 +324,17 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
   assert.ok(await evalJs('document.body.textContent.includes("Read workspace files")'));
   assert.ok(await evalJs('document.body.textContent.includes("Policy check")'));
   assert.ok(await evalJs('document.body.textContent.includes("Optional remote lookup")'));
+  const displayedSpanText = await evalJs('document.querySelector(".trace-span-list")?.textContent ?? ""');
+  assert.ok(displayedSpanText.includes("Sensitive details were hidden for safety."), 'persisted span secrets are replaced before render');
+  for (const raw of [
+    "TRACE_GH_TOKEN_12345678901234567890",
+    "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+    "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+    "AKIAABCDEFGHIJKLMNOP",
+  ]) {
+    assert.ok(!displayedSpanText.includes(raw), 'persisted span credential never reaches the renderer: ' + raw);
+  }
+  assert.ok(displayedSpanText.includes("input") && displayedSpanText.includes("output"), 'ordinary trace labels remain visible');
 
   await cdpCall('Page.enable');
   const desktop = await captureViewport({
