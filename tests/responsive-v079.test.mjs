@@ -44,8 +44,10 @@ test('responsive: workspace rail, context inspector and stacked panels adapt at 
   const themeRailLayer = css.lastIndexOf('/* Persistent workbench adapters for the Obsidian rail and reading surface. */');
   const mobileRailOverride = css.lastIndexOf('/* Mobile rail: don\'t let the desktop inset padding consume the 56px compact header. */');
   assert.ok(mobileRailOverride > themeRailLayer, 'mobile rail padding is corrected after the Obsidian desktop rail layer');
-  assert.match(css.slice(mobileRailOverride), /@media \\(max-width: 720px\\)\\s*\\{\\s*\\.workspace-sidebar\\s*\\{\\s*padding:\\s*0;/,
-    'mobile sidebar removes desktop outer padding so the brand subtitle is not clipped');
+  assert.ok(
+    css.slice(mobileRailOverride).includes('@media (max-width: 720px) {\n  .workspace-sidebar { padding: 0; }\n}'),
+    'mobile sidebar removes desktop outer padding so the brand subtitle is not clipped',
+  );
   assert.match(css, /\.workspace-sidebar:not\(\.collapsed\) \.workspace-sidebar-scroll\s*\{\s*display:\s*flex;/,
     'expanded mobile navigation reveals the scroll region regardless of CSS formatting');
   assert.ok(css.includes('flex-direction: column;') && css.includes('width: auto;'), 'mobile panels stack and approval tray expands');
