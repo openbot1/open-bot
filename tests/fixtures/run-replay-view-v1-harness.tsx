@@ -130,11 +130,14 @@ target.__runReplayBack = false;
 target.openBot = {
   'runlog:list': async () => runs,
   listRunLogs: async () => runs,
-  'runlog:read': async (input: { runId: string; query?: { limit?: number; offset?: number } }) => {
+  'runlog:read': async (input: { runId: string; query?: { limit?: number; offset?: number; types?: string[] } }) => {
     const list = eventMap[input.runId as keyof typeof eventMap] ?? [];
+    const filtered = input.query?.types?.length
+      ? list.filter((event) => input.query?.types?.includes(event.type))
+      : list;
     const offset = input.query?.offset ?? 0;
     const limit = input.query?.limit ?? 100;
-    return { events: list.slice(offset, offset + limit), total: list.length, corruptLines: 0 };
+    return { events: filtered.slice(offset, offset + limit), total: filtered.length, corruptLines: 0 };
   },
   'runlog:verify': async (input: { runId: string }) => ({
     runId: input.runId, ok: true,
