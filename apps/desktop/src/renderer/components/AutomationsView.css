@@ -1,3 +1,18 @@
+/* Tab foreground tokens are measured against each application surface
+   to keep the inactive tab labels above WCAG AA's 4.5:1 threshold. */
+.automation-workspace {
+  --automation-tab-muted: #555d66;
+}
+:root[data-theme="dark"] .automation-workspace {
+  --automation-tab-muted: #b9c1cc;
+}
+:root:not([data-theme]) .automation-workspace {
+  --automation-tab-muted: #b9c1cc;
+}
+:root[data-theme="paper"] .automation-workspace {
+  --automation-tab-muted: #6b5f50;
+}
+
 /* Automations workspace — a local trigger/run console, not a generic form stack. */
 .automation-workspace.panel {
   display: flex;
@@ -57,7 +72,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--text-dim);
+  color: var(--automation-tab-muted);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
