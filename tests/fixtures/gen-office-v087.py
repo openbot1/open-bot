@@ -16,7 +16,7 @@ The DOCX is a minimal valid OOXML zip (hand-written document.xml) — it
 is exercised independently by Mammoth. The PDF is a standards-compliant,
 two-page text-bearing file generated with ReportLab, so PDF.js is tested
 against an ordinary PDF without requiring a full office suite on every
-Linux CI shard.
+Linux CI shard. The
 password-protected files use pikepdf (PDF, Standard security handler) and
 msoffcrypto-tool (OOXML, agile encryption) — the same formats real apps
 produce. Fixture passwords are the literal string "test123" and are only

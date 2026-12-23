@@ -6,9 +6,6 @@ const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta
 const install = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
 const generator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
-  assert.match(generate, /reportlab==4\\.2\\.5/);
-  assert.match(generator, /from reportlab\\.pdfgen import canvas/);
-  assert.match(generator, /pdf\\.showPage\\(\\)/);
 
 test('Linux CI generates two-page office fixtures without a full office-suite install', () => {
   const installStep = workflow.indexOf('name: Install Linux full-suite system tools');
@@ -38,6 +35,9 @@ test('Linux CI generates two-page office fixtures without a full office-suite in
   assert.match(install, /trap restore_apt_sources EXIT/);
   assert.match(install, /Register the restore pair before moving the source/);
   assert.match(generate, /tests\/fixtures\/gen-office-v087\.py/);
+  assert.match(generate, /reportlab==4\\.2\\.5/);
+  assert.match(generator, /from reportlab\\.pdfgen import canvas/);
+  assert.match(generator, /pdf\\.showPage\\(\\)/);
   for (const fixture of [
     'read-file-v087-sample.pdf',
     'read-file-v087-sample.docx',
