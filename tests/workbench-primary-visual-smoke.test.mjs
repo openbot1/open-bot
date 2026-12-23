@@ -416,6 +416,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
         + 'tabCount: tabs?.querySelectorAll("[data-tab]").length ?? 0,'
         + 'selectedTabs: tabs?.querySelectorAll(".settings-tab.active").length ?? 0,'
         + 'tabOverflow: tabs ? getComputedStyle(tabs).overflowX : null,'
+        + 'tabWrap: tabs ? getComputedStyle(tabs).flexWrap : null,'
         + 'tabWidth: tabs?.clientWidth ?? 0,'
         + 'searchVisible: !!search && search.getBoundingClientRect().width > 0,'
         + 'searchFits: !!search && search.scrollWidth <= search.clientWidth + 1,'
@@ -428,6 +429,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       assert.equal(settingsLayout.tabCount, 5, 'Settings keeps all five configuration domains');
       assert.equal(settingsLayout.selectedTabs, 1, 'Settings shows exactly one active tab');
       assert.equal(settingsLayout.tabOverflow, 'auto', 'Settings tab rail stays horizontally navigable');
+      assert.equal(settingsLayout.tabWrap, 'nowrap', 'Settings tabs remain on one scrollable row on phone');
       assert.ok(settingsLayout.tabWidth > 0, 'Settings tab rail has a visible viewport');
       assert.equal(settingsLayout.searchVisible, true, 'cross-tab settings search remains visible');
       assert.equal(settingsLayout.searchFits, true, 'Settings search fits its container');
