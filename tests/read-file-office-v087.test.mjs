@@ -9,7 +9,7 @@
  *
  * Fixtures are real files committed under tests/fixtures/ (see
  * tests/fixtures/gen-office-v087.py for how they were made):
- *   read-file-v087-sample.pdf    LibreOffice export of the sample DOCX (2 pages)
+ *   read-file-v087-sample.pdf    standards-compliant two-page ReportLab text PDF
  *   read-file-v087-sample.docx   heading + paragraph + 2x3 table (minimal OOXML)
  *   read-file-v087-sample.xlsx   2 sheets via openpyxl (Summary, Details)
  *   read-file-v087-scanned.pdf   image-only page, no text layer (pikepdf)

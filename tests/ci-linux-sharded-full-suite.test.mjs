@@ -49,7 +49,7 @@ function createAptRestoreHarness(options = {}) {
   writeFileSync(sudoPath, sudoScript);
   chmodSync(sudoPath, 0o755);
 
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'soffice', 'bwrap']) {
+  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
     const shim = join(binDir, command);
     writeFileSync(shim, '#!/bin/sh\nexit 0\n');
     chmodSync(shim, 0o755);
@@ -98,7 +98,8 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(normalizedFullSuite.includes('--test-reporter-destination=stderr'));
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /generate-office-test-fixtures\.sh/);
-  assert.ok(setup.includes('libreoffice-writer'));
+  assert.doesNotMatch(setup, /libreoffice-writer|soffice/);
+  assert.ok(generate.includes('reportlab==4.2.5'));
   assert.ok(setup.includes('bubblewrap'));
   assert.match(setup, /command -v bwrap/);
   assert.ok(setup.includes('packages.microsoft.com'));

@@ -5,8 +5,12 @@ import test from 'node:test';
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const install = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
+const generator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
+  assert.match(generate, /reportlab==4\\.2\\.5/);
+  assert.match(generator, /from reportlab\\.pdfgen import canvas/);
+  assert.match(generator, /pdf\\.showPage\\(\\)/);
 
-test('Linux CI installs LibreOffice and generates office fixtures before the sharded full suite', () => {
+test('Linux CI generates two-page office fixtures without a full office-suite install', () => {
   const installStep = workflow.indexOf('name: Install Linux full-suite system tools');
   const setupPython = workflow.indexOf('name: Set up Python for Linux office fixtures');
   const generateStep = workflow.indexOf('name: Generate office-document test fixtures');
@@ -16,7 +20,8 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
   assert.match(workflow, /uses: actions\/setup-python@v5/);
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
-  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer/);
+  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg/);
+  assert.doesNotMatch(install, /libreoffice|soffice/);
   assert.match(install, /readonly APT_COMMAND_TIMEOUT_SECONDS=600/);
   assert.match(install, /readonly APT_MAX_ATTEMPTS=2/);
   assert.match(install, /readonly APT_RETRY_DELAY_SECONDS=10/);
@@ -32,7 +37,6 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
   assert.doesNotMatch(install, /sudo apt-get install/);
   assert.match(install, /trap restore_apt_sources EXIT/);
   assert.match(install, /Register the restore pair before moving the source/);
-  assert.match(install, /command -v soffice/);
   assert.match(generate, /tests\/fixtures\/gen-office-v087\.py/);
   for (const fixture of [
     'read-file-v087-sample.pdf',
