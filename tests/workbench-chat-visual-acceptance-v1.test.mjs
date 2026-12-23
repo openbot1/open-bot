@@ -304,14 +304,23 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   await cdp.cdpCall('Page.reload', { ignoreCache: true });
   await cdp.waitFor('document.getElementById("root")?.children.length > 0',
     30_000, 'React root to remount after loading the persisted Chat message');
-  await waitFor('!!document.querySelector("[data-testid=\\\\"chat-workbench\\\\"] .chat-input textarea")'
-    + ' && [...document.querySelectorAll(".msg.user")].some((node) => node.textContent.includes('
+  const defaultThreadSelector = '.workspace-conversation-wrap[data-thread-id=' + JSON.stringify(defaultThreadId) + ']';
+  await waitFor('!!document.querySelector("[data-testid=\\\"chat-workbench\\\"] .chat-input textarea")'
+    + ' && !!document.querySelector(' + JSON.stringify(defaultThreadSelector) + ')',
+    30_000, 'Chat composer and exact default conversation row after reload');
+  assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(defaultThreadSelector)
+    + '); if (!row) return false; row.click(); return true; })()'),
+    true, 'select the exact conversation containing the persisted acceptance message');
+  await waitFor('[...document.querySelectorAll(".msg.user")].some((node) => node.textContent.includes('
     + JSON.stringify(seededChatText) + '))',
     30_000, 'persisted user message to render in the real Chat transcript');
+  const populatedChatAx = await cdp.cdpCall('Accessibility.getFullAXTree');
+  const populatedChatAxNodes = normalizeAx(populatedChatAx.nodes);
+  assert.ok(populatedChatAxNodes.length > 0, 'populated Chat has a computed Chromium accessibility tree');
   const populatedChat = await evalJs('(() => ({'
     + 'userMessageVisible: [...document.querySelectorAll(".msg.user")].some((node) => node.textContent.includes('
     + JSON.stringify(seededChatText) + ')),'
-    + 'emptyStateVisible: !!document.querySelector("[data-testid=\\\\"chat-empty\\\\"]"),'
+    + 'emptyStateVisible: !!document.querySelector("[data-testid=\\\"chat-empty\\\"]"),'
     + 'messageCount: document.querySelectorAll(".msg").length'
     + '}))()');
   assert.equal(populatedChat.userMessageVisible, true, 'Chat screenshot must show the persisted acceptance message');
