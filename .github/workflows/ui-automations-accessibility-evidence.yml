@@ -54,11 +54,15 @@ jobs:
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-arrow-left.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-end.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-home.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-live-run-dom.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-live-run-desktop.png
       - name: Upload real keyboard and accessibility-tree evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: automations-keyboard-accessibility-tree
-          path: artifacts/ui-acceptance/automations-accessibility/*.json
+          path: |
+            artifacts/ui-acceptance/automations-accessibility/*.json
+            artifacts/ui-acceptance/automations-accessibility/*.png
           if-no-files-found: error
           retention-days: 14
