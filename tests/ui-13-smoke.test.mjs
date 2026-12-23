@@ -203,7 +203,11 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
 
   // --- Workbench shell: persistent primary navigation + functional tool directory. ---
   assert.equal(await evalJsStrict(`!!document.querySelector('[data-testid="app-shell"]')`), true, 'desktop app shell has its stable root selector');
-  await waitFor(`!!document.querySelector('[data-testid="chat-context-panel"]') && document.querySelector('[data-testid="chat-context-panel"]').hidden === false`, 10_000, 'chat context inspector visible');
+  await waitFor(
+    `!!document.querySelector('[data-testid="chat-context-panel"]') && document.querySelector('[data-testid="chat-context-panel"]').hidden === true && document.querySelector('[data-testid="chat-context-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'chat context inspector starts collapsed to preserve the reading workspace',
+  );
   assert.equal(
     await evalJsStrict(`document.querySelectorAll('[data-workspace-nav]').length`),
     7,
@@ -214,6 +218,12 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     true,
     'tools and destinations directory is present',
   );
+  assert.equal(
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="chat-context-toggle"]'); if (!b || b.getAttribute('aria-expanded') !== 'false') return false; b.click(); return true; })()`),
+    true,
+    'collapsed context panel can be opened from the header',
+  );
+  await waitFor(`document.querySelector('[data-testid="chat-context-panel"]')?.hidden === false`, 10_000, 'context panel to open');
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="chat-context-toggle"]'); if (!b || b.getAttribute('aria-expanded') !== 'true') return false; b.click(); return true; })()`),
     true,
