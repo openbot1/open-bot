@@ -16,7 +16,7 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
   assert.match(workflow, /uses: actions\/setup-python@v5/);
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
-  assert.match(install, /apt-get install[^\n]*libreoffice-writer/);
+  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer/);
   assert.match(install, /readonly APT_COMMAND_TIMEOUT_SECONDS=600/);
   assert.match(install, /readonly APT_MAX_ATTEMPTS=2/);
   assert.match(install, /readonly APT_RETRY_DELAY_SECONDS=10/);
