@@ -828,10 +828,11 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   // visible in the live runtime summary and their Run controls, not as rows
   // mixed into the historical ledger.
   const historyRows: HistoryRow[] = allRuns
-    .flatMap((run): HistoryRow[] => {
-      if (run.status === 'running') return [];
-      return [{ ...run }];
-    })
+    .filter(
+      (run): run is AutomationRunLike & { status: 'ok' | 'error' | 'skipped' } =>
+        run.status !== 'running',
+    )
+    .map((run): HistoryRow => ({ ...run }))
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 
   const visibleHistoryRows = historyRows.filter(

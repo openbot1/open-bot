@@ -116,8 +116,8 @@ test('run history suppresses active records while live runtime state remains ann
   const historyStart = source.indexOf('const historyRows: HistoryRow[]');
   const historyEnd = source.indexOf('const visibleHistoryRows', historyStart);
   const history = source.slice(historyStart, historyEnd);
-  assert.match(history, /flatMap/);
-  assert.match(history, /run\.status === 'running'/);
+  assert.match(history, /run is AutomationRunLike & \{ status: 'ok' \| 'error' \| 'skipped' \}/);
+  assert.match(history, /run\.status !== 'running'/);
   assert.doesNotMatch(history, /status:\s*'running'/);
   assert.doesNotMatch(source, /<option value="running">/);
   assert.match(source, /data-testid="automation-runtime-stat-running"[\s\S]*aria-live="polite"/);

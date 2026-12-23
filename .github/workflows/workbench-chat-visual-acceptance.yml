@@ -71,6 +71,8 @@ jobs:
         run: |
           directory="artifacts/ui-acceptance/workbench-chat"
           for file in \
+            "workbench-chat-empty-starter-prompts-1440x900.png" \
+            "workbench-command-palette-desktop-1440x900.png" \
             "workbench-chat-desktop-1440x900.png" \
             "workbench-chat-desktop-inspector-1440x900.png" \
             "workbench-chat-mobile-collapsed-390x844.png" \

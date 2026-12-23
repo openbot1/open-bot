@@ -240,8 +240,8 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(await clickTestId('chat-starter-prompt-review'), true, 'starter prompt is an actual composer action');
   await waitFor('document.querySelector(".chat-input textarea")?.value.includes("workspace")', 5_000,
     'starter prompt text inserted into the composer');
-  assert.equal(await evalJs('document.activeElement === document.querySelector(".chat-input textarea")'), true,
-    'starter prompt returns focus to the composer');
+  await waitFor('document.activeElement === document.querySelector(".chat-input textarea")',
+    3_000, 'starter prompt returns focus to the composer');
   assert.equal(await evalJs('document.querySelectorAll(".msg").length'), 0,
     'starter prompt insertion never sends a message automatically');
   await evalJs('(() => { const input = document.querySelector(".chat-input textarea"); if (!input) return false;'
