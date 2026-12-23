@@ -1,4 +1,5 @@
 import { createRoot, type Root } from 'react-dom/client';
+import '../../apps/desktop/src/renderer/styles.css';
 import TraceView from '../../apps/desktop/src/renderer/components/TraceView';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../../apps/desktop/src/renderer/types';
 
