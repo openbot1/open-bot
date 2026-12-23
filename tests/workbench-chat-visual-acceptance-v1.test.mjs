@@ -228,7 +228,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(initial.composerName.trim(), 'composer has an explicit accessible name');
   assert.ok(initial.collapseName.trim(), 'sidebar collapse control has an accessible name');
   const collapseContrast = await evalJs('(() => {'
-    + 'const element = document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]");'
+    + 'const element = document.querySelector("[data-testid=sidebar-collapse-toggle]");'
     + 'if (!element) return 0;'
     + 'const parse = (color) => { const values = color.match(/[0-9.]+/g); return values?.length >= 3 ? values.slice(0, 3).map(Number) : null; };'
     + 'const luminance = (color) => { const channels = parse(color); if (!channels) return 0;'
