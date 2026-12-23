@@ -93,3 +93,14 @@ test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and
   assert.equal(source.includes('process.pid % 200'), false);
 });
 
+test('MCP Marketplace renderer smoke uses an isolated Chromium-assigned CDP endpoint and bounded process cleanup', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/mcp-marketplace-view-v067a-smoke.test.mjs'), 'utf8');
+  assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
+  assert.ok(source.includes('childStderr'));
+  assert.ok(source.includes('signalAppProcessTree'));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 300'), false);
+});
