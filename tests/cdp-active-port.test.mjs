@@ -94,10 +94,10 @@ test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and
 });
 
 test('MCP Marketplace renderer smoke uses an isolated Chromium-assigned CDP endpoint and bounded process cleanup', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/mcp-marketplace-view-v067a-smoke.test.mjs'), 'utf8');
   const declarationIndex = source.indexOf("const xdgDir = fs.mkdtempSync(");
   const profileIndex = source.indexOf("const cdpUserDataDir = path.join(xdgDir, 'electron-cdp-profile')");
   assert.ok(declarationIndex >= 0 && profileIndex > declarationIndex, 'XDG temp directory must be initialized before the CDP profile path');
-  const source = readFileSync(path.join(repoRoot, 'tests/mcp-marketplace-view-v067a-smoke.test.mjs'), 'utf8');
   assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
   assert.ok(source.includes("'--remote-debugging-port=0'"));
   assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
