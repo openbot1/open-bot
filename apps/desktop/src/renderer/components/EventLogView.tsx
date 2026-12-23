@@ -561,7 +561,13 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
           {t('eventlog.liveTail')} {liveTail ? '●' : '○'}
         </button>
         {liveTail && (
-          <span data-testid="eventlog-live-status" style={{ color: 'var(--text-dim)', fontSize: 13 }}>
+          <span
+            data-testid="eventlog-live-status"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            style={{ color: 'var(--text-dim)', fontSize: 13 }}
+          >
             {liveConnected ? t('eventlog.liveConnected') : t('eventlog.liveReconnecting')}
           </span>
         )}
