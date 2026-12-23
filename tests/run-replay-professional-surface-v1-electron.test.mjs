@@ -71,6 +71,12 @@ function cdpCall(method, params = {}) {
   });
 }
 
+async function pressKey(key, virtualKeyCode) {
+  const event = { key, code: key, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
+  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyDown' });
+  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -320,8 +326,7 @@ test('Run Replay supports real selection, filtering and payload disclosure on de
     + 'if (!button) return false; button.focus(); return document.activeElement === button; })()',
   );
   assert.equal(payloadFocus, true, 'payload disclosure can receive keyboard focus');
-  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await pressKey('Enter', 13);
   await waitFor(
     'document.querySelector(".run-replay-event-actions button[aria-expanded=true]") && document.querySelector(".run-replay-event-payload")',
     5_000,
@@ -351,8 +356,7 @@ test('Run Replay supports real selection, filtering and payload disclosure on de
     + 'if (!button) return false; button.focus(); return document.activeElement === button; })()',
   );
   assert.equal(runFocus, true, 'run selection can receive keyboard focus');
-  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await pressKey('Enter', 13);
   await waitFor(
     'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Paused deployment sequence")',
     10_000,
