@@ -266,31 +266,28 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + '})()');
   assert.ok(threadBaseline?.botId, 'read the active agent identity before changing its conversations');
   const activeBotId = threadBaseline.botId;
-  const initialThreadCount = threadBaseline.count;
-  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
-    10_000, 'Sidebar hydrates the persisted conversation baseline before lifecycle actions');
+  const initialThreadIds = threadBaseline.ids;
+  assert.ok(initialThreadIds.length > 0, 'listThreads guarantees a persisted default conversation');
+  await waitFor(
+    'document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadIds.length,
+    10_000,
+    'Sidebar hydrates the exact persisted conversation baseline before lifecycle actions',
+  );
   const focusedNewThread = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(focusedNewThread, true, 'new conversation action is keyboard focusable');
   assert.equal(await clickTestId('thread-new'), true, 'create a conversation through the actual accessible control');
   await waitFor(
-    'window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => threads.length === ' + (initialThreadCount + 1) + ')',
+    'window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => threads.length === ' + (initialThreadIds.length + 1) + ')',
     10_000,
     'new conversation is persisted through IPC',
   );
-  try {
-    await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + (initialThreadCount + 1),
-      10_000, 'new conversation row');
-  } catch (error) {
-    const diagnostic = await evalJs('(async () => {'
-      + 'const threads = await window.openBot.listThreads(' + JSON.stringify(activeBotId) + ');'
-      + 'return { persistedRows: threads.map((thread) => ({ id: thread.id, title: thread.title })),'
-      + 'domRows: [...document.querySelectorAll(".workspace-conversation-wrap")].map((row) => ({ id: row.getAttribute("data-thread-id"), title: row.querySelector(".workspace-conversation-title")?.textContent ?? "" })),'
-      + 'loadErrors: [...document.querySelectorAll("[role=\\\"alert\\\"]")].map((node) => node.textContent.trim()) };'
-      + '})()');
-    throw new Error(String(error.message) + '; create diagnostic: ' + JSON.stringify(diagnostic));
-  }
-  const persistedAfterCreate = await evalJs('window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => threads.length)');
-  assert.equal(persistedAfterCreate, initialThreadCount + 1, 'new conversation is persisted, not just rendered');
+  const threadsAfterCreate = await evalJs('window.openBot.listThreads(' + JSON.stringify(activeBotId) + ')');
+  const createdThreadIds = threadsAfterCreate.map((thread) => thread.id).filter((id) => !initialThreadIds.includes(id));
+  assert.equal(createdThreadIds.length, 1, 'create action adds exactly one new persistent conversation');
+  const createdThreadId = createdThreadIds[0];
+  const createdRowSelector = '.workspace-conversation-wrap[data-thread-id=' + JSON.stringify(createdThreadId) + ']';
+  await waitFor('!!document.querySelector(' + JSON.stringify(createdRowSelector) + ')',
+    10_000, 'new conversation row with the exact persisted identity');
   assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
     + 'const rename = row?.querySelector(".workspace-conversation-actions button[aria-label]");'
     + 'if (!rename) return false; rename.click(); return true; })()'),
