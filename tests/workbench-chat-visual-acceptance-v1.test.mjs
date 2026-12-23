@@ -206,9 +206,11 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'collapseName: toggle?.getAttribute("aria-label") ?? "",'
     + 'collapseControls: toggle?.getAttribute("aria-controls") ?? "",'
     + 'toolsName: tools?.getAttribute("aria-label") ?? "",'
-    + 'contextName: context?.textContent.trim() || context?.getAttribute("title") || "",'
-    + 'agentCount: agents.length, agentNames: agents.map((a) => a.getAttribute("aria-label") || ""),'
+    + 'contextName: context?.getAttribute("aria-label") || context?.getAttribute("title") || "",'
+    + 'moreActionsName: document.querySelector("[data-testid=\\\"chat-session-more\\\"] > summary")?.getAttribute("aria-label") ?? "",'
+    + 'sessionToolbar: !!document.querySelector("[data-testid=\\\"chat-session-toolbar\\\"]"),'
     + 'chatLogRole: chat?.querySelector(".chat-body")?.getAttribute("role") ?? "",'
+    + 'agentCount: agents.length, agentNames: agents.map((a) => a.getAttribute("aria-label") || ""),'
     + 'hasOldMenu: !!document.querySelector(".sidebar-nav-menu, .sidebar-nav-dropdown"),'
     + 'hasStarterCards: !!document.querySelector(".starter-grid, .starter-card") };'
     + '})()');
@@ -219,7 +221,9 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(initial.collapseName.trim(), 'sidebar collapse control has an accessible name');
   assert.equal(initial.collapseControls, 'workspace-sidebar-scroll', 'collapse control references the real navigation region');
   assert.ok(initial.toolsName.trim(), 'native Tools & Destinations disclosure has an accessible name');
-  assert.ok(initial.contextName.trim(), 'session inspector toggle has an accessible name');
+  assert.ok(initial.contextName.trim(), 'session inspector toggle has an explicit accessible name');
+  assert.ok(initial.moreActionsName.trim(), 'secondary session actions disclosure has an accessible name');
+  assert.equal(initial.sessionToolbar, true, 'session actions use a dedicated compact toolbar');
   assert.ok(initial.agentCount > 0, 'the workbench renders the sample agent');
   assert.ok(initial.agentNames.every((name) => name.trim()), 'every agent selection control has a useful accessible name');
   assert.equal(initial.chatLogRole, 'log', 'conversation history is exposed as a live log');
@@ -249,6 +253,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     'Chromium AX exposes the native Tools & Destinations summary as a named disclosure triangle',
   );
   assert.ok(hasAx('button', initial.contextName), 'Chromium AX names the session inspector control');
+  assert.ok(hasAx('DisclosureTriangle', initial.moreActionsName), 'Chromium AX exposes the secondary session tools as a named native disclosure');
   for (const name of initial.agentNames) {
     assert.ok(hasAx('button', name), 'Chromium AX exposes the named agent selector: ' + name);
   }
@@ -424,6 +429,20 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   await waitFor('!!document.querySelector("[data-testid=\\\"chat-workbench\\\"]")',
     10_000, 'primary Chat route restored');
 
+  // Low-frequency navigation stays keyboard-operable behind a native
+  // disclosure instead of occupying extra rows under the phone composer.
+  const moreSummaryFocused = await evalJs('(() => { const summary = document.querySelector("[data-testid=\\\"chat-session-more\\\"] > summary"); if (!summary) return false; summary.focus(); return document.activeElement === summary; })()');
+  assert.equal(moreSummaryFocused, true, 'secondary session actions summary is keyboard focusable');
+  await pressKey('Enter', 13, '\\r');
+  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more\\\"]")?.open === true',
+    3_000, 'secondary session actions open from keyboard');
+  const moreMenu = await evalJs('(() => { const menu = document.querySelector("[data-testid=\\\"chat-session-more\\\"] .chat-session-more__menu"); return { visible: !!menu && menu.getClientRects().length > 0, actions: [...(menu?.querySelectorAll("button") ?? [])].map((button) => button.textContent.trim()), disabled: [...(menu?.querySelectorAll("button") ?? [])].filter((button) => button.disabled).length }; })()');
+  assert.equal(moreMenu.visible, true, 'secondary session menu becomes visible');
+  assert.equal(moreMenu.actions.length, 3, 'Trace, Plan and Checkpoint actions remain available in the disclosed menu');
+  await pressKey('Enter', 13, '\\r');
+  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more\\\"]")?.open === false',
+    3_000, 'secondary session actions close from keyboard');
+
   // Verify the inspector's expanded state tracks its controlled panel.
   const inspectorBefore = await evalJs('document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]")?.getAttribute("aria-expanded")');
   if (inspectorBefore !== 'true') {
@@ -464,14 +483,28 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"'
     + ' && document.querySelector(".workspace-sidebar-scroll")?.getClientRects().length === 0',
   5_000, 'phone navigation collapsed and controlled region hidden');
-  const phoneCollapsed = await evalJs('(() => { return {'
-    + 'viewport: innerWidth, pageFits: document.documentElement.scrollWidth <= innerWidth,'
+  const phoneCollapsed = await evalJs('(() => {'
+    + 'const sidebar = document.querySelector(".workspace-sidebar");'
+    + 'const chatHeader = document.querySelector(".workspace-chat-header");'
+    + 'const title = chatHeader?.querySelector(".chat-header-title");'
+    + 'const context = chatHeader?.querySelector("[data-testid=\\\"chat-context-toggle\\\"]");'
+    + 'const toolbar = document.querySelector("[data-testid=\\\"chat-session-toolbar\\\"]");'
+    + 'const more = toolbar?.querySelector("[data-testid=\\\"chat-session-more\\\"]");'
+    + 'const titleRect = title?.getBoundingClientRect(), contextRect = context?.getBoundingClientRect();'
+    + 'return { viewport: innerWidth, pageFits: document.documentElement.scrollWidth <= innerWidth,'
     + 'composerVisible: !!document.querySelector(".chat-input textarea")?.getClientRects().length,'
-    + 'headerHeight: Math.round(document.querySelector(".workspace-sidebar")?.getBoundingClientRect().height ?? 0)'
-    + '}; })()');
+    + 'headerHeight: Math.round(sidebar?.getBoundingClientRect().height ?? 0),'
+    + 'chatHeaderHeight: Math.round(chatHeader?.getBoundingClientRect().height ?? 0),'
+    + 'contextSharesHeaderRow: !!titleRect && !!contextRect && Math.abs((titleRect.top + titleRect.bottom) / 2 - (contextRect.top + contextRect.bottom) / 2) < 12,'
+    + 'sessionToolbarHeight: Math.round(toolbar?.getBoundingClientRect().height ?? 0),'
+    + 'moreActionsPresent: !!more }; })()');
   assert.ok(phoneCollapsed.pageFits, 'collapsed phone workbench has no horizontal overflow: ' + JSON.stringify(phoneCollapsed));
   assert.ok(phoneCollapsed.composerVisible, 'composer remains available with the phone drawer collapsed');
   assert.ok(phoneCollapsed.headerHeight <= 60, 'collapsed mobile workspace is a compact header');
+  assert.ok(phoneCollapsed.chatHeaderHeight <= 68, 'Chat title, model action and context toggle remain one compact header row: ' + JSON.stringify(phoneCollapsed));
+  assert.equal(phoneCollapsed.contextSharesHeaderRow, true, 'context control shares the Chat title row instead of wrapping below it');
+  assert.ok(phoneCollapsed.sessionToolbarHeight <= 42, 'session tools occupy one compact toolbar row: ' + JSON.stringify(phoneCollapsed));
+  assert.equal(phoneCollapsed.moreActionsPresent, true, 'secondary session actions remain available behind More');
   await capture('workbench-chat-mobile-collapsed-390x844.png');
 
   // Open the drawer and ensure its scroll region really scrolls rather than
