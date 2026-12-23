@@ -135,11 +135,11 @@ function ScoreChart({ history }: { history: EvalHistoryView['history'] }) {
             {pct(v)}
           </text>
         ))}
-        <path d={line((p) => p.f1)} fill="none" stroke="var(--text)" strokeWidth="2" />
+        <path d={line((p) => p.f1)} fill="none" style={{ stroke: 'var(--text)' }} strokeWidth="2" />
         <path d={line((p) => p.recall)} fill="none" stroke="#B06A3B" strokeWidth="2" />
         {points.map((p) => (
           <g key={p.label + p.x}>
-            <circle cx={p.x} cy={y(p.f1)} r="3" fill="var(--text)" />
+            <circle cx={p.x} cy={y(p.f1)} r="3" style={{ fill: 'var(--text)' }} />
             <circle cx={p.x} cy={y(p.recall)} r="3" fill="#B06A3B" />
             <text x={p.x} y={height - 8} fontSize="10" fill="#888" textAnchor="middle">
               {p.label.slice(0, 12)}
