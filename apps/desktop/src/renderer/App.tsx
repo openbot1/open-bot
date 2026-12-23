@@ -1726,14 +1726,14 @@ export default function App() {
                   {n.kind === 'summary' ? '✅ ' : '⏳ '}{n.text}
                 </div>
               ))}
-              <div style={{ padding: '0 20px 10px', background: 'var(--bg-panel)' }}>
-                {/* v0.77 (UI parity §3.7): toggle with a running-task badge. */}
+              <div className="chat-session-toolbar" data-testid="chat-session-toolbar">
+                {/* Keep the two live operational controls visible; progressive
+                    disclosure holds secondary navigation off the composer row. */}
                 <TasksToggleButton
                   showTasks={showTasks}
                   runningCount={tasks.filter((task) => task.status === 'running').length}
                   onToggle={() => setShowTasks((v) => !v)}
-                />{' '}
-                {/* v0.60 (UI-9): toggle the approval tray dock. */}
+                />
                 <button
                   className="btn secondary"
                   data-testid="approval-tray-toggle"
@@ -1741,24 +1741,34 @@ export default function App() {
                 >
                   {t('approval.trayToggle')}
                   {pendingTotal > 0 ? ` (${pendingTotal})` : ''}
-                </button>{' '}
-                <button className="btn secondary" onClick={() => setView('traces')}>
-                  {t('trace.title')}
-                </button>{' '}
-                <button className="btn secondary" onClick={() => setView('plans')}>
-                  {t('plan.button')}
-                  {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
-                    ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
-                    : ''}
-                </button>{' '}
-                {/* v0.54 (P1-8): resume/time-travel panel from checkpoint. */}
-                <button
-                  className="btn secondary"
-                  disabled={!selectedBot}
-                  onClick={() => setShowCheckpoints((v) => !v)}
-                >
-                  {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
                 </button>
+                <details className="chat-session-more" data-testid="chat-session-more">
+                  <summary aria-label={t('chat.moreActions')}>
+                    <span>{t('chat.moreActions')}</span>
+                    <span className="chat-session-more__chevron" aria-hidden="true">⌄</span>
+                  </summary>
+                  <div className="chat-session-more__menu">
+                    <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setView('traces'); }}>
+                      {t('trace.title')}
+                    </button>
+                    <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setView('plans'); }}>
+                      {t('plan.button')}
+                      {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
+                        ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
+                        : ''}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedBot}
+                      onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        setShowCheckpoints((v) => !v);
+                      }}
+                    >
+                      {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
+                    </button>
+                  </div>
+                </details>
               </div>
               {showCheckpoints && selectedBot && (
                 <CheckpointPanel
