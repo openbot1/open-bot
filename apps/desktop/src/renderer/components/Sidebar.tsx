@@ -460,6 +460,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                   type="button"
                   className={'workspace-conversation-row' + (hit.thread.id === selectedThreadId ? ' active' : '')}
                   data-testid="thread-row"
+                  aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}
                   onClick={() => {
                     onSelectThread(hit.thread.id);
                     setQuery('');
@@ -497,7 +498,13 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                       aria-label={t('thread.renamePlaceholder')}
                     />
                   ) : (
-                    <button type="button" className="workspace-conversation-row" onClick={() => onSelectThread(thread.id)} title={thread.title}>
+                    <button
+                      type="button"
+                      className="workspace-conversation-row"
+                      onClick={() => onSelectThread(thread.id)}
+                      title={thread.title}
+                      aria-current={thread.id === selectedThreadId ? 'true' : undefined}
+                    >
                       <span className="workspace-conversation-title">{thread.title}</span>
                       <small>{t('workspace.conversationMeta', { count: String(thread.messageCount), date: threadDate(thread) })}</small>
                     </button>
