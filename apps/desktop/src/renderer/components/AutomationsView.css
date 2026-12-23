@@ -383,3 +383,94 @@
   border-color: transparent;
   background: var(--surface-muted);
 }
+
+/* Active executions are a live operations surface, separate from the settled run ledger. */
+.automation-live-runs {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.automation-live-runs__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.automation-live-runs__header h3 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+}
+.automation-live-runs__count {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.automation-live-runs__list {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.automation-live-run-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.automation-live-run-row:last-child { border-bottom: 0; }
+.automation-live-run-row__indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent);
+}
+.automation-live-run-row__name {
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.automation-live-run-row__status,
+.automation-live-run-row time {
+  color: var(--text-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.automation-live-run-row__status {
+  font-weight: 680;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.automation-live-run-row time { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .automation-live-run-row {
+    grid-template-columns: 8px minmax(0, 1fr) max-content;
+    gap: 5px 8px;
+  }
+  .automation-live-run-row time {
+    grid-column: 2 / 4;
+    white-space: normal;
+  }
+}
+@media (forced-colors: active) {
+  .automation-live-run-row__indicator { background: Highlight; box-shadow: none; }
+  .automation-live-runs__list,
+  .automation-live-run-row { border-color: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .automation-live-run-row__indicator { animation: none; }
+}
+
