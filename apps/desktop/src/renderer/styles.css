@@ -2229,7 +2229,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 /* Mobile rail: override desktop insets and the 72px theme header after the theme layer. */
 @media (max-width: 720px) {
-  .workspace-sidebar { padding: 0; }
+  .workspace-sidebar,
+  .workspace-sidebar.collapsed { padding: 0; }
   .workspace-sidebar.collapsed .workspace-sidebar-header,
   .workspace-sidebar:not(.collapsed) .workspace-sidebar-header {
     box-sizing: border-box;

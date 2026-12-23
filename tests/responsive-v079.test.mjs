@@ -45,7 +45,7 @@ test('responsive: workspace rail, context inspector and stacked panels adapt at 
   const mobileRailOverride = css.lastIndexOf('/* Mobile rail: override desktop insets and the 72px theme header after the theme layer. */');
   assert.ok(mobileRailOverride > themeRailLayer, 'mobile rail sizing is corrected after the Obsidian theme layer');
   assert.ok(
-    css.slice(mobileRailOverride).includes('@media (max-width: 720px) {\n  .workspace-sidebar { padding: 0; }\n  .workspace-sidebar.collapsed .workspace-sidebar-header,\n  .workspace-sidebar:not(.collapsed) .workspace-sidebar-header {\n    box-sizing: border-box;\n    min-height: 56px;\n    padding: 8px 14px;\n  }\n}'),
+    css.slice(mobileRailOverride).includes('@media (max-width: 720px) {\n  .workspace-sidebar,\n  .workspace-sidebar.collapsed { padding: 0; }\n  .workspace-sidebar.collapsed .workspace-sidebar-header,\n  .workspace-sidebar:not(.collapsed) .workspace-sidebar-header {\n    box-sizing: border-box;\n    min-height: 56px;\n    padding: 8px 14px;\n  }\n}'),
     'collapsed and expanded mobile headers reset the 72px desktop theme sizing to fit the 56px mobile rail',
   );
   assert.match(css, /\.workspace-sidebar:not\(\.collapsed\) \.workspace-sidebar-scroll\s*\{\s*display:\s*flex;/,
