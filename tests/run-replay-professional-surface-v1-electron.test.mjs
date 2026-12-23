@@ -326,7 +326,7 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
   );
   assert.equal(payloadFocused, true, 'native payload disclosure button is keyboard-focusable');
   await waitFor(
-    'document.querySelector(".run-replay-event-actions button[aria-expanded=true]") && document.querySelector(".run-replay-event-payload")',
+    '!!document.querySelector(".run-replay-event-actions button[aria-expanded=true]") && !!document.querySelector(".run-replay-event-payload")',
     5_000,
     'payload disclosure React state to commit',
   );
