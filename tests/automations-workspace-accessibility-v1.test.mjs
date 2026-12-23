@@ -76,7 +76,7 @@ test('Automation workspace navigation stays responsive and visibly focused', () 
 });
 
 function automationCssRule(selector) {
-  const selectorText = selector.replace(/\\s*\\{$/, '').trim();
+  const selectorText = selector.replace(/\s*\{$/, '').trim();
   const start = css.lastIndexOf(selectorText);
   assert.notEqual(start, -1, `missing theme rule: ${selector}`);
   const open = css.indexOf('{', start);
