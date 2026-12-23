@@ -223,11 +223,22 @@ export default function RunReplayView({ onBack }: Props) {
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
   const runsLoadGenRef = useRef(0);
+  const selectedRunIdRef = useRef<string | null>(selectedRunId);
+  const mountedRef = useRef(false);
 
-  useLayoutEffect(() => () => {
-    // Ignore any run-list, event-page, verification or replay IPC that resolves after unmount.
-    loadGenRef.current += 1;
-    runsLoadGenRef.current += 1;
+  useLayoutEffect(() => {
+    selectedRunIdRef.current = selectedRunId;
+  }, [selectedRunId]);
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Ignore any run-list, event-page, verification, replay or action IPC
+      // that resolves after unmount.
+      loadGenRef.current += 1;
+      runsLoadGenRef.current += 1;
+    };
   }, []);
 
   const loadRuns = useCallback(async () => {
@@ -358,15 +369,19 @@ export default function RunReplayView({ onBack }: Props) {
 
   const doPauseResume = useCallback(
     async (action: 'pause' | 'resume') => {
-      if (!selectedRunId) return;
+      const operationRunId = selectedRunId;
+      if (!operationRunId) return;
+      const isCurrentRun = () =>
+        mountedRef.current && selectedRunIdRef.current === operationRunId;
       setNotice('');
       setError('');
       try {
         const res = await callOpenBot<{ runId: string; changed: boolean; seq: number }>(
           `runlog:${action}`,
           action === 'pause' ? 'pauseRunLog' : 'resumeRunLog',
-          { runId: selectedRunId },
+          { runId: operationRunId },
         );
+        if (!isCurrentRun()) return;
         if (res === null) {
           setError(t('runlog.unavailable'));
           return;
@@ -376,9 +391,11 @@ export default function RunReplayView({ onBack }: Props) {
             ? t('runlog.pausedNotice', { seq: String(res.seq) })
             : t('runlog.resumedNotice', { seq: String(res.seq) }),
         );
-        refreshAll();
+        if (isCurrentRun()) refreshAll();
       } catch (e) {
-        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        if (isCurrentRun()) {
+          setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        }
       }
     },
     [selectedRunId, refreshAll, t],
@@ -386,15 +403,19 @@ export default function RunReplayView({ onBack }: Props) {
 
   const doFork = useCallback(
     async (fromSeq?: number) => {
-      if (!selectedRunId) return;
+      const operationRunId = selectedRunId;
+      if (!operationRunId) return;
+      const isCurrentRun = () =>
+        mountedRef.current && selectedRunIdRef.current === operationRunId;
       setNotice('');
       setError('');
       try {
         const res = await callOpenBot<{ childRunId: string; copiedEvents: number }>(
           'runlog:fork',
           'forkRunLog',
-          { runId: selectedRunId, ...(fromSeq !== undefined ? { fromSeq } : {}) },
+          { runId: operationRunId, ...(fromSeq !== undefined ? { fromSeq } : {}) },
         );
+        if (!isCurrentRun()) return;
         if (res === null) {
           setError(t('runlog.unavailable'));
           return;
@@ -403,20 +424,26 @@ export default function RunReplayView({ onBack }: Props) {
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        if (isCurrentRun()) {
+          setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        }
       }
     },
     [selectedRunId, loadRuns, t],
   );
 
   const doExport = useCallback(async () => {
-    if (!selectedRunId) return;
+    const operationRunId = selectedRunId;
+    if (!operationRunId) return;
+    const isCurrentRun = () =>
+      mountedRef.current && selectedRunIdRef.current === operationRunId;
     setNotice('');
     setError('');
     try {
       const res = await callOpenBot<{ runId: string; jsonl: string }>('runlog:export', 'exportRunLog', {
-        runId: selectedRunId,
+        runId: operationRunId,
       });
+      if (!isCurrentRun()) return;
       if (res === null) {
         setError(t('runlog.unavailable'));
         return;
@@ -425,12 +452,14 @@ export default function RunReplayView({ onBack }: Props) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${selectedRunId}.jsonl`;
+      a.download = `${operationRunId}.jsonl`;
       a.click();
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+      if (isCurrentRun()) {
+        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+      }
     }
   }, [selectedRunId, t]);
 
