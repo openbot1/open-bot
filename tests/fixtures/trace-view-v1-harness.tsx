@@ -17,6 +17,12 @@ const spans: TraceSpanView[] = [
     attributes: { model: 'local-model', inputTokens: 125, outputTokens: 88 },
   },
   {
+    id: 'span-router', traceId, runId, botId, kind: 'router', name: 'Select execution route',
+    startedAt: startedAt + 500, endedAt: startedAt + 900, durationMs: 400, status: 'ok',
+    inputSummary: 'Choose the local execution route for this request.',
+    outputSummary: 'Selected local model and tools.',
+  },
+  {
     id: 'span-tool', traceId, runId, botId, kind: 'tool', name: 'Read workspace files',
     startedAt: startedAt + 1300, endedAt: startedAt + 2380, durationMs: 1080, status: 'ok',
     inputSummary: 'paths=README.md, package.json', outputSummary: 'Read 2 files.',
@@ -59,7 +65,7 @@ const summary: TraceSummaryView = {
   durationMs: 4600,
   status: 'ok',
   spanCount: spans.length,
-  kinds: ['llm', 'tool', 'handoff', 'guardrail', 'approval', 'error'],
+  kinds: ['llm', 'router', 'tool', 'handoff', 'guardrail', 'approval', 'error'],
   totalInputTokens: 325,
   totalOutputTokens: 214,
 };
