@@ -62,7 +62,7 @@ function asRunList(value: unknown): AutomationRunLike[] {
 
 type HistoryStatusFilter = 'all' | 'ok' | 'error' | 'skipped';
 
-/** One row of the run-history tab: a stored run, or a run in flight. */
+/** One row of the run-history tab: a settled outcome from the run store. */
 interface HistoryRow {
   id: string;
   automationId: string;
@@ -122,9 +122,9 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const [historyAutomationFilter, setHistoryAutomationFilter] = useState('all');
   const [historyStatusFilter, setHistoryStatusFilter] = useState<HistoryStatusFilter>('all');
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  // Runs started from this view whose IPC call has not returned yet.
-  // Stored runs only appear after a run finishes, so in-flight runs are
-  // shown from this ephemeral map (startedAt = when the click happened).
+  // In-flight UI state is kept separately from the history ledger.
+  // This map drives live running counts and prevents duplicate Run Now
+  // actions; it is never rendered as a historical row.
   const [running, setRunning] = useState<Record<string, string>>({});
   // Synchronous reservation closes the double-click window before React commits disabled UI.
   const runningAutomationIdsRef = useRef(new Set<string>());
