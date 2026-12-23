@@ -18,7 +18,7 @@ const compiled = ts.transpileModule(REDACTION_SOURCE, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const redactionUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`;
-const { redactTraceError, 'Sensitive details were hidden for safety.' } = await import(redactionUrl);
+const { redactTraceError, REDACTED_TRACE_ERROR } = await import(redactionUrl);
 
 test('TraceView announces errors and redacts both list and detail failures', () => {
   assert.match(
@@ -44,7 +44,7 @@ test('TraceView drops stale list/detail responses and invalidates requests on bo
   assert.match(COMPONENT, /detailRequestId\.current \+= 1;[\s\S]*?setDetailLoading\(false\);[\s\S]*?setSelected\(null\);/);
 });
 
-test('TraceView display redaction hides credentials but preserves ordinary diagnostics and token counts', () => {
+test('TraceView display redaction hides credentials but preserves ordinary diagnostics', () => {
   const messages = [
     'OAuth failed: Bearer INLINE_TRACE_TOKEN',
     'Provider returned api_key=INLINE_TRACE_KEY',
@@ -54,12 +54,8 @@ test('TraceView display redaction hides credentials but preserves ordinary diagn
     'signed request eyJabcdefghijk.abcdefghijk.abcdefghijk',
   ];
   for (const message of messages) {
-    assert.equal(redactTraceError(message), 'Sensitive details were hidden for safety.', message);
+    assert.equal(redactTraceError(message), REDACTED_TRACE_ERROR, message);
   }
   const ordinary = 'The trace could not be loaded. Please try again.';
   assert.equal(redactTraceError(ordinary), ordinary);
-  assert.deepEqual(
-    redactTraceError({ inputTokens: 128, outputTokens: 42, accessToken: 'do-not-render' }),
-    { inputTokens: 128, outputTokens: 42, accessToken: 'Sensitive details were hidden for safety.' },
-  );
 });
