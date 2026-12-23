@@ -1485,3 +1485,175 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
     border: 1px solid ButtonText;
   }
 }
+
+
+/* Compact Chat chrome: keep the agent identity and inspector on one line,
+   and move low-frequency session destinations into a native disclosure. */
+.workspace-chat-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+.workspace-chat-header .chat-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.chat-header-controls {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-left: auto;
+}
+.chat-header-controls .chat-model-switch {
+  min-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.chat-context-toggle {
+  flex: 0 0 auto;
+  margin-left: 0;
+}
+.chat-session-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 20px 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  background: var(--bg-panel);
+}
+.chat-session-toolbar > .btn,
+.chat-session-toolbar > button,
+.chat-session-more > summary {
+  flex: 0 0 auto;
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+.chat-session-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+.chat-session-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  background: var(--bg-chat);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 620;
+}
+.chat-session-more > summary::-webkit-details-marker { display: none; }
+.chat-session-more[open] > summary,
+.chat-session-more > summary:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--surface-active);
+}
+.chat-session-more__chevron {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  transition: transform .14s ease;
+}
+.chat-session-more[open] .chat-session-more__chevron { transform: rotate(180deg); }
+.chat-session-more__menu {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  bottom: calc(100% + 7px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-pop);
+}
+.chat-session-more__menu button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 11px;
+}
+.chat-session-more__menu button:hover:not(:disabled) { background: var(--surface-hover); }
+.chat-session-more__menu button:disabled { color: var(--text-dim); opacity: .55; }
+@media (max-width: 720px) {
+  .workspace-chat-header {
+    min-height: 58px;
+    gap: 7px;
+    padding: 8px 10px;
+  }
+  .workspace-chat-header > .bot-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .workspace-chat-header .chat-header-title h2 {
+    overflow: hidden;
+    font-size: 13px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .workspace-chat-header .chat-header-title .sub {
+    max-width: 100%;
+    font-size: 9px;
+  }
+  .chat-header-controls { gap: 4px; }
+  .chat-header-controls .chat-model-switch {
+    min-height: 31px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .chat-context-toggle {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+  .chat-context-toggle span { display: none; }
+  .chat-session-toolbar {
+    gap: 6px;
+    padding: 0 12px 9px;
+  }
+  .chat-session-toolbar > .btn,
+  .chat-session-toolbar > button,
+  .chat-session-more > summary {
+    min-height: 31px;
+    font-size: 10px;
+  }
+  .chat-session-more > summary { padding: 0 8px; }
+  .chat-session-more__menu { min-width: 174px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-session-more__chevron { transition: none; }
+}
+@media (forced-colors: active) {
+  .chat-session-more > summary,
+  .chat-session-more__menu,
+  .chat-session-more__menu button {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .chat-session-more[open] > summary { outline: 1px solid Highlight; }
+}
