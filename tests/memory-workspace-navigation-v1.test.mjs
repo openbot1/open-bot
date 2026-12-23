@@ -28,7 +28,7 @@ test('Memory workspace visual system stays responsive and accessible', () => {
   assert.match(css, /@media \(max-width: 480px\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /@media \(forced-colors: active\)/);
-  assert.match(css, /var\(--bg-panel\)/);
+  assert.match(css, /var\(--surface-muted\)/);
   assert.match(css, /var\(--text-dim\)/);
 });
 

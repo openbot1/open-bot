@@ -836,7 +836,7 @@ test('v107 theme: paper CSS block + Settings paper option', () => {
   const css = fs.readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/styles.css'), 'utf8');
   assert.match(css, /:root\[data-theme="paper"\]/);
   assert.match(css, /--bg: #f7f2e7/);
-  assert.match(css, /--accent: #96692f/);
+  assert.match(css, /--accent: #4A3220/);
   assert.match(css, /--bubble-bot: #f0e8d5/);
   const tab = fs.readFileSync(
     path.join(ROOT, 'apps/desktop/src/renderer/components/SettingsGeneralTab.tsx'),

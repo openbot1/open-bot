@@ -140,7 +140,7 @@ test('resource cards use theme tokens, responsive columns and forced-colors over
   assert.match(STYLES, /@media\s*\(max-width:\s*480px\)/);
   assert.match(STYLES, /@media\s*\(forced-colors:\s*active\)/);
   assert.match(STYLES, /background:\s*var\(--bg-panel\)/);
-  assert.match(STYLES, /border:\s*1px solid var\(--border\)/);
+  assert.match(STYLES, /border:\s*none/); // Obsidian: tonal cards, no border soup
   assert.match(STYLES, /color:\s*var\(--text-dim\)/);
   assert.match(STYLES, /background:\s*var\(--accent\)/);
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
