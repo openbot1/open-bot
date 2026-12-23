@@ -254,7 +254,7 @@
   .memory-workspace-toolbar > button { width: 100%; min-width: 0; padding-inline: 7px; }
   .memory-entry-card { padding: 12px 1px; }
 }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .memory-workspace-header { align-items: flex-start; gap: 10px; }
   .memory-workspace-header h2 { font-size: 21px; }
   .memory-workspace-header > .btn { padding-inline: 10px; }
