@@ -284,6 +284,39 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     10_000,
     'Sidebar hydrates the exact persisted conversation baseline before lifecycle actions',
   );
+
+  // Seed a real persisted user turn before capturing the Chat workspace.
+  // The isolated sample agent has no provider credential; chat:send saves
+  // the user message into BotMemory before the provider run settles. This
+  // mirrors the existing threads-ui5 smoke rather than inserting mock DOM.
+  const seededChatText = 'Workbench visual acceptance: inspect a local task and report its status.';
+  const defaultThreadId = initialThreadIds[0];
+  const seededChat = await evalJs('(async () => {'
+    + 'const send = window.openBot?.sendChat;'
+    + 'if (typeof send !== "function") return false;'
+    + 'void send(' + JSON.stringify(activeBotId) + ', ' + JSON.stringify(seededChatText)
+    + ', ' + JSON.stringify(defaultThreadId) + ').catch(() => undefined);'
+    + 'return true;'
+    + '})()');
+  assert.equal(seededChat, true, 'seed a persisted user message through the real chat IPC');
+  await sleep(3_000);
+  await cdp.cdpCall('Page.enable');
+  await cdp.cdpCall('Page.reload', { ignoreCache: true });
+  await cdp.waitFor('document.getElementById("root")?.children.length > 0',
+    30_000, 'React root to remount after loading the persisted Chat message');
+  await waitFor('!!document.querySelector("[data-testid=\\\\"chat-workbench\\\\"] .chat-input textarea")'
+    + ' && [...document.querySelectorAll(".msg.user")].some((node) => node.textContent.includes('
+    + JSON.stringify(seededChatText) + '))',
+    30_000, 'persisted user message to render in the real Chat transcript');
+  const populatedChat = await evalJs('(() => ({'
+    + 'userMessageVisible: [...document.querySelectorAll(".msg.user")].some((node) => node.textContent.includes('
+    + JSON.stringify(seededChatText) + ')),'
+    + 'emptyStateVisible: !!document.querySelector("[data-testid=\\\\"chat-empty\\\\"]"),'
+    + 'messageCount: document.querySelectorAll(".msg").length'
+    + '}))()');
+  assert.equal(populatedChat.userMessageVisible, true, 'Chat screenshot must show the persisted acceptance message');
+  assert.equal(populatedChat.emptyStateVisible, false, 'Chat screenshot must not be an empty-state capture');
+
   const focusedNewThread = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(focusedNewThread, true, 'new conversation action is keyboard focusable');
   assert.equal(await clickTestId('thread-new'), true, 'create a conversation through the actual accessible control');
@@ -587,6 +620,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
       'mobile drawer scroll container and all primary routes',
       'mobile inspector does not overlap the composer',
       'named composer and live conversation log',
+      'populated Chat transcript hydrated from persisted BotMemory (no mock DOM)',
       'rejected icon menu and starter-card layout absent',
     ],
     screenshots: [
