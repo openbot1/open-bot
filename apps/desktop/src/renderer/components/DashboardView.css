@@ -224,12 +224,22 @@
   border-radius: 999px;
   background: var(--border);
 }
-.dashboard-tool-track > span {
+.dashboard-tool-track__fill {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
 }
+.dashboard-tool-track__fill--1 { width: 10%; }
+.dashboard-tool-track__fill--2 { width: 20%; }
+.dashboard-tool-track__fill--3 { width: 30%; }
+.dashboard-tool-track__fill--4 { width: 40%; }
+.dashboard-tool-track__fill--5 { width: 50%; }
+.dashboard-tool-track__fill--6 { width: 60%; }
+.dashboard-tool-track__fill--7 { width: 70%; }
+.dashboard-tool-track__fill--8 { width: 80%; }
+.dashboard-tool-track__fill--9 { width: 90%; }
+.dashboard-tool-track__fill--10 { width: 100%; }
 .dashboard-tool-count {
   color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
