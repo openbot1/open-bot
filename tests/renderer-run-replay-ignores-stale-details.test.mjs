@@ -46,7 +46,7 @@ test('refresh reloads the selected run detail panels with one fresh generation',
 });
 
 test('all five Run Replay error paths use display-only credential redaction', () => {
-  const expression = "setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));";
+  const expression = "setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));";
   assert.equal(source.split(expression).length - 1, 5);
   assert.doesNotMatch(source, /setError\(e instanceof Error \? e\.message/);
 });
