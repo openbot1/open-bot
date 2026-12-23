@@ -60,6 +60,13 @@ test('top-tool distribution and empty state report only recorded local events', 
   assert.doesNotMatch(COMPONENT, /WebSocket|EventSource|fetch\(/);
 });
 
+test('Dashboard date follows the active application locale', () => {
+  assert.match(COMPONENT, /import \{ useLocale, useT \} from '\.\.\/i18n\/useT';/);
+  assert.match(COMPONENT, /const locale = useLocale\(\)/);
+  assert.match(COMPONENT, /new Intl\.DateTimeFormat\(locale, \{ dateStyle: 'full' \}\)/);
+  assert.doesNotMatch(COMPONENT, /DateTimeFormat\(undefined/);
+});
+
 test('Dashboard uses existing local sources and no per-element inline styles', () => {
   for (const method of ['getUsage', 'getHarnessThreadLog', 'getMemoryStatus', 'getComposioState', 'listAutomations']) {
     assert.ok(COMPONENT.includes("'" + method + "'"), 'existing local source ' + method + ' remains');
