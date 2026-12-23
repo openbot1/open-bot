@@ -40,7 +40,7 @@ test('TraceView drops stale list/detail responses and invalidates requests on bo
   assert.match(COMPONENT, /detailRequestId\.current === requestId/);
   assert.match(COMPONENT, /if \(isCurrent\(\)\) setDetailLoading\(false\)/);
   assert.match(COMPONENT, /mountedRef\.current = false;[\s\S]*?listRequestId\.current \+= 1;[\s\S]*?detailRequestId\.current \+= 1;/);
-  assert.match(COMPONENT, /useLayoutEffect\([\s\S]*?setSelected\(null\);[\s\S]*?setTraces\(\[\]\);[\s\S]*?setLoading\(true\);[\s\S]*?setError\(''\);[\s\S]*?\}, \[botId\]\);/);
+  assert.match(COMPONENT, /useLayoutEffect\([\s\S]*?listRequestId\.current \+= 1;[\s\S]*?detailRequestId\.current \+= 1;[\s\S]*?setSelected\(null\);[\s\S]*?setTraces\(\[\]\);[\s\S]*?setLoading\(true\);[\s\S]*?setError\(''\);[\s\S]*?\}, \[botId\]\);/);
   assert.match(COMPONENT, /detailRequestId\.current \+= 1;[\s\S]*?setDetailLoading\(false\);[\s\S]*?setSelected\(null\);/);
 });
 
