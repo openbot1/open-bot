@@ -259,7 +259,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     'Chromium AX exposes the native Tools & Destinations summary as a named disclosure triangle',
   );
   assert.ok(hasAx('button', initial.contextName), 'Chromium AX names the session inspector control');
-  assert.ok(hasAx('button', initial.moreActionsName), 'Chromium AX exposes the secondary session tools as a named native disclosure');
+  assert.ok(hasAx('button', initial.moreActionsName), 'Chromium AX exposes the secondary session tools toggle as a named button');
   for (const name of initial.agentNames) {
     assert.ok(hasAx('button', name), 'Chromium AX exposes the named agent selector: ' + name);
   }
@@ -435,10 +435,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   await waitFor('!!document.querySelector("[data-testid=\\\"chat-workbench\\\"]")',
     10_000, 'primary Chat route restored');
 
-  // Low-frequency navigation stays keyboard-operable behind a native
-  // disclosure instead of occupying extra rows under the phone composer.
-  const moreSummaryFocused = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
-  assert.equal(moreSummaryFocused, true, 'secondary session actions summary is keyboard focusable');
+  // Low-frequency navigation stays keyboard-operable behind an explicit
+  // button disclosure instead of occupying extra rows under the phone composer.
+  const moreToggleFocused = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
+  assert.equal(moreToggleFocused, true, 'secondary session actions button is keyboard focusable');
   await pressKey('Enter', 13);
   await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "true"'
     + ' && document.querySelector(".chat-session-more__menu")?.hidden === false',
