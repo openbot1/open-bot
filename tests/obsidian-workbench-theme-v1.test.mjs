@@ -35,7 +35,6 @@ test('Obsidian & Signal tokens override legacy blue without changing system ligh
     manualLightSelector > legacyLightSelector,
     'Manual Light has a later, more-specific override than the legacy violet theme selector',
   );
-  );
   assert.match(tokens, /:root\[data-theme="dark"\]/);
   assert.match(tokens, /@media \(prefers-color-scheme: dark\)[\s\S]*:root:not\(\[data-theme\]\)/);
   assert.doesNotMatch(tokens, /--accent:\s*#(?:2563eb|4f8cff)/i);
