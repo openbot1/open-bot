@@ -38,7 +38,7 @@ test('Linux CI generates two-page office fixtures without a full office-suite in
   assert.match(generate, /reportlab==5\.2\.0/);
   assert.match(generate, /Pillow==13\.0\.0/);
   assert.match(generator, /from reportlab\.pdfgen import canvas/);
-  assert.match(generator, /pdf\.showPage\(\)/);
+  assert.match(generator, /pdf_canvas\.showPage\(\)/);
   for (const fixture of [
     'read-file-v087-sample.pdf',
     'read-file-v087-sample.docx',
