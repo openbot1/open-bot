@@ -61,6 +61,11 @@ test('Automation run-history rows use a native button inside list items', () => 
   assert.match(rowMarkup, /onClick=\{\(\) => setSelectedRunId\(row\.id\)\}/);
 });
 
+test('selected-bot combobox has a visible programmatic label', () => {
+  assert.match(source, /<label htmlFor="automation-bot">\{t\('automations\.botSelectLabel'\)\}<\/label>/);
+  assert.match(source, /<select\s+id="automation-bot"/);
+});
+
 test('Automation workspace navigation stays responsive and visibly focused', () => {
   assert.match(css, /overflow-x:\s*auto/);
   assert.match(css, /:focus-visible/);

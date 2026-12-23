@@ -532,6 +532,7 @@
   "automations.seedSamplesAllExist": "示例数据已全部加载（{skipped} 个自动化）。",
   "automations.seedSamplesError": "无法加载示例数据。",
   "automations.seedSamplesSuccess": "已加载 {created} 个示例自动化（{skipped} 个已存在）。",
+  "automations.botSelectLabel": "选择机器人",
   "automations.selectBotFirst": "请先在左侧栏中选择一个机器人，然后再回到这里为其创建自动化。",
   "automations.slackRouteHint": "Slack 也可以直接发送到 Local API 的 POST /v1/automations/{id}/slack-inbound（端口见 Settings）——在 Slack 应用中将其设为 Request URL（Event Subscriptions + Interactivity & Shortcuts）。同一 automation 可通过 Composio 或直接从 Slack 接收。",
   "automations.slackSecretDelete": "删除密钥",

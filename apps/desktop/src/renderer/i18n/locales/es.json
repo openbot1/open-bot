@@ -532,6 +532,7 @@
   "automations.seedSamplesAllExist": "Los datos de ejemplo ya están cargados ({skipped} automatizaciones).",
   "automations.seedSamplesError": "No se pudieron cargar los datos de ejemplo.",
   "automations.seedSamplesSuccess": "Se cargaron {created} automatizaciones de ejemplo ({skipped} ya existían).",
+  "automations.botSelectLabel": "Seleccionar bot",
   "automations.selectBotFirst": "Elige primero un bot en la columna izquierda y vuelve aquí para crear una automatización para él.",
   "automations.slackRouteHint": "Slack también puede enviar directamente a POST /v1/automations/{id}/slack-inbound en la API local (ver el puerto en Settings): ponla como Request URL en la app de Slack (Event Subscriptions + Interactivity & Shortcuts). La misma automatización puede recibir por Composio o directamente desde Slack.",
   "automations.slackSecretDelete": "Eliminar secreto",

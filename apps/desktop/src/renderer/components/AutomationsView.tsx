@@ -937,6 +937,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
 
       {bots.length > 0 && (
         <div className="field">
+          <label htmlFor="automation-bot">{t('automations.botSelectLabel')}</label>
           <select
             id="automation-bot"
             value={botId ?? ''}

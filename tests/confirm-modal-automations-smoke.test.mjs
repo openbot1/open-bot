@@ -299,6 +299,12 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
   await waitFor(`!!document.querySelector('#automation-name')`, 15_000, 'automation create form');
 
+  const initialAutomationsAx = await captureAccessibilityTree('initial');
+  assert.ok(
+    initialAutomationsAx.some((node) => node.role === 'combobox' && node.name === 'Select bot'),
+    'the selected-bot combobox has a useful accessible name in Chromium AX',
+  );
+
   // Create a notify automation (defaults: interval trigger, notify action).
   assert.equal(await typeInto('#automation-name', 'Smoke Notify'), true, 'typing the automation name');
   assert.equal(await typeInto('#automation-message', 'smoke hi'), true, 'typing the notify message');
