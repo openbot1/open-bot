@@ -86,6 +86,24 @@ function automationCssRule(selector) {
   return css.slice(open + 1, close);
 }
 
+function automationCssMediaRule(preference, selector) {
+  const expression = new RegExp(
+    `@media \\(prefers-color-scheme: ${preference}\\)\\s*\\{\\s*${selector.replace(/[.*+?^$()|[\\]\\\\]/g, '\\function automationCssRule(selector) {
+  const lines = css.split('\n');
+  const lineIndex = lines.map((line) => line.trim()).lastIndexOf(selector);
+  assert.notEqual(lineIndex, -1, `missing theme rule: ${selector}`);
+  const start = lines.slice(0, lineIndex).reduce((offset, line) => offset + line.length + 1, 0);
+  const open = css.indexOf('{', start);
+  const close = css.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, `invalid CSS rule: ${selector}`);
+  return css.slice(open + 1, close);
+}')}\\s*\\{([^}]*)\\}`,
+  );
+  const match = css.match(expression);
+  assert.ok(match, `missing ${preference}-scheme theme override for ${selector}`);
+  return match[1];
+}
+
 function automationLinearLuminance(hex) {
   const values = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
   const linear = values.map((value) => (
@@ -104,15 +122,14 @@ test('System-light tab color is not inherited from the system-dark override', ()
 
 test('unselected Automation tabs meet WCAG AA contrast in all app themes', () => {
   const palettes = [
-    { name: 'system light', selector: '.automation-workspace {', background: '#FAF9F6' },
-    { name: 'manual light', selector: '.automation-workspace {', background: '#FAF9F6' },
-    { name: 'manual dark', selector: ':root[data-theme="dark"] .automation-workspace {', background: '#131315' },
-    { name: 'system dark', selector: ':root:not([data-theme]) .automation-workspace {', background: '#131315' },
-    { name: 'paper', selector: ':root[data-theme="paper"] .automation-workspace {', background: '#f7f2e7' },
+    { name: 'system light', rule: automationCssMediaRule('light', ':root:not([data-theme]) .automation-workspace'), background: '#FAF9F6' },
+    { name: 'manual light', rule: automationCssRule(':root[data-theme="light"] .automation-workspace {'), background: '#FAF9F6' },
+    { name: 'manual dark', rule: automationCssRule(':root[data-theme="dark"] .automation-workspace {'), background: '#131315' },
+    { name: 'system dark', rule: automationCssMediaRule('dark', ':root:not([data-theme]) .automation-workspace'), background: '#131315' },
+    { name: 'paper', rule: automationCssRule(':root[data-theme="paper"] .automation-workspace {'), background: '#f7f2e7' },
   ];
   for (const palette of palettes) {
-    const rule = automationCssRule(palette.selector);
-    const match = rule.match(/--automation-tab-muted:\s*(#[0-9a-fA-F]{6})\s*;/);
+    const match = palette.rule.match(/--automation-tab-muted:\s*(#[0-9a-fA-F]{6})\s*;/);
     assert.ok(match, `${palette.name} tab foreground is defined`);
     const foreground = automationLinearLuminance(match[1]);
     const background = automationLinearLuminance(palette.background);
