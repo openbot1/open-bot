@@ -298,8 +298,9 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(paletteSrc.includes("t('palette.bots')"), 'palette groups bots');
   assert.ok(paletteSrc.includes("t('palette.commands')"), 'palette groups slash commands');
   assert.ok(paletteSrc.includes("t('palette.views')"), 'palette groups screens');
-  assert.ok(paletteSrc.includes("e.key === 'ArrowDown'"), 'palette supports arrow navigation');
-  assert.ok(paletteSrc.includes("e.key === 'Enter'"), 'palette runs the active row on Enter');
+  assert.ok(paletteSrc.includes("event.key === 'ArrowDown'"), 'palette supports ArrowDown navigation');
+  assert.ok(paletteSrc.includes("event.key === 'ArrowUp'"), 'palette supports ArrowUp navigation');
+  assert.ok(paletteSrc.includes("event.key === 'Enter'"), 'palette runs the active row on Enter');
   assert.ok(paletteSrc.includes('filterBots'), 'palette bot search reuses the sidebar filter');
   assert.ok(cssSrc.includes('.palette-list'), 'palette needs its CSS');
 });
