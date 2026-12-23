@@ -8,15 +8,15 @@
  * the replayed state of the run.
  *
  * Data flows through IPC `runlog:*` (the coordinator child reads the
- * store under `<userDataDir>/run-logs/`). Payloads are already
- * sanitised in core (no secrets, tool args keep key names only), so
- * the UI renders them directly.
+ * store under `<userDataDir>/run-logs/`). Core sanitization is retained,
+ * and the renderer applies additional display-only credential redaction
+ * before summaries, errors or expanded payloads are shown.
  * IPC goes through the `callOpenBot` helper (the EventLogView pattern):
  * try the channel name first, then the camelCase spelling; when
  * preload is not ready yet it returns null and the UI reports
  * "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   RunLogEventView,
   RunLogMetaView,
@@ -24,6 +24,7 @@ import type {
   RunReplayStateView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import './RunReplayView.css';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
@@ -82,6 +83,10 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+function safeDisplayString(value: unknown): string {
+  return asString(redactToolEventValue(value));
+}
+
 function asStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string');
@@ -122,17 +127,17 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       const parent = asString(p['parentRunId']);
       return parent
         ? t('runlog.summary.forkedFrom', { parent, seq: String(p['forkFromSeq'] ?? '') })
-        : asString(p['title']);
+        : safeDisplayString(p['title']);
     }
     case 'run.prompt':
-      return truncateDisplay(asString(p['text']), 300);
+      return truncateDisplay(safeDisplayString(p['text']), 300);
     case 'model.response': {
       const calls = Array.isArray(p['toolCalls'])
         ? (p['toolCalls'] as Array<Record<string, unknown>>)
             .map((c) => asString(c['tool']))
             .filter((s) => s !== '')
         : [];
-      const text = truncateDisplay(asString(p['text']), 200);
+      const text = truncateDisplay(safeDisplayString(p['text']), 200);
       return calls.length > 0 ? `${text}${text ? ' · ' : ''}→ ${calls.join(', ')}` : text;
     }
     case 'tool.call': {
@@ -140,23 +145,23 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
       return keys.length > 0 ? `${asString(p['tool'])}(${keys.join(', ')})` : asString(p['tool']);
     }
     case 'tool.result': {
-      const out = truncateDisplay(asString(p['outputPreview']), 200);
+      const out = truncateDisplay(safeDisplayString(p['outputPreview']), 200);
       return out ? `${asString(p['tool'])} · ${asString(p['status'])} · ${out}` : `${asString(p['tool'])} · ${asString(p['status'])}`;
     }
     case 'file.change':
       return `${asString(p['kind'])} ${asString(p['path'])}`;
     case 'compile.error':
-      return truncateDisplay(asString(p['firstError']), 300);
+      return truncateDisplay(safeDisplayString(p['firstError']), 300);
     case 'run.paused':
     case 'run.resumed':
-      return asString(p['reason']);
+      return safeDisplayString(p['reason']);
     case 'run.forked':
       return `${asString(p['side'])} ↔ ${asString(p['otherRunId'])} @seq ${String(p['atSeq'] ?? '')}`;
     case 'run.completed':
-      return truncateDisplay(asString(p['finalText']), 200);
+      return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
     case 'run.aborted':
-      return truncateDisplay(asString(p['message']), 300);
+      return truncateDisplay(safeDisplayString(p['message']), 300);
     case 'approval.request':
       return asString(p['tool']);
     case 'approval.decision':
@@ -217,12 +222,21 @@ export default function RunReplayView({ onBack }: Props) {
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
+  const runsLoadGenRef = useRef(0);
+
+  useLayoutEffect(() => () => {
+    // Ignore any run-list, event-page, verification or replay IPC that resolves after unmount.
+    loadGenRef.current += 1;
+    runsLoadGenRef.current += 1;
+  }, []);
 
   const loadRuns = useCallback(async () => {
+    const gen = ++runsLoadGenRef.current;
     setRunsLoading(true);
     setError('');
     try {
       const list = await callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs');
+      if (gen !== runsLoadGenRef.current) return;
       if (list === null) {
         setError(t('runlog.unavailable'));
         return;
@@ -230,9 +244,10 @@ export default function RunReplayView({ onBack }: Props) {
       setRuns(list);
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      if (gen !== runsLoadGenRef.current) return;
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     } finally {
-      setRunsLoading(false);
+      if (gen === runsLoadGenRef.current) setRunsLoading(false);
     }
   }, [selectedRunId, t]);
 
@@ -275,7 +290,7 @@ export default function RunReplayView({ onBack }: Props) {
         }
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
         if (!append) setEvents([]);
       } finally {
         if (gen === loadGenRef.current) {
@@ -287,24 +302,46 @@ export default function RunReplayView({ onBack }: Props) {
     [activeTypes, t],
   );
 
+  // Verification and replay share the same generation as the selected event page.
+  // Refresh uses this helper too, so invalidating stale responses never leaves their
+  // cleared detail panels permanently empty.
+  const loadRunDetails = useCallback((runId: string, gen: number): void => {
+    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId })
+      .then((v) => {
+        if (gen !== loadGenRef.current) return;
+        if (v !== null) setVerification(v);
+      })
+      .catch(() => undefined);
+    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId })
+      .then((r) => {
+        if (gen !== loadGenRef.current) return;
+        if (r !== null) setReplay(r);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Invalidate page, verification and replay reads during commit, before the
+  // next passive effect can start requests for the newly rendered selection.
+  useLayoutEffect(() => () => {
+    loadGenRef.current += 1;
+  }, [selectedRunId, loadPage, loadRunDetails]);
+
+  // A selected-run change must also invalidate a pending run-list callback
+  // before its replacement passive effect runs.
+  useLayoutEffect(() => () => {
+    runsLoadGenRef.current += 1;
+  }, [selectedRunId, t]);
+
   // Load events + verify + replay when the run or filter changes.
   useEffect(() => {
     if (!selectedRunId) return;
     loadGenRef.current += 1;
+    const gen = loadGenRef.current;
     setPageOffset(0);
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
-    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
-      .then((v) => {
-        if (v !== null) setVerification(v);
-      })
-      .catch(() => undefined);
-    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
-      .then((r) => {
-        if (r !== null) setReplay(r);
-      })
-      .catch(() => undefined);
-  }, [selectedRunId, loadPage]);
+    loadRunDetails(selectedRunId, gen);
+  }, [selectedRunId, loadPage, loadRunDetails]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
 
@@ -313,9 +350,11 @@ export default function RunReplayView({ onBack }: Props) {
     void loadRuns();
     if (selectedRunId) {
       loadGenRef.current += 1;
+      const gen = loadGenRef.current;
       void loadPage(selectedRunId, 0, false);
+      loadRunDetails(selectedRunId, gen);
     }
-  }, [loadRuns, loadPage, selectedRunId]);
+  }, [loadRuns, loadPage, loadRunDetails, selectedRunId]);
 
   const doPauseResume = useCallback(
     async (action: 'pause' | 'resume') => {
@@ -339,7 +378,7 @@ export default function RunReplayView({ onBack }: Props) {
         );
         refreshAll();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, refreshAll, t],
@@ -364,7 +403,7 @@ export default function RunReplayView({ onBack }: Props) {
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, loadRuns, t],
@@ -391,7 +430,7 @@ export default function RunReplayView({ onBack }: Props) {
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     }
   }, [selectedRunId, t]);
 
@@ -463,14 +502,14 @@ export default function RunReplayView({ onBack }: Props) {
                 >
                   <span className="run-replay-run-heading">
                     <strong className="run-replay-run-name">
-                      {run.title ?? run.runId.slice(0, 12)}
+                      {safeDisplayString(run.title ?? run.runId.slice(0, 12))}
                     </strong>
                     <span className={`run-replay-status run-replay-status--${statusTone(run.status)}`}>
                       {statusLabel(t, run.status)}
                     </span>
                   </span>
                   <span className="run-replay-run-meta">
-                    {run.botId} · {formatTime(run.startedAt)}
+                    {safeDisplayString(run.botId)} · {formatTime(run.startedAt)}
                   </span>
                   <span className="run-replay-run-stats">
                     {t('runlog.runStats', {
@@ -548,7 +587,7 @@ export default function RunReplayView({ onBack }: Props) {
                 <section className="run-replay-summary" aria-labelledby="run-replay-summary-title">
                   <h3 className="run-replay-section-title" id="run-replay-summary-title">{t('runlog.replayTitle')}</h3>
                   <p className="run-replay-summary-prompt">
-                    {t('runlog.replayPrompt', { prompt: replay.prompt || '—' })}
+                    {t('runlog.replayPrompt', { prompt: safeDisplayString(replay.prompt) || '—' })}
                   </p>
                   <p className="run-replay-summary-stats">
                     {t('runlog.replayStats', {
@@ -564,7 +603,7 @@ export default function RunReplayView({ onBack }: Props) {
                   {replay.errors.length > 0 && (
                     <ul className="run-replay-summary-errors">
                       {replay.errors.map((e, i) => (
-                        <li key={i}>{e}</li>
+                        <li key={i}>{safeDisplayString(e)}</li>
                       ))}
                     </ul>
                   )}
@@ -624,7 +663,7 @@ export default function RunReplayView({ onBack }: Props) {
                                 className="run-replay-event-payload"
                                 id={`run-replay-payload-${event.seq}`}
                               >
-                                {JSON.stringify(event.payload, null, 2)}
+                                {JSON.stringify(redactToolEventValue(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>

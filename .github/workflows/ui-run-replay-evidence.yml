@@ -6,6 +6,9 @@ on:
     paths:
       - "apps/desktop/src/renderer/components/RunReplayView.tsx"
       - "apps/desktop/src/renderer/components/RunReplayView.css"
+      - "apps/desktop/src/renderer/components/toolEventRedaction.ts"
+      - "tests/renderer-run-replay-ignores-stale-details.test.mjs"
+      - "tests/run-replay-secret-redaction.test.mjs"
       - "tests/run-replay-professional-surface-v1.test.mjs"
       - "tests/fixtures/run-replay-view-v1-harness.tsx"
       - "tests/run-replay-professional-surface-v1-electron.test.mjs"
@@ -53,8 +56,8 @@ jobs:
           npm run version:check
           npm run build
           npm run typecheck
-      - name: Verify Run Replay presentation guards
-        run: node --test tests/run-replay-professional-surface-v1.test.mjs
+      - name: Verify Run Replay presentation and hardening guards
+        run: node --test tests/run-replay-professional-surface-v1.test.mjs tests/renderer-run-replay-ignores-stale-details.test.mjs tests/run-replay-secret-redaction.test.mjs
       - name: Exercise Run Replay in real Electron on desktop and phone
         env:
           RUN_REPLAY_EVIDENCE: "1"
