@@ -175,3 +175,20 @@ test('workspace shell and chat inspector copy is translated in all six sorted lo
     }
   }
 });
+
+test('selected conversation is exposed to assistive technology and the visual system is explicit', () => {
+  const sidebar = read('apps/desktop/src/renderer/components/Sidebar.tsx');
+  assert.match(sidebar, /aria-current=\{hit\.thread\.id === selectedThreadId \? 'true' : undefined\}/);
+  assert.match(sidebar, /aria-current=\{thread\.id === selectedThreadId \? 'true' : undefined\}/);
+  assert.match(sidebar, /data-testid="thread-new"/);
+
+  const css = read('apps/desktop/src/renderer/styles.css');
+  for (const token of ['--surface-active:', '--focus-ring:', '--shadow-pop:']) {
+    assert.ok(css.includes(token), 'missing shared workbench design token ' + token);
+  }
+  assert.match(css, /:root\[data-theme="dark"\]/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+  assert.match(css, /\.workspace-nav-row\.active/);
+  assert.match(css, /\.chat-workbench-main \.chat-input textarea:focus/);
+});
