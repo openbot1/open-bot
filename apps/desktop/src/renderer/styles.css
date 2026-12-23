@@ -2227,7 +2227,13 @@ progress::-moz-progress-bar { background: var(--accent); }
   .chat-session-toolbar .badge { padding: 2px 6px; }
 }
 
-/* Mobile rail: don't let the desktop inset padding consume the 56px compact header. */
+/* Mobile rail: override desktop insets and the 72px theme header after the theme layer. */
 @media (max-width: 720px) {
   .workspace-sidebar { padding: 0; }
+  .workspace-sidebar.collapsed .workspace-sidebar-header,
+  .workspace-sidebar:not(.collapsed) .workspace-sidebar-header {
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 8px 14px;
+  }
 }

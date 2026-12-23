@@ -42,11 +42,11 @@ test('responsive: workspace rail, context inspector and stacked panels adapt at 
   assert.ok(css.includes('.workspace-sidebar.collapsed .workspace-sidebar-scroll,') && css.includes('.workspace-sidebar.collapsed .workspace-sidebar-footer { display: none; }'), 'collapsed mobile nav hides its controlled region and footer');
   assert.ok(css.includes('.workspace-sidebar.collapsed { width: 100%; min-width: 0; max-width: 100%; min-height: 56px; max-height: 56px; }'), 'collapsed mobile navigation is a compact 56px header');
   const themeRailLayer = css.lastIndexOf('/* Persistent workbench adapters for the Obsidian rail and reading surface. */');
-  const mobileRailOverride = css.lastIndexOf('/* Mobile rail: don\'t let the desktop inset padding consume the 56px compact header. */');
-  assert.ok(mobileRailOverride > themeRailLayer, 'mobile rail padding is corrected after the Obsidian desktop rail layer');
+  const mobileRailOverride = css.lastIndexOf('/* Mobile rail: override desktop insets and the 72px theme header after the theme layer. */');
+  assert.ok(mobileRailOverride > themeRailLayer, 'mobile rail sizing is corrected after the Obsidian theme layer');
   assert.ok(
-    css.slice(mobileRailOverride).includes('@media (max-width: 720px) {\n  .workspace-sidebar { padding: 0; }\n}'),
-    'mobile sidebar removes desktop outer padding so the brand subtitle is not clipped',
+    css.slice(mobileRailOverride).includes('@media (max-width: 720px) {\n  .workspace-sidebar { padding: 0; }\n  .workspace-sidebar.collapsed .workspace-sidebar-header,\n  .workspace-sidebar:not(.collapsed) .workspace-sidebar-header {\n    box-sizing: border-box;\n    min-height: 56px;\n    padding: 8px 14px;\n  }\n}'),
+    'collapsed and expanded mobile headers reset the 72px desktop theme sizing to fit the 56px mobile rail',
   );
   assert.match(css, /\.workspace-sidebar:not\(\.collapsed\) \.workspace-sidebar-scroll\s*\{\s*display:\s*flex;/,
     'expanded mobile navigation reveals the scroll region regardless of CSS formatting');
