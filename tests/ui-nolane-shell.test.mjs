@@ -71,6 +71,7 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
   assert.match(chat, /data-testid="chat-context-toggle"/);
   assert.match(chat, /data-testid="chat-context-panel"/);
   assert.match(chat, /aria-controls="chat-context-panel"/);
+  assert.match(chat, /aria-label=\{contextOpen \? t\('chat\.hideContext'\) : t\('chat\.showContext'\)\}/);
   assert.ok(chat.includes('hidden={!contextOpen}'));
   assert.match(chat, /workspace-agent/);
   assert.match(chat, /confirmationPolicy/);
@@ -84,6 +85,23 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
   assert.match(chat, /chat-empty-workbench/);
   assert.match(chat, /chat-shortcut-hints/);
   assert.doesNotMatch(chat, /starter-grid|starter-card|data-testid="starter-prompt"/);
+});
+
+test('low-frequency session destinations are progressively disclosed without hiding live controls', () => {
+  const app = read(`${R}/App.tsx`);
+  assert.match(app, /className="chat-session-toolbar" data-testid="chat-session-toolbar"/);
+  assert.match(app, /<details className="chat-session-more" data-testid="chat-session-more">/);
+  assert.match(app, /<summary aria-label=\{t\('chat\.moreActions'\)\}>/);
+  assert.match(app, /setView\('traces'\)/);
+  assert.match(app, /setView\('plans'\)/);
+  assert.match(app, /setShowCheckpoints\(\(v\) => !v\)/);
+  assert.match(app, /data-testid="approval-tray-toggle"/);
+
+  const css = read(`${R}/styles.css`);
+  assert.match(css, /\.chat-session-toolbar \{[^}]*flex-wrap: nowrap/s);
+  assert.match(css, /\.chat-session-more__menu \{/);
+  assert.match(css, /\.workspace-chat-header \{[^}]*flex-wrap: nowrap/s);
+  assert.match(css, /\.chat-context-toggle \{[^}]*flex: 0 0 auto/s);
 });
 
 test('App shell exposes a stable root and sends current route state to persistent navigation', () => {
@@ -142,7 +160,7 @@ test('workspace shell and chat inspector copy is translated in all six sorted lo
     'workspace.approvalAllowAll', 'workspace.approvalConfirmAll', 'workspace.approvalConfirmRisky',
     'workspace.approvalConfirmWrites', 'workspace.approvalAutoSafe',
     'workspace.noRecentActivity', 'workspace.referenceFiles', 'workspace.slashCommands',
-    'chat.hideContext', 'chat.showContext', 'chat.jumpToLatest',
+    'chat.hideContext', 'chat.showContext', 'chat.jumpToLatest', 'chat.moreActions',
   ];
   const locales = ['en', 'vi', 'es', 'fr', 'ja', 'zh'];
   const dictionaries = Object.fromEntries(locales.map((locale) => {
@@ -167,7 +185,7 @@ test('workspace shell and chat inspector copy is translated in all six sorted lo
     'workspace.emptyStateEyebrow', 'workspace.emptyStateDescription',
     'workspace.noRecentActivity', 'workspace.referenceFiles',
     'workspace.slashCommands', 'chat.hideContext', 'chat.showContext',
-    'chat.jumpToLatest',
+    'chat.jumpToLatest', 'chat.moreActions',
   ];
   for (const locale of ['vi', 'es', 'fr', 'ja', 'zh']) {
     for (const key of mustDiffer) {
