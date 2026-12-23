@@ -36,6 +36,7 @@ test('Linux CI generates two-page office fixtures without a full office-suite in
   assert.match(install, /Register the restore pair before moving the source/);
   assert.match(generate, /tests\/fixtures\/gen-office-v087\.py/);
   assert.match(generate, /reportlab==5\.2\.0/);
+  assert.match(generate, /Pillow==13\.0\.0/);
   assert.match(generator, /from reportlab\.pdfgen import canvas/);
   assert.match(generator, /pdf\.showPage\(\)/);
   for (const fixture of [

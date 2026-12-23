@@ -7,7 +7,7 @@ venv="${RUNNER_TEMP:-/tmp}/open-bot-office-fixtures"
 python -m venv "$venv"
 "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir \
   "openpyxl==3.1.5" \
-  "Pillow==11.0.0" \
+  "Pillow==13.0.0" \
   "pikepdf==9.5.2" \
   "msoffcrypto-tool==5.4.2" \
   "reportlab==5.2.0"

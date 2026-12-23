@@ -99,6 +99,7 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /generate-office-test-fixtures\.sh/);
   assert.doesNotMatch(setup, /libreoffice-writer|soffice/);
+  assert.ok(generate.includes('Pillow==13.0.0');
   assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(setup.includes('bubblewrap'));
   assert.match(setup, /command -v bwrap/);
