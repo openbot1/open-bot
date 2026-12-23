@@ -453,7 +453,7 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
       source: 'real Electron renderer over Chromium DevTools Protocol',
       method: 'Run Now UI click followed by one animation frame before the fast notify action settles',
       evidence: liveRunEvidence,
-    }, null, 2) + '\\n');
+    }, null, 2) + '\n');
     await captureScreenshot('automations-live-run-desktop.png');
   }
   await pressKey('End', 35);
