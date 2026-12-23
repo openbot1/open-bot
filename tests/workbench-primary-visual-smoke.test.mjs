@@ -1,0 +1,328 @@
+/**
+ * Full-shell workbench acceptance in a real Electron renderer.
+ *
+ * This is intentionally not a source-contract or component-only test. It boots
+ * the packaged app in a fresh profile, creates the onboarding sample agent,
+ * exercises native disclosure + the session inspector, verifies the mobile
+ * drawer and composer geometry, and captures the complete shell at desktop and
+ * phone dimensions for independent visual review.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
+import { createCdpHarness, isEvalBusy } from './cdp-wait.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const APP_DIR = path.join(REPO, 'apps', 'desktop');
+const JS_TIMEOUT_MS = 15_000;
+const hasDisplay = Boolean(process.env.DISPLAY);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const profileRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-workbench-main-'));
+const userDataDir = path.join(profileRoot, 'profile');
+const xdgDir = path.join(profileRoot, 'xdg');
+fs.mkdirSync(userDataDir, { recursive: true });
+fs.mkdirSync(xdgDir, { recursive: true });
+
+let child = null;
+let ws = null;
+let cdp = null;
+const pageExceptions = [];
+
+async function evalJs(expression) {
+  assert.ok(cdp, 'CDP must be connected before evaluation');
+  return cdp.evalJsStrict(expression, JS_TIMEOUT_MS);
+}
+
+async function waitFor(expression, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      last = await cdp.evalJs(expression);
+      if (!isEvalBusy(last) && last) return last;
+    } catch {
+      // React may be applying a state update or Electron may be navigating.
+    }
+    await sleep(200);
+  }
+  throw new Error('timed out waiting for ' + label + '; last value: ' + String(last));
+}
+
+async function attachCdp() {
+  const portDeadline = Date.now() + CDP_DEADLINE_MS;
+  let port = null;
+  while (Date.now() < portDeadline) {
+    port = readDevToolsPort(userDataDir);
+    if (port !== null) break;
+    await sleep(200);
+  }
+  assert.ok(port, 'Electron did not publish DevToolsActivePort');
+
+  const pageDeadline = Date.now() + CDP_DEADLINE_MS;
+  let pageUrl = null;
+  while (Date.now() < pageDeadline) {
+    try {
+      const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+      const page = targets.find((target) => target.type === 'page' && target.url.includes('index.html'));
+      if (page) {
+        pageUrl = page.webSocketDebuggerUrl;
+        break;
+      }
+    } catch {
+      // Wait for Chromium to publish the page target.
+    }
+    await sleep(200);
+  }
+  assert.ok(pageUrl, 'Electron index.html page target did not appear');
+
+  ws = new WebSocket(pageUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', () => reject(new Error('workbench CDP websocket failed')), { once: true });
+  });
+  cdp = createCdpHarness((message) => ws.send(message), { evaluateTimeoutMs: JS_TIMEOUT_MS });
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method === 'Runtime.exceptionThrown') {
+      pageExceptions.push(JSON.stringify(message.params?.exceptionDetails ?? message).slice(0, 1_000));
+      return;
+    }
+    cdp.handleMessage(message);
+  });
+  await cdp.cdpCall('Runtime.enable');
+  await cdp.waitFor('document.getElementById("root")?.children.length > 0', 30_000, 'React root to mount');
+}
+
+async function launchApp() {
+  assert.ok(fs.existsSync(ELECTRON), 'Electron binary missing at ' + ELECTRON);
+  child = spawn(
+    ELECTRON,
+    ['.', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + userDataDir],
+    {
+      cwd: APP_DIR,
+      env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  child.stderr.on('data', () => {});
+  await attachCdp();
+}
+
+async function clickTestId(testId) {
+  const selector = JSON.stringify('[data-testid="' + testId + '"]');
+  return evalJs('(() => { const element = document.querySelector(' + selector
+    + '); if (!element || element.disabled) return false; element.click(); return true; })()');
+}
+
+async function pressSpaceOn(selector) {
+  const focused = await evalJs('(() => { const element = document.querySelector('
+    + JSON.stringify(selector) + '); if (!element) return false; element.focus(); return document.activeElement === element; })()');
+  assert.equal(focused, true, 'native disclosure summary receives focus');
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32,
+  });
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32,
+  });
+}
+
+async function setViewport(width, height, mobile) {
+  await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: 1, mobile,
+  });
+  await sleep(350);
+  await waitFor('window.innerWidth === ' + width + ' && window.innerHeight === ' + height,
+    5_000, width + 'x' + height + ' viewport');
+}
+
+async function readLayout() {
+  return evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\\\\\\"app-shell\\\\\\\"]");'
+    + 'const sidebar = document.querySelector("[data-testid=\\\\\\\"sidebar\\\\\\\"]");'
+    + 'const controlled = document.getElementById("workspace-sidebar-scroll");'
+    + 'const toggle = document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]");'
+    + 'const chat = document.querySelector("[data-testid=\\\\\\\"chat-workbench\\\\\\\"]");'
+    + 'const composer = document.querySelector(".chat-workbench-main .chat-input");'
+    + 'const inspector = document.querySelector("[data-testid=\\\\\\\"chat-context-panel\\\\\\\"]");'
+    + 'const inspectorButton = document.querySelector("[data-testid=\\\\\\\"chat-context-toggle\\\\\\\"]");'
+    + 'const primary = [...document.querySelectorAll(".workspace-primary-nav .workspace-nav-row")];'
+    + 'const selectedThread = [...document.querySelectorAll(".workspace-conversation-row[aria-current=\\\\\\\"true\\\\\\\"]")];'
+    + 'const composerRect = composer?.getBoundingClientRect();'
+    + 'const inspectorRect = inspector?.getBoundingClientRect();'
+    + 'return { width: window.innerWidth, height: window.innerHeight,'
+    + 'rootPresent: !!root, rootScrollWidth: root?.scrollWidth ?? -1,'
+    + 'sidebarWidth: sidebar?.getBoundingClientRect().width ?? -1,'
+    + 'drawerExpanded: toggle?.getAttribute("aria-expanded") ?? null,'
+    + 'controlledVisible: !!controlled && controlled.getClientRects().length > 0,'
+    + 'chatPresent: !!chat, chatHeading: chat?.querySelector(".workspace-chat-header h2")?.textContent.trim() ?? "",'
+    + 'composerPresent: !!composer, composerVisible: !!composerRect && composerRect.height > 0 && composerRect.top < window.innerHeight,'
+    + 'inspectorExpanded: inspectorButton?.getAttribute("aria-expanded") ?? null,'
+    + 'inspectorHidden: inspector?.hidden ?? true,'
+    + 'inspectorAboveComposer: !!inspectorRect && !!composerRect && inspectorRect.bottom <= composerRect.top + 1,'
+    + 'primaryCount: primary.length, primaryLabels: primary.map((b) => b.getAttribute("aria-label") || b.textContent.trim()),'
+    + 'selectedThreads: selectedThread.length,'
+    + 'composerName: document.querySelector(".chat-input textarea")?.getAttribute("aria-label") ?? null,'
+    + 'pageHorizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
+    + '})()');
+}
+
+async function capture(name) {
+  await cdp.cdpCall('Page.enable');
+  const result = await cdp.cdpCall('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+    fromSurface: true,
+  });
+  assert.ok(result?.data, 'Chromium must return screenshot bytes for ' + name);
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance', 'workbench-main');
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, name);
+  fs.writeFileSync(file, Buffer.from(result.data, 'base64'));
+  assert.ok(fs.statSync(file).size > 5_000, 'full-screen screenshot must contain rendered pixels: ' + name);
+}
+
+async function quitApp() {
+  if (ws) {
+    try { ws.close(); } catch { /* already closed */ }
+    ws = null;
+  }
+  cdp?.clearPending();
+  cdp = null;
+  if (!child) return;
+  const proc = child;
+  child = null;
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  const exited = new Promise((resolve) => proc.once('exit', resolve));
+  proc.kill('SIGTERM');
+  const didExit = await Promise.race([exited.then(() => true), sleep(5_000).then(() => false)]);
+  if (!didExit && proc.exitCode === null && proc.signalCode === null) {
+    proc.kill('SIGKILL');
+    await Promise.race([exited, sleep(2_000)]);
+  }
+}
+
+test.before(async () => {
+  if (!hasDisplay) return;
+  await launchApp();
+});
+
+test.after(async () => {
+  await quitApp();
+  fs.rmSync(profileRoot, { recursive: true, force: true });
+  assert.equal(pageExceptions.length, 0, 'renderer exceptions: ' + pageExceptions.slice(0, 3).join('\n'));
+});
+
+test('real Electron full workbench: desktop, inspector, collapsed and expanded mobile navigation', {
+  skip: !hasDisplay,
+}, async () => {
+  await waitFor('!!document.querySelector(".onboarding")', 30_000, 'fresh-profile onboarding');
+  assert.equal(await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
+    true, 'create a sample agent in the isolated profile');
+  await waitFor('!document.querySelector(".onboarding")'
+    + ' && !!document.querySelector("[data-testid=\\\\\\\"chat-workbench\\\\\\\"]")'
+    + ' && !!document.querySelector(".chat-input textarea")',
+  45_000, 'main chat workbench and composer');
+
+  const desktopLayout = await readLayout();
+  assert.equal(desktopLayout.rootPresent, true, 'application shell is mounted');
+  assert.equal(desktopLayout.chatPresent, true, 'primary chat workbench is mounted');
+  assert.equal(desktopLayout.composerPresent, true, 'composer is present');
+  assert.ok(desktopLayout.composerName, 'composer has an accessible name');
+  assert.equal(desktopLayout.pageHorizontalOverflow, false, 'desktop has no page-level horizontal overflow');
+  assert.equal(desktopLayout.primaryCount, 7, 'seven primary workspace destinations are rendered');
+  assert.ok(desktopLayout.primaryLabels.every(Boolean), 'every primary destination has an accessible name');
+
+  // Exercise the real native disclosure with the keyboard, not .click().
+  assert.equal(await pressSpaceOn('[data-testid="workspace-tools-toggle"]'), undefined);
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"workspace-tools\\\\\\\"]")?.open === true',
+    3_000, 'Tools & destinations disclosure to open by Space');
+  const disclosure = await evalJs('document.querySelector("[data-testid=\\\\\\\"workspace-tools\\\\\\\"]")?.open === true');
+  assert.equal(disclosure, true, 'native disclosure opens using the keyboard');
+  await pressSpaceOn('[data-testid="workspace-tools-toggle"]');
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"workspace-tools\\\\\\\"]")?.open === false',
+    3_000, 'Tools & destinations disclosure to close by Space');
+
+  await setViewport(1440, 900, false);
+  let layout = await readLayout();
+  assert.equal(layout.pageHorizontalOverflow, false, '1440px workbench fits viewport width');
+  assert.equal(layout.inspectorHidden, true, 'session inspector starts collapsed');
+  await capture('workbench-desktop-1440x900.png');
+
+  assert.equal(await clickTestId('chat-context-toggle'), true, 'open session inspector');
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"chat-context-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "true"'
+    + ' && document.querySelector("[data-testid=\\\\\\\"chat-context-panel\\\\\\\"]")?.hidden === false',
+  5_000, 'inspector ARIA and visibility to agree');
+  layout = await readLayout();
+  assert.equal(layout.inspectorExpanded, 'true', 'inspector toggle exposes expanded state');
+  assert.equal(layout.inspectorHidden, false, 'inspector is visible when expanded');
+  await capture('workbench-desktop-inspector-1440x900.png');
+
+  // Close before switching to the narrow viewport, then exercise the real
+  // compact mobile drawer from its initial collapsed state.
+  assert.equal(await clickTestId('chat-context-toggle'), true, 'close session inspector');
+  await setViewport(390, 844, true);
+  let sidebarState = await evalJs('document.querySelector("[data-testid=\\\\\\\"sidebar\\\\\\\"]")?.classList.contains("collapsed")');
+  if (!sidebarState) {
+    assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse phone navigation');
+  }
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "false"',
+    3_000, 'phone drawer to collapse');
+  layout = await readLayout();
+  assert.equal(layout.controlledVisible, false, 'collapsed phone drawer hides the controlled route region');
+  assert.equal(layout.drawerExpanded, 'false', 'collapsed phone drawer exposes aria-expanded=false');
+  assert.equal(layout.pageHorizontalOverflow, false, '390px workbench has no page-level horizontal overflow');
+  assert.equal(layout.composerVisible, true, 'composer remains in the visible phone viewport');
+  await capture('workbench-mobile-collapsed-390x844.png');
+
+  assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'expand phone navigation');
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "true"'
+    + ' && document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0',
+  3_000, 'expanded phone drawer to reveal controlled routes');
+  layout = await readLayout();
+  assert.equal(layout.controlledVisible, true, 'expanded phone drawer reveals routes');
+  assert.equal(layout.drawerExpanded, 'true', 'expanded phone drawer exposes aria-expanded=true');
+  assert.equal(layout.primaryCount, 7, 'expanded drawer exposes all seven primary destinations');
+  await capture('workbench-mobile-drawer-open-390x844.png');
+
+  assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse phone navigation again');
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "false"',
+    3_000, 'phone drawer to collapse again');
+  assert.equal(await clickTestId('chat-context-toggle'), true, 'open inspector on phone');
+  await waitFor('document.querySelector("[data-testid=\\\\\\\"chat-context-panel\\\\\\\"]")?.hidden === false',
+    3_000, 'phone inspector to become visible');
+  layout = await readLayout();
+  assert.equal(layout.pageHorizontalOverflow, false, 'phone inspector does not create page-level horizontal overflow');
+  assert.equal(layout.composerVisible, true, 'phone composer remains visible with inspector open');
+  assert.equal(layout.inspectorAboveComposer, true, 'phone inspector stops above the composer actions');
+  await capture('workbench-mobile-inspector-390x844.png');
+
+  const manifest = {
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    fixture: 'fresh isolated user-data profile with onboarding sample agent',
+    viewport: { desktop: '1440x900', phone: '390x844' },
+    interactions: [
+      'native Tools & Destinations disclosure opened and closed with Space',
+      'session inspector expanded and collapsed with its actual button',
+      'mobile navigation collapsed and expanded with aria-expanded checked against visibility',
+      'composer visibility and page-level horizontal overflow checked on phone',
+    ],
+    screenshots: [
+      'workbench-desktop-1440x900.png',
+      'workbench-desktop-inspector-1440x900.png',
+      'workbench-mobile-collapsed-390x844.png',
+      'workbench-mobile-drawer-open-390x844.png',
+      'workbench-mobile-inspector-390x844.png',
+    ],
+  };
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance', 'workbench-main');
+  fs.writeFileSync(path.join(directory, 'workbench-main.json'), JSON.stringify(manifest, null, 2) + '\n');
+  assert.ok(fs.statSync(path.join(directory, 'workbench-main.json')).size > 500,
+    'review manifest records actual viewport and interaction evidence');
+});
