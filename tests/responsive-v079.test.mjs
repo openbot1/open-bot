@@ -41,7 +41,8 @@ test('responsive: workspace rail, context inspector and stacked panels adapt at 
   assert.ok(css.includes('@media (max-width: 720px)') && css.includes('max-height: 42vh;'), 'expanded mobile navigation is height-bounded');
   assert.ok(css.includes('.workspace-sidebar.collapsed .workspace-sidebar-scroll,') && css.includes('.workspace-sidebar.collapsed .workspace-sidebar-footer { display: none; }'), 'collapsed mobile nav hides its controlled region and footer');
   assert.ok(css.includes('.workspace-sidebar.collapsed { width: 100%; min-width: 0; max-width: 100%; min-height: 56px; max-height: 56px; }'), 'collapsed mobile navigation is a compact 56px header');
-  assert.ok(css.includes('.workspace-sidebar:not(.collapsed) .workspace-sidebar-scroll { display: flex;'), 'expanded mobile navigation reveals the scroll region');
+  assert.match(css, /\.workspace-sidebar:not\(\.collapsed\) \.workspace-sidebar-scroll\s*\{\s*display:\s*flex;/,
+    'expanded mobile navigation reveals the scroll region regardless of CSS formatting');
   assert.ok(css.includes('flex-direction: column;') && css.includes('width: auto;'), 'mobile panels stack and approval tray expands');
 });
 
