@@ -78,12 +78,12 @@ function finalCssRule(source, selector) {
 
 test('Automations and Memory headings, tabs and focus use the unified ink surface', () => {
   assert.match(AUTOMATIONS_CSS, /font-family:\s*var\(--font-display\)/);
-  const automationTab = finalCssRule(AUTOMATIONS_CSS, '.automation-workspace-tab.is-selected');
+  const automationTab = finalCssRule(AUTOMATIONS_CSS, '.automation-workspace-tab.is-selected {');
   assert.match(automationTab, /background:\s*var\(--text\)/);
   assert.match(automationTab, /color:\s*var\(--bg\)/);
   const automationRun = finalCssRule(AUTOMATIONS_CSS, '.automation-run-history-row:hover');
   assert.match(automationRun, /background:\s*var\(--surface-muted\)/);
-  const selectedMemoryTab = finalCssRule(MEMORY_CSS, '.memory-workspace-tab[aria-selected="true"]');
+  const selectedMemoryTab = finalCssRule(MEMORY_CSS, '.memory-workspace-tab[aria-selected="true"] {');
   assert.match(selectedMemoryTab, /background:\s*var\(--text\)/);
   assert.match(selectedMemoryTab, /color:\s*var\(--bg\)/);
   const memoryEntry = finalCssRule(MEMORY_CSS, '.memory-entry-card');
