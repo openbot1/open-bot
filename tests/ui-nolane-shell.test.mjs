@@ -90,8 +90,12 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
 test('low-frequency session destinations are progressively disclosed without hiding live controls', () => {
   const app = read(`${R}/App.tsx`);
   assert.match(app, /className="chat-session-toolbar" data-testid="chat-session-toolbar"/);
-  assert.match(app, /<details className="chat-session-more" data-testid="chat-session-more">/);
-  assert.match(app, /<summary aria-label=\{t\('chat\.moreActions'\)\}>/);
+  assert.match(app, /data-testid="chat-session-more-toggle"/);
+  assert.match(app, /aria-expanded=\{sessionToolsOpen\}/);
+  assert.match(app, /aria-controls="chat-session-more-menu"/);
+  assert.match(app, /hidden=\{!sessionToolsOpen\}/);
+  assert.match(app, /event\.key !== 'Escape'/);
+  assert.match(app, /setSessionToolsOpen\(false\)/);
   assert.match(app, /setView\('traces'\)/);
   assert.match(app, /setView\('plans'\)/);
   assert.match(app, /setShowCheckpoints\(\(v\) => !v\)/);
