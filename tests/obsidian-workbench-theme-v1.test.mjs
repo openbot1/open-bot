@@ -28,7 +28,6 @@ test('Obsidian & Signal tokens override legacy blue without changing system ligh
   const manualLight = finalCssRule(CSS, 'html:root[data-theme="light"] {');
   assert.ok(manualLight.includes('--accent: #17171A;'), 'Manual Light uses the Obsidian ink accent');
   assert.ok(manualLight.includes('--bubble-user: #17171A;'), 'Manual Light uses the Obsidian ink message surface');
-  assert.ok(
   const legacyLightSelector = CSS.lastIndexOf('\n:root[data-theme="light"] {');
   const manualLightSelector = CSS.lastIndexOf('\nhtml:root[data-theme="light"] {');
   assert.ok(
