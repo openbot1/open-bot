@@ -5,6 +5,7 @@ on:
     branches: ["**"]
     paths:
       - "apps/desktop/src/renderer/components/DashboardView.tsx"
+      - "apps/desktop/src/renderer/components/DashboardView.css"
       - "tests/ui-before-after-visual-smoke.test.mjs"
       - ".github/workflows/ui-dashboard-before-after-visual-evidence.yml"
 
@@ -33,6 +34,19 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           path: after
           persist-credentials: false
+      - name: Verify paired before/after checkouts
+        shell: bash
+        run: |
+          before="$(git -C before rev-parse HEAD)"
+          after="$(git -C after rev-parse HEAD)"
+          expected_before="${{ github.event.pull_request.base.sha }}"
+          expected_after="${{ github.event.pull_request.head.sha }}"
+          echo "Before checkout: $before"
+          echo "Expected base: $expected_before"
+          echo "After checkout: $after"
+          echo "Expected PR head: $expected_after"
+          test "$before" = "$expected_before"
+          test "$after" = "$expected_after"
       - name: Setup Node.js 24.24.0 / npm 11.21.3
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
