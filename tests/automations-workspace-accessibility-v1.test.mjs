@@ -139,8 +139,8 @@ test('active executions render as named live rows apart from settled run history
   assert.match(liveRows, /Object\.entries\(running\)/);
   assert.match(liveRows, /persistedAutomationIds\.has\(automationId\)/);
   assert.match(source, /data-testid="automation-live-runs"[\s\S]*?role="region"[\s\S]*?aria-labelledby="automation-live-runs-title"/);
-  assert.match(source, /\\{liveRunRows\\.length > 0 && \\(/);
-  assert.doesNotMatch(source, /tab === 'list' && liveRunRows\\.length/);
+  assert.ok(source.includes('{liveRunRows.length > 0 && ('), 'live rows render regardless of the selected tab');
+  assert.ok(!source.includes("tab === 'list' && liveRunRows.length"), 'live rows are not gated to the List tab');
   assert.match(source, /data-testid="automation-live-run-list"[\s\S]*?aria-live="polite"[\s\S]*?aria-relevant="additions removals"/);
   assert.match(source, /data-testid="automation-live-run-row"/);
   assert.match(source, /automationName\(run\.automationId\)/);
