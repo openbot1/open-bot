@@ -454,7 +454,7 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
       source: 'real Electron renderer over Chromium DevTools Protocol',
       method: 'real Run Now UI click followed by 20ms CDP polling for the React-committed optimistic running DOM; no bridge mocking',
       evidence: liveRunEvidence,
-    }, null, 2) + '\\n');
+    }, null, 2) + '\n');
   }
   await pressKey('End', 35);
   await waitFor(
