@@ -219,7 +219,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'chatLogRole: chat?.querySelector(".chat-body")?.getAttribute("role") ?? "",'
     + 'agentCount: agents.length, agentNames: agents.map((a) => a.getAttribute("aria-label") || ""),'
     + 'starterPromptCount: document.querySelectorAll("[data-testid^=\\\"chat-starter-prompt-\\\"]").length,'
-    + 'hasOldMenu: !!document.querySelector(".sidebar-nav-menu, .sidebar-nav-dropdown"),
+    + 'hasOldMenu: !!document.querySelector(".sidebar-nav-menu, .sidebar-nav-dropdown"),'
     + 'hasStarterCards: !!document.querySelector(".starter-grid, .starter-card") };'
     + '})()');
   assert.ok(initial.shell, 'persistent workspace sidebar is present');
