@@ -848,6 +848,26 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
     ...Object.keys(running),
   ]).size;
 
+  // Active executions are operational state, not historical outcomes.
+  // Render persisted scheduler runs and optimistic local runs in one live
+  // list, deduplicating by automation while the IPC event catches up.
+  const liveRunRows = (() => {
+    const rows = allRuns
+      .filter((run) => run.status === 'running')
+      .map((run) => ({
+        id: run.id,
+        automationId: run.automationId,
+        startedAt: run.startedAt,
+      }));
+    const persistedAutomationIds = new Set(rows.map((run) => run.automationId));
+    for (const [automationId, startedAt] of Object.entries(running)) {
+      if (!persistedAutomationIds.has(automationId)) {
+        rows.push({ id: `local:${automationId}`, automationId, startedAt });
+      }
+    }
+    return rows.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  })();
+
   const selectedBot = bots.find((b) => b.id === botId) ?? null;
 
   return (
@@ -919,6 +939,48 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           <strong className="automation-runtime-stat__value">{historyRows.length}</strong>
         </div>
       </section>
+      {tab === 'list' && liveRunRows.length > 0 && (
+        <section
+          className="automation-live-runs"
+          data-testid="automation-live-runs"
+          role="region"
+          aria-labelledby="automation-live-runs-title"
+        >
+          <div className="automation-live-runs__header">
+            <h3 id="automation-live-runs-title">{t('automations.runStatus.running')}</h3>
+            <span className="automation-live-runs__count">{liveRunRows.length}</span>
+          </div>
+          <ul
+            className="automation-live-runs__list"
+            data-testid="automation-live-run-list"
+            aria-live="polite"
+            aria-relevant="additions removals"
+            aria-atomic="false"
+          >
+            {liveRunRows.map((run) => {
+              const startedAt = new Date(run.startedAt);
+              const startedAtText = Number.isFinite(startedAt.getTime())
+                ? startedAt.toLocaleString(locale)
+                : run.startedAt;
+              return (
+                <li
+                  key={run.id}
+                  className="automation-live-run-row"
+                  data-testid="automation-live-run-row"
+                  data-automation-id={run.automationId}
+                >
+                  <span className="automation-live-run-row__indicator" aria-hidden="true" />
+                  <strong className="automation-live-run-row__name">{automationName(run.automationId)}</strong>
+                  <span className="automation-live-run-row__status">{runStatusText('running')}</span>
+                  <time dateTime={Number.isFinite(startedAt.getTime()) ? run.startedAt : undefined}>
+                    {startedAtText}
+                  </time>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {seedMessage && (
         <p className="success" data-testid="automations-seed-message">{seedMessage}</p>
       )}
