@@ -120,6 +120,21 @@ async function clickTestId(testId) {
     + '); if (!element || element.disabled) return false; element.click(); return true; })()');
 }
 
+async function pressKey(key, virtualKeyCode, textValue) {
+  const event = {
+    key,
+    code: key,
+    windowsVirtualKeyCode: virtualKeyCode,
+    nativeVirtualKeyCode: virtualKeyCode,
+  };
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    ...event,
+    type: 'keyDown',
+    ...(textValue ? { text: textValue, unmodifiedText: textValue } : {}),
+  });
+  await cdp.cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+}
+
 async function capture(name) {
   if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
   await cdp.cdpCall('Page.enable');
@@ -378,8 +393,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   // Exercise the native task disclosure with an actual keyboard Enter press.
   const focusedToolsToggle = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(focusedToolsToggle, true, 'Tools & Destinations disclosure is keyboard focusable');
-  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await pressKey('Enter', 13, '\\r');
   await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
     5_000, 'native disclosure opens from keyboard');
   const searchResult = await evalJs('(() => {'
