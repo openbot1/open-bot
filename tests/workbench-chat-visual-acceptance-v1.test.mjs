@@ -433,10 +433,10 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   // disclosure instead of occupying extra rows under the phone composer.
   const moreSummaryFocused = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(moreSummaryFocused, true, 'secondary session actions summary is keyboard focusable');
-  await pressKey('Enter', 13, '\\r');
+  await pressKey('Enter', 13);
   await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "true"'
     + ' && document.querySelector(".chat-session-more__menu")?.hidden === false',
-    3_000, 'secondary session actions open from keyboard');
+    3_000, 'secondary session actions open from Enter');
   const moreMenu = await evalJs('(() => { const menu = document.querySelector("[data-testid=\\\"chat-session-more\\\"] .chat-session-more__menu"); return { visible: !!menu && menu.getClientRects().length > 0, actions: [...(menu?.querySelectorAll("button") ?? [])].map((button) => button.textContent.trim()), disabled: [...(menu?.querySelectorAll("button") ?? [])].filter((button) => button.disabled).length }; })()');
   assert.equal(moreMenu.visible, true, 'secondary session menu becomes visible');
   assert.equal(moreMenu.actions.length, 3, 'Trace, Plan and Checkpoint actions remain available in the disclosed menu');
@@ -445,6 +445,12 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + ' && document.querySelector(".chat-session-more__menu")?.hidden === true'
     + ' && document.activeElement === document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")',
     3_000, 'secondary session actions close and restore focus on Escape');
+  await pressKey('Space', 32);
+  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "true"',
+    3_000, 'secondary session actions also open from Space');
+  await pressKey('Escape', 27);
+  await waitFor('document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-expanded") === "false"',
+    3_000, 'Space-opened session actions close on Escape');
 
   // Verify the inspector's expanded state tracks its controlled panel.
   const inspectorBefore = await evalJs('document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]")?.getAttribute("aria-expanded")');
