@@ -8,7 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -574,7 +574,8 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   }, null, 2) + '\n');
   const manifest = {
     route: 'chat',
-    revision: process.env.GITHUB_SHA || 'workflow checkout',
+    revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(),
+    eventRevision: process.env.GITHUB_SHA || null,
     runtime: 'real Electron renderer via Chromium DevTools Protocol',
     profile: 'fresh isolated sample-agent profile; no existing user data',
     viewports: { desktop: '1440x900', phone: '390x844' },
