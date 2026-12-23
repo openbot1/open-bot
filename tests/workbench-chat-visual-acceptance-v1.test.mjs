@@ -434,8 +434,12 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'if (!input || input.disabled) return false;'
     + 'const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;'
     + 'setter.call(input, ' + JSON.stringify(lastText) + ');'
-    + 'input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()'),
+    + 'input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return true; })()'),
     true, 'prepare a new arrival while the reader is away from the bottom');
+  await waitFor('document.querySelector(".chat-input textarea")?.value === ' + JSON.stringify(lastText),
+    5_000, 'new arrival text is present in the focused composer');
+  await waitFor('document.activeElement === document.querySelector(".chat-input textarea")',
+    5_000, 'composer is focused before sending the new arrival');
   await pressKey('Enter', 13, '\r');
   await waitFor('document.querySelectorAll(".msg.user").length >= 9 && !document.querySelector(".chat-input textarea")?.disabled',
     25_000, 'new message arrives while reader is browsing older history');
