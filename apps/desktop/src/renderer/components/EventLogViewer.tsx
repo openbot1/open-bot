@@ -29,7 +29,7 @@ import {
 } from './eventLogTimeTravel';
 
 const KIND_COLORS: Record<HarnessEventKindView, string> = {
-  text: '#0369a1',
+  text: '#4E6E6A',
   tool_call: '#7c3aed',
   result: '#15803d',
   error: '#b91c1c',
@@ -39,7 +39,7 @@ const KIND_COLORS: Record<HarnessEventKindView, string> = {
   permission_request: '#be185d',
   permission_denied: '#b91c1c',
   approval_decision: '#15803d',
-  lifecycle: '#475569',
+  lifecycle: '#57534E',
 };
 
 function formatTime(iso: string): string {

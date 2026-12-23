@@ -44,10 +44,10 @@ function formatTokens(n: number): string {
 
 /** Segment colours for the stacked meter bar. */
 const SEGMENT_COLORS: Record<string, string> = {
-  input: '#2563eb',
-  output: '#16a34a',
-  free: '#e8e8e8',
-  over: '#c0392b',
+  input: 'var(--text)',
+  output: '#7A8B6F',
+  free: '#E8E4DB',
+  over: '#C0392B',
 };
 
 /**

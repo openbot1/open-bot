@@ -89,9 +89,9 @@ export function demoFleetV28BudgetPanel(): FleetV28BudgetPanelView {
 
 function meterBarColor(level: FleetV28BudgetRowView['level']): string {
   if (level === 'exceeded' || level === 'critical') return '#c0392b';
-  if (level === 'warning') return '#d97706';
-  if (level === 'watch') return '#2563eb';
-  return '#16a34a';
+  if (level === 'warning') return '#B7791F';
+  if (level === 'watch') return '#8A7A5C';
+  return '#2E7D4F';
 }
 
 export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetPanelView }) {
