@@ -1,0 +1,79 @@
+name: Trace Inspector desktop and phone evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/TraceView.tsx"
+      - "apps/desktop/src/renderer/components/TraceView.css"
+      - "tests/fixtures/trace-view-v1-harness.tsx"
+      - "tests/trace-view-professional-surface-v1.test.mjs"
+      - "tests/trace-view-professional-surface-v1-guards.test.mjs"
+      - ".github/workflows/ui-trace-inspector-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trace-inspector-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trace-inspector:
+    name: Trace Inspector real Electron desktop and phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact pull request head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup Node.js 24
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify synchronized versions, production build and typecheck
+        run: |
+          npm run version:check
+          npm run build
+          npm run typecheck
+      - name: Run Trace Inspector regression guards
+        run: node --test tests/trace-view-professional-surface-v1-guards.test.mjs
+      - name: Exercise production TraceView in real Electron
+        env:
+          TRACE_VIEW_EVIDENCE: "1"
+          TRACE_VIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/trace-view-professional-surface-v1.test.mjs
+      - name: Verify exact-head desktop, phone and manifest evidence
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test -s artifacts/ui-acceptance/trace-inspector/trace-inspector-desktop-1440x900.png
+          test -s artifacts/ui-acceptance/trace-inspector/trace-inspector-phone-390x844.png
+          test -s artifacts/ui-acceptance/trace-inspector/trace-inspector-evidence.json
+          node -e "const fs=require('node:fs'); const p='artifacts/ui-acceptance/trace-inspector/trace-inspector-evidence.json'; const m=JSON.parse(fs.readFileSync(p,'utf8')); if(m.revision !== process.env.EXPECTED_HEAD) process.exit(1); if(m.assertions?.noHorizontalOverflow !== true || m.assertions?.sixSpansPresent !== true) process.exit(1); console.log(JSON.stringify(m.assertions));"
+      - name: Upload Trace Inspector evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trace-inspector-desktop-phone
+          path: artifacts/ui-acceptance/trace-inspector/*
+          if-no-files-found: error
+          retention-days: 14
