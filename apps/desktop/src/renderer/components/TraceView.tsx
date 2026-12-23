@@ -32,6 +32,7 @@ const KIND_LABELS: Record<TraceSpanView['kind'], string> = {
   guardrail: 'Guardrail',
   approval: 'Approval',
   error: 'Error',
+  router: 'Router',
 };
 
 function formatMs(ms: number | null): string {
