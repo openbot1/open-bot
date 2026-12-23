@@ -98,6 +98,16 @@ for (const appDir of ['@open-bot/desktop', 'open-bot']) {
   fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
 }
 
+/* The isolated Chromium profile is passed via --user-data-dir. Seed it too:
+ * Electron builds differ in whether app.getPath('userData') follows XDG or
+ * the explicit profile root, and the smoke must work with either resolution.
+ */
+for (const appDir of ['', '@open-bot/desktop', 'open-bot']) {
+  const dir = path.join(cdpUserDataDir, appDir, 'marketplace');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
+}
+
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
