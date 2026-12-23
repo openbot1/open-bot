@@ -1657,3 +1657,23 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   }
   .chat-session-more.is-open > .chat-session-more__toggle { outline: 1px solid Highlight; }
 }
+
+
+/* Keep sidebar groups in normal document flow inside the scrolling viewport.
+   Shrinking flex children made the empty-conversation copy overlap the Tools
+   disclosure when the desktop sidebar was full. */
+.workspace-sidebar-scroll > .workspace-primary-nav,
+.workspace-sidebar-scroll > .workspace-agents,
+.workspace-sidebar-scroll > .workspace-conversations,
+.workspace-sidebar-scroll > .workspace-tools {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.workspace-conversations .empty {
+  margin: 2px 8px 4px;
+  padding: 10px 0;
+  color: var(--text-dim);
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.45;
+}
