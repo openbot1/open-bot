@@ -1533,7 +1533,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
                 v0.83: while it speaks, the button becomes Stop — it
                 kills the utterance (system engine or browser voice)
                 and resets the state immediately. */}
-            {m.role === 'assistant' && m.text && (
+            {(m.role === 'assistant' || m.role === 'user') && m.text && (
               <div className="msg-actions">
                 <button
                   type="button"
@@ -1550,6 +1550,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
                     ? t(messageCopyState.result === 'copied' ? 'chat.copiedMessage' : 'chat.copyFailed')
                     : t('chat.copyMessage')}
                 </button>
+                {m.role === 'assistant' && (
                 <button
                   type="button"
                   className="msg-action msg-speak"
@@ -1561,6 +1562,7 @@ export default function ChatView({ bot, conversationKey, messages, threadId, sta
                 >
                   {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
                 </button>
+                )}
               </div>
             )}
             {timestamp && (

@@ -27,3 +27,15 @@ test('Model Picker traps Tab and restores focus only to a usable opener', () => 
   assert.match(app, /data-testid="model-picker-cancel"/);
   assert.match(chat, /data-testid="chat-change-model"/);
 });
+
+test('Model Picker retries initial focus after async dialog mount and tracks current refs', () => {
+  assert.match(app, /const modelPickerOpenRef = useRef\(modelPickerOpen\)/);
+  assert.match(app, /modelPickerOpenRef\.current = modelPickerOpen/);
+  assert.match(app, /const focusDialog = \(\): void => \{\s*modelPickerDialogRef\.current\?\.focus\(\);\s*\}/);
+  assert.match(app, /window\.requestAnimationFrame\(focusDialog\)/);
+  assert.match(app, /window\.cancelAnimationFrame\(focusFrame\)/);
+  assert.match(app, /const dialog = modelPickerDialogRef\.current;/);
+  assert.match(app, /if \(modelPickerOpenRef\.current\) return/);
+  assert.match(app, /queueMicrotask\(\(\) => \{/);
+  assert.match(app, /\}, \[modelPickerOpen, selectedBotId, bots\]\)/);
+});

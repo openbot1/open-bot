@@ -1828,3 +1828,17 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   .tool-card-status-running { color: Highlight; }
   .tool-card-status-done { color: CanvasText; }
 }
+
+/* Keep copy actions legible and aligned inside compact user bubbles. */
+.chat-body > .msg.user .msg-actions {
+  justify-content: flex-end;
+}
+.chat-body > .msg.user .msg-action {
+  color: color-mix(in srgb, var(--bubble-user-text) 82%, transparent);
+}
+.chat-body > .msg.user .msg-action:hover,
+.chat-body > .msg.user .msg-action:focus-visible {
+  border-color: color-mix(in srgb, var(--bubble-user-text) 32%, transparent);
+  background: color-mix(in srgb, var(--bubble-user-text) 12%, transparent);
+  color: var(--bubble-user-text);
+}
