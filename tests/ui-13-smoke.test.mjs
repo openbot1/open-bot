@@ -326,12 +326,18 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
     });
     await sleep(250);
+    const desktopGeometry = await evalJsStrict(`(() => { const r = document.querySelector('.command-palette').getBoundingClientRect(); return { left: r.left, right: r.right, viewport: window.innerWidth }; })()`);
+    assert.ok(desktopGeometry.left >= 0 && desktopGeometry.right <= desktopGeometry.viewport,
+      'desktop palette stays inside its viewport: ' + JSON.stringify(desktopGeometry));
     const desktop = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     fs.writeFileSync(path.join(dir, 'command-palette-desktop-1440x900.png'), Buffer.from(desktop.data, 'base64'));
     await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
       width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
     });
     await sleep(250);
+    const mobileGeometry = await evalJsStrict(`(() => { const r = document.querySelector('.command-palette').getBoundingClientRect(); return { left: r.left, right: r.right, viewport: window.innerWidth }; })()`);
+    assert.ok(mobileGeometry.left >= 0 && mobileGeometry.right <= mobileGeometry.viewport,
+      'phone palette stays inside its 390px viewport: ' + JSON.stringify(mobileGeometry));
     const mobile = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     fs.writeFileSync(path.join(dir, 'command-palette-mobile-390x844.png'), Buffer.from(mobile.data, 'base64'));
     await cdp.cdpCall('Emulation.clearDeviceMetricsOverride', {});
