@@ -13,7 +13,7 @@ const TRACE_URL_USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 const TRACE_SECRET_ASSIGNMENT_RE =
   /(?:^|[\s,{;?&"'])[\w.-]*(?:api[_-]?(?:key|token)|apikey|access[_-]?(?:key|token)|auth[_-]?token|refresh[_-]?token|token|secret|password|passwd|pwd|authorization|private[_-]?key|session[_-]?token|signature|passphrase|credential)[\w.-]*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s"',}\]]+)/i;
 
-const TRACE_REDACTED = 'Sensitive details were hidden for safety.';
+export const REDACTED_TRACE_ERROR = 'Sensitive details were hidden for safety.';
 
 /** Redact credential-shaped content from an error before it reaches the UI. */
 export function redactTraceError(value: unknown): string {
@@ -25,7 +25,7 @@ export function redactTraceError(value: unknown): string {
     || TRACE_URL_USERINFO_RE.test(message)
     || TRACE_SECRET_ASSIGNMENT_RE.test(message)
   ) {
-    return TRACE_REDACTED;
+    return REDACTED_TRACE_ERROR;
   }
   return message;
 }
