@@ -53,7 +53,8 @@ test('PAT GitHub E2E uses an isolated Chromium-assigned CDP endpoint', () => {
   assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
   assert.ok(source.includes('childStderr'));
   assert.ok(source.includes('signalAppProcessTree'));
-  assert.ok(source.includes("path.join(cdpUserDataDir, appDir, 'marketplace')"), 'the fake MCP registry is seeded in the isolated Electron profile');
+  assert.ok(source.includes("const mockServer = http.createServer"), 'the PAT E2E starts a local fake GitHub API server');
+  assert.ok(source.includes("OPENBOT_GITHUB_API_BASE: \`http://127.0.0.1:\${mockPort}\`"), 'the Electron profile is configured to use only the isolated local GitHub mock');
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 300'), false);
 });
