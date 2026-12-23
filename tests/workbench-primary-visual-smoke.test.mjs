@@ -281,6 +281,19 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     + ' && !!document.querySelector("[data-testid=\\\"chat-workbench\\\"]")'
     + ' && !!document.querySelector(".chat-input textarea")',
   45_000, 'main chat workbench and composer');
+  const manualLight = await evalJs('(() => {'
+    + 'document.documentElement.setAttribute("data-theme", "light");'
+    + 'const root = getComputedStyle(document.documentElement);'
+    + 'return { accent: root.getPropertyValue("--accent").trim(),'
+    + 'bubbleUser: root.getPropertyValue("--bubble-user").trim() };'
+    + '})()');
+  assert.equal(manualLight.accent.toUpperCase(), '#17171A',
+    'Manual Light accent resolves to Obsidian ink in real Chromium: ' + JSON.stringify(manualLight));
+  assert.equal(manualLight.bubbleUser.toUpperCase(), '#17171A',
+    'Manual Light user surface resolves to Obsidian ink in real Chromium: ' + JSON.stringify(manualLight));
+  await capture('workbench-manual-light-1440x900.png');
+  await evalJs('document.documentElement.removeAttribute("data-theme")');
+
 
   const desktopLayout = await readLayout();
   assert.equal(desktopLayout.rootPresent, true, 'application shell is mounted');
@@ -611,6 +624,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     ],
     primaryRouteEvidence: routeEvidence,
     screenshots: [
+      'workbench-manual-light-1440x900.png',
       'workbench-desktop-1440x900.png',
       'workbench-desktop-inspector-1440x900.png',
       'workbench-mobile-collapsed-390x844.png',
