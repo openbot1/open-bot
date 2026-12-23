@@ -130,6 +130,13 @@ test('run history suppresses active records while live runtime state remains ann
   assert.match(source, /aria-busy=\{isRunning\}/);
 });
 
+test('per-automation recent runs suppress active executions and history count is settled-only', () => {
+  assert.match(source, /const settledRuns = \(runs\[a\.id\] \?\? \[\]\)\.filter\(\(run\) => run\.status !== 'running'\)/);
+  assert.match(source, /\{settledRuns\.length > 0 && \([\s\S]*?settledRuns\.map\(/);
+  assert.doesNotMatch(source, /\{runs\[a\.id\]\.map\(/);
+  assert.match(source, /data-testid="automation-runtime-stat-history"[\s\S]*?historyRows\.length/);
+});
+
 test('Automation run and retry reserve synchronously before invoking IPC', () => {
   assert.match(source, /runningAutomationIdsRef = useRef\(new Set<string>\(\)\)/);
   assert.match(source, /const reserveAutomationRun = \(automationId: string\): boolean =>/);
