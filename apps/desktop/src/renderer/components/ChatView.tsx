@@ -532,11 +532,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   onVoiceErrorRef.current = onVoiceError;
 
   useEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, toolEvents, status]);
-
-  useEffect(() => {
     const firstMessageId = messages[0]?.id ?? null;
     if (firstMessageIdRef.current !== firstMessageId) {
       firstMessageIdRef.current = firstMessageId;
@@ -545,6 +540,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     }
   }, [messages]);
 
+  // Preserve the reader's position while they inspect older messages.
+  // Only follow automatically while the viewport remains near the latest turn.
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
@@ -1397,6 +1394,22 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               <span><kbd>@</kbd>{t('workspace.referenceFiles')}</span>
               <span><kbd>/</kbd>{t('workspace.slashCommands')}</span>
             </div>
+            <section className="chat-starter-prompts" data-testid="chat-starter-prompts"
+              aria-label={t('workspace.starterPrompts')}>
+              <h3>{t('workspace.starterPrompts')}</h3>
+              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-plan"
+                onClick={() => { onInputChange(t('workspace.starterPromptPlan')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span>{t('workspace.starterPromptPlan')}</span><span aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
+                onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span>{t('workspace.starterPromptReview')}</span><span aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
+                onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span>{t('workspace.starterPromptSummarize')}</span><span aria-hidden="true">↗</span>
+              </button>
+            </section>
           </div>
         )}
         {messages.map((m) => (

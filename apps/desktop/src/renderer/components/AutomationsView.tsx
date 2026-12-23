@@ -60,7 +60,7 @@ function asRunList(value: unknown): AutomationRunLike[] {
   return out;
 }
 
-type HistoryStatusFilter = 'all' | 'ok' | 'error' | 'skipped' | 'running';
+type HistoryStatusFilter = 'all' | 'ok' | 'error' | 'skipped';
 
 /** One row of the run-history tab: a stored run, or a run in flight. */
 interface HistoryRow {
@@ -68,7 +68,7 @@ interface HistoryRow {
   automationId: string;
   startedAt: string;
   finishedAt?: string;
-  status: 'ok' | 'error' | 'skipped' | 'running';
+  status: 'ok' | 'error' | 'skipped';
   trigger?: string;
   output?: string;
   error?: string;
@@ -824,26 +824,15 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const automationName = (automationId: string): string =>
     automations.find((a) => a.id === automationId)?.name ?? automationId;
 
-  /** History rows: stored runs plus one synthetic row per in-flight run.
-   * The store appends the `running` record at start and updates that same
-   * id to its final status. An async history refresh can briefly land
-   * after the finished row while the component's local `running` map
-   * is still settling; ANY stored row is therefore authoritative and
-   * suppresses the synthetic fallback. This prevents a completed run
-   * from appearing twice as both a stored row and a stale local marker. */
-  const storedRunAutomationIds = new Set(allRuns.map((r) => r.automationId));
-  const historyRows: HistoryRow[] = [
-    ...Object.entries(running)
-      .filter(([automationId]) => !storedRunAutomationIds.has(automationId))
-      .map(([automationId, startedAt]): HistoryRow => ({
-        id: `running:${automationId}`,
-        automationId,
-        startedAt,
-        status: 'running',
-        trigger: automations.find((a) => a.id === automationId)?.trigger.kind,
-      })),
-    ...allRuns.map((r): HistoryRow => ({ ...r })),
-  ].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+  // Run history is a ledger of settled outcomes. Active executions remain
+  // visible in the live runtime summary and their Run controls, not as rows
+  // mixed into the historical ledger.
+  const historyRows: HistoryRow[] = allRuns
+    .flatMap((run): HistoryRow[] => {
+      if (run.status === 'running') return [];
+      return [{ ...run }];
+    })
+    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 
   const visibleHistoryRows = historyRows.filter(
     (row) =>
@@ -922,7 +911,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         </div>
         <div className="automation-runtime-stat" data-testid="automation-runtime-stat-running">
           <span className="automation-runtime-stat__label">{t('automations.runStatus.running')}</span>
-          <strong className="automation-runtime-stat__value">{runningAutomationCount}</strong>
+          <strong className="automation-runtime-stat__value" aria-live="polite" aria-atomic="true">{runningAutomationCount}</strong>
         </div>
         <div className="automation-runtime-stat" data-testid="automation-runtime-stat-history">
           <span className="automation-runtime-stat__label">{t('automations.historyTab')}</span>
@@ -1559,7 +1548,6 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                 <option value="ok">{t('automations.runStatus.ok')}</option>
                 <option value="error">{t('automations.runStatus.error')}</option>
                 <option value="skipped">{t('automations.runStatus.skipped')}</option>
-                <option value="running">{t('automations.runStatus.running')}</option>
               </select>
             </label>
           </div>

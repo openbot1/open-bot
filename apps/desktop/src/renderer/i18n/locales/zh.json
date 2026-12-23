@@ -9642,6 +9642,10 @@
   "workspace.snapshot": "快照",
   "workspace.snapshotCreate": "创建快照",
   "workspace.snapshotRestore": "恢复快照",
+  "workspace.starterPromptPlan": "将目标拆解为步骤，并明确验收标准",
+  "workspace.starterPromptReview": "检查此工作区中的风险和可快速改进之处",
+  "workspace.starterPromptSummarize": "总结当前状态并建议下一步",
+  "workspace.starterPrompts": "从一项任务开始",
   "workspace.title": "工作区",
   "workspace.toolCalls": "工具调用"
 }

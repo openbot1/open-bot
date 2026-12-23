@@ -9642,6 +9642,10 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Chụp snapshot",
   "workspace.snapshotRestore": "Khôi phục snapshot",
+  "workspace.starterPromptPlan": "Chia mục tiêu thành các bước và tiêu chí hoàn thành rõ ràng",
+  "workspace.starterPromptReview": "Rà soát workspace để tìm rủi ro và cải tiến nhanh",
+  "workspace.starterPromptSummarize": "Tóm tắt trạng thái hiện tại và đề xuất bước tiếp theo",
+  "workspace.starterPrompts": "BẮT ĐẦU VỚI MỘT TÁC VỤ",
   "workspace.title": "Workspace",
   "workspace.toolCalls": "Lượt gọi công cụ"
 }

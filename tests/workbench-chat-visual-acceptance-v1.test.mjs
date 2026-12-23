@@ -199,6 +199,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   });
   await sleep(500);
 
+  let paletteAxNodes = [];
   const initial = await evalJs('(() => {'
     + 'const shell = document.querySelector(".workspace-sidebar");'
     + 'const chat = document.querySelector("[data-testid=\\\"chat-workbench\\\"]");'
@@ -217,7 +218,8 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'sessionToolbar: !!document.querySelector("[data-testid=\\\"chat-session-toolbar\\\"]"),'
     + 'chatLogRole: chat?.querySelector(".chat-body")?.getAttribute("role") ?? "",'
     + 'agentCount: agents.length, agentNames: agents.map((a) => a.getAttribute("aria-label") || ""),'
-    + 'hasOldMenu: !!document.querySelector(".sidebar-nav-menu, .sidebar-nav-dropdown"),'
+    + 'starterPromptCount: document.querySelectorAll("[data-testid^=\\\"chat-starter-prompt-\\\"]").length,'
+    + 'hasOldMenu: !!document.querySelector(".sidebar-nav-menu, .sidebar-nav-dropdown"),
     + 'hasStarterCards: !!document.querySelector(".starter-grid, .starter-card") };'
     + '})()');
   assert.ok(initial.shell, 'persistent workspace sidebar is present');
@@ -232,7 +234,19 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.equal(initial.sessionToolbar, true, 'session actions use a dedicated compact toolbar');
   assert.ok(initial.agentCount > 0, 'the workbench renders the sample agent');
   assert.ok(initial.agentNames.every((name) => name.trim()), 'every agent selection control has a useful accessible name');
+  assert.equal(initial.starterPromptCount, 3, 'empty Chat exposes three curated, actionable starter prompts');
   assert.equal(initial.chatLogRole, 'log', 'conversation history is exposed as a live log');
+  await capture('workbench-chat-empty-starter-prompts-1440x900.png');
+  assert.equal(await clickTestId('chat-starter-prompt-review'), true, 'starter prompt is an actual composer action');
+  await waitFor('document.querySelector(".chat-input textarea")?.value.includes("workspace")', 5_000,
+    'starter prompt text inserted into the composer');
+  assert.equal(await evalJs('document.activeElement === document.querySelector(".chat-input textarea")'), true,
+    'starter prompt returns focus to the composer');
+  assert.equal(await evalJs('document.querySelectorAll(".msg").length'), 0,
+    'starter prompt insertion never sends a message automatically');
+  await evalJs('(() => { const input = document.querySelector(".chat-input textarea"); if (!input) return false;'
+    + 'const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;'
+    + 'setter.call(input, ""); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
   assert.equal(initial.hasOldMenu, false, 'rejected icon-only navigation is absent');
   assert.equal(initial.hasStarterCards, false, 'rejected starter-card grid is absent');
 
@@ -263,6 +277,51 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   for (const name of initial.agentNames) {
     assert.ok(hasAx('button', name), 'Chromium AX exposes the named agent selector: ' + name);
   }
+
+  await evalJs('document.querySelector(".chat-input textarea")?.focus()');
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyDown', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75, modifiers: 2,
+  });
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75, modifiers: 2,
+  });
+  await waitFor('!!document.querySelector("[data-testid=\\\"command-palette\\\"]")', 5_000,
+    'command palette opens from Ctrl+K');
+  const paletteSemantics = await evalJs('(() => {'
+    + 'const dialog = document.querySelector("[data-testid=\\\"command-palette\\\"]");'
+    + 'const input = document.querySelector("[data-testid=\\\"command-palette-input\\\"]");'
+    + 'const list = document.getElementById("command-palette-options");'
+    + 'const active = input?.getAttribute("aria-activedescendant");'
+    + 'return { dialogRole: dialog?.getAttribute("role") ?? "", modal: dialog?.getAttribute("aria-modal") ?? "",'
+    + 'labelledBy: dialog?.getAttribute("aria-labelledby") ?? "", inputRole: input?.getAttribute("role") ?? "",'
+    + 'controls: input?.getAttribute("aria-controls") ?? "", active, activeRole: active ? document.getElementById(active)?.getAttribute("role") ?? "" : "",'
+    + 'listRole: list?.getAttribute("role") ?? "" };'
+    + '})()');
+  assert.equal(paletteSemantics.dialogRole, 'dialog', 'palette is a semantic dialog');
+  assert.equal(paletteSemantics.modal, 'true', 'palette is announced as modal');
+  assert.equal(paletteSemantics.labelledBy, 'command-palette-title', 'palette has a programmatic title');
+  assert.equal(paletteSemantics.inputRole, 'combobox', 'palette query uses combobox semantics');
+  assert.equal(paletteSemantics.controls, 'command-palette-options', 'combobox identifies the result listbox');
+  assert.ok(paletteSemantics.active, 'combobox identifies the active result');
+  assert.equal(paletteSemantics.activeRole, 'option', 'active palette item is an option');
+  assert.equal(paletteSemantics.listRole, 'listbox', 'palette results expose a listbox');
+  const paletteAx = await cdp.cdpCall('Accessibility.getFullAXTree');
+  paletteAxNodes = normalizeAx(paletteAx.nodes);
+  assert.ok(paletteAxNodes.some((node) => node.role === 'dialog' && node.name.length > 0),
+    'Chromium AX tree exposes a named command dialog');
+  assert.ok(paletteAxNodes.some((node) => node.role === 'combobox' && node.name.length > 0),
+    'Chromium AX tree exposes the named command combobox');
+  assert.ok(paletteAxNodes.some((node) => node.role === 'listbox'),
+    'Chromium AX tree exposes the command results listbox');
+  await capture('workbench-command-palette-desktop-1440x900.png');
+  await pressKey('ArrowDown', 40);
+  await waitFor('document.querySelector("[data-testid=\\\"command-palette-input\\\"]")?.getAttribute("aria-activedescendant") !== '
+    + JSON.stringify(paletteSemantics.active), 3_000, 'active option follows keyboard navigation');
+  await pressKey('Escape', 27);
+  await waitFor('!document.querySelector("[data-testid=\\\"command-palette\\\"]")', 5_000,
+    'Escape closes the command palette');
+  assert.equal(await evalJs('document.activeElement === document.querySelector(".chat-input textarea")'), true,
+    'closing command palette restores focus to the prior composer control');
 
   // Exercise actual conversation lifecycle in the isolated Electron profile:
   // create -> rename -> search/select -> delete with an accessible alert dialog.
@@ -341,6 +400,53 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   const createdRowSelector = '.workspace-conversation-wrap[data-thread-id=' + JSON.stringify(createdThreadId) + ']';
   await waitFor('!!document.querySelector(' + JSON.stringify(createdRowSelector) + ')',
     10_000, 'new conversation row with the exact persisted identity');
+
+  assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(createdRowSelector)
+    + '); if (!row) return false; row.click(); return true; })()'), true,
+    'select a clean thread for the scroll-follow interaction test');
+  await waitFor('!!document.querySelector(' + JSON.stringify(createdRowSelector + '.active') + ')',
+    5_000, 'new thread selected before scroll-follow test turns');
+  const scrollSeedText = 'Scroll-follow acceptance keeps the reader position stable while new activity arrives. ';
+  for (let index = 0; index < 8; index += 1) {
+    const text = scrollSeedText.repeat(3) + 'Turn ' + (index + 1) + '.';
+    assert.equal(await evalJs('(() => { const input = document.querySelector(".chat-input textarea");'
+      + 'if (!input || input.disabled) return false;'
+      + 'const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;'
+      + 'setter.call(input, ' + JSON.stringify(text) + ');'
+      + 'input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return true; })()'),
+      true, 'enter a real scroll-follow interaction turn ' + (index + 1));
+    await pressKey('Enter', 13, '\r');
+    await waitFor('document.querySelectorAll(".msg.user").length >= ' + (index + 1)
+      + ' && !document.querySelector(".chat-input textarea")?.disabled',
+      25_000, 'scroll-follow turn ' + (index + 1) + ' to settle in the isolated local profile');
+  }
+  assert.equal(await evalJs('(() => { const body = document.querySelector(".chat-body");'
+    + 'return !!body && body.scrollHeight > body.clientHeight + 40; })()'), true,
+    'a long local conversation creates a scrollable history region');
+  await evalJs('(() => { const body = document.querySelector(".chat-body"); if (!body) return false;'
+    + 'body.scrollTop = 0; body.dispatchEvent(new Event("scroll", { bubbles: true })); return true; })()');
+  await waitFor('!!document.querySelector("[data-testid=\\\"chat-jump-to-latest\\\"]")',
+    3_000, 'Jump to latest appears when reader leaves the bottom');
+  assert.equal(await evalJs('document.querySelector(".chat-body")?.scrollTop <= 1'), true,
+    'reader is inspecting the oldest part of the conversation');
+  const lastText = scrollSeedText.repeat(3) + 'New arrival while reading older turns.';
+  assert.equal(await evalJs('(() => { const input = document.querySelector(".chat-input textarea");'
+    + 'if (!input || input.disabled) return false;'
+    + 'const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;'
+    + 'setter.call(input, ' + JSON.stringify(lastText) + ');'
+    + 'input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()'),
+    true, 'prepare a new arrival while the reader is away from the bottom');
+  await pressKey('Enter', 13, '\r');
+  await waitFor('document.querySelectorAll(".msg.user").length >= 9 && !document.querySelector(".chat-input textarea")?.disabled',
+    25_000, 'new message arrives while reader is browsing older history');
+  const readerPosition = await evalJs('(() => { const body = document.querySelector(".chat-body");'
+    + 'return { scrollTop: body?.scrollTop ?? -1, jumpVisible: !!document.querySelector("[data-testid=\\\"chat-jump-to-latest\\\"]") }; })()');
+  assert.ok(readerPosition.scrollTop <= 1, 'new message must not yank reader to latest: ' + JSON.stringify(readerPosition));
+  assert.equal(readerPosition.jumpVisible, true, 'Jump to latest remains when new messages arrive off-bottom');
+  assert.equal(await clickTestId('chat-jump-to-latest'), true, 'jump back to latest conversation turn');
+  await waitFor('document.querySelector(".chat-body")?.scrollHeight - document.querySelector(".chat-body")?.scrollTop - document.querySelector(".chat-body")?.clientHeight <= 2'
+    + ' && !document.querySelector("[data-testid=\\\"chat-jump-to-latest\\\"]")',
+    3_000, 'Jump to latest restores automatic following');
   assert.equal(await evalJs('(() => { const row = document.querySelector(' + JSON.stringify(createdRowSelector) + ');'
     + 'const rename = row?.querySelector(".workspace-conversation-actions button[aria-label]");'
     + 'if (!rename) return false; rename.click(); return true; })()'),
@@ -612,6 +718,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(path.join(output, 'workbench-chat-accessibility-tree.json'), JSON.stringify({
     chat: populatedChatAxNodes,
+    commandPalette: paletteAxNodes,
     deletionDialog: dialogAxNodes,
   }, null, 2) + '\n');
   const manifest = {
@@ -629,10 +736,15 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
       'mobile drawer scroll container and all primary routes',
       'mobile inspector does not overlap the composer',
       'named composer and live conversation log',
+      'starter prompts insert editable text without sending and restore composer focus',
+      'command palette dialog / combobox / listbox semantics, active-descendant and focus return',
+      'Chat scroll-follow preserves the reader position while new messages arrive',
       'populated Chat transcript hydrated from persisted BotMemory (no mock DOM)',
       'rejected icon menu and starter-card layout absent',
     ],
     screenshots: [
+      'workbench-chat-empty-starter-prompts-1440x900.png',
+      'workbench-command-palette-desktop-1440x900.png',
       'workbench-chat-desktop-1440x900.png',
       'workbench-chat-desktop-inspector-1440x900.png',
       'workbench-chat-mobile-collapsed-390x844.png',

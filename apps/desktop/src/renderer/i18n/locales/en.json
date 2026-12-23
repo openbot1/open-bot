@@ -9642,6 +9642,10 @@
   "workspace.snapshot": "Snapshot",
   "workspace.snapshotCreate": "Take snapshot",
   "workspace.snapshotRestore": "Restore snapshot",
+  "workspace.starterPromptPlan": "Break a goal into steps with clear acceptance criteria",
+  "workspace.starterPromptReview": "Review this workspace for risks and quick wins",
+  "workspace.starterPromptSummarize": "Summarize the current state and recommend the next step",
+  "workspace.starterPrompts": "START WITH A TASK",
   "workspace.title": "Workspaces",
   "workspace.toolCalls": "Tool calls"
 }

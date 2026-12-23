@@ -114,9 +114,17 @@ export default function CommandPalette({
   const [automations, setAutomations] = useState<Array<{ id: string; name: string }>>([]);
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    const activeElement = document.activeElement;
+    previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null;
     inputRef.current?.focus();
+    return () => {
+      const previous = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (previous?.isConnected) previous.focus();
+    };
   }, []);
 
   useEffect(() => {
@@ -350,77 +358,67 @@ export default function CommandPalette({
   ];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-label={t('palette.title')}
-        data-testid="command-palette"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <input
-          ref={inputRef}
-          type="search"
-          value={query}
-          data-testid="command-palette-input"
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActiveIndex(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              onClose();
-              return;
-            }
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault();
-              if (items.length === 0) return;
-              const dir = e.key === 'ArrowDown' ? 1 : -1;
-              setActiveIndex((prev) => (prev + dir + items.length) % items.length);
-              return;
-            }
-            if (e.key === 'Enter' && items.length > 0) {
-              e.preventDefault();
-              const item = items[active];
-              if (item) runItem(item);
-            }
-          }}
-          placeholder={t('palette.placeholder')}
-          aria-label={t('palette.placeholder')}
-        />
-        <div className="palette-list" onMouseMove={() => { pointerMovedRef.current = true; }}>
-          {items.length === 0 && <div className="palette-empty">{t('palette.empty')}</div>}
+    <div className="command-palette-backdrop" onClick={onClose}>
+      <section className="command-palette" role="dialog" aria-modal="true"
+        aria-labelledby="command-palette-title" data-testid="command-palette"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === 'Tab') { event.preventDefault(); inputRef.current?.focus(); }
+        }}>
+        <header className="command-palette-header">
+          <div><span className="command-palette-eyebrow">OPEN-BOT</span><h2 id="command-palette-title">{t('palette.title')}</h2></div>
+          <kbd>Esc</kbd>
+        </header>
+        <div className="command-palette-search">
+          <span aria-hidden="true">⌕</span>
+          <input ref={inputRef} className="command-palette-input" type="search" role="combobox"
+            aria-autocomplete="list" aria-controls="command-palette-options" aria-expanded="true"
+            aria-activedescendant={items.length > 0 ? `command-palette-option-${active}` : undefined}
+            value={query} data-testid="command-palette-input"
+            onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (items.length === 0) return;
+                const direction = event.key === 'ArrowDown' ? 1 : -1;
+                setActiveIndex((previous) => (previous + direction + items.length) % items.length);
+                return;
+              }
+              if (event.key === 'Enter' && items.length > 0) {
+                event.preventDefault();
+                const item = items[active];
+                if (item) runItem(item);
+              }
+            }}
+            placeholder={t('palette.placeholder')} aria-label={t('palette.placeholder')} />
+        </div>
+        <div id="command-palette-options" className="palette-list" role="listbox"
+          aria-label={t('palette.title')} onMouseMove={() => { pointerMovedRef.current = true; }}>
+          {items.length === 0 && <div className="palette-empty" role="status">{t('palette.empty')}</div>}
           {groups.map((group) => {
-            const rows = items
-              .map((item, index) => ({ item, index }))
-              .filter(({ item }) => item.group === group.id);
+            const rows = items.map((item, index) => ({ item, index })).filter(({ item }) => item.group === group.id);
             if (rows.length === 0) return null;
             return (
-              <div key={group.id}>
-                <div className="palette-group">{group.title}</div>
+              <div key={group.id} role="group" aria-label={group.title}>
+                <div className="palette-group" aria-hidden="true">{group.title}</div>
                 {rows.map(({ item, index }) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="option"
-                    aria-selected={index === active}
+                  <button key={item.key} id={`command-palette-option-${index}`} type="button"
+                    role="option" tabIndex={-1} aria-selected={index === active}
                     className={`palette-item${index === active ? ' active' : ''}`}
+                    onMouseDown={(event) => event.preventDefault()}
                     onMouseEnter={() => { if (pointerMovedRef.current) setActiveIndex(index); }}
-                    onClick={() => runItem(item)}
-                  >
+                    onClick={() => runItem(item)}>
                     <span className="palette-item-label">{item.label}</span>
-                    {item.description ? (
-                      <span className="palette-item-desc">{item.description}</span>
-                    ) : null}
+                    {item.description ? <span className="palette-item-desc">{item.description}</span> : null}
                   </button>
                 ))}
               </div>
             );
           })}
         </div>
-        <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
-      </div>
+        <footer className="command-palette-footer"><span>{t('palette.hint')}</span><kbd>↑</kbd><kbd>↓</kbd><kbd>Enter</kbd></footer>
+      </section>
     </div>
   );
 }

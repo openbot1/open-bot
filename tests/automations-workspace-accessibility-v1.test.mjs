@@ -112,9 +112,17 @@ test('Automation run-now control exposes and enforces its in-flight state', () =
   assert.match(source, /isRunning \? t\('automations\.runStatus\.running'\) : t\('automations\.runNow'\)/);
 });
 
-test('history prefers any persisted run over the local in-flight placeholder', () => {
-  assert.match(source, /const storedRunAutomationIds = new Set\(allRuns\.map\(\(r\) => r\.automationId\)\)/);
-  assert.match(source, /filter\(\(\[automationId\]\) => !storedRunAutomationIds\.has\(automationId\)\)/);
+test('run history suppresses active records while live runtime state remains announced', () => {
+  const historyStart = source.indexOf('const historyRows: HistoryRow[]');
+  const historyEnd = source.indexOf('const visibleHistoryRows', historyStart);
+  const history = source.slice(historyStart, historyEnd);
+  assert.match(history, /flatMap/);
+  assert.match(history, /run\.status === 'running'/);
+  assert.doesNotMatch(history, /status:\s*'running'/);
+  assert.doesNotMatch(source, /<option value="running">/);
+  assert.match(source, /data-testid="automation-runtime-stat-running"[\s\S]*aria-live="polite"/);
+  assert.match(source, /allRuns\.filter\(\(run\) => run\.status === 'running'\)/);
+  assert.match(source, /aria-busy=\{isRunning\}/);
 });
 
 test('Automation run and retry reserve synchronously before invoking IPC', () => {

@@ -9642,6 +9642,10 @@
   "workspace.snapshot": "スナップショット",
   "workspace.snapshotCreate": "スナップショットを作成",
   "workspace.snapshotRestore": "スナップショットを復元",
+  "workspace.starterPromptPlan": "目標を明確な完了条件付きの手順に分解する",
+  "workspace.starterPromptReview": "このワークスペースのリスクとすぐできる改善点を確認する",
+  "workspace.starterPromptSummarize": "現在の状態を要約し、次の一手を提案する",
+  "workspace.starterPrompts": "タスクから始める",
   "workspace.title": "ワークスペース",
   "workspace.toolCalls": "ツール呼び出し"
 }

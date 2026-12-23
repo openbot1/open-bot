@@ -73,6 +73,9 @@ const automationsSrc = read(path.join(renderer, 'components/AutomationsView.tsx'
 const bannerSrc = read(path.join(renderer, 'components/AppErrorBanner.tsx'));
 const a2aAlertSrc = read(path.join(renderer, 'components/A2aPersistAlert.tsx'));
 const cssSrc = read(path.join(renderer, 'styles.css'));
+const allLocaleSources = ['en', 'vi', 'es', 'fr', 'ja', 'zh'].map((locale) =>
+  read(path.join(renderer, 'i18n', 'locales', `${locale}.json`)),
+);
 const mainSrc = read(path.join(repo, 'apps/desktop/src/main/main.ts'));
 const botFormSrc = read(path.join(renderer, 'components/BotForm.tsx'));
 const coreTypesSrc = read(path.join(repo, 'packages/core/src/types.ts'));
@@ -281,6 +284,16 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(earlyReturnAt !== -1 && insertEffectAt !== -1 && insertEffectAt < earlyReturnAt, 'the externalInsert effect must be above the early return');
   assert.ok(paletteSrc.includes('data-testid="command-palette"'), 'palette must be testable');
   assert.ok(paletteSrc.includes('data-testid="command-palette-input"'), 'palette input must be testable');
+  assert.ok(paletteSrc.includes('aria-modal="true"'), 'palette is announced as a modal dialog');
+  assert.ok(paletteSrc.includes('role="combobox"'), 'palette search has combobox semantics');
+  assert.ok(paletteSrc.includes('role="listbox"'), 'palette results expose a listbox');
+  assert.ok(paletteSrc.includes('aria-activedescendant'), 'active option is announced from the focused query');
+  assert.ok(paletteSrc.includes('previousFocusRef'), 'closing palette restores prior focus');
+  assert.ok(cssSrc.includes('.command-palette-backdrop'), 'palette has a dedicated visual surface');
+  assert.ok(chatSrc.includes('data-testid="chat-starter-prompts"'), 'empty Chat offers optional starter prompts');
+  for (const key of ['workspace.starterPrompts', 'workspace.starterPromptPlan', 'workspace.starterPromptReview', 'workspace.starterPromptSummarize']) {
+    assert.ok(allLocaleSources.every((locale) => locale.includes(key)), key + ' is localized in all app locales');
+  }
   assert.ok(paletteSrc.includes('listSlashCommands'), 'palette loads slash commands from the registry');
   assert.ok(paletteSrc.includes("t('palette.bots')"), 'palette groups bots');
   assert.ok(paletteSrc.includes("t('palette.commands')"), 'palette groups slash commands');

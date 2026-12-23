@@ -9642,6 +9642,10 @@
   "workspace.snapshot": "Instantané",
   "workspace.snapshotCreate": "Prendre un instantané",
   "workspace.snapshotRestore": "Restaurer l’instantané",
+  "workspace.starterPromptPlan": "Décomposez un objectif en étapes avec des critères d’acceptation clairs",
+  "workspace.starterPromptReview": "Examinez cet espace de travail pour repérer les risques et les améliorations rapides",
+  "workspace.starterPromptSummarize": "Résumez l’état actuel et recommandez la prochaine étape",
+  "workspace.starterPrompts": "COMMENCER PAR UNE TÂCHE",
   "workspace.title": "Espaces de travail",
   "workspace.toolCalls": "Appels d’outils"
 }
