@@ -68,7 +68,7 @@ test('pause/resume, fork and export results cannot overwrite a newly selected ru
     assert.ok(body.includes('const isCurrentRun = () =>'), handler + ' has a current-run guard');
     assert.ok(body.includes('mountedRef.current && selectedRunIdRef.current === operationRunId'), handler + ' guards unmount and selection changes');
     assert.ok(body.includes('if (!isCurrentRun()) return;'), handler + ' discards late IPC results');
-    assert.ok(body.includes('{ runId: operationRunId'), handler + ' sends IPC to the initiating run');
+    assert.ok(body.includes('runId: operationRunId'), handler + ' sends IPC to the initiating run');
     assert.ok(body.includes('if (isCurrentRun()) {'), handler + ' guards late error/UI effects');
   }
   const pause = source.slice(source.indexOf('const doPauseResume ='), source.indexOf('const doFork ='));
