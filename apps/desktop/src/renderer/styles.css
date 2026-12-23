@@ -1887,23 +1887,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .sidebar .bot-status.running { color: var(--signal); }
 .bot-status.idle { color: var(--rail-dim); }
 .sidebar .sidebar-note { color: var(--rail-dim) !important; line-height: 1.5; padding: 0 8px; }
-.sidebar-nav-dropdown {
-  background: var(--rail-raised); border: 1px solid #2A2A2E;
-  border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
-}
-.nav-item { color: var(--rail-text); border-radius: 10px; }
-.nav-item:hover { background: var(--rail-hover); }
-.nav-item .icon { color: var(--rail-dim); }
-.nav-item:hover .icon { color: var(--rail-text); }
-.nav-group-label { color: var(--rail-dim); letter-spacing: 0.14em; font-size: 10.5px; }
-.nav-empty { color: var(--rail-dim); }
-.bot-actions-menu {
-  background: var(--rail-raised); border: 1px solid #2A2A2E;
-  border-radius: 14px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
-}
-.bot-actions-menu button { color: var(--rail-text); border-radius: 9px; }
-.bot-actions-menu button:hover { background: var(--rail-hover); }
-.bot-actions-menu button.danger { color: #F0A49A; }
+
 
 /* --- Chat --- */
 .main { background: var(--bg-chat); }
@@ -1916,21 +1900,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   border-radius: 999px; background-color: var(--surface-muted);
   padding: 6px 28px 6px 12px; max-width: 170px;
 }
-.chat-empty { text-align: left; max-width: 760px; padding: 48px 24px 32px; }
-.chat-empty .empty-avatar { margin: 0 0 var(--space-5); border-radius: 14px; }
-.chat-empty h2 {
-  font-family: var(--font-display); font-weight: 550;
-  font-size: 42px; line-height: 1.12; letter-spacing: -0.02em;
-  margin: 0 0 var(--space-3);
-}
-.chat-empty p { font-size: 15px; margin: 0 0 var(--space-6); }
-.starter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.starter-card {
-  background: var(--bg-panel); border: none; border-radius: 16px;
-  padding: 18px; box-shadow: var(--shadow-soft); line-height: 1.5;
-  transition: transform 120ms ease, box-shadow 120ms ease;
-}
-.starter-card:hover { background: var(--bg-panel); transform: translateY(-1px); box-shadow: var(--shadow-pop); }
+
 .msg.user { border-radius: 18px 18px 6px 18px; padding: 11px 16px; }
 .msg.assistant { background: transparent; padding: 4px 2px; }
 .chat-body > .msg.assistant { width: 100%; max-width: var(--content-max); }
@@ -1989,15 +1959,14 @@ progress::-moz-progress-bar { background: var(--accent); }
 .onboarding-path { background: var(--bg-panel); border-radius: 12px; padding: 10px 12px; }
 
 @media (max-width: 720px) {
-  .starter-grid { grid-template-columns: minmax(0, 1fr); }
   .chat-empty h2 { font-size: 34px; }
   .panel h2, .onboarding h2 { font-size: 27px; }
   .panel { padding: 16px; }
   .chat-input { padding: 8px 12px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .starter-card, .btn { transition: none; }
-  .starter-card:hover, .btn:active:not(:disabled) { transform: none; }
+  .btn { transition: none; }
+  .btn:active:not(:disabled) { transform: none; }
 }
 
 /* Obsidian critique round 2 (real screenshots 23/12): tools view had no
@@ -2037,7 +2006,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .memory-workspace-tab[aria-selected="true"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .badge { color: var(--text); }
 @media (forced-colors: active) {
-  .card, .starter-card, .composer-box, .dashboard-section, .memory-entry-card { border: 1px solid CanvasText; }
+  .card, .composer-box, .dashboard-section, .memory-entry-card { border: 1px solid CanvasText; }
   .sidebar .bot-item.active { outline: 1px solid Highlight; }
 }
 
@@ -2236,3 +2205,24 @@ progress::-moz-progress-bar { background: var(--accent); }
   }
 }
 
+
+
+/* Phone session toolbar: keep all disclosure controls within one compact row. */
+@media (max-width: 720px) {
+  .chat-session-toolbar {
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 8px;
+  }
+  .chat-session-toolbar > .btn,
+  .chat-session-toolbar > button,
+  .chat-session-more__toggle {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 9px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .chat-session-more__toggle { padding: 0 8px; }
+  .chat-session-toolbar .badge { padding: 2px 6px; }
+}
