@@ -4,7 +4,7 @@
 >
 > Replacement direction: a persistent, text-first desktop workbench. Keep core workspaces visible; separate agent and conversation lists with independent search; place secondary destinations in a searchable native disclosure organized around user tasks (Build, Operate, Connect, Observe, Automate); center the chat reading surface; provide a contextual session inspector that can be hidden without losing the main workspace. Preserve existing IPC/provider behavior and the reader-position-aware streaming behavior. Use real state, real labels and native controls; do not show unimplemented shortcuts or placeholder actions.
 >
-> Active implementation branch: `ui/workbench-replacement-20261222` (based directly on main `50dad041db98ce4a1d13b09c84de2169f8f33c02`). This direction is still **proposed / Draft / HOLD** until exact-head CI, an independent review, and desktop visual + keyboard/screen-reader acceptance pass. Source inspection is not a substitute for real Electron screenshots or interaction testing.
+> Active implementation branch: `ui/workbench-replacement-20261222` (based directly on main `9d0a8299e9e1699f24f74be0d783c16d9cd3c820`). This direction is still **proposed / Draft / HOLD** until exact-head CI, an independent review, and desktop visual + keyboard/screen-reader acceptance pass. Source inspection is not a substitute for real Electron screenshots or interaction testing.
 
 
 - **Ngày:** 2026-11-09

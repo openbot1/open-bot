@@ -1,70 +1,38 @@
 :root {
-  --bg: #f6f7f9;
-  --bg-panel: #ffffff;
-  --bg-chat: #fbfcfd;
-  --text: #1a1d21;
-  --text-dim: #6b7280;
-  --border: #e3e6ea;
-  --accent: #2563eb;
-  --accent-text: #ffffff;
-  --bubble-user: #2563eb;
-  --bubble-user-text: #ffffff;
-  --bubble-bot: #eef0f3;
-  --danger: #dc2626;
-  --ok: #16a34a;
-  --warn: #d97706;
-  --radius: 10px;
-  /* Shared workbench tokens: spacing, type, elevation and interaction
-   * states stay consistent across navigation, chat and destination views. */
-  --surface-muted: #eef0f3;
-  --surface-hover: #f0f2f5;
-  --surface-active: #e6eaf0;
-  --text-dim: #5f6875;
-  --focus-ring: rgba(37, 99, 235, 0.35);
-  --shadow-pop: 0 12px 32px rgba(16, 24, 40, 0.16), 0 2px 8px rgba(16, 24, 40, 0.08);
+  --bg: #FAF9F6;
+  --bg-panel: #FFFFFF;
+  --bg-chat: #FAF9F6;
+  --text: #17171A;
+  --text-dim: #6E6A63;
+  --border: #E8E4DB;
+  --accent: #17171A;
+  --accent-text: #FAF9F6;
+  --bubble-user: #17171A;
+  --bubble-user-text: #FAF9F6;
+  --bubble-bot: #F1EEE6;
+  --danger: #C0392B;
+  --ok: #2E7D4F;
+  --warn: #B7791F;
+  --radius: 12px;
+  --surface-muted: #F1EEE6;
+  --surface-hover: #F3F0E8;
+  --surface-active: #EAE5D9;
+  --focus-ring: rgba(23, 23, 26, .28);
+  --rail: #101012;
+  --rail-raised: #1A1A1E;
+  --rail-hover: #232329;
+  --rail-text: #F2F0EA;
+  --rail-dim: rgba(242, 240, 234, .62);
+  --signal: #C8F169;
+  --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
+  --shadow-pop: 0 16px 40px rgba(23,23,26,.16), 0 2px 8px rgba(23,23,26,.08);
+  --shadow-soft: 0 1px 2px rgba(23,23,26,.05), 0 8px 24px rgba(23,23,26,.06);
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
   --space-5: 20px; --space-6: 24px; --space-8: 32px;
   --font-xs: 12px; --font-sm: 13px; --font-md: 14px; --font-lg: 16px; --font-xl: 20px;
-  --radius-sm: 8px; --radius-lg: 14px;
-  --sidebar-width: 264px;
+  --radius-sm: 10px; --radius-lg: 16px;
+  --sidebar-width: 272px;
   --content-max: 860px;
-}
-@media (prefers-color-scheme: dark) {
-  /* v0.62 (UI-13): manual theme — the same dark variables apply when
-   * the user picks Dark (`:root[data-theme="dark"]`), and the media
-   * query only applies while no manual choice is stored
-   * (`:root:not([data-theme])` = System mode). A manual Light choice
-   * sets data-theme="light", so neither rule matches. */
-  :root:not([data-theme]) {
-    --bg: #121417;
-    --bg-panel: #1a1d21;
-    --bg-chat: #16181c;
-    --text: #e8eaed;
-    --text-dim: #9aa0a6;
-    --border: #2e3238;
-    --accent: #4f8cff;
-    --bubble-bot: #262a30;
-    --surface-muted: #22262c;
-    --surface-hover: #23272e;
-    --surface-active: #2b3038;
-    --focus-ring: rgba(79, 140, 255, 0.4);
-    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #121417;
-  --bg-panel: #1a1d21;
-  --bg-chat: #16181c;
-  --text: #e8eaed;
-  --text-dim: #9aa0a6;
-  --border: #2e3238;
-  --accent: #4f8cff;
-  --bubble-bot: #262a30;
-  --surface-muted: #22262c;
-  --surface-hover: #23272e;
-  --surface-active: #2b3038;
-  --focus-ring: rgba(79, 140, 255, 0.4);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 /* v1.07 (Team T5 — Paper theme): warm, airy light theme for long
  * reading/writing sessions. Paper background, warm ink text, soft
@@ -176,16 +144,14 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .task-list li { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bubble-bot); }
 .badge.done { background: #dcfce7; color: #166534; }
-.badge.running { background: #dbeafe; color: #1e40af; }
+.badge.running { background: var(--signal); color: #17171A; border-color: transparent; }
 .badge.failed { background: #fee2e2; color: #991b1b; }
 @media (prefers-color-scheme: dark) {
   .badge.done { background: #14532d; color: #bbf7d0; }
-  .badge.running { background: #1e3a5f; color: #bfdbfe; }
   .badge.failed { background: #7f1d1d; color: #fecaca; }
 }
 /* v0.62 (UI-13): same dark badge colours under a manual Dark theme. */
 :root[data-theme="dark"] .badge.done { background: #14532d; color: #bbf7d0; }
-:root[data-theme="dark"] .badge.running { background: #1e3a5f; color: #bfdbfe; }
 :root[data-theme="dark"] .badge.failed { background: #7f1d1d; color: #fecaca; }
 :root[data-theme="dark"] .badge.approval { background: #78350f; color: #fde68a; }
 /* M4: provider rail rows in ModelPicker — airy, one row per provider;
@@ -959,69 +925,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 
 
-/* Workbench visual system v2 — quieter surfaces, stronger hierarchy,
-   predictable density and visible focus. Keep the existing light/dark
-   preference and semantic status colours; this is a renderer-only layer. */
-:root,
-:root[data-theme="light"] {
-  --bg: #f3f5f8;
-  --bg-panel: #ffffff;
-  --bg-chat: #f8f9fb;
-  --text: #202634;
-  --text-dim: #687386;
-  --border: #e1e5ec;
-  --accent: #6558d9;
-  --accent-text: #ffffff;
-  --bubble-user: #e9e7ff;
-  --bubble-user-text: #302b69;
-  --bubble-bot: transparent;
-  --surface-muted: #f3f4f8;
-  --surface-hover: #eef0f6;
-  --surface-active: #ebe9fb;
-  --focus-ring: rgba(101, 88, 217, .32);
-  --shadow-pop: 0 18px 42px rgba(27, 35, 55, .13), 0 3px 10px rgba(27, 35, 55, .06);
-  --radius: 12px;
-  --radius-sm: 9px;
-  --radius-lg: 16px;
-}
-:root[data-theme="dark"] {
-  --bg: #0e1219;
-  --bg-panel: #151b25;
-  --bg-chat: #101620;
-  --text: #e7ebf3;
-  --text-dim: #9aa6b8;
-  --border: #283244;
-  --accent: #a49aff;
-  --accent-text: #17142b;
-  --bubble-user: #29264a;
-  --bubble-user-text: #eeebff;
-  --bubble-bot: transparent;
-  --surface-muted: #1b2330;
-  --surface-hover: #202a39;
-  --surface-active: #2a2a48;
-  --focus-ring: rgba(164, 154, 255, .35);
-  --shadow-pop: 0 18px 42px rgba(0, 0, 0, .34), 0 3px 10px rgba(0, 0, 0, .2);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --bg: #0e1219;
-    --bg-panel: #151b25;
-    --bg-chat: #101620;
-    --text: #e7ebf3;
-    --text-dim: #9aa6b8;
-    --border: #283244;
-    --accent: #a49aff;
-    --accent-text: #17142b;
-    --bubble-user: #29264a;
-    --bubble-user-text: #eeebff;
-    --bubble-bot: transparent;
-    --surface-muted: #1b2330;
-    --surface-hover: #202a39;
-    --surface-active: #2a2a48;
-    --focus-ring: rgba(164, 154, 255, .35);
-    --shadow-pop: 0 18px 42px rgba(0, 0, 0, .34), 0 3px 10px rgba(0, 0, 0, .2);
-  }
-}
 .app-shell {
   background: var(--bg);
   color: var(--text);
@@ -2249,34 +2152,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 
 
-/* Manual Light uses the Obsidian ink accent even against legacy theme selectors.
- * The type-qualified root selector deliberately outranks older
- * :root[data-theme="light"] declarations that still carry the violet palette. */
-html:root[data-theme="light"] {
-  --accent: #17171A;
-  --accent-text: #FAF9F6;
-  --bubble-user: #17171A;
-  --bubble-user-text: #FAF9F6;
-}
-
-/* Obsidian & Signal running badge — the legacy blue state is not part of this palette. */
-:root .badge.running,
-:root[data-theme="dark"] .badge.running {
-  background: var(--signal);
-  border-color: transparent;
-  color: #17171A;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .badge.running {
-    background: var(--signal);
-    border-color: transparent;
-    color: #17171A;
-  }
-}
 @media (forced-colors: active) {
-  :root .badge.running,
-  :root[data-theme="dark"] .badge.running,
-  :root:not([data-theme]) .badge.running {
+  .badge.running {
     background: Canvas;
     border-color: CanvasText;
     color: CanvasText;

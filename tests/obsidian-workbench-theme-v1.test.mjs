@@ -16,7 +16,7 @@ const COLORS = read('apps/desktop/src/renderer/components/botColors.ts');
 const AUTOMATIONS_CSS = read('apps/desktop/src/renderer/components/AutomationsView.css');
 const MEMORY_CSS = read('apps/desktop/src/renderer/components/MemoryView.css');
 
-test('Obsidian & Signal tokens override legacy blue without changing system light mode', () => {
+test('Obsidian & Signal are the only workbench token palette; dead blue/violet layers stay removed', () => {
   const marker = CSS.lastIndexOf('/* Obsidian & Signal token layer');
   assert.ok(marker > 0, 'the unified Obsidian token layer is appended after existing component styles');
   const tokens = CSS.slice(marker);
@@ -25,14 +25,13 @@ test('Obsidian & Signal tokens override legacy blue without changing system ligh
   assert.match(tokens, /--rail:\s*#101012/);
   assert.match(tokens, /--signal:\s*#C8F169/);
   assert.ok(tokens.includes(':root,\n:root[data-theme="light"] {'), 'the unified token block covers system and manual Light');
-  const manualLight = finalCssRule(CSS, 'html:root[data-theme="light"] {');
+  const manualLight = finalCssRule(CSS, ':root[data-theme="light"] {');
   assert.ok(manualLight.includes('--accent: #17171A;'), 'Manual Light uses the Obsidian ink accent');
   assert.ok(manualLight.includes('--bubble-user: #17171A;'), 'Manual Light uses the Obsidian ink message surface');
-  const legacyLightSelector = CSS.lastIndexOf('\n:root[data-theme="light"] {');
-  const manualLightSelector = CSS.lastIndexOf('\nhtml:root[data-theme="light"] {');
-  assert.ok(
-    manualLightSelector > legacyLightSelector,
-    'Manual Light has a later, more-specific override than the legacy violet theme selector',
+  assert.doesNotMatch(
+    CSS,
+    /#2563eb|#4f8cff|#6558d9|#a49aff|#dbeafe|#1e40af|#1e3a5f|#bfdbfe/i,
+    'legacy blue and violet workbench palette values must not remain in source CSS',
   );
   assert.match(tokens, /:root\[data-theme="dark"\]/);
   assert.match(tokens, /@media \(prefers-color-scheme: dark\)[\s\S]*:root:not\(\[data-theme\]\)/);
@@ -71,10 +70,11 @@ test('legacy saved bot colours map to distinct Obsidian picker colours', () => {
   assert.match(COLORS, /const LEGACY_BOT_COLORS: Record<string, string>/);
   assert.match(COLORS, /'#2563eb': '#3f4a5a'/);
   assert.match(COLORS, /'#16a34a': '#5f7161'/);
+  assert.match(COLORS, /'#7c3aed': '#65724d'/, 'existing violet bot identities map to moss');
   assert.match(COLORS, /if \(typeof color === 'string' && LEGACY_BOT_COLORS\[color\]\)/);
   const picker = COLORS.match(/export const BOT_COLORS: string\[\] = \[([\s\S]*?)\];/)?.[1] ?? '';
   assert.ok(picker, 'picker palette is explicit');
-  assert.doesNotMatch(picker, /#2563eb/i);
+  assert.doesNotMatch(picker, /#2563eb|#4f8cff|#6558d9|#a49aff|#7c3aed/i, 'picker must not offer generic blue or violet');
 });
 
 function finalCssRule(source, selector) {
