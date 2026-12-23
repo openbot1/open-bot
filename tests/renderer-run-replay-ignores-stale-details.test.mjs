@@ -80,6 +80,9 @@ test('pause/resume, fork and export results cannot overwrite a newly selected ru
   const fork = source.slice(source.indexOf('const doFork ='), source.indexOf('const doExport ='));
   assert.ok(fork.indexOf('if (!isCurrentRun()) return;') < fork.indexOf('setSelectedRunId(res.childRunId)'), 'late fork cannot hijack the current selection');
   const exportBlock = source.slice(source.indexOf('const doExport ='), source.indexOf('const toggleType ='));
-  assert.ok(exportBlock.indexOf('if (!isCurrentRun()) return;') < exportBlock.indexOf('URL.createObjectURL(res.jsonl)'), 'late export cannot download or announce for another selection');
+  const exportGuard = exportBlock.indexOf('if (!isCurrentRun()) return;');
+  assert.ok(exportGuard >= 0, 'export rejects a stale result before side effects');
+  assert.ok(exportGuard < exportBlock.indexOf('URL.createObjectURL(blob)'), 'late export cannot create a downloadable blob for another selection');
+  assert.ok(exportGuard < exportBlock.indexOf("setNotice(t('runlog.exportedNotice'))"), 'late export cannot announce success for another selection');
 });
 
