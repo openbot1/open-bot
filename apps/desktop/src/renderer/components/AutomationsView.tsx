@@ -852,6 +852,11 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   );
 
   const selectedRun = historyRows.find((row) => row.id === selectedRunId) ?? null;
+  const enabledAutomationCount = automations.filter((automation) => automation.enabled).length;
+  const runningAutomationCount = new Set([
+    ...allRuns.filter((run) => run.status === 'running').map((run) => run.automationId),
+    ...Object.keys(running),
+  ]).size;
 
   const selectedBot = bots.find((b) => b.id === botId) ?? null;
 
@@ -906,6 +911,24 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           {seeding ? t('skills.loading') : t('automations.seedSamples')}
         </button>
       </div>
+      <section
+        className="automation-runtime-strip"
+        data-testid="automation-runtime-summary"
+        aria-label={t('automations.title')}
+      >
+        <div className="automation-runtime-stat" data-testid="automation-runtime-stat-enabled">
+          <span className="automation-runtime-stat__label">{t('automations.enabled')}</span>
+          <strong className="automation-runtime-stat__value">{enabledAutomationCount}</strong>
+        </div>
+        <div className="automation-runtime-stat" data-testid="automation-runtime-stat-running">
+          <span className="automation-runtime-stat__label">{t('automations.runStatus.running')}</span>
+          <strong className="automation-runtime-stat__value">{runningAutomationCount}</strong>
+        </div>
+        <div className="automation-runtime-stat" data-testid="automation-runtime-stat-history">
+          <span className="automation-runtime-stat__label">{t('automations.historyTab')}</span>
+          <strong className="automation-runtime-stat__value">{allRuns.length}</strong>
+        </div>
+      </section>
       {seedMessage && (
         <p className="success" data-testid="automations-seed-message">{seedMessage}</p>
       )}
