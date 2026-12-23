@@ -1,5 +1,5 @@
 .automation-workspace {
-  --automation-tab-muted: #6b7280;
+  --automation-tab-muted: #6E6A63;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -7,14 +7,14 @@
 }
 
 :root[data-theme="dark"] .automation-workspace {
-  --automation-tab-muted: #9aa0a6;
+  --automation-tab-muted: #A8A29A;
 }
 :root[data-theme="paper"] .automation-workspace {
   --automation-tab-muted: #75634d;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) .automation-workspace {
-    --automation-tab-muted: #9aa0a6;
+    --automation-tab-muted: #A8A29A;
   }
 }
 
@@ -28,7 +28,9 @@
 
 .automation-workspace-title {
   margin: 0;
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-weight: 550;
+  font-size: 30px;
   letter-spacing: -0.02em;
 }
 
@@ -49,19 +51,18 @@
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 4px 2px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 4px 2px 6px;
+  border-bottom: none;
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
 }
 
 .automation-workspace-tab {
   flex: 0 0 auto;
-  min-height: 42px;
-  padding: 9px 14px;
+  min-height: 36px;
+  padding: 7px 14px;
   border: 1px solid transparent;
-  border-bottom: 2px solid transparent;
-  border-radius: 8px 8px 0 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--automation-tab-muted);
   font: inherit;
@@ -73,21 +74,20 @@
 
 .automation-workspace-tab:hover {
   color: var(--text);
-  background: var(--bg-panel);
+  background: var(--surface-muted);
 }
 
 .automation-workspace-tab.is-selected {
-  border-color: var(--border);
-  border-bottom-color: var(--accent);
-  background: var(--bg-panel);
-  color: var(--text);
+  border-color: transparent;
+  background: var(--text);
+  color: var(--bg);
   font-weight: 650;
 }
 
 .automation-workspace-tab:focus-visible,
 .automation-workspace-panel:focus-visible,
 .automation-run-history-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
@@ -105,7 +105,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -116,8 +116,8 @@
 }
 
 .automation-run-history-row:hover {
-  border-color: var(--border);
-  background: var(--bg-panel);
+  border-color: transparent;
+  background: var(--surface-muted);
 }
 
 @media (max-width: 640px) {

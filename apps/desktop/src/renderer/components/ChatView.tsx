@@ -1353,7 +1353,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                   disabled={status !== 'idle'}
                   onClick={() => onSend(t(key))}
                 >
-                  <Icon name="spark" size={15} />
                   <span>{t(key)}</span>
                 </button>
               ))}
@@ -1641,11 +1640,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </button>
         )}
         <button
-          className="btn"
+          className="btn composer-send"
           onClick={send}
           disabled={status !== 'idle' || (!input.trim() && attachments.length === 0)}
+          title={t('chat.send')}
+          aria-label={t('chat.send')}
         >
-          {t('chat.send')}
+          <Icon name="send" size={17} />
         </button>
       </div>
       {/* v0.59: dedicated call view while a call is live (or just

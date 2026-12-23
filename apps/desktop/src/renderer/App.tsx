@@ -1717,10 +1717,10 @@ export default function App() {
               )}
               {notices.map((n) => (
                 <div key={n.id} className={`notice ${n.kind}`}>
-                  {n.kind === 'summary' ? '✅ ' : '⏳ '}{n.text}
+                  {n.text}
                 </div>
               ))}
-              <div style={{ padding: '0 20px 10px', background: 'var(--bg-panel)' }}>
+              <div className="chat-quick-actions">
                 {/* v0.77 (UI parity §3.7): toggle with a running-task badge. */}
                 <TasksToggleButton
                   showTasks={showTasks}

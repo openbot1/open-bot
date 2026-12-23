@@ -11,14 +11,14 @@
 
 /** The 8 picker colours (distinct, readable on light + dark). */
 export const BOT_COLORS: string[] = [
-  '#2563eb', // blue
-  '#16a34a', // green
+  '#57534e', // stone
+  '#5f7161', // sage
   '#7c3aed', // violet
-  '#db2777', // pink
-  '#ea580c', // orange
-  '#0891b2', // cyan
-  '#ca8a04', // amber
-  '#475569', // slate
+  '#9d5c63', // clay rose
+  '#b06a3b', // terracotta
+  '#4e6e6a', // deep teal
+  '#a98a3d', // ochre
+  '#3f4a5a', // ink slate
 ];
 
 /** Colour used when a bot has none stored (or an unknown one). */
@@ -29,9 +29,25 @@ export function isBotColor(value: unknown): value is string {
   return typeof value === 'string' && BOT_COLORS.includes(value);
 }
 
-/** Display colour for a bot: its stored colour when valid, else default. */
+/** Pre-Obsidian picker colours mapped to their nearest new equivalent,
+ * so existing bots keep a distinct identity colour instead of all
+ * falling back to stone (and BotForm saves the mapped value). */
+const LEGACY_BOT_COLORS: Record<string, string> = {
+  '#2563eb': '#3f4a5a', // blue -> ink slate
+  '#16a34a': '#5f7161', // green -> sage
+  '#db2777': '#9d5c63', // pink -> clay rose
+  '#ea580c': '#b06a3b', // orange -> terracotta
+  '#0891b2': '#4e6e6a', // cyan -> deep teal
+  '#ca8a04': '#a98a3d', // amber -> ochre
+  '#475569': '#57534e', // slate -> stone
+};
+
+/** Display colour for a bot: its stored colour when valid, the mapped
+ * equivalent for a legacy colour, else default. */
 export function botColor(color: unknown): string {
-  return isBotColor(color) ? color : BOT_COLOR_DEFAULT;
+  if (isBotColor(color)) return color;
+  if (typeof color === 'string' && LEGACY_BOT_COLORS[color]) return LEGACY_BOT_COLORS[color] as string;
+  return BOT_COLOR_DEFAULT;
 }
 
 /** Avatar letter: the first non-space character, upper-cased. */

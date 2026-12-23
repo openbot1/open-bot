@@ -66,7 +66,7 @@ test('Automation workspace navigation stays responsive and visibly focused', () 
   assert.match(css, /:focus-visible/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /@media \(forced-colors: active\)/);
-  assert.match(css, /var\(--bg-panel\)/);
+  assert.match(css, /var\(--surface-muted\)/);
   assert.match(css, /var\(--automation-tab-muted\)/);
 });
 

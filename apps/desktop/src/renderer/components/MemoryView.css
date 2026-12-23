@@ -18,7 +18,9 @@
 
 .memory-workspace-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-family: var(--font-display);
+  font-weight: 550;
+  font-size: 30px;
   letter-spacing: -0.02em;
 }
 
@@ -30,8 +32,8 @@
   width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 4px 2px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 4px 2px 6px;
+  border-bottom: none;
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
@@ -40,11 +42,10 @@
 .memory-workspace-tab {
   position: relative;
   flex: 0 0 auto;
-  min-height: 42px;
-  padding: 9px 12px;
+  min-height: 36px;
+  padding: 7px 14px;
   border: 1px solid transparent;
-  border-bottom: 2px solid transparent;
-  border-radius: 8px 8px 0 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-dim);
   font-size: 13px;
@@ -56,20 +57,19 @@
 
 .memory-workspace-tab:hover {
   color: var(--text);
-  background: var(--bg-panel);
+  background: var(--surface-muted);
 }
 
 .memory-workspace-tab[aria-selected="true"] {
-  color: var(--text);
-  background: var(--bg-panel);
-  border-color: var(--border);
-  border-bottom-color: var(--accent);
+  color: var(--bg);
+  background: var(--text);
+  border-color: transparent;
   font-weight: 650;
 }
 
 .memory-workspace-tab:focus-visible {
   z-index: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: -3px;
 }
 
@@ -114,10 +114,10 @@
 
 .memory-entry-card {
   min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-panel);
+  padding: 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface-muted);
   overflow-wrap: anywhere;
 }
 
@@ -131,7 +131,7 @@
 }
 
 .memory-workspace :focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--text);
 }
 
 @media (max-width: 760px) {

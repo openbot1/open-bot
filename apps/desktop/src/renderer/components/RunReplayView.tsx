@@ -57,9 +57,9 @@ const ALL_TYPES = [
 type RunEventTypeView = (typeof ALL_TYPES)[number];
 
 const TYPE_COLORS: Record<RunEventTypeView, string> = {
-  'run.started': '#475569',
-  'run.prompt': '#0369a1',
-  'model.response': '#0369a1',
+  'run.started': '#57534E',
+  'run.prompt': '#4E6E6A',
+  'model.response': '#4E6E6A',
   'tool.call': '#7c3aed',
   'tool.result': '#15803d',
   'file.change': '#b45309',
@@ -72,7 +72,7 @@ const TYPE_COLORS: Record<RunEventTypeView, string> = {
   'run.aborted': '#b45309',
   'approval.request': '#be185d',
   'approval.decision': '#15803d',
-  'checkpoint.saved': '#475569',
+  'checkpoint.saved': '#57534E',
 };
 
 function asString(value: unknown): string {
@@ -187,9 +187,9 @@ function statusColor(status: RunLogMetaView['status']): string {
     case 'aborted':
       return '#b45309';
     case 'running':
-      return '#0369a1';
+      return '#4E6E6A';
     default:
-      return '#475569';
+      return '#57534E';
   }
 }
 
@@ -448,7 +448,7 @@ export default function RunReplayView({ onBack }: Props) {
                 onClick={() => setSelectedRunId(run.runId)}
                 style={{
                   cursor: 'pointer',
-                  borderColor: run.runId === selectedRunId ? '#0369a1' : undefined,
+                  borderColor: run.runId === selectedRunId ? '#4E6E6A' : undefined,
                   background: run.runId === selectedRunId ? 'var(--bg)' : undefined,
                 }}
               >
@@ -598,7 +598,7 @@ export default function RunReplayView({ onBack }: Props) {
                               <span>
                                 <span
                                   className="badge"
-                                  style={{ background: TYPE_COLORS[event.type as RunEventTypeView] ?? '#475569', color: '#fff', marginRight: 8 }}
+                                  style={{ background: TYPE_COLORS[event.type as RunEventTypeView] ?? '#57534E', color: '#fff', marginRight: 8 }}
                                 >
                                   {event.type}
                                 </span>

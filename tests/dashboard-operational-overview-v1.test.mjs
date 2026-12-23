@@ -56,7 +56,7 @@ test('keyboard focus, reduced motion and forced-colors modes are explicitly styl
 });
 
 test('dashboard cards and sections use application theme tokens', () => {
-  assert.match(STYLES, /border:\s*1px solid var\(--border\)/);
+  assert.match(STYLES, /border-top:\s*1px solid var\(--border\)/); // Obsidian hairline stat strip
   assert.match(STYLES, /background:\s*var\(--bg-panel\)/);
   assert.match(STYLES, /color:\s*var\(--text\)/);
   assert.match(STYLES, /color:\s*var\(--text-dim\)/);

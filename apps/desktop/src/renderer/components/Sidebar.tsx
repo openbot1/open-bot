@@ -307,7 +307,7 @@ export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdi
               data-testid="bot-unread-dot"
               title={t('botMgmt.unread')}
               aria-label={t('botMgmt.unread')}
-              style={{ background: '#2563eb', minWidth: 8, width: 8, height: 8, padding: 0, borderRadius: '50%' }}
+              style={{ background: '#C8F169', minWidth: 8, width: 8, height: 8, padding: 0, borderRadius: '50%' }}
             />
           )}
           {/* v0.96 (T6): pinned bots sort to the top (pin icon filled). */}
