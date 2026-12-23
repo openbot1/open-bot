@@ -460,6 +460,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                   type="button"
                   className={'workspace-conversation-row' + (hit.thread.id === selectedThreadId ? ' active' : '')}
                   data-testid="thread-row"
+                  data-thread-id={hit.thread.id}
                   aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}
                   onClick={() => {
                     onSelectThread(hit.thread.id);
