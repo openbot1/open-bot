@@ -242,13 +242,26 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   // create -> rename -> search/select -> delete with an accessible alert dialog.
   assert.ok(await evalJs('document.querySelector("[data-testid=\\\"thread-new\\\"]")?.getAttribute("aria-label")?.trim().length > 0'),
     'new conversation action has an accessible name');
-  const initialThreadCount = await evalJs('document.querySelectorAll(".workspace-conversation-wrap").length');
+  const threadBaseline = await evalJs('(async () => {'
+    + 'const activeBot = document.querySelector(".workspace-agent-row.active");'
+    + 'const botId = activeBot?.getAttribute("data-bot-id");'
+    + 'if (!botId) return null;'
+    + 'const threads = await window.openBot.listThreads(botId);'
+    + 'return { botId, count: threads.length, ids: threads.map((thread) => thread.id) };'
+    + '})()');
+  assert.ok(threadBaseline?.botId, 'read the active agent identity before changing its conversations');
+  const activeBotId = threadBaseline.botId;
+  const initialThreadCount = threadBaseline.count;
+  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + initialThreadCount,
+    10_000, 'Sidebar hydrates the persisted conversation baseline before lifecycle actions');
   const focusedNewThread = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.focus(); return document.activeElement === button; })()');
   assert.equal(focusedNewThread, true, 'new conversation action is keyboard focusable');
   await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await cdp.cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length > ' + initialThreadCount,
+  await waitFor('document.querySelectorAll(".workspace-conversation-wrap").length === ' + (initialThreadCount + 1),
     10_000, 'new conversation row');
+  const persistedAfterCreate = await evalJs('window.openBot.listThreads(' + JSON.stringify(activeBotId) + ').then((threads) => threads.length)');
+  assert.equal(persistedAfterCreate, initialThreadCount + 1, 'new conversation is persisted, not just rendered');
   assert.equal(await evalJs('(() => { const row = document.querySelector(".workspace-conversation-wrap");'
     + 'const rename = row?.querySelector(".workspace-conversation-actions button[aria-label]");'
     + 'if (!rename) return false; rename.click(); return true; })()'),
