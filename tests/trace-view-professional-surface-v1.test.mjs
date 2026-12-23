@@ -282,8 +282,8 @@ async function captureViewport({ width, height, mobile, filename }) {
     };
   })()`);
   assert.ok(metrics.rootWidth > 0, 'TraceView root exists');
-  assert.equal(metrics.spanCards, 6, 'all six span detail cards render');
-  assert.equal(metrics.timelineBars, 6, 'all six spans have a timeline bar');
+  assert.equal(metrics.spanCards, 7, 'all seven span detail cards render');
+  assert.equal(metrics.timelineBars, 7, 'all six spans have a timeline bar');
   assert.ok(
     metrics.rootScrollWidth <= metrics.rootWidth + 1,
     `TraceView does not overflow at ${width}px: ${JSON.stringify(metrics)}`,
@@ -320,7 +320,7 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
     button.click();
     return true;
   })()`), true, 'opening the fixture trace');
-  await waitFor('document.querySelectorAll(".trace-span").length === 6', 15_000, 'six span detail rows');
+  await waitFor('document.querySelectorAll(".trace-span").length === 7', 15_000, 'six span detail rows');
   assert.ok(await evalJs('document.body.textContent.includes("Read workspace files")'));
   assert.ok(await evalJs('document.body.textContent.includes("Policy check")'));
   assert.ok(await evalJs('document.body.textContent.includes("Optional remote lookup")'));
@@ -360,7 +360,7 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
         view: 'Trace Inspector',
         captures: { desktop, phone },
         assertions: {
-          sixSpansPresent: desktop.spanCards === 6 && phone.spanCards === 6,
+          sevenSpansPresent: desktop.spanCards === 6 && phone.spanCards === 6,
           noHorizontalOverflow: desktop.rootScrollWidth <= desktop.rootWidth + 1
             && desktop.spanListScrollWidth <= desktop.spanListWidth + 1
             && phone.rootScrollWidth <= phone.rootWidth + 1
