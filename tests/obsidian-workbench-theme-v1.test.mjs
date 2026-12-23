@@ -67,14 +67,27 @@ test('legacy saved bot colours map to distinct Obsidian picker colours', () => {
   assert.doesNotMatch(picker, /#2563eb/i);
 });
 
+function finalCssRule(source, selector) {
+  const start = source.lastIndexOf(selector);
+  assert.ok(start >= 0, 'missing final style override: ' + selector);
+  const open = source.indexOf('{', start);
+  const close = source.indexOf('}', open);
+  assert.ok(open >= 0 && close > open, 'invalid final style override: ' + selector);
+  return source.slice(open + 1, close);
+}
+
 test('Automations and Memory headings, tabs and focus use the unified ink surface', () => {
   assert.match(AUTOMATIONS_CSS, /font-family:\s*var\(--font-display\)/);
-  assert.match(AUTOMATIONS_CSS, /\.automation-workspace-tab\.is-selected\s*\{[\s\S]*?background:\s*var\(--text\)[\s\S]*?color:\s*var\(--bg\)/);
-  assert.match(AUTOMATIONS_CSS, /\.automation-run-history-row:hover\s*\{[\s\S]*?background:\s*var\(--surface-muted\)/);
-  const selectedMemoryTab = MEMORY_CSS.match(/\.memory-workspace-tab\[aria-selected="true"\]\s*\{([^}]*)\}/)?.[1] ?? '';
+  const automationTab = finalCssRule(AUTOMATIONS_CSS, '.automation-workspace-tab.is-selected');
+  assert.match(automationTab, /background:\s*var\(--text\)/);
+  assert.match(automationTab, /color:\s*var\(--bg\)/);
+  const automationRun = finalCssRule(AUTOMATIONS_CSS, '.automation-run-history-row:hover');
+  assert.match(automationRun, /background:\s*var\(--surface-muted\)/);
+  const selectedMemoryTab = finalCssRule(MEMORY_CSS, '.memory-workspace-tab[aria-selected="true"]');
   assert.match(selectedMemoryTab, /background:\s*var\(--text\)/);
   assert.match(selectedMemoryTab, /color:\s*var\(--bg\)/);
-  assert.match(MEMORY_CSS, /\.memory-entry-card\s*\{[\s\S]*?background:\s*var\(--surface-muted\)/);
+  const memoryEntry = finalCssRule(MEMORY_CSS, '.memory-entry-card');
+  assert.match(memoryEntry, /background:\s*var\(--surface-muted\)/);
   assert.match(MEMORY_CSS, /focus-visible/);
 });
 
