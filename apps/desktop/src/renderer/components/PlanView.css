@@ -7,23 +7,40 @@
 .plan-workspace__header h2 { margin:0; font-size:24px; line-height:1.2; font-weight:650; letter-spacing:-.035em; }
 .plan-workspace__intro { max-width:72ch; margin:8px 0 0; color:var(--text-dim); line-height:1.55; font-size:13px; }
 .plan-workspace__create-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:14px; margin-top:22px; }
-.plan-workspace__section,.plan-workspace__detail { min-width:0; padding:18px; background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius-lg,14px); }
-.plan-workspace__section-title { margin:0 0 14px !important; color:var(--text); font-size:14px; font-weight:650; line-height:1.35; letter-spacing:-.01em; }
+/* Plans shares the same instrument-panel language as Dashboard,
+   Computers and Automations: section rules, not a grid of SaaS cards. */
+.plan-workspace__section,.plan-workspace__detail {
+  min-width:0;
+  padding:16px 0 18px;
+  background:transparent;
+  border:0;
+  border-top:2px solid var(--text);
+  border-radius:0;
+  box-shadow:none;
+}
+.plan-workspace__section-title {
+  margin:0 0 14px !important;
+  color:var(--text);
+  font-size:14px;
+  font-weight:680;
+  line-height:1.35;
+  letter-spacing:-.01em;
+}
 .plan-workspace__form { display:flex !important; flex-direction:column; gap:10px !important; width:100%; max-width:none !important; min-width:0; }
 .plan-workspace__form input,.plan-workspace__form select,.plan-workspace__form textarea { width:100%; min-width:0; box-sizing:border-box; }
 .plan-workspace__form textarea { resize:vertical; }
 .plan-workspace__form .btn { align-self:flex-start; }
 .plan-workspace__form > div { min-width:0; }
-.plan-workspace__notice { max-width:1160px; margin:14px auto 0; padding:10px 12px; border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:8px; color:var(--text); background:var(--bg-panel); }
+.plan-workspace__notice { max-width:1160px; margin:14px auto 0; padding:10px 0 10px 12px; border:0; border-left:2px solid var(--accent); border-radius:0; color:var(--text); background:transparent; }
 .plan-workspace__list-section { max-width:1160px; margin:26px auto 0; }
 .plan-workspace__plan-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:8px; }
-.plan-workspace__plan-chip { display:flex; width:100%; min-width:0; min-height:42px; align-items:center; justify-content:space-between; gap:12px; padding:9px 12px; text-align:left; border-color:var(--border); border-radius:9px; background:var(--bg-panel); }
-.plan-workspace__plan-chip[aria-pressed="true"] { border-color:var(--accent); background:var(--surface-active); box-shadow:inset 0 0 0 1px var(--accent); }
+.plan-workspace__plan-chip { display:flex; width:100%; min-width:0; min-height:42px; align-items:center; justify-content:space-between; gap:12px; padding:9px 4px; text-align:left; border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; }
+.plan-workspace__plan-chip[aria-pressed="true"] { border-bottom:2px solid var(--accent); background:var(--surface-active); box-shadow:none; }
 .plan-workspace__detail { max-width:1160px; margin:18px auto 0 !important; padding:20px; }
 .plan-workspace__detail > .row:first-child { gap:12px; align-items:center; padding-bottom:14px; border-bottom:1px solid var(--border); }
 .plan-workspace__detail > .row:first-child h3 { min-width:0; overflow-wrap:anywhere; font-size:18px; letter-spacing:-.02em; }
 .plan-workspace__steps { margin:18px 0 0; padding-left:22px; }
-.plan-workspace__steps > li { padding:10px 12px; margin:0 0 8px; border:1px solid var(--border); border-radius:9px; background:var(--bg); line-height:1.5; }
+.plan-workspace__steps > li { padding:10px 4px; margin:0; border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; line-height:1.5; }
 .plan-workspace :is(input,select,textarea,button):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 @media (max-width:900px) { .plan-workspace__create-grid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:600px) {
@@ -38,6 +55,7 @@
 }
 @media (prefers-reduced-motion:reduce) { .plan-workspace * { scroll-behavior:auto !important; transition-duration:.01ms !important; } }
 @media (forced-colors:active) {
- .plan-workspace__section,.plan-workspace__detail,.plan-workspace__plan-chip,.plan-workspace__steps > li { border:1px solid CanvasText; }
+ .plan-workspace__section,.plan-workspace__detail,.plan-workspace__plan-chip,.plan-workspace__steps > li { border-color:CanvasText; }
+ .plan-workspace__section,.plan-workspace__detail { border-top:2px solid CanvasText; }
  .plan-workspace__plan-chip[aria-pressed="true"] { outline:2px solid Highlight; }
 }
