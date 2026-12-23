@@ -341,11 +341,18 @@
 }
 
 
-/* Obsidian & Signal — compact, ink-selected automation tabs and flat run ledger. */
-.automation-workspace { --automation-tab-muted: #6E6A63; }
-:root[data-theme="dark"] .automation-workspace { --automation-tab-muted: #A8A29A; }
+/* Obsidian & Signal — explicit, theme-scoped inactive-tab contrast.
+ * Light palettes use dark ink; dark palettes use light ink. Theme selectors
+ * outrank the generic route token so no stale system-dark value can leak into
+ * a light surface when the application changes modes at runtime. */
+.automation-workspace { --automation-tab-muted: #555D66; }
+:root[data-theme="light"] .automation-workspace { --automation-tab-muted: #555D66; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .automation-workspace { --automation-tab-muted: #555D66; }
+}
+:root[data-theme="dark"] .automation-workspace { --automation-tab-muted: #B9C1CC; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .automation-workspace { --automation-tab-muted: #A8A29A; }
+  :root:not([data-theme]) .automation-workspace { --automation-tab-muted: #B9C1CC; }
 }
 :root[data-theme="paper"] .automation-workspace { --automation-tab-muted: #75634D; }
 .automation-workspace-title {
