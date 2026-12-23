@@ -405,6 +405,39 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       assert.equal(automationLayout.createVisible, true, 'Automation create action remains visible');
       assert.ok(automationLayout.fields >= 4, 'Automation editor keeps the key fields mounted');
     }
+    if (route.key === 'memory') {
+      const memoryLayout = await evalJs('(() => {'
+        + 'const tabs = document.querySelector(".memory-workspace-tabs[role=tablist]");'
+        + 'const toolbar = document.querySelector(".memory-workspace-toolbar");'
+        + 'const back = document.querySelector("[data-testid=memory-back]");'
+        + 'const backRect = back?.getBoundingClientRect();'
+        + 'const buttons = [...(toolbar?.querySelectorAll("button") ?? [])];'
+        + 'return { tabCount: tabs?.querySelectorAll("[role=tab]").length ?? 0,'
+        + 'selectedTabs: tabs?.querySelectorAll("[role=tab][aria-selected=true]").length ?? 0,'
+        + 'toolbarColumns: toolbar ? getComputedStyle(toolbar).gridTemplateColumns.trim().split(" ").length : 0,'
+        + 'expectedColumns: window.innerWidth > 760 ? 4 : 2,'
+        + 'toolbarWidth: toolbar?.clientWidth ?? 0,'
+        + 'botScope: !!toolbar?.querySelector("[data-testid=memory-bot-select]"),'
+        + 'searchInput: !!toolbar?.querySelector("[data-testid=memory-search]"),'
+        + 'actionsVisible: buttons.length === 2 && buttons.every(button => button.getBoundingClientRect().width > 0 && button.scrollWidth <= button.clientWidth + 1),'
+        + 'backWhiteSpace: back ? getComputedStyle(back).whiteSpace : null,'
+        + 'backHeight: backRect?.height ?? 0,'
+        + 'pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
+        + '})()');
+      assert.equal(memoryLayout.tabCount, 14, 'Memory keeps all 14 feature tabs in one scrollable rail');
+      assert.equal(memoryLayout.selectedTabs, 1, 'Memory exposes exactly one selected tab');
+      assert.equal(memoryLayout.toolbarColumns, memoryLayout.expectedColumns,
+        'Memory scope/search/actions reflow between desktop and phone: ' + JSON.stringify(memoryLayout));
+      assert.ok(memoryLayout.toolbarWidth > 0, 'Memory toolbar remains visible');
+      assert.equal(memoryLayout.botScope, true, 'Memory bot scope remains available');
+      assert.equal(memoryLayout.searchInput, true, 'Memory search remains available');
+      assert.equal(memoryLayout.actionsVisible, true, 'Memory Search and Export actions remain visible and fit');
+      assert.equal(memoryLayout.backWhiteSpace, 'nowrap', 'Memory back action does not wrap');
+      assert.equal(memoryLayout.backHeight <= 44, true,
+        'Memory back action stays a single-line control: ' + JSON.stringify(memoryLayout));
+      assert.equal(memoryLayout.pageOverflow, false,
+        'Memory route has no page-level horizontal overflow: ' + JSON.stringify(memoryLayout));
+    }
     await sleep(350);
     const geometry = await evalJs('(() => {'
       + 'const route = document.querySelector(' + JSON.stringify(route.selector) + ');'
