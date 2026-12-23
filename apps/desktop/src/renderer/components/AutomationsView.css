@@ -6,8 +6,10 @@
 :root[data-theme="dark"] .automation-workspace {
   --automation-tab-muted: #b9c1cc;
 }
-:root:not([data-theme]) .automation-workspace {
-  --automation-tab-muted: #b9c1cc;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .automation-workspace {
+    --automation-tab-muted: #b9c1cc;
+  }
 }
 :root[data-theme="paper"] .automation-workspace {
   --automation-tab-muted: #6b5f50;
@@ -341,8 +343,10 @@
 
 /* Obsidian & Signal — compact, ink-selected automation tabs and flat run ledger. */
 .automation-workspace { --automation-tab-muted: #6E6A63; }
-:root[data-theme="dark"] .automation-workspace,
-:root:not([data-theme]) .automation-workspace { --automation-tab-muted: #A8A29A; }
+:root[data-theme="dark"] .automation-workspace { --automation-tab-muted: #A8A29A; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .automation-workspace { --automation-tab-muted: #A8A29A; }
+}
 :root[data-theme="paper"] .automation-workspace { --automation-tab-muted: #75634D; }
 .automation-workspace-title {
   font-family: var(--font-display);
