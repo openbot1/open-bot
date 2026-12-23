@@ -144,16 +144,16 @@ async function setViewport(width, height, mobile) {
 
 async function readLayout() {
   return evalJs('(() => {'
-    + 'const root = document.querySelector("[data-testid=\\\\\\\"app-shell\\\\\\\"]");'
-    + 'const sidebar = document.querySelector("[data-testid=\\\\\\\"sidebar\\\\\\\"]");'
+    + 'const root = document.querySelector("[data-testid=\\\"app-shell\\\"]");'
+    + 'const sidebar = document.querySelector("[data-testid=\\\"sidebar\\\"]");'
     + 'const controlled = document.getElementById("workspace-sidebar-scroll");'
-    + 'const toggle = document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]");'
-    + 'const chat = document.querySelector("[data-testid=\\\\\\\"chat-workbench\\\\\\\"]");'
+    + 'const toggle = document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]");'
+    + 'const chat = document.querySelector("[data-testid=\\\"chat-workbench\\\"]");'
     + 'const composer = document.querySelector(".chat-workbench-main .chat-input");'
-    + 'const inspector = document.querySelector("[data-testid=\\\\\\\"chat-context-panel\\\\\\\"]");'
-    + 'const inspectorButton = document.querySelector("[data-testid=\\\\\\\"chat-context-toggle\\\\\\\"]");'
+    + 'const inspector = document.querySelector("[data-testid=\\\"chat-context-panel\\\"]");'
+    + 'const inspectorButton = document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]");'
     + 'const primary = [...document.querySelectorAll(".workspace-primary-nav .workspace-nav-row")];'
-    + 'const selectedThread = [...document.querySelectorAll(".workspace-conversation-row[aria-current=\\\\\\\"true\\\\\\\"]")];'
+    + 'const selectedThread = [...document.querySelectorAll(".workspace-conversation-row[aria-current=\\\"true\\\"]")];'
     + 'const composerRect = composer?.getBoundingClientRect();'
     + 'const inspectorRect = inspector?.getBoundingClientRect();'
     + 'return { width: window.innerWidth, height: window.innerHeight,'
@@ -226,7 +226,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   assert.equal(await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
     true, 'create a sample agent in the isolated profile');
   await waitFor('!document.querySelector(".onboarding")'
-    + ' && !!document.querySelector("[data-testid=\\\\\\\"chat-workbench\\\\\\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\\"chat-workbench\\\"]")'
     + ' && !!document.querySelector(".chat-input textarea")',
   45_000, 'main chat workbench and composer');
 
@@ -240,13 +240,13 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   assert.ok(desktopLayout.primaryLabels.every(Boolean), 'every primary destination has an accessible name');
 
   // Exercise the real native disclosure with the keyboard, not .click().
-  assert.equal(await pressSpaceOn('[data-testid="workspace-tools-toggle"]'), undefined);
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"workspace-tools\\\\\\\"]")?.open === true',
+  await pressSpaceOn('[data-testid="workspace-tools-toggle"]');
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
     3_000, 'Tools & destinations disclosure to open by Space');
-  const disclosure = await evalJs('document.querySelector("[data-testid=\\\\\\\"workspace-tools\\\\\\\"]")?.open === true');
+  const disclosure = await evalJs('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true');
   assert.equal(disclosure, true, 'native disclosure opens using the keyboard');
   await pressSpaceOn('[data-testid="workspace-tools-toggle"]');
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"workspace-tools\\\\\\\"]")?.open === false',
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === false',
     3_000, 'Tools & destinations disclosure to close by Space');
 
   await setViewport(1440, 900, false);
@@ -256,8 +256,8 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   await capture('workbench-desktop-1440x900.png');
 
   assert.equal(await clickTestId('chat-context-toggle'), true, 'open session inspector');
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"chat-context-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "true"'
-    + ' && document.querySelector("[data-testid=\\\\\\\"chat-context-panel\\\\\\\"]")?.hidden === false',
+  await waitFor('document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]")?.getAttribute("aria-expanded") === "true"'
+    + ' && document.querySelector("[data-testid=\\\"chat-context-panel\\\"]")?.hidden === false',
   5_000, 'inspector ARIA and visibility to agree');
   layout = await readLayout();
   assert.equal(layout.inspectorExpanded, 'true', 'inspector toggle exposes expanded state');
@@ -268,11 +268,11 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   // compact mobile drawer from its initial collapsed state.
   assert.equal(await clickTestId('chat-context-toggle'), true, 'close session inspector');
   await setViewport(390, 844, true);
-  let sidebarState = await evalJs('document.querySelector("[data-testid=\\\\\\\"sidebar\\\\\\\"]")?.classList.contains("collapsed")');
+  let sidebarState = await evalJs('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")');
   if (!sidebarState) {
     assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse phone navigation');
   }
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "false"',
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"',
     3_000, 'phone drawer to collapse');
   layout = await readLayout();
   assert.equal(layout.controlledVisible, false, 'collapsed phone drawer hides the controlled route region');
@@ -282,7 +282,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   await capture('workbench-mobile-collapsed-390x844.png');
 
   assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'expand phone navigation');
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "true"'
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"'
     + ' && document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0',
   3_000, 'expanded phone drawer to reveal controlled routes');
   layout = await readLayout();
@@ -292,10 +292,10 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   await capture('workbench-mobile-drawer-open-390x844.png');
 
   assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse phone navigation again');
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"sidebar-collapse-toggle\\\\\\\"]")?.getAttribute("aria-expanded") === "false"',
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"',
     3_000, 'phone drawer to collapse again');
   assert.equal(await clickTestId('chat-context-toggle'), true, 'open inspector on phone');
-  await waitFor('document.querySelector("[data-testid=\\\\\\\"chat-context-panel\\\\\\\"]")?.hidden === false',
+  await waitFor('document.querySelector("[data-testid=\\\"chat-context-panel\\\"]")?.hidden === false',
     3_000, 'phone inspector to become visible');
   layout = await readLayout();
   assert.equal(layout.pageHorizontalOverflow, false, 'phone inspector does not create page-level horizontal overflow');
