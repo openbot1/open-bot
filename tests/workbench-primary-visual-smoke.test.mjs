@@ -160,6 +160,12 @@ async function readLayout() {
     + 'const selectedThread = [...document.querySelectorAll(".workspace-conversation-row[aria-current=\\\"true\\\"]")];'
     + 'const composerRect = composer?.getBoundingClientRect();'
     + 'const inspectorRect = inspector?.getBoundingClientRect();'
+    + 'const sidebarFooter = document.querySelector(".workspace-sidebar-footer");'
+    + 'const localIndicator = sidebarFooter?.querySelector(".workspace-local-indicator");'
+    + 'const localNote = sidebarFooter?.querySelector("small");'
+    + 'const sidebarFooterBackground = sidebarFooter ? getComputedStyle(sidebarFooter).backgroundColor : "";'
+    + 'const sidebarFooterLabelColor = localIndicator ? getComputedStyle(localIndicator).color : "";'
+    + 'const sidebarFooterNoteColor = localNote ? getComputedStyle(localNote).color : "";'
     + 'return { width: window.innerWidth, height: window.innerHeight,'
     + 'rootPresent: !!root, rootScrollWidth: root?.scrollWidth ?? -1,'
     + 'sidebarWidth: sidebar?.getBoundingClientRect().width ?? -1,'
@@ -177,8 +183,45 @@ async function readLayout() {
     + 'sidebarConversationToolsOverlap: !!conversationsRect && !!toolsRect && conversationsRect.bottom > toolsRect.top + 1,'
     + 'selectedThreads: selectedThread.length,'
     + 'composerName: document.querySelector(".chat-input textarea")?.getAttribute("aria-label") ?? null,'
+    + 'sidebarFooterBackground, sidebarFooterLabelColor, sidebarFooterNoteColor,'
     + 'pageHorizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
     + '})()');
+}
+
+function parseComputedColor(value) {
+  const match = value.match(/rgba?\\(([^)]+)\\)/);
+  assert.ok(match, 'computed color is a resolved rgb/rgba value: ' + value);
+  const channels = match[1].split(',').map((part) => Number(part.trim()));
+  return {
+    r: channels[0],
+    g: channels[1],
+    b: channels[2],
+    a: channels.length > 3 ? channels[3] : 1,
+  };
+}
+
+function relativeLuminance({ r, g, b }) {
+  const linear = (channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.04045
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+function computedContrastRatio(foreground, background) {
+  const fg = parseComputedColor(foreground);
+  const bg = parseComputedColor(background);
+  const alpha = fg.a;
+  const composited = {
+    r: fg.r * alpha + bg.r * (1 - alpha),
+    g: fg.g * alpha + bg.g * (1 - alpha),
+    b: fg.b * alpha + bg.b * (1 - alpha),
+  };
+  const first = relativeLuminance(composited);
+  const second = relativeLuminance(bg);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
 async function capture(name) {
@@ -267,6 +310,19 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   let layout = await readLayout();
   assert.equal(layout.pageHorizontalOverflow, false, '1440px workbench fits viewport width');
   assert.equal(layout.inspectorHidden, true, 'session inspector starts collapsed');
+  assert.ok(layout.sidebarFooterBackground, 'local-first footer has a computed background');
+  assert.ok(layout.sidebarFooterLabelColor, 'local-first label has a computed foreground');
+  assert.ok(layout.sidebarFooterNoteColor, 'local-first note has a computed foreground');
+  assert.ok(
+    computedContrastRatio(layout.sidebarFooterLabelColor, layout.sidebarFooterBackground) >= 4.5,
+    'local-first label meets 4.5:1 contrast against its actual footer background: '
+      + JSON.stringify(layout),
+  );
+  assert.ok(
+    computedContrastRatio(layout.sidebarFooterNoteColor, layout.sidebarFooterBackground) >= 4.5,
+    'local-first note meets 4.5:1 contrast against its actual footer background: '
+      + JSON.stringify(layout),
+  );
   await capture('workbench-desktop-1440x900.png');
 
   assert.equal(await clickTestId('chat-context-toggle'), true, 'open session inspector');
