@@ -69,31 +69,55 @@ jobs:
       - name: Exercise and capture all primary workspaces
         shell: bash
         run: xvfb-run -a node --test tests/workbench-primary-visual-smoke.test.mjs
+      - name: Bind the visual manifest to the exact PR head
+        if: always()
+        shell: bash
+        run: |
+          manifest="artifacts/ui-acceptance/workbench-main/workbench-main.json"
+          if [ ! -s "$manifest" ]; then
+            echo "::notice::The visual test did not produce a manifest; the evidence check below will fail closed."
+            exit 0
+          fi
+          actual="$(git rev-parse HEAD)"
+          expected="${{ github.event.pull_request.head.sha }}"
+          test "$actual" = "$expected"
+          node - "$manifest" "$actual" <<'NODE'
+          const fs = require('node:fs');
+          const [file, revision] = process.argv.slice(2);
+          const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+          manifest.revision = revision;
+          fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\\n');
+          const verified = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (verified.revision !== revision) {
+            throw new Error('workbench evidence manifest is not pinned to the checked-out PR head');
+          }
+          console.log('Evidence manifest revision:', verified.revision);
+          NODE
       - name: Verify all full-screen screenshots and interaction manifest
         if: always()
         shell: bash
         run: |
-          for file in \
-            "workbench-manual-light-1440x900.png" \
-            "workbench-desktop-1440x900.png" \
-            "workbench-desktop-inspector-1440x900.png" \
-            "workbench-mobile-collapsed-390x844.png" \
-            "workbench-mobile-drawer-open-390x844.png" \
-            "workbench-mobile-inspector-390x844.png" \
-            "primary-chat-desktop-1440x900.png" \
-            "primary-dashboard-desktop-1440x900.png" \
-            "primary-plans-desktop-1440x900.png" \
-            "primary-computers-desktop-1440x900.png" \
-            "primary-automations-desktop-1440x900.png" \
-            "primary-memory-desktop-1440x900.png" \
-            "primary-settings-desktop-1440x900.png" \
-            "primary-chat-mobile-390x844.png" \
-            "primary-dashboard-mobile-390x844.png" \
-            "primary-plans-mobile-390x844.png" \
-            "primary-computers-mobile-390x844.png" \
-            "primary-automations-mobile-390x844.png" \
-            "primary-memory-mobile-390x844.png" \
-            "primary-settings-mobile-390x844.png" \
+          for file in \\
+            "workbench-manual-light-1440x900.png" \\
+            "workbench-desktop-1440x900.png" \\
+            "workbench-desktop-inspector-1440x900.png" \\
+            "workbench-mobile-collapsed-390x844.png" \\
+            "workbench-mobile-drawer-open-390x844.png" \\
+            "workbench-mobile-inspector-390x844.png" \\
+            "primary-chat-desktop-1440x900.png" \\
+            "primary-dashboard-desktop-1440x900.png" \\
+            "primary-plans-desktop-1440x900.png" \\
+            "primary-computers-desktop-1440x900.png" \\
+            "primary-automations-desktop-1440x900.png" \\
+            "primary-memory-desktop-1440x900.png" \\
+            "primary-settings-desktop-1440x900.png" \\
+            "primary-chat-mobile-390x844.png" \\
+            "primary-dashboard-mobile-390x844.png" \\
+            "primary-plans-mobile-390x844.png" \\
+            "primary-computers-mobile-390x844.png" \\
+            "primary-automations-mobile-390x844.png" \\
+            "primary-memory-mobile-390x844.png" \\
+            "primary-settings-mobile-390x844.png" \\
             "workbench-main.json"
           do
             test -s "artifacts/ui-acceptance/workbench-main/$file" || {
@@ -101,6 +125,21 @@ jobs:
               exit 1
             }
           done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+          const file = 'artifacts/ui-acceptance/workbench-main/workbench-main.json';
+          const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const actual = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          if (manifest.revision !== actual) {
+            throw new Error(`workbench evidence revision mismatch: manifest=${manifest.revision ?? 'missing'} checkout=${actual}`);
+          }
+          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' ||
+              manifest.primaryRouteEvidence?.length !== 14) {
+            throw new Error('workbench manifest is missing the real-Electron seven-route desktop/phone matrix');
+          }
+          console.log('Verified exact-head workbench evidence:', actual);
+          NODE
       - name: Upload full-screen workbench evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
