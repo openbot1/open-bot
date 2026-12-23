@@ -74,6 +74,7 @@ jobs:
         shell: bash
         run: |
           for file in \
+            "workbench-manual-light-1440x900.png" \
             "workbench-desktop-1440x900.png" \
             "workbench-desktop-inspector-1440x900.png" \
             "workbench-mobile-collapsed-390x844.png" \
