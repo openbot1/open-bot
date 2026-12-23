@@ -222,7 +222,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       </div>
       <p className="channels-note">{t('channels.sessionNote')}</p>
       {loading && <p className="channels-hint">{t('channels.loading')}</p>}
-      {error !== '' && <div className="channels-error">{error}</div>}
+      {error !== '' && <div className="channels-error" role="alert" data-testid="channels-error">{error}</div>}
 
       <div className="channels-create">
         <input
