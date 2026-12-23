@@ -6,7 +6,7 @@ on:
     paths:
       - "apps/desktop/src/renderer/components/RunReplayView.tsx"
       - "apps/desktop/src/renderer/components/RunReplayView.css"
-      - "apps/desktop/src/renderer/components/toolEventRedaction.ts"
+      - "apps/desktop/src/renderer/components/runReplayRedaction.ts"
       - "tests/renderer-run-replay-ignores-stale-details.test.mjs"
       - "tests/run-replay-secret-redaction.test.mjs"
       - "tests/run-replay-professional-surface-v1.test.mjs"

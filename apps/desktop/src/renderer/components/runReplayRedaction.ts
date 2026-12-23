@@ -1,10 +1,10 @@
 /**
- * Display-only redaction for tool-call arguments and tool results.
+ * Run Replay display-only redaction for stored event text and payloads.
  *
- * Tool-event data is still delivered and executed unchanged. This helper only
- * protects the renderer transcript from showing recognizable credentials.
+ * Run logs remain unchanged. This helper only protects Run Replay's renderer
+ * summaries, errors and expanded payloads from displaying credentials.
  */
-export const REDACTED_TOOL_EVENT_VALUE = '<redacted>';
+export const REDACTED_RUN_REPLAY_VALUE = '<redacted>';
 
 const SECRET_KEY_RE = /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
 const TOKEN_COUNT_KEYS = new Set(['inputTokens', 'outputTokens']);
@@ -29,11 +29,11 @@ function containsCredential(value: string): boolean {
 }
 
 /** Return a safe, non-mutating copy for UI display; never use for tool execution. */
-export function redactToolEventValue(value: unknown, key = '', depth = 0): unknown {
-  if (key && !TOKEN_COUNT_KEYS.has(key) && SECRET_KEY_RE.test(key)) return REDACTED_TOOL_EVENT_VALUE;
+export function redactRunReplayValue(value: unknown, key = '', depth = 0): unknown {
+  if (key && !TOKEN_COUNT_KEYS.has(key) && SECRET_KEY_RE.test(key)) return REDACTED_RUN_REPLAY_VALUE;
 
   if (typeof value === 'string') {
-    return containsCredential(value) ? REDACTED_TOOL_EVENT_VALUE : value;
+    return containsCredential(value) ? REDACTED_RUN_REPLAY_VALUE : value;
   }
   if (value === null || value === undefined || typeof value === 'number' || typeof value === 'boolean') {
     return value;
@@ -41,14 +41,14 @@ export function redactToolEventValue(value: unknown, key = '', depth = 0): unkno
   if (depth >= DEPTH_LIMIT) return '[nested content omitted]';
 
   if (Array.isArray(value)) {
-    return value.slice(0, ARRAY_LIMIT).map((entry) => redactToolEventValue(entry, key, depth + 1));
+    return value.slice(0, ARRAY_LIMIT).map((entry) => redactRunReplayValue(entry, key, depth + 1));
   }
 
   if (typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactToolEventValue(entryValue, entryKey, depth + 1),
+        redactRunReplayValue(entryValue, entryKey, depth + 1),
       ]),
     );
   }

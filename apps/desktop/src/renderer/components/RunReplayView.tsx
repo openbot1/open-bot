@@ -24,7 +24,7 @@ import type {
   RunReplayStateView,
 } from '../types';
 import { useT } from '../i18n/useT';
-import { redactToolEventValue } from './toolEventRedaction';
+import { redactRunReplayValue } from './runReplayRedaction';
 import './RunReplayView.css';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
@@ -84,7 +84,7 @@ function asString(value: unknown): string {
 }
 
 function safeDisplayString(value: unknown): string {
-  return asString(redactToolEventValue(value));
+  return asString(redactRunReplayValue(value));
 }
 
 function asStringList(value: unknown): string[] {
@@ -245,7 +245,7 @@ export default function RunReplayView({ onBack }: Props) {
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
       if (gen !== runsLoadGenRef.current) return;
-      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+      setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     } finally {
       if (gen === runsLoadGenRef.current) setRunsLoading(false);
     }
@@ -290,7 +290,7 @@ export default function RunReplayView({ onBack }: Props) {
         }
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
         if (!append) setEvents([]);
       } finally {
         if (gen === loadGenRef.current) {
@@ -378,7 +378,7 @@ export default function RunReplayView({ onBack }: Props) {
         );
         refreshAll();
       } catch (e) {
-        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, refreshAll, t],
@@ -403,7 +403,7 @@ export default function RunReplayView({ onBack }: Props) {
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
       }
     },
     [selectedRunId, loadRuns, t],
@@ -430,7 +430,7 @@ export default function RunReplayView({ onBack }: Props) {
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+      setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     }
   }, [selectedRunId, t]);
 
@@ -663,7 +663,7 @@ export default function RunReplayView({ onBack }: Props) {
                                 className="run-replay-event-payload"
                                 id={`run-replay-payload-${event.seq}`}
                               >
-                                {JSON.stringify(redactToolEventValue(event.payload), null, 2)}
+                                {JSON.stringify(redactRunReplayValue(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>
