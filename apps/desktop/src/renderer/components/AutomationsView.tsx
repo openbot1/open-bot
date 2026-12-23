@@ -939,7 +939,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           <strong className="automation-runtime-stat__value">{historyRows.length}</strong>
         </div>
       </section>
-      {tab === 'list' && liveRunRows.length > 0 && (
+      {liveRunRows.length > 0 && (
         <section
           className="automation-live-runs"
           data-testid="automation-live-runs"
