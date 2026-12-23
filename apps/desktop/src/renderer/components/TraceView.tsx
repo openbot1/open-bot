@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../types';
 import { useT } from '../i18n/useT';
-import { redactToolEventValue } from './toolEventRedaction';
+import { redactTraceError } from './traceErrorRedaction';
 import './TraceView.css';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
@@ -89,7 +89,7 @@ export default function TraceView({ onBack, botId }: Props) {
       }
     } catch (e) {
       if (!isCurrent()) return;
-      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('trace.loadError'))));
+      setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'))));
       setTraces([]);
     } finally {
       if (isCurrent()) setLoading(false);
@@ -132,7 +132,7 @@ export default function TraceView({ onBack, botId }: Props) {
       }
     } catch (e) {
       if (!isCurrent()) return;
-      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('trace.loadError'))));
+      setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'))));
       setSelected(null);
     } finally {
       if (isCurrent()) setDetailLoading(false);
