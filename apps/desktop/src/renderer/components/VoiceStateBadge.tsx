@@ -27,7 +27,7 @@ const STATE_COLORS: Record<VoiceCallState, string> = {
   idle: '#6b7280',
   connecting: '#d48806',
   listening: '#2E7D4F',
-  speaking: '#44403C',
+  speaking: 'var(--text)',
   interrupted: '#d48806',
   reconnecting: '#d48806',
   degraded: '#c0392b',
