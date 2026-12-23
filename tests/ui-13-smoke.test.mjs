@@ -303,6 +303,44 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   // --- Palette: Ctrl+K → filter to a screen → Enter opens it. ---
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open on Ctrl+K');
+  await waitFor(`document.querySelectorAll('.command-palette .palette-item').length > 0`, 10_000, 'palette results to render');
+  const paletteVisual = await evalJsStrict(`(() => {
+    const rows = [...document.querySelectorAll('.command-palette .palette-item')];
+    const active = document.querySelector('.command-palette .palette-item.active');
+    return {
+      count: rows.length,
+      icons: rows.filter((row) => !!row.querySelector('.palette-item-main > svg.icon[aria-hidden="true"]')).length,
+      activeBackground: active ? getComputedStyle(active).backgroundColor : '',
+      placeholderOpacity: getComputedStyle(document.querySelector('.command-palette-input'), '::placeholder').opacity,
+    };
+  })()`);
+  assert.ok(paletteVisual.count > 0, 'Command Palette renders real results');
+  assert.equal(paletteVisual.icons, paletteVisual.count, 'every result uses the shared decorative SVG icon');
+  assert.notEqual(paletteVisual.activeBackground, 'rgb(37, 99, 235)', 'selected result is not Tailwind blue');
+  assert.notEqual(paletteVisual.activeBackground, 'rgb(79, 140, 255)', 'selected result is not generic bright blue');
+  assert.equal(paletteVisual.placeholderOpacity, '1', 'palette placeholder keeps full-contrast opacity');
+  if (process.env.OBSIDIAN_PALETTE_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'obsidian-signal-palette');
+    fs.mkdirSync(dir, { recursive: true });
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
+    await sleep(250);
+    const desktop = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(dir, 'command-palette-desktop-1440x900.png'), Buffer.from(desktop.data, 'base64'));
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+    });
+    await sleep(250);
+    const mobile = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(dir, 'command-palette-mobile-390x844.png'), Buffer.from(mobile.data, 'base64'));
+    await cdp.cdpCall('Emulation.clearDeviceMetricsOverride', {});
+    fs.writeFileSync(path.join(dir, 'palette-contract.json'), JSON.stringify({
+      revision: process.env.OBSIDIAN_PALETTE_HEAD_SHA ?? null,
+      viewports: ['1440x900', '390x844'],
+      results: paletteVisual,
+    }, null, 2) + '\\n');
+  }
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
   await waitFor(
     `(() => { const items = [...document.querySelectorAll('.palette-item-label')].map((el) => el.textContent); return items.some((t) => t.includes('Tự động')); })()`,
