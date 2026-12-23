@@ -419,7 +419,6 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     const button = document.querySelector('[data-testid="automation-run-now"]');
     if (!button || button.disabled) return null;
     button.click();
-    await new Promise((resolve) => requestAnimationFrame(resolve));
     const region = document.querySelector('[data-testid="automation-live-runs"]');
     const list = document.querySelector('[data-testid="automation-live-run-list"]');
     const row = document.querySelector('[data-testid="automation-live-run-row"]');
@@ -451,7 +450,7 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     fs.writeFileSync(path.join(dir, 'automations-live-run-dom.json'), JSON.stringify({
       headSha: process.env.A11Y_HEAD_SHA ?? null,
       source: 'real Electron renderer over Chromium DevTools Protocol',
-      method: 'Run Now UI click followed by one animation frame before the fast notify action settles',
+      method: 'synchronous DOM snapshot in the same DevTools evaluation immediately after the real Run Now click',
       evidence: liveRunEvidence,
     }, null, 2) + '\n');
     await captureScreenshot('automations-live-run-desktop.png');
