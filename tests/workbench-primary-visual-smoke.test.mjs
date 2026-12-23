@@ -405,6 +405,38 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       assert.equal(automationLayout.createVisible, true, 'Automation create action remains visible');
       assert.ok(automationLayout.fields >= 4, 'Automation editor keeps the key fields mounted');
     }
+    if (route.key === 'settings') {
+      const settingsLayout = await evalJs('(() => {'
+        + 'const root = document.querySelector("[data-testid=settings-workspace]");'
+        + 'const tabs = root?.querySelector(".settings-tabs");'
+        + 'const search = root?.querySelector("[data-testid=settings-search]");'
+        + 'const back = root?.querySelector(".settings-workspace-back");'
+        + 'const backRect = back?.getBoundingClientRect();'
+        + 'return { rootPresent: !!root,'
+        + 'tabCount: tabs?.querySelectorAll("[data-tab]").length ?? 0,'
+        + 'selectedTabs: tabs?.querySelectorAll(".settings-tab.active").length ?? 0,'
+        + 'tabOverflow: tabs ? getComputedStyle(tabs).overflowX : null,'
+        + 'tabWidth: tabs?.clientWidth ?? 0,'
+        + 'searchVisible: !!search && search.getBoundingClientRect().width > 0,'
+        + 'searchFits: !!search && search.scrollWidth <= search.clientWidth + 1,'
+        + 'backWhiteSpace: back ? getComputedStyle(back).whiteSpace : null,'
+        + 'backHeight: backRect?.height ?? 0,'
+        + 'backFits: !!back && back.scrollWidth <= back.clientWidth + 1,'
+        + 'pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
+        + '})()');
+      assert.equal(settingsLayout.rootPresent, true, 'Settings uses its own configuration-workspace shell');
+      assert.equal(settingsLayout.tabCount, 5, 'Settings keeps all five configuration domains');
+      assert.equal(settingsLayout.selectedTabs, 1, 'Settings shows exactly one active tab');
+      assert.equal(settingsLayout.tabOverflow, 'auto', 'Settings tab rail stays horizontally navigable');
+      assert.ok(settingsLayout.tabWidth > 0, 'Settings tab rail has a visible viewport');
+      assert.equal(settingsLayout.searchVisible, true, 'cross-tab settings search remains visible');
+      assert.equal(settingsLayout.searchFits, true, 'Settings search fits its container');
+      assert.equal(settingsLayout.backWhiteSpace, 'nowrap', 'Settings back action does not wrap');
+      assert.equal(settingsLayout.backHeight <= 44, true,
+        'Settings back action is a compact single-line control: ' + JSON.stringify(settingsLayout));
+      assert.equal(settingsLayout.backFits, true, 'Settings back action fits its own width');
+      assert.equal(settingsLayout.pageOverflow, false, 'Settings has no page-level horizontal overflow');
+    }
     if (route.key === 'memory') {
       const memoryLayout = await evalJs('(() => {'
         + 'const tabs = document.querySelector(".memory-workspace-tabs[role=tablist]");'
