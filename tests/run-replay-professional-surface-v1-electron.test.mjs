@@ -299,6 +299,11 @@ test('Run Replay supports real selection, filtering and payload disclosure on de
   skip: !hasDisplay,
 }, async () => {
   await waitFor('document.querySelectorAll(".run-replay-event").length >= 6', 15_000, 'initial event list');
+  await waitFor(
+    'document.querySelector("[data-testid=runlog-verify][role=status]")?.textContent.includes("7")',
+    10_000,
+    'run hash verification result',
+  );
   const initial = await evalJs(
     '(() => ({'
     + 'selected: document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent ?? "",'
@@ -310,14 +315,23 @@ test('Run Replay supports real selection, filtering and payload disclosure on de
   assert.ok(initial.verified.includes('7'), 'hash verification status is announced');
   assert.equal(initial.payloadButton, true, 'payload disclosure has a collapsed state');
 
-  const opened = await evalJs(
-    '(() => {'
-    + 'const button = document.querySelector(".run-replay-event-actions button[aria-expanded=false]");'
-    + 'if (!button) return false; button.click();'
-    + 'return button.getAttribute("aria-expanded") === "true" && !!document.querySelector(".run-replay-event-payload");'
-    + '})()',
+  const payloadFocus = await evalJs(
+    '(() => { const button = document.querySelector(".run-replay-event-actions button[aria-expanded=false]");'
+    + 'if (!button) return false; button.focus(); return document.activeElement === button; })()',
   );
-  assert.equal(opened, true, 'payload panel opens and its button exposes expanded state');
+  assert.equal(payloadFocus, true, 'payload disclosure can receive keyboard focus');
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await waitFor(
+    'document.querySelector(".run-replay-event-actions button[aria-expanded=true]") && document.querySelector(".run-replay-event-payload")',
+    5_000,
+    'keyboard payload disclosure to expand',
+  );
+  const opened = await evalJs(
+    '!!document.querySelector(".run-replay-event-actions button[aria-expanded=true]")'
+    + ' && !!document.querySelector(".run-replay-event-payload")',
+  );
+  assert.equal(opened, true, 'keyboard opens payload panel and exposes expanded state');
 
   const filter = await evalJs(
     '(() => {'
@@ -332,18 +346,32 @@ test('Run Replay supports real selection, filtering and payload disclosure on de
     'filtered run.prompt event to disappear',
   );
 
-  const selectedAlternate = await evalJs(
-    '(() => {'
-    + 'const button = [...document.querySelectorAll(".run-replay-run-choice")].find((item) => item.textContent.includes("Paused deployment sequence"));'
-    + 'if (!button) return false; button.click(); return button.getAttribute("aria-pressed") === "true";'
-    + '})()',
+  const runFocus = await evalJs(
+    '(() => { const button = [...document.querySelectorAll(".run-replay-run-choice")].find((item) => item.textContent.includes("Paused deployment sequence"));'
+    + 'if (!button) return false; button.focus(); return document.activeElement === button; })()',
   );
-  assert.equal(selectedAlternate, true, 'native run selection moves to the paused run');
+  assert.equal(runFocus, true, 'run selection can receive keyboard focus');
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await cdpCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await waitFor(
     'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Paused deployment sequence")',
     10_000,
-    'paused run to become selected',
+    'keyboard selection moves to the paused run',
   );
+  const selectedAlternate = await evalJs(
+    'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Paused deployment sequence") === true',
+  );
+  assert.equal(selectedAlternate, true, 'native Enter key selects the paused run');
+  await waitFor(
+    'document.querySelectorAll(".run-replay-event").length >= 3'
+    + ' && document.querySelector("[data-testid=runlog-verify][role=status]")?.textContent.includes("4")',
+    10_000,
+    'paused run events and verification to finish loading',
+  );
+  const focusOutline = await evalJs(
+    'getComputedStyle(document.querySelector(".run-replay-run-choice[aria-pressed=true]")).outlineStyle',
+  );
+  assert.equal(focusOutline, 'solid', 'keyboard-selected run retains a visible focus indicator');
 
   const pauseResume = await evalJs(
     '(() => ({'
