@@ -356,6 +356,13 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       await waitFor('document.querySelectorAll("[data-testid=\\\"dashboard-metric\\\"]").length === 5'
         + ' && document.querySelectorAll("[data-testid=\\\"dashboard-resource\\\"]").length === 4',
         20_000, 'Dashboard operational metrics and resource counters to settle');
+      const dashboardDate = await evalJs('(() => {'
+        + 'const rendered = document.querySelector(".dashboard-view__date")?.textContent.trim() ?? "";'
+        + 'const expected = new Intl.DateTimeFormat("vi", { dateStyle: "full" }).format(new Date());'
+        + 'return { rendered, expected, matchesLocale: rendered === expected };'
+        + '})()');
+      assert.equal(dashboardDate.matchesLocale, true,
+        'Dashboard date follows the Vietnamese application locale: ' + JSON.stringify(dashboardDate));
     }
     if (route.key === 'plans') {
       const planLayout = await evalJs('(() => {'
