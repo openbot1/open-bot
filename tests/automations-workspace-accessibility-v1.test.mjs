@@ -121,6 +121,13 @@ test('unselected Automation tabs meet WCAG AA contrast in all app themes', () =>
   }
 });
 
+test('fast Automation runs keep live feedback visible for one perceptible interval', () => {
+  assert.match(source, /const RUNNING_FEEDBACK_MIN_MS = 320/);
+  assert.match(source, /const startedAt = Date\.now\(\)/);
+  assert.match(source, /RUNNING_FEEDBACK_MIN_MS - \(Date\.now\(\) - startedAt\)/);
+  assert.match(source, /if \(remaining > 0\) await new Promise\(\(resolve\) => setTimeout\(resolve, remaining\)\)/);
+});
+
 test('Automation run-now control exposes and enforces its in-flight state', () => {
   assert.match(source, /const isRunning = Boolean\([\s\S]*running\[a\.id\][\s\S]*run\.status === 'running'/);
   assert.match(source, /data-testid="automation-run-now"[\s\S]*aria-busy=\{isRunning\}/);
