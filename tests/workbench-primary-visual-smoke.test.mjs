@@ -317,16 +317,112 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   assert.equal(layout.inspectorAboveComposer, true, 'phone inspector stops above the composer actions');
   await capture('workbench-mobile-inspector-390x844.png');
 
+  // Capture every primary workspace, not only Chat. This makes the shell
+  // acceptance a real seven-route matrix at both target viewport sizes.
+  const primaryRouteMatrix = [
+    { key: 'chat', selector: '[data-testid="chat-workbench"]' },
+    { key: 'dashboard', selector: '[data-testid="dashboard-view"]' },
+    { key: 'plans', selector: '[data-testid="plan-view"]' },
+    { key: 'computers', selector: '.computers-view' },
+    { key: 'automations', selector: '.automation-workspace' },
+    { key: 'memory', selector: '.memory-workspace' },
+    { key: 'settings', selector: '[data-testid="settings-search"]' },
+  ];
+
+  // Close the inspector so route screenshots compare full content widths.
+  assert.equal(await clickTestId('chat-context-toggle'), true, 'close the Chat inspector before route matrix');
+  await waitFor('document.querySelector("[data-testid=\\\"chat-context-panel\\\"]")?.hidden === true',
+    3_000, 'Chat inspector to close before route matrix');
+  await setViewport(1440, 900, false);
+  let railCollapsed = await evalJs('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")');
+  if (railCollapsed) {
+    assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'expand the desktop workspace rail');
+  }
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"',
+    3_000, 'desktop workspace rail to expand');
+
+  const openPrimaryRoute = async (route) => {
+    const navSelector = '[data-nav-key="' + route.key + '"]';
+    const clicked = await evalJs('(() => {'
+      + 'const button = document.querySelector(' + JSON.stringify(navSelector) + ');'
+      + 'if (!button) return false; button.scrollIntoView({ block: "nearest" }); button.click(); return true;'
+      + '})()');
+    assert.equal(clicked, true, route.key + ' primary route is reachable from persistent navigation');
+    await waitFor('document.querySelector(' + JSON.stringify(navSelector) + ')?.getAttribute("aria-current") === "page"',
+      8_000, route.key + ' primary route to become active');
+    await waitFor('!!document.querySelector(' + JSON.stringify(route.selector) + ')',
+      20_000, route.key + ' primary route content to mount');
+    if (route.key === 'dashboard') {
+      await waitFor('!!document.querySelector("[data-testid=\\\"dashboard-view\\\"] .dashboard-card-grid")',
+        20_000, 'Dashboard data to settle');
+    }
+    await sleep(350);
+    const geometry = await evalJs('(() => {'
+      + 'const route = document.querySelector(' + JSON.stringify(route.selector) + ');'
+      + 'const shell = document.querySelector("[data-testid=\\\"app-shell\\\"]");'
+      + 'return { active: document.querySelector(' + JSON.stringify(navSelector) + ')?.getAttribute("aria-current") === "page",'
+      + 'contentVisible: !!route && route.getBoundingClientRect().width > 0 && route.getBoundingClientRect().height > 0,'
+      + 'shellWidth: shell?.getBoundingClientRect().width ?? -1,'
+      + 'pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
+      + '})()');
+    assert.equal(geometry.active, true, route.key + ' remains the selected workspace');
+    assert.equal(geometry.contentVisible, true, route.key + ' renders visible content: ' + JSON.stringify(geometry));
+    assert.equal(geometry.pageOverflow, false, route.key + ' has no page-level horizontal overflow: ' + JSON.stringify(geometry));
+    return geometry;
+  };
+
+  const routeEvidence = [];
+  for (const route of primaryRouteMatrix) {
+    await openPrimaryRoute(route);
+    await capture('primary-' + route.key + '-desktop-1440x900.png');
+    routeEvidence.push({ route: route.key, viewport: '1440x900' });
+  }
+
+  await setViewport(390, 844, true);
+  railCollapsed = await evalJs('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")');
+  if (!railCollapsed) {
+    assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse workspace rail before phone route matrix');
+  }
+  await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"',
+    3_000, 'phone workspace rail to collapse');
+  for (const route of primaryRouteMatrix) {
+    assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'expand phone navigation for ' + route.key);
+    await waitFor('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0',
+      3_000, 'phone routes to become visible for ' + route.key);
+    await openPrimaryRoute(route);
+    assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse phone navigation after ' + route.key);
+    await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"',
+      3_000, 'phone navigation to collapse after ' + route.key);
+    await sleep(250);
+    const mobileGeometry = await evalJs('(() => {'
+      + 'const route = document.querySelector(' + JSON.stringify(route.selector) + ');'
+      + 'return { contentVisible: !!route && route.getBoundingClientRect().width > 0,'
+      + 'pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,'
+      + 'composerVisible: !!document.querySelector(".chat-input textarea") && document.querySelector(".chat-input textarea").getBoundingClientRect().height > 0 };'
+      + '})()');
+    assert.equal(mobileGeometry.contentVisible, true, route.key + ' remains visible after phone navigation collapses');
+    assert.equal(mobileGeometry.pageOverflow, false, route.key + ' has no phone page-level horizontal overflow: ' + JSON.stringify(mobileGeometry));
+    if (route.key === 'chat') {
+      assert.equal(mobileGeometry.composerVisible, true, 'Chat composer remains visible on phone');
+    }
+    await capture('primary-' + route.key + '-mobile-390x844.png');
+    routeEvidence.push({ route: route.key, viewport: '390x844' });
+  }
+
   const manifest = {
     runtime: 'real Electron / Chromium DevTools Protocol',
     fixture: 'fresh isolated user-data profile with onboarding sample agent',
     viewport: { desktop: '1440x900', phone: '390x844' },
     interactions: [
+      'all seven primary routes opened through persistent navigation at desktop and phone sizes',
+      'each route checked for a visible content root and page-level horizontal overflow',
+      'phone navigation expanded to select a route and collapsed before route screenshot capture',
       'native Tools & Destinations disclosure opened and closed with Space',
       'session inspector expanded and collapsed with its actual button',
       'mobile navigation collapsed and expanded with aria-expanded checked against visibility',
       'composer visibility and page-level horizontal overflow checked on phone',
     ],
+    primaryRouteEvidence: routeEvidence,
     screenshots: [
       'workbench-desktop-1440x900.png',
       'workbench-desktop-inspector-1440x900.png',

@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   full-screen-workbench:
-    name: verify actual Chat shell, session inspector and mobile navigation
+    name: verify all seven primary workspaces, session inspector and mobile navigation
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -50,7 +50,7 @@ jobs:
           test "$(npm --version)" = "11.21.3"
           npm run version:check
           npm run build
-      - name: Exercise and capture the full primary workbench
+      - name: Exercise and capture all primary workspaces
         shell: bash
         run: xvfb-run -a node --test tests/workbench-primary-visual-smoke.test.mjs
       - name: Verify all full-screen screenshots and interaction manifest
@@ -63,6 +63,20 @@ jobs:
             "workbench-mobile-collapsed-390x844.png" \
             "workbench-mobile-drawer-open-390x844.png" \
             "workbench-mobile-inspector-390x844.png" \
+            "primary-chat-desktop-1440x900.png" \
+            "primary-dashboard-desktop-1440x900.png" \
+            "primary-plans-desktop-1440x900.png" \
+            "primary-computers-desktop-1440x900.png" \
+            "primary-automations-desktop-1440x900.png" \
+            "primary-memory-desktop-1440x900.png" \
+            "primary-settings-desktop-1440x900.png" \
+            "primary-chat-mobile-390x844.png" \
+            "primary-dashboard-mobile-390x844.png" \
+            "primary-plans-mobile-390x844.png" \
+            "primary-computers-mobile-390x844.png" \
+            "primary-automations-mobile-390x844.png" \
+            "primary-memory-mobile-390x844.png" \
+            "primary-settings-mobile-390x844.png" \
             "workbench-main.json"
           do
             test -s "artifacts/ui-acceptance/workbench-main/$file" || {
