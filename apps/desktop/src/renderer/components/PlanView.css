@@ -28,7 +28,9 @@
 @media (max-width:900px) { .plan-workspace__create-grid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:600px) {
  .plan-workspace.main { padding:20px 14px 32px; }
- .plan-workspace__header { align-items:flex-start; gap:12px; }
+ .plan-workspace__header { align-items:flex-start; gap:12px; flex-wrap:wrap; }
+ .plan-workspace__heading { flex:1 1 100%; }
+ .plan-workspace__header > .btn { flex:0 0 auto; min-width:max-content; margin-left:auto; white-space:nowrap; }
  .plan-workspace__header h2 { font-size:21px; }
  .plan-workspace__section,.plan-workspace__detail { padding:14px; }
  .plan-workspace__detail > .row:first-child { align-items:flex-start; flex-wrap:wrap; }
