@@ -120,10 +120,11 @@ test('local-first sidebar footer stays on the dark rail with readable foreground
 
 test('running badges use Signal instead of the generic blue palette in every theme', () => {
   const signalRules = CSS.slice(CSS.lastIndexOf('/* Obsidian & Signal running badge — the legacy blue state is not part of this palette. */'));
-  assert.ok(signalRules.length > 0, 'final Signal running-badge override is present');
-  assert.match(signalRules, /:root \.badge\.running,[\\s\\S]*?background:\\s*var\\(--signal\\)/);
-  assert.match(signalRules, /:root\\[data-theme="dark"\\] \.badge\\.running/);
-  assert.match(signalRules, /:root:not\\(\\[data-theme\\]\\) \.badge\\.running/);
-  assert.match(signalRules, /@media \\(forced-colors: active\\)/);
+  assert.ok(signalRules.includes(':root .badge.running,'), 'light and Paper themes use the shared Signal override');
+  assert.ok(signalRules.includes(':root[data-theme="dark"] .badge.running'), 'manual Dark receives an explicit override');
+  assert.ok(signalRules.includes(':root:not([data-theme]) .badge.running'), 'system Dark receives an explicit override');
+  assert.ok(signalRules.includes('background: var(--signal);'));
+  assert.ok(signalRules.includes('color: #17171A;'));
+  assert.ok(signalRules.includes('@media (forced-colors: active)'));
   assert.doesNotMatch(signalRules, /#dbeafe|#1e40af|#1e3a5f|#bfdbfe/i);
 });
