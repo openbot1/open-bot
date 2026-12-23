@@ -23,6 +23,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   LettaArchivalHitView,
@@ -81,7 +82,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setStatus(st);
       setProposals(props);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -117,7 +118,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setEditingId('');
       setNotice(t('memoryLetta.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.saveError'))));
     }
   };
 
@@ -140,7 +141,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       );
       void load(activeBot.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.saveError'))));
     }
   };
 
@@ -153,7 +154,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setConfirmDeleteId('');
       setNotice(t('memoryLetta.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.saveError'))));
     }
   };
 
@@ -169,7 +170,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       });
       setRecallHits(hits);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.loadError'))));
     } finally {
       setSearching('');
     }
@@ -189,7 +190,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setArchivalHits(result.hits);
       setArchivalTotal(result.total);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.loadError'))));
     } finally {
       setSearching('');
     }
@@ -208,7 +209,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryLetta.decided'));
       void load(activeBot.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.saveError'))));
     }
   };
 
@@ -224,7 +225,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       );
       void load(activeBot.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.saveError'))));
     } finally {
       setSleepRunning(false);
     }
@@ -237,7 +238,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       const result = await window.openBot.exportMemoryLettaEntity({ botId: activeBot.id });
       setNotice(`${t('memoryLetta.exported')}: ${result.filePath}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryLetta.saveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memoryLetta.saveError'))));
     }
   };
 
