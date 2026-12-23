@@ -87,6 +87,13 @@ test('chat uses a reading surface, a document-style empty state and a collapsibl
   assert.doesNotMatch(chat, /starter-grid|starter-card|data-testid="starter-prompt"/);
 });
 
+test('sidebar conversation empty state cannot overlap the secondary tools disclosure', () => {
+  const css = read(`${R}/styles.css`);
+  assert.match(css, /\.workspace-sidebar-scroll > \.workspace-primary-nav,\s*\.workspace-sidebar-scroll > \.workspace-agents,\s*\.workspace-sidebar-scroll > \.workspace-conversations,\s*\.workspace-sidebar-scroll > \.workspace-tools\s*\{[^}]*flex:\s*0 0 auto/s);
+  assert.match(css, /\.workspace-conversations \.empty\s*\{[^}]*padding:\s*10px 0/s);
+  assert.match(css, /\.workspace-conversations \.empty\s*\{[^}]*text-align:\s*left/s);
+});
+
 test('low-frequency session destinations are progressively disclosed without hiding live controls', () => {
   const app = read(`${R}/App.tsx`);
   assert.match(app, /className="chat-session-toolbar" data-testid="chat-session-toolbar"/);
