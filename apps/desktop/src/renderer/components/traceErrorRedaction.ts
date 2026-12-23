@@ -1,7 +1,7 @@
 /**
- * Display-only credential redaction for TraceView load errors.
- * This deliberately remains trace-specific: renderer-wide tool/event
- * redaction is owned by the broader security slice, not this UI PR.
+ * Display-only credential redaction for TraceView load failures and
+ * persisted span text/attributes. This is defence in depth: the core
+ * tracer sanitizes before persistence, but IPC data is still untrusted.
  */
 const TRACE_CREDENTIAL_RE =
   /Bearer\s+[^\s"'<>]+|sk-[A-Za-z0-9_-]{4,}|xai-[A-Za-z0-9_-]{4,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/i;
