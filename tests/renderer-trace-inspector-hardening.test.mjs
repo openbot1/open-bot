@@ -11,23 +11,23 @@ const COMPONENT = fs.readFileSync(
   'utf8',
 );
 const REDACTION_SOURCE = fs.readFileSync(
-  path.join(REPO, 'apps/desktop/src/renderer/components/toolEventRedaction.ts'),
+  path.join(REPO, 'apps/desktop/src/renderer/components/traceErrorRedaction.ts'),
   'utf8',
 );
 const compiled = ts.transpileModule(REDACTION_SOURCE, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const redactionUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`;
-const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(redactionUrl);
+const { redactTraceError, 'Sensitive details were hidden for safety.' } = await import(redactionUrl);
 
 test('TraceView announces errors and redacts both list and detail failures', () => {
   assert.match(
     COMPONENT,
     /\{error && <p className="error trace-view__error" role="alert" data-testid="trace-load-error">\{error\}<\/p>\}/,
   );
-  const redactedCalls = COMPONENT.match(/setError\(String\(redactToolEventValue\(e instanceof Error \? e\.message : t\('trace\.loadError'\)\)\)\);/g) ?? [];
+  const redactedCalls = COMPONENT.match(/setError\(String\(redactTraceError\(e instanceof Error \? e\.message : t\('trace\.loadError'\)\)\)\);/g) ?? [];
   assert.equal(redactedCalls.length, 2, 'list and detail failures use display-only credential redaction');
-  assert.ok(COMPONENT.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(COMPONENT.includes("import { redactTraceError } from './traceErrorRedaction';"));
   assert.ok(COMPONENT.includes("setError(t('trace.unavailable'))"));
   assert.ok(COMPONENT.includes("setError(t('trace.notFound'))"));
 });
@@ -54,12 +54,12 @@ test('TraceView display redaction hides credentials but preserves ordinary diagn
     'signed request eyJabcdefghijk.abcdefghijk.abcdefghijk',
   ];
   for (const message of messages) {
-    assert.equal(redactToolEventValue(message), REDACTED_TOOL_EVENT_VALUE, message);
+    assert.equal(redactTraceError(message), 'Sensitive details were hidden for safety.', message);
   }
   const ordinary = 'The trace could not be loaded. Please try again.';
-  assert.equal(redactToolEventValue(ordinary), ordinary);
+  assert.equal(redactTraceError(ordinary), ordinary);
   assert.deepEqual(
-    redactToolEventValue({ inputTokens: 128, outputTokens: 42, accessToken: 'do-not-render' }),
-    { inputTokens: 128, outputTokens: 42, accessToken: REDACTED_TOOL_EVENT_VALUE },
+    redactTraceError({ inputTokens: 128, outputTokens: 42, accessToken: 'do-not-render' }),
+    { inputTokens: 128, outputTokens: 42, accessToken: 'Sensitive details were hidden for safety.' },
   );
 });
