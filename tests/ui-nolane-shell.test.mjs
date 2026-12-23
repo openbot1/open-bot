@@ -94,6 +94,8 @@ test('low-frequency session destinations are progressively disclosed without hid
   assert.match(app, /aria-expanded=\{sessionToolsOpen\}/);
   assert.match(app, /aria-controls="chat-session-more-menu"/);
   assert.match(app, /hidden=\{!sessionToolsOpen\}/);
+  assert.match(app, /event\.key !== 'Enter' && event\.key !== ' '/);
+  assert.match(app, /event\.preventDefault\(\);[\s\S]*?setSessionToolsOpen\(\(open\) => !open\)/);
   assert.match(app, /event\.key !== 'Escape'/);
   assert.match(app, /setSessionToolsOpen\(false\)/);
   assert.match(app, /setView\('traces'\)/);
