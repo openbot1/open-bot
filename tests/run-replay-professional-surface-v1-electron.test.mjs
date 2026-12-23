@@ -333,6 +333,67 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
   );
   assert.ok(initial.selected.includes('Production workbench review'), 'first run is selected');
   assert.ok(initial.verified.includes('7'), 'hash verification status is announced');
+
+  // A late pause on run A must not refresh run A over a newly selected run B.
+  await evalJs('window.__runReplayControl.deferPause = true; true');
+  await activateElement('.run-replay-detail-toolbar button:nth-child(1)');
+  await waitFor(
+    'window.__runReplayControl.pendingPauseRunId === "run-replay-selected-001"',
+    5_000,
+    'pause IPC for the first run to become pending',
+  );
+  await activateElement('.run-replay-run-choice', 'Completed release audit');
+  await waitFor(
+    'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Completed release audit")',
+    10_000,
+    'second run selection before pause completes',
+  );
+  await waitFor(
+    'document.querySelectorAll(".run-replay-event").length === 3',
+    10_000,
+    'second run event page to replace the first run',
+  );
+  await evalJs('window.__runReplayControl.resolvePause?.(); true');
+  await sleep(400);
+  const afterLatePause = await evalJs(
+    '({ selected: document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent ?? "",'
+    + 'notice: !!document.querySelector(".run-replay-notice"),'
+    + 'firstRunEvents: [...document.querySelectorAll(".run-replay-event-description")].some((node) => node.textContent.includes("Production workbench review")) })',
+  );
+  assert.ok(afterLatePause.selected.includes('Completed release audit'), 'late pause does not change selected run');
+  assert.equal(afterLatePause.notice, false, 'late pause does not announce success in another run');
+  assert.equal(afterLatePause.firstRunEvents, false, 'late pause does not refresh run A into run B');
+
+  // A late fork on run A must not hijack a newly selected run B.
+  await activateElement('.run-replay-run-choice', 'Production workbench review');
+  await waitFor(
+    'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Production workbench review")',
+    10_000,
+    'return to first run before fork race',
+  );
+  await evalJs('window.__runReplayControl.deferFork = true; true');
+  await activateElement('.run-replay-detail-toolbar button:nth-child(3)');
+  await waitFor(
+    'window.__runReplayControl.pendingForkRunId === "run-replay-selected-001"',
+    5_000,
+    'fork IPC for the first run to become pending',
+  );
+  await activateElement('.run-replay-run-choice', 'Completed release audit');
+  await waitFor(
+    'document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent.includes("Completed release audit")',
+    10_000,
+    'second run selection before fork completes',
+  );
+  await evalJs('window.__runReplayControl.resolveFork?.(); true');
+  await sleep(400);
+  const afterLateFork = await evalJs(
+    '({ selected: document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent ?? "",'
+    + 'notice: !!document.querySelector(".run-replay-notice") })',
+  );
+  assert.ok(afterLateFork.selected.includes('Completed release audit'), 'late fork does not hijack selected run');
+  assert.equal(afterLateFork.notice, false, 'late fork does not announce against another run');
+  await evalJs('window.__runReplayControl.deferPause = false; window.__runReplayControl.deferFork = false; true');
+
   assert.equal(initial.payloadButton, true, 'payload disclosure has a collapsed state');
   assert.ok(
     initial.payloadLabel.includes('run.started') && initial.payloadLabel.includes('#1'),
