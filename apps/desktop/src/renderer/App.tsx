@@ -127,6 +127,7 @@ export default function App() {
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [sessionToolsOpen, setSessionToolsOpen] = useState(false);
   const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
   // v0.98 (Team T4 — planning v2): run plan attached to the NEXT chat
   // run (one-shot — `send` consumes it). The plan's owner bot must
@@ -1726,7 +1727,15 @@ export default function App() {
                   {n.kind === 'summary' ? '✅ ' : '⏳ '}{n.text}
                 </div>
               ))}
-              <div className="chat-session-toolbar" data-testid="chat-session-toolbar">
+              <div
+                className="chat-session-toolbar"
+                data-testid="chat-session-toolbar"
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || !sessionToolsOpen) return;
+                  setSessionToolsOpen(false);
+                  event.currentTarget.querySelector<HTMLButtonElement>('[data-testid="chat-session-more-toggle"]')?.focus();
+                }}
+              >
                 {/* Keep the two live operational controls visible; progressive
                     disclosure holds secondary navigation off the composer row. */}
                 <TasksToggleButton
@@ -1742,16 +1751,30 @@ export default function App() {
                   {t('approval.trayToggle')}
                   {pendingTotal > 0 ? ` (${pendingTotal})` : ''}
                 </button>
-                <details className="chat-session-more" data-testid="chat-session-more">
-                  <summary aria-label={t('chat.moreActions')}>
+                <div className={'chat-session-more' + (sessionToolsOpen ? ' is-open' : '')} data-testid="chat-session-more">
+                  <button
+                    type="button"
+                    className="chat-session-more__toggle"
+                    data-testid="chat-session-more-toggle"
+                    aria-label={t('chat.moreActions')}
+                    aria-expanded={sessionToolsOpen}
+                    aria-controls="chat-session-more-menu"
+                    onClick={() => setSessionToolsOpen((open) => !open)}
+                  >
                     <span>{t('chat.moreActions')}</span>
                     <span className="chat-session-more__chevron" aria-hidden="true">⌄</span>
-                  </summary>
-                  <div className="chat-session-more__menu">
-                    <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setView('traces'); }}>
+                  </button>
+                  <div
+                    className="chat-session-more__menu"
+                    id="chat-session-more-menu"
+                    role="group"
+                    aria-label={t('chat.moreActions')}
+                    hidden={!sessionToolsOpen}
+                  >
+                    <button type="button" onClick={() => { setSessionToolsOpen(false); setView('traces'); }}>
                       {t('trace.title')}
                     </button>
-                    <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setView('plans'); }}>
+                    <button type="button" onClick={() => { setSessionToolsOpen(false); setView('plans'); }}>
                       {t('plan.button')}
                       {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
                         ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
@@ -1761,14 +1784,15 @@ export default function App() {
                       type="button"
                       disabled={!selectedBot}
                       onClick={(event) => {
-                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        setSessionToolsOpen(false);
                         setShowCheckpoints((v) => !v);
+                        event.currentTarget.closest('.chat-session-toolbar')?.querySelector<HTMLButtonElement>('[data-testid="chat-session-more-toggle"]')?.focus();
                       }}
                     >
                       {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
                     </button>
                   </div>
-                </details>
+                </div>
               </div>
               {showCheckpoints && selectedBot && (
                 <CheckpointPanel
