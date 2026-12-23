@@ -11,7 +11,7 @@ permissions:
 # Supersede older code-validation runs only for the same workflow, event and ref.
 # PR metadata edits do not change source and must not cancel an active full-suite run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.run_attempt }}
   cancel-in-progress: true
 
 on:
