@@ -300,9 +300,13 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   await waitFor(`!!document.querySelector('#automation-name')`, 15_000, 'automation create form');
 
   const initialAutomationsAx = await captureAccessibilityTree('initial');
+  const selectedBotLabel = await evalJs(
+    `document.querySelector('label[for="automation-bot"]')?.textContent?.trim() ?? ''`,
+  );
+  assert.ok(selectedBotLabel, 'the selected-bot selector has visible localized label text');
   assert.ok(
-    initialAutomationsAx.some((node) => node.role === 'combobox' && node.name === 'Select bot'),
-    'the selected-bot combobox has a useful accessible name in Chromium AX',
+    initialAutomationsAx.some((node) => node.role === 'combobox' && node.name === selectedBotLabel),
+    'the selected-bot combobox name in Chromium AX matches its visible localized label',
   );
 
   // Create a notify automation (defaults: interval trigger, notify action).
