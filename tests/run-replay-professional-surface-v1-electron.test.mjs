@@ -353,7 +353,7 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
 
   await activateElement('.run-replay-filter', 'run.prompt');
   await waitFor(
-    '!Array.from(document.querySelectorAll(".run-replay-event")).some((row) => row.querySelector(".run-replay-event-badge")?.textContent.trim() === "run.prompt")',
+    'document.querySelectorAll(".run-replay-event").length > 0 && !Array.from(document.querySelectorAll(".run-replay-event")).some((row) => row.querySelector(".run-replay-event-badge")?.textContent.trim() === "run.prompt")',
     10_000,
     'filtered run.prompt event to disappear',
   );
@@ -361,6 +361,8 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
     'Array.from(document.querySelectorAll(".run-replay-event")).filter((row) => row.querySelector(".run-replay-event-badge")?.textContent.trim() === "run.prompt").length',
   );
   assert.equal(remainingPromptRows, 0, 'filtered run.prompt events are removed from the rendered event list');
+  const remainingEventRows = await evalJs('document.querySelectorAll(".run-replay-event").length');
+  assert.ok(remainingEventRows > 0, 'other event types remain after filtering');
 
   await activateElement('.run-replay-run-choice', 'Paused deployment sequence');
   await waitFor(
