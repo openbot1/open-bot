@@ -100,10 +100,10 @@ test('Plans selection and progress no longer fall back to generic blue', () => {
 
 test('local-first sidebar footer stays on the dark rail with readable foreground tokens', () => {
   const footer = finalCssRule(CSS, '.workspace-sidebar-footer {');
-  assert.match(footer, /background:\\s*var\\(--rail-raised\\)/);
-  assert.match(footer, /border-top-color:\\s*#2A2A2E/);
+  assert.ok(footer.includes('background: var(--rail-raised);'));
+  assert.ok(footer.includes('border-top-color: #2A2A2E;'));
   const indicator = finalCssRule(CSS, '.workspace-local-indicator {');
-  assert.match(indicator, /color:\\s*var\\(--rail-text\\)/);
+  assert.ok(indicator.includes('color: var(--rail-text);'));
   const note = finalCssRule(CSS, '.workspace-sidebar-footer small {');
-  assert.match(note, /color:\\s*var\\(--rail-dim\\)/);
+  assert.ok(note.includes('color: var(--rail-dim);'));
 });
