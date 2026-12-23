@@ -305,6 +305,12 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
   assert.ok(paletteSemantics.active, 'combobox identifies the active result');
   assert.equal(paletteSemantics.activeRole, 'option', 'active palette item is an option');
   assert.equal(paletteSemantics.listRole, 'listbox', 'palette results expose a listbox');
+  const paletteVisual = await evalJs('(() => {'
+    + 'const rows = [...document.querySelectorAll(".command-palette .palette-item")];'
+    + 'return { count: rows.length, withIcon: rows.filter((row) => !!row.querySelector(".palette-item-main > svg.icon")).length };'
+    + '})()');
+  assert.ok(paletteVisual.count > 0, 'command palette renders available commands');
+  assert.equal(paletteVisual.withIcon, paletteVisual.count, 'every command palette result uses the shared SVG icon system');
   const paletteAx = await cdp.cdpCall('Accessibility.getFullAXTree');
   paletteAxNodes = normalizeAx(paletteAx.nodes);
   assert.ok(paletteAxNodes.some((node) => node.role === 'dialog' && node.name.length > 0),
