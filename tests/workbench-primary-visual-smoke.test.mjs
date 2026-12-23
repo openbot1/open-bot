@@ -382,6 +382,28 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       assert.equal(planLayout.backTextFits, true,
         'Plans back navigation text fits inside its button at phone width: ' + JSON.stringify(planLayout));
     }
+    if (route.key === 'automations') {
+      const automationLayout = await evalJs('(() => {'
+        + 'const form = document.querySelector("#automations-panel-list");'
+        + 'const scope = document.querySelector("#automation-bot");'
+        + 'const grid = form && getComputedStyle(form).display === "grid" ? getComputedStyle(form).gridTemplateColumns.trim().split(" ").filter(Boolean).length : 0;'
+        + 'return { gridColumns: grid, expectedColumns: window.innerWidth > 760 ? 2 : 1,'
+        + 'tablist: !!document.querySelector(".automation-workspace-tabs[role=\\\"tablist\\\"]"),'
+        + 'scopeVisible: !!scope && scope.getBoundingClientRect().width > 0,'
+        + 'triggerVisible: !!form?.querySelector("#automation-trigger"),'
+        + 'actionVisible: !!form?.querySelector("#automation-action"),'
+        + 'createVisible: !!form?.querySelector("[data-testid=\\\"automation-create\\\"]"),'
+        + 'fields: form?.querySelectorAll(":scope > .field").length ?? 0 };'
+        + '})()');
+      assert.equal(automationLayout.gridColumns, automationLayout.expectedColumns,
+        'Automations trigger editor reflows between desktop and phone: ' + JSON.stringify(automationLayout));
+      assert.equal(automationLayout.tablist, true, 'Automations tablist remains available in the workspace');
+      assert.equal(automationLayout.scopeVisible, true, 'Automations bot scope remains visible');
+      assert.equal(automationLayout.triggerVisible, true, 'Automation trigger control remains visible');
+      assert.equal(automationLayout.actionVisible, true, 'Automation action control remains visible');
+      assert.equal(automationLayout.createVisible, true, 'Automation create action remains visible');
+      assert.ok(automationLayout.fields >= 4, 'Automation editor keeps the key fields mounted');
+    }
     await sleep(350);
     const geometry = await evalJs('(() => {'
       + 'const route = document.querySelector(' + JSON.stringify(route.selector) + ');'
