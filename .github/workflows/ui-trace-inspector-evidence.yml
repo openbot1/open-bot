@@ -6,7 +6,7 @@ on:
     paths:
       - "apps/desktop/src/renderer/components/TraceView.tsx"
       - "apps/desktop/src/renderer/components/TraceView.css"
-      - "apps/desktop/src/renderer/components/toolEventRedaction.ts"
+      - "apps/desktop/src/renderer/components/traceErrorRedaction.ts"
       - "tests/fixtures/trace-view-v1-harness.tsx"
       - "tests/trace-view-professional-surface-v1.test.mjs"
       - "tests/trace-view-professional-surface-v1-guards.test.mjs"
