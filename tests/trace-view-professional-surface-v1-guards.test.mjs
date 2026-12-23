@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const VIEW = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/TraceView.tsx'),
+  'utf8',
+);
+const STYLES = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/TraceView.css'),
+  'utf8',
+);
+
+test('Trace Inspector owns a scoped, testable route shell', () => {
+  assert.ok(VIEW.includes("import './TraceView.css'"));
+  assert.ok(VIEW.includes('className="panel trace-view" data-testid="trace-view"'));
+  assert.ok(VIEW.includes('className="trace-view__header"'));
+  assert.ok(VIEW.includes('className="trace-view__title"'));
+  assert.match(STYLES, /\.trace-view\s*\{/);
+  assert.doesNotMatch(STYLES, /(^|[\n}])\s*\.panel\s*\{/);
+});
+
+test('Trace list and span detail use responsive cards and stable semantics', () => {
+  assert.ok(VIEW.includes('className="task-list trace-list"'));
+  assert.ok(VIEW.includes('className="trace-list__button"'));
+  assert.ok(VIEW.includes('className="task-list trace-span-list"'));
+  assert.ok(VIEW.includes('className="trace-span"'));
+  assert.ok(VIEW.includes('className="trace-timeline"'));
+  assert.ok(VIEW.includes('role="img"'));
+  assert.ok(VIEW.includes('aria-label={`${span.name}: starts at ${formatMs(offset)}, lasts ${formatMs(span.durationMs)}`}'));
+  assert.match(STYLES, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(STYLES, /@media\s*\(max-width:\s*960px\)/);
+  assert.match(STYLES, /@media\s*\(max-width:\s*600px\)/);
+  assert.match(STYLES, /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+});
+
+test('Trace span kinds and run statuses use current theme tokens instead of fixed colour literals', () => {
+  assert.ok(VIEW.includes('trace-kind-badge trace-kind--${span.kind}'));
+  assert.ok(VIEW.includes('trace-timeline__bar trace-kind--${span.kind}'));
+  assert.ok(VIEW.includes('trace-span__status--${span.status}'));
+  for (const token of ['--accent', '--signal', '--warn', '--focus-ring', '--ok', '--danger']) {
+    assert.ok(STYLES.includes(`var(${token})`), `missing theme token ${token}`);
+  }
+  assert.doesNotMatch(VIEW, /KIND_COLORS|#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
+});
+
+test('Trace inspector preserves local trace IPC and visible loading/error semantics', () => {
+  assert.ok(VIEW.includes("'traces:list'"));
+  assert.ok(VIEW.includes("'traces:get'"));
+  assert.ok(VIEW.includes('role="status"'));
+  assert.ok(VIEW.includes('role="alert"'));
+  assert.ok(VIEW.includes('className="trace-detail__summary"'));
+  assert.ok(VIEW.includes('className="trace-span__attributes"'));
+});
+
+test('Trace inspector honours reduced-motion and forced-colors preferences', () => {
+  assert.match(STYLES, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.match(STYLES, /@media\s*\(forced-colors:\s*active\)/);
+  assert.match(STYLES, /border:\s*1px solid CanvasText/);
+  assert.match(STYLES, /outline:\s*2px solid Highlight/);
+});
+
+test('real-Electron acceptance mounts the production component and captures both viewports', () => {
+  const smoke = readFileSync(
+    path.join(REPO, 'tests/trace-view-professional-surface-v1.test.mjs'),
+    'utf8',
+  );
+  assert.ok(smoke.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
+  assert.ok(smoke.includes("'--remote-debugging-port=0'"));
+  assert.ok(smoke.includes('TRACE_VIEW_EVIDENCE'));
+  assert.ok(smoke.includes('trace-inspector-desktop-1440x900.png'));
+  assert.ok(smoke.includes('trace-inspector-phone-390x844.png'));
+  assert.ok(smoke.includes('async function waitFor'));
+});
