@@ -33,6 +33,8 @@ const SLACK_MESSAGE_SLUGS = [
 ];
 type ActionKind = 'run-agent' | 'run-tool' | 'create-task' | 'notify';
 
+const RUNNING_FEEDBACK_MIN_MS = 320;
+
 function asAutomation(value: unknown): AutomationLike | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as AutomationLike;
@@ -523,12 +525,18 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
 
   const runNow = async (a: AutomationLike) => {
     if (!a.enabled || !reserveAutomationRun(a.id)) return;
+    const startedAt = Date.now();
     try {
       await window.openBot.runAutomationNow(a.id);
       await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('automations.loadError'));
     } finally {
+      // Keep the optimistic live row visible long enough to be perceived.
+      // Local notify automations can resolve within one renderer paint; without
+      // a short floor the running announcement flashes out before it is read.
+      const remaining = RUNNING_FEEDBACK_MIN_MS - (Date.now() - startedAt);
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
       releaseAutomationRun(a.id);
     }
   };
