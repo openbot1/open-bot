@@ -1760,6 +1760,13 @@ export default function App() {
                     aria-expanded={sessionToolsOpen}
                     aria-controls="chat-session-more-menu"
                     onClick={() => setSessionToolsOpen((open) => !open)}
+                    onKeyDown={(event) => {
+                      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+                      // Handle keyboard activation explicitly so Electron/Chromium
+                      // has the same disclosure semantics as pointer activation.
+                      event.preventDefault();
+                      setSessionToolsOpen((open) => !open);
+                    }}
                   >
                     <span>{t('chat.moreActions')}</span>
                     <span className="chat-session-more__chevron" aria-hidden="true">⌄</span>
