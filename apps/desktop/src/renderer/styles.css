@@ -2063,6 +2063,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .workspace-tools > summary { color: var(--rail-dim); }
 .workspace-tools > summary:hover { background: var(--rail-hover); color: var(--rail-text); }
 .workspace-sidebar-footer { border-top-color: #2A2A2E; }
+.workspace-sidebar-footer {
+  background: var(--rail-raised);
+  border-top-color: #2A2A2E;
+}
+.workspace-local-indicator { color: var(--rail-text); }
+.workspace-sidebar-footer small { color: var(--rail-dim); }
+
 .workspace-local-indicator { color: var(--rail-text); }
 .workspace-local-indicator > span { background: var(--signal); }
 .workspace-sidebar :focus-visible { outline-color: var(--signal); }
