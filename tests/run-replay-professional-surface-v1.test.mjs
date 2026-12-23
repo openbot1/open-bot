@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const view = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/RunReplayView.tsx', import.meta.url),
+  'utf8',
+);
+const css = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/RunReplayView.css', import.meta.url),
+  'utf8',
+);
+
+test('Run Replay owns a scoped, semantic workspace surface', () => {
+  assert.match(view, /import '\.\/RunReplayView\.css'/);
+  assert.match(view, /<section[\s\S]*?className="panel run-replay-workspace"/);
+  assert.match(view, /data-testid="run-replay-workspace"/);
+  assert.match(view, /aria-labelledby="run-replay-title"/);
+  assert.match(view, /className="run-replay-title" id="run-replay-title"/);
+  assert.match(css, /\.run-replay-workspace\.panel\s*\{/);
+});
+
+test('run selection is a native button with an announced selected state', () => {
+  const start = view.indexOf('<li key={run.runId}');
+  const end = view.indexOf('</li>', start);
+  assert.ok(start >= 0 && end > start, 'run list item exists');
+  const item = view.slice(start, end);
+  assert.doesNotMatch(item, /<li[^>]*onClick=/, 'list item is not an interactive non-control');
+  assert.match(item, /<button[\s\S]*?type="button"[\s\S]*?aria-pressed=\{run\.runId === selectedRunId\}/);
+  assert.match(item, /onClick=\{\(\) => setSelectedRunId\(run\.runId\)\}/);
+  assert.match(css, /\.run-replay-run-choice\[aria-pressed="true"\]/);
+  assert.match(css, /\.run-replay-run-choice:focus-visible/);
+});
+
+test('verification, errors and operation notices are announced accessibly', () => {
+  assert.match(view, /data-testid="runlog-verify"[\s\S]*?role="status"/);
+  assert.match(view, /className="error run-replay-error" role="alert" aria-live="assertive"/);
+  assert.match(view, /className="run-replay-notice" role="status" aria-live="polite"/);
+  assert.match(view, /aria-busy=\{runsLoading\}/);
+  assert.match(view, /aria-busy=\{loading \|\| loadingMore\}/);
+});
+
+test('event-type filters and payload disclosures expose their interactive state', () => {
+  assert.match(view, /className="run-replay-filter-group" role="group" aria-label=\{t\('runlog\.filterTypes'\)\}/);
+  assert.match(view, /aria-pressed=\{active\}/);
+  assert.ok(view.includes('aria-expanded={isOpen}'), 'payload disclosure exposes expanded state');
+  assert.match(view, /aria-controls=\{[^}]*run-replay-payload-/);
+  assert.match(view, /id=\{[^}]*run-replay-payload-/);
+});
+
+test('Run Replay keeps the existing run-log IPC and replay operations intact', () => {
+  for (const channel of [
+    'runlog:list', 'runlog:read', 'runlog:verify', 'runlog:replay',
+    'runlog:fork', 'runlog:export',
+  ]) assert.ok(view.includes(channel), 'existing IPC channel remains: ' + channel);
+  assert.match(view, /doPauseResume\('pause'\)/);
+  assert.match(view, /doPauseResume\('resume'\)/);
+  assert.match(view, /doFork\(event\.seq\)/);
+});
+
+test('Run Replay layouts reflow at tablet and phone widths without fixed-width columns', () => {
+  assert.match(css, /grid-template-columns:\s*minmax\(250px, 300px\) minmax\(0, 1fr\)/);
+  assert.match(css, /@media\s*\(max-width:\s*900px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(css, /@media\s*\(max-width:\s*600px\)/);
+  assert.match(css, /min-width:\s*0/);
+  assert.match(css, /overflow-wrap:\s*anywhere/);
+  assert.match(css, /max-height:\s*min\(580px, calc\(100vh - 350px\)\)/);
+});
+
+test('Run Replay respects keyboard focus, forced colors and reduced motion', () => {
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /@media\s*\(forced-colors:\s*active\)/);
+  assert.match(css, /CanvasText/);
+  assert.match(css, /Highlight/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
+});
+
+test('Run Replay status and event tones use semantic classes, not hard-coded colors', () => {
+  assert.match(view, /type RunReplayTone = 'neutral' \| 'accent' \| 'success' \| 'warning' \| 'danger' \| 'approval'/);
+  assert.match(view, /const TYPE_TONES: Record<RunEventTypeView, RunReplayTone>/);
+  assert.doesNotMatch(view, /TYPE_COLORS|statusColor/);
+  assert.match(css, /\.run-replay-status--success/);
+  assert.match(css, /\.run-replay-status--danger/);
+  assert.match(css, /\.run-replay-status--warning/);
+  assert.match(css, /\.run-replay-event-badge--approval/);
+});
