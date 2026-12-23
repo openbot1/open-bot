@@ -34,6 +34,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fetchAgentCard } from './client';
+import { A2A_DEFAULT_NETWORK_POLICY, type A2aNetworkPolicy } from './network';
 import { verifyAgentCardSignature } from './signing';
 import { validateAgentCard } from './card';
 import type { A2aAgentCard } from './types';
@@ -119,6 +120,8 @@ export interface A2aAgentRegistryOptions {
   filePath?: string;
   /** Hàm lấy thời gian (cho test ép giờ). */
   now?: () => Date;
+  /** Outbound network policy; defaults to loopback-only. */
+  networkPolicy?: A2aNetworkPolicy;
 }
 
 interface RegistryFileShape {
@@ -218,10 +221,12 @@ export class A2aAgentRegistry {
   private readonly entries = new Map<string, A2aRegistryEntry>();
   private readonly filePath: string | undefined;
   private readonly nowFn: () => Date;
+  private readonly networkPolicy: A2aNetworkPolicy;
 
   constructor(options: A2aAgentRegistryOptions = {}) {
     this.filePath = options.filePath;
     this.nowFn = options.now ?? (() => new Date());
+    this.networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
     if (this.filePath) this.loadFromFile();
   }
 
@@ -275,7 +280,7 @@ export class A2aAgentRegistry {
     options: { source?: A2aRegistrySource; timeoutMs?: number; ttlMs?: number } = {},
   ): Promise<A2aRegistryEntry> {
     const normalized = normalizeBaseUrl(baseUrl);
-    const card = await fetchAgentCard(normalized, { timeoutMs: options.timeoutMs });
+    const card = await fetchAgentCard(normalized, { timeoutMs: options.timeoutMs, networkPolicy: this.networkPolicy });
     return this.register({ baseUrl: normalized, card, source: options.source ?? 'discovered', ttlMs: options.ttlMs });
   }
 
@@ -362,7 +367,7 @@ export class A2aAgentRegistry {
       const now = this.nowIso();
       entry.lastHealthAt = now;
       try {
-        const card = await fetchAgentCard(entry.baseUrl, { timeoutMs: options.timeoutMs });
+        const card = await fetchAgentCard(entry.baseUrl, { timeoutMs: options.timeoutMs, networkPolicy: this.networkPolicy });
         const problems = validateAgentCard(card);
         if (problems.length > 0) {
           entry.health = 'invalid-card';

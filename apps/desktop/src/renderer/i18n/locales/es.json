@@ -1,4 +1,5 @@
 {
+  "a2a.actionError": "No se pudo completar la acción A2A. Comprueba el agente e inténtalo de nuevo.",
   "a2a.back": "← Volver al chat",
   "a2a.empty": "Aún no hay agentes A2A de confianza.",
   "a2a.emptyResult": "(Vacío)",
@@ -38,6 +39,7 @@
   "a2a.v097.networkLoadError": "No se pudo cargar la política de red A2A.",
   "a2a.v097.networkLoopbackNote": "Nota: la API local integrada sigue escuchando solo en esta máquina; la política se aplica a los webhooks push y a las llamadas A2A salientes.",
   "a2a.v097.networkSave": "Guardar política de red",
+  "a2a.v097.networkSaveError": "No se pudo guardar la política de red A2A.",
   "a2a.v097.networkSaved": "Política de red guardada.",
   "a2a.v097.networkSaving": "Guardando…",
   "a2a.v097.networkTitle": "Red A2A (solo local por defecto)",

@@ -41,7 +41,9 @@ import {
   A2A_WELL_KNOWN_CARD_PATH_ALIAS,
 } from './card';
 import {
+  A2A_DEFAULT_NETWORK_POLICY,
   assertA2aUrlAllowed,
+  isLoopbackUrl,
   type A2aNetworkPolicy,
 } from './network';
 import {
@@ -145,6 +147,60 @@ function joinUrl(base: string, suffix: string): string {
   return base.replace(/\/+$/, '') + suffix;
 }
 
+/**
+ * Follow A2A redirects only when every hop is allowed by the supplied policy.
+ * Cross-origin redirects never receive the original bearer token. POST requests
+ * only follow 307/308 so the method and body cannot silently change.
+ */
+export async function fetchWithA2aNetworkPolicy(
+  url: string,
+  init: RequestInit,
+  networkPolicy: A2aNetworkPolicy = A2A_DEFAULT_NETWORK_POLICY,
+): Promise<Response> {
+  let currentUrl = new URL(url);
+  const initialUrlIsLoopback = isLoopbackUrl(currentUrl.toString());
+  let requestInit: RequestInit = { ...init, redirect: 'manual' };
+  const maxRedirects = 5;
+
+  for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
+    assertA2aUrlAllowed(currentUrl.toString(), networkPolicy);
+    const response = await fetch(currentUrl.toString(), requestInit);
+    const isRedirect = [301, 302, 303, 307, 308].includes(response.status);
+    if (!isRedirect) return response;
+
+    const location = response.headers.get('location');
+    if (!location) return response;
+    if (redirects === maxRedirects) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new A2aError(`A2A request tới ${currentUrl.toString()} vượt quá ${maxRedirects} redirect.`);
+    }
+
+    const nextUrl = new URL(location, currentUrl);
+    if (!initialUrlIsLoopback && isLoopbackUrl(nextUrl.toString())) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new A2aError('A2A external endpoint redirect to loopback was blocked.');
+    }
+    assertA2aUrlAllowed(nextUrl.toString(), networkPolicy);
+
+    const method = (requestInit.method ?? 'GET').toUpperCase();
+    if (method === 'POST' && [301, 302, 303].includes(response.status)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new A2aError('A2A JSON-RPC endpoint trả redirect không giữ nguyên POST; request đã bị chặn.');
+    }
+
+    if (currentUrl.origin !== nextUrl.origin) {
+      const headers = new Headers(requestInit.headers);
+      headers.delete('authorization');
+      requestInit = { ...requestInit, headers };
+    }
+
+    await response.body?.cancel().catch(() => undefined);
+    currentUrl = nextUrl;
+  }
+
+  throw new A2aError('A2A request vượt quá giới hạn redirect.');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -162,16 +218,15 @@ export async function fetchAgentCard(
   baseUrl: string,
   options: { timeoutMs?: number; token?: string; networkPolicy?: A2aNetworkPolicy } = {},
 ): Promise<A2aAgentCard> {
-  if (options.networkPolicy !== undefined) {
-    assertA2aUrlAllowed(baseUrl, options.networkPolicy);
-  }
+  const networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
+  assertA2aUrlAllowed(baseUrl, networkPolicy);
   const timeoutMs = options.timeoutMs ?? A2A_CLIENT_TIMEOUT_MS;
   const tried: string[] = [];
   let lastNotFound: A2aError | null = null;
   for (const cardPath of [A2A_WELL_KNOWN_CARD_PATH, A2A_WELL_KNOWN_CARD_PATH_ALIAS]) {
     const url = joinUrl(baseUrl, cardPath);
     tried.push(url);
-    const result = await fetchAgentCardAt(url, { timeoutMs, token: options.token });
+    const result = await fetchAgentCardAt(url, { timeoutMs, token: options.token, networkPolicy });
     if (result.ok) return result.card;
     if (result.notFound) {
       lastNotFound = result.error;
@@ -197,14 +252,14 @@ type FetchCardAttempt =
 
 async function fetchAgentCardAt(
   url: string,
-  options: { timeoutMs: number; token?: string },
+  options: { timeoutMs: number; token?: string; networkPolicy: A2aNetworkPolicy },
 ): Promise<FetchCardAttempt> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs);
   timer.unref?.();
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithA2aNetworkPolicy(url, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -212,7 +267,7 @@ async function fetchAgentCardAt(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    });
+    }, options.networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       return {
@@ -262,9 +317,8 @@ export async function fetchAgentCardJws(
   publicKeyBase64: string,
   options: { timeoutMs?: number; token?: string; networkPolicy?: A2aNetworkPolicy } = {},
 ): Promise<{ card: A2aAgentCard; verification: AgentCardJwsVerification }> {
-  if (options.networkPolicy !== undefined) {
-    assertA2aUrlAllowed(baseUrl, options.networkPolicy);
-  }
+  const networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
+  assertA2aUrlAllowed(baseUrl, networkPolicy);
   const timeoutMs = options.timeoutMs ?? A2A_CLIENT_TIMEOUT_MS;
   const url = joinUrl(baseUrl, A2A_WELL_KNOWN_CARD_JWS_PATH);
   const controller = new AbortController();
@@ -272,7 +326,7 @@ export async function fetchAgentCardJws(
   timer.unref?.();
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithA2aNetworkPolicy(url, {
       method: 'GET',
       headers: {
         Accept: AGENT_CARD_JWS_MEDIA_TYPE,
@@ -280,7 +334,7 @@ export async function fetchAgentCardJws(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-    });
+    }, networkPolicy);
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       throw new A2aError(`Đọc JWS Agent Card tại ${url} timed out sau ${timeoutMs}ms — agent có đang chạy không?`);
@@ -322,7 +376,7 @@ export class A2aClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly token: string | undefined;
-  private readonly networkPolicy: A2aNetworkPolicy | undefined;
+  private readonly networkPolicy: A2aNetworkPolicy;
   /** v1.02: tenant this client acts as (default tenant when unset). */
   private readonly tenantId: string;
   private nextId = 1;
@@ -341,15 +395,13 @@ export class A2aClient {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       throw new A2aError(`A2A chỉ gọi qua http(s) — baseUrl "${options.baseUrl}" dùng protocol khác.`);
     }
-    // v0.97: có policy thì chặn baseUrl ngoài loopback ngay từ lúc tạo
-    // client (fail fast). Không có policy → giữ hành vi cũ.
-    if (options.networkPolicy !== undefined) {
-      assertA2aUrlAllowed(options.baseUrl, options.networkPolicy);
-    }
+    // A2A clients default to loopback-only. Hosts must explicitly pass
+    // both persisted opt-in flags to call external agents.
+    this.networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
+    assertA2aUrlAllowed(options.baseUrl, this.networkPolicy);
     this.baseUrl = options.baseUrl;
     this.timeoutMs = options.timeoutMs ?? A2A_CLIENT_TIMEOUT_MS;
     this.token = options.token;
-    this.networkPolicy = options.networkPolicy;
     // v1.02: invalid tenant ids fail fast here, not on first request.
     this.tenantId = normalizeA2aTenantId(options.tenantId ?? DEFAULT_A2A_TENANT);
   }
@@ -413,7 +465,9 @@ export class A2aClient {
 
   /** Endpoint JSON-RPC: `url` trong card (nếu đã discover) hoặc baseUrl. */
   private rpcUrl(): string {
-    return this.cardCache?.url ?? this.baseUrl;
+    const url = this.cardCache?.url ?? this.baseUrl;
+    if (this.networkPolicy !== undefined) assertA2aUrlAllowed(url, this.networkPolicy);
+    return url;
   }
 
   /** Một round-trip HTTP POST JSON-RPC (không parse SSE). */
@@ -429,7 +483,7 @@ export class A2aClient {
     const id = this.nextId++;
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await fetchWithA2aNetworkPolicy(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,7 +493,7 @@ export class A2aClient {
         },
         body: JSON.stringify({ jsonrpc: '2.0', id, method, params: this.tenantParams(params) }),
         signal: controller.signal,
-      });
+      }, this.networkPolicy);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         throw new A2aError(
@@ -537,7 +591,7 @@ export class A2aClient {
     timer.unref?.();
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await fetchWithA2aNetworkPolicy(url, {
         method: 'GET',
         headers: {
           Accept: 'text/event-stream',
@@ -545,7 +599,7 @@ export class A2aClient {
           ...this.tenantHeaders(),
         },
         signal: controller.signal,
-      });
+      }, this.networkPolicy);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         throw new A2aError(
@@ -639,7 +693,7 @@ export class A2aClient {
     const message = makeTextMessage('user', text);
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await fetchWithA2aNetworkPolicy(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -658,7 +712,7 @@ export class A2aClient {
           }),
         }),
         signal: controller.signal,
-      });
+      }, this.networkPolicy);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         throw new A2aError(

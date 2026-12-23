@@ -1,4 +1,5 @@
 {
+  "a2a.actionError": "A2A の操作を完了できませんでした。エージェントを確認して再試行してください。",
   "a2a.back": "← チャットに戻る",
   "a2a.empty": "信頼済みのA2Aエージェントはまだありません。",
   "a2a.emptyResult": "（空）",
@@ -38,6 +39,7 @@
   "a2a.v097.networkLoadError": "A2A ネットワークポリシーを読み込めませんでした。",
   "a2a.v097.networkLoopbackNote": "注意：組み込みの Local API は引き続きこのマシンのみで待機します——このポリシーは push webhook と外部への A2A 呼び出しに適用されます。",
   "a2a.v097.networkSave": "ネットワークポリシーを保存",
+  "a2a.v097.networkSaveError": "A2A ネットワークポリシーを保存できませんでした。",
   "a2a.v097.networkSaved": "ネットワークポリシーを保存しました。",
   "a2a.v097.networkSaving": "保存中…",
   "a2a.v097.networkTitle": "A2A ネットワーク（既定ではこのマシンのみ）",

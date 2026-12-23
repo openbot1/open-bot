@@ -1,4 +1,5 @@
 {
+  "a2a.actionError": "Could not complete the A2A action. Check the agent and try again.",
   "a2a.back": "← Back to chat",
   "a2a.empty": "No trusted A2A agents yet.",
   "a2a.emptyResult": "(Empty)",
@@ -38,6 +39,7 @@
   "a2a.v097.networkLoadError": "Could not load the A2A network policy.",
   "a2a.v097.networkLoopbackNote": "Note: the built-in Local API still only listens on this machine — the policy applies to push webhooks and outgoing A2A calls.",
   "a2a.v097.networkSave": "Save network policy",
+  "a2a.v097.networkSaveError": "Could not save the A2A network policy.",
   "a2a.v097.networkSaved": "Network policy saved.",
   "a2a.v097.networkSaving": "Saving…",
   "a2a.v097.networkTitle": "A2A network (loopback by default)",

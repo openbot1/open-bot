@@ -9,6 +9,7 @@
  * rồi: node --test tests/a2a-v097-network.test.mjs
  */
 import { test, after } from 'node:test';
+import * as http from 'node:http';
 import assert from 'node:assert/strict';
 import {
   A2A_DEFAULT_BIND_HOST,
@@ -23,7 +24,8 @@ import {
   resolveA2aBindHost,
 } from '../packages/core/dist/a2a/network.js';
 import { startA2aHttpServer } from '../packages/core/dist/a2a/server.js';
-import { fetchAgentCard } from '../packages/core/dist/a2a/client.js';
+import { A2aClient, fetchAgentCard, fetchAgentCardJws } from '../packages/core/dist/a2a/client.js';
+import { discoverAgent } from '../packages/core/dist/a2a/discovery.js';
 
 const serversToClose = [];
 after(async () => {
@@ -97,6 +99,80 @@ test('checkA2aUrlAllowed: loopback luôn được; ngoài bị chặn khi chưa 
   assert.throws(() => assertA2aUrlAllowed('http://10.0.0.1/', closed), /loopback/);
 });
 
+test('network policy blocks a loopback Agent Card redirect to an external host', async () => {
+  let requests = 0;
+  const redirector = http.createServer((_req, res) => {
+    requests += 1;
+    res.writeHead(302, { Location: 'http://192.0.2.1:9/.well-known/agent-card.json' });
+    res.end();
+  });
+  await new Promise((resolve) => redirector.listen(0, '127.0.0.1', resolve));
+  serversToClose.push(redirector);
+  const url = `http://127.0.0.1:${redirector.address().port}/`;
+
+  await assert.rejects(
+    () => fetchAgentCard(url, {
+      networkPolicy: { allowExternal: false, warningAcknowledged: false },
+      timeoutMs: 1000,
+    }),
+    /loopback|Settings/,
+  );
+  assert.equal(requests, 1, 'redirect target must be rejected before a second request is sent');
+});
+
+test('network policy blocks an opted-in external Agent Card redirect into loopback', async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests += 1;
+    return new Response(null, {
+      status: 302,
+      headers: { location: 'http://127.0.0.1:7777/admin' },
+    });
+  };
+  try {
+    await assert.rejects(
+      () => fetchAgentCard('https://agent.example.test/', {
+        networkPolicy: { allowExternal: true, warningAcknowledged: true },
+        timeoutMs: 1000,
+      }),
+      /external endpoint redirect to loopback/i,
+    );
+    assert.equal(requests, 1, 'the loopback redirect target must never be requested');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('network policy rejects an Agent Card RPC URL outside loopback before task send', async () => {
+  let rpcRequests = 0;
+  const cardServer = http.createServer((req, res) => {
+    if (req.url === '/.well-known/agent-card.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        name: 'untrusted-card',
+        url: 'http://192.0.2.1:9/',
+      }));
+      return;
+    }
+    rpcRequests += 1;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }));
+  });
+  await new Promise((resolve) => cardServer.listen(0, '127.0.0.1', resolve));
+  serversToClose.push(cardServer);
+  const baseUrl = `http://127.0.0.1:${cardServer.address().port}/`;
+  const client = new A2aClient({
+    baseUrl,
+    networkPolicy: { allowExternal: false, warningAcknowledged: false },
+    timeoutMs: 1000,
+  });
+
+  await client.discover();
+  await assert.rejects(() => client.sendMessage('must stay on loopback'), /loopback|Settings/);
+  assert.equal(rpcRequests, 0, 'the untrusted card URL must be rejected before RPC fetch');
+});
+
 test('startA2aHttpServer: host 0.0.0.0 khi policy chưa cho → throw, không bind lén', () => {
   assert.throws(
     () =>
@@ -131,6 +207,27 @@ test('startA2aHttpServer: policy đủ hai cờ → bind 0.0.0.0 được', asyn
   serversToClose.push(srv);
   assert.ok(srv.url.startsWith('http://0.0.0.0:'));
   assert.ok(srv.isRunning);
+});
+
+test('A2A client and card/discovery helpers default to loopback-only without an explicit policy', async () => {
+  const externalUrl = 'http://192.0.2.1:9/';
+
+  assert.throws(
+    () => new A2aClient({ baseUrl: externalUrl }),
+    /loopback|Settings/,
+  );
+  await assert.rejects(
+    () => fetchAgentCard(externalUrl),
+    /loopback|Settings/,
+  );
+  await assert.rejects(
+    () => fetchAgentCardJws(externalUrl, 'AA=='),
+    /loopback|Settings/,
+  );
+
+  const discovered = await discoverAgent(externalUrl);
+  assert.equal(discovered.ok, false);
+  assert.match(discovered.error ?? '', /loopback|Settings/);
 });
 
 test('fetchAgentCard với policy: URL ngoài loopback bị chặn trước khi fetch', async () => {

@@ -36,7 +36,7 @@ import {
   type A2aAgentRunner,
   type A2aTask,
 } from './types';
-import { assertA2aUrlAllowed, type A2aNetworkPolicy } from './network';
+import { A2A_DEFAULT_NETWORK_POLICY, assertA2aUrlAllowed, type A2aNetworkPolicy } from './network';
 
 /** Độ sâu ủy thác tối đa (A → B → C → D là 3 lần ủy thác). */
 export const A2A_DELEGATION_MAX_DEPTH = 3;
@@ -198,7 +198,7 @@ function clampMs(value: number | undefined, fallback: number, min: number, max: 
  */
 export class A2aDelegator {
   private readonly registry: A2aLocalBotRegistry;
-  private readonly networkPolicy?: A2aNetworkPolicy;
+  private readonly networkPolicy: A2aNetworkPolicy;
   private readonly defaultTimeoutMs: number;
   private readonly defaultWaitMs: number;
   private readonly maxDepth: number;
@@ -213,7 +213,7 @@ export class A2aDelegator {
     } = {},
   ) {
     this.registry = options.registry ?? new A2aLocalBotRegistry();
-    this.networkPolicy = options.networkPolicy;
+    this.networkPolicy = options.networkPolicy ?? A2A_DEFAULT_NETWORK_POLICY;
     this.defaultTimeoutMs = clampMs(options.defaultTimeoutMs, A2A_DELEGATION_TIMEOUT_MS, 1_000, 300_000);
     this.defaultWaitMs = clampMs(options.defaultWaitMs, A2A_DELEGATION_WAIT_MS, 1_000, 600_000);
     this.maxDepth = Math.max(1, Math.floor(options.maxDepth ?? A2A_DELEGATION_MAX_DEPTH));
@@ -321,7 +321,7 @@ export class A2aDelegator {
       { port: 0, host: '127.0.0.1' },
     );
     try {
-      const client = new A2aClient({ baseUrl: httpServer.url, token, timeoutMs: args.timeoutMs });
+      const client = new A2aClient({ baseUrl: httpServer.url, token, timeoutMs: args.timeoutMs, networkPolicy: this.networkPolicy });
       let task = await client.sendMessage(args.message, {
         contextId: args.contextId,
         timeoutMs: args.timeoutMs,
@@ -356,7 +356,7 @@ export class A2aDelegator {
   ): Promise<A2aDelegateResult> {
     const baseUrl = (target.baseUrl as string).replace(/\/+$/, '') + '/';
     assertA2aUrlAllowed(baseUrl, this.networkPolicy);
-    const client = new A2aClient({ baseUrl, token: target.token, timeoutMs: args.timeoutMs });
+    const client = new A2aClient({ baseUrl, token: target.token, timeoutMs: args.timeoutMs, networkPolicy: this.networkPolicy });
     let task = await client.sendMessage(args.message, {
       contextId: args.contextId,
       timeoutMs: args.timeoutMs,

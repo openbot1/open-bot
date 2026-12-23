@@ -208,6 +208,36 @@ test('A2aPushNotifier với file store: config sống qua restart notifier', asy
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('A2aPushNotifier rejects restored external URLs and blocks cross-host webhook redirects', async () => {
+  const restored = new A2aPushNotifier({
+    store: {
+      load: () => [{ taskId: 'restored', url: 'http://192.0.2.1:9/hook' }],
+      save: () => {},
+    },
+  });
+  assert.equal(restored.getConfig('restored'), undefined, 'restored configs must be rechecked against the default closed policy');
+
+  let requests = 0;
+  const redirector = http.createServer((_req, res) => {
+    requests += 1;
+    res.writeHead(302, { Location: 'http://192.0.2.1:9/hook' });
+    res.end();
+  });
+  await new Promise((resolve) => redirector.listen(0, '127.0.0.1', resolve));
+  webhookServers.push(redirector);
+  const notifier = new A2aPushNotifier({
+    deliver: (config, task, options) =>
+      deliverPushNotification(config, task, { ...options, maxAttempts: 1, initialDelayMs: 0 }),
+  });
+  notifier.setConfig({ taskId: 'task-1', url: `http://127.0.0.1:${redirector.address().port}/hook` });
+  const delivered = await notifier.notifyIfTerminal(fakeTask('completed'));
+
+  assert.equal(delivered.notified, true);
+  assert.equal(delivered.result?.ok, false);
+  assert.match(delivered.result?.error ?? '', /loopback|Settings/);
+  assert.equal(requests, 1, 'redirect target must be rejected before a second request is sent');
+});
+
 test('A2aPushNotifier: URL ngoài loopback bị chặn khi policy mặc định', () => {
   const notifier = new A2aPushNotifier({
     networkPolicy: { allowExternal: false, warningAcknowledged: false },
