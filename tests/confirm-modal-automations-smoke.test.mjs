@@ -433,7 +433,7 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
       runButtonBusy: button.getAttribute('aria-busy'),
       runButtonDisabled: button.disabled,
     };
-  })()`, 5000, 'the React-rendered Live runs row during the deferred real IPC request', 20);
+  })()`, 5000, 'the React-rendered Live runs row while the real IPC request is pending', 20);
   assert.equal(liveRunEvidence.regionRole, 'region', 'Live runs has a named landmark');
   assert.equal(liveRunEvidence.regionLabelledBy, 'automation-live-runs-title', 'Live runs landmark has a visible heading');
   assert.equal(liveRunEvidence.listLive, 'polite', 'live execution updates are announced politely');
