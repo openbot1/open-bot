@@ -3,16 +3,18 @@
  * REAL Electron app under xvfb.
  *
  * Drives the Automations screen in the production build:
- * - Creates a notify automation through the UI, runs it now, and checks
- *   the new "Run history" tab lists the run (status ok) and the detail
- *   panel shows its log text (`Notified: ...`).
+ * - Creates a notify automation through the UI, clicks Run Now, and
+ *   captures the real optimistic Live runs row before the local action
+ *   settles; checks its landmark/list semantics and aria-busy control.
+ * - Verifies the "Run history" tab lists the settled run (status ok)
+ *   and the detail panel shows its log text (`Notified: ...`).
  * - Deletes the automation: the in-app confirm modal opens (no native
  *   dialog); Cancel leaves the automation in place; confirming deletes
  *   it. This is the behavioural check for ConfirmModal — Cancel runs
  *   nothing, Confirm runs the action.
  *
- * No live run is needed (a notify action needs no provider); everything
- * here is UI state. Fails on any uncaught renderer exception.
+ * The notify action needs no provider, so this exercises real local UI
+ * state without external credentials. Fails on renderer exceptions.
  *
  * Skips when there is no DISPLAY — same convention as the other smokes.
  *
@@ -411,10 +413,8 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     }, null, 2) + '\n');
   }
 
-  // Trigger one real notification and verify the history path. The synchronous
-  // duplicate reservation is covered by the dedicated source-level regression
-  // test; this fast notify action is intentionally not used as a timing-sensitive
-  // busy-state fixture.
+  // Trigger one real notification and snapshot the optimistic running state
+  // from the real Run Now control before the no-provider action settles.
   const liveRunEvidence = await evalJs(`(async () => {
     const button = document.querySelector('[data-testid="automation-run-now"]');
     if (!button || button.disabled) return null;
