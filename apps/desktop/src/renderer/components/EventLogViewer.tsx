@@ -199,6 +199,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
               min={0}
               max={entries.length}
               value={step}
+              aria-label={t('eventLogTravel.step')}
               data-testid="eventlog-travel-step-input"
               onChange={(e) => jumpTo(Number(e.target.value))}
               style={{ width: 72 }}
