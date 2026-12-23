@@ -76,7 +76,7 @@ test('Automation workspace navigation stays responsive and visibly focused', () 
 });
 
 function automationCssRule(selector) {
-  const start = css.indexOf(selector);
+  const start = css.lastIndexOf(selector);
   assert.notEqual(start, -1, `missing theme rule: ${selector}`);
   const open = css.indexOf('{', start);
   const close = css.indexOf('}', open);
@@ -92,12 +92,21 @@ function automationLinearLuminance(hex) {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
 }
 
+test('System-light tab color is not inherited from the system-dark override', () => {
+  assert.match(
+    css,
+    /@media \\(prefers-color-scheme: dark\\)\\s*\\{\\s*:root:not\\(\\[data-theme\\]\\) \\.automation-workspace\\s*\\{/,
+    'the no-manual-theme override only applies while the OS preference is dark',
+  );
+});
+
 test('unselected Automation tabs meet WCAG AA contrast in all app themes', () => {
   const palettes = [
-    { name: 'light', selector: '.automation-workspace {', background: '#fbfcfd' },
-    { name: 'manual dark', selector: ':root[data-theme="dark"] .automation-workspace {', background: '#16181c' },
-    { name: 'system dark', selector: ':root:not([data-theme]) .automation-workspace {', background: '#16181c' },
-    { name: 'paper', selector: ':root[data-theme="paper"] .automation-workspace {', background: '#fbf8ef' },
+    { name: 'system light', selector: '.automation-workspace {', background: '#FAF9F6' },
+    { name: 'manual light', selector: '.automation-workspace {', background: '#FAF9F6' },
+    { name: 'manual dark', selector: ':root[data-theme="dark"] .automation-workspace {', background: '#131315' },
+    { name: 'system dark', selector: ':root:not([data-theme]) .automation-workspace {', background: '#131315' },
+    { name: 'paper', selector: ':root[data-theme="paper"] .automation-workspace {', background: '#f7f2e7' },
   ];
   for (const palette of palettes) {
     const rule = automationCssRule(palette.selector);
