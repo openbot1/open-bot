@@ -364,13 +364,15 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
         + 'gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(" ").filter(Boolean).length : 0,'
         + 'expectedColumns: window.innerWidth > 900 ? 2 : 1,'
         + 'sections: sections.filter(section => section.getBoundingClientRect().width > 0).length,'
-        + 'formWidth: document.querySelector(".plan-workspace__form")?.getBoundingClientRect().width ?? 0 };'
+        + 'formWidth: document.querySelector(".plan-workspace__form")?.getBoundingClientRect().width ?? 0,'
+        + 'backWhiteSpace: getComputedStyle(document.querySelector(".plan-workspace__header > .btn")).whiteSpace };'
         + '})()');
       assert.equal(planLayout.root, 'MAIN', 'Plans uses a main landmark');
       assert.equal(planLayout.sections >= 2, true, 'Plans shows task-oriented setup sections');
       assert.equal(planLayout.gridColumns, planLayout.expectedColumns,
         'Plans setup sections reflow between desktop and phone');
       assert.equal(planLayout.formWidth > 0, true, 'Plans form remains visible in its section');
+      assert.equal(planLayout.backWhiteSpace, 'nowrap', 'Plans back navigation remains on one line on phone');
     }
     await sleep(350);
     const geometry = await evalJs('(() => {'
