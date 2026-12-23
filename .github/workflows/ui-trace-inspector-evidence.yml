@@ -10,6 +10,7 @@ on:
       - "tests/fixtures/trace-view-v1-harness.tsx"
       - "tests/trace-view-professional-surface-v1.test.mjs"
       - "tests/trace-view-professional-surface-v1-guards.test.mjs"
+      - "tests/renderer-trace-inspector-hardening.test.mjs"
       - ".github/workflows/ui-trace-inspector-evidence.yml"
 
 permissions:
