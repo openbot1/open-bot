@@ -153,6 +153,10 @@ async function readLayout() {
     + 'const inspector = document.querySelector("[data-testid=\\\"chat-context-panel\\\"]");'
     + 'const inspectorButton = document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]");'
     + 'const primary = [...document.querySelectorAll(".workspace-primary-nav .workspace-nav-row")];'
+    + 'const conversations = document.querySelector(".workspace-conversations");'
+    + 'const tools = document.querySelector(".workspace-tools");'
+    + 'const conversationsRect = conversations?.getBoundingClientRect();'
+    + 'const toolsRect = tools?.getBoundingClientRect();'
     + 'const selectedThread = [...document.querySelectorAll(".workspace-conversation-row[aria-current=\\\"true\\\"]")];'
     + 'const composerRect = composer?.getBoundingClientRect();'
     + 'const inspectorRect = inspector?.getBoundingClientRect();'
@@ -167,6 +171,10 @@ async function readLayout() {
     + 'inspectorHidden: inspector?.hidden ?? true,'
     + 'inspectorAboveComposer: !!inspectorRect && !!composerRect && inspectorRect.bottom <= composerRect.top + 1,'
     + 'primaryCount: primary.length, primaryLabels: primary.map((b) => b.getAttribute("aria-label") || b.textContent.trim()),'
+    + 'sidebarConversationBottom: conversationsRect?.bottom ?? -1,'
+    + 'sidebarToolsTop: toolsRect?.top ?? -1,'
+    + 'sidebarToolsVisible: !!toolsRect && toolsRect.height > 0,'
+    + 'sidebarConversationToolsOverlap: !!conversationsRect && !!toolsRect && conversationsRect.bottom > toolsRect.top + 1,'
     + 'selectedThreads: selectedThread.length,'
     + 'composerName: document.querySelector(".chat-input textarea")?.getAttribute("aria-label") ?? null,'
     + 'pageHorizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
@@ -238,6 +246,12 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   assert.equal(desktopLayout.pageHorizontalOverflow, false, 'desktop has no page-level horizontal overflow');
   assert.equal(desktopLayout.primaryCount, 7, 'seven primary workspace destinations are rendered');
   assert.ok(desktopLayout.primaryLabels.every(Boolean), 'every primary destination has an accessible name');
+  assert.equal(desktopLayout.sidebarToolsVisible, true, 'secondary destinations remain visible below the conversation list');
+  assert.equal(desktopLayout.sidebarConversationToolsOverlap, false,
+    'empty conversation state never overlaps the Tools & Destinations disclosure: ' + JSON.stringify({
+      conversationsBottom: desktopLayout.sidebarConversationBottom,
+      toolsTop: desktopLayout.sidebarToolsTop,
+    }));
 
   // Exercise the real native disclosure with the keyboard, not .click().
   await pressSpaceOn('[data-testid="workspace-tools-toggle"]');
