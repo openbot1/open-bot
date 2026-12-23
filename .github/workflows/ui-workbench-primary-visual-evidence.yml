@@ -97,29 +97,30 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for file in \
-            "workbench-manual-light-1440x900.png" \
-            "workbench-desktop-1440x900.png" \
-            "workbench-desktop-inspector-1440x900.png" \
-            "workbench-mobile-collapsed-390x844.png" \
-            "workbench-mobile-drawer-open-390x844.png" \
-            "workbench-mobile-inspector-390x844.png" \
-            "primary-chat-desktop-1440x900.png" \
-            "primary-dashboard-desktop-1440x900.png" \
-            "primary-plans-desktop-1440x900.png" \
-            "primary-computers-desktop-1440x900.png" \
-            "primary-automations-desktop-1440x900.png" \
-            "primary-memory-desktop-1440x900.png" \
-            "primary-settings-desktop-1440x900.png" \
-            "primary-chat-mobile-390x844.png" \
-            "primary-dashboard-mobile-390x844.png" \
-            "primary-plans-mobile-390x844.png" \
-            "primary-computers-mobile-390x844.png" \
-            "primary-automations-mobile-390x844.png" \
-            "primary-memory-mobile-390x844.png" \
-            "primary-settings-mobile-390x844.png" \
+          files=(
+            "workbench-manual-light-1440x900.png"
+            "workbench-desktop-1440x900.png"
+            "workbench-desktop-inspector-1440x900.png"
+            "workbench-mobile-collapsed-390x844.png"
+            "workbench-mobile-drawer-open-390x844.png"
+            "workbench-mobile-inspector-390x844.png"
+            "primary-chat-desktop-1440x900.png"
+            "primary-dashboard-desktop-1440x900.png"
+            "primary-plans-desktop-1440x900.png"
+            "primary-computers-desktop-1440x900.png"
+            "primary-automations-desktop-1440x900.png"
+            "primary-memory-desktop-1440x900.png"
+            "primary-settings-desktop-1440x900.png"
+            "primary-chat-mobile-390x844.png"
+            "primary-dashboard-mobile-390x844.png"
+            "primary-plans-mobile-390x844.png"
+            "primary-computers-mobile-390x844.png"
+            "primary-automations-mobile-390x844.png"
+            "primary-memory-mobile-390x844.png"
+            "primary-settings-mobile-390x844.png"
             "workbench-main.json"
-          do
+          )
+          for file in "${files[@]}"; do
             test -s "artifacts/ui-acceptance/workbench-main/$file" || {
               echo "::error::Missing full-screen workbench evidence: $file"
               exit 1
