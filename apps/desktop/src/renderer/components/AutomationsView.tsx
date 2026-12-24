@@ -879,9 +879,9 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const selectedBot = bots.find((b) => b.id === botId) ?? null;
 
   return (
-    <div className="panel automation-workspace">
+    <main className="panel automation-workspace" aria-labelledby="automation-workspace-heading">
       <div className="automation-workspace-header">
-        <h2 className="automation-workspace-title">{t('automations.title')}</h2>
+        <h2 id="automation-workspace-heading" className="automation-workspace-title">{t('automations.title')}</h2>
         <button className="btn secondary" onClick={onBack}>{t('automations.back')}</button>
       </div>
       <div className="automation-workspace-toolbar">
@@ -1712,6 +1712,6 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           }}
         />
       )}
-    </div>
+    </main>
   );
 }
