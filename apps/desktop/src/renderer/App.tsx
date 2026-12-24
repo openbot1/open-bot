@@ -1553,9 +1553,9 @@ export default function App() {
             <VoiceSessionPanel onBack={() => setView('chat')} />
           </div>
         ) : view === 'runlog' ? (
-          <div className="main">
+          <main className="main" data-testid="run-replay-route" aria-labelledby="run-replay-title">
             <RunReplayView onBack={() => setView('chat')} />
-          </div>
+          </main>
         ) : view === 'event-stream' ? (
           <div className="main">
             <EventStreamView onBack={() => setView('chat')} />
