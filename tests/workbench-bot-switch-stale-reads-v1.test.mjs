@@ -121,6 +121,7 @@ test('changing the UI locale does not recreate the bot thread loader or clear th
   const switchEffect = APP.slice(switchStart, switchEnd);
   assert.ok(switchEffect.includes('selectedThreadIdRef.current = null;'));
   assert.ok(switchEffect.includes('setSelectedThreadId(null);'));
-  assert.ok(switchEffect.includes('void loadThreads(selectedBotId)'));
+  assert.ok(switchEffect.includes('const threadId = await loadThreads(selectedBotId);'));
+  assert.ok(switchEffect.includes('void loadHistory(selectedBotId, threadId ?? undefined);'));
   assert.doesNotMatch(switchEffect, /locale|setLocale/, 'locale changes must not enter the bot-switch transition');
 });
