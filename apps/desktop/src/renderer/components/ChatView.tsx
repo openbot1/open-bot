@@ -1083,145 +1083,185 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setAttachNotice(null);
   };
 
-  const stopVoiceCapture = async () => {
-    // v0.95 (Team D3): a live realtime session stops through its own
-    // disconnect (its mic frames go to another IPC channel).
+  const stopVoiceCapture = async (operation = beginBotOperation()) => {
+    if (!operation) return;
     if (rtOnRef.current) {
-      await stopRealtime();
+      await stopRealtime(operation);
       return;
     }
-    voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-    voiceStreamRef.current = null;
-    if (voiceCtxRef.current) {
-      await voiceCtxRef.current.close().catch(() => undefined);
-      voiceCtxRef.current = null;
-    }
-    await window.openBot.voiceDisconnect(bot.id);
+    await stopMicCapture(operation);
+    await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
+    if (!isBotOperationCurrent(operation)) return;
     setVoiceOn(false);
     setCallStatus('ended');
     setVoiceLastTool(null);
     playEarcon('disconnect');
   };
 
-  /**
-   * Shared mic capture for both voice paths (v0.95, Team D3): get the
-   * mic, load the pcm-capture worklet, and forward each PCM16 frame
-   * to main — to `voice:audio` for the old call, to
-   * `voice:realtime-audio` for a realtime session. Returns false
-   * when the mic / worklet could not start (the caller disconnects
-   * the session it just opened).
-   */
-  const startMicCapture = async (route: 'call' | 'realtime'): Promise<boolean> => {
-    let stream: MediaStream;
-    let ctx: AudioContext;
+  /** Shared microphone setup; late permission/worklet completions are discarded. */
+  const startMicCapture = async (route: 'call' | 'realtime', operation: ChatBotOperation): Promise<boolean> => {
+    let stream: MediaStream | undefined;
+    let ctx: AudioContext | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isBotOperationCurrent(operation)) {
+        stream.getTracks().forEach((track) => track.stop());
+        return false;
+      }
       ctx = new AudioContext({ sampleRate: 16000 });
     } catch {
+      stream?.getTracks().forEach((track) => track.stop());
+      await ctx?.close().catch(() => undefined);
       return false;
     }
     try {
-      // v0.55: the worklet loads from a file asset (`?url`) — see the probe above.
       await ctx.audioWorklet.addModule(workletUrl);
     } catch {
-      stream.getTracks().forEach((tr) => tr.stop());
+      stream.getTracks().forEach((track) => track.stop());
       await ctx.close().catch(() => undefined);
-      setWorkletReady(false);
+      if (isBotOperationCurrent(operation)) setWorkletReady(false);
+      return false;
+    }
+    if (!isBotOperationCurrent(operation)) {
+      stream.getTracks().forEach((track) => track.stop());
+      await ctx.close().catch(() => undefined);
       return false;
     }
     const node = new AudioWorkletNode(ctx, 'pcm-capture');
-    node.port.onmessage = (e: MessageEvent<{ audioBase64: string }>) => {
+    node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
+      if (!isBotOperationCurrent(operation)) return;
       if (route === 'realtime') {
-        window.openBot.voiceRealtimeSendAudio(bot.id, e.data.audioBase64);
+        window.openBot.voiceRealtimeSendAudio(operation.botId, event.data.audioBase64);
       } else {
-        window.openBot.voiceSendAudio(bot.id, e.data.audioBase64);
+        window.openBot.voiceSendAudio(operation.botId, event.data.audioBase64);
       }
     };
     ctx.createMediaStreamSource(stream).connect(node);
     voiceStreamRef.current = stream;
     voiceCtxRef.current = ctx;
+    voiceStreamOwnerGenerationRef.current = operation.generation;
     return true;
   };
 
-  const stopMicCapture = async () => {
-    voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+  const stopMicCapture = async (operation?: ChatBotOperation) => {
+    if (operation && voiceStreamOwnerGenerationRef.current !== null
+      && voiceStreamOwnerGenerationRef.current !== operation.generation) return;
+    const stream = voiceStreamRef.current;
+    const ctx = voiceCtxRef.current;
     voiceStreamRef.current = null;
-    if (voiceCtxRef.current) {
-      await voiceCtxRef.current.close().catch(() => undefined);
-      voiceCtxRef.current = null;
-    }
+    voiceCtxRef.current = null;
+    voiceStreamOwnerGenerationRef.current = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    await ctx?.close().catch(() => undefined);
   };
 
-  // Capture mic audio as PCM16 16 kHz via AudioWorklet and forward each
-  // frame to the main process.
   const toggleVoice = async () => {
+    const operation = beginBotOperation();
+    if (!operation) return;
     if (voiceOn) {
-      await stopVoiceCapture();
+      await stopVoiceCapture(operation);
       return;
     }
     setCallStatus('connecting');
     setVoiceTranscripts([]);
-    const res = await window.openBot.voiceConnect(bot.id);
-    if (!res.ok) {
-      setCallStatus('ended');
-      onVoiceError?.(res.error ?? t('voice.connectError'));
-      return;
+    try {
+      const result = await window.openBot.voiceConnect(operation.botId);
+      if (!isBotOperationCurrent(operation)) {
+        if (result.ok) await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
+        return;
+      }
+      if (!result.ok) {
+        setCallStatus('ended');
+        onVoiceError?.(result.error ?? t('voice.connectError'));
+        return;
+      }
+      const started = await startMicCapture('call', operation);
+      if (!isBotOperationCurrent(operation)) {
+        await stopMicCapture(operation);
+        await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
+        return;
+      }
+      if (!started) {
+        await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
+        if (isBotOperationCurrent(operation)) {
+          setCallStatus('ended');
+          onVoiceError?.(t('voice.connectError'));
+        }
+        return;
+      }
+      setVoiceOn(true);
+      setCallStatus('active');
+      setVoiceLastTool(null);
+      playEarcon('connect');
+    } catch {
+      if (isBotOperationCurrent(operation)) {
+        setCallStatus('ended');
+        onVoiceError?.(t('voice.connectError'));
+      }
     }
-    if (!(await startMicCapture('call'))) {
-      await window.openBot.voiceDisconnect(bot.id);
-      setCallStatus('ended');
-      onVoiceError?.(t('voice.connectError'));
-      return;
-    }
-    setVoiceOn(true);
-    setCallStatus('active');
-    setVoiceLastTool(null);
-    playEarcon('connect');
   };
 
-  /**
-   * v0.95 (Team D3): start a realtime 2-way session (RealtimeSession
-   * in main — provider adapter + barge-in + turn-taking) instead of
-   * the old voice call. Transcript/audio still arrive on the
-   * voice:* channels, so the call view below keeps working.
-   */
+  /** Start a real-time voice session without allowing stale bot continuations. */
   const startRealtime = async () => {
-    if (typeof window.openBot.voiceRealtimeConnect !== 'function') return;
+    const operation = beginBotOperation();
+    if (!operation || typeof window.openBot.voiceRealtimeConnect !== 'function') return;
     setCallStatus('connecting');
     setRtState('connecting');
     setVoiceTranscripts([]);
     setRtBargeIns(0);
     setRtBargeInStats(null);
-    const res = await window.openBot.voiceRealtimeConnect(bot.id, rtProvider, rtTurnMode);
-    if (!res.ok) {
-      setCallStatus('ended');
-      setRtState('idle');
-      onVoiceError?.(res.error ?? t('voice.connectError'));
-      return;
+    try {
+      const result = await window.openBot.voiceRealtimeConnect(operation.botId, rtProvider, rtTurnMode);
+      if (!isBotOperationCurrent(operation)) {
+        if (result.ok) await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
+        return;
+      }
+      if (!result.ok) {
+        setCallStatus('ended');
+        setRtState('idle');
+        onVoiceError?.(result.error ?? t('voice.connectError'));
+        return;
+      }
+      const started = await startMicCapture('realtime', operation);
+      if (!isBotOperationCurrent(operation)) {
+        await stopMicCapture(operation);
+        await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
+        return;
+      }
+      if (!started) {
+        await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
+        if (isBotOperationCurrent(operation)) {
+          setCallStatus('ended');
+          setRtState('idle');
+          onVoiceError?.(t('voice.connectError'));
+        }
+        return;
+      }
+      rtOnRef.current = true;
+      setVoiceOn(true);
+      setCallStatus('active');
+      setRtState((result.state as RealtimePanelState) || 'listening');
+      setVoiceLastTool(null);
+      void refreshRtHealth();
+      playEarcon('connect');
+    } catch {
+      if (isBotOperationCurrent(operation)) {
+        setCallStatus('ended');
+        setRtState('idle');
+        onVoiceError?.(t('voice.connectError'));
+      }
     }
-    if (!(await startMicCapture('realtime'))) {
-      await window.openBot.voiceRealtimeDisconnect(bot.id);
-      setCallStatus('ended');
-      setRtState('idle');
-      onVoiceError?.(t('voice.connectError'));
-      return;
-    }
-    rtOnRef.current = true;
-    setVoiceOn(true);
-    setCallStatus('active');
-    setRtState((res.state as RealtimePanelState) || 'listening');
-    setVoiceLastTool(null);
-    void refreshRtHealth();
-    playEarcon('connect');
   };
 
-  const stopRealtime = async () => {
+  const stopRealtime = async (operation = beginBotOperation()) => {
+    if (!operation) return;
     rtOnRef.current = false;
-    setRtTalkHeld(false);
-    await stopMicCapture();
+    if (isBotOperationCurrent(operation)) setRtTalkHeld(false);
+    await stopMicCapture(operation);
     if (typeof window.openBot.voiceRealtimeDisconnect === 'function') {
-      await window.openBot.voiceRealtimeDisconnect(bot.id);
+      await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
     }
+    if (!isBotOperationCurrent(operation)) return;
     setVoiceOn(false);
     setCallStatus('ended');
     setRtState('closed');
@@ -1230,7 +1270,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setVoiceLastTool(null);
     playEarcon('disconnect');
   };
-
   const handleRealtimeTurnMode = async (mode: RealtimeTurnModeOption) => {
     setRtTurnMode(mode);
     if (rtOnRef.current && typeof window.openBot.voiceRealtimeMode === 'function') {
