@@ -48,6 +48,10 @@ test('microphone permission and AudioWorklet completions are discarded and local
   assert.ok(startMic.includes('await ctx.close().catch(() => undefined)'));
   assert.ok(startMic.includes('voiceStreamOwnerGenerationRef.current = operation.generation;'));
   assert.ok(startMic.includes('if (!isBotOperationCurrent(operation)) return;'));
+  assert.ok(startMic.includes('const node = new AudioWorkletNode(ctx, \'pcm-capture\');'));
+  assert.ok(startMic.includes('ctx.createMediaStreamSource(stream).connect(node);'));
+  assert.ok(startMic.includes('catch {\n      stream.getTracks().forEach((track) => track.stop());\n      await ctx.close().catch(() => undefined);\n      if (isBotOperationCurrent(operation)) setWorkletReady(false);'));
+  assert.ok(startMic.indexOf('voiceStreamRef.current = stream;') > startMic.indexOf('ctx.createMediaStreamSource(stream).connect(node);'));
 });
 
 test('dictation results cannot be inserted into a different bot composer after an asynchronous transcription', () => {
@@ -60,6 +64,10 @@ test('dictation results cannot be inserted into a different bot composer after a
   assert.ok(toggleDictation.includes('await ctx.audioWorklet.addModule(workletUrl)'));
   assert.ok(toggleDictation.includes('if (!isBotOperationCurrent(operation)) {'));
   assert.ok(toggleDictation.includes('dictationOwnerGenerationRef.current = operation.generation;'));
+  assert.ok(toggleDictation.includes('const node = new AudioWorkletNode(ctx, \'pcm-capture\');'));
+  assert.ok(toggleDictation.includes('ctx.createMediaStreamSource(stream).connect(node);'));
+  assert.ok(toggleDictation.includes('catch {\n      stream.getTracks().forEach((track) => track.stop());\n      await ctx.close().catch(() => undefined);\n      if (isBotOperationCurrent(operation)) {'));
+  assert.ok(toggleDictation.indexOf('dictationStreamRef.current = stream;') > toggleDictation.indexOf('ctx.createMediaStreamSource(stream).connect(node);'));
   assert.ok(section('const stopDictation = async', 'const toggleDictation = async').includes('dictationOwnerGenerationRef.current !== operation.generation'));
 });
 
@@ -79,6 +87,12 @@ test('voice memo recorder is stopped on bot switch and late transcription cannot
   assert.ok(memo.includes('transcribeMemo(operation.botId'));
   assert.ok(memo.includes('if (!isBotOperationCurrent(operation)) return;'));
   assert.ok(memo.includes('if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;'));
+  assert.ok(memo.includes('currentMemoOwner !== operation.generation'));
+  assert.ok(memo.includes('currentRecorder.onstop = null;'));
+  assert.ok(memo.includes('new MediaRecorder(stream, mimeType ? { mimeType } : undefined)'));
+  assert.ok(memo.includes('catch {\n      stream.getTracks().forEach((track) => track.stop());\n      if (isBotOperationCurrent(operation)) onVoiceError?.(t(\'voice.memoError\'));'));
+  assert.ok(memo.includes('recorder.start();'));
+  assert.ok(memo.includes('if (isBotOperationCurrent(operation)) onVoiceError?.(t(\'voice.memoError\'));'));
 });
 
 test('TTS completions are invalidated when the ChatView bot or mount generation changes', () => {
