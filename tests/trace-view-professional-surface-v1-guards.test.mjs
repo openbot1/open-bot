@@ -41,7 +41,8 @@ test('Trace list and span detail use responsive cards and stable semantics', () 
 
 test('Trace span kinds and run statuses use current theme tokens instead of fixed colour literals', () => {
   assert.ok(VIEW.includes('trace-kind-badge trace-kind--${span.kind}'));
-  assert.ok(VIEW.includes("router: 'Router'"), 'router spans have a visible kind label');
+  assert.ok(VIEW.includes("t(`trace.kind.${kind}`)"), 'span kinds use localized labels');
+  assert.ok(VIEW.includes("t(`trace.kind.${span.kind}`)"), 'detail kind labels are localized');
   assert.ok(STYLES.includes('.trace-kind--router'), 'router spans have a theme-token colour');
   assert.ok(VIEW.includes('trace-timeline__bar trace-kind--${span.kind}'));
   assert.ok(VIEW.includes('trace-span__status--${span.status}'));
@@ -50,6 +51,34 @@ test('Trace span kinds and run statuses use current theme tokens instead of fixe
   }
   assert.doesNotMatch(VIEW, /KIND_COLORS|#[0-9a-fA-F]{3,8}\b/);
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
+});
+
+
+test('Trace detail back navigation restores focus and visible focus meets the accent contrast token', () => {
+  assert.ok(VIEW.includes('pendingListFocusTraceIdRef'));
+  assert.ok(VIEW.includes('listButtonRefs.current.get(traceId)'));
+  assert.ok(VIEW.includes('if (button?.isConnected) button.focus();'));
+  assert.ok(VIEW.includes('pendingListFocusTraceIdRef.current = selected.traceId;'));
+  assert.match(STYLES, /\.trace-list__button:focus-visible,[\s\S]*?outline:\s*2px solid var\(--accent\)/);
+  assert.doesNotMatch(STYLES, /outline:\s*2px solid var\(--focus-ring\)/);
+});
+
+test('Trace labels are localized in all six bundled locales', () => {
+  const keys = [
+    'trace.run', 'trace.bot', 'trace.traceId',
+    'trace.kind.llm', 'trace.kind.router', 'trace.kind.tool',
+    'trace.kind.handoff', 'trace.kind.guardrail', 'trace.kind.approval', 'trace.kind.error',
+  ];
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      path.join(REPO, `apps/desktop/src/renderer/i18n/locales/${locale}.json`),
+      'utf8',
+    ));
+    for (const key of keys) {
+      assert.equal(typeof messages[key], 'string', `${locale} is missing ${key}`);
+      assert.ok(messages[key].trim().length > 0, `${locale} has an empty ${key}`);
+    }
+  }
 });
 
 test('Trace inspector preserves local trace IPC and visible loading/error semantics', () => {
