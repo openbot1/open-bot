@@ -25,7 +25,8 @@ test('TraceView announces errors and redacts both list and detail failures', () 
     COMPONENT,
     /\{error && <p className="error trace-view__error" role="alert" data-testid="trace-load-error">\{error\}<\/p>\}/,
   );
-  const redactedCalls = COMPONENT.match(/setError\\(String\\(redactTraceError\\(e instanceof Error \\? e\\.message : t\\('trace\\.loadError'\\), t\\('trace\\.redactedError'\\)\\)\\)\\);/g) ?? [];
+  const localizedLoadCall = "setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'), t('trace.redactedError'))));";
+  const redactedCalls = COMPONENT.split(localizedLoadCall).length - 1;
   assert.equal(redactedCalls.length, 2, 'list and detail failures use display-only credential redaction');
   assert.ok(COMPONENT.includes("import { redactTraceError } from './traceErrorRedaction';"));
   assert.ok(COMPONENT.includes("setError(t('trace.unavailable'))"));
