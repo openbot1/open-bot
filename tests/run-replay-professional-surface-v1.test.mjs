@@ -35,6 +35,22 @@ test('Run Replay declares the actual all-agent scope and keeps opaque IDs out of
   assert.match(view, /t\('runlog\.forkedNotice', \{ count:/);
 });
 
+
+test('fork notices and summaries never render unresolved parent/child identity placeholders', () => {
+  assert.match(view, /t\('runlog\.forkedNotice', \{ count: String\(res\.copiedEvents\) \} \)/);
+  assert.match(view, /t\('runlog\.summary\.forkedFrom', \{ seq: String\(p\['forkFromSeq'\] \?\? ''\) \} \)/);
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      new URL(`../apps/desktop/src/renderer/i18n/locales/${locale}.json`, import.meta.url),
+      'utf8',
+    ));
+    assert.equal(messages['runlog.forkedNotice'].includes('{child}'), false, `${locale} fork notice has no child placeholder`);
+    assert.equal(messages['runlog.summary.forkedFrom'].includes('{parent}'), false, `${locale} fork summary has no parent placeholder`);
+    assert.deepEqual([...messages['runlog.forkedNotice'].matchAll(/\{([^}]+)\}/g)].map((m) => m[1]), ['count']);
+    assert.deepEqual([...messages['runlog.summary.forkedFrom'].matchAll(/\{([^}]+)\}/g)].map((m) => m[1]), ['seq']);
+  }
+});
+
 test('run selection is a native button with an announced selected state', () => {
   const start = view.indexOf('<li key={run.runId}');
   const end = view.indexOf('</li>', start);
