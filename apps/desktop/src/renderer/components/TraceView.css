@@ -104,6 +104,21 @@
   gap: 8px;
   min-width: 0;
 }
+.trace-view .trace-list__heading .badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--trace-status-color, var(--border));
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+.trace-view .trace-list__heading .badge.done { --trace-status-color: var(--ok); }
+.trace-view .trace-list__heading .badge.failed { --trace-status-color: var(--danger); }
+.trace-view .trace-list__heading .badge.running { --trace-status-color: var(--signal); }
 .trace-list__heading strong {
   font-size: 15px;
   font-weight: 650;
