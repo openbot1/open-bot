@@ -68,6 +68,7 @@ test('dictation results cannot be inserted into a different bot composer after a
 test('voice memo recorder is stopped on bot switch and late transcription cannot contaminate the next composer', () => {
   const resourceCleanup = section('// Resource cleanup is independent from optional voice IPC subscriptions.', '// The v0.4 voice IPC may not be exposed yet');
   assert.ok(resourceCleanup.includes('if (voiceStreamOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('if (audioContextOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (dictationOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (memoOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (ttsOwnerGenerationRef.current === operation.generation)'));
