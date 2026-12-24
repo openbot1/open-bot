@@ -217,8 +217,13 @@ test('Markdown inline and fenced code use Obsidian & Signal semantic theme token
   assert.match(css, /\.tok-str\s*\{[^}]*color:\s*var\(--ok\)/);
   assert.match(css, /\.tok-com\s*\{[^}]*color:\s*var\(--text-dim\)/);
   assert.match(css, /\.tok-num\s*\{[^}]*color:\s*var\(--signal\)/);
-  for (const selector of ['.md-code', '.md-code-head', '.md-code pre code', '.tok-kw', '.tok-str', '.tok-com', '.tok-num']) {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\test('selected conversation is exposed to assistive technology and the visual system is explicit', () => {');
+  assert.doesNotMatch(css, /\.md-code\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
+  assert.doesNotMatch(css, /\.md-code-head\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
+  assert.doesNotMatch(css, /\.md-code pre code\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
+  assert.doesNotMatch(css, /\.tok-(?:kw|str|com|num)\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
+});
+
+test('selected conversation is exposed to assistive technology and the visual system is explicit', () => {');
     const rule = new RegExp(escaped + '\\s*\\{[^}]*\\}');
     const block = rule.exec(css)?.[0] ?? '';
     assert.ok(block, `missing style rule for ${selector}`);
