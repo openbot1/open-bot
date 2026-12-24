@@ -285,7 +285,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
             // A desktop sidebar can retain a deep scroll offset when the
             // window is resized to phone width. Reopen the mobile drawer at
             // the first primary destination, never at a hidden tail section.
-            if (collapsed && window.innerWidth <= 720) {
+            if (collapsed) {
               const scrollRegion = document.getElementById('workspace-sidebar-scroll');
               if (scrollRegion) scrollRegion.scrollTop = 0;
             }

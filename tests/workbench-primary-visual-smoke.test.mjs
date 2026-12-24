@@ -157,6 +157,8 @@ async function readLayout() {
     + 'const primary = [...document.querySelectorAll(".workspace-primary-nav .workspace-nav-row")];'
     + 'const controlledRect = controlled?.getBoundingClientRect();'
     + 'const primaryRects = primary.map((row) => row.getBoundingClientRect());'
+    + 'const primaryGeometry = primaryRects.map((rect) => ({ left: Math.round(rect.left), top: Math.round(rect.top), right: Math.round(rect.right), bottom: Math.round(rect.bottom), width: Math.round(rect.width), height: Math.round(rect.height) }));'
+    + 'const controlledScroll = controlled && controlledRect ? { scrollTop: controlled.scrollTop, clientHeight: controlled.clientHeight, scrollHeight: controlled.scrollHeight, top: Math.round(controlledRect.top), bottom: Math.round(controlledRect.bottom) } : null;'
     + 'const primaryRowsVisible = primary.length === 7 && !!controlledRect && primaryRects.every((rect) => rect.width > 0 && rect.height > 0 && rect.top >= controlledRect.top - 1 && rect.bottom <= Math.min(controlledRect.bottom, window.innerHeight) + 1);'
     + 'const conversations = document.querySelector(".workspace-conversations");'
     + 'const tools = document.querySelector(".workspace-tools");'
@@ -182,7 +184,7 @@ async function readLayout() {
     + 'inspectorHidden: inspector?.hidden ?? true,'
     + 'inspectorAboveComposer: !!inspectorRect && !!composerRect && inspectorRect.bottom <= composerRect.top + 1,'
     + 'primaryCount: primary.length, primaryLabels: primary.map((b) => b.getAttribute("aria-label") || b.textContent.trim()),'
-    + 'primaryRowsVisible,'
+    + 'primaryRowsVisible, primaryGeometry, controlledScroll,'
     + 'sidebarConversationBottom: conversationsRect?.bottom ?? -1,'
     + 'sidebarToolsTop: toolsRect?.top ?? -1,'
     + 'sidebarToolsVisible: !!toolsRect && toolsRect.height > 0,'
@@ -382,6 +384,8 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   assert.equal(layout.primaryRowsVisible, true,
     'expanded phone drawer keeps every primary destination inside the visible scroll region: ' + JSON.stringify({
       primaryLabels: layout.primaryLabels,
+      primaryGeometry: layout.primaryGeometry,
+      controlledScroll: layout.controlledScroll,
       controlledVisible: layout.controlledVisible,
       drawerExpanded: layout.drawerExpanded,
     }));
