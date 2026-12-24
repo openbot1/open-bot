@@ -172,16 +172,19 @@ async function openRoute() {
 }
 
 async function capture(fileName, width, height, mobile) {
+  // The paired before/after workflow runs two cold Electron builds on a
+  // loaded runner. Viewport emulation can exceed cdp.cdpCall's 5s default
+  // even when Chromium is healthy; give this layout transition 20s.
   await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
     width, height, deviceScaleFactor: 1, mobile,
-  });
+  }, 20_000);
   await sleep(500);
   if (mobile) {
     await evalJs('(() => { const sidebar = document.querySelector("[data-testid=\\\"sidebar\\\"]"); const toggle = document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]"); if (sidebar && toggle && !sidebar.classList.contains("collapsed")) toggle.click(); return true; })()');
     await sleep(500);
   }
   await cdp.cdpCall('Page.enable');
-  const result = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  const result = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 20_000);
   assert.ok(result?.data, 'Chromium screenshot bytes must exist for ' + fileName);
 
   // The replacement workbench starts with a genuinely collapsed mobile drawer.
