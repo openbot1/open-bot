@@ -503,6 +503,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const dictationStreamRef = useRef<MediaStream | null>(null);
   const dictationCtxRef = useRef<AudioContext | null>(null);
   const dictationFramesRef = useRef<string[]>([]);
+  const dictationOwnerGenerationRef = useRef<number | null>(null);
   // Current composer text, mirrored for async dictation callbacks
   // (the `input` state in their closure may be stale).
   const inputRef = useRef('');
@@ -591,6 +592,27 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       setShowJumpToLatest(true);
     }
   }, [messages, toolEvents, status]);
+
+  // Keep memo recorder cleanup independent of the optional voice IPC surface.
+  // Some older preload variants omit voiceAvailable while memo capture can
+  // still be active; bot switching/unmount must always release its mic.
+  useEffect(() => {
+    const operation = beginBotOperation();
+    if (!operation) return;
+    return () => {
+      if (memoOwnerGenerationRef.current !== operation.generation) return;
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      memoOwnerGenerationRef.current = null;
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch { /* recorder may already be stopping */ }
+      }
+      memoStreamRef.current?.getTracks().forEach((track) => track.stop());
+      memoStreamRef.current = null;
+    };
+    // Operation is intentionally captured per bot selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot?.id]);
 
   useEffect(() => {
     const operation = beginBotOperation();
@@ -720,14 +742,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       ttsSourceRef.current = null;
       window.speechSynthesis?.cancel();
       if (typeof api.stopTts === 'function') void api.stopTts();
-      const recorder = mediaRecorderRef.current;
-      mediaRecorderRef.current = null;
-      memoOwnerGenerationRef.current = null;
-      if (recorder && recorder.state !== 'inactive') {
-        try { recorder.stop(); } catch { /* recorder may already be stopping */ }
-      }
-      memoStreamRef.current?.getTracks().forEach((track) => track.stop());
-      memoStreamRef.current = null;
       rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
@@ -736,18 +750,23 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       offRealtimeState();
       void api.voiceDisconnect(operation.botId);
       if (typeof api.voiceRealtimeDisconnect === 'function') void api.voiceRealtimeDisconnect(operation.botId);
-      voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-      voiceStreamRef.current = null;
-      voiceStreamOwnerGenerationRef.current = null;
-      if (voiceCtxRef.current) {
-        void voiceCtxRef.current.close().catch(() => undefined);
-        voiceCtxRef.current = null;
+      if (voiceStreamOwnerGenerationRef.current === operation.generation) {
+        voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+        voiceStreamRef.current = null;
+        voiceStreamOwnerGenerationRef.current = null;
+        if (voiceCtxRef.current) {
+          void voiceCtxRef.current.close().catch(() => undefined);
+          voiceCtxRef.current = null;
+        }
       }
-      dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-      dictationStreamRef.current = null;
-      if (dictationCtxRef.current) {
-        void dictationCtxRef.current.close().catch(() => undefined);
-        dictationCtxRef.current = null;
+      if (dictationOwnerGenerationRef.current === operation.generation) {
+        dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+        dictationStreamRef.current = null;
+        dictationOwnerGenerationRef.current = null;
+        if (dictationCtxRef.current) {
+          void dictationCtxRef.current.close().catch(() => undefined);
+          dictationCtxRef.current = null;
+        }
       }
     };
 
@@ -1302,9 +1321,11 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     if (!operation) return;
     const frames = dictationFramesRef.current;
     dictationFramesRef.current = [];
+    if (dictationOwnerGenerationRef.current !== operation.generation) return;
     const stream = dictationStreamRef.current;
     const ctx = dictationCtxRef.current;
     dictationStreamRef.current = null;
+    dictationOwnerGenerationRef.current = null;
     dictationCtxRef.current = null;
     stream?.getTracks().forEach((track) => track.stop());
     await ctx?.close().catch(() => undefined);
@@ -1372,6 +1393,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     ctx.createMediaStreamSource(stream).connect(node);
     dictationStreamRef.current = stream;
     dictationCtxRef.current = ctx;
+    dictationOwnerGenerationRef.current = operation.generation;
     setDictating(true);
   };
 
