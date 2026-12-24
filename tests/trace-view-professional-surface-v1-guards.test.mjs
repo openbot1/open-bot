@@ -41,8 +41,8 @@ test('Trace list and span detail use responsive cards and stable semantics', () 
 
 test('Trace span kinds and run statuses use current theme tokens instead of fixed colour literals', () => {
   assert.ok(VIEW.includes('trace-kind-badge trace-kind--${span.kind}'));
-  assert.ok(VIEW.includes("t(`trace.kind.${kind}`)"), 'span kinds use localized labels');
-  assert.ok(VIEW.includes("t(`trace.kind.${span.kind}`)"), 'detail kind labels are localized');
+  assert.ok(VIEW.includes('spanKindLabel(t, kind)'), 'span kinds use localized labels');
+  assert.ok(VIEW.includes('spanKindLabel(t, span.kind)'), 'detail kind labels are localized');
   assert.ok(STYLES.includes('.trace-kind--router'), 'router spans have a theme-token colour');
   assert.ok(VIEW.includes('trace-timeline__bar trace-kind--${span.kind}'));
   assert.ok(VIEW.includes('trace-span__status--${span.status}'));
