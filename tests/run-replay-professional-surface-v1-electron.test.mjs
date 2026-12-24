@@ -265,11 +265,12 @@ async function captureViewport({ width, height, mobile, filename }) {
   await sleep(300);
   const metrics = await evalJs(
     '(() => {'
+    + 'const route = document.querySelector("[data-testid=run-replay-route]");'
     + 'const root = document.querySelector("[data-testid=run-replay-workspace]");'
     + 'const layout = root?.querySelector(".run-replay-layout");'
     + 'const selected = root?.querySelector(".run-replay-run-choice[aria-pressed=true]");'
     + 'const detail = root?.querySelector(".run-replay-detail");'
-    + 'return { viewportWidth: window.innerWidth, rootTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, rootWidth: root?.clientWidth ?? 0,'
+    + 'return { viewportWidth: window.innerWidth, routeTag: route?.tagName ?? null, workspaceTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, routeWidth: route?.clientWidth ?? 0, routeScrollWidth: route?.scrollWidth ?? 0, rootWidth: root?.clientWidth ?? 0,'
     + 'rootScrollWidth: root?.scrollWidth ?? 0, layoutWidth: layout?.clientWidth ?? 0,'
     + 'layoutColumns: layout ? getComputedStyle(layout).gridTemplateColumns : "",'
     + 'selectedRun: selected?.textContent.trim() ?? "",'
@@ -278,15 +279,16 @@ async function captureViewport({ width, height, mobile, filename }) {
     + 'detailWidth: detail?.clientWidth ?? 0, title: root?.querySelector("h2")?.textContent.trim() ?? "" };'
     + '})()',
   );
-  assert.ok(metrics.rootWidth > 0, 'Run Replay root exists');
-  assert.equal(metrics.rootTag, 'MAIN', 'Run Replay is exposed as the primary main landmark');
-  assert.equal(metrics.mainCount, 1, 'Run Replay exposes exactly one main landmark');
+  assert.ok(metrics.rootWidth > 0 && metrics.routeWidth > 0, 'Run Replay route and workspace exist');
+  assert.equal(metrics.routeTag, 'MAIN', 'App route is exposed as the primary main landmark');
+  assert.equal(metrics.workspaceTag, 'DIV', 'Run Replay component is content inside the route landmark');
+  assert.equal(metrics.mainCount, 1, 'Run Replay route exposes exactly one main landmark');
   assert.equal(metrics.runCount, 3, 'all fixture runs remain visible');
   assert.ok(metrics.selectedRun.includes('Paused deployment sequence'), 'selected run remains visibly identified');
   assert.ok(metrics.eventCount >= 3, 'event timeline renders selected-run fixtures');
   assert.ok(metrics.detailWidth > 0, 'event detail remains visible');
   assert.ok(
-    metrics.rootScrollWidth <= metrics.rootWidth + 1,
+    metrics.rootScrollWidth <= metrics.rootWidth + 1 && metrics.routeScrollWidth <= metrics.routeWidth + 1,
     'Run Replay has no route-level horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics),
   );
   if (width <= 900) {
