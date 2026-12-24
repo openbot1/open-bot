@@ -567,6 +567,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const memoStreamRef = useRef<MediaStream | null>(null);
   const memoOwnerGenerationRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioContextOwnerGenerationRef = useRef<number | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceCtxRef = useRef<AudioContext | null>(null);
   const voiceStreamOwnerGenerationRef = useRef<number | null>(null);
@@ -603,6 +604,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const operation = beginBotOperation();
     if (!operation) return;
     return () => {
+      if (audioContextOwnerGenerationRef.current === operation.generation) {
+        const audioContext = audioCtxRef.current;
+        audioCtxRef.current = null;
+        audioContextOwnerGenerationRef.current = null;
+        void audioContext?.close().catch(() => undefined);
+      }
       if (voiceStreamOwnerGenerationRef.current === operation.generation) {
         voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
         voiceStreamRef.current = null;
@@ -640,6 +647,9 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     let alive = true;
     const api = window.openBot;
     // ChatView is reused across selected-bot changes; reset bot-owned controls.
+    setVoiceAvailable(false);
+    setWorkletReady(false);
+    rtOnRef.current = false;
     setVoiceOn(false);
     setVoiceTranscripts([]);
     setCallStatus('ended');
@@ -688,6 +698,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
       const pcm = new Int16Array(bytes.buffer);
       const ctx = (audioCtxRef.current ??= new AudioContext({ sampleRate: 24000 }));
+      audioContextOwnerGenerationRef.current = operation.generation;
       const buf = ctx.createBuffer(1, pcm.length, 24000);
       const out = buf.getChannelData(0);
       for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
@@ -1114,7 +1125,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
 
   const stopVoiceCapture = async (operation = beginBotOperation()) => {
-    if (!operation) return;
+    if (!operation || !isBotOperationCurrent(operation)) return;
     if (rtOnRef.current) {
       await stopRealtime(operation);
       return;
@@ -1284,7 +1295,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
 
   const stopRealtime = async (operation = beginBotOperation()) => {
-    if (!operation) return;
+    if (!operation || !isBotOperationCurrent(operation)) return;
     rtOnRef.current = false;
     if (isBotOperationCurrent(operation)) setRtTalkHeld(false);
     await stopMicCapture(operation);
