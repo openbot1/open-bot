@@ -215,7 +215,7 @@ test('Markdown inline and fenced code use Obsidian & Signal semantic theme token
     [/\.md-code-head\s*\{[^}]*color:\s*var\(--text-dim\)[^}]*border-bottom:\s*1px solid var\(--border\)/, 'code header uses theme tokens'],
     [/\.md-code pre code\s*\{[^}]*color:\s*var\(--text\)/, 'code text uses the active theme text'],
     [/\.tok-kw\s*\{[^}]*color:\s*var\(--accent\)/, 'keyword accents use the theme'],
-    [/\.tok-str\s*\{[^}]*color:\s*var\(--ok\)/, 'string accents use the theme'],
+    [/\.tok-str\s*\{[^}]*color:\s*var\(--code-string\)/, 'string accents use the contrast-checked theme token'],
     [/\.tok-com\s*\{[^}]*color:\s*var\(--text-dim\)/, 'comment text uses the theme'],
     [/\.tok-num\s*\{[^}]*color:\s*var\(--code-number\)/, 'numeric accents use the accessible code-number token'],
   ];
