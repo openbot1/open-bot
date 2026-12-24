@@ -253,6 +253,14 @@ test('vision renderer: ChatView renders thumbnails + preview modal and never log
   assert.match(view, /className="msg-images"/);
   assert.match(view, /className="msg-image-thumb"/);
   assert.match(view, /className="image-preview-overlay"/);
+  assert.match(view, /role="dialog"[\\s\\S]*aria-modal="true"[\\s\\S]*aria-labelledby="image-preview-title"/);
+  assert.match(view, /id="image-preview-title"/);
+  assert.match(view, /ref={imagePreviewCloseButtonRef}/);
+  assert.match(view, /imagePreviewTriggerRef\.current = document\.activeElement/);
+  assert.match(view, /event\.key === 'Escape'[\\s\\S]*setPreviewImage\(null\)/);
+  assert.match(view, /event\.key !== 'Tab'[\\s\\S]*focusable\.length/);
+  assert.match(view, /document\.addEventListener\('keydown', handlePreviewKeyDown\)/);
+  assert.match(view, /previousFocus\?\.isConnected[\\s\\S]*previousFocus\.focus\(\)/);
   assert.match(view, /onSend\(text, vision\.length > 0 \? vision : undefined\)/);
   assert.match(view, /data:\$\{att\.mimeType\};base64,\$\{att\.data\}/);
   assert.doesNotMatch(view, /console\.log\(/);
