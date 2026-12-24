@@ -13,6 +13,10 @@ const STYLES = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/TraceView.css'),
   'utf8',
 );
+const REDACTION = readFileSync(
+  path.join(REPO, 'apps/desktop/src/renderer/components/traceErrorRedaction.ts'),
+  'utf8',
+);
 
 test('Trace Inspector owns a scoped, testable route shell', () => {
   assert.ok(VIEW.includes("import './TraceView.css'"));
@@ -92,7 +96,7 @@ test('Trace labels are localized in all six bundled locales', () => {
     'trace.run', 'trace.bot', 'trace.traceId',
     'trace.kind.llm', 'trace.kind.router', 'trace.kind.tool',
     'trace.kind.handoff', 'trace.kind.guardrail', 'trace.kind.approval', 'trace.kind.error',
-    'trace.status.unknown', 'trace.duration.milliseconds', 'trace.duration.seconds', 'trace.timelineBarLabel',
+    'trace.status.unknown', 'trace.redactedError', 'trace.duration.milliseconds', 'trace.duration.seconds', 'trace.timelineBarLabel',
   ];
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
     const messages = JSON.parse(readFileSync(
@@ -103,6 +107,23 @@ test('Trace labels are localized in all six bundled locales', () => {
       assert.equal(typeof messages[key], 'string', `${locale} is missing ${key}`);
       assert.ok(messages[key].trim().length > 0, `${locale} has an empty ${key}`);
     }
+  }
+});
+
+test('Trace credential redaction uses localized copy for both list and detail failures', () => {
+  assert.match(REDACTION, /redactedMessage = REDACTED_TRACE_ERROR/);
+  assert.match(REDACTION, /return redactedMessage/);
+  assert.equal(
+    (VIEW.match(/redactTraceError\(e instanceof Error \? e\.message : t\('trace\.loadError'\), t\('trace\.redactedError'\)\)/g) ?? []).length,
+    2,
+    'list and detail load failures use the active locale',
+  );
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      path.join(REPO, `apps/desktop/src/renderer/i18n/locales/${locale}.json`),
+      'utf8',
+    ));
+    assert.ok(messages['trace.redactedError']?.trim(), `${locale} has localized redaction copy`);
   }
 });
 
