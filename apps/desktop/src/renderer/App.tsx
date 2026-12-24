@@ -565,6 +565,10 @@ export default function App() {
     tasksLoadSeq.current += 1;
     threadSearchSeq.current += 1;
     if (!selectedBotId) return;
+    // Never carry the previous bot's thread id into the new bot's send path.
+    // Clear the ref synchronously before the next user interaction can fire.
+    selectedThreadIdRef.current = null;
+    setSelectedThreadId(null);
     setMessages([]);
     setToolEvents([]);
     setAskUser(null);
