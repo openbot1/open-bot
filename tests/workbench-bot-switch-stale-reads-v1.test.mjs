@@ -67,10 +67,19 @@ test('bot selection transition invalidates all pending sidebar and history reads
   }
   assert.ok(effect.indexOf('historyLoadSeq.current += 1;') < effect.indexOf('if (!selectedBotId) return;'),
     'in-flight history is invalidated even when switching to the no-bot state');
+  assert.ok(effect.includes('selectedThreadBotIdRef.current = null;'));
   assert.ok(effect.includes('selectedThreadIdRef.current = null;'));
   assert.ok(effect.includes('setSelectedThreadId(null);'));
   assert.ok(effect.indexOf('selectedThreadIdRef.current = null;') < effect.indexOf('void (async () => {'),
     'the prior bot thread is cleared before the replacement thread list is requested');
+
+  assert.ok(APP.includes('const selectedThreadBotIdRef = useRef<string | null>(null);'));
+  assert.ok(APP.includes('selectedThreadBotIdRef.current = chosen ? botId : null;'));
+  assert.ok(APP.includes('selectedThreadBotIdRef.current = botId;'));
+  assert.ok(APP.includes('selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current ?? undefined : undefined,'),
+    'sendChat may only receive a thread id owned by the selected bot');
+  assert.ok(APP.includes('selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current : null,'),
+    'conversation id copy may only include a thread owned by the selected bot');
 });
 
 test('thread mutations keep backend work on the initiating bot but suppress stale renderer updates', () => {
