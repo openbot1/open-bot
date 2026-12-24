@@ -27,10 +27,20 @@ async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]
 
 
 
-function formatMs(ms: number | null): string {
+function formatMs(t: (key: string, params?: Record<string, string>) => string, ms: number | null): string {
   if (ms === null || ms === undefined) return '—';
-  if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(2)} s`;
+  if (ms < 1000) return t('trace.duration.milliseconds', { value: String(ms) });
+  return t('trace.duration.seconds', { value: (ms / 1000).toFixed(2) });
+}
+
+function traceStatusLabel(t: (key: string) => string, status: string): string {
+  switch (status) {
+    case 'ok': return t('trace.status.ok');
+    case 'error': return t('trace.status.error');
+    case 'blocked': return t('trace.status.blocked');
+    case 'running': return t('trace.status.running');
+    default: return t('trace.status.unknown');
+  }
 }
 
 function formatTime(epochMs: number): string {
@@ -213,11 +223,11 @@ export default function TraceView({ onBack, botId }: Props) {
                   <div className="row trace-list__heading">
                     <strong>{t('trace.run')} {shortId(tr.runId)}</strong>
                     <span className={`badge ${tr.status === 'ok' ? 'done' : tr.status === 'error' ? 'failed' : 'running'}`}>
-                      {t(`trace.status.${tr.status}`)}
+                      {traceStatusLabel(t, tr.status)}
                     </span>
                   </div>
                   <div className="trace-list__meta">
-                    {formatTime(tr.startedAt)} · {formatMs(tr.durationMs)} ·{' '}
+                    {formatTime(tr.startedAt)} · {formatMs(t, tr.durationMs)} ·{' '}
                     {t('trace.spanCount', { count: String(tr.spanCount) })} · {tr.kinds.map((kind) => spanKindLabel(t, kind)).join(', ')}
                     {totalTokens(tr) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(tr)) })}</>}
                   </div>
@@ -251,7 +261,7 @@ export default function TraceView({ onBack, botId }: Props) {
           </div>
           <h3 className="trace-detail__title">{t('trace.run')} {shortId(selected.runId)}</h3>
           <p className="trace-detail__summary">
-            {formatTime(selected.startedAt)} · {t('trace.totalTime', { time: formatMs(selected.durationMs) })} ·{' '}
+            {formatTime(selected.startedAt)} · {t('trace.totalTime', { time: formatMs(t, selected.durationMs) })} ·{' '}
             {t('trace.spanCount', { count: String(selected.spans.length) })}
             {totalTokens(selected) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(selected)) })}</>}
           </p>
@@ -287,21 +297,21 @@ export default function TraceView({ onBack, botId }: Props) {
                         <strong>{span.name}</strong>
                       </span>
                       <span className={`trace-span__status trace-span__status--${span.status}`}>
-                        +{formatMs(offset)} · {formatMs(span.durationMs)} ·{' '}
+                        +{formatMs(t, offset)} · {formatMs(t, span.durationMs)} ·{' '}
                         {span.status === 'ok'
-                          ? '✓'
+                          ? `✓ ${traceStatusLabel(t, span.status)}`
                           : span.status === 'error'
-                            ? `✗ ${t('trace.status.error')}`
+                            ? `✗ ${traceStatusLabel(t, span.status)}`
                             : span.status === 'blocked'
-                              ? `⊘ ${t('trace.status.blocked')}`
-                              : t('trace.status.running')}
+                              ? `⊘ ${traceStatusLabel(t, span.status)}`
+                              : traceStatusLabel(t, span.status)}
                       </span>
                     </div>
                     {/* Timeline bar: position + length relative to the whole trace. */}
                     <div
                       className="trace-timeline"
                       role="img"
-                      aria-label={`${span.name}: starts at ${formatMs(offset)}, lasts ${formatMs(span.durationMs)}`}
+                      aria-label={t('trace.timelineBarLabel', { name: span.name, offset: formatMs(t, offset), duration: formatMs(t, span.durationMs) })}
                     >
                       <div
                         className={`trace-timeline__bar trace-kind--${span.kind}`}
