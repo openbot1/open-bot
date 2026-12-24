@@ -501,14 +501,21 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // with the health poll.
   const [rtBargeInStats, setRtBargeInStats] = useState<RealtimeBargeInStats | null>(null);
   const rtOnRef = useRef(false);
+  const rtHealthRequestGeneration = useRef(0);
+  const rtHealthBotIdRef = useRef(bot?.id ?? null);
+  rtHealthBotIdRef.current = bot?.id ?? null;
   // v0.96 (Team T5): fetch per-adapter health from main (best-effort
   // — the panel works without it; the IPC may not exist yet in an
   // older main, hence the typeof guard).
   const refreshRtHealth = async () => {
-    if (!bot) return;
-    if (typeof window.openBot.voiceRealtimeHealth !== 'function') return;
+    const botId = bot?.id;
+    if (!botId || typeof window.openBot.voiceRealtimeHealth !== 'function') return;
+    const requestId = ++rtHealthRequestGeneration.current;
+    const isCurrent = () =>
+      rtHealthRequestGeneration.current === requestId && rtHealthBotIdRef.current === botId;
     try {
-      const res = await window.openBot.voiceRealtimeHealth(bot.id);
+      const res = await window.openBot.voiceRealtimeHealth(botId);
+      if (!isCurrent()) return;
       if (res?.ok && res.health && typeof res.health === 'object') {
         setRtHealth(res.health as RealtimeAdapterHealth);
       }
@@ -663,6 +670,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         : () => {};
     return () => {
       alive = false;
+      rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
       offError();
