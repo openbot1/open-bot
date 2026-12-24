@@ -17,6 +17,13 @@ import { readDevToolsPort } from './cdp-active-port.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const FIXTURE = path.join(REPO, 'tests', 'fixtures', 'trace-view-v1-harness.tsx');
+const TRACE_REDACTION_MESSAGES = ['en', 'es', 'fr', 'ja', 'vi', 'zh'].map((locale) => {
+  const dictionary = JSON.parse(fs.readFileSync(
+    path.join(REPO, 'apps', 'desktop', 'src', 'renderer', 'i18n', 'locales', locale + '.json'),
+    'utf8',
+  ));
+  return dictionary['trace.redactedError'];
+}).filter((message) => typeof message === 'string' && message.length > 0);
 const JS_TIMEOUT_MS = 15_000;
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -333,7 +340,7 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
   assert.ok(await evalJs('document.body.textContent.includes("Policy check")'));
   assert.ok(await evalJs('document.body.textContent.includes("Optional remote lookup")'));
   const displayedSpanText = await evalJs('document.querySelector(".trace-span-list")?.textContent ?? ""');
-  assert.ok(displayedSpanText.includes("Sensitive details were hidden for safety."), 'persisted span secrets are replaced before render');
+  assert.ok(TRACE_REDACTION_MESSAGES.some((message) => displayedSpanText.includes(message)), 'persisted span secrets use the selected locale redaction copy');
   for (const raw of [
     "TRACE_GH_TOKEN_12345678901234567890",
     "eyJabcdefghijk.abcdefghijk.abcdefghijk",
