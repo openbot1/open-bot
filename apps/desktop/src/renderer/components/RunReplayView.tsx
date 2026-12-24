@@ -124,8 +124,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
   const p = event.payload;
   switch (event.type) {
     case 'run.started': {
-      const parent = asString(p['parentRunId']);
-      return parent
+      return asString(p['parentRunId'])
         ? t('runlog.summary.forkedFrom', { seq: String(p['forkFromSeq'] ?? '') })
         : safeDisplayString(p['title']);
     }
@@ -156,7 +155,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
     case 'run.resumed':
       return safeDisplayString(p['reason']);
     case 'run.forked':
-      return t('runlog.summary.forked', { side: asString(p['side']), seq: String(p['atSeq'] ?? '') });
+      return t('runlog.summary.forked', { seq: String(p['atSeq'] ?? '') });
     case 'run.completed':
       return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
