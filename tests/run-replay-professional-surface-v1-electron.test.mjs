@@ -270,7 +270,7 @@ async function captureViewport({ width, height, mobile, filename }) {
     + 'const layout = root?.querySelector(".run-replay-layout");'
     + 'const selected = root?.querySelector(".run-replay-run-choice[aria-pressed=true]");'
     + 'const detail = root?.querySelector(".run-replay-detail");'
-    + 'return { viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, routeTag: route?.tagName ?? null, workspaceTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, routeWidth: route?.clientWidth ?? 0, routeScrollWidth: route?.scrollWidth ?? 0, rootWidth: root?.clientWidth ?? 0,
+    + 'return { viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, routeTag: route?.tagName ?? null, workspaceTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, routeWidth: route?.clientWidth ?? 0, routeScrollWidth: route?.scrollWidth ?? 0, rootWidth: root?.clientWidth ?? 0,'
     + 'rootScrollWidth: root?.scrollWidth ?? 0, layoutWidth: layout?.clientWidth ?? 0,'
     + 'layoutColumns: layout ? getComputedStyle(layout).gridTemplateColumns : "",'
     + 'selectedRun: selected?.textContent.trim() ?? "",'
