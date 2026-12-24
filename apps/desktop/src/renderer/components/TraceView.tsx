@@ -148,11 +148,11 @@ export default function TraceView({ onBack, botId }: Props) {
     (tr.totalInputTokens ?? 0) + (tr.totalOutputTokens ?? 0);
 
   return (
-    <div className="panel trace-view" data-testid="trace-view">
+    <main className="panel trace-view" data-testid="trace-view" aria-labelledby="trace-view-title">
       <header className="trace-view__header">
         <button className="btn secondary trace-view__back" onClick={onBack}>{t('trace.back')}</button>
         <div>
-          <h2 className="trace-view__title">{t('trace.title')}</h2>
+          <h2 id="trace-view-title" className="trace-view__title">{t('trace.title')}</h2>
           <p className="trace-view__intro">{t('trace.intro')}</p>
         </div>
       </header>
@@ -310,6 +310,6 @@ export default function TraceView({ onBack, botId }: Props) {
           </ul>
         </section>
       )}
-    </div>
+    </main>
   );
 }
