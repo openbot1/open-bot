@@ -482,7 +482,7 @@ export default function RunReplayView({ onBack }: Props) {
   };
 
   return (
-    <section
+    <main
       className="panel run-replay-workspace"
       data-testid="run-replay-workspace"
       aria-labelledby="run-replay-title"
@@ -720,6 +720,6 @@ export default function RunReplayView({ onBack }: Props) {
           )}
         </section>
       </div>
-    </section>
+    </main>
   );
 }
