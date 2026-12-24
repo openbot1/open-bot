@@ -69,6 +69,15 @@ test('Trace status text keeps theme contrast; semantic colours remain non-text a
   assert.doesNotMatch(STYLES, /\.trace-span__status--(?:ok|error|blocked|running)\s*\{\s*color:\s*var\(--(?:ok|danger|warn|signal)\)/);
 });
 
+
+test('Trace list and detail status labels retain strong text contrast on every theme', () => {
+  assert.match(STYLES, /\.trace-view \.trace-list__heading \.badge\s*\{[\s\S]*?background:\s*var\(--surface-muted\)[\s\S]*?color:\s*var\(--text\)/);
+  assert.match(STYLES, /\.trace-span__status\s*\{[\s\S]*?background:\s*var\(--surface-muted\)[\s\S]*?color:\s*var\(--text\)/);
+  assert.match(STYLES, /border-left:\s*3px solid var\(--trace-status-color, var\(--border\)\)/);
+  assert.doesNotMatch(STYLES, /\.trace-span__status--(?:ok|error|blocked|running)\s*\{\s*color:\s*var\(--(?:ok|danger|warn|signal)\)/);
+  assert.doesNotMatch(STYLES, /\.trace-view \.trace-list__heading \.badge\.(?:done|failed|running)\s*\{\s*color:\s*var\(--(?:ok|danger|warn|signal)\)/);
+});
+
 test('Trace detail back navigation restores focus and visible focus meets the accent contrast token', () => {
   assert.ok(VIEW.includes('pendingListFocusTraceIdRef'));
   assert.ok(VIEW.includes('listButtonRefs.current.get(traceId)'));
