@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ChatMessageView, ToolCallView } from '../types';
 import { useT } from '../i18n/useT';
+import { registerVoiceSurfaceLifecycle } from './voiceSurfaceRegistration';
 import { composerDraftsStore } from '../store/persistedStore';
 import workletUrl from '../pcm-capture.worklet.js?url';
 import CallView from './CallView';
@@ -882,37 +883,21 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     };
   }, [bot?.id]);
 
-  // v0.56: register this chat view as a voice surface in main (the
-  // surface on record drives the session-instructions guidance and
-  // the spoken-reply length cap). Changing the surface in the select
-  // below re-registers; closing the view unregisters so main drops
-  // the listener.
-  const voiceSurfaceIdRef = useRef<string | null>(null);
+  // v0.56: register this ChatView as a main-process voice surface.
+  // The helper owns async registration and retires a result that resolves
+  // after this effect has already cleaned up on bot switch or unmount.
   useEffect(() => {
     if (!bot) return;
     const api = window.openBot;
-    if (typeof api.voiceSurfaceRegister !== 'function') return;
-    let alive = true;
-    void api.voiceSurfaceRegister(bot.id, voiceSurface, 'chat').then((r) => {
-      if (!r.ok || !r.surfaceId) return;
-      if (alive) {
-        voiceSurfaceIdRef.current = r.surfaceId;
-        return;
-      }
-      // Registration can resolve after a bot switch/unmount cleanup has
-      // already run. Retire that late surface instead of leaking it in main.
-      if (typeof api.voiceSurfaceUnregister === 'function') {
-        void Promise.resolve(api.voiceSurfaceUnregister(r.surfaceId)).catch(() => undefined);
-      }
-    }).catch(() => undefined);
-    return () => {
-      alive = false;
-      const id = voiceSurfaceIdRef.current;
-      voiceSurfaceIdRef.current = null;
-      if (id && typeof api.voiceSurfaceUnregister === 'function') {
-        void Promise.resolve(api.voiceSurfaceUnregister(id)).catch(() => undefined);
-      }
-    };
+    const register = api.voiceSurfaceRegister;
+    if (typeof register !== 'function') return;
+    const unregister = api.voiceSurfaceUnregister;
+    return registerVoiceSurfaceLifecycle({
+      register: () => register.call(api, bot.id, voiceSurface, 'chat'),
+      unregister: typeof unregister === 'function'
+        ? (surfaceId) => unregister.call(api, surfaceId)
+        : undefined,
+    });
   }, [bot?.id, voiceSurface]);
 
   // v0.62 (UI-13): apply a command-palette insert exactly once — append

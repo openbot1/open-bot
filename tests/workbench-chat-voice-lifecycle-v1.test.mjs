@@ -188,14 +188,13 @@ test('voice IPC teardown is best-effort when disconnect rejects or throws during
   assert.ok(subscription.includes('runVoiceCleanup(() => api.voiceRealtimeDisconnect(operation.botId));'));
 });
 
-test('late voice-surface registration is unregistered after bot switch or unmount cleanup', () => {
-  const surface = section('const voiceSurfaceIdRef = useRef<string | null>(null);', '// v0.62 (UI-13): apply a command-palette insert exactly once');
-  assert.match(surface, /if \(!r\.ok \|\| !r\.surfaceId\) return;/);
-  assert.match(surface, /if \(alive\) \{\s*voiceSurfaceIdRef\.current = r\.surfaceId;\s*return;\s*\}/);
-  assert.match(surface, /if \(typeof api\.voiceSurfaceUnregister === 'function'\) \{\s*void Promise\.resolve\(api\.voiceSurfaceUnregister\(r\.surfaceId\)\)\.catch\(\(\) => undefined\);/);
-  assert.match(surface, /const id = voiceSurfaceIdRef\.current;\s*voiceSurfaceIdRef\.current = null;/);
-  assert.match(surface, /Promise\.resolve\(api\.voiceSurfaceUnregister\(id\)\)\.catch\(\(\) => undefined\)/);
-  assert.match(surface, /\}\)\.catch\(\(\) => undefined\);/);
+test('late voice-surface registration delegates to the async lifecycle owner', () => {
+  assert.ok(CHAT.includes("import { registerVoiceSurfaceLifecycle } from './voiceSurfaceRegistration';"));
+  const surface = section('const register = api.voiceSurfaceRegister;', '// v0.62 (UI-13): apply a command-palette insert exactly once');
+  assert.match(surface, /return registerVoiceSurfaceLifecycle\(\{/);
+  assert.match(surface, /register: \(\) => register\.call\(api, bot\.id, voiceSurface, 'chat'\)/);
+  assert.match(surface, /unregister: typeof unregister === 'function'/);
+  assert.match(surface, /\}, \[bot\?\.id, voiceSurface\]\);/);
 });
 
 test('committed bot switch clears stale TTS UI after invalidating the retired bot promise', () => {
