@@ -1011,26 +1011,34 @@ export default function App() {
   const createThread = async () => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
+    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       // No title passed: the thread keeps the core default title until
       // its first user message auto-titles it (a passed title would
       // count as hand-picked and never be auto-titled).
       const thread = await window.openBot.createThread(botId);
+      if (!isCurrentBot()) return;
       const chosen = await loadThreads(botId, thread.id);
+      if (!isCurrentBot()) return;
       setView('chat');
       void loadHistory(botId, chosen ?? thread.id);
     } catch {
-      setLoadError(t('thread.createError'));
+      if (isCurrentBot()) setLoadError(t('thread.createError'));
     }
   };
 
   /** v0.59 (UI-5): rename a thread (hand-picked title, never auto-titled after). */
   const renameThread = async (threadId: string, title: string) => {
+    const botId = selectedBotIdRef.current;
+    if (!botId) return;
+    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       const updated = await window.openBot.renameThread(threadId, title);
-      setThreads((prev) => prev.map((th) => (th.id === updated.id ? updated : th)));
+      if (isCurrentBot()) {
+        setThreads((prev) => prev.map((th) => (th.id === updated.id ? updated : th)));
+      }
     } catch {
-      setLoadError(t('thread.renameError'));
+      if (isCurrentBot()) setLoadError(t('thread.renameError'));
     }
   };
 
@@ -1038,16 +1046,18 @@ export default function App() {
   const deleteThread = async (threadId: string) => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
+    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       const result = await window.openBot.deleteThread(threadId);
+      if (!isCurrentBot()) return;
       if (!result.deleted) {
         setLoadError(t('thread.deleteError'));
         return;
       }
       const chosen = await loadThreads(botId);
-      void loadHistory(botId, chosen ?? undefined);
+      if (isCurrentBot()) void loadHistory(botId, chosen ?? undefined);
     } catch {
-      setLoadError(t('thread.deleteError'));
+      if (isCurrentBot()) setLoadError(t('thread.deleteError'));
     }
   };
 
@@ -1063,7 +1073,9 @@ export default function App() {
     try {
       await window.openBot.stopChat(botId);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : t('chat.stopFailed'));
+      if (selectedBotIdRef.current === botId) {
+        setLoadError(e instanceof Error ? e.message : t('chat.stopFailed'));
+      }
     }
   };
 
