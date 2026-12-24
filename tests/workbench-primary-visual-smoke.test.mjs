@@ -377,10 +377,13 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"'
     + ' && document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0',
   3_000, 'expanded phone drawer to reveal controlled routes');
+  await waitFor('document.getElementById("workspace-sidebar-scroll")?.scrollTop === 0',
+    3_000, 'expanded phone drawer to start at the first primary destination');
   layout = await readLayout();
   assert.equal(layout.controlledVisible, true, 'expanded phone drawer reveals routes');
   assert.equal(layout.drawerExpanded, 'true', 'expanded phone drawer exposes aria-expanded=true');
   assert.equal(layout.primaryCount, 7, 'expanded drawer exposes all seven primary destinations');
+  assert.equal(layout.controlledScroll?.scrollTop, 0, 'expanded mobile drawer starts at the first primary destination');
   assert.equal(layout.primaryRowsVisible, true,
     'expanded phone drawer keeps every primary destination inside the visible scroll region: ' + JSON.stringify({
       primaryLabels: layout.primaryLabels,

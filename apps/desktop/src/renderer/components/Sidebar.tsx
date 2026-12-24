@@ -282,14 +282,19 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           aria-expanded={!collapsed}
           aria-controls="workspace-sidebar-scroll"
           onClick={() => {
-            // A desktop sidebar can retain a deep scroll offset when the
-            // window is resized to phone width. Reopen the mobile drawer at
-            // the first primary destination, never at a hidden tail section.
-            if (collapsed) {
+            if (!collapsed) {
+              onToggleCollapse();
+              return;
+            }
+            // The region is display:none while collapsed; resetting before
+            // React reveals it can be discarded by scroll restoration. Reset
+            // on the next frame so every primary route starts in the visible
+            // portion of the opened drawer.
+            onToggleCollapse();
+            requestAnimationFrame(() => {
               const scrollRegion = document.getElementById('workspace-sidebar-scroll');
               if (scrollRegion) scrollRegion.scrollTop = 0;
-            }
-            onToggleCollapse();
+            });
           }}
         >
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
