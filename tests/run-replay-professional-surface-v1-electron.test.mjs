@@ -269,7 +269,7 @@ async function captureViewport({ width, height, mobile, filename }) {
     + 'const layout = root?.querySelector(".run-replay-layout");'
     + 'const selected = root?.querySelector(".run-replay-run-choice[aria-pressed=true]");'
     + 'const detail = root?.querySelector(".run-replay-detail");'
-    + 'return { viewportWidth: window.innerWidth, rootWidth: root?.clientWidth ?? 0,'
+    + 'return { viewportWidth: window.innerWidth, rootTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, rootWidth: root?.clientWidth ?? 0,'
     + 'rootScrollWidth: root?.scrollWidth ?? 0, layoutWidth: layout?.clientWidth ?? 0,'
     + 'layoutColumns: layout ? getComputedStyle(layout).gridTemplateColumns : "",'
     + 'selectedRun: selected?.textContent.trim() ?? "",'
@@ -279,6 +279,8 @@ async function captureViewport({ width, height, mobile, filename }) {
     + '})()',
   );
   assert.ok(metrics.rootWidth > 0, 'Run Replay root exists');
+  assert.equal(metrics.rootTag, 'MAIN', 'Run Replay is exposed as the primary main landmark');
+  assert.equal(metrics.mainCount, 1, 'Run Replay exposes exactly one main landmark');
   assert.equal(metrics.runCount, 3, 'all fixture runs remain visible');
   assert.ok(metrics.selectedRun.includes('Paused deployment sequence'), 'selected run remains visibly identified');
   assert.ok(metrics.eventCount >= 3, 'event timeline renders selected-run fixtures');
