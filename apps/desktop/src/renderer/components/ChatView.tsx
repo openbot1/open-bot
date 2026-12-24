@@ -593,22 +593,38 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     }
   }, [messages, toolEvents, status]);
 
-  // Keep memo recorder cleanup independent of the optional voice IPC surface.
-  // Some older preload variants omit voiceAvailable while memo capture can
-  // still be active; bot switching/unmount must always release its mic.
+  // Resource cleanup is independent from optional voice IPC subscriptions.
+  // It releases only resources owned by the bot generation being retired.
   useEffect(() => {
     const operation = beginBotOperation();
     if (!operation) return;
     return () => {
-      if (memoOwnerGenerationRef.current !== operation.generation) return;
-      const recorder = mediaRecorderRef.current;
-      mediaRecorderRef.current = null;
-      memoOwnerGenerationRef.current = null;
-      if (recorder && recorder.state !== 'inactive') {
-        try { recorder.stop(); } catch { /* recorder may already be stopping */ }
+      if (voiceStreamOwnerGenerationRef.current === operation.generation) {
+        voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+        voiceStreamRef.current = null;
+        voiceStreamOwnerGenerationRef.current = null;
+        const voiceContext = voiceCtxRef.current;
+        voiceCtxRef.current = null;
+        void voiceContext?.close().catch(() => undefined);
       }
-      memoStreamRef.current?.getTracks().forEach((track) => track.stop());
-      memoStreamRef.current = null;
+      if (dictationOwnerGenerationRef.current === operation.generation) {
+        dictationStreamRef.current?.getTracks().forEach((track) => track.stop());
+        dictationStreamRef.current = null;
+        dictationOwnerGenerationRef.current = null;
+        const dictationContext = dictationCtxRef.current;
+        dictationCtxRef.current = null;
+        void dictationContext?.close().catch(() => undefined);
+      }
+      if (memoOwnerGenerationRef.current === operation.generation) {
+        const recorder = mediaRecorderRef.current;
+        mediaRecorderRef.current = null;
+        memoOwnerGenerationRef.current = null;
+        if (recorder && recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch { /* recorder may already be stopping */ }
+        }
+        memoStreamRef.current?.getTracks().forEach((track) => track.stop());
+        memoStreamRef.current = null;
+      }
     };
     // Operation is intentionally captured per bot selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -750,25 +766,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       offRealtimeState();
       void api.voiceDisconnect(operation.botId);
       if (typeof api.voiceRealtimeDisconnect === 'function') void api.voiceRealtimeDisconnect(operation.botId);
-      if (voiceStreamOwnerGenerationRef.current === operation.generation) {
-        voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-        voiceStreamRef.current = null;
-        voiceStreamOwnerGenerationRef.current = null;
-        if (voiceCtxRef.current) {
-          void voiceCtxRef.current.close().catch(() => undefined);
-          voiceCtxRef.current = null;
-        }
-      }
-      if (dictationOwnerGenerationRef.current === operation.generation) {
-        dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-        dictationStreamRef.current = null;
-        dictationOwnerGenerationRef.current = null;
-        if (dictationCtxRef.current) {
-          void dictationCtxRef.current.close().catch(() => undefined);
-          dictationCtxRef.current = null;
-        }
-      }
     };
+  }, [bot?.id]);
 
   // v0.56: register this chat view as a voice surface in main (the
   // surface on record drives the session-instructions guidance and
