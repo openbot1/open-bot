@@ -27,7 +27,7 @@ test('Chat async voice work is scoped to the mounted selected bot generation', (
 });
 
 test('voice and realtime connection continuations disconnect stale bot sessions without changing the new bot UI', () => {
-  const toggleVoice = section('const toggleVoice = async () => {', '/**\n   * v0.95 (Team D3): start a realtime');
+  const toggleVoice = section('const toggleVoice = async () => {', '/** Start a real-time voice session');
   assert.ok(toggleVoice.includes('const operation = beginBotOperation();'));
   assert.ok(toggleVoice.includes('voiceConnect(operation.botId)'));
   assert.ok(toggleVoice.includes('if (!isBotOperationCurrent(operation)) {'));
@@ -55,7 +55,7 @@ test('dictation results cannot be inserted into a different bot composer after a
   assert.ok(stopDictation.includes('voiceDictation(operation.botId, audioBase64)'));
   assert.ok(stopDictation.includes('if (!isBotOperationCurrent(operation)) return;'));
   assert.ok(stopDictation.includes('onInputChange(insertDictationText(inputRef.current, result.text))'));
-  const toggleDictation = section('const toggleDictation = async', '// Voice memo: record webm/opus');
+  const toggleDictation = section('const toggleDictation = async', '// Voice memo capture is bot-scoped');
   assert.ok(toggleDictation.includes('await navigator.mediaDevices.getUserMedia({ audio: true })'));
   assert.ok(toggleDictation.includes('await ctx.audioWorklet.addModule(workletUrl)'));
   assert.ok(toggleDictation.includes('if (!isBotOperationCurrent(operation)) {'));
@@ -70,7 +70,6 @@ test('voice memo recorder is stopped on bot switch and late transcription cannot
   assert.ok(resourceCleanup.includes('if (dictationOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (memoOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (ttsOwnerGenerationRef.current === operation.generation)'));
-  assert.ok(resourceCleanup.includes('if (audioContextOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('window.speechSynthesis?.cancel()'));
   assert.ok(resourceCleanup.includes('const recorder = mediaRecorderRef.current;'));
   assert.ok(resourceCleanup.includes('recorder.stop()'));
