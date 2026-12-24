@@ -390,13 +390,13 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   // Capture every primary workspace, not only Chat. This makes the shell
   // acceptance a real seven-route matrix at both target viewport sizes.
   const primaryRouteMatrix = [
-    { key: 'chat', selector: '[data-testid="chat-workbench"]' },
-    { key: 'dashboard', selector: '[data-testid="dashboard-view"]' },
-    { key: 'plans', selector: '[data-testid="plan-view"]' },
+    { key: 'chat', selector: '[data-testid="chat-workbench"]', expectsMain: true },
+    { key: 'dashboard', selector: '[data-testid="dashboard-view"]', expectsMain: true },
+    { key: 'plans', selector: '[data-testid="plan-view"]', expectsMain: true },
     { key: 'computers', selector: '.computers-view' },
-    { key: 'automations', selector: '.automation-workspace' },
+    { key: 'automations', selector: '.automation-workspace', expectsMain: true },
     { key: 'memory', selector: '.memory-workspace' },
-    { key: 'settings', selector: '[data-testid="settings-search"]' },
+    { key: 'settings', selector: '[data-testid="settings-search"]', expectsMain: true },
   ];
 
   // Close the inspector so route screenshots compare full content widths.
@@ -422,6 +422,15 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       8_000, route.key + ' primary route to become active');
     await waitFor('!!document.querySelector(' + JSON.stringify(route.selector) + ')',
       20_000, route.key + ' primary route content to mount');
+    if (route.expectsMain) {
+      const landmark = await evalJs('(() => {'
+        + 'const content = document.querySelector(' + JSON.stringify(route.selector) + ');'
+        + 'const main = content?.closest("main");'
+        + 'return { tag: main?.tagName ?? null, count: document.querySelectorAll("main").length };'
+        + '})()');
+      assert.equal(landmark.tag, 'MAIN', route.key + ' route is contained by a semantic main landmark');
+      assert.equal(landmark.count, 1, route.key + ' exposes exactly one main landmark: ' + JSON.stringify(landmark));
+    }
     if (route.key === 'dashboard') {
       await waitFor('document.querySelectorAll("[data-testid=\\\"dashboard-metric\\\"]").length === 5'
         + ' && document.querySelectorAll("[data-testid=\\\"dashboard-resource\\\"]").length === 4',
