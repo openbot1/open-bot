@@ -67,6 +67,16 @@ test('event-type filters and payload disclosures expose their interactive state'
   assert.match(view, /id=\{[^}]*run-replay-payload-/);
 });
 
+
+test('Run Replay hides internal run and agent IDs from expanded event payloads', () => {
+  assert.match(view, /HIDDEN_RUN_IDENTIFIER_KEYS/);
+  for (const key of ['runid', 'botid', 'parentrunid', 'childrunid', 'otherrunid', 'sessionid']) {
+    assert.ok(view.includes(`'${key}'`), `internal identifier key is suppressed: ${key}`);
+  }
+  assert.match(view, /JSON\.stringify\(safeDisplayPayload\(event\.payload\)/);
+  assert.match(view, /data-testid="run-replay-scope"[^>]*>\{t\('runlog\.scope\.allAgents'\)\}/);
+});
+
 test('Run Replay keeps the existing run-log IPC and replay operations intact', () => {
   for (const channel of [
     'runlog:list', 'runlog:read', 'runlog:verify', 'runlog:replay',
