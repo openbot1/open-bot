@@ -343,6 +343,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
 
   /** Read one assistant answer aloud via main's TTS harness. */
   const speakMessage = async (id: string, text: string) => {
+    const operation = beginBotOperation();
+    if (!operation) return;
     const seq = ++speakSeqRef.current;
     setSpeakingId(id);
     setTtsNotice(null);
@@ -355,13 +357,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       if (!useSystem && typeof window.openBot?.getTtsStatus === 'function') {
         try {
           const status = await window.openBot.getTtsStatus();
+          if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
           useSystem = status?.available === true;
           if (useSystem) setTtsAvailable(true);
         } catch {
           useSystem = false;
         }
       }
-      if (seq !== speakSeqRef.current) return;
+      if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
       if (useSystem) {
         if (typeof window.openBot?.speakText !== 'function') return;
         ttsSourceRef.current = 'system';
@@ -369,7 +372,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           voice: ttsVoice || undefined,
           rate: ttsRate,
         });
-        if (seq !== speakSeqRef.current) return;
+        if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
         if (!res.spoken) {
           setTtsNotice(
             res.reason === 'no-engine-available' ? t('chat.ttsNoEngine') : t('chat.ttsFailed'),
@@ -388,7 +391,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           // voices; the source is shown, never hidden.
           ttsSourceRef.current = 'browser';
           const res = await speakWithBrowser(text, { voice: ttsVoice || undefined, rate: ttsRate });
-          if (seq !== speakSeqRef.current) return;
+          if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
           if (!res.spoken) {
             setTtsNotice(
               res.reason === 'no-browser-voices' ? t('chat.ttsNoEngine') : t('chat.ttsBrowserFailed'),
@@ -399,10 +402,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         }
       }
     } catch {
-      if (seq !== speakSeqRef.current) return;
+      if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
       setTtsNotice(t('chat.ttsFailed'));
     } finally {
-      if (seq === speakSeqRef.current) {
+      if (seq === speakSeqRef.current && isBotOperationCurrent(operation)) {
         setSpeakingId(null);
         ttsSourceRef.current = null;
       }
