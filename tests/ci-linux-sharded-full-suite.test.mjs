@@ -9,6 +9,7 @@ import test from 'node:test';
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const setup = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
+const fixtureGenerator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
 const fullSuite = workflow.split('\n  platform:')[0];
 const platform = workflow.split('\n  platform:')[1] ?? '';
 const normalizedFullSuite = fullSuite.replace(/\s+/g, ' ');
@@ -49,7 +50,7 @@ function createAptRestoreHarness(options = {}) {
   writeFileSync(sudoPath, sudoScript);
   chmodSync(sudoPath, 0o755);
 
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
+  for (const command of ['xdotool', 'import', 'ffmpeg', 'soffice', 'bwrap']) {
     const shim = join(binDir, command);
     writeFileSync(shim, '#!/bin/sh\nexit 0\n');
     chmodSync(shim, 0o755);
@@ -98,7 +99,12 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(normalizedFullSuite.includes('--test-reporter-destination=stderr'));
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /generate-office-test-fixtures\.sh/);
-  assert.doesNotMatch(setup, /libreoffice-writer|soffice/);
+  assert.ok(setup.includes('libreoffice-writer'), 'the full-suite system-tool install keeps real office conversion for existing integration tests');
+  assert.match(setup, /command -v soffice/);
+  assert.ok(generate.includes('reportlab==5.2.0'));
+  assert.ok(fixtureGenerator.includes('from reportlab.pdfgen import canvas'));
+  assert.match(fixtureGenerator, /pdf_canvas\.showPage\(\)/);
+  assert.doesNotMatch(fixtureGenerator, /soffice|subprocess\.run/);
   assert.ok(generate.includes('Pillow==13.0.0'));
   assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(setup.includes('bubblewrap'));
