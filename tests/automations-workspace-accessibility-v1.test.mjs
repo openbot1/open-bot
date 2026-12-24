@@ -193,3 +193,8 @@ test('Automation run and retry reserve synchronously before invoking IPC', () =>
   assert.match(source, /if \(!target \|\| !reserveAutomationRun\(target\.automationId\)\) return;/);
   assert.match(source, /runningAutomationIdsRef\.current\.delete\(automationId\)/);
 });
+
+test('Automation workspace is a labelled main landmark', () => {
+  assert.match(source, /<main className="panel automation-workspace" aria-labelledby="automation-workspace-heading">/);
+  assert.match(source, /<h2 id="automation-workspace-heading" className="automation-workspace-title">/);
+});
