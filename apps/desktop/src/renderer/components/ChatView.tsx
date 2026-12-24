@@ -557,6 +557,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const [memoBusy, setMemoBusy] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const memoStreamRef = useRef<MediaStream | null>(null);
+  const memoOwnerGenerationRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceCtxRef = useRef<AudioContext | null>(null);
@@ -718,6 +719,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       if (typeof api.stopTts === 'function') void api.stopTts();
       const recorder = mediaRecorderRef.current;
       mediaRecorderRef.current = null;
+      memoOwnerGenerationRef.current = null;
       if (recorder && recorder.state !== 'inactive') {
         try { recorder.stop(); } catch { /* recorder may already be stopping */ }
       }
@@ -1293,53 +1295,76 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
    * inserts the transcript into the composer. Never runs at the same
    * time as a voice call (both need the mic).
    */
-  const stopDictation = async () => {
+  const stopDictation = async (operation = beginBotOperation()) => {
+    if (!operation) return;
     const frames = dictationFramesRef.current;
     dictationFramesRef.current = [];
-    dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+    const stream = dictationStreamRef.current;
+    const ctx = dictationCtxRef.current;
     dictationStreamRef.current = null;
-    if (dictationCtxRef.current) {
-      await dictationCtxRef.current.close().catch(() => undefined);
-      dictationCtxRef.current = null;
-    }
+    dictationCtxRef.current = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    await ctx?.close().catch(() => undefined);
+    if (!isBotOperationCurrent(operation)) return;
     setDictating(false);
     const audioBase64 = concatPcm16Base64(frames);
     if (!audioBase64) return;
     setDictationBusy(true);
     try {
-      const res = await window.openBot.voiceDictation(bot.id, audioBase64);
-      if (res.ok && res.text) {
-        onInputChange(insertDictationText(inputRef.current, res.text));
+      const result = await window.openBot.voiceDictation(operation.botId, audioBase64);
+      if (!isBotOperationCurrent(operation)) return;
+      if (result.ok && result.text) {
+        onInputChange(insertDictationText(inputRef.current, result.text));
       } else {
-        onVoiceError?.(res.error ?? t('voice.dictationError'));
+        onVoiceError?.(result.error ?? t('voice.dictationError'));
       }
+    } catch {
+      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.dictationError'));
     } finally {
-      setDictationBusy(false);
+      if (isBotOperationCurrent(operation)) setDictationBusy(false);
     }
   };
 
   const toggleDictation = async () => {
+    const operation = beginBotOperation();
+    if (!operation) return;
     if (dictating) {
-      await stopDictation();
+      await stopDictation(operation);
       return;
     }
     let stream: MediaStream | undefined;
     let ctx: AudioContext | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isBotOperationCurrent(operation)) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       ctx = new AudioContext({ sampleRate: 16000 });
       await ctx.audioWorklet.addModule(workletUrl);
+      if (!isBotOperationCurrent(operation)) {
+        stream.getTracks().forEach((track) => track.stop());
+        await ctx.close().catch(() => undefined);
+        return;
+      }
     } catch {
-      stream?.getTracks().forEach((tr) => tr.stop());
+      stream?.getTracks().forEach((track) => track.stop());
       await ctx?.close().catch(() => undefined);
-      setWorkletReady(false);
-      onVoiceError?.(t('voice.dictationError'));
+      if (isBotOperationCurrent(operation)) {
+        setWorkletReady(false);
+        onVoiceError?.(t('voice.dictationError'));
+      }
+      return;
+    }
+    if (!isBotOperationCurrent(operation)) {
+      stream.getTracks().forEach((track) => track.stop());
+      await ctx.close().catch(() => undefined);
       return;
     }
     const node = new AudioWorkletNode(ctx, 'pcm-capture');
     dictationFramesRef.current = [];
-    node.port.onmessage = (e: MessageEvent<{ audioBase64: string }>) => {
-      dictationFramesRef.current.push(e.data.audioBase64);
+    node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
+      if (isBotOperationCurrent(operation)) dictationFramesRef.current.push(event.data.audioBase64);
     };
     ctx.createMediaStreamSource(stream).connect(node);
     dictationStreamRef.current = stream;
@@ -1347,43 +1372,66 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setDictating(true);
   };
 
-  // Voice memo: record webm/opus with MediaRecorder, send it for
-  // transcription, and insert the returned text into the input box.
+  // Voice memo capture is bot-scoped; a late transcription must not enter another bot's composer.
   const toggleMemo = async () => {
-    if (memoRecording) {
-      mediaRecorderRef.current?.stop();
+    const operation = beginBotOperation();
+    if (!operation) return;
+    const currentRecorder = mediaRecorderRef.current;
+    if (memoRecording && currentRecorder && currentRecorder.state !== 'inactive'
+      && memoOwnerGenerationRef.current === operation.generation) {
+      currentRecorder.stop();
       setMemoRecording(false);
       return;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
+      return;
+    }
+    if (!isBotOperationCurrent(operation)) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
       : undefined;
-    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
     };
-    rec.onstop = async () => {
-      stream.getTracks().forEach((tr) => tr.stop());
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((track) => track.stop());
+      if (memoStreamRef.current === stream) memoStreamRef.current = null;
+      if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
+      if (memoOwnerGenerationRef.current === operation.generation) memoOwnerGenerationRef.current = null;
+      if (!isBotOperationCurrent(operation)) return;
+      setMemoRecording(false);
       setMemoBusy(true);
       try {
-        const buf = await new Blob(chunks).arrayBuffer();
-        const res = await window.openBot.transcribeMemo(bot.id, arrayBufferToBase64(buf));
-        if (res.ok && res.text) {
-          setInput((prev) => (prev ? `${prev} ` : '') + res.text);
+        const buffer = await new Blob(chunks).arrayBuffer();
+        if (!isBotOperationCurrent(operation)) return;
+        const result = await window.openBot.transcribeMemo(operation.botId, arrayBufferToBase64(buffer));
+        if (!isBotOperationCurrent(operation)) return;
+        if (result.ok && result.text) {
+          setInput((previous) => (previous ? `${previous} ` : '') + result.text);
         } else {
-          onVoiceError?.(res.error ?? t('voice.memoError'));
+          onVoiceError?.(result.error ?? t('voice.memoError'));
         }
+      } catch {
+        if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
       } finally {
-        setMemoBusy(false);
+        if (isBotOperationCurrent(operation)) setMemoBusy(false);
       }
     };
-    mediaRecorderRef.current = rec;
-    rec.start();
+    mediaRecorderRef.current = recorder;
+    memoStreamRef.current = stream;
+    memoOwnerGenerationRef.current = operation.generation;
+    recorder.start();
     setMemoRecording(true);
   };
-
   return (
     <main className="main chat-workbench-main" data-testid="chat-workbench">
       <header className="chat-header workspace-chat-header">
