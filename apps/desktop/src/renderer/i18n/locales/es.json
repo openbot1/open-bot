@@ -8252,6 +8252,7 @@
   "trace.noSpans": "Este trace aún no tiene spans.",
   "trace.notFound": "Trace no encontrado.",
   "trace.output": "Salida",
+  "trace.redactedError": "Se ocultaron los detalles sensibles por seguridad.",
   "trace.refresh": "Actualizar",
   "trace.run": "Ejecución",
   "trace.spanCount": "{count} tramos",
