@@ -10,14 +10,29 @@ const css = readFileSync(
   new URL('../apps/desktop/src/renderer/components/RunReplayView.css', import.meta.url),
   'utf8',
 );
+const app = readFileSync(
+  new URL('../apps/desktop/src/renderer/App.tsx', import.meta.url),
+  'utf8',
+);
 
-test('Run Replay owns a scoped, semantic workspace surface', () => {
+test('Run Replay uses the single route-owned main landmark', () => {
   assert.match(view, /import '\.\/RunReplayView\.css'/);
-  assert.match(view, /<main[\s\S]*?className="panel run-replay-workspace"/);
+  assert.match(view, /<div[\s\S]*?className="panel run-replay-workspace"/);
   assert.match(view, /data-testid="run-replay-workspace"/);
-  assert.match(view, /aria-labelledby="run-replay-title"/);
   assert.match(view, /className="run-replay-title" id="run-replay-title"/);
+  assert.doesNotMatch(view, /<main\b/, 'component must not nest a second main landmark');
+  assert.match(app, /<main className="main" data-testid="run-replay-route" aria-labelledby="run-replay-title">[\s\S]*?<RunReplayView onBack=/);
   assert.match(css, /\.run-replay-workspace\.panel\s*\{/);
+});
+
+test('Run Replay declares the actual all-agent scope and keeps opaque IDs out of visible copy', () => {
+  assert.match(view, /data-testid="run-replay-scope"[^>]*>\{t\('runlog\.scope\.allAgents'\)\}/);
+  assert.match(view, /safeDisplayString\(run\.title\) \|\| t\('runlog\.untitledRun'\)/);
+  assert.doesNotMatch(view, /safeDisplayString\(run\.botId\)/);
+  assert.doesNotMatch(view, /run\.runId\.slice/);
+  assert.doesNotMatch(view, /run\.parentRunId\.slice/);
+  assert.doesNotMatch(view, /p\['otherRunId'\]/);
+  assert.match(view, /t\('runlog\.forkedNotice', \{ count:/);
 });
 
 test('run selection is a native button with an announced selected state', () => {
