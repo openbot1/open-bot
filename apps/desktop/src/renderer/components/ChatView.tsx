@@ -671,8 +671,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     // The v0.4 voice IPC may not be exposed yet while the main process is
     // being updated in parallel; without it, voice stays hidden.
     if (typeof api.voiceAvailable !== 'function') return;
-    void api.voiceAvailable(bot.id).then((r) => {
-      if (alive) setVoiceAvailable(r.available);
+    void api.voiceAvailable(operation.botId).then((r) => {
+      if (alive && isBotOperationCurrent(operation)) setVoiceAvailable(r.available);
     });
     // Probe the AudioWorklet once: if it cannot load, the voice-call
     // button stays hidden and only the voice memo remains available.
