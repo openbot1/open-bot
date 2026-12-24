@@ -25,7 +25,7 @@ test('TraceView announces errors and redacts both list and detail failures', () 
     COMPONENT,
     /\{error && <p className="error trace-view__error" role="alert" data-testid="trace-load-error">\{error\}<\/p>\}/,
   );
-  const redactedCalls = COMPONENT.match(/setError\(String\(redactTraceError\(e instanceof Error \? e\.message : t\('trace\.loadError'\)\)\)\);/g) ?? [];
+  const redactedCalls = COMPONENT.match(/setError\\(String\\(redactTraceError\\(e instanceof Error \\? e\\.message : t\\('trace\\.loadError'\\), t\\('trace\\.redactedError'\\)\\)\\)\\);/g) ?? [];
   assert.equal(redactedCalls.length, 2, 'list and detail failures use display-only credential redaction');
   assert.ok(COMPONENT.includes("import { redactTraceError } from './traceErrorRedaction';"));
   assert.ok(COMPONENT.includes("setError(t('trace.unavailable'))"));
@@ -45,9 +45,13 @@ test('TraceView drops stale list/detail responses and invalidates requests on bo
 });
 
 test('TraceView display-redacts persisted span text and attributes in addition to IPC load errors', () => {
-  for (const field of ['span.inputSummary', 'span.outputSummary', 'span.error', 'String(value)']) {
-    assert.ok(COMPONENT.includes('redactTraceError(' + field + ')') || COMPONENT.includes('redactTraceError(String(value))'),
-      'persisted span field is redacted before render: ' + field);
+  for (const call of [
+    "redactTraceError(span.inputSummary, t('trace.redactedError'))",
+    "redactTraceError(span.outputSummary, t('trace.redactedError'))",
+    "redactTraceError(span.error, t('trace.redactedError'))",
+    "redactTraceError(String(value), t('trace.redactedError'))",
+  ]) {
+    assert.ok(COMPONENT.includes(call), 'persisted span field uses localized display redaction: ' + call);
   }
   assert.ok(COMPONENT.includes('const attributesText = span.attributes'));
   assert.ok(COMPONENT.includes('{attributesText && ('));
