@@ -128,3 +128,40 @@ test('running badges use Signal at the source and retain a forced-colors boundar
   assert.match(CSS, /@media \(forced-colors: active\)[\s\S]*\.badge\.running\s*\{[\s\S]*?background:\s*Canvas/);
   assert.doesNotMatch(CSS, /#dbeafe|#1e40af|#1e3a5f|#bfdbfe/i);
 });
+
+
+function tokensFromRule(rule) {
+  return Object.fromEntries(
+    [...rule.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{6})\b/gi)]
+      .map((match) => [match[1], match[2]]),
+  );
+}
+
+function luminance(hex) {
+  const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const linear = (value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  return 0.2126 * linear(channels[0]) + 0.7152 * linear(channels[1]) + 0.0722 * linear(channels[2]);
+}
+
+function contrastRatio(foreground, background) {
+  const a = luminance(foreground);
+  const b = luminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test('syntax-highlighted string tokens meet WCAG AA on every Obsidian & Signal surface', () => {
+  assert.match(CSS, /\.tok-str\s*\{\s*color:\s*var\(--code-string\)\s*;/);
+  const light = tokensFromRule(finalCssRule(CSS, ':root,\n:root[data-theme="light"] {'));
+  const variants = [
+    { name: 'light', tokens: light },
+    { name: 'dark', tokens: { ...light, ...tokensFromRule(finalCssRule(CSS, ':root[data-theme="dark"] {')) } },
+    { name: 'system dark', tokens: { ...light, ...tokensFromRule(finalCssRule(CSS, ':root:not([data-theme]) {')) } },
+    { name: 'paper', tokens: { ...light, ...tokensFromRule(finalCssRule(CSS, ':root[data-theme="paper"] {')) } },
+  ];
+  for (const theme of variants) {
+    for (const surface of ['--surface-muted', '--bg-panel', '--bg-chat']) {
+      const ratio = contrastRatio(theme.tokens['--code-string'], theme.tokens[surface]);
+      assert.ok(ratio >= 4.5, theme.name + ' --code-string vs ' + surface + ': ' + ratio.toFixed(2) + ':1 is below 4.5:1');
+    }
+  }
+});
