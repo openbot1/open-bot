@@ -209,14 +209,17 @@ test('workspace shell and chat inspector copy is translated in all six sorted lo
 
 test('Markdown inline and fenced code use Obsidian & Signal semantic theme tokens', () => {
   const css = read(`${R}/styles.css`);
-  assert.match(css, /\.md-inline-code\s*\{[^}]*color:\s*var\(--text\)[^}]*background:\s*var\(--surface-muted\)/);
-  assert.match(css, /\.md-code\s*\{[^}]*background:\s*var\(--surface-muted\)/);
-  assert.match(css, /\.md-code-head\s*\{[^}]*color:\s*var\(--text-dim\)[^}]*border-bottom:\s*1px solid var\(--border\)/);
-  assert.match(css, /\.md-code pre code\s*\{[^}]*color:\s*var\(--text\)/);
-  assert.match(css, /\.tok-kw\s*\{[^}]*color:\s*var\(--accent\)/);
-  assert.match(css, /\.tok-str\s*\{[^}]*color:\s*var\(--ok\)/);
-  assert.match(css, /\.tok-com\s*\{[^}]*color:\s*var\(--text-dim\)/);
-  assert.match(css, /\.tok-num\s*\{[^}]*color:\s*var\(--signal\)/);
+  const rules = [
+    [/\.md-inline-code\s*\{[^}]*color:\s*var\(--text\)[^}]*background:\s*var\(--surface-muted\)/, 'inline code uses readable theme text'],
+    [/\.md-code\s*\{[^}]*background:\s*var\(--surface-muted\)/, 'fenced code uses a theme surface'],
+    [/\.md-code-head\s*\{[^}]*color:\s*var\(--text-dim\)[^}]*border-bottom:\s*1px solid var\(--border\)/, 'code header uses theme tokens'],
+    [/\.md-code pre code\s*\{[^}]*color:\s*var\(--text\)/, 'code text uses the active theme text'],
+    [/\.tok-kw\s*\{[^}]*color:\s*var\(--accent\)/, 'keyword accents use the theme'],
+    [/\.tok-str\s*\{[^}]*color:\s*var\(--ok\)/, 'string accents use the theme'],
+    [/\.tok-com\s*\{[^}]*color:\s*var\(--text-dim\)/, 'comment text uses the theme'],
+    [/\.tok-num\s*\{[^}]*color:\s*var\(--signal\)/, 'numeric accents use the theme'],
+  ];
+  for (const [pattern, message] of rules) assert.match(css, pattern, message);
   assert.doesNotMatch(css, /\.md-code\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
   assert.doesNotMatch(css, /\.md-code-head\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
   assert.doesNotMatch(css, /\.md-code pre code\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
