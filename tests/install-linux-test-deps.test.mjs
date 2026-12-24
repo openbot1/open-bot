@@ -44,7 +44,7 @@ function createHarness(failureMode = 'none') {
   writeExecutable('sudo', SUDO);
   writeExecutable('apt-get', APT_GET);
   writeExecutable('sleep', NOOP);
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'soffice', 'bwrap']) {
+  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
     writeExecutable(command, NOOP);
   }
 
@@ -103,7 +103,7 @@ test('Linux apt installer retries a transient failure and restores only Microsof
       [
         '-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 update',
         '-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 update',
-        '-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer',
+        '-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg',
       ],
     );
     for (const [name, contents] of harness.sources) {
@@ -123,7 +123,7 @@ test('Linux apt installer retries a transient install failure after update succe
     const result = runInstall(harness.env);
     assert.equal(result.status, 0, result.stderr);
     const aptOptions = '-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120';
-    const installCommand = 'install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer';
+    const installCommand = 'install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg';
     assert.deepEqual(
       aptCalls(harness.env),
       [

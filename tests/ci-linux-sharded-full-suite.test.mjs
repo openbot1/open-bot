@@ -50,7 +50,7 @@ function createAptRestoreHarness(options = {}) {
   writeFileSync(sudoPath, sudoScript);
   chmodSync(sudoPath, 0o755);
 
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'soffice', 'bwrap']) {
+  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
     const shim = join(binDir, command);
     writeFileSync(shim, '#!/bin/sh\nexit 0\n');
     chmodSync(shim, 0o755);
@@ -99,8 +99,7 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(normalizedFullSuite.includes('--test-reporter-destination=stderr'));
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /generate-office-test-fixtures\.sh/);
-  assert.ok(setup.includes('libreoffice-writer'), 'the full-suite system-tool install keeps real office conversion for existing integration tests');
-  assert.match(setup, /command -v soffice/);
+  assert.doesNotMatch(setup, /libreoffice|soffice/, 'office PDF fixtures do not require a system office suite');
   assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(fixtureGenerator.includes('from reportlab.pdfgen import canvas'));
   assert.match(fixtureGenerator, /pdf_canvas\.showPage\(\)/);

@@ -17,7 +17,8 @@ test('Linux CI preserves system tools and generates deterministic two-page PDF f
   assert.match(workflow, /uses: actions\/setup-python@v5/);
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
-  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer/);
+  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg/);
+  assert.doesNotMatch(install, /libreoffice|soffice/);
   assert.match(install, /readonly APT_COMMAND_TIMEOUT_SECONDS=600/);
   assert.match(install, /readonly APT_MAX_ATTEMPTS=2/);
   assert.match(install, /readonly APT_RETRY_DELAY_SECONDS=10/);
@@ -33,7 +34,6 @@ test('Linux CI preserves system tools and generates deterministic two-page PDF f
   assert.doesNotMatch(install, /sudo apt-get install/);
   assert.match(install, /trap restore_apt_sources EXIT/);
   assert.match(install, /Register the restore pair before moving the source/);
-  assert.match(install, /command -v soffice/);
   assert.match(generate, /tests\/fixtures\/gen-office-v087\.py/);
   assert.match(generate, /reportlab==5\.2\.0/);
   assert.match(generator, /from reportlab\.pdfgen import canvas/);
