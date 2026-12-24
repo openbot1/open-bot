@@ -13,7 +13,7 @@ const css = readFileSync(
 
 test('Run Replay owns a scoped, semantic workspace surface', () => {
   assert.match(view, /import '\.\/RunReplayView\.css'/);
-  assert.match(view, /<section[\s\S]*?className="panel run-replay-workspace"/);
+  assert.match(view, /<main[\s\S]*?className="panel run-replay-workspace"/);
   assert.match(view, /data-testid="run-replay-workspace"/);
   assert.match(view, /aria-labelledby="run-replay-title"/);
   assert.match(view, /className="run-replay-title" id="run-replay-title"/);
