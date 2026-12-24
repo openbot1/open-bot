@@ -8252,6 +8252,7 @@
   "trace.noSpans": "Trace này chưa có span nào.",
   "trace.notFound": "Không tìm thấy trace.",
   "trace.output": "Ra",
+  "trace.redactedError": "Thông tin nhạy cảm đã được ẩn để bảo đảm an toàn.",
   "trace.refresh": "Làm mới",
   "trace.run": "Lượt chạy",
   "trace.spanCount": "{count} span",
