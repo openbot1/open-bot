@@ -96,7 +96,9 @@ async function attachCdp() {
     }
     cdp.handleMessage(message);
   });
-  await cdp.cdpCall('Runtime.enable');
+  // Cold Electron startup under the complete CI suite can delay Runtime.enable.
+  // Keep the handshake bounded while tolerating a loaded renderer process.
+  await cdp.cdpCall('Runtime.enable', {}, 15_000);
   await cdp.waitFor('document.getElementById("root")?.children.length > 0', 30_000, 'React root to mount');
 }
 
