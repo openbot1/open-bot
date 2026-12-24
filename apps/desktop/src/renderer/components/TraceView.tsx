@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TraceDetailView, TraceSpanView, TraceSummaryView } from '../types';
-import { useT } from '../i18n/useT';
+import { useLocale, useT } from '../i18n/useT';
 import { redactTraceError } from './traceErrorRedaction';
 import './TraceView.css';
 
@@ -43,11 +43,13 @@ function traceStatusLabel(t: (key: string) => string, status: string): string {
   }
 }
 
-function formatTime(epochMs: number): string {
+function formatTime(locale: string, epochMs: number): string {
+  const date = new Date(epochMs);
+  if (!Number.isFinite(date.getTime())) return String(epochMs);
   try {
-    return new Date(epochMs).toLocaleString();
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   } catch {
-    return String(epochMs);
+    return date.toLocaleString(locale);
   }
 }
 
@@ -75,6 +77,7 @@ interface Props {
 
 export default function TraceView({ onBack, botId }: Props) {
   const t = useT();
+  const locale = useLocale();
   const [traces, setTraces] = useState<TraceSummaryView[]>([]);
   const [selected, setSelected] = useState<TraceDetailView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -227,7 +230,7 @@ export default function TraceView({ onBack, botId }: Props) {
                     </span>
                   </div>
                   <div className="trace-list__meta">
-                    {formatTime(tr.startedAt)} · {formatMs(t, tr.durationMs)} ·{' '}
+                    {formatTime(locale, tr.startedAt)} · {formatMs(t, tr.durationMs)} ·{' '}
                     {t('trace.spanCount', { count: String(tr.spanCount) })} · {tr.kinds.map((kind) => spanKindLabel(t, kind)).join(', ')}
                     {totalTokens(tr) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(tr)) })}</>}
                   </div>
@@ -261,7 +264,7 @@ export default function TraceView({ onBack, botId }: Props) {
           </div>
           <h3 className="trace-detail__title">{t('trace.run')} {shortId(selected.runId)}</h3>
           <p className="trace-detail__summary">
-            {formatTime(selected.startedAt)} · {t('trace.totalTime', { time: formatMs(t, selected.durationMs) })} ·{' '}
+            {formatTime(locale, selected.startedAt)} · {t('trace.totalTime', { time: formatMs(t, selected.durationMs) })} ·{' '}
             {t('trace.spanCount', { count: String(selected.spans.length) })}
             {totalTokens(selected) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(selected)) })}</>}
           </p>
