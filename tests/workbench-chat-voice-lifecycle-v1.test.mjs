@@ -61,8 +61,6 @@ test('dictation results cannot be inserted into a different bot composer after a
   assert.ok(toggleDictation.includes('if (!isBotOperationCurrent(operation)) {'));
   assert.ok(toggleDictation.includes('dictationOwnerGenerationRef.current = operation.generation;'));
   assert.ok(section('const stopDictation = async', 'const toggleDictation = async').includes('dictationOwnerGenerationRef.current !== operation.generation'));
-  assert.ok(toggleDictation.includes('dictationOwnerGenerationRef.current = operation.generation;'));
-  assert.ok(section('const stopDictation = async', 'const toggleDictation = async').includes('dictationOwnerGenerationRef.current !== operation.generation'));
 });
 
 test('voice memo recorder is stopped on bot switch and late transcription cannot contaminate the next composer', () => {
