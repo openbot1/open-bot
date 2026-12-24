@@ -66,7 +66,7 @@ test('dictation results cannot be inserted into a different bot composer after a
 });
 
 test('voice memo recorder is stopped on bot switch and late transcription cannot contaminate the next composer', () => {
-  const resourceCleanup = section('// Resource cleanup is independent from optional voice IPC subscriptions.', '  useEffect(() => {\n    const operation = beginBotOperation();\n    if (!operation) return;\n    let alive = true;');
+  const resourceCleanup = section('// Resource cleanup is independent from optional voice IPC subscriptions.', '// The v0.4 voice IPC may not be exposed yet');
   assert.ok(resourceCleanup.includes('if (voiceStreamOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (dictationOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (memoOwnerGenerationRef.current === operation.generation)'));
@@ -83,6 +83,8 @@ test('voice memo recorder is stopped on bot switch and late transcription cannot
 test('TTS completions are invalidated when the ChatView bot or mount generation changes', () => {
   const speak = section('const speakMessage = async (id: string, text: string) => {', '/**\n   * v0.83: stop the utterance');
   assert.ok(speak.includes('const operation = beginBotOperation();'));
+  assert.ok(speak.includes('ttsOwnerGenerationRef.current = operation.generation;'));
+  assert.ok(speak.includes('isBotOperationCurrent(operation) && ttsOwnerGenerationRef.current === operation.generation'));
   assert.ok(speak.includes('await window.openBot.getTtsStatus()'));
   assert.ok(speak.includes('seq !== speakSeqRef.current || !isBotOperationCurrent(operation)'));
   assert.ok(speak.includes('isBotOperationCurrent(operation)) {'));
