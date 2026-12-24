@@ -16,7 +16,9 @@ const STYLES = readFileSync(
 
 test('Trace Inspector owns a scoped, testable route shell', () => {
   assert.ok(VIEW.includes("import './TraceView.css'"));
-  assert.ok(VIEW.includes('className="panel trace-view" data-testid="trace-view"'));
+  assert.ok(VIEW.includes('className="panel trace-view" data-testid="trace-view" aria-labelledby="trace-view-title"'));
+  assert.ok(VIEW.includes('<main'));
+  assert.ok(VIEW.includes('<h2 id="trace-view-title" className="trace-view__title">'));
   assert.ok(VIEW.includes('className="trace-view__header"'));
   assert.ok(VIEW.includes('className="trace-view__title"'));
   assert.match(STYLES, /\.trace-view\s*\{/);
