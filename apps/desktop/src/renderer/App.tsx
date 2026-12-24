@@ -238,6 +238,11 @@ export default function App() {
 
   const selectedBotIdRef = useRef<string | null>(null);
   selectedBotIdRef.current = selectedBotId;
+  // Locale updates rerender App and replace `t`; long-lived bot/thread loaders
+  // read the current translator without changing identity, so a language switch
+  // cannot re-trigger the bot-selection effect and discard the active thread.
+  const translateRef = useRef(t);
+  translateRef.current = t;
 
   // v0.86 (P2-6): deep-link — the botId in the route may arrive before
   // the bot list finishes loading; keep it here so loadBots applies it
@@ -388,10 +393,10 @@ export default function App() {
       setThreads([]);
       selectedThreadBotIdRef.current = null;
       setSelectedThreadId(null);
-      setLoadError(t('thread.loadError'));
+      setLoadError(translateRef.current('thread.loadError'));
       return null;
     }
-  }, [t]);
+  }, []);
 
   /** v0.59 (UI-5): resume a thread — load exactly its messages. */
   const selectThread = useCallback(async (threadId: string) => {
