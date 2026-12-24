@@ -89,7 +89,7 @@ test('authoritative full suite uses eight Linux-only file shards with a 330-minu
   assert.match(fullSuite, /timeout-minutes: 330/);
   assert.match(fullSuite, /fail-fast: false/);
   assert.doesNotMatch(fullSuite, /windows-latest|macos-latest/);
-  assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
+  assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-timeout=300000 --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
   assert.ok(normalizedFullSuite.includes('--test-timeout=300000'), 'slow real-CLI E2E tests receive a bounded five-minute test timeout');
 });
 
