@@ -155,6 +155,9 @@ async function readLayout() {
     + 'const inspector = document.querySelector("[data-testid=\\\"chat-context-panel\\\"]");'
     + 'const inspectorButton = document.querySelector("[data-testid=\\\"chat-context-toggle\\\"]");'
     + 'const primary = [...document.querySelectorAll(".workspace-primary-nav .workspace-nav-row")];'
+    + 'const controlledRect = controlled?.getBoundingClientRect();'
+    + 'const primaryRects = primary.map((row) => row.getBoundingClientRect());'
+    + 'const primaryRowsVisible = primary.length === 7 && !!controlledRect && primaryRects.every((rect) => rect.width > 0 && rect.height > 0 && rect.top >= controlledRect.top - 1 && rect.bottom <= Math.min(controlledRect.bottom, window.innerHeight) + 1);'
     + 'const conversations = document.querySelector(".workspace-conversations");'
     + 'const tools = document.querySelector(".workspace-tools");'
     + 'const conversationsRect = conversations?.getBoundingClientRect();'
@@ -179,6 +182,7 @@ async function readLayout() {
     + 'inspectorHidden: inspector?.hidden ?? true,'
     + 'inspectorAboveComposer: !!inspectorRect && !!composerRect && inspectorRect.bottom <= composerRect.top + 1,'
     + 'primaryCount: primary.length, primaryLabels: primary.map((b) => b.getAttribute("aria-label") || b.textContent.trim()),'
+    + 'primaryRowsVisible,'
     + 'sidebarConversationBottom: conversationsRect?.bottom ?? -1,'
     + 'sidebarToolsTop: toolsRect?.top ?? -1,'
     + 'sidebarToolsVisible: !!toolsRect && toolsRect.height > 0,'
@@ -375,6 +379,12 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   assert.equal(layout.controlledVisible, true, 'expanded phone drawer reveals routes');
   assert.equal(layout.drawerExpanded, 'true', 'expanded phone drawer exposes aria-expanded=true');
   assert.equal(layout.primaryCount, 7, 'expanded drawer exposes all seven primary destinations');
+  assert.equal(layout.primaryRowsVisible, true,
+    'expanded phone drawer keeps every primary destination inside the visible scroll region: ' + JSON.stringify({
+      primaryLabels: layout.primaryLabels,
+      controlledVisible: layout.controlledVisible,
+      drawerExpanded: layout.drawerExpanded,
+    }));
   await capture('workbench-mobile-drawer-open-390x844.png');
 
   assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse phone navigation again');

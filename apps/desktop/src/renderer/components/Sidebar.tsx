@@ -281,7 +281,16 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-expanded={!collapsed}
           aria-controls="workspace-sidebar-scroll"
-          onClick={onToggleCollapse}
+          onClick={() => {
+            // A desktop sidebar can retain a deep scroll offset when the
+            // window is resized to phone width. Reopen the mobile drawer at
+            // the first primary destination, never at a hidden tail section.
+            if (collapsed && window.innerWidth <= 720) {
+              const scrollRegion = document.getElementById('workspace-sidebar-scroll');
+              if (scrollRegion) scrollRegion.scrollTop = 0;
+            }
+            onToggleCollapse();
+          }}
         >
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
         </button>
