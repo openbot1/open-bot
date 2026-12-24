@@ -148,3 +148,9 @@ test('Run Replay status and event tones use semantic classes, not hard-coded col
   assert.match(css, /\.run-replay-status--warning/);
   assert.match(css, /\.run-replay-event-badge--approval/);
 });
+
+
+test('inactive Run Replay filters retain readable theme text without opacity dimming', () => {
+  assert.match(css, /\.run-replay-filter\[aria-pressed="false"\]\s*\{[\s\S]*?background:\s*var\(--surface-muted\)[\s\S]*?color:\s*var\(--text-dim\)[\s\S]*?opacity:\s*1/);
+  assert.doesNotMatch(css, /\.run-replay-filter\[aria-pressed="false"\]\s*\{\s*opacity:\s*\./);
+});
