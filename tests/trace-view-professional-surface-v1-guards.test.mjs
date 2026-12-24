@@ -155,3 +155,48 @@ test('Trace timestamps follow the selected app locale instead of the host defaul
   assert.match(VIEW, /new Intl\.DateTimeFormat\(locale, \{ dateStyle: 'medium', timeStyle: 'short' \}\)/);
   assert.doesNotMatch(VIEW, /new Date\(epochMs\)\.toLocaleString\(\)/);
 });
+
+
+function parseThemeTokens(css) {
+  const blocks = [...css.matchAll(/(:root(?:[^{]*)?)\s*\{([^{}]*)\}/g)];
+  const base = blocks.find((match) => match[1].trim() === ':root');
+  assert.ok(base, 'base theme tokens exist');
+  const read = (body) => Object.fromEntries(
+    [...body.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)]
+      .map((match) => [match[1], match[2]]),
+  );
+  const baseTokens = read(base[2]);
+  return blocks.map((match) => ({
+    selector: match[1].trim(),
+    tokens: { ...baseTokens, ...read(match[2]) },
+  }));
+}
+
+function relativeLuminance(hex) {
+  const channels = [1, 3, 5].map((offset) => {
+    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(foreground, background) {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test('Trace secondary text meets WCAG AA contrast against each bundled theme surface', () => {
+  const themeCss = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
+  const themes = parseThemeTokens(themeCss);
+  assert.ok(themes.length >= 4, 'default, system-dark, manual-dark and Paper themes are inspected');
+  for (const { selector, tokens } of themes) {
+    const foreground = tokens['--text-dim'];
+    for (const token of ['--surface-muted', '--bg-panel']) {
+      const background = tokens[token];
+      if (!foreground || !background) continue;
+      const ratio = contrastRatio(foreground, background);
+      assert.ok(ratio >= 4.5, selector + ' ' + token + ': ' + ratio.toFixed(2) + ':1 is below 4.5:1');
+    }
+  }
+});
