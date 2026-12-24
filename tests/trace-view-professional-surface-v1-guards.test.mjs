@@ -110,18 +110,20 @@ test('Trace labels are localized in all six bundled locales', () => {
   }
 });
 
-test('Trace credential redaction uses localized copy for both list and detail failures', () => {
+test('Trace credential redaction uses localized copy for list, detail and span content', () => {
   assert.match(REDACTION, /redactedMessage = REDACTED_TRACE_ERROR/);
   assert.match(REDACTION, /return redactedMessage/);
-  assert.match(VIEW, /redactTraceError\\(span\\.inputSummary, t\\('trace\\.redactedError'\\)\\)/);
-  assert.match(VIEW, /redactTraceError\\(span\\.outputSummary, t\\('trace\\.redactedError'\\)\\)/);
-  assert.match(VIEW, /redactTraceError\\(span\\.error, t\\('trace\\.redactedError'\\)\\)/);
-  assert.match(VIEW, /redactTraceError\\(String\\(value\\), t\\('trace\\.redactedError'\\)\\)/);
   assert.equal(
     (VIEW.match(/redactTraceError\(e instanceof Error \? e\.message : t\('trace\.loadError'\), t\('trace\.redactedError'\)\)/g) ?? []).length,
     2,
     'list and detail load failures use the active locale',
   );
+  for (const call of [
+    "redactTraceError(span.inputSummary, t('trace.redactedError'))",
+    "redactTraceError(span.outputSummary, t('trace.redactedError'))",
+    "redactTraceError(span.error, t('trace.redactedError'))",
+    "redactTraceError(String(value), t('trace.redactedError'))",
+  ]) assert.ok(VIEW.includes(call), `missing localized redaction call: ${call}`);
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
     const messages = JSON.parse(readFileSync(
       path.join(REPO, `apps/desktop/src/renderer/i18n/locales/${locale}.json`),
