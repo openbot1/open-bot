@@ -113,6 +113,8 @@ test('Trace count and duration labels use natural Spanish and French wording', (
   assert.equal(es['trace.spanCount'], '{count} tramos');
   assert.equal(es['trace.totalTime'], 'tiempo total {time}');
   assert.equal(fr['trace.tokens'], '{count} jetons');
+  assert.equal(fr['trace.spanCount'], '{count} segments');
+  assert.equal(fr['trace.traceId'], 'Identifiant de trace');
   assert.equal(fr['trace.totalTime'], 'durée totale {time}');
 });
 
