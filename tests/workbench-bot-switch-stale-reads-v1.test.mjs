@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
+
+test('bot-scoped history, thread list, search and task reads reject stale bot responses', () => {
+  for (const marker of [
+    'const threadsLoadSeq = useRef(0);',
+    'const tasksLoadSeq = useRef(0);',
+    'const threadSearchSeq = useRef(0);',
+    'threadsLoadSeq.current += 1;',
+    'tasksLoadSeq.current += 1;',
+    'threadSearchSeq.current += 1;',
+  ]) {
+    assert.ok(APP.includes(marker), 'missing bot-scoped request generation: ' + marker);
+  }
+
+  const historyStart = APP.indexOf('const loadHistory = useCallback(async (botId: string, threadId?: string) => {');
+  const historyEnd = APP.indexOf('\n  }, []);', historyStart);
+  assert.ok(historyStart >= 0 && historyEnd > historyStart, 'history loader exists');
+  const history = APP.slice(historyStart, historyEnd);
+  assert.match(history, /historyLoadSeq\.current !== seq \|\| selectedBotIdRef\.current !== botId/);
+
+  const threadsStart = APP.indexOf('const loadThreads = useCallback(async (botId: string, selectId?: string)');
+  const threadsEnd = APP.indexOf('\n  }, \[t\]);', threadsStart);
+  assert.ok(threadsStart >= 0 && threadsEnd > threadsStart, 'thread loader exists');
+  const threads = APP.slice(threadsStart, threadsEnd);
+  assert.match(threads, /const seq = \+\+threadsLoadSeq\.current/);
+  assert.match(threads, /threadsLoadSeq\.current === seq && selectedBotIdRef\.current === botId/);
+  assert.match(threads, /if \(!isCurrent\(\)\) return null;/);
+  assert.match(threads, /setThreads\(list\)/);
+
+  const searchStart = APP.indexOf('const searchThreads = useCallback(async (query: string) => {');
+  const searchEnd = APP.indexOf('\n  }, \[t\]);', searchStart);
+  assert.ok(searchStart >= 0 && searchEnd > searchStart, 'thread search exists');
+  const search = APP.slice(searchStart, searchEnd);
+  assert.match(search, /const seq = \+\+threadSearchSeq\.current/);
+  assert.match(search, /threadSearchSeq\.current === seq && selectedBotIdRef\.current === botId/);
+  assert.match(search, /if \(isCurrent\(\)\) setThreadSearchResults\(results\)/);
+
+  const tasksStart = APP.indexOf('const loadTasks = useCallback(async (botId: string) => {');
+  const tasksEnd = APP.indexOf('\n  }, \[\]);', tasksStart);
+  assert.ok(tasksStart >= 0 && tasksEnd > tasksStart, 'task loader exists');
+  const tasks = APP.slice(tasksStart, tasksEnd);
+  assert.match(tasks, /const seq = \+\+tasksLoadSeq\.current/);
+  assert.match(tasks, /tasksLoadSeq\.current === seq && selectedBotIdRef\.current === botId/);
+  assert.match(tasks, /if \(isCurrent\(\)\) setTasks\(list\)/);
+  assert.match(tasks, /if \(isCurrent\(\)\) setTasksLoading\(false\)/);
+});
+
+test('bot selection transition invalidates all pending sidebar and history reads before loading the new bot', () => {
+  const effectStart = APP.indexOf('// Switching bots -> load threads + the selected thread\'s history + tasks.');
+  const effectEnd = APP.indexOf('\n  }, \[selectedBotId, loadHistory, loadTasks, loadThreads\]);', effectStart);
+  assert.ok(effectStart >= 0 && effectEnd > effectStart, 'bot-switch effect exists');
+  const effect = APP.slice(effectStart, effectEnd);
+  for (const marker of [
+    'historyLoadSeq.current += 1;',
+    'threadsLoadSeq.current += 1;',
+    'tasksLoadSeq.current += 1;',
+    'threadSearchSeq.current += 1;',
+  ]) {
+    assert.ok(effect.includes(marker), 'bot switch must invalidate ' + marker);
+  }
+  assert.ok(effect.indexOf('historyLoadSeq.current += 1;') < effect.indexOf('if (!selectedBotId) return;'),
+    'in-flight history is invalidated even when switching to the no-bot state');
+});
