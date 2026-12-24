@@ -160,8 +160,34 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
+type ChatBotOperation = { botId: string; generation: number };
+
 export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
+  // Async voice work belongs to the bot and mounted ChatView that started it.
+  const activeBotIdRef = useRef<string | null>(bot?.id ?? null);
+  const previousBotIdRef = useRef<string | null>(bot?.id ?? null);
+  const botOperationGenerationRef = useRef(0);
+  const chatViewMountedRef = useRef(true);
+  const renderedBotId = bot?.id ?? null;
+  if (previousBotIdRef.current !== renderedBotId) {
+    previousBotIdRef.current = renderedBotId;
+    botOperationGenerationRef.current += 1;
+  }
+  activeBotIdRef.current = renderedBotId;
+  const beginBotOperation = (): ChatBotOperation | null =>
+    bot ? { botId: bot.id, generation: botOperationGenerationRef.current } : null;
+  const isBotOperationCurrent = (operation: ChatBotOperation): boolean =>
+    chatViewMountedRef.current
+    && activeBotIdRef.current === operation.botId
+    && botOperationGenerationRef.current === operation.generation;
+  useEffect(() => {
+    chatViewMountedRef.current = true;
+    return () => {
+      chatViewMountedRef.current = false;
+      botOperationGenerationRef.current += 1;
+    };
+  }, []);
   const [input, setInput] = useState('');
   const [contextOpen, setContextOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -530,9 +556,11 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const [memoRecording, setMemoRecording] = useState(false);
   const [memoBusy, setMemoBusy] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const memoStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceCtxRef = useRef<AudioContext | null>(null);
+  const voiceStreamOwnerGenerationRef = useRef<number | null>(null);
   // The App-level error callback changes identity every render; keep it in
   // a ref so the voice subscription effect below does not re-run.
   const onVoiceErrorRef = useRef(onVoiceError);
@@ -561,9 +589,22 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   }, [messages, toolEvents, status]);
 
   useEffect(() => {
-    if (!bot) return;
+    const operation = beginBotOperation();
+    if (!operation) return;
     let alive = true;
     const api = window.openBot;
+    // ChatView is reused across selected-bot changes; reset bot-owned controls.
+    setVoiceOn(false);
+    setVoiceTranscripts([]);
+    setCallStatus('ended');
+    setVoiceLastTool(null);
+    setRtState('idle');
+    setRtHealth(null);
+    setRtSessionId(undefined);
+    setDictating(false);
+    setDictationBusy(false);
+    setMemoRecording(false);
+    setMemoBusy(false);
     // The v0.4 voice IPC may not be exposed yet while the main process is
     // being updated in parallel; without it, voice stays hidden.
     if (typeof api.voiceAvailable !== 'function') return;
@@ -581,14 +622,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       try {
         const probe = new OfflineAudioContext(1, 1, 16000);
         await probe.audioWorklet.addModule(workletUrl);
-        if (alive) setWorkletReady(true);
+        if (alive && isBotOperationCurrent(operation)) setWorkletReady(true);
       } catch {
-        if (alive) setWorkletReady(false);
+        if (alive && isBotOperationCurrent(operation)) setWorkletReady(false);
       }
     };
     void probeWorklet();
     const offTranscript = api.onVoiceTranscript(({ botId, text, isFinal }) => {
-      if (botId !== bot.id) return;
+      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
       // v0.59: live transcript goes to the call view (interim lines
       // update in place, final lines close the turn) and, as before,
       // a final line is also inserted into the composer.
@@ -596,7 +637,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       if (isFinal) setInput((prev) => (prev ? `${prev} ` : '') + text);
     });
     const offAudio = api.onVoiceAudio(({ botId, audioBase64 }) => {
-      if (botId !== bot.id) return;
+      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
       // PCM16 24 kHz mono -> play through the speakers.
       const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
       const pcm = new Int16Array(bytes.buffer);
@@ -610,14 +651,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       src.start();
     });
     const offError = api.onVoiceError(({ botId, message }) => {
-      if (botId !== bot.id) return;
+      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
       setVoiceOn(false);
       setCallStatus('ended');
       setVoiceLastTool(null);
       onVoiceErrorRef.current?.(message);
     });
     const offToolCall = api.onVoiceToolCall(({ botId, call, outcome }) => {
-      if (botId !== bot.id) return;
+      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
       const name =
         call && typeof call === 'object' && 'name' in call
           ? String((call as { name?: unknown }).name ?? '')
@@ -640,7 +681,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const offRealtimeState =
       typeof api.onVoiceRealtimeState === 'function'
         ? api.onVoiceRealtimeState(({ botId, kind, state, source }) => {
-            if (botId !== bot.id) return;
+            if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
             if (kind === 'state' && typeof state === 'string') {
               const known: RealtimePanelState[] = [
                 'idle',
@@ -670,24 +711,33 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         : () => {};
     return () => {
       alive = false;
+      if (botOperationGenerationRef.current === operation.generation) botOperationGenerationRef.current += 1;
+      speakSeqRef.current += 1;
+      ttsSourceRef.current = null;
+      window.speechSynthesis?.cancel();
+      if (typeof api.stopTts === 'function') void api.stopTts();
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch { /* recorder may already be stopping */ }
+      }
+      memoStreamRef.current?.getTracks().forEach((track) => track.stop());
+      memoStreamRef.current = null;
       rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
       offError();
       offToolCall();
       offRealtimeState();
-      void api.voiceDisconnect(bot.id);
-      if (typeof api.voiceRealtimeDisconnect === 'function') {
-        void api.voiceRealtimeDisconnect(bot.id);
-      }
+      void api.voiceDisconnect(operation.botId);
+      if (typeof api.voiceRealtimeDisconnect === 'function') void api.voiceRealtimeDisconnect(operation.botId);
       voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
       voiceStreamRef.current = null;
+      voiceStreamOwnerGenerationRef.current = null;
       if (voiceCtxRef.current) {
         void voiceCtxRef.current.close().catch(() => undefined);
         voiceCtxRef.current = null;
       }
-      // v0.59: a dictation in progress must not keep the mic open
-      // after the view is gone.
       dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
       dictationStreamRef.current = null;
       if (dictationCtxRef.current) {
@@ -695,7 +745,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         dictationCtxRef.current = null;
       }
     };
-  }, [bot?.id]);
 
   // v0.56: register this chat view as a voice surface in main (the
   // surface on record drives the session-instructions guidance and
