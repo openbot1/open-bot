@@ -240,7 +240,8 @@ test('Markdown inline and fenced code use Obsidian & Signal semantic theme token
     ['Paper', /:root\[data-theme="paper"\]\s*\{([^}]+)\}/s],
   ];
   for (const [theme, pattern] of themeBlocks) {
-    const block = css.match(pattern)?.[1];
+    const matches = [...css.matchAll(new RegExp(pattern.source, pattern.flags + 'g'))];
+    const block = matches.at(-1)?.[1]; // Use the final token layer; Paper has a legacy palette before Obsidian & Signal overrides.
     assert.ok(block, theme + ' theme token block exists');
     const foreground = block.match(/--code-number:\s*(#[0-9a-f]{6})/i)?.[1];
     const background = block.match(/--surface-muted:\s*(#[0-9a-f]{6})/i)?.[1];
