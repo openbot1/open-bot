@@ -37,7 +37,7 @@ test('Run Replay declares the actual all-agent scope and keeps opaque IDs out of
 
 
 test('fork notices and summaries never render unresolved parent/child identity placeholders', () => {
-  assert.match(view, /t\('runlog\.forkedNotice', \{ count: String\(res\.copiedEvents\) \} \)/);
+  assert.ok(view.includes("t('runlog.forkedNotice', { count: String(res.copiedEvents) }))"), 'fork notice interpolates only the copied event count');
   assert.match(view, /t\('runlog\.summary\.forkedFrom', \{ seq: String\(p\['forkFromSeq'\] \?\? ''\) \} \)/);
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
     const messages = JSON.parse(readFileSync(
