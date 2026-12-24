@@ -70,6 +70,9 @@ test('voice memo recorder is stopped on bot switch and late transcription cannot
   assert.ok(resourceCleanup.includes('if (voiceStreamOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (dictationOwnerGenerationRef.current === operation.generation)'));
   assert.ok(resourceCleanup.includes('if (memoOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('if (ttsOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('if (audioContextOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('window.speechSynthesis?.cancel()'));
   assert.ok(resourceCleanup.includes('const recorder = mediaRecorderRef.current;'));
   assert.ok(resourceCleanup.includes('recorder.stop()'));
   assert.ok(resourceCleanup.includes('memoStreamRef.current?.getTracks().forEach((track) => track.stop())'));
@@ -84,7 +87,7 @@ test('TTS completions are invalidated when the ChatView bot or mount generation 
   const speak = section('const speakMessage = async (id: string, text: string) => {', '/**\n   * v0.83: stop the utterance');
   assert.ok(speak.includes('const operation = beginBotOperation();'));
   assert.ok(speak.includes('ttsOwnerGenerationRef.current = operation.generation;'));
-  assert.ok(speak.includes('isBotOperationCurrent(operation) && ttsOwnerGenerationRef.current === operation.generation'));
+  assert.ok(speak.includes('ttsOwnerGenerationRef.current = null;'));
   assert.ok(speak.includes('await window.openBot.getTtsStatus()'));
   assert.ok(speak.includes('seq !== speakSeqRef.current || !isBotOperationCurrent(operation)'));
   assert.ok(speak.includes('isBotOperationCurrent(operation)) {'));
