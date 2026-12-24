@@ -136,7 +136,7 @@ function statusLabel(t: TFn, status: RunLogMetaView['status']): string {
     case 'forked':
       return t('runlog.status.forked');
     default:
-      return status;
+      return t('runlog.status.unknown');
   }
 }
 
@@ -185,7 +185,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
     case 'approval.request':
       return asString(p['tool']);
     case 'approval.decision':
-      return `${asString(p['tool'])} · ${p['allowed'] === true ? 'allow' : 'deny'}`;
+      return `${asString(p['tool'])} · ${t(p['allowed'] === true ? 'runlog.approval.allow' : 'runlog.approval.deny')}`;
     case 'checkpoint.saved':
       return t('runlog.summary.checkpoint', {
         step: String(p['step'] ?? ''),
