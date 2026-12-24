@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHAT = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/ChatView.tsx'), 'utf8');
+
+function section(startMarker, endMarker) {
+  const start = CHAT.indexOf(startMarker);
+  const end = CHAT.indexOf(endMarker, start + startMarker.length);
+  assert.ok(start >= 0 && end > start, `section exists: ${startMarker}`);
+  return CHAT.slice(start, end);
+}
+
+test('Chat async voice work is scoped to the mounted selected bot generation', () => {
+  for (const marker of [
+    'type ChatBotOperation = { botId: string; generation: number };',
+    'const activeBotIdRef = useRef<string | null>(bot?.id ?? null);',
+    'const botOperationGenerationRef = useRef(0);',
+    'botOperationGenerationRef.current += 1;',
+    'const beginBotOperation = (): ChatBotOperation | null =>',
+    'const isBotOperationCurrent = (operation: ChatBotOperation): boolean =>',
+    'chatViewMountedRef.current = false;',
+  ]) assert.ok(CHAT.includes(marker), 'missing bot lifecycle guard: ' + marker);
+});
+
+test('voice and realtime connection continuations disconnect stale bot sessions without changing the new bot UI', () => {
+  const toggleVoice = section('const toggleVoice = async () => {', '/**\n   * v0.95 (Team D3): start a realtime');
+  assert.ok(toggleVoice.includes('const operation = beginBotOperation();'));
+  assert.ok(toggleVoice.includes('voiceConnect(operation.botId)'));
+  assert.ok(toggleVoice.includes('if (!isBotOperationCurrent(operation)) {'));
+  assert.ok(toggleVoice.includes('voiceDisconnect(operation.botId)'));
+  const startRealtime = section('const startRealtime = async () => {', 'const stopRealtime = async');
+  assert.ok(startRealtime.includes('voiceRealtimeConnect(operation.botId'));
+  assert.ok(startRealtime.includes('if (!isBotOperationCurrent(operation)) {'));
+  assert.ok(startRealtime.includes('voiceRealtimeDisconnect(operation.botId)'));
+  assert.ok(startRealtime.includes('startMicCapture(\'realtime\', operation)'));
+});
+
+test('microphone permission and AudioWorklet completions are discarded and local resources released when stale', () => {
+  const startMic = section('const startMicCapture = async (route:', 'const stopMicCapture = async');
+  assert.ok(startMic.includes('await navigator.mediaDevices.getUserMedia({ audio: true })'));
+  assert.ok(startMic.includes('if (!isBotOperationCurrent(operation)) {'));
+  assert.ok(startMic.includes('await ctx.audioWorklet.addModule(workletUrl)'));
+  assert.ok(startMic.includes('stream.getTracks().forEach((track) => track.stop())'));
+  assert.ok(startMic.includes('await ctx.close().catch(() => undefined)'));
+  assert.ok(startMic.includes('voiceStreamOwnerGenerationRef.current = operation.generation;'));
+  assert.ok(startMic.includes('if (!isBotOperationCurrent(operation)) return;'));
+});
+
+test('dictation results cannot be inserted into a different bot composer after an asynchronous transcription', () => {
+  const stopDictation = section('const stopDictation = async', 'const toggleDictation = async');
+  assert.ok(stopDictation.includes('voiceDictation(operation.botId, audioBase64)'));
+  assert.ok(stopDictation.includes('if (!isBotOperationCurrent(operation)) return;'));
+  assert.ok(stopDictation.includes('onInputChange(insertDictationText(inputRef.current, result.text))'));
+  const toggleDictation = section('const toggleDictation = async', '// Voice memo: record webm/opus');
+  assert.ok(toggleDictation.includes('await navigator.mediaDevices.getUserMedia({ audio: true })'));
+  assert.ok(toggleDictation.includes('await ctx.audioWorklet.addModule(workletUrl)'));
+  assert.ok(toggleDictation.includes('if (!isBotOperationCurrent(operation)) {'));
+});
+
+test('voice memo recorder is stopped on bot switch and late transcription cannot contaminate the next composer', () => {
+  const voiceEffect = section('const offRealtimeState =', '}, [bot?.id]);');
+  assert.ok(voiceEffect.includes('const recorder = mediaRecorderRef.current;'));
+  assert.ok(voiceEffect.includes('recorder.stop()'));
+  assert.ok(voiceEffect.includes('memoStreamRef.current?.getTracks().forEach((track) => track.stop())'));
+  const memo = section('const toggleMemo = async () => {', 'return (\n    <main className="main chat-workbench-main"');
+  assert.ok(memo.includes('memoOwnerGenerationRef.current = operation.generation;'));
+  assert.ok(memo.includes('transcribeMemo(operation.botId'));
+  assert.ok(memo.includes('if (!isBotOperationCurrent(operation)) return;'));
+  assert.ok(memo.includes('if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;'));
+});
+
+test('TTS completions are invalidated when the ChatView bot or mount generation changes', () => {
+  const speak = section('const speakMessage = async (id: string, text: string) => {', '/**\n   * v0.83: stop the utterance');
+  assert.ok(speak.includes('const operation = beginBotOperation();'));
+  assert.ok(speak.includes('await window.openBot.getTtsStatus()'));
+  assert.ok(speak.includes('seq !== speakSeqRef.current || !isBotOperationCurrent(operation)'));
+  assert.ok(speak.includes('isBotOperationCurrent(operation)) {'));
+});
