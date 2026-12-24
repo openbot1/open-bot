@@ -250,6 +250,9 @@ export default function App() {
 
   const selectedThreadIdRef = useRef<string | null>(null);
   selectedThreadIdRef.current = selectedThreadId;
+  // A thread id is only valid for the bot whose thread list/selection produced it.
+  // This closes the render-to-effect window during fast bot switching.
+  const selectedThreadBotIdRef = useRef<string | null>(null);
 
   // v0.59 (UI-2): true once the in-flight run streamed at least one
   // delta. send() uses it to tell a stopped run with partial text
@@ -377,11 +380,13 @@ export default function App() {
       setThreads(list);
       const wanted = selectId ?? selectedThreadIdRef.current;
       const chosen = (wanted && list.some((th) => th.id === wanted) ? wanted : list[0]?.id) ?? null;
+      selectedThreadBotIdRef.current = chosen ? botId : null;
       setSelectedThreadId(chosen);
       return chosen;
     } catch {
       if (!isCurrent()) return null;
       setThreads([]);
+      selectedThreadBotIdRef.current = null;
       setSelectedThreadId(null);
       setLoadError(t('thread.loadError'));
       return null;
@@ -392,6 +397,7 @@ export default function App() {
   const selectThread = useCallback(async (threadId: string) => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
+    selectedThreadBotIdRef.current = botId;
     setSelectedThreadId(threadId);
     setMessages([]);
     setToolEvents([]);
@@ -567,6 +573,7 @@ export default function App() {
     if (!selectedBotId) return;
     // Never carry the previous bot's thread id into the new bot's send path.
     // Clear the ref synchronously before the next user interaction can fire.
+    selectedThreadBotIdRef.current = null;
     selectedThreadIdRef.current = null;
     setSelectedThreadId(null);
     setMessages([]);
@@ -911,7 +918,7 @@ export default function App() {
       const res = await window.openBot.sendChat(
         botId,
         text,
-        selectedThreadIdRef.current ?? undefined,
+        selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current ?? undefined : undefined,
         visionAttachments,
         attachedPlanId,
       );
@@ -1149,6 +1156,8 @@ export default function App() {
       setSelectedBotId(null);
       // v0.59 (UI-5): the deleted bot's threads leave with it.
       setThreads([]);
+      selectedThreadBotIdRef.current = null;
+      selectedThreadIdRef.current = null;
       setSelectedThreadId(null);
       setThreadSearchResults(null);
     }
@@ -1304,7 +1313,7 @@ export default function App() {
   const copyConversationId = async (botId: string) => {
     const id = conversationIdForCopy(
       botId,
-      selectedBotIdRef.current === botId ? selectedThreadIdRef.current : null,
+      selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current : null,
     );
     try {
       await navigator.clipboard.writeText(id);
