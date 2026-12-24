@@ -270,7 +270,7 @@ async function captureViewport({ width, height, mobile, filename }) {
     + 'const layout = root?.querySelector(".run-replay-layout");'
     + 'const selected = root?.querySelector(".run-replay-run-choice[aria-pressed=true]");'
     + 'const detail = root?.querySelector(".run-replay-detail");'
-    + 'return { viewportWidth: window.innerWidth, routeTag: route?.tagName ?? null, workspaceTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, routeWidth: route?.clientWidth ?? 0, routeScrollWidth: route?.scrollWidth ?? 0, rootWidth: root?.clientWidth ?? 0,'
+    + 'return { viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, routeTag: route?.tagName ?? null, workspaceTag: root?.tagName ?? null, mainCount: document.querySelectorAll("main").length, routeWidth: route?.clientWidth ?? 0, routeScrollWidth: route?.scrollWidth ?? 0, rootWidth: root?.clientWidth ?? 0,
     + 'rootScrollWidth: root?.scrollWidth ?? 0, layoutWidth: layout?.clientWidth ?? 0,'
     + 'layoutColumns: layout ? getComputedStyle(layout).gridTemplateColumns : "",'
     + 'selectedRun: selected?.textContent.trim() ?? "",'
@@ -280,6 +280,8 @@ async function captureViewport({ width, height, mobile, filename }) {
     + '})()',
   );
   assert.ok(metrics.rootWidth > 0 && metrics.routeWidth > 0, 'Run Replay route and workspace exist');
+  assert.equal(metrics.viewportWidth, width, 'renderer viewport width matches requested size');
+  assert.equal(metrics.viewportHeight, height, 'renderer viewport height matches requested size');
   assert.equal(metrics.routeTag, 'MAIN', 'App route is exposed as the primary main landmark');
   assert.equal(metrics.workspaceTag, 'DIV', 'Run Replay component is content inside the route landmark');
   assert.equal(metrics.mainCount, 1, 'Run Replay route exposes exactly one main landmark');
@@ -304,7 +306,7 @@ async function captureViewport({ width, height, mobile, filename }) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, filename), Buffer.from(screenshot.data, 'base64'));
   }
-  return { ...metrics, screenshot: filename, viewportHeight: height };
+  return { ...metrics, screenshot: filename };
 }
 
 test.before(async () => {
@@ -337,6 +339,12 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
   );
   assert.ok(initial.selected.includes('Production workbench review'), 'first run is selected');
   assert.ok(initial.verified.includes('7'), 'hash verification status is announced');
+  const rawIdentifiersVisible = await evalJs(`(() => {
+    const visible = document.body.innerText;
+    return ['run-replay-selected-001', 'run-replay-completed-002', 'run-replay-paused-003', 'bot-workbench', 'bot-research', 'bot-automation']
+      .some((identifier) => visible.includes(identifier));
+  })()`);
+  assert.equal(rawIdentifiersVisible, false, 'raw run and bot IDs are not exposed in the visible UI');
 
   // A late pause on run A must not refresh run A over a newly selected run B.
   await evalJs('window.__runReplayControl.deferPause = true; true');
@@ -478,12 +486,20 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
       surface: 'Run Replay',
       captures: { desktop, phone },
       assertions: {
+        desktopViewportMatches: desktop.viewportWidth === 1440 && desktop.viewportHeight === 900,
+        phoneViewportMatches: phone.viewportWidth === 390 && phone.viewportHeight === 844,
+        singleRouteMainLandmark: desktop.routeTag === 'MAIN' && phone.routeTag === 'MAIN'
+          && desktop.workspaceTag === 'DIV' && phone.workspaceTag === 'DIV'
+          && desktop.mainCount === 1 && phone.mainCount === 1,
+        rawRunAndBotIdentifiersHidden: rawIdentifiersVisible === false,
         runSelectionWorks: selectedAlternate === true,
         payloadDisclosureWorks: opened === true,
         payloadDisclosureName: initial.payloadLabel.includes('run.started') && initial.payloadLabel.includes('#1'),
         mobileLayoutStacks: phone.layoutColumns.split(' ').filter(Boolean).length === 1,
         noHorizontalOverflow: desktop.rootScrollWidth <= desktop.rootWidth + 1
-          && phone.rootScrollWidth <= phone.rootWidth + 1,
+          && desktop.routeScrollWidth <= desktop.routeWidth + 1
+          && phone.rootScrollWidth <= phone.rootWidth + 1
+          && phone.routeScrollWidth <= phone.routeWidth + 1,
       },
     }, null, 2) + '\n', 'utf8');
   }
