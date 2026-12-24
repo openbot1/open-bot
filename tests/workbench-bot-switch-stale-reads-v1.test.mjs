@@ -72,3 +72,25 @@ test('bot selection transition invalidates all pending sidebar and history reads
   assert.ok(effect.indexOf('selectedThreadIdRef.current = null;') < effect.indexOf('void (async () => {'),
     'the prior bot thread is cleared before the replacement thread list is requested');
 });
+
+test('thread mutations keep backend work on the initiating bot but suppress stale renderer updates', () => {
+  for (const [handler, required] of [
+    ['const createThread = async () => {', ['const isCurrentBot = () => selectedBotIdRef.current === botId;', 'if (!isCurrentBot()) return;', 'if (isCurrentBot()) setLoadError(t(\'thread.createError\'));']],
+    ['const renameThread = async (threadId: string, title: string) => {', ['const isCurrentBot = () => selectedBotIdRef.current === botId;', 'if (isCurrentBot()) {', 'if (isCurrentBot()) setLoadError(t(\'thread.renameError\'));']],
+    ['const deleteThread = async (threadId: string) => {', ['const isCurrentBot = () => selectedBotIdRef.current === botId;', 'if (!isCurrentBot()) return;', 'if (isCurrentBot()) void loadHistory(botId, chosen ?? undefined);']],
+  ]) {
+    const start = APP.indexOf(handler);
+    const next = APP.indexOf('\n  };', start);
+    assert.ok(start >= 0 && next > start, handler + ' exists');
+    const body = APP.slice(start, next);
+    for (const marker of required) {
+      assert.ok(body.includes(marker), handler + ' must contain ' + marker);
+    }
+  }
+
+  const stopStart = APP.indexOf('const stopCurrentRun = async () => {');
+  const stopEnd = APP.indexOf('\n  };', stopStart);
+  assert.ok(stopStart >= 0 && stopEnd > stopStart, 'stop handler exists');
+  const stop = APP.slice(stopStart, stopEnd);
+  assert.match(stop, /if \(selectedBotIdRef\.current === botId\)\s*\{\s*setLoadError/);
+});
