@@ -719,6 +719,6 @@ export default function RunReplayView({ onBack }: Props) {
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }
