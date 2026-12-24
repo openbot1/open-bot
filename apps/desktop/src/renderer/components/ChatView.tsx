@@ -1169,20 +1169,32 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       await ctx.close().catch(() => undefined);
       return false;
     }
-    const node = new AudioWorkletNode(ctx, 'pcm-capture');
-    node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
-      if (!isBotOperationCurrent(operation)) return;
-      if (route === 'realtime') {
-        window.openBot.voiceRealtimeSendAudio(operation.botId, event.data.audioBase64);
-      } else {
-        window.openBot.voiceSendAudio(operation.botId, event.data.audioBase64);
+    try {
+      const node = new AudioWorkletNode(ctx, 'pcm-capture');
+      node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
+        if (!isBotOperationCurrent(operation)) return;
+        if (route === 'realtime') {
+          window.openBot.voiceRealtimeSendAudio(operation.botId, event.data.audioBase64);
+        } else {
+          window.openBot.voiceSendAudio(operation.botId, event.data.audioBase64);
+        }
+      };
+      ctx.createMediaStreamSource(stream).connect(node);
+      if (!isBotOperationCurrent(operation)) {
+        stream.getTracks().forEach((track) => track.stop());
+        await ctx.close().catch(() => undefined);
+        return false;
       }
-    };
-    ctx.createMediaStreamSource(stream).connect(node);
-    voiceStreamRef.current = stream;
-    voiceCtxRef.current = ctx;
-    voiceStreamOwnerGenerationRef.current = operation.generation;
-    return true;
+      voiceStreamRef.current = stream;
+      voiceCtxRef.current = ctx;
+      voiceStreamOwnerGenerationRef.current = operation.generation;
+      return true;
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      await ctx.close().catch(() => undefined);
+      if (isBotOperationCurrent(operation)) setWorkletReady(false);
+      return false;
+    }
   };
 
   const stopMicCapture = async (operation?: ChatBotOperation) => {
@@ -1337,9 +1349,9 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
    */
   const stopDictation = async (operation = beginBotOperation()) => {
     if (!operation) return;
+    if (dictationOwnerGenerationRef.current !== operation.generation) return;
     const frames = dictationFramesRef.current;
     dictationFramesRef.current = [];
-    if (dictationOwnerGenerationRef.current !== operation.generation) return;
     const stream = dictationStreamRef.current;
     const ctx = dictationCtxRef.current;
     dictationStreamRef.current = null;
@@ -1403,16 +1415,30 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       await ctx.close().catch(() => undefined);
       return;
     }
-    const node = new AudioWorkletNode(ctx, 'pcm-capture');
-    dictationFramesRef.current = [];
-    node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
-      if (isBotOperationCurrent(operation)) dictationFramesRef.current.push(event.data.audioBase64);
-    };
-    ctx.createMediaStreamSource(stream).connect(node);
-    dictationStreamRef.current = stream;
-    dictationCtxRef.current = ctx;
-    dictationOwnerGenerationRef.current = operation.generation;
-    setDictating(true);
+    try {
+      const node = new AudioWorkletNode(ctx, 'pcm-capture');
+      dictationFramesRef.current = [];
+      node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
+        if (isBotOperationCurrent(operation)) dictationFramesRef.current.push(event.data.audioBase64);
+      };
+      ctx.createMediaStreamSource(stream).connect(node);
+      if (!isBotOperationCurrent(operation)) {
+        stream.getTracks().forEach((track) => track.stop());
+        await ctx.close().catch(() => undefined);
+        return;
+      }
+      dictationStreamRef.current = stream;
+      dictationCtxRef.current = ctx;
+      dictationOwnerGenerationRef.current = operation.generation;
+      setDictating(true);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      await ctx.close().catch(() => undefined);
+      if (isBotOperationCurrent(operation)) {
+        setWorkletReady(false);
+        onVoiceError?.(t('voice.dictationError'));
+      }
+    }
   };
 
   // Voice memo capture is bot-scoped; a late transcription must not enter another bot's composer.
@@ -1420,11 +1446,25 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const operation = beginBotOperation();
     if (!operation) return;
     const currentRecorder = mediaRecorderRef.current;
+    const currentMemoOwner = memoOwnerGenerationRef.current;
     if (memoRecording && currentRecorder && currentRecorder.state !== 'inactive'
-      && memoOwnerGenerationRef.current === operation.generation) {
+      && currentMemoOwner === operation.generation) {
       currentRecorder.stop();
       setMemoRecording(false);
       return;
+    }
+    // A recorder from the prior bot can still be stopping while this
+    // component is already rendering the next bot. Retire it before
+    // replacing the shared refs with a new recorder.
+    if (currentRecorder && currentRecorder.state !== 'inactive'
+      && currentMemoOwner !== operation.generation) {
+      mediaRecorderRef.current = null;
+      memoOwnerGenerationRef.current = null;
+      currentRecorder.ondataavailable = null;
+      currentRecorder.onstop = null;
+      try { currentRecorder.stop(); } catch { /* recorder may already be stopping */ }
+      memoStreamRef.current?.getTracks().forEach((track) => track.stop());
+      memoStreamRef.current = null;
     }
     let stream: MediaStream;
     try {
@@ -1437,10 +1477,17 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
-    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-      ? 'audio/webm;codecs=opus'
-      : undefined;
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    let recorder: MediaRecorder;
+    try {
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : undefined;
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
+      return;
+    }
     const chunks: Blob[] = [];
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data);
@@ -1472,8 +1519,31 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     mediaRecorderRef.current = recorder;
     memoStreamRef.current = stream;
     memoOwnerGenerationRef.current = operation.generation;
-    recorder.start();
-    setMemoRecording(true);
+    try {
+      recorder.start();
+      if (!isBotOperationCurrent(operation)) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        mediaRecorderRef.current = null;
+        memoStreamRef.current = null;
+        memoOwnerGenerationRef.current = null;
+        stream.getTracks().forEach((track) => track.stop());
+        try { recorder.stop(); } catch { /* recorder may not have started */ }
+        return;
+      }
+      setMemoRecording(true);
+    } catch {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
+      if (memoStreamRef.current === stream) memoStreamRef.current = null;
+      if (memoOwnerGenerationRef.current === operation.generation) memoOwnerGenerationRef.current = null;
+      stream.getTracks().forEach((track) => track.stop());
+      if (recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch { /* recorder may already be stopping */ }
+      }
+      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
+    }
   };
   return (
     <main className="main chat-workbench-main" data-testid="chat-workbench">
