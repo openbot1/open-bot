@@ -32,7 +32,9 @@ test('Trace list and span detail use responsive cards and stable semantics', () 
   assert.ok(VIEW.includes('className="trace-span"'));
   assert.ok(VIEW.includes('className="trace-timeline"'));
   assert.ok(VIEW.includes('role="img"'));
-  assert.ok(VIEW.includes('aria-label={`${span.name}: starts at ${formatMs(offset)}, lasts ${formatMs(span.durationMs)}`}'));
+  assert.ok(VIEW.includes("aria-label={t('trace.timelineBarLabel'"));
+  assert.ok(VIEW.includes('formatMs(t, offset)'));
+  assert.ok(VIEW.includes('formatMs(t, span.durationMs)'));
   assert.match(STYLES, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(STYLES, /@media\s*\(max-width:\s*960px\)/);
   assert.match(STYLES, /@media\s*\(max-width:\s*600px\)/);
@@ -43,6 +45,9 @@ test('Trace span kinds and run statuses use current theme tokens instead of fixe
   assert.ok(VIEW.includes('trace-kind-badge trace-kind--${span.kind}'));
   assert.ok(VIEW.includes('spanKindLabel(t, kind)'), 'span kinds use localized labels');
   assert.ok(VIEW.includes('spanKindLabel(t, span.kind)'), 'detail kind labels are localized');
+  assert.ok(VIEW.includes('traceStatusLabel(t, tr.status)'), 'unknown run status is localized');
+  assert.ok(VIEW.includes("return t('trace.status.unknown')"), 'unknown span status has a localized fallback');
+  assert.doesNotMatch(VIEW, /default:\\s*return status/);
   assert.ok(STYLES.includes('.trace-kind--router'), 'router spans have a theme-token colour');
   assert.ok(VIEW.includes('trace-timeline__bar trace-kind--${span.kind}'));
   assert.ok(VIEW.includes('trace-span__status--${span.status}'));
@@ -53,6 +58,16 @@ test('Trace span kinds and run statuses use current theme tokens instead of fixe
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
 });
 
+
+
+test('Trace status text keeps theme contrast; semantic colours remain non-text accents', () => {
+  assert.match(STYLES, /\.trace-span__status\s*\{[\s\S]*?background:\s*var\(--surface-muted\)[\s\S]*?color:\s*var\(--text\)/);
+  assert.match(STYLES, /border-left:\s*3px solid var\(--trace-status-color, var\(--border\)\)/);
+  for (const token of ['--ok', '--danger', '--warn', '--signal']) {
+    assert.match(STYLES, new RegExp(`\\.trace-span__status--[a-z]+\\s*\\{\\s*--trace-status-color:\\s*var\\(${token}\\);`));
+  }
+  assert.doesNotMatch(STYLES, /\.trace-span__status--(?:ok|error|blocked|running)\s*\{\s*color:\s*var\(--(?:ok|danger|warn|signal)\)/);
+});
 
 test('Trace detail back navigation restores focus and visible focus meets the accent contrast token', () => {
   assert.ok(VIEW.includes('pendingListFocusTraceIdRef'));
@@ -68,6 +83,7 @@ test('Trace labels are localized in all six bundled locales', () => {
     'trace.run', 'trace.bot', 'trace.traceId',
     'trace.kind.llm', 'trace.kind.router', 'trace.kind.tool',
     'trace.kind.handoff', 'trace.kind.guardrail', 'trace.kind.approval', 'trace.kind.error',
+    'trace.status.unknown', 'trace.duration.milliseconds', 'trace.duration.seconds', 'trace.timelineBarLabel',
   ];
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
     const messages = JSON.parse(readFileSync(
