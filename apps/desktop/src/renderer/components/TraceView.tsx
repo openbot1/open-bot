@@ -45,6 +45,18 @@ function shortId(id: string): string {
   return id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
 }
 
+function spanKindLabel(t: (key: string) => string, kind: TraceSpanView['kind']): string {
+  switch (kind) {
+    case 'llm': return t('trace.kind.llm');
+    case 'router': return t('trace.kind.router');
+    case 'tool': return t('trace.kind.tool');
+    case 'handoff': return t('trace.kind.handoff');
+    case 'guardrail': return t('trace.kind.guardrail');
+    case 'approval': return t('trace.kind.approval');
+    case 'error': return t('trace.kind.error');
+  }
+}
+
 interface Props {
   onBack: () => void;
   /** When set, only traces of this bot are listed. */
@@ -206,7 +218,7 @@ export default function TraceView({ onBack, botId }: Props) {
                   </div>
                   <div className="trace-list__meta">
                     {formatTime(tr.startedAt)} · {formatMs(tr.durationMs)} ·{' '}
-                    {t('trace.spanCount', { count: String(tr.spanCount) })} · {tr.kinds.map((kind) => t(`trace.kind.${kind}`)).join(', ')}
+                    {t('trace.spanCount', { count: String(tr.spanCount) })} · {tr.kinds.map((kind) => spanKindLabel(t, kind)).join(', ')}
                     {totalTokens(tr) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(tr)) })}</>}
                   </div>
                   <div className="trace-list__ids">
@@ -270,7 +282,7 @@ export default function TraceView({ onBack, botId }: Props) {
                     <div className="row trace-span__header">
                       <span>
                         <span className={`badge trace-kind-badge trace-kind--${span.kind}`}>
-                          {t(`trace.kind.${span.kind}`)}
+                          {spanKindLabel(t, span.kind)}
                         </span>
                         <strong>{span.name}</strong>
                       </span>
