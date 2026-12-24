@@ -51,6 +51,24 @@ test('fork notices and summaries never render unresolved parent/child identity p
   }
 });
 
+
+test('fallback run statuses and approval decisions are localized', () => {
+  assert.match(view, /return t\('runlog\.status\.unknown'\)/);
+  assert.match(view, /runlog\.approval\.allow/);
+  assert.match(view, /runlog\.approval\.deny/);
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      new URL(`../apps/desktop/src/renderer/i18n/locales/${locale}.json`, import.meta.url),
+      'utf8',
+    ));
+    for (const key of ['runlog.status.unknown', 'runlog.approval.allow', 'runlog.approval.deny']) {
+      assert.equal(typeof messages[key], 'string', `${locale} missing ${key}`);
+      assert.ok(messages[key].trim().length > 0, `${locale} has empty ${key}`);
+    }
+    assert.equal(messages['runlog.forkedFrom'].includes('{parent}'), false, `${locale} legacy fork label has no raw parent placeholder`);
+  }
+});
+
 test('run selection is a native button with an announced selected state', () => {
   const start = view.indexOf('<li key={run.runId}');
   const end = view.indexOf('</li>', start);
