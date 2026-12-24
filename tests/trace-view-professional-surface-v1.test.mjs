@@ -272,6 +272,7 @@ async function captureViewport({ width, height, mobile, filename }) {
     const list = root?.querySelector('.trace-span-list');
     return {
       viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
       rootTag: root?.tagName ?? null,
       mainCount: document.querySelectorAll('main').length,
       rootWidth: root?.clientWidth ?? 0,
@@ -284,6 +285,8 @@ async function captureViewport({ width, height, mobile, filename }) {
     };
   })()`);
   assert.ok(metrics.rootWidth > 0, 'TraceView root exists');
+  assert.equal(metrics.viewportWidth, width, `renderer viewport width matches requested ${width}px`);
+  assert.equal(metrics.viewportHeight, height, `renderer viewport height matches requested ${height}px`);
   assert.equal(metrics.rootTag, 'MAIN', 'Trace Inspector is exposed as the primary main landmark');
   assert.equal(metrics.mainCount, 1, 'Trace Inspector exposes exactly one main landmark');
   assert.equal(metrics.spanCards, 7, 'all seven span detail cards render');
@@ -303,7 +306,7 @@ async function captureViewport({ width, height, mobile, filename }) {
     fs.mkdirSync(artifactsDir, { recursive: true });
     fs.writeFileSync(path.join(artifactsDir, filename), Buffer.from(screenshot.data, 'base64'));
   }
-  return { ...metrics, file: filename, viewportHeight: height };
+  return { ...metrics, file: filename };
 }
 
 test.before(async () => {
@@ -321,9 +324,10 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
   assert.equal(await evalJs(`(() => {
     const button = document.querySelector('.trace-list__button');
     if (!button) return false;
+    button.focus();
     button.click();
-    return true;
-  })()`), true, 'opening the fixture trace');
+    return document.activeElement === button;
+  })()`), true, 'opening the fixture trace from its focused row');
   await waitFor('document.querySelectorAll(".trace-span").length === 7', 15_000, 'seven span detail rows');
   assert.ok(await evalJs('document.body.textContent.includes("Read workspace files")'));
   assert.ok(await evalJs('document.body.textContent.includes("Policy check")'));
@@ -339,6 +343,19 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
     assert.ok(!displayedSpanText.includes(raw), 'persisted span credential never reaches the renderer: ' + raw);
   }
   assert.ok(displayedSpanText.includes("Read workspace files"), 'ordinary trace content remains visible after redaction');
+
+  assert.equal(await evalJs(`(() => {
+    const back = document.querySelector('.trace-detail__toolbar .btn');
+    if (!back) return false;
+    back.click();
+    return true;
+  })()`), true, 'returning to trace list is available');
+  await waitFor('document.activeElement?.classList.contains("trace-list__button")', 3_000, 'focus restored to the trace row that opened detail');
+  const restoredFocus = await evalJs('({ className: document.activeElement?.className ?? "", tag: document.activeElement?.tagName ?? "" })');
+  assert.equal(restoredFocus.tag, 'BUTTON');
+  assert.ok(String(restoredFocus.className).includes('trace-list__button'), 'focus returns to the opening trace row');
+  await evalJs('document.querySelector(".trace-list__button")?.click()');
+  await waitFor('document.querySelectorAll(".trace-span").length === 7', 5_000, 'reopen selected trace after focus assertion');
 
   await cdpCall('Page.enable');
   const desktop = await captureViewport({
@@ -364,6 +381,9 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
         view: 'Trace Inspector',
         captures: { desktop, phone },
         assertions: {
+          desktopViewportMatches: desktop.viewportWidth === 1440 && desktop.viewportHeight === 900,
+          phoneViewportMatches: phone.viewportWidth === 390 && phone.viewportHeight === 844,
+          focusRestoredToOpeningTrace: String(restoredFocus.className).includes('trace-list__button'),
           sevenSpansPresent: desktop.spanCards === 7 && phone.spanCards === 7,
           noHorizontalOverflow: desktop.rootScrollWidth <= desktop.rootWidth + 1
             && desktop.spanListScrollWidth <= desktop.spanListWidth + 1
