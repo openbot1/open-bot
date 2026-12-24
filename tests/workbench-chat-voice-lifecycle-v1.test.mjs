@@ -32,6 +32,8 @@ test('voice and realtime connection continuations disconnect stale bot sessions 
   assert.ok(toggleVoice.includes('voiceConnect(operation.botId)'));
   assert.ok(toggleVoice.includes('if (!isBotOperationCurrent(operation)) {'));
   assert.ok(toggleVoice.includes('voiceDisconnect(operation.botId)'));
+  assert.ok(section('if (typeof api.voiceAvailable', 'const probeWorklet = async').includes('api.voiceAvailable(operation.botId)'));
+  assert.ok(section('if (typeof api.voiceAvailable', 'const probeWorklet = async').includes('isBotOperationCurrent(operation)'));
   const startRealtime = section('const startRealtime = async () => {', 'const stopRealtime = async');
   assert.ok(startRealtime.includes('voiceRealtimeConnect(operation.botId'));
   assert.ok(startRealtime.includes('if (!isBotOperationCurrent(operation)) {'));
