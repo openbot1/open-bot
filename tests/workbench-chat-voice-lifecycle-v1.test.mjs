@@ -82,7 +82,7 @@ test('voice memo recorder is stopped on bot switch and late transcription cannot
 });
 
 test('TTS completions are invalidated when the ChatView bot or mount generation changes', () => {
-  const speak = section('const speakMessage = async (id: string, text: string) => {', '/**\n   * v0.83: stop the utterance');
+  const speak = section('const speakMessage = async (id: string, text: string) => {', 'const stopSpeaking');
   assert.ok(speak.includes('const operation = beginBotOperation();'));
   assert.ok(speak.includes('ttsOwnerGenerationRef.current = operation.generation;'));
   assert.ok(speak.includes('ttsOwnerGenerationRef.current = null;'));
