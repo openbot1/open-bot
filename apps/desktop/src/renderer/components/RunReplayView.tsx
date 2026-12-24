@@ -126,7 +126,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
     case 'run.started': {
       const parent = asString(p['parentRunId']);
       return parent
-        ? t('runlog.summary.forkedFrom', { parent, seq: String(p['forkFromSeq'] ?? '') })
+        ? t('runlog.summary.forkedFrom', { seq: String(p['forkFromSeq'] ?? '') })
         : safeDisplayString(p['title']);
     }
     case 'run.prompt':
@@ -156,7 +156,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
     case 'run.resumed':
       return safeDisplayString(p['reason']);
     case 'run.forked':
-      return `${asString(p['side'])} ↔ ${asString(p['otherRunId'])} @seq ${String(p['atSeq'] ?? '')}`;
+      return t('runlog.summary.forked', { side: asString(p['side']), seq: String(p['atSeq'] ?? '') });
     case 'run.completed':
       return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
@@ -420,7 +420,7 @@ export default function RunReplayView({ onBack }: Props) {
           setError(t('runlog.unavailable'));
           return;
         }
-        setNotice(t('runlog.forkedNotice', { child: res.childRunId, count: String(res.copiedEvents) }));
+        setNotice(t('runlog.forkedNotice', { count: String(res.copiedEvents) }));
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
@@ -482,16 +482,16 @@ export default function RunReplayView({ onBack }: Props) {
   };
 
   return (
-    <main
+    <div
       className="panel run-replay-workspace"
       data-testid="run-replay-workspace"
-      aria-labelledby="run-replay-title"
     >
       <header className="run-replay-header">
         <button className="btn secondary run-replay-back" onClick={onBack}>{t('runlog.back')}</button>
         <div className="run-replay-heading">
           <h2 className="run-replay-title" id="run-replay-title">{t('runlog.title')}</h2>
           <p className="run-replay-intro">{t('runlog.intro')}</p>
+          <p className="run-replay-scope" data-testid="run-replay-scope">{t('runlog.scope.allAgents')}</p>
         </div>
       </header>
 
@@ -531,14 +531,14 @@ export default function RunReplayView({ onBack }: Props) {
                 >
                   <span className="run-replay-run-heading">
                     <strong className="run-replay-run-name">
-                      {safeDisplayString(run.title ?? run.runId.slice(0, 12))}
+                      {safeDisplayString(run.title) || t('runlog.untitledRun')}
                     </strong>
                     <span className={`run-replay-status run-replay-status--${statusTone(run.status)}`}>
                       {statusLabel(t, run.status)}
                     </span>
                   </span>
                   <span className="run-replay-run-meta">
-                    {safeDisplayString(run.botId)} · {formatTime(run.startedAt)}
+                    {formatTime(run.startedAt)}
                   </span>
                   <span className="run-replay-run-stats">
                     {t('runlog.runStats', {
@@ -550,7 +550,7 @@ export default function RunReplayView({ onBack }: Props) {
                   </span>
                   {run.parentRunId && (
                     <span className="run-replay-run-parent">
-                      {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
+                      {t('runlog.forkedRun')}
                     </span>
                   )}
                 </button>
