@@ -120,7 +120,7 @@ export default function TraceView({ onBack, botId }: Props) {
       }
     } catch (e) {
       if (!isCurrent()) return;
-      setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'))));
+      setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'), t('trace.redactedError'))));
       setTraces([]);
     } finally {
       if (isCurrent()) setLoading(false);
@@ -164,7 +164,7 @@ export default function TraceView({ onBack, botId }: Props) {
       }
     } catch (e) {
       if (!isCurrent()) return;
-      setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'))));
+      setError(String(redactTraceError(e instanceof Error ? e.message : t('trace.loadError'), t('trace.redactedError'))));
       setSelected(null);
     } finally {
       if (isCurrent()) setDetailLoading(false);
