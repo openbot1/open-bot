@@ -200,7 +200,12 @@
   color: var(--text);
   opacity: 1;
 }
-.run-replay-filter[aria-pressed="false"] { opacity: .62; }
+.run-replay-filter[aria-pressed="false"] {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--text-dim);
+  opacity: 1;
+}
 .run-replay-summary {
   display: grid;
   gap: 7px;
