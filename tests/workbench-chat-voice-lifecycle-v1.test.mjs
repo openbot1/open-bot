@@ -61,14 +61,19 @@ test('dictation results cannot be inserted into a different bot composer after a
   assert.ok(toggleDictation.includes('if (!isBotOperationCurrent(operation)) {'));
   assert.ok(toggleDictation.includes('dictationOwnerGenerationRef.current = operation.generation;'));
   assert.ok(section('const stopDictation = async', 'const toggleDictation = async').includes('dictationOwnerGenerationRef.current !== operation.generation'));
+  assert.ok(toggleDictation.includes('dictationOwnerGenerationRef.current = operation.generation;'));
+  assert.ok(section('const stopDictation = async', 'const toggleDictation = async').includes('dictationOwnerGenerationRef.current !== operation.generation'));
 });
 
 test('voice memo recorder is stopped on bot switch and late transcription cannot contaminate the next composer', () => {
-  const memoCleanup = section('// Keep memo recorder cleanup independent', '  useEffect(() => {\\n    const operation = beginBotOperation();\\n    if (!operation) return;\\n    let alive = true;');
-  assert.ok(memoCleanup.includes('const recorder = mediaRecorderRef.current;'));
-  assert.ok(memoCleanup.includes('recorder.stop()'));
-  assert.ok(memoCleanup.includes('memoStreamRef.current?.getTracks().forEach((track) => track.stop())'));
-  const memo = section('const toggleMemo = async () => {', 'return (\\n    <main className=\"main chat-workbench-main\"');
+  const resourceCleanup = section('// Resource cleanup is independent from optional voice IPC subscriptions.', '  useEffect(() => {\n    const operation = beginBotOperation();\n    if (!operation) return;\n    let alive = true;');
+  assert.ok(resourceCleanup.includes('if (voiceStreamOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('if (dictationOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('if (memoOwnerGenerationRef.current === operation.generation)'));
+  assert.ok(resourceCleanup.includes('const recorder = mediaRecorderRef.current;'));
+  assert.ok(resourceCleanup.includes('recorder.stop()'));
+  assert.ok(resourceCleanup.includes('memoStreamRef.current?.getTracks().forEach((track) => track.stop())'));
+  const memo = section('const toggleMemo = async () => {', '  return (');
   assert.ok(memo.includes('memoOwnerGenerationRef.current = operation.generation;'));
   assert.ok(memo.includes('transcribeMemo(operation.botId'));
   assert.ok(memo.includes('if (!isBotOperationCurrent(operation)) return;'));
