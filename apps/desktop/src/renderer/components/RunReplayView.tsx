@@ -87,6 +87,27 @@ function safeDisplayString(value: unknown): string {
   return asString(redactRunReplayValue(value));
 }
 
+const HIDDEN_RUN_IDENTIFIER_KEYS = new Set([
+  'runid',
+  'botid',
+  'parentrunid',
+  'childrunid',
+  'otherrunid',
+  'sessionid',
+]);
+
+/** Keep internal run/agent identifiers out of the expandable user-facing payload. */
+function safeDisplayPayload(value: unknown): unknown {
+  const redacted = redactRunReplayValue(value);
+  if (Array.isArray(redacted)) return redacted.map((entry) => safeDisplayPayload(entry));
+  if (typeof redacted !== 'object' || redacted === null) return redacted;
+  return Object.fromEntries(
+    Object.entries(redacted as Record<string, unknown>)
+      .filter(([key]) => !HIDDEN_RUN_IDENTIFIER_KEYS.has(key.toLowerCase()))
+      .map(([key, entry]) => [key, safeDisplayPayload(entry)]),
+  );
+}
+
 function asStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string');
@@ -691,7 +712,7 @@ export default function RunReplayView({ onBack }: Props) {
                                 className="run-replay-event-payload"
                                 id={`run-replay-payload-${event.seq}`}
                               >
-                                {JSON.stringify(redactRunReplayValue(event.payload), null, 2)}
+                                {JSON.stringify(safeDisplayPayload(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>
