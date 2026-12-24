@@ -25,15 +25,7 @@ async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]
   return (fn as (...a: unknown[]) => Promise<T>).apply(window.openBot, args);
 }
 
-const KIND_LABELS: Record<TraceSpanView['kind'], string> = {
-  llm: 'LLM',
-  tool: 'Tool',
-  handoff: 'Handoff',
-  guardrail: 'Guardrail',
-  approval: 'Approval',
-  error: 'Error',
-  router: 'Router',
-};
+
 
 function formatMs(ms: number | null): string {
   if (ms === null || ms === undefined) return '—';
@@ -69,6 +61,19 @@ export default function TraceView({ onBack, botId }: Props) {
   const listRequestId = useRef(0);
   const detailRequestId = useRef(0);
   const mountedRef = useRef(false);
+  const pendingListFocusTraceIdRef = useRef<string | null>(null);
+  const listButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  // The selected trace detail replaces the list in the DOM. Restore keyboard
+  // focus to the exact row that opened it when returning to the list.
+  useLayoutEffect(() => {
+    if (selected !== null) return;
+    const traceId = pendingListFocusTraceIdRef.current;
+    if (!traceId) return;
+    const button = listButtonRefs.current.get(traceId);
+    if (button?.isConnected) button.focus();
+    pendingListFocusTraceIdRef.current = null;
+  }, [selected, traces]);
 
   const loadList = useCallback(async () => {
     const requestId = ++listRequestId.current;
@@ -118,6 +123,7 @@ export default function TraceView({ onBack, botId }: Props) {
   }, [botId]);
 
   const openTrace = async (traceId: string) => {
+    pendingListFocusTraceIdRef.current = null;
     const requestId = ++detailRequestId.current;
     const isCurrent = () => mountedRef.current && detailRequestId.current === requestId;
     setDetailLoading(true);
@@ -187,20 +193,24 @@ export default function TraceView({ onBack, botId }: Props) {
                   type="button"
                   onClick={() => void openTrace(tr.traceId)}
                   className="trace-list__button"
+                  ref={(node) => {
+                    if (node) listButtonRefs.current.set(tr.traceId, node);
+                    else listButtonRefs.current.delete(tr.traceId);
+                  }}
                 >
                   <div className="row trace-list__heading">
-                    <strong>run {shortId(tr.runId)}</strong>
+                    <strong>{t('trace.run')} {shortId(tr.runId)}</strong>
                     <span className={`badge ${tr.status === 'ok' ? 'done' : tr.status === 'error' ? 'failed' : 'running'}`}>
                       {t(`trace.status.${tr.status}`)}
                     </span>
                   </div>
                   <div className="trace-list__meta">
                     {formatTime(tr.startedAt)} · {formatMs(tr.durationMs)} ·{' '}
-                    {t('trace.spanCount', { count: String(tr.spanCount) })} · {tr.kinds.map((k) => KIND_LABELS[k]).join(', ')}
+                    {t('trace.spanCount', { count: String(tr.spanCount) })} · {tr.kinds.map((kind) => t(`trace.kind.${kind}`)).join(', ')}
                     {totalTokens(tr) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(tr)) })}</>}
                   </div>
                   <div className="trace-list__ids">
-                    bot {shortId(tr.botId)} · trace {shortId(tr.traceId)}
+                    {t('trace.bot')} {shortId(tr.botId)} · {t('trace.traceId')} {shortId(tr.traceId)}
                   </div>
                 </button>
               </li>
@@ -215,6 +225,7 @@ export default function TraceView({ onBack, botId }: Props) {
             <button
               className="btn secondary"
               onClick={() => {
+                pendingListFocusTraceIdRef.current = selected.traceId;
                 detailRequestId.current += 1;
                 setDetailLoading(false);
                 setSelected(null);
@@ -226,7 +237,7 @@ export default function TraceView({ onBack, botId }: Props) {
               {t('trace.refresh')}
             </button>
           </div>
-          <h3 className="trace-detail__title">run {shortId(selected.runId)}</h3>
+          <h3 className="trace-detail__title">{t('trace.run')} {shortId(selected.runId)}</h3>
           <p className="trace-detail__summary">
             {formatTime(selected.startedAt)} · {t('trace.totalTime', { time: formatMs(selected.durationMs) })} ·{' '}
             {t('trace.spanCount', { count: String(selected.spans.length) })}
@@ -259,7 +270,7 @@ export default function TraceView({ onBack, botId }: Props) {
                     <div className="row trace-span__header">
                       <span>
                         <span className={`badge trace-kind-badge trace-kind--${span.kind}`}>
-                          {KIND_LABELS[span.kind]}
+                          {t(`trace.kind.${span.kind}`)}
                         </span>
                         <strong>{span.name}</strong>
                       </span>
