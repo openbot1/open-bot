@@ -207,6 +207,25 @@ test('workspace shell and chat inspector copy is translated in all six sorted lo
   }
 });
 
+test('Markdown inline and fenced code use Obsidian & Signal semantic theme tokens', () => {
+  const css = read(`${R}/styles.css`);
+  assert.match(css, /\.md-inline-code\s*\{[^}]*color:\s*var\(--text\)[^}]*background:\s*var\(--surface-muted\)/);
+  assert.match(css, /\.md-code\s*\{[^}]*background:\s*var\(--surface-muted\)/);
+  assert.match(css, /\.md-code-head\s*\{[^}]*color:\s*var\(--text-dim\)[^}]*border-bottom:\s*1px solid var\(--border\)/);
+  assert.match(css, /\.md-code pre code\s*\{[^}]*color:\s*var\(--text\)/);
+  assert.match(css, /\.tok-kw\s*\{[^}]*color:\s*var\(--accent\)/);
+  assert.match(css, /\.tok-str\s*\{[^}]*color:\s*var\(--ok\)/);
+  assert.match(css, /\.tok-com\s*\{[^}]*color:\s*var\(--text-dim\)/);
+  assert.match(css, /\.tok-num\s*\{[^}]*color:\s*var\(--signal\)/);
+  for (const selector of ['.md-code', '.md-code-head', '.md-code pre code', '.tok-kw', '.tok-str', '.tok-com', '.tok-num']) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\test('selected conversation is exposed to assistive technology and the visual system is explicit', () => {');
+    const rule = new RegExp(escaped + '\\s*\\{[^}]*\\}');
+    const block = rule.exec(css)?.[0] ?? '';
+    assert.ok(block, `missing style rule for ${selector}`);
+    assert.doesNotMatch(block, /#[0-9a-f]{3,8}\\b/i, `${selector} must not pin a fixed palette`);
+  }
+});
+
 test('selected conversation is exposed to assistive technology and the visual system is explicit', () => {
   const sidebar = read('apps/desktop/src/renderer/components/Sidebar.tsx');
   assert.match(sidebar, /aria-current=\{hit\.thread\.id === selectedThreadId \? 'true' : undefined\}/);
