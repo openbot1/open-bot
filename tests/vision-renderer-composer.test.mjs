@@ -242,7 +242,8 @@ test('vision renderer: App passes attachments to sendChat and the optimistic bub
   assert.match(app, /const send = async \(text: string, visionAttachments\?: VisionAttachment\[\]\)/);
   // v0.98 (Team T4 — planning v2): the sendChat call also carries the
   // attached plan id (5th arg) when a plan is attached to this run.
-  assert.match(app, /sendChat\(\s*botId,\s*text,\s*selectedThreadIdRef\.current \?\? undefined,\s*visionAttachments,\s*attachedPlanId,\s*\)/);
+  assert.match(app, /sendChat\(\s*botId,\s*text,\s*selectedThreadBotIdRef\.current === botId \? selectedThreadIdRef\.current \?\? undefined : undefined,\s*visionAttachments,\s*attachedPlanId,\s*\)/);
+  assert.match(app, /const selectedThreadBotIdRef = useRef<string \| null>\(null\)/, 'selected thread identity is tied to its bot');
   assert.match(app, /attachments: visionAttachments/);
   assert.match(app, /onSend=\{\(text, visionAttachments\) => void send\(text, visionAttachments\)\}/);
 });
