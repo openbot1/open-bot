@@ -200,6 +200,6 @@ target.__mountRunReplayView = () => {
   const host = document.getElementById('root');
   if (!host) return false;
   root = createRoot(host);
-  root.render(<RunReplayView onBack={() => { target.__runReplayBack = true; }} />);
+  root.render(<main data-testid="run-replay-route" aria-label="Run Replay route"><RunReplayView onBack={() => { target.__runReplayBack = true; }} /></main>);
   return true;
 };
