@@ -90,6 +90,7 @@ test('authoritative full suite uses eight Linux-only file shards with a 330-minu
   assert.match(fullSuite, /fail-fast: false/);
   assert.doesNotMatch(fullSuite, /windows-latest|macos-latest/);
   assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
+  assert.ok(normalizedFullSuite.includes('--test-timeout=300000'), 'slow real-CLI E2E tests receive a bounded five-minute test timeout');
 });
 
 test('Linux full-suite command keeps spec output and adds file-level progress diagnostics', () => {
