@@ -604,6 +604,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const operation = beginBotOperation();
     if (!operation) return;
     return () => {
+      if (ttsOwnerGenerationRef.current === operation.generation) {
+        speakSeqRef.current += 1;
+        ttsSourceRef.current = null;
+        ttsOwnerGenerationRef.current = null;
+        window.speechSynthesis?.cancel();
+        if (typeof window.openBot?.stopTts === 'function') void window.openBot.stopTts();
+      }
       if (audioContextOwnerGenerationRef.current === operation.generation) {
         const audioContext = audioCtxRef.current;
         audioCtxRef.current = null;
@@ -769,13 +776,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     return () => {
       alive = false;
       if (botOperationGenerationRef.current === operation.generation) botOperationGenerationRef.current += 1;
-      if (ttsOwnerGenerationRef.current === operation.generation) {
-        speakSeqRef.current += 1;
-        ttsSourceRef.current = null;
-        ttsOwnerGenerationRef.current = null;
-        window.speechSynthesis?.cancel();
-        if (typeof api.stopTts === 'function') void api.stopTts();
-      }
+
       rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
