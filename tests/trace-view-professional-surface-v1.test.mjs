@@ -272,6 +272,8 @@ async function captureViewport({ width, height, mobile, filename }) {
     const list = root?.querySelector('.trace-span-list');
     return {
       viewportWidth: window.innerWidth,
+      rootTag: root?.tagName ?? null,
+      mainCount: document.querySelectorAll('main').length,
       rootWidth: root?.clientWidth ?? 0,
       rootScrollWidth: root?.scrollWidth ?? 0,
       spanListWidth: list?.clientWidth ?? 0,
@@ -282,6 +284,8 @@ async function captureViewport({ width, height, mobile, filename }) {
     };
   })()`);
   assert.ok(metrics.rootWidth > 0, 'TraceView root exists');
+  assert.equal(metrics.rootTag, 'MAIN', 'Trace Inspector is exposed as the primary main landmark');
+  assert.equal(metrics.mainCount, 1, 'Trace Inspector exposes exactly one main landmark');
   assert.equal(metrics.spanCards, 7, 'all seven span detail cards render');
   assert.equal(metrics.timelineBars, 7, 'all seven spans have a timeline bar');
   assert.ok(
