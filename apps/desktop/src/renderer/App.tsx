@@ -264,6 +264,12 @@ export default function App() {
   // before appending optimistic messages (UI-5 race, found by the
   // UI-1/2 smoke: a late loadHistory wiped a just-sent message).
   const historyLoadSeq = useRef(0);
+  // Bot-scoped sidebar reads may settle after a fast bot switch. Each read
+  // owns a generation and may update the renderer only while its bot remains
+  // selected; the switch effect invalidates all outstanding generations.
+  const threadsLoadSeq = useRef(0);
+  const tasksLoadSeq = useRef(0);
+  const threadSearchSeq = useRef(0);
 
   // v0.63 (pending-stop): a send in flight for this bot. The sequence
   // guard above only stops loads that STARTED before send() — the
@@ -341,14 +347,14 @@ export default function App() {
     const seq = ++historyLoadSeq.current;
     try {
       const rows = await window.openBot.getHistory(botId, 50, threadId);
-      if (historyLoadSeq.current !== seq) return;
+      if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
       // v0.63 (pending-stop): never apply over an in-flight send —
       // the rows predate the assistant message main has not saved yet
       // (see sendInFlightRef). A later load sees the saved rows.
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages(rows);
     } catch {
-      if (historyLoadSeq.current !== seq) return;
+      if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages([]);
     }
@@ -362,14 +368,19 @@ export default function App() {
    * newest thread. Returns the selected thread id (null on error).
    */
   const loadThreads = useCallback(async (botId: string, selectId?: string): Promise<string | null> => {
+    const seq = ++threadsLoadSeq.current;
+    const isCurrent = () =>
+      threadsLoadSeq.current === seq && selectedBotIdRef.current === botId;
     try {
       const list = await window.openBot.listThreads(botId);
+      if (!isCurrent()) return null;
       setThreads(list);
       const wanted = selectId ?? selectedThreadIdRef.current;
       const chosen = (wanted && list.some((th) => th.id === wanted) ? wanted : list[0]?.id) ?? null;
       setSelectedThreadId(chosen);
       return chosen;
     } catch {
+      if (!isCurrent()) return null;
       setThreads([]);
       setSelectedThreadId(null);
       setLoadError(t('thread.loadError'));
@@ -391,27 +402,37 @@ export default function App() {
   /** v0.59 (UI-5): search the selected bot's threads (title/content). */
   const searchThreads = useCallback(async (query: string) => {
     const botId = selectedBotIdRef.current;
+    const seq = ++threadSearchSeq.current;
     if (!botId) return;
     if (!query.trim()) {
       setThreadSearchResults(null);
       return;
     }
+    const isCurrent = () =>
+      threadSearchSeq.current === seq && selectedBotIdRef.current === botId;
     try {
-      setThreadSearchResults(await window.openBot.searchThreads({ botId, query: query.trim() }));
+      const results = await window.openBot.searchThreads({ botId, query: query.trim() });
+      if (isCurrent()) setThreadSearchResults(results);
     } catch {
+      if (!isCurrent()) return;
       setThreadSearchResults([]);
       setLoadError(t('thread.searchError'));
     }
   }, [t]);
 
   const loadTasks = useCallback(async (botId: string) => {
+    const seq = ++tasksLoadSeq.current;
+    const isCurrent = () =>
+      tasksLoadSeq.current === seq && selectedBotIdRef.current === botId;
+    if (!isCurrent()) return;
     setTasksLoading(true);
     try {
-      setTasks(await window.openBot.listTasks(botId));
+      const list = await window.openBot.listTasks(botId);
+      if (isCurrent()) setTasks(list);
     } catch {
-      setTasks([]);
+      if (isCurrent()) setTasks([]);
     } finally {
-      setTasksLoading(false);
+      if (isCurrent()) setTasksLoading(false);
     }
   }, []);
 
@@ -536,6 +557,13 @@ export default function App() {
   // only selected-bot-scoped state (ask-user, elicitation, notices)
   // is reset on switch.
   useEffect(() => {
+    // Invalidate bot-scoped reads immediately on every selection change,
+    // including transitions through the no-bot state. A response from the
+    // previously selected bot must never repopulate the new sidebar/chat.
+    historyLoadSeq.current += 1;
+    threadsLoadSeq.current += 1;
+    tasksLoadSeq.current += 1;
+    threadSearchSeq.current += 1;
     if (!selectedBotId) return;
     setMessages([]);
     setToolEvents([]);
