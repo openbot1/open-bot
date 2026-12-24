@@ -119,7 +119,7 @@ test('local-first sidebar footer stays on the dark rail with readable foreground
 });
 
 test('running badges use Signal at the source and retain a forced-colors boundary', () => {
-  const runningMatch = CSS.match(/\.badge\.running\s*\{([^}]*)\}/);
+  const runningMatch = CSS.match(/(?:^|\n)\.badge\.running\s*\{([^}]*)\}/);
   const running = runningMatch?.[1] ?? '';
   assert.ok(running, 'the base running rule must exist before forced-colors adaptations');
   assert.match(running, /background:\s*var\(--signal\)/);
