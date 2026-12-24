@@ -188,15 +188,24 @@
 .trace-kind--approval { --trace-kind-color: var(--ok); }
 .trace-kind--error { --trace-kind-color: var(--danger); }
 .trace-span__status {
-  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--trace-status-color, var(--border));
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text);
   font-size: var(--font-sm);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.trace-span__status--ok { color: var(--ok); }
-.trace-span__status--error { color: var(--danger); }
-.trace-span__status--blocked { color: var(--warn); }
-.trace-span__status--running { color: var(--signal); }
+.trace-span__status--ok { --trace-status-color: var(--ok); }
+.trace-span__status--error { --trace-status-color: var(--danger); }
+.trace-span__status--blocked { --trace-status-color: var(--warn); }
+.trace-span__status--running { --trace-status-color: var(--signal); }
 .trace-timeline {
   position: relative;
   height: 8px;
