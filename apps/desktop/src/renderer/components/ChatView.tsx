@@ -231,7 +231,52 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // v0.63 (vision channel): image the user clicked to view large
   // (data URL built from the bubble's own base64 — never logged).
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
+  const imagePreviewCloseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const imagePreviewTriggerRef = useRef<HTMLElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!previewImage) return;
+    const previousFocus = imagePreviewTriggerRef.current;
+    imagePreviewCloseButtonRef.current?.focus();
+
+    const handlePreviewKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPreviewImage(null);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const dialog = document.querySelector('[data-testid="image-preview-dialog"]');
+      const focusable = Array.from(
+        dialog?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((element) => !element.hasAttribute('hidden') && element.getAttribute('aria-hidden') !== 'true');
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const focusIsInside = Boolean(dialog?.contains(document.activeElement));
+      if (event.shiftKey && (document.activeElement === first || !focusIsInside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !focusIsInside)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handlePreviewKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handlePreviewKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+      imagePreviewTriggerRef.current = null;
+    };
+  }, [previewImage]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   // v0.59 (UI-2): Stop was pressed while a run is in flight. The button
   // stays disabled until the run settles and status returns to idle.
@@ -1450,12 +1495,15 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                       key={`${att.name ?? 'image'}-${i}`}
                       type="button"
                       className="msg-image-thumb-btn"
-                      onClick={() =>
+                      onClick={() => {
+                        imagePreviewTriggerRef.current = document.activeElement instanceof HTMLElement
+                          ? document.activeElement
+                          : null;
                         setPreviewImage({
                           src: `data:${att.mimeType};base64,${att.data}`,
                           name: att.name ?? t('chat.attachedImageFallback'),
-                        })
-                      }
+                        });
+                      }}
                       title={att.name ?? t('chat.attachedImageFallback')}
                     >
                       <img
@@ -1828,13 +1876,20 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         <div
           className="image-preview-overlay"
           role="dialog"
-          aria-label={previewImage.name}
+          aria-modal="true"
+          aria-labelledby="image-preview-title"
+          data-testid="image-preview-dialog"
           onClick={() => setPreviewImage(null)}
         >
           <div className="image-preview-box" onClick={(e) => e.stopPropagation()}>
             <div className="image-preview-head">
-              <span className="composer-chip-name">{previewImage.name}</span>
-              <button type="button" className="btn secondary" onClick={() => setPreviewImage(null)}>
+              <span id="image-preview-title" className="composer-chip-name">{previewImage.name}</span>
+              <button
+                ref={imagePreviewCloseButtonRef}
+                type="button"
+                className="btn secondary"
+                onClick={() => setPreviewImage(null)}
+              >
                 {t('chat.closeImagePreview')}
               </button>
             </div>
