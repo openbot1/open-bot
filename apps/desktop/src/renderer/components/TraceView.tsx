@@ -282,12 +282,12 @@ export default function TraceView({ onBack, botId }: Props) {
                 // Defence in depth: sanitize every persisted free-text boundary
                 // before it reaches the renderer, even if the core trace was
                 // already sanitized before persistence.
-                const inputSummary = span.inputSummary ? redactTraceError(span.inputSummary) : '';
-                const outputSummary = span.outputSummary ? redactTraceError(span.outputSummary) : '';
-                const errorText = span.error ? redactTraceError(span.error) : '';
+                const inputSummary = span.inputSummary ? redactTraceError(span.inputSummary, t('trace.redactedError')) : '';
+                const outputSummary = span.outputSummary ? redactTraceError(span.outputSummary, t('trace.redactedError')) : '';
+                const errorText = span.error ? redactTraceError(span.error, t('trace.redactedError')) : '';
                 const attributesText = span.attributes
                   ? Object.entries(span.attributes)
-                    .map(([key, value]) => `${key}=${redactTraceError(String(value))}`)
+                    .map(([key, value]) => `${key}=${redactTraceError(String(value), t('trace.redactedError'))}`)
                     .join(' · ')
                   : '';
                 return (
