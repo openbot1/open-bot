@@ -16,7 +16,7 @@ const TRACE_SECRET_ASSIGNMENT_RE =
 export const REDACTED_TRACE_ERROR = 'Sensitive details were hidden for safety.';
 
 /** Redact credential-shaped content from an error before it reaches the UI. */
-export function redactTraceError(value: unknown): string {
+export function redactTraceError(value: unknown, redactedMessage = REDACTED_TRACE_ERROR): string {
   const message = typeof value === 'string' ? value : String(value ?? '');
   if (
     TRACE_CREDENTIAL_RE.test(message)
@@ -25,7 +25,7 @@ export function redactTraceError(value: unknown): string {
     || TRACE_URL_USERINFO_RE.test(message)
     || TRACE_SECRET_ASSIGNMENT_RE.test(message)
   ) {
-    return REDACTED_TRACE_ERROR;
+    return redactedMessage;
   }
   return message;
 }
