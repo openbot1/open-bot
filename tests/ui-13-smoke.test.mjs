@@ -18,8 +18,8 @@
  * - Cron builder: the Automations cron form shows the visual builder
  *   with a plain-language summary; the "Every hour" preset composes
  *   `0 * * * *`.
- * - Bot colour: editing the sample bot and picking the violet swatch
- *   turns its sidebar + chat-header avatar violet (#7c3aed).
+ * - Bot colour: editing the sample bot and picking the moss swatch
+ *   turns its sidebar + chat-header avatar moss (#65724d).
  *
  * No live run is needed (the sample bot has no key); everything here
  * is UI state. Fails on any uncaught renderer exception.
@@ -472,7 +472,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     `hourly summary must say so, got ${JSON.stringify(hourlySummary)}`,
   );
 
-  // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
+  // --- Bot colour: edit the sample bot, pick moss, avatar follows. ---
   // Nolane pass: bot actions live in the row's ⋯ menu.
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="bot-actions"]'); if (!b) return false; b.click(); return true; })()`),
@@ -490,9 +490,9 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     '8 colour swatches in the form',
   );
   assert.equal(
-    await evalJsStrict(`(() => { const s = document.querySelector('.modal [data-color="#7c3aed"]'); if (!s) return false; s.click(); return true; })()`),
+    await evalJsStrict(`(() => { const s = document.querySelector('.modal [data-color="#65724d"]'); if (!s) return false; s.click(); return true; })()`),
     true,
-    'picking the violet swatch',
+    'picking the moss swatch',
   );
   assert.equal(
     await evalJsStrict(`(() => { const b = [...document.querySelectorAll('.modal .btn')].find((el) => el.textContent.trim() === 'Lưu'); if (!b || b.disabled) return false; b.click(); return true; })()`),
@@ -500,9 +500,9 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'saving the bot form',
   );
   await waitFor(
-    `(() => { const av = document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]'); return av && getComputedStyle(av).backgroundColor === 'rgb(124, 58, 237)'; })()`,
+    `(() => { const av = document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]'); return av && getComputedStyle(av).backgroundColor === 'rgb(101, 114, 77)'; })()`,
     15_000,
-    'sidebar avatar to turn violet (#7c3aed)',
+    'sidebar avatar to turn moss (#65724d)',
   );
   const avatarLetter = await evalJsStrict(`document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]')?.textContent ?? ''`);
   assert.equal(avatarLetter, 'T', `avatar must show the bot initial, got ${JSON.stringify(avatarLetter)}`);
@@ -520,7 +520,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`!!document.querySelector('.chat-input textarea')`, 15_000, 'chat to show');
   assert.equal(
     await evalJsStrict(`(() => { const av = document.querySelector('.chat-header .bot-avatar'); return av ? getComputedStyle(av).backgroundColor : null; })()`),
-    'rgb(124, 58, 237)',
+    'rgb(101, 114, 77)',
     'chat header avatar must match the picked colour',
   );
 

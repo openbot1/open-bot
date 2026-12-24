@@ -383,11 +383,13 @@ test('bot colour: 8-colour palette, unknown values fall back, initial letter', (
   assert.equal(new Set(BOT_COLORS).size, 8, 'palette colours must be distinct');
   assert.ok(BOT_COLORS.every((c) => /^#[0-9a-f]{6}$/.test(c)), 'palette entries must be hex colours');
   assert.equal(BOT_COLOR_DEFAULT, BOT_COLORS[0]);
-  assert.equal(isBotColor('#7c3aed'), true);
+  assert.equal(isBotColor('#7c3aed'), false, 'legacy violet is no longer a picker colour');
   assert.equal(isBotColor('#ff0000'), false);
   assert.equal(isBotColor(undefined), false);
-  assert.equal(botColor('#7c3aed'), '#7c3aed');
+  assert.equal(botColor('#7c3aed'), '#65724d', 'legacy violet is migrated to moss');
   assert.equal(botColor('#ff0000'), BOT_COLOR_DEFAULT, 'unknown colours fall back to default');
+  assert.ok(BOT_COLORS.includes('#65724d'), 'the picker offers the Obsidian moss replacement');
+  assert.equal(BOT_COLORS.includes('#7c3aed'), false, 'the picker excludes the legacy violet swatch');
   assert.equal(botColor(undefined), BOT_COLOR_DEFAULT, 'missing colours fall back to default');
   assert.equal(botInitial('Trợ lý mẫu'), 'T');
   assert.equal(botInitial('  ollama bot'), 'O');
