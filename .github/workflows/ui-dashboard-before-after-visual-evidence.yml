@@ -5,6 +5,7 @@ on:
     branches: ["**"]
     paths:
       - "apps/desktop/src/renderer/components/DashboardView.tsx"
+      - "apps/desktop/src/renderer/components/DashboardView.css"
       - "tests/ui-before-after-visual-smoke.test.mjs"
       - ".github/workflows/ui-dashboard-before-after-visual-evidence.yml"
 

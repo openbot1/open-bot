@@ -9,6 +9,7 @@ import test from 'node:test';
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const setup = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
+const fixtureGenerator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
 const fullSuite = workflow.split('\n  platform:')[0];
 const platform = workflow.split('\n  platform:')[1] ?? '';
 const normalizedFullSuite = fullSuite.replace(/\s+/g, ' ');
@@ -49,7 +50,7 @@ function createAptRestoreHarness(options = {}) {
   writeFileSync(sudoPath, sudoScript);
   chmodSync(sudoPath, 0o755);
 
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'soffice', 'bwrap']) {
+  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
     const shim = join(binDir, command);
     writeFileSync(shim, '#!/bin/sh\nexit 0\n');
     chmodSync(shim, 0o755);
@@ -88,7 +89,8 @@ test('authoritative full suite uses eight Linux-only file shards with a 330-minu
   assert.match(fullSuite, /timeout-minutes: 330/);
   assert.match(fullSuite, /fail-fast: false/);
   assert.doesNotMatch(fullSuite, /windows-latest|macos-latest/);
-  assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
+  assert.match(normalizedFullSuite, /xvfb-run -a npm test -- --test-timeout=300000 --test-shard=\$\{\{ matrix\.shard \}\}\/8/);
+  assert.ok(normalizedFullSuite.includes('--test-timeout=300000'), 'slow real-CLI E2E tests receive a bounded five-minute test timeout');
 });
 
 test('Linux full-suite command keeps spec output and adds file-level progress diagnostics', () => {
@@ -98,7 +100,13 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(normalizedFullSuite.includes('--test-reporter-destination=stderr'));
   assert.match(fullSuite, /install-linux-test-deps\.sh/);
   assert.match(fullSuite, /generate-office-test-fixtures\.sh/);
-  assert.ok(setup.includes('libreoffice-writer'));
+  assert.doesNotMatch(setup, /libreoffice|soffice/, 'office PDF fixtures do not require a system office suite');
+  assert.ok(generate.includes('reportlab==5.2.0'));
+  assert.ok(fixtureGenerator.includes('from reportlab.pdfgen import canvas'));
+  assert.match(fixtureGenerator, /pdf_canvas\.showPage\(\)/);
+  assert.doesNotMatch(fixtureGenerator, /soffice|subprocess\.run/);
+  assert.ok(generate.includes('Pillow==13.0.0'));
+  assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(setup.includes('bubblewrap'));
   assert.match(setup, /command -v bwrap/);
   assert.ok(setup.includes('packages.microsoft.com'));

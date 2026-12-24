@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The Linux full suite exercises X11 input, screenshots, video output and office-document conversion.
+# The Linux full suite exercises X11 input, screenshots and video output. Office fixtures are generated with ReportLab.
 # GitHub-hosted Ubuntu images may include a separate Microsoft package feed that is unrelated
 # to these Ubuntu packages and can intermittently return HTTP 403. Hide only that dedicated
 # source during this install, then restore it even when apt-get fails or the script is interrupted.
@@ -96,10 +96,9 @@ run_apt() {
 }
 
 run_apt update
-run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg libreoffice-writer
+run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg
 
 command -v xdotool
 command -v import
 command -v ffmpeg
-command -v soffice
 command -v bwrap

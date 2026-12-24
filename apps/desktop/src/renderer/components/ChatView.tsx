@@ -163,7 +163,27 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
 export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
   const [input, setInput] = useState('');
+  const [contextOpen, setContextOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const followLatestRef = useRef(true);
+  const firstMessageIdRef = useRef(messages[0]?.id ?? null);
+
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+    followLatestRef.current = nearBottom;
+    setShowJumpToLatest(!nearBottom);
+  };
+
+  const jumpToLatest = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    followLatestRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setShowJumpToLatest(false);
+  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -211,7 +231,52 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // v0.63 (vision channel): image the user clicked to view large
   // (data URL built from the bubble's own base64 — never logged).
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
+  const imagePreviewCloseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const imagePreviewTriggerRef = useRef<HTMLElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!previewImage) return;
+    const previousFocus = imagePreviewTriggerRef.current;
+    imagePreviewCloseButtonRef.current?.focus();
+
+    const handlePreviewKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPreviewImage(null);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const dialog = document.querySelector('[data-testid="image-preview-dialog"]');
+      const focusable = Array.from(
+        dialog?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((element) => !element.hasAttribute('hidden') && element.getAttribute('aria-hidden') !== 'true');
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const focusIsInside = Boolean(dialog?.contains(document.activeElement));
+      if (event.shiftKey && (document.activeElement === first || !focusIsInside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !focusIsInside)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handlePreviewKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handlePreviewKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+      imagePreviewTriggerRef.current = null;
+    };
+  }, [previewImage]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   // v0.59 (UI-2): Stop was pressed while a run is in flight. The button
   // stays disabled until the run settles and status returns to idle.
@@ -481,14 +546,21 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // with the health poll.
   const [rtBargeInStats, setRtBargeInStats] = useState<RealtimeBargeInStats | null>(null);
   const rtOnRef = useRef(false);
+  const rtHealthRequestGeneration = useRef(0);
+  const rtHealthBotIdRef = useRef(bot?.id ?? null);
+  rtHealthBotIdRef.current = bot?.id ?? null;
   // v0.96 (Team T5): fetch per-adapter health from main (best-effort
   // — the panel works without it; the IPC may not exist yet in an
   // older main, hence the typeof guard).
   const refreshRtHealth = async () => {
-    if (!bot) return;
-    if (typeof window.openBot.voiceRealtimeHealth !== 'function') return;
+    const botId = bot?.id;
+    if (!botId || typeof window.openBot.voiceRealtimeHealth !== 'function') return;
+    const requestId = ++rtHealthRequestGeneration.current;
+    const isCurrent = () =>
+      rtHealthRequestGeneration.current === requestId && rtHealthBotIdRef.current === botId;
     try {
-      const res = await window.openBot.voiceRealtimeHealth(bot.id);
+      const res = await window.openBot.voiceRealtimeHealth(botId);
+      if (!isCurrent()) return;
       if (res?.ok && res.health && typeof res.health === 'object') {
         setRtHealth(res.health as RealtimeAdapterHealth);
       }
@@ -512,8 +584,25 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   onVoiceErrorRef.current = onVoiceError;
 
   useEffect(() => {
+    const firstMessageId = messages[0]?.id ?? null;
+    if (firstMessageIdRef.current !== firstMessageId) {
+      firstMessageIdRef.current = firstMessageId;
+      followLatestRef.current = true;
+      setShowJumpToLatest(false);
+    }
+  }, [messages]);
+
+  // Preserve the reader's position while they inspect older messages.
+  // Only follow automatically while the viewport remains near the latest turn.
+  useEffect(() => {
     const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (followLatestRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    } else {
+      setShowJumpToLatest(true);
+    }
   }, [messages, toolEvents, status]);
 
   useEffect(() => {
@@ -626,6 +715,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         : () => {};
     return () => {
       alive = false;
+      rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
       offError();
@@ -1252,8 +1342,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
 
   return (
-    <div className="main">
-      <header className="chat-header">
+    <main className="main chat-workbench-main" data-testid="chat-workbench">
+      <header className="chat-header workspace-chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
           {botInitial(bot.name)}
@@ -1263,7 +1353,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           <span className="sub">{bot.providerId} · {bot.model || t('chat.defaultModel')}{sourceLabel ? ` · ${sourceLabel}` : ''}{bot.autoApprove ? ` · ${t('chat.autoApprove')}` : ''}</span>
         </div>
         {(onSwitchModel || ttsAvailable || browserVoices.length > 0) && (
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="chat-header-controls">
             {/* v0.82: TTS voice/rate — only when a real engine exists.
                 v0.83: also shown for the browser-voice fallback (no
                 system engine) — the options are then the browser's
@@ -1319,44 +1409,60 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               </span>
             )}
             {onSwitchModel && (
-              <button className="btn secondary" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
+              <button className="btn secondary chat-model-switch" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
             )}
           </div>
         )}
+        <button
+          type="button"
+          className={'chat-context-toggle' + (contextOpen ? ' active' : '')}
+          data-testid="chat-context-toggle"
+          aria-controls="chat-context-panel"
+          aria-expanded={contextOpen}
+          aria-label={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
+          onClick={() => setContextOpen((value) => !value)}
+          title={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
+        >
+          <Icon name="sliders" size={15} />
+          <span>{contextOpen ? t('chat.hideContext') : t('chat.showContext')}</span>
+        </button>
       </header>
 
+      <div className="chat-workspace-grid">
+        <section className="chat-workspace-primary" aria-label={t('workspace.chat')}>
       {!online && (
         <div className="offline-banner" role="status" data-testid="offline-banner">
           <Icon name="alert" size={16} />
           {t('chat.offline')}
         </div>
       )}
-      <div className="chat-body" ref={bodyRef}>
+      <div className="chat-body-wrap">
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll} role="log" aria-live="polite" aria-relevant="additions text" aria-label={t('workspace.chat')}>
         {messages.length === 0 && (
-          <div className="chat-empty" data-testid="chat-empty">
-            <span
-              className="bot-avatar empty-avatar"
-              style={{ background: botColor(bot.color) }}
-              aria-hidden="true"
-            >
-              {botInitial(bot.name)}
-            </span>
+          <div className="chat-empty-workbench" data-testid="chat-empty">
+            <span className="chat-empty-eyebrow">{t('workspace.emptyStateEyebrow')}</span>
             <h2>{bot.name}</h2>
-            <p>{t('chat.emptyGreeting', { name: bot.name })}</p>
-            <div className="starter-grid">
-              {(['chat.starter1', 'chat.starter2', 'chat.starter3', 'chat.starter4'] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="starter-card"
-                  data-testid="starter-prompt"
-                  disabled={status !== 'idle'}
-                  onClick={() => onSend(t(key))}
-                >
-                  <span>{t(key)}</span>
-                </button>
-              ))}
+            <p>{t('workspace.emptyStateDescription')}</p>
+            <div className="chat-shortcut-hints">
+              <span><kbd>@</kbd>{t('workspace.referenceFiles')}</span>
+              <span><kbd>/</kbd>{t('workspace.slashCommands')}</span>
             </div>
+            <section className="chat-starter-prompts" data-testid="chat-starter-prompts"
+              aria-label={t('workspace.starterPrompts')}>
+              <h3>{t('workspace.starterPrompts')}</h3>
+              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-plan"
+                onClick={() => { onInputChange(t('workspace.starterPromptPlan')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span>{t('workspace.starterPromptPlan')}</span><span aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
+                onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span>{t('workspace.starterPromptReview')}</span><span aria-hidden="true">↗</span>
+              </button>
+              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
+                onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                <span>{t('workspace.starterPromptSummarize')}</span><span aria-hidden="true">↗</span>
+              </button>
+            </section>
           </div>
         )}
         {messages.map((m) => (
@@ -1389,12 +1495,15 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                       key={`${att.name ?? 'image'}-${i}`}
                       type="button"
                       className="msg-image-thumb-btn"
-                      onClick={() =>
+                      onClick={() => {
+                        imagePreviewTriggerRef.current = document.activeElement instanceof HTMLElement
+                          ? document.activeElement
+                          : null;
                         setPreviewImage({
                           src: `data:${att.mimeType};base64,${att.data}`,
                           name: att.name ?? t('chat.attachedImageFallback'),
-                        })
-                      }
+                        });
+                      }}
                       title={att.name ?? t('chat.attachedImageFallback')}
                     >
                       <img
@@ -1547,6 +1656,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               }
             }}
             placeholder={t('chat.inputPlaceholder')}
+            aria-label={t('chat.inputPlaceholder')}
             disabled={status !== 'idle'}
           />
           {autocomplete && (
@@ -1694,19 +1804,92 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         </div>
       )}
       {dictationBusy && <div className="status">{t('voice.dictationTranscribing')}</div>}
+      {showJumpToLatest && (
+        <button
+          className="btn secondary chat-jump-latest"
+          type="button"
+          data-testid="chat-jump-to-latest"
+          onClick={jumpToLatest}
+        >
+          {t('chat.jumpToLatest')}
+        </button>
+      )}
+      </div>
+        </section>
+        <aside className="chat-context-panel" id="chat-context-panel" data-testid="chat-context-panel" hidden={!contextOpen} aria-label={t('workspace.context')}>
+            <div className="chat-context-panel-header">
+              <div>
+                <span className="chat-context-eyebrow">{t('workspace.context')}</span>
+                <h3>{t('workspace.session')}</h3>
+              </div>
+              <span className="chat-context-status">
+                <span className={status === 'idle' ? 'idle' : 'running'} />
+                {status === 'idle' ? t('workspace.idle') : status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}
+              </span>
+            </div>
+            <section className="chat-context-section">
+              <h4>{t('workspace.agent')}</h4>
+              <div className="chat-context-agent">
+                <span className="workspace-agent-avatar" style={{ background: botColor(bot.color) }}>{botInitial(bot.name)}</span>
+                <div><strong>{bot.name}</strong><small>{bot.providerId}</small></div>
+              </div>
+              <dl className="chat-context-facts">
+                <div><dt>{t('workspace.model')}</dt><dd>{bot.model || t('chat.defaultModel')}</dd></div>
+                {sourceLabel && <div><dt>{t('workspace.modelSource')}</dt><dd>{sourceLabel}</dd></div>}
+                <div><dt>{t('workspace.approvalMode')}</dt><dd>{
+                  bot.confirmationPolicy === 'allow-all'
+                    ? t('workspace.approvalAllowAll')
+                    : bot.confirmationPolicy === 'confirm-all' || bot.approvalLevel === 'ask-always'
+                      ? t('workspace.approvalConfirmAll')
+                      : bot.confirmationPolicy === 'confirm-risky'
+                        ? t('workspace.approvalConfirmRisky')
+                        : bot.approvalLevel === 'ask-for-writes'
+                          ? t('workspace.approvalConfirmWrites')
+                          : bot.approvalLevel === 'auto-approve-safe' || bot.autoApprove
+                            ? t('workspace.approvalAutoSafe')
+                            : t('workspace.approvalConfirmRisky')
+                }</dd></div>
+              </dl>
+            </section>
+            <section className="chat-context-section">
+              <h4>{t('workspace.activity')}</h4>
+              <div className="chat-context-metrics">
+                <div><strong>{messages.length}</strong><span>{t('workspace.messageCount')}</span></div>
+                <div><strong>{toolEvents.length}</strong><span>{t('workspace.toolCalls')}</span></div>
+              </div>
+              <div className="chat-context-activity">
+                {toolEvents.length === 0 ? (
+                  <p className="workspace-empty-note">{t('workspace.noRecentActivity')}</p>
+                ) : toolEvents.slice(-5).reverse().map((event) => (
+                  <div className="chat-context-activity-row" key={event.id}>
+                    <span className={event.done ? 'complete' : 'in-progress'} />
+                    <div><strong>{toolLabel(event.call)}</strong><small>{event.done ? (event.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}</small></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </aside>
+      </div>
       {/* v0.63 (vision channel): click a thumbnail to view the image
           large. Click the backdrop or the button to close. */}
       {previewImage && (
         <div
           className="image-preview-overlay"
           role="dialog"
-          aria-label={previewImage.name}
+          aria-modal="true"
+          aria-labelledby="image-preview-title"
+          data-testid="image-preview-dialog"
           onClick={() => setPreviewImage(null)}
         >
           <div className="image-preview-box" onClick={(e) => e.stopPropagation()}>
             <div className="image-preview-head">
-              <span className="composer-chip-name">{previewImage.name}</span>
-              <button type="button" className="btn secondary" onClick={() => setPreviewImage(null)}>
+              <span id="image-preview-title" className="composer-chip-name">{previewImage.name}</span>
+              <button
+                ref={imagePreviewCloseButtonRef}
+                type="button"
+                className="btn secondary"
+                onClick={() => setPreviewImage(null)}
+              >
                 {t('chat.closeImagePreview')}
               </button>
             </div>
@@ -1714,6 +1897,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

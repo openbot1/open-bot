@@ -33,6 +33,8 @@ const SLACK_MESSAGE_SLUGS = [
 ];
 type ActionKind = 'run-agent' | 'run-tool' | 'create-task' | 'notify';
 
+const RUNNING_FEEDBACK_MIN_MS = 320;
+
 function asAutomation(value: unknown): AutomationLike | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as AutomationLike;
@@ -60,15 +62,15 @@ function asRunList(value: unknown): AutomationRunLike[] {
   return out;
 }
 
-type HistoryStatusFilter = 'all' | 'ok' | 'error' | 'skipped' | 'running';
+type HistoryStatusFilter = 'all' | 'ok' | 'error' | 'skipped';
 
-/** One row of the run-history tab: a stored run, or a run in flight. */
+/** One row of the run-history tab: a settled outcome from the run store. */
 interface HistoryRow {
   id: string;
   automationId: string;
   startedAt: string;
   finishedAt?: string;
-  status: 'ok' | 'error' | 'skipped' | 'running';
+  status: 'ok' | 'error' | 'skipped';
   trigger?: string;
   output?: string;
   error?: string;
@@ -122,9 +124,9 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const [historyAutomationFilter, setHistoryAutomationFilter] = useState('all');
   const [historyStatusFilter, setHistoryStatusFilter] = useState<HistoryStatusFilter>('all');
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  // Runs started from this view whose IPC call has not returned yet.
-  // Stored runs only appear after a run finishes, so in-flight runs are
-  // shown from this ephemeral map (startedAt = when the click happened).
+  // In-flight UI state is kept separately from the history ledger.
+  // This map drives live running counts and prevents duplicate Run Now
+  // actions; it is never rendered as a historical row.
   const [running, setRunning] = useState<Record<string, string>>({});
   // Synchronous reservation closes the double-click window before React commits disabled UI.
   const runningAutomationIdsRef = useRef(new Set<string>());
@@ -523,12 +525,18 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
 
   const runNow = async (a: AutomationLike) => {
     if (!a.enabled || !reserveAutomationRun(a.id)) return;
+    const startedAt = Date.now();
     try {
       await window.openBot.runAutomationNow(a.id);
       await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('automations.loadError'));
     } finally {
+      // Keep the optimistic live row visible long enough to be perceived.
+      // Local notify automations can resolve within one renderer paint; without
+      // a short floor the running announcement flashes out before it is read.
+      const remaining = RUNNING_FEEDBACK_MIN_MS - (Date.now() - startedAt);
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
       releaseAutomationRun(a.id);
     }
   };
@@ -824,26 +832,16 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   const automationName = (automationId: string): string =>
     automations.find((a) => a.id === automationId)?.name ?? automationId;
 
-  /** History rows: stored runs plus one synthetic row per in-flight run.
-   * The store now also writes a `running` record at start for every
-   * source (scheduler/webhook/event/run-now), so a synthetic row is
-   * only added when no stored `running` record exists yet for that
-   * automation — otherwise the same run would show twice. */
-  const storedRunningAutomationIds = new Set(
-    allRuns.filter((r) => r.status === 'running').map((r) => r.automationId),
-  );
-  const historyRows: HistoryRow[] = [
-    ...Object.entries(running)
-      .filter(([automationId]) => !storedRunningAutomationIds.has(automationId))
-      .map(([automationId, startedAt]): HistoryRow => ({
-        id: `running:${automationId}`,
-        automationId,
-        startedAt,
-        status: 'running',
-        trigger: automations.find((a) => a.id === automationId)?.trigger.kind,
-      })),
-    ...allRuns.map((r): HistoryRow => ({ ...r })),
-  ].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+  // Run history is a ledger of settled outcomes. Active executions remain
+  // visible in the live runtime summary and their Run controls, not as rows
+  // mixed into the historical ledger.
+  const historyRows: HistoryRow[] = allRuns
+    .filter(
+      (run): run is AutomationRunLike & { status: 'ok' | 'error' | 'skipped' } =>
+        run.status !== 'running',
+    )
+    .map((run): HistoryRow => ({ ...run }))
+    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 
   const visibleHistoryRows = historyRows.filter(
     (row) =>
@@ -852,13 +850,38 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   );
 
   const selectedRun = historyRows.find((row) => row.id === selectedRunId) ?? null;
+  const enabledAutomationCount = automations.filter((automation) => automation.enabled).length;
+  const runningAutomationCount = new Set([
+    ...allRuns.filter((run) => run.status === 'running').map((run) => run.automationId),
+    ...Object.keys(running),
+  ]).size;
+
+  // Active executions are operational state, not historical outcomes.
+  // Render persisted scheduler runs and optimistic local runs in one live
+  // list, deduplicating by automation while the IPC event catches up.
+  const liveRunRows = (() => {
+    const rows = allRuns
+      .filter((run) => run.status === 'running')
+      .map((run) => ({
+        id: run.id,
+        automationId: run.automationId,
+        startedAt: run.startedAt,
+      }));
+    const persistedAutomationIds = new Set(rows.map((run) => run.automationId));
+    for (const [automationId, startedAt] of Object.entries(running)) {
+      if (!persistedAutomationIds.has(automationId)) {
+        rows.push({ id: `local:${automationId}`, automationId, startedAt });
+      }
+    }
+    return rows.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  })();
 
   const selectedBot = bots.find((b) => b.id === botId) ?? null;
 
   return (
-    <div className="panel automation-workspace">
+    <main className="panel automation-workspace" aria-labelledby="automation-workspace-heading">
       <div className="automation-workspace-header">
-        <h2 className="automation-workspace-title">{t('automations.title')}</h2>
+        <h2 id="automation-workspace-heading" className="automation-workspace-title">{t('automations.title')}</h2>
         <button className="btn secondary" onClick={onBack}>{t('automations.back')}</button>
       </div>
       <div className="automation-workspace-toolbar">
@@ -906,6 +929,66 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           {seeding ? t('skills.loading') : t('automations.seedSamples')}
         </button>
       </div>
+      <section
+        className="automation-runtime-strip"
+        data-testid="automation-runtime-summary"
+        aria-label={t('automations.title')}
+      >
+        <div className="automation-runtime-stat" data-testid="automation-runtime-stat-enabled">
+          <span className="automation-runtime-stat__label">{t('automations.enabled')}</span>
+          <strong className="automation-runtime-stat__value">{enabledAutomationCount}</strong>
+        </div>
+        <div className="automation-runtime-stat" data-testid="automation-runtime-stat-running">
+          <span className="automation-runtime-stat__label">{t('automations.runStatus.running')}</span>
+          <strong className="automation-runtime-stat__value" aria-live="polite" aria-atomic="true">{runningAutomationCount}</strong>
+        </div>
+        <div className="automation-runtime-stat" data-testid="automation-runtime-stat-history">
+          <span className="automation-runtime-stat__label">{t('automations.historyTab')}</span>
+          <strong className="automation-runtime-stat__value">{historyRows.length}</strong>
+        </div>
+      </section>
+      {liveRunRows.length > 0 && (
+        <section
+          className="automation-live-runs"
+          data-testid="automation-live-runs"
+          role="region"
+          aria-labelledby="automation-live-runs-title"
+        >
+          <div className="automation-live-runs__header">
+            <h3 id="automation-live-runs-title">{t('automations.runStatus.running')}</h3>
+            <span className="automation-live-runs__count">{liveRunRows.length}</span>
+          </div>
+          <ul
+            className="automation-live-runs__list"
+            data-testid="automation-live-run-list"
+            aria-live="polite"
+            aria-relevant="additions removals"
+            aria-atomic="false"
+          >
+            {liveRunRows.map((run) => {
+              const startedAt = new Date(run.startedAt);
+              const startedAtText = Number.isFinite(startedAt.getTime())
+                ? startedAt.toLocaleString(locale)
+                : run.startedAt;
+              return (
+                <li
+                  key={run.id}
+                  className="automation-live-run-row"
+                  data-testid="automation-live-run-row"
+                  data-automation-id={run.automationId}
+                >
+                  <span className="automation-live-run-row__indicator" aria-hidden="true" />
+                  <strong className="automation-live-run-row__name">{automationName(run.automationId)}</strong>
+                  <span className="automation-live-run-row__status">{runStatusText('running')}</span>
+                  <time dateTime={Number.isFinite(startedAt.getTime()) ? run.startedAt : undefined}>
+                    {startedAtText}
+                  </time>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {seedMessage && (
         <p className="success" data-testid="automations-seed-message">{seedMessage}</p>
       )}
@@ -924,6 +1007,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
 
       {bots.length > 0 && (
         <div className="field">
+          <label htmlFor="automation-bot">{t('automations.botSelectLabel')}</label>
           <select
             id="automation-bot"
             value={botId ?? ''}
@@ -1259,6 +1343,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         const isRunning = Boolean(
           running[a.id] || allRuns.some((run) => run.automationId === a.id && run.status === 'running'),
         );
+        const settledRuns = (runs[a.id] ?? []).filter((run) => run.status !== 'running');
         return (
         <section key={a.id} className="card">
           <h3>{a.name}</h3>
@@ -1465,11 +1550,11 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
               {t('automations.delete')}
             </button>
           </div>
-          {(runs[a.id]?.length ?? 0) > 0 && (
+          {settledRuns.length > 0 && (
             <div>
               <h4>{t('automations.runsTitle')}</h4>
               <ul className="task-list">
-                {runs[a.id].map((r) => {
+                {settledRuns.map((r) => {
                   const detail = (r.output ?? r.error ?? '').slice(0, 200);
                   return (
                     <li key={r.id} title={r.output ?? r.error ?? ''}>
@@ -1536,7 +1621,6 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
                 <option value="ok">{t('automations.runStatus.ok')}</option>
                 <option value="error">{t('automations.runStatus.error')}</option>
                 <option value="skipped">{t('automations.runStatus.skipped')}</option>
-                <option value="running">{t('automations.runStatus.running')}</option>
               </select>
             </label>
           </div>
@@ -1628,6 +1712,6 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           }}
         />
       )}
-    </div>
+    </main>
   );
 }

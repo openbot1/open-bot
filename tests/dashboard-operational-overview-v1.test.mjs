@@ -14,55 +14,90 @@ const STYLES = readFileSync(
   'utf8',
 );
 
-test('interactive dashboard metrics use native, labelled buttons', () => {
-  assert.match(COMPONENT, /<button[\s\S]*?className="dashboard-card dashboard-card--action"/);
-  assert.match(COMPONENT, /aria-label=\{/);
-  assert.match(COMPONENT, /card\.label/);
-  assert.match(COMPONENT, /card\.value/);
-  assert.match(COMPONENT, /onClick=\{card\.onClick\}/);
-  assert.match(COMPONENT, /<article[^>]*className="dashboard-card"/);
-  assert.doesNotMatch(COMPONENT, /<div[^>]*data-testid="dashboard-card"[^>]*onClick=/);
+test('interactive Dashboard resource actions use native, labelled buttons', () => {
+  assert.match(COMPONENT, /<button[\s\S]*?className="dashboard-resource dashboard-resource--action"/);
+  assert.match(COMPONENT, /aria-label=\{[\s\S]*?resource\.label[\s\S]*?resource\.value/);
+  assert.match(COMPONENT, /onClick=\{resource\.onClick\}/);
+  assert.match(COMPONENT, /data-resource=\{resource\.id\}/);
+  assert.match(COMPONENT, /<div key=\{resource\.id\} className="dashboard-resource"/);
+  assert.doesNotMatch(COMPONENT, /data-testid="dashboard-card"/);
 });
 
-test('dashboard exposes a named main landmark and announces loading state', () => {
+test('Dashboard exposes a named main landmark and announces loading state', () => {
   assert.match(COMPONENT, /<main[^>]*aria-labelledby="dashboard-heading"/);
   assert.match(COMPONENT, /<h2 id="dashboard-heading">/);
   assert.match(COMPONENT, /role="status" aria-live="polite"/);
 });
 
-test('per-bot metrics remain a semantic table in a keyboard-scrollable region', () => {
+test('operational metrics and resource counters are distinct, named regions', () => {
+  assert.match(COMPONENT, /data-testid="dashboard-primary-metrics"/);
+  assert.match(COMPONENT, /data-testid="dashboard-resource-rail"/);
+  assert.match(COMPONENT, /data-testid="dashboard-metric"/);
+  assert.match(COMPONENT, /data-testid="dashboard-resource"/);
+  for (const metric of ['bots', 'runs', 'tokens', 'tools', 'errors']) {
+    assert.ok(COMPONENT.includes("id: '" + metric + "'"), 'metric exists: ' + metric);
+  }
+  for (const resource of ['memory', 'router', 'connected', 'automations']) {
+    assert.ok(COMPONENT.includes("id: '" + resource + "'"), 'resource exists: ' + resource);
+  }
+  assert.doesNotMatch(COMPONENT, /dashboard-card/);
+});
+
+test('per-agent workload remains a semantic table in a keyboard-scrollable region', () => {
   assert.match(COMPONENT, /role="region" tabIndex=\{0\} aria-label=\{t\('dashboard\.perBotToday'\)\}/);
   assert.match(COMPONENT, /<table className="dashboard-table">/);
   assert.match(COMPONENT, /<th scope="col"/);
   assert.match(COMPONENT, /className="dashboard-bot-link"/);
+  assert.match(COMPONENT, /onClick=\{\(\) => onOpenBot\(row\.botId\)\}/);
 });
 
-test('dashboard presentation does not rely on per-element inline styles', () => {
+test('top-tool distribution and empty state report only recorded local events', () => {
+  assert.match(COMPONENT, /stats\.topToolsToday\.map/);
+  assert.match(COMPONENT, /className="dashboard-tool-track"/);
+  assert.match(COMPONENT, /data-testid="dashboard-tool-empty"/);
+  assert.match(COMPONENT, /t\('dashboard\.noToolCallsToday'\)/);
+  assert.match(COMPONENT, /onOpenEventLog/);
+  assert.doesNotMatch(COMPONENT, /WebSocket|EventSource|fetch\(/);
+});
+
+test('Dashboard date follows the active application locale', () => {
+  assert.match(COMPONENT, /import \{ useLocale, useT \} from '\.\.\/i18n\/useT';/);
+  assert.match(COMPONENT, /const locale = useLocale\(\)/);
+  assert.match(COMPONENT, /new Intl\.DateTimeFormat\(locale, \{ dateStyle: 'full' \}\)/);
+  assert.doesNotMatch(COMPONENT, /DateTimeFormat\(undefined/);
+});
+
+test('Dashboard uses existing local sources and no per-element inline styles', () => {
+  for (const method of ['getUsage', 'getHarnessThreadLog', 'getMemoryStatus', 'getComposioState', 'listAutomations']) {
+    assert.ok(COMPONENT.includes("'" + method + "'"), 'existing local source ' + method + ' remains');
+  }
+  assert.match(COMPONENT, /aggregateDashboard\(/);
   assert.doesNotMatch(COMPONENT, /\bstyle=\{/);
   assert.match(COMPONENT, /import '\.\/DashboardView\.css';/);
 });
 
-test('KPI cards use responsive auto-fit layout and usable narrow-screen columns', () => {
-  assert.match(STYLES, /grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(100%, 188px\), 1fr\)\)/);
-  assert.match(STYLES, /@media \(max-width: 520px\)/);
-  assert.match(STYLES, /@media \(max-width: 360px\)/);
+test('metric rails use responsive desktop and phone layouts', () => {
+  assert.match(STYLES, /\.dashboard-primary-metrics\s*\{[\s\S]*?grid-template-columns:\s*repeat\(5, minmax\(0, 1fr\)\)/);
+  assert.match(STYLES, /\.dashboard-resource-rail\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(STYLES, /@media \(max-width: 680px\)/);
+  assert.match(STYLES, /\.dashboard-primary-metrics\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(STYLES, /\.dashboard-resource-rail\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(STYLES, /overflow-x:\s*auto/);
 });
 
 test('keyboard focus, reduced motion and forced-colors modes are explicitly styled', () => {
-  assert.match(STYLES, /\.dashboard-card--action:focus-visible/);
+  assert.match(STYLES, /\.dashboard-resource--action:focus-visible/);
+  assert.match(STYLES, /\.dashboard-bot-link:focus-visible/);
   assert.match(STYLES, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(STYLES, /@media \(forced-colors: active\)/);
   assert.match(STYLES, /outline-color: Highlight/);
 });
 
-test('dashboard cards and sections use application theme tokens', () => {
-  assert.match(STYLES, /border-top:\s*1px solid var\(--border\)/); // Obsidian hairline stat strip
+test('Dashboard uses application theme tokens and Paper-readable loading text', () => {
+  assert.match(STYLES, /border-(?:top|right|bottom):\s*1px solid var\(--border\)/);
   assert.match(STYLES, /background:\s*var\(--bg-panel\)/);
   assert.match(STYLES, /color:\s*var\(--text\)/);
   assert.match(STYLES, /color:\s*var\(--text-dim\)/);
-});
-
-test('loading status uses primary ink on the chat surface in the Paper theme', () => {
   const loadingRule = STYLES.match(/\.dashboard-view__loading\s*\{([^}]+)\}/);
   assert.ok(loadingRule, 'loading state has a scoped style rule');
   assert.match(loadingRule[1], /color:\s*var\(--text\)/);

@@ -253,7 +253,11 @@ test('AutomationsView: history tab with filters, rows and detail', () => {
   assert.match(automationsSrc, /t\('automations\.historyTriggerInput'\)/, 'trigger input shown in detail');
   assert.match(automationsSrc, /t\('automations\.historyDuration'\)/, 'duration shown in detail');
   assert.match(automationsSrc, /setAllRuns\(all\.slice\(0, 100\)\)/, 'history shows the newest 100 runs');
-  assert.match(automationsSrc, /status: 'running'/, 'in-flight runs get a synthetic running row');
+  assert.match(automationsSrc, /const historyRows: HistoryRow\[\] = allRuns/, 'history is derived from stored run outcomes only');
+  assert.match(automationsSrc, /run\.status !== 'running'/, 'running executions are excluded from history rows');
+  assert.doesNotMatch(automationsSrc, /id: `running:\$\{automationId\}`/, 'no synthetic running history row is constructed');
+  assert.match(automationsSrc, /data-testid="automation-runtime-stat-running"/, 'live run count has its own runtime summary');
+  assert.match(automationsSrc, /aria-busy=\{isRunning\}/, 'Run Now remains locked while its automation is active');
   assert.match(automationsSrc, /onClick=\{\(\) => setSelectedRunId\(row\.id\)\}/, 'clicking a row opens its detail');
   assert.ok(!vietnamese.test(automationsSrc), 'no hard-coded Vietnamese in AutomationsView');
 });

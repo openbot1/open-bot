@@ -36,10 +36,21 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - name: Checkout
+      - name: Checkout exact PR/source head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR/source head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -71,12 +82,14 @@ jobs:
         run: bash .github/scripts/generate-office-test-fixtures.sh
 
       # Node's native shard selection splits test files, not estimated runtime.
-      # The progress reporter exposes the last started file; it does not rebalance shards.
-      # Split an individually oversized test file or add a reviewed time-balanced manifest
-      # if any one file can still exceed this job's 330-minute limit.
+      # Some CLI end-to-end test files spawn the built CLI several times; under CI
+      # CPU contention they legitimately exceed Node's short default test budget.
+      # Bound each test at five minutes (also matching the CLI subprocess cap) while
+      # retaining the 330-minute job cap and all full-suite/platform coverage.
       - name: Test (Linux, under xvfb, eight file shards)
         run: >-
           xvfb-run -a npm test --
+          --test-timeout=300000
           --test-shard=${{ matrix.shard }}/8
           --test-reporter=spec
           --test-reporter=./scripts/ci/test-file-progress-reporter.mjs
@@ -91,10 +104,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - name: Checkout
+      - name: Checkout exact PR/source head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR/source head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4

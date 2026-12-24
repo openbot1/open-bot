@@ -53,12 +53,26 @@ test('PAT GitHub E2E uses an isolated Chromium-assigned CDP endpoint', () => {
   assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
   assert.ok(source.includes('childStderr'));
   assert.ok(source.includes('signalAppProcessTree'));
+  assert.ok(source.includes("const mockServer = http.createServer"), 'the PAT E2E starts a local fake GitHub API server');
+  assert.ok(source.includes("OPENBOT_GITHUB_API_BASE: \`http://127.0.0.1:\${mockPort}\`"), 'the Electron profile is configured to use only the isolated local GitHub mock');
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 300'), false);
 });
 
 test('BotDescription renderer E2E uses an isolated Chromium-assigned CDP endpoint and captures launch diagnostics', () => {
   const source = readFileSync(path.join(repoRoot, 'tests/bot-description-v077-renderer.test.mjs'), 'utf8');
+  assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
+  assert.ok(source.includes('childStderr'));
+  assert.ok(source.includes('signalAppProcessTree'));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 200'), false);
+});
+
+test('Tasks and Marketplace renderer E2E uses an isolated Chromium-assigned CDP endpoint and captures launch diagnostics', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/tasks-badge-marketplace-preview-v077-renderer.test.mjs'), 'utf8');
   assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
   assert.ok(source.includes("'--remote-debugging-port=0'"));
   assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
@@ -81,3 +95,17 @@ test('Computers renderer E2E uses an isolated Chromium-assigned CDP endpoint and
   assert.equal(source.includes('process.pid % 200'), false);
 });
 
+test('MCP Marketplace renderer smoke uses an isolated Chromium-assigned CDP endpoint and bounded process cleanup', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/mcp-marketplace-view-v067a-smoke.test.mjs'), 'utf8');
+  const declarationIndex = source.indexOf("const xdgDir = fs.mkdtempSync(");
+  const profileIndex = source.indexOf("const cdpUserDataDir = path.join(xdgDir, 'electron-cdp-profile')");
+  assert.ok(declarationIndex >= 0 && profileIndex > declarationIndex, 'XDG temp directory must be initialized before the CDP profile path');
+  assert.ok(source.includes("import { readDevToolsPort } from './cdp-active-port.mjs'"));
+  assert.ok(source.includes("'--remote-debugging-port=0'"));
+  assert.ok(source.includes("'--user-data-dir=' + cdpUserDataDir"));
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir)'));
+  assert.ok(source.includes('childStderr'));
+  assert.ok(source.includes('signalAppProcessTree'));
+  assert.equal(source.includes('CDP_PORT'), false);
+  assert.equal(source.includes('process.pid % 300'), false);
+});

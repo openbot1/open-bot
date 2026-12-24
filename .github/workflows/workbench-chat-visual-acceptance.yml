@@ -1,0 +1,96 @@
+name: Workbench Chat full-screen visual and interaction acceptance
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/App.tsx"
+      - "apps/desktop/src/renderer/components/ChatView.tsx"
+      - "apps/desktop/src/renderer/components/Sidebar.tsx"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/workbench-chat-visual-acceptance-v1.test.mjs"
+      - ".github/workflows/workbench-chat-visual-acceptance.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-chat-visual-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: real Electron Chat workbench at desktop and phone sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify checkout is the exact pull request head
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          expected="${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $expected"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Electron runtime binary
+        run: node node_modules/electron/install.js
+      - name: Verify synchronized versions
+        run: npm run version:check
+      - name: Build workspace packages
+        run: npm run build
+      - name: Verify hosted Linux virtual display
+        shell: bash
+        run: |
+          command -v xvfb-run
+          command -v Xvfb
+          xvfb-run -a sh -c 'test -n "$DISPLAY"'
+      - name: Exercise primary workbench and capture full-screen Chat evidence
+        env:
+          UI_VISUAL_EVIDENCE: "1"
+        run: xvfb-run -a node --test tests/workbench-chat-visual-acceptance-v1.test.mjs
+      - name: Verify every desktop and phone capture plus manifest
+        if: always()
+        shell: bash
+        run: |
+          directory="artifacts/ui-acceptance/workbench-chat"
+          for file in \
+            "workbench-chat-empty-starter-prompts-1440x900.png" \
+            "workbench-command-palette-desktop-1440x900.png" \
+            "workbench-chat-desktop-1440x900.png" \
+            "workbench-chat-desktop-inspector-1440x900.png" \
+            "workbench-chat-mobile-collapsed-390x844.png" \
+            "workbench-chat-mobile-expanded-390x844.png" \
+            "workbench-chat-mobile-inspector-390x844.png" \
+            "workbench-chat-accessibility-tree.json" \
+            "workbench-chat-manifest.json"
+          do
+            test -s "$directory/$file" || {
+              echo "::error::Missing full-screen workbench evidence: $file"
+              exit 1
+            }
+          done
+      - name: Upload full-screen Chat screenshots and interaction manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-chat-full-screen-evidence
+          path: artifacts/ui-acceptance/workbench-chat/*
+          if-no-files-found: error
+          retention-days: 14
