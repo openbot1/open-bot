@@ -8252,6 +8252,7 @@
   "trace.noSpans": "此追踪暂无跨度。",
   "trace.notFound": "未找到追踪记录。",
   "trace.output": "输出",
+  "trace.redactedError": "为确保安全，敏感信息已隐藏。",
   "trace.refresh": "刷新",
   "trace.run": "运行",
   "trace.spanCount": "{count} 个跨度",
