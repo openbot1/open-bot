@@ -106,6 +106,16 @@ test('Trace labels are localized in all six bundled locales', () => {
   }
 });
 
+test('Trace count and duration labels use natural Spanish and French wording', () => {
+  const es = JSON.parse(readFileSync(path.join(REPO, 'apps/desktop/src/renderer/i18n/locales/es.json'), 'utf8'));
+  const fr = JSON.parse(readFileSync(path.join(REPO, 'apps/desktop/src/renderer/i18n/locales/fr.json'), 'utf8'));
+  assert.equal(es['trace.count'], '{count} trazas');
+  assert.equal(es['trace.spanCount'], '{count} tramos');
+  assert.equal(es['trace.totalTime'], 'tiempo total {time}');
+  assert.equal(fr['trace.tokens'], '{count} jetons');
+  assert.equal(fr['trace.totalTime'], 'durée totale {time}');
+});
+
 test('Trace inspector preserves local trace IPC and visible loading/error semantics', () => {
   assert.ok(VIEW.includes("'traces:list'"));
   assert.ok(VIEW.includes("'traces:get'"));
