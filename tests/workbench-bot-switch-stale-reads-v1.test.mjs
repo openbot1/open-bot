@@ -67,4 +67,8 @@ test('bot selection transition invalidates all pending sidebar and history reads
   }
   assert.ok(effect.indexOf('historyLoadSeq.current += 1;') < effect.indexOf('if (!selectedBotId) return;'),
     'in-flight history is invalidated even when switching to the no-bot state');
+  assert.ok(effect.includes('selectedThreadIdRef.current = null;'));
+  assert.ok(effect.includes('setSelectedThreadId(null);'));
+  assert.ok(effect.indexOf('selectedThreadIdRef.current = null;') < effect.indexOf('void (async () => {'),
+    'the prior bot thread is cleared before the replacement thread list is requested');
 });
