@@ -181,7 +181,7 @@ test.after(async () => {
   assert.equal(pageExceptions.length, 0, 'Dashboard renderer threw: ' + pageExceptions.slice(0, 3).join('\n'));
 });
 
-test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Memory', { skip: !hasDisplay }, async () => {
+test('real Electron Dashboard renders the local runtime console and keyboard-opens Memory', { skip: !hasDisplay }, async () => {
   await waitFor('!!document.querySelector(".onboarding")', 30_000, 'first-run onboarding');
   assert.equal(
     await evalJs('(() => { const button = document.querySelector(".onboarding .row button.btn"); if (!button || button.disabled) return false; button.click(); return true; })()'),
@@ -190,28 +190,43 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
   );
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")', 30_000, 'chat after sample bot creation');
 
-  assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open sidebar navigation');
-  await waitFor('!!document.querySelector("[data-testid=\\"sidebar-nav-dropdown\\"]")', 10_000, 'sidebar navigation menu');
+  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open sidebar navigation');
+  await waitFor('!!document.querySelector("[data-testid=\\\"workspace-nav-scroll\\\"]")', 10_000, 'sidebar navigation menu');
   assert.equal(
-    await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\"dashboard\\"]"); if (!item) return false; item.click(); return true; })()'),
+    await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\\"dashboard\\\"]"); if (!item) return false; item.click(); return true; })()'),
     true,
     'open Dashboard from the sidebar',
   );
-  await waitFor('document.querySelectorAll("[data-testid=\\"dashboard-card\\"]").length === 9', 30_000, 'nine populated Dashboard KPI cards');
+  await waitFor(
+    'document.querySelectorAll("[data-testid=\\\"dashboard-metric\\\"]").length === 5'
+      + ' && document.querySelectorAll("[data-testid=\\\"dashboard-resource\\\"]").length === 4',
+    30_000,
+    'five operational metrics and four resource counters',
+  );
 
   const semantics = await evalJs('(() => {'
-    + 'const cards = [...document.querySelectorAll("[data-testid=\\"dashboard-card\\"]")];'
-    + 'const actions = cards.filter((card) => card.classList.contains("dashboard-card--action"));'
-    + 'return { cards: cards.length, actionButtons: actions.length,'
-    + 'allActionsAreButtons: actions.every((card) => card.tagName === "BUTTON" && card.getAttribute("aria-label")),'
-    + 'staticCardsAreArticles: cards.filter((card) => !card.classList.contains("dashboard-card--action")).every((card) => card.tagName === "ARTICLE") };'
+    + 'const metrics = [...document.querySelectorAll("[data-testid=\\\"dashboard-metric\\\"]")];'
+    + 'const resources = [...document.querySelectorAll("[data-testid=\\\"dashboard-resource\\\"]")];'
+    + 'const actions = resources.filter((item) => item.tagName === "BUTTON");'
+    + 'return { metrics: metrics.length, metricValuesNamed: metrics.every((item) => !!item.querySelector("strong") && !!item.querySelector("span")),'
+    + 'resources: resources.length, actionButtons: actions.length,'
+    + 'allActionsNamed: actions.every((item) => item.getAttribute("aria-label") && item.dataset.resource),'
+    + 'staticResourcesAreDivs: resources.filter((item) => item.tagName !== "BUTTON").every((item) => item.tagName === "DIV"),'
+    + 'legacyKpiCards: document.querySelectorAll(".dashboard-card").length,'
+    + 'toolPanel: !!document.querySelector(".dashboard-operations-section--tools"),'
+    + 'agentPanel: !!document.querySelector(".dashboard-operations-section--agents") };'
     + '})()');
   assert.deepEqual(semantics, {
-    cards: 9,
+    metrics: 5,
+    metricValuesNamed: true,
+    resources: 4,
     actionButtons: 3,
-    allActionsAreButtons: true,
-    staticCardsAreArticles: true,
-  }, 'KPI actions and display-only metrics use the expected native semantics');
+    allActionsNamed: true,
+    staticResourcesAreDivs: true,
+    legacyKpiCards: 0,
+    toolPanel: true,
+    agentPanel: true,
+  }, 'operational console exposes honest metrics, action semantics and distinct tool/agent workspaces');
 
   if (process.env.UI_VISUAL_EVIDENCE === '1') {
     await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
@@ -255,29 +270,38 @@ test('real Electron Dashboard renders responsive KPI cards and keyboard-opens Me
   assert.ok(collapsedThreadButton.title, 'collapsed new-thread action retains its tooltip');
   assert.equal(collapsedThreadButton.buttonFits, true, 'collapsed new-thread action does not wrap or overflow');
   assert.equal(collapsedThreadButton.withinSidebar, true, 'collapsed new-thread action fits inside the icon rail');
+
   const layout = await evalJs('(() => {'
-    + 'const grid = document.querySelector(".dashboard-card-grid");'
-    + 'if (!grid) return null;'
-    + 'return { columns: getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length,'
-    + 'gridFits: grid.scrollWidth <= grid.clientWidth, gridWidth: grid.clientWidth };'
+    + 'const metrics = document.querySelector(".dashboard-primary-metrics");'
+    + 'const resources = document.querySelector(".dashboard-resource-rail");'
+    + 'const root = document.querySelector("[data-testid=\\\"dashboard-view\\\"]");'
+    + 'if (!metrics || !resources || !root) return null;'
+    + 'return { metricColumns: getComputedStyle(metrics).gridTemplateColumns.trim().split(/\\s+/).length,'
+    + 'resourceColumns: getComputedStyle(resources).gridTemplateColumns.trim().split(/\\s+/).length,'
+    + 'metricsFit: metrics.scrollWidth <= metrics.clientWidth,'
+    + 'resourcesFit: resources.scrollWidth <= resources.clientWidth,'
+    + 'rootOverflow: root.scrollWidth > root.clientWidth };'
     + '})()');
-  assert.ok(layout && layout.columns === 2, '390px KPI grid should use two columns; got ' + JSON.stringify(layout));
-  assert.equal(layout.gridFits, true, 'KPI cards must not overflow their grid at 390px: ' + JSON.stringify(layout));
+  assert.ok(layout && layout.metricColumns === 2, '390px metrics use two columns: ' + JSON.stringify(layout));
+  assert.equal(layout.resourceColumns, 2, '390px resources use two columns: ' + JSON.stringify(layout));
+  assert.equal(layout.metricsFit, true, 'primary metrics fit the phone rail: ' + JSON.stringify(layout));
+  assert.equal(layout.resourcesFit, true, 'resource counters fit the phone rail: ' + JSON.stringify(layout));
+  assert.equal(layout.rootOverflow, false, 'Dashboard has no page-level horizontal overflow at 390px: ' + JSON.stringify(layout));
   await captureVisualEvidence('dashboard-operational-mobile-390.png');
 
-  // The first action KPI is Memory blocks. Ensure the Electron window
-  // owns input focus before sending a native CDP key sequence.
+  // Memory is the first resource action. Use native keyboard activation
+  // so the accessible action contract is verified in the real renderer.
   assert.equal(await cdp.ensureFocus(), true, 'Electron page receives OS focus before keyboard input');
   assert.equal(
-    await evalJs('(() => { const button = document.querySelector("button.dashboard-card--action"); if (!button) return false; button.focus(); return document.activeElement === button; })()'),
+    await evalJs('(() => { const button = document.querySelector("button.dashboard-resource--action[data-resource=\\\"memory\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()'),
     true,
-    'first KPI action receives keyboard focus',
+    'Memory resource action receives keyboard focus',
   );
   await evalJs('(() => {'
     + 'window.__dashboardKeyboardTrace = [];'
     + 'for (const type of ["keydown", "keypress", "keyup", "click"]) {'
     + 'document.addEventListener(type, (event) => {'
-    + 'const action = event.target?.closest?.(".dashboard-card--action");'
+    + 'const action = event.target?.closest?.(".dashboard-resource--action");'
     + 'if (action) window.__dashboardKeyboardTrace.push({ type, key: event.key, code: event.code, tag: event.target.tagName, defaultPrevented: event.defaultPrevented });'
     + '}, true);'
     + '}'

@@ -202,8 +202,8 @@ test('smoke: history tab auto-refreshes when a run is triggered outside the view
   );
 
   // Open Automations from the nav menu.
-  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu');
-  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
+  assert.equal(await evalJs(`(() => { const details = document.querySelector('[data-testid="workspace-tools"]'); const summary = details?.querySelector('summary'); if (!details || !summary) return false; if (!details.open) summary.click(); return true; })()`), true, 'opening the native tools disclosure');
+  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="automations"]'); if (!b) return false; b.click(); return true; })()`),
     true,

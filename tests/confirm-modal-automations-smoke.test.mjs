@@ -3,16 +3,18 @@
  * REAL Electron app under xvfb.
  *
  * Drives the Automations screen in the production build:
- * - Creates a notify automation through the UI, runs it now, and checks
- *   the new "Run history" tab lists the run (status ok) and the detail
- *   panel shows its log text (`Notified: ...`).
+ * - Creates a notify automation through the UI, clicks Run Now, and
+ *   captures the real optimistic Live runs row before the local action
+ *   settles; checks its landmark/list semantics and aria-busy control.
+ * - Verifies the "Run history" tab lists the settled run (status ok)
+ *   and the detail panel shows its log text (`Notified: ...`).
  * - Deletes the automation: the in-app confirm modal opens (no native
  *   dialog); Cancel leaves the automation in place; confirming deletes
  *   it. This is the behavioural check for ConfirmModal — Cancel runs
  *   nothing, Confirm runs the action.
  *
- * No live run is needed (a notify action needs no provider); everything
- * here is UI state. Fails on any uncaught renderer exception.
+ * The notify action needs no provider, so this exercises real local UI
+ * state without external credentials. Fails on renderer exceptions.
  *
  * Skips when there is no DISPLAY — same convention as the other smokes.
  *
@@ -210,6 +212,13 @@ async function launchApp() {
   await connectCdp();
 }
 
+async function captureScreenshot(fileName) {
+  const result = await cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, fileName), Buffer.from(result.data, 'base64'));
+}
+
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   pending.clear();
@@ -221,7 +230,7 @@ async function quitApp() {
   await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
-async function waitFor(expression, timeoutMs, label) {
+async function waitFor(expression, timeoutMs, label, intervalMs = 300) {
   const deadline = Date.now() + timeoutMs;
   let last = null;
   while (Date.now() < deadline) {
@@ -231,7 +240,7 @@ async function waitFor(expression, timeoutMs, label) {
     } catch {
       // Page busy / reloading — keep polling.
     }
-    await sleep(300);
+    await sleep(intervalMs);
   }
   throw new Error(`timed out waiting for: ${label} (last value: ${JSON.stringify(last)})`);
 }
@@ -290,14 +299,24 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
 
   // Open Automations from the nav menu.
-  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu');
-  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
+  assert.equal(await evalJs(`(() => { const details = document.querySelector('[data-testid="workspace-tools"]'); const summary = details?.querySelector('summary'); if (!details || !summary) return false; if (!details.open) summary.click(); return true; })()`), true, 'opening the native tools disclosure');
+  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="automations"]'); if (!b) return false; b.click(); return true; })()`),
     true,
     'picking Automations in the menu',
   );
   await waitFor(`!!document.querySelector('#automation-name')`, 15_000, 'automation create form');
+
+  const initialAutomationsAx = await captureAccessibilityTree('initial');
+  const selectedBotLabel = await evalJs(
+    `document.querySelector('label[for="automation-bot"]')?.textContent?.trim() ?? ''`,
+  );
+  assert.ok(selectedBotLabel, 'the selected-bot selector has visible localized label text');
+  assert.ok(
+    initialAutomationsAx.some((node) => node.role === 'combobox' && node.name === selectedBotLabel),
+    'the selected-bot combobox name in Chromium AX matches its visible localized label',
+  );
 
   // Create a notify automation (defaults: interval trigger, notify action).
   assert.equal(await typeInto('#automation-name', 'Smoke Notify'), true, 'typing the automation name');
@@ -393,11 +412,50 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
     }, null, 2) + '\n');
   }
 
-  // Trigger one real notification and verify the history path. The synchronous
-  // duplicate reservation is covered by the dedicated source-level regression
-  // test; this fast notify action is intentionally not used as a timing-sensitive
-  // busy-state fixture.
+  // Prime CDP screenshot capture before the short-lived running state starts.
+  if (process.env.A11Y_EVIDENCE === '1') await cdpCall('Page.enable');
+  // Click the real Run Now control, then wait for React to commit the
+  // optimistic running state while the real IPC request is in flight.
   assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
+  const liveRunEvidence = await waitFor(`(() => {
+    const button = document.querySelector('[data-testid="automation-run-now"]');
+    const region = document.querySelector('[data-testid="automation-live-runs"]');
+    const list = document.querySelector('[data-testid="automation-live-run-list"]');
+    const row = document.querySelector('[data-testid="automation-live-run-row"]');
+    if (!button || !region || !list || !row) return null;
+    return {
+      regionRole: region.getAttribute('role'),
+      regionLabelledBy: region.getAttribute('aria-labelledby'),
+      listLive: list.getAttribute('aria-live'),
+      listRelevant: list.getAttribute('aria-relevant'),
+      rowName: row.querySelector('.automation-live-run-row__name')?.textContent?.trim() ?? null,
+      rowStatus: row.querySelector('.automation-live-run-row__status')?.textContent?.trim() ?? null,
+      automationId: row.getAttribute('data-automation-id'),
+      runButtonBusy: button.getAttribute('aria-busy'),
+      runButtonDisabled: button.disabled,
+    };
+  })()`, 5000, 'the React-rendered Live runs row while the real IPC request is pending', 20);
+  // Capture immediately, before the fast notify action can settle and remove the live row.
+  if (process.env.A11Y_EVIDENCE === '1') await captureScreenshot('automations-live-run-desktop.png');
+  assert.equal(liveRunEvidence.regionRole, 'region', 'Live runs has a named landmark');
+  assert.equal(liveRunEvidence.regionLabelledBy, 'automation-live-runs-title', 'Live runs landmark has a visible heading');
+  assert.equal(liveRunEvidence.listLive, 'polite', 'live execution updates are announced politely');
+  assert.equal(liveRunEvidence.listRelevant, 'additions removals', 'live list announces execution arrival and completion');
+  assert.equal(liveRunEvidence.rowName, 'Smoke Notify', 'the live row names the active automation');
+  assert.ok(liveRunEvidence.rowStatus, 'the live row exposes a readable running status');
+  assert.ok(liveRunEvidence.automationId, 'the live row exposes its automation identity');
+  assert.equal(liveRunEvidence.runButtonBusy, 'true', 'Run Now exposes aria-busy during execution');
+  assert.equal(liveRunEvidence.runButtonDisabled, true, 'Run Now is disabled during execution');
+  if (process.env.A11Y_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'automations-live-run-dom.json'), JSON.stringify({
+      headSha: process.env.A11Y_HEAD_SHA ?? null,
+      source: 'real Electron renderer over Chromium DevTools Protocol',
+      method: 'real Run Now UI click followed by 20ms CDP polling for the React-committed optimistic running DOM; no bridge mocking',
+      evidence: liveRunEvidence,
+    }, null, 2) + '\n');
+  }
   await pressKey('End', 35);
   await waitFor(
     `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
@@ -413,8 +471,17 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   const rowText = await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.textContent ?? ''`);
   assert.ok(rowText.includes('Smoke Notify'), `history row names the automation, got: ${rowText}`);
   const matchingRunRows = await evalJs(`[...document.querySelectorAll('[data-testid="run-history-row"]')]
-    .filter((row) => row.textContent.includes('Smoke Notify')).length`);
-  assert.equal(matchingRunRows, 1, 'second activation while busy must not create a duplicate run record');
+    .filter((row) => row.textContent.includes('Smoke Notify'))
+    .map((row) => ({
+      id: row.getAttribute('data-run-id'),
+      status: row.getAttribute('data-run-status'),
+      text: row.textContent.trim(),
+    }))`);
+  assert.equal(
+    matchingRunRows.length,
+    1,
+    `one click must produce exactly one history row; got ${JSON.stringify(matchingRunRows)}`,
+  );
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.tagName`),
     'BUTTON',

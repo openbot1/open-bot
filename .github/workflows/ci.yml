@@ -36,10 +36,21 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - name: Checkout
+      - name: Checkout exact PR/source head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR/source head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -91,10 +102,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - name: Checkout
+      - name: Checkout exact PR/source head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR/source head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4

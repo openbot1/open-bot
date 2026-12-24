@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Generate the real office fixtures for tests/read-file-office-v087.test.mjs.
 
-Run with the venv that has openpyxl, pillow, pikepdf, msoffcrypto:
+Run with the venv that has openpyxl, pillow, pikepdf, msoffcrypto and reportlab:
   /tmp/venv-crypto/bin/python tests/fixtures/gen-office-v087.py
 
 Outputs (all small, committed to tests/fixtures/):
   read-file-v087-sample.docx   heading + paragraph + 2x3 table + page 2
-  read-file-v087-sample.pdf    the same DOCX converted by LibreOffice (2 pages)
+  read-file-v087-sample.pdf    standards-compliant two-page ReportLab text PDF
   read-file-v087-sample.xlsx   2 sheets (Summary, Details) via openpyxl
   read-file-v087-scanned.pdf   image-only page (no text layer) via pikepdf
   read-file-v087-corrupt.{pdf,docx,xlsx}
   read-file-v087-encrypted.{pdf,docx,xlsx}  password "test123" (see below)
 
 The DOCX is a minimal valid OOXML zip (hand-written document.xml) — it
-opens in LibreOffice and Word; the PDF is produced from it by LibreOffice
-so the PDF has a real-world structure instead of a hand-built one. The
+is exercised independently by Mammoth. The PDF is a standards-compliant,
+two-page text-bearing file generated with ReportLab, so PDF.js is tested
+against an ordinary PDF without requiring a full office suite on every
+Linux CI shard. The
 password-protected files use pikepdf (PDF, Standard security handler) and
 msoffcrypto-tool (OOXML, agile encryption) — the same formats real apps
 produce. Fixture passwords are the literal string "test123" and are only
@@ -49,7 +51,7 @@ DOCUMENT = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 
 def build_document_xml():
-    # Enough filler lines that the LibreOffice PDF spills onto a second page.
+    # Keep a sizeable multi-paragraph document for DOCX extraction.
     filler = "".join(
         f'<w:p><w:r><w:t>Filler line {n} to push the document onto a second page.</w:t></w:r></w:p>\n'
         for n in range(1, 61)
@@ -65,23 +67,44 @@ def write_docx(path):
 
 
 def main():
-    import subprocess
     import msoffcrypto
     import openpyxl
     import pikepdf
     from PIL import Image, ImageDraw
+    from reportlab.lib.pagesizes import letter
+    from reportlab.pdfgen import canvas
 
     docx = os.path.join(HERE, "read-file-v087-sample.docx")
     write_docx(docx)
 
-    # PDF: the same DOCX converted by LibreOffice (real-world structure,
-    # 2 pages because the DOCX has a page break).
+    # PDF: a standards-compliant two-page PDF with a real text layer.
+    # This exercises PDF.js without installing a full office suite on every shard.
     pdf = os.path.join(HERE, "read-file-v087-sample.pdf")
-    subprocess.run(
-        ["soffice", "--headless", "--convert-to", "pdf", "--outdir", HERE, docx],
-        check=True, capture_output=True, text=True,
-    )
-    assert os.path.exists(pdf), "LibreOffice did not produce the sample PDF"
+    pdf_canvas = canvas.Canvas(pdf, pagesize=letter, pageCompression=1, invariant=1)
+    pdf_canvas.setTitle("Open-Bot Office Fixture")
+    pdf_canvas.setAuthor("open-bot test fixtures")
+    pdf_canvas.setFont("Helvetica-Bold", 18)
+    pdf_canvas.drawString(72, 720, "Open-Bot Office Fixture")
+    pdf_canvas.setFont("Helvetica-Bold", 14)
+    pdf_canvas.drawString(72, 690, "Section One")
+    pdf_canvas.setFont("Helvetica", 10)
+    pdf_canvas.drawString(72, 660, "Hello from the DOCX fixture. This paragraph tests plain text extraction.")
+    pdf_canvas.drawString(72, 644, "Xin chao open-bot - Vietnamese text survives extraction.")
+    pdf_canvas.drawString(72, 620, "Name | Value")
+    pdf_canvas.drawString(72, 604, "Alpha | 1")
+    pdf_canvas.drawString(72, 588, "Beta | 2")
+    pdf_canvas.setFont("Helvetica", 8)
+    y = 565
+    for number in range(1, 61):
+        pdf_canvas.drawString(72, y, f"Filler line {number} to exercise PDF text extraction.")
+        y -= 8
+    pdf_canvas.showPage()
+    pdf_canvas.setFont("Helvetica-Bold", 16)
+    pdf_canvas.drawString(72, 720, "Page Two")
+    pdf_canvas.setFont("Helvetica", 11)
+    pdf_canvas.drawString(72, 690, "Second page content for the PDF test.")
+    pdf_canvas.showPage()
+    pdf_canvas.save()
 
     # XLSX: 2 sheets via openpyxl.
     wb = openpyxl.Workbook()

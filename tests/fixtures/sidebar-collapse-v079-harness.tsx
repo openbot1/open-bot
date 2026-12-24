@@ -1,19 +1,13 @@
 /**
- * Harness entry for tests/sidebar-collapse-v079-renderer.test.mjs.
+ * Real-component Electron harness for the persistent workspace sidebar.
  *
- * Bundled with esbuild and mounted in a bare Electron window — no
- * main process, no preload. `__mountSidebar(collapsed)` mounts the
- * real `Sidebar` with two bots (one running, one with a pending
- * approval) in expanded or collapsed mode, so the test can check the
- * icon rail: names visible when expanded, hidden when collapsed, and
- * the avatar still selects the bot while collapsed.
- *
- * The mock data holds no secret and no real account. The sidebar reads
- * the real vi.json through useT (default locale is vi).
+ * Mounts the actual Sidebar in Chromium with two sample agents and one
+ * conversation. Every meaningful navigation / conversation action records
+ * a callback event so the renderer test can verify behavior, not just markup.
  */
 import { createRoot, type Root } from 'react-dom/client';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
-import type { BotConfigLike } from '../../apps/desktop/src/renderer/types';
+import type { BotConfigLike, ThreadView } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
 
@@ -22,6 +16,28 @@ const BOTS: BotConfigLike[] = [
   { id: 'bot-b', name: 'Bot B', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
 ];
 
+const THREADS: ThreadView[] = [
+  {
+    id: 'thread-a',
+    botId: 'bot-a',
+    title: 'Conversation A',
+    titleCustom: true,
+    messageCount: 3,
+    createdAt: '2026-12-22T12:00:00.000Z',
+    updatedAt: '2026-12-22T12:05:00.000Z',
+  },
+];
+
+type SidebarCall = { type: string; [key: string]: unknown };
+type HarnessWindow = Window & {
+  __selectedBot?: string | null;
+  __sidebarCalls?: SidebarCall[];
+  __mountSidebar?: (collapsed: boolean) => boolean;
+};
+
+const record = (type: string, fields: Record<string, unknown> = {}) => {
+  (window as HarnessWindow).__sidebarCalls?.push({ type, ...fields });
+};
 const noop = () => undefined;
 
 function mountSidebar(collapsed: boolean): boolean {
@@ -31,51 +47,74 @@ function mountSidebar(collapsed: boolean): boolean {
     root.unmount();
     root = null;
   }
-  (window as unknown as { __selectedBot: string | null }).__selectedBot = null;
+  const harness = window as HarnessWindow;
+  harness.__selectedBot = null;
+  harness.__sidebarCalls = [];
   root = createRoot(el);
   root.render(
     <Sidebar
+      activeView="chat"
+      onOpenChat={() => record('openChat')}
       bots={BOTS}
       selectedBotId="bot-a"
       onSelect={(id) => {
-        (window as unknown as { __selectedBot: string | null }).__selectedBot = id;
+        harness.__selectedBot = id;
+        record('selectBot', { botId: id });
       }}
-      onCreate={noop}
-      onEdit={noop}
-      onDelete={noop}
-      onClone={noop}
+      onCreate={() => record('createBot')}
+      onEdit={(bot) => record('editBot', { botId: bot.id })}
+      onDelete={(bot) => record('deleteBot', { botId: bot.id })}
+      onClone={(bot) => record('cloneBot', { botId: bot.id })}
       botMeta={{ 'bot-b': { pinned: true, unread: true } }}
-      onTogglePin={noop}
-      onToggleHide={noop}
-      onCopyConversationId={noop}
-      onOpenDashboard={noop}
-      onOpenPlanner={noop}
-      onOpenSettings={noop}
-      onOpenMarketplace={noop}
-      onOpenMcpMarketplace={noop}
+      onTogglePin={(id) => record('togglePin', { botId: id })}
+      onToggleHide={(id) => record('toggleHide', { botId: id })}
+      onCopyConversationId={(id) => record('copyConversationId', { botId: id })}
+      onOpenDashboard={() => record('openDashboard')}
+      onOpenPlanner={() => record('openPlanner')}
+      onOpenSettings={() => record('openSettings')}
+      onOpenMarketplace={() => record('openMarketplace')}
+      onOpenMcpMarketplace={() => record('openMcpMarketplace')}
       onOpenMcpApps={noop}
       onOpenMcpTasks={noop}
+      onOpenMcpTasksMonitor={noop}
+      onOpenDoctorTeam={noop}
       onOpenA2a={noop}
       onOpenTeam={noop}
       onOpenComputers={noop}
       onOpenFleet={noop}
+      onOpenAcpControl={noop}
+      onOpenAgentTeams={noop}
+      onOpenAgentTeamsV2={noop}
+      onOpenAgentTeamsV3={noop}
+      onOpenFleetConsole={noop}
+      onOpenBotMarketplace={noop}
+      onOpenPluginMarketplace={noop}
       onOpenGroupChat={noop}
+      onOpenChannels={noop}
       onOpenSkills={noop}
       onOpenMemory={noop}
-      onOpenCanvas={noop}
+      onOpenCanvas={() => record('openCanvas')}
       onOpenAutomations={noop}
       onOpenTools={noop}
       onOpenInternetData={noop}
       onOpenEventLog={noop}
+      onOpenVoiceSessions={noop}
+      onOpenEventStream={noop}
+      onOpenEvalHarness={noop}
+      onOpenEvalV111={noop}
+      onOpenEvalFleet={noop}
+      onOpenRunLog={noop}
+      onOpenAgUi={noop}
+      onOpenHarness2={noop}
       onOpenConnectedApps={noop}
-      threads={[]}
-      selectedThreadId={null}
+      threads={THREADS}
+      selectedThreadId="thread-a"
       threadSearchResults={null}
-      onSelectThread={noop}
-      onCreateThread={noop}
-      onRenameThread={noop}
-      onDeleteThread={noop}
-      onSearchThreads={noop}
+      onSelectThread={(id) => record('selectThread', { threadId: id })}
+      onCreateThread={() => record('createThread')}
+      onRenameThread={(id, title) => record('renameThread', { threadId: id, title })}
+      onDeleteThread={(id) => record('deleteThread', { threadId: id })}
+      onSearchThreads={(query) => record('searchThreads', { query })}
       runningBotIds={new Set(['bot-a'])}
       pendingCounts={{ 'bot-b': 2 }}
       collapsed={collapsed}
@@ -85,4 +124,4 @@ function mountSidebar(collapsed: boolean): boolean {
   return true;
 }
 
-(window as unknown as { __mountSidebar: (c: boolean) => boolean }).__mountSidebar = mountSidebar;
+(window as HarnessWindow).__mountSidebar = mountSidebar;

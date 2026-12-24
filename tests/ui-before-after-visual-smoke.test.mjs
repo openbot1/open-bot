@@ -132,14 +132,36 @@ async function openRoute() {
   await waitFor('!document.querySelector(".onboarding") && !!document.querySelector(".chat-input textarea")',
     30_000, 'chat after sample-bot creation');
 
-  let opened = await clickTestId('sidebar-nav-menu');
-  if (!opened) {
-    opened = await evalJs('(() => { const b = [...document.querySelectorAll("button")].find(x => /menu/i.test(x.textContent)); if (!b || b.disabled) return false; b.click(); return true; })()');
+  // The baseline is the PR's actual base checkout. For #679 this is
+  // main's legacy sidebar; for a stacked child such as #682 it is already
+  // the replacement workbench. Select the navigation contract by inspecting
+  // the rendered DOM rather than assuming every "-before" image is legacy.
+  const baselineCapture = PREFIX.endsWith('-before');
+  const hasWorkspaceShell = !!await evalJs('!!document.querySelector(".workspace-sidebar")');
+  const useLegacyNavigation = baselineCapture && !hasWorkspaceShell;
+  let navRoot;
+  if (useLegacyNavigation) {
+    assert.equal(await clickTestId('sidebar-nav-menu'), true, 'open legacy baseline navigation');
+    await waitFor(
+      '!!document.querySelector("[data-testid=\\\"sidebar-nav-dropdown\\\"]")',
+      10_000,
+      'legacy baseline navigation dropdown',
+    );
+    navRoot = '[data-testid="sidebar-nav-dropdown"]';
+  } else {
+    assert.equal(await clickTestId('workspace-tools-toggle'), true, 'open Tools & destinations');
+    await waitFor(
+      'document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
+      10_000,
+      'native Tools & destinations disclosure',
+    );
+    navRoot = '[data-testid="workspace-nav-scroll"]';
   }
-  assert.equal(opened, true, 'open sidebar navigation');
-  await waitFor('!!document.querySelector("[data-testid=\\\"sidebar-nav-dropdown\\\"]")', 10_000, 'sidebar navigation dropdown');
-  assert.equal(await evalJs('(() => { const item = document.querySelector("[data-nav-key=\\\"' + ROUTE + '\\\"]"); if (!item) return false; item.click(); return true; })()'),
-    true, 'navigate to ' + ROUTE);
+  assert.equal(
+    await evalJs('(() => { const item = document.querySelector(' + JSON.stringify(navRoot + ' [data-nav-key="' + ROUTE + '"]') + '); if (!item) return false; item.click(); return true; })()'),
+    true,
+    'navigate to ' + ROUTE,
+  );
   if (ROUTE === 'dashboard') {
     await waitFor('!!document.querySelector("[data-testid=\\\"dashboard-view\\\"]")', 30_000, 'Dashboard route');
   } else {
@@ -161,6 +183,25 @@ async function capture(fileName, width, height, mobile) {
   await cdp.cdpCall('Page.enable');
   const result = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   assert.ok(result?.data, 'Chromium screenshot bytes must exist for ' + fileName);
+
+  // The replacement workbench starts with a genuinely collapsed mobile drawer.
+  // Verify the ARIA state matches visibility, then exercise open/close before
+  // leaving the captured viewport. The legacy main-before shell is unaffected.
+  if (mobile) {
+    const hasWorkbenchDrawer = await evalJs('!!document.querySelector(".workspace-sidebar")');
+    if (hasWorkbenchDrawer) {
+      assert.equal(await evalJs('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded")'), 'false', 'collapsed mobile drawer announces collapsed state');
+      assert.equal(await evalJs('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0'), false, 'collapsed mobile drawer does not consume viewport space');
+      await evalJs('(() => { document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.click(); return true; })()');
+      await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"', 3_000, 'mobile drawer to expand');
+      assert.equal(await evalJs('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0'), true, 'expanded mobile drawer reveals the controlled routes');
+      assert.ok(await evalJs('document.querySelectorAll(".workspace-primary-nav .workspace-nav-row").length >= 7'), 'expanded mobile drawer exposes all primary routes');
+      await evalJs('(() => { document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.click(); return true; })()');
+      await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"', 3_000, 'mobile drawer to collapse');
+      assert.equal(await evalJs('document.getElementById("workspace-sidebar-scroll")?.getClientRects().length > 0'), false, 'collapsed mobile drawer hides the controlled routes again');
+    }
+  }
+
   const outputDir = path.join(HARNESS_REPO, 'artifacts', 'ui-acceptance', 'before-after');
   fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(path.join(outputDir, fileName), Buffer.from(result.data, 'base64'));

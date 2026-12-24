@@ -1,10 +1,9 @@
 /**
  * CDP smoke for UI-13 (v0.61) — the REAL Electron app under xvfb.
  *
- * Drives the new UI in the production build:
- * - Nav menu: the sidebar bottom is ONE "⋯ Menu" button; opening it
- *   lists all 10 destinations; picking Settings opens Settings and
- *   closes the menu.
+ * Drives the replacement workbench in the production build:
+ * - Persistent workspace navigation, separate agent/conversation lists,
+ *   a searchable tools directory, and the collapsible chat context inspector.
  * - Manual theme: Settings → General → theme select Dark sets
  *   `data-theme="dark"` on <html> and survives a reload; Light sets
  *   `data-theme="light"`.
@@ -19,8 +18,8 @@
  * - Cron builder: the Automations cron form shows the visual builder
  *   with a plain-language summary; the "Every hour" preset composes
  *   `0 * * * *`.
- * - Bot colour: editing the sample bot and picking the violet swatch
- *   turns its sidebar + chat-header avatar violet (#7c3aed).
+ * - Bot colour: editing the sample bot and picking the moss swatch
+ *   turns its sidebar + chat-header avatar moss (#65724d).
  *
  * No live run is needed (the sample bot has no key); everything here
  * is UI state. Fails on any uncaught renderer exception.
@@ -202,42 +201,65 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat to appear after sample-bot creation',
   );
 
-  // --- Nav menu: one button, 27 destinations, pick Settings. ---
-  // v0.90a (Đội G): thêm 'eventlog' (harness event log) → 13 → 14.
-  // v0.95 (merge): thêm 'internet-data' (Đội D1) + 'memory' (Đội D4) → 14 → 16.
-  // v0.96 (merge): thêm 'channels' (Đội T4) + 'dashboard' + 'plans' (Đội T6) → 16 → 19.
-  // v0.97 (merge): thêm 'agui' (Đội T3) + 'harness2' (Đội T5) → 19 → 21.
-  // v0.98 (merge): thêm 'mcp-apps' (T6) + 'mcp-tasks' (T6) → 21 → 23.
-  // v1.02 (merge): thêm 'bot-marketplace' + 'fleet-console' + 'plugin-marketplace' (Đội T6) → 24 → 27.
-  // v1.03 (merge): thêm 'eval-harness' + 'event-stream' (Đội T6, observability UI) → 27 → 29.
-  // v1.06 (merge): thêm 'doctor-team' + 'mcp-tasks-monitor' (Đội T5) → 29 → 31.
-  // v1.09 (merge): thêm 'agent-teams' (Đội T1) → 32 → 33.
-  // v1.10 (merge): thêm 'agent-teams-v2' (Đội T3) → 33 → 34.
-  // v1.11 (merge): thêm 'agent-teams-v3' (Đội T3) + 'eval-v111' (Đội T2) → 35 → 37.
-  // v1.12 (merge): thêm 'acp-control' (Đội T4) → 37 → 38.
-  assert.equal(
-    await evalJsStrict(`document.querySelectorAll('.sidebar > button.btn.secondary').length`),
-    0,
-    'no loose nav buttons left at the sidebar bottom',
+  // --- Workbench shell: persistent primary navigation + functional tool directory. ---
+  assert.equal(await evalJsStrict(`!!document.querySelector('[data-testid="app-shell"]')`), true, 'desktop app shell has its stable root selector');
+  await waitFor(
+    `!!document.querySelector('[data-testid="chat-context-panel"]') && document.querySelector('[data-testid="chat-context-panel"]').hidden === true && document.querySelector('[data-testid="chat-context-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'chat context inspector starts collapsed to preserve the reading workspace',
   );
-  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu');
-  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
-  const navKeys = await evalJsStrict(`[...document.querySelectorAll('[data-testid="sidebar-nav-dropdown"] [data-nav-key]')].map((b) => b.getAttribute('data-nav-key')).sort().join(',')`);
+  assert.equal(
+    await evalJsStrict(`document.querySelectorAll('[data-workspace-nav]').length`),
+    7,
+    'seven primary workspaces remain persistently visible',
+  );
+  assert.equal(
+    await evalJsStrict(`document.querySelector('[data-testid="workspace-tools"]') !== null`),
+    true,
+    'tools and destinations directory is present',
+  );
+  assert.equal(
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="chat-context-toggle"]'); if (!b || b.getAttribute('aria-expanded') !== 'false') return false; b.click(); return true; })()`),
+    true,
+    'collapsed context panel can be opened from the header',
+  );
+  await waitFor(`document.querySelector('[data-testid="chat-context-panel"]')?.hidden === false`, 10_000, 'context panel to open');
+  assert.equal(
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="chat-context-toggle"]'); if (!b || b.getAttribute('aria-expanded') !== 'true') return false; b.click(); return true; })()`),
+    true,
+    'context panel can be hidden from the header',
+  );
+  await waitFor(`document.querySelector('[data-testid="chat-context-panel"]')?.hidden === true`, 10_000, 'context panel to hide');
+  assert.equal(
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="chat-context-toggle"]'); if (!b || b.getAttribute('aria-expanded') !== 'false') return false; b.click(); return true; })()`),
+    true,
+    'context panel can be restored from the header',
+  );
+  await waitFor(`document.querySelector('[data-testid="chat-context-panel"]')?.hidden === false`, 10_000, 'context panel to reopen');
+
+  const navKeys = await evalJsStrict(`(() => {
+    const toggle = document.querySelector('[data-testid="workspace-tools-toggle"]');
+    const tools = toggle?.closest('details');
+    if (!toggle || !tools) return '';
+    if (!tools.open) toggle.click();
+    if (!tools.open) return '';
+    return [...document.querySelectorAll('[data-nav-key]')].map((b) => b.getAttribute('data-nav-key')).sort().join(',');
+  })()`);
   assert.equal(
     navKeys,
-    'a2a,acp-control,agent-teams,agent-teams-v2,agent-teams-v3,agui,automations,bot-marketplace,canvas,channels,computers,connected-apps,dashboard,doctor-team,eval-fleet,eval-harness,eval-v111,event-stream,eventlog,fleet,fleet-console,group,harness2,internet-data,marketplace,mcp,mcp-apps,mcp-tasks,mcp-tasks-monitor,memory,plans,plugin-marketplace,runlog,settings,skills,team,tools,voice-sessions',
-    `dropdown must list all 38 destinations, got ${navKeys}`, // v1.08 (Đội T5): + voice-sessions view; v1.06 (Đội T5): + doctor-team + mcp-tasks-monitor views
+    'a2a,acp-control,agent-teams,agent-teams-v2,agent-teams-v3,agui,automations,bot-marketplace,canvas,channels,chat,computers,connected-apps,dashboard,doctor-team,eval-fleet,eval-harness,eval-v111,event-stream,eventlog,fleet,fleet-console,group,harness2,internet-data,marketplace,mcp,mcp-apps,mcp-tasks,mcp-tasks-monitor,memory,plans,plugin-marketplace,runlog,settings,skills,team,tools,voice-sessions',
+    'all 38 destinations plus Chat are available without the retired grouped dropdown',
   );
   assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('[data-nav-key="settings"]'); if (!b) return false; b.click(); return true; })()`),
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-workspace-nav="settings"]'); if (!b) return false; b.click(); return true; })()`),
     true,
-    'picking Settings in the menu',
+    'opening Settings from the persistent workspace navigation',
   );
   await waitFor(`!!document.querySelector('[data-testid="theme-select"]')`, 15_000, 'Settings General tab with the theme select');
   assert.equal(
-    await evalJsStrict(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`),
-    false,
-    'menu must close after picking a destination',
+    await evalJsStrict(`document.querySelector('[data-workspace-nav="settings"]')?.getAttribute('aria-current')`),
+    'page',
+    'active workspace destination is programmatically identified',
   );
 
   // --- Theme: Dark applies + survives reload; Light applies. ---
@@ -259,12 +281,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'dark',
     'theme choice must be stored in localStorage',
   );
-  assert.equal(await clickButtonByText('⋯ Menu'), true, 'reopening the nav menu');
-  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to reopen');
   assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('[data-nav-key="settings"]'); if (!b) return false; b.click(); return true; })()`),
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-workspace-nav="settings"]'); if (!b) return false; b.click(); return true; })()`),
     true,
-    'picking Settings again',
+    'reopening Settings from persistent workspace navigation',
   );
   await waitFor(`!!document.querySelector('[data-testid="theme-select"]')`, 15_000, 'theme select again');
   assert.equal(await setSelect('[data-testid="theme-select"]', 'light'), true, 'choosing Light');
@@ -283,6 +303,50 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   // --- Palette: Ctrl+K → filter to a screen → Enter opens it. ---
   assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'dispatching Ctrl+K');
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open on Ctrl+K');
+  await waitFor(`document.querySelectorAll('.command-palette .palette-item').length > 0`, 10_000, 'palette results to render');
+  const paletteVisual = await evalJsStrict(`(() => {
+    const rows = [...document.querySelectorAll('.command-palette .palette-item')];
+    const active = document.querySelector('.command-palette .palette-item.active');
+    return {
+      count: rows.length,
+      icons: rows.filter((row) => !!row.querySelector('.palette-item-main > svg.icon[aria-hidden="true"]')).length,
+      activeBackground: active ? getComputedStyle(active).backgroundColor : '',
+      placeholderOpacity: getComputedStyle(document.querySelector('.command-palette-input'), '::placeholder').opacity,
+    };
+  })()`);
+  assert.ok(paletteVisual.count > 0, 'Command Palette renders real results');
+  assert.equal(paletteVisual.icons, paletteVisual.count, 'every result uses the shared decorative SVG icon');
+  assert.notEqual(paletteVisual.activeBackground, 'rgb(37, 99, 235)', 'selected result is not Tailwind blue');
+  assert.notEqual(paletteVisual.activeBackground, 'rgb(79, 140, 255)', 'selected result is not generic bright blue');
+  assert.equal(paletteVisual.placeholderOpacity, '1', 'palette placeholder keeps full-contrast opacity');
+  if (process.env.OBSIDIAN_PALETTE_EVIDENCE === '1') {
+    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'obsidian-signal-palette');
+    fs.mkdirSync(dir, { recursive: true });
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
+    await sleep(250);
+    const desktopGeometry = await evalJsStrict(`(() => { const r = document.querySelector('.command-palette').getBoundingClientRect(); return { left: r.left, right: r.right, viewport: window.innerWidth }; })()`);
+    assert.ok(desktopGeometry.left >= 0 && desktopGeometry.right <= desktopGeometry.viewport,
+      'desktop palette stays inside its viewport: ' + JSON.stringify(desktopGeometry));
+    const desktop = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(dir, 'command-palette-desktop-1440x900.png'), Buffer.from(desktop.data, 'base64'));
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+    });
+    await sleep(250);
+    const mobileGeometry = await evalJsStrict(`(() => { const r = document.querySelector('.command-palette').getBoundingClientRect(); return { left: r.left, right: r.right, viewport: window.innerWidth }; })()`);
+    assert.ok(mobileGeometry.left >= 0 && mobileGeometry.right <= mobileGeometry.viewport,
+      'phone palette stays inside its 390px viewport: ' + JSON.stringify(mobileGeometry));
+    const mobile = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(dir, 'command-palette-mobile-390x844.png'), Buffer.from(mobile.data, 'base64'));
+    await cdp.cdpCall('Emulation.clearDeviceMetricsOverride', {});
+    fs.writeFileSync(path.join(dir, 'palette-contract.json'), JSON.stringify({
+      revision: process.env.OBSIDIAN_PALETTE_HEAD_SHA ?? null,
+      viewports: ['1440x900', '390x844'],
+      results: paletteVisual,
+    }, null, 2) + '\\n');
+  }
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
   await waitFor(
     `(() => { const items = [...document.querySelectorAll('.palette-item-label')].map((el) => el.textContent); return items.some((t) => t.includes('Tự động')); })()`,
@@ -383,12 +447,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   })()`);
 
   // --- Cron builder: Automations → cron trigger → builder + summary. ---
-  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu for Automations');
-  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown for Automations');
   assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('[data-nav-key="automations"]'); if (!b) return false; b.click(); return true; })()`),
+    await evalJsStrict(`(() => { const b = document.querySelector('[data-workspace-nav="automations"]'); if (!b) return false; b.click(); return true; })()`),
     true,
-    'picking Automations in the menu',
+    'opening Automations from persistent workspace navigation',
   );
   await waitFor(`!!document.querySelector('#automation-trigger')`, 15_000, 'Automations form');
   assert.equal(await setSelect('#automation-trigger', 'cron'), true, 'choosing the cron trigger');
@@ -410,7 +472,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     `hourly summary must say so, got ${JSON.stringify(hourlySummary)}`,
   );
 
-  // --- Bot colour: edit the sample bot, pick violet, avatar follows. ---
+  // --- Bot colour: edit the sample bot, pick moss, avatar follows. ---
   // Nolane pass: bot actions live in the row's ⋯ menu.
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="bot-actions"]'); if (!b) return false; b.click(); return true; })()`),
@@ -428,9 +490,9 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     '8 colour swatches in the form',
   );
   assert.equal(
-    await evalJsStrict(`(() => { const s = document.querySelector('.modal [data-color="#7c3aed"]'); if (!s) return false; s.click(); return true; })()`),
+    await evalJsStrict(`(() => { const s = document.querySelector('.modal [data-color="#65724d"]'); if (!s) return false; s.click(); return true; })()`),
     true,
-    'picking the violet swatch',
+    'picking the moss swatch',
   );
   assert.equal(
     await evalJsStrict(`(() => { const b = [...document.querySelectorAll('.modal .btn')].find((el) => el.textContent.trim() === 'Lưu'); if (!b || b.disabled) return false; b.click(); return true; })()`),
@@ -438,11 +500,11 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'saving the bot form',
   );
   await waitFor(
-    `(() => { const av = document.querySelector('[data-testid="bot-avatar"]'); return av && getComputedStyle(av).backgroundColor === 'rgb(124, 58, 237)'; })()`,
+    `(() => { const av = document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]'); return av && getComputedStyle(av).backgroundColor === 'rgb(101, 114, 77)'; })()`,
     15_000,
-    'sidebar avatar to turn violet (#7c3aed)',
+    'sidebar avatar to turn moss (#65724d)',
   );
-  const avatarLetter = await evalJsStrict(`document.querySelector('[data-testid="bot-avatar"]')?.textContent ?? ''`);
+  const avatarLetter = await evalJsStrict(`document.querySelector('.workspace-agent-select[aria-current="true"] [data-testid="bot-avatar"]')?.textContent ?? ''`);
   assert.equal(avatarLetter, 'T', `avatar must show the bot initial, got ${JSON.stringify(avatarLetter)}`);
   // saveBot does not switch views (the edit started from Automations),
   // so jump back to chat first, then check the header avatar there.
@@ -458,7 +520,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`!!document.querySelector('.chat-input textarea')`, 15_000, 'chat to show');
   assert.equal(
     await evalJsStrict(`(() => { const av = document.querySelector('.chat-header .bot-avatar'); return av ? getComputedStyle(av).backgroundColor : null; })()`),
-    'rgb(124, 58, 237)',
+    'rgb(101, 114, 77)',
     'chat header avatar must match the picked colour',
   );
 

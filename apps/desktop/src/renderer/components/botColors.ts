@@ -13,7 +13,7 @@
 export const BOT_COLORS: string[] = [
   '#57534e', // stone
   '#5f7161', // sage
-  '#7c3aed', // violet
+  '#65724d', // moss
   '#9d5c63', // clay rose
   '#b06a3b', // terracotta
   '#4e6e6a', // deep teal
@@ -40,6 +40,7 @@ const LEGACY_BOT_COLORS: Record<string, string> = {
   '#0891b2': '#4e6e6a', // cyan -> deep teal
   '#ca8a04': '#a98a3d', // amber -> ochre
   '#475569': '#57534e', // slate -> stone
+  '#7c3aed': '#65724d', // legacy violet -> moss
 };
 
 /** Display colour for a bot: its stored colour when valid, the mapped

@@ -5,8 +5,9 @@ import test from 'node:test';
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const install = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
+const generator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
 
-test('Linux CI installs LibreOffice and generates office fixtures before the sharded full suite', () => {
+test('Linux CI preserves system tools and generates deterministic two-page PDF fixtures before the sharded full suite', () => {
   const installStep = workflow.indexOf('name: Install Linux full-suite system tools');
   const setupPython = workflow.indexOf('name: Set up Python for Linux office fixtures');
   const generateStep = workflow.indexOf('name: Generate office-document test fixtures');
@@ -34,6 +35,10 @@ test('Linux CI installs LibreOffice and generates office fixtures before the sha
   assert.match(install, /Register the restore pair before moving the source/);
   assert.match(install, /command -v soffice/);
   assert.match(generate, /tests\/fixtures\/gen-office-v087\.py/);
+  assert.match(generate, /reportlab==5\.2\.0/);
+  assert.match(generator, /from reportlab\.pdfgen import canvas/);
+  assert.match(generator, /pdf_canvas\.showPage\(\)/);
+  assert.doesNotMatch(generator, /soffice|subprocess\.run/);
   for (const fixture of [
     'read-file-v087-sample.pdf',
     'read-file-v087-sample.docx',

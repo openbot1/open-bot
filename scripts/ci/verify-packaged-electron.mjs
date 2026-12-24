@@ -291,7 +291,7 @@ try {
 
   // Exercise the user-visible card, not only the preload method.
   const navOpened = await evaluate(`(() => {
-    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    const menu = document.querySelector('[data-testid="workspace-tools-toggle"]');
     if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
     menu.click();
     return true;
@@ -302,14 +302,14 @@ try {
   let settingsNavReady = false;
   while (Date.now() < settingsNavDeadline) {
     settingsNavReady = await evaluate(`Boolean(
-      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]')
+      document.querySelector('[data-testid="workspace-nav-scroll"] [data-nav-key="settings"]')
     )`);
     if (settingsNavReady) break;
     await sleep(100);
   }
   assert.equal(settingsNavReady, true, 'packaged navigation menu must expose Settings');
   await evaluate(`(() => {
-    const settings = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="settings"]');
+    const settings = document.querySelector('[data-testid="workspace-nav-scroll"] [data-nav-key="settings"]');
     settings.click();
     return true;
   })()`);
@@ -381,7 +381,7 @@ try {
   // Verify the real Memory workspace at a narrow viewport. The packaged
   // security checks above remain in this same process/session.
   const memoryNavOpened = await evaluate(`(() => {
-    const menu = document.querySelector('[data-testid="sidebar-nav-menu"]');
+    const menu = document.querySelector('[data-testid="workspace-tools-toggle"]');
     if (!menu) throw new Error('Packaged sidebar navigation menu is missing');
     menu.click();
     return true;
@@ -392,14 +392,14 @@ try {
   let memoryNavReady = false;
   while (Date.now() < memoryNavDeadline) {
     memoryNavReady = await evaluate(`Boolean(
-      document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]')
+      document.querySelector('[data-testid="workspace-nav-scroll"] [data-nav-key="memory"]')
     )`);
     if (memoryNavReady) break;
     await sleep(100);
   }
   assert.equal(memoryNavReady, true, 'packaged navigation menu must expose Memory');
   await evaluate(`(() => {
-    const item = document.querySelector('[data-testid="sidebar-nav-dropdown"] [data-nav-key="memory"]');
+    const item = document.querySelector('[data-testid="workspace-nav-scroll"] [data-nav-key="memory"]');
     item.click();
     return true;
   })()`);

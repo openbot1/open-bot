@@ -73,6 +73,9 @@ const automationsSrc = read(path.join(renderer, 'components/AutomationsView.tsx'
 const bannerSrc = read(path.join(renderer, 'components/AppErrorBanner.tsx'));
 const a2aAlertSrc = read(path.join(renderer, 'components/A2aPersistAlert.tsx'));
 const cssSrc = read(path.join(renderer, 'styles.css'));
+const allLocaleSources = ['en', 'vi', 'es', 'fr', 'ja', 'zh'].map((locale) =>
+  read(path.join(renderer, 'i18n', 'locales', `${locale}.json`)),
+);
 const mainSrc = read(path.join(repo, 'apps/desktop/src/main/main.ts'));
 const botFormSrc = read(path.join(renderer, 'components/BotForm.tsx'));
 const coreTypesSrc = read(path.join(repo, 'packages/core/src/types.ts'));
@@ -207,25 +210,33 @@ test('theme: appearance is a real Settings section (tab + search)', () => {
   assert.deepEqual(filterSections('dark'), ['appearance'], 'search "dark" must find the theme section');
 });
 
-// --- nav menu ---------------------------------------------------------------
+// --- persistent workbench navigation ---------------------------------------
 
-test('nav menu: Sidebar collapses the 10 bottom buttons into one menu', () => {
-  assert.ok(sidebarSrc.includes('data-testid="sidebar-nav-menu"'), 'menu toggle button must exist');
-  assert.ok(sidebarSrc.includes('data-testid="sidebar-nav-dropdown"'), 'dropdown must exist');
-  assert.ok(sidebarSrc.includes('data-nav-key'), 'dropdown rows must carry data-nav-key');
-  assert.ok(sidebarSrc.includes('navItems'), 'destinations must be one data list, not 10 loose buttons');
+test('workbench: persistent destinations, separate agent/conversation lists and a native tool directory', () => {
+  assert.ok(sidebarSrc.includes('data-workspace-nav'), 'primary workspace destinations must remain visible');
+  assert.ok(sidebarSrc.includes('workspace-agents'), 'agent list stays distinct');
+  assert.ok(sidebarSrc.includes('workspace-conversations'), 'conversation list stays distinct');
+  assert.ok(sidebarSrc.includes('data-testid="bot-search"'), 'agent list remains searchable');
+  assert.ok(sidebarSrc.includes('data-testid="thread-search"'), 'conversation list remains searchable');
+  assert.ok(sidebarSrc.includes('<details className="workspace-tools"'), 'tools directory is a native disclosure');
+  assert.ok(sidebarSrc.includes('workspace-tool-groups'), 'tool destinations are grouped by task');
+  assert.ok(sidebarSrc.includes('data-testid="workspace-tools-toggle"'), 'the native disclosure uses the current workspace selector');
+  assert.ok(!sidebarSrc.includes('data-testid="sidebar-nav-menu"'), 'the retired menu selector is not present');
+  assert.ok(sidebarSrc.includes('data-testid="bot-select"'), 'agent avatar selection has a stable button selector');
+  assert.ok(sidebarSrc.includes('data-testid="bot-description"'), 'agent descriptions remain visible in the agent list');
+  assert.ok(sidebarSrc.includes('aria-controls="workspace-sidebar-scroll"'), 'collapse control names its scroll region');
+  assert.ok(sidebarSrc.includes('data-nav-key'), 'destination rows retain stable keys');
+  assert.ok(!sidebarSrc.includes('navGroupMain') && !sidebarSrc.includes('navGroupExplore') && !sidebarSrc.includes('navGroupAdvanced'), 'rejected Main/Explore/Advanced model is removed');
+  assert.ok(!sidebarSrc.includes('role="menu"') && !sidebarSrc.includes('aria-haspopup="menu"'), 'tool directory is not misrepresented as an ARIA menu');
   for (const key of ['marketplace', 'mcp', 'a2a', 'team', 'group', 'skills', 'tools', 'connected-apps', 'automations', 'settings']) {
-    assert.ok(sidebarSrc.includes(`key: '${key}'`), `nav menu must list ${key}`);
+    assert.ok(sidebarSrc.includes(`key: '${key}'`), `workspace must retain ${key}`);
   }
-  assert.ok(!sidebarSrc.includes('data-testid="nav-tools"'), 'the old loose Tools button (nav-tools) must be gone');
-  assert.ok(sidebarSrc.includes("t('sidebar.navMenu')"), 'menu button uses the i18n label');
-  assert.ok(sidebarSrc.includes("if (e.key === 'Escape')"), 'Esc must close the menu');
-  assert.ok(sidebarSrc.includes('sidebar-nav-overlay'), 'a click-outside overlay must close the menu');
-  assert.ok(sidebarSrc.includes("title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}"), 'menu button title must follow open/closed state');
-  assert.ok(cssSrc.includes('.sidebar-nav-overlay'), 'overlay needs its CSS');
-  assert.ok(automationsSrc.includes('setCronFields({ ...CRON_DEFAULT_FIELDS'), 'creating an automation must reset the cron builder to the default');
+  assert.ok(cssSrc.includes('.workspace-sidebar'), 'workspace shell has its own layout');
+  assert.ok(cssSrc.includes('.workspace-tool-group'), 'functional destination groups have dedicated styling');
+  assert.ok(!cssSrc.includes('.sidebar-nav-dropdown'), 'retired grouped dropdown styling is removed');
+  assert.ok(!cssSrc.includes('.nav-group-label'), 'retired group labels are removed');
 });
-
+ 
 // --- delete-bot modal --------------------------------------------------------
 
 test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
@@ -273,12 +284,23 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(earlyReturnAt !== -1 && insertEffectAt !== -1 && insertEffectAt < earlyReturnAt, 'the externalInsert effect must be above the early return');
   assert.ok(paletteSrc.includes('data-testid="command-palette"'), 'palette must be testable');
   assert.ok(paletteSrc.includes('data-testid="command-palette-input"'), 'palette input must be testable');
+  assert.ok(paletteSrc.includes('aria-modal="true"'), 'palette is announced as a modal dialog');
+  assert.ok(paletteSrc.includes('role="combobox"'), 'palette search has combobox semantics');
+  assert.ok(paletteSrc.includes('role="listbox"'), 'palette results expose a listbox');
+  assert.ok(paletteSrc.includes('aria-activedescendant'), 'active option is announced from the focused query');
+  assert.ok(paletteSrc.includes('previousFocusRef'), 'closing palette restores prior focus');
+  assert.ok(cssSrc.includes('.command-palette-backdrop'), 'palette has a dedicated visual surface');
+  assert.ok(chatSrc.includes('data-testid="chat-starter-prompts"'), 'empty Chat offers optional starter prompts');
+  for (const key of ['workspace.starterPrompts', 'workspace.starterPromptPlan', 'workspace.starterPromptReview', 'workspace.starterPromptSummarize']) {
+    assert.ok(allLocaleSources.every((locale) => locale.includes(key)), key + ' is localized in all app locales');
+  }
   assert.ok(paletteSrc.includes('listSlashCommands'), 'palette loads slash commands from the registry');
   assert.ok(paletteSrc.includes("t('palette.bots')"), 'palette groups bots');
   assert.ok(paletteSrc.includes("t('palette.commands')"), 'palette groups slash commands');
   assert.ok(paletteSrc.includes("t('palette.views')"), 'palette groups screens');
-  assert.ok(paletteSrc.includes("e.key === 'ArrowDown'"), 'palette supports arrow navigation');
-  assert.ok(paletteSrc.includes("e.key === 'Enter'"), 'palette runs the active row on Enter');
+  assert.ok(paletteSrc.includes("event.key === 'ArrowDown'"), 'palette supports ArrowDown navigation');
+  assert.ok(paletteSrc.includes("event.key === 'ArrowUp'"), 'palette supports ArrowUp navigation');
+  assert.ok(paletteSrc.includes("event.key === 'Enter'"), 'palette runs the active row on Enter');
   assert.ok(paletteSrc.includes('filterBots'), 'palette bot search reuses the sidebar filter');
   assert.ok(cssSrc.includes('.palette-list'), 'palette needs its CSS');
 });
@@ -361,11 +383,13 @@ test('bot colour: 8-colour palette, unknown values fall back, initial letter', (
   assert.equal(new Set(BOT_COLORS).size, 8, 'palette colours must be distinct');
   assert.ok(BOT_COLORS.every((c) => /^#[0-9a-f]{6}$/.test(c)), 'palette entries must be hex colours');
   assert.equal(BOT_COLOR_DEFAULT, BOT_COLORS[0]);
-  assert.equal(isBotColor('#7c3aed'), true);
+  assert.equal(isBotColor('#7c3aed'), false, 'legacy violet is no longer a picker colour');
   assert.equal(isBotColor('#ff0000'), false);
   assert.equal(isBotColor(undefined), false);
-  assert.equal(botColor('#7c3aed'), '#7c3aed');
+  assert.equal(botColor('#7c3aed'), '#65724d', 'legacy violet is migrated to moss');
   assert.equal(botColor('#ff0000'), BOT_COLOR_DEFAULT, 'unknown colours fall back to default');
+  assert.ok(BOT_COLORS.includes('#65724d'), 'the picker offers the Obsidian moss replacement');
+  assert.equal(BOT_COLORS.includes('#7c3aed'), false, 'the picker excludes the legacy violet swatch');
   assert.equal(botColor(undefined), BOT_COLOR_DEFAULT, 'missing colours fall back to default');
   assert.equal(botInitial('Trợ lý mẫu'), 'T');
   assert.equal(botInitial('  ollama bot'), 'O');

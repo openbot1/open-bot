@@ -17,6 +17,7 @@ import type {
   UpdateStatusView,
   WebhookView,
 } from '../types';
+import './SettingsView.css';
 import { setLocale } from '../i18n';
 import { useLocale, useT } from '../i18n/useT';
 import { clearStoresForNoStorage } from '../store/persistedStore';
@@ -2119,39 +2120,45 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const matched: SettingsSectionId[] | null = query.trim() ? filterSections(query) : null;
 
   return (
-    <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('settings.back')}</button>
-      <h2>{t('settings.title')}</h2>
-      <p style={{ color: 'var(--text-dim)' }}>
-        {t('settings.intro')}
-      </p>
-      {error && <p className="error">{error}</p>}
-      {saved && <p className="success">{t('settings.saved')}</p>}
-      <SettingsTabBar
-        tabs={SETTINGS_TABS}
-        activeTab={activeTab}
-        onSelect={setActiveTab}
-        query={query}
-        onQueryChange={setQuery}
-      />
-      {matched ? (
-        matched.length === 0 ? (
-          <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
+    <main className="panel settings-workspace" data-testid="settings-workspace" aria-labelledby="settings-workspace-heading">
+      <header className="settings-workspace-header">
+        <div className="settings-workspace-heading">
+          <h2 id="settings-workspace-heading">{t('settings.title')}</h2>
+          <p>{t('settings.intro')}</p>
+        </div>
+        <button className="btn secondary settings-workspace-back" onClick={onBack}>{t('settings.back')}</button>
+      </header>
+      {error && <p className="error settings-workspace-message">{error}</p>}
+      {saved && <p className="success settings-workspace-message">{t('settings.saved')}</p>}
+      <div className="settings-workspace-tabbar">
+        <SettingsTabBar
+          tabs={SETTINGS_TABS}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          query={query}
+          onQueryChange={setQuery}
+        />
+      </div>
+      <div className="settings-workspace-content">
+        {matched ? (
+          matched.length === 0 ? (
+            <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
+          ) : (
+            SETTINGS_TABS.map((tab) => {
+              const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
+              if (ids.length === 0) return null;
+              return (
+                <div key={tab.id} className="settings-workspace-search-group">
+                  <h3>{t(tab.labelKey)}</h3>
+                  {renderTab(tab.id, ids)}
+                </div>
+              );
+            })
+          )
         ) : (
-          SETTINGS_TABS.map((tab) => {
-            const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
-            if (ids.length === 0) return null;
-            return (
-              <div key={tab.id}>
-                <h3>{t(tab.labelKey)}</h3>
-                {renderTab(tab.id, ids)}
-              </div>
-            );
-          })
-        )
-      ) : (
-        renderTab(activeTab)
-      )}
+          renderTab(activeTab)
+        )}
+      </div>
       {pendingConfirm && (
         <ConfirmModal
           title={pendingConfirm.title}
@@ -2170,6 +2177,6 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
           }}
         />
       )}
-    </div>
+    </main>
   );
 }
