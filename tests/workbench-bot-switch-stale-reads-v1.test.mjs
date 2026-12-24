@@ -103,3 +103,24 @@ test('thread mutations keep backend work on the initiating bot but suppress stal
   const stop = APP.slice(stopStart, stopEnd);
   assert.match(stop, /if \(selectedBotIdRef\.current === botId\)\s*\{\s*setLoadError/);
 });
+
+test('changing the UI locale does not recreate the bot thread loader or clear the selected thread', () => {
+  assert.ok(APP.includes('const translateRef = useRef(t);'));
+  assert.ok(APP.includes('translateRef.current = t;'));
+
+  const start = APP.indexOf('const loadThreads = useCallback(async (botId: string, selectId?: string)');
+  const end = APP.indexOf('\n  }, []);', start);
+  assert.ok(start >= 0 && end > start, 'thread loader has a stable callback identity');
+  const loader = APP.slice(start, end);
+  assert.ok(loader.includes("translateRef.current('thread.loadError')"));
+  assert.doesNotMatch(loader, /\bt\(/, 'locale changes must not be a loadThreads dependency');
+
+  const switchStart = APP.indexOf('// Switching bots -> load threads + the selected thread\'s history + tasks.');
+  const switchEnd = APP.indexOf('\n  }, [selectedBotId, loadHistory, loadTasks, loadThreads]);', switchStart);
+  assert.ok(switchStart >= 0 && switchEnd > switchStart, 'bot switch effect is tied to bot/data loader identity');
+  const switchEffect = APP.slice(switchStart, switchEnd);
+  assert.ok(switchEffect.includes('selectedThreadIdRef.current = null;'));
+  assert.ok(switchEffect.includes('setSelectedThreadId(null);'));
+  assert.ok(switchEffect.includes('void loadThreads(selectedBotId)'));
+  assert.doesNotMatch(switchEffect, /locale|setLocale/, 'locale changes must not enter the bot-switch transition');
+});
