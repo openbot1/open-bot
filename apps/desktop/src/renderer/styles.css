@@ -186,7 +186,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .tok-kw { color: var(--accent); }
 .tok-str { color: var(--ok); }
 .tok-com { color: var(--text-dim); font-style: italic; }
-.tok-num { color: var(--signal); }
+.tok-num { color: var(--code-number); }
 .md-list { margin: 0 0 8px; padding-left: 20px; }
 .md-list li { margin-bottom: 2px; }
 .md-list .md-p { margin: 0; }
@@ -1633,7 +1633,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --danger: #C0392B; --ok: #2E7D4F; --warn: #B7791F; --radius: 12px;
   --rail: #101012; --rail-raised: #1A1A1E; --rail-hover: #232329;
   --rail-text: #F2F0EA; --rail-dim: rgba(242,240,234,.62);
-  --signal: #C8F169; --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
+  --signal: #C8F169; --code-number: #765300; --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
   --surface-muted: #F1EEE6; --surface-hover: #F3F0E8; --surface-active: #EAE5D9;
   --focus-ring: rgba(23,23,26,.28);
   --shadow-pop: 0 16px 40px rgba(23,23,26,.16), 0 2px 8px rgba(23,23,26,.08);
@@ -1646,6 +1646,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --accent: #F2F0EA; --accent-text: #17171A;
   --bubble-user: #F2F0EA; --bubble-user-text: #17171A; --bubble-bot: #1C1C1F;
   --surface-muted: #1C1C1F; --surface-hover: #222227; --surface-active: #2A2A2E;
+  --code-number: #F0C75E;
   --focus-ring: rgba(242,240,234,.35);
 }
 @media (prefers-color-scheme: dark) {
@@ -1655,6 +1656,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
     --accent: #F2F0EA; --accent-text: #17171A;
     --bubble-user: #F2F0EA; --bubble-user-text: #17171A; --bubble-bot: #1C1C1F;
     --surface-muted: #1C1C1F; --surface-hover: #222227; --surface-active: #2A2A2E;
+    --code-number: #F0C75E;
     --focus-ring: rgba(242,240,234,.35);
   }
 }
@@ -1662,6 +1664,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --accent: #4A3220; --accent-text: #FFF8EC;
   --bubble-user: #4A3220; --bubble-user-text: #FFF8EC;
   --text-dim: #6D6252; --signal: #A98A3D;
+  --surface-muted: #F0E8D5; --code-number: #765300;
 }
 
 /* ===== Obsidian & Signal 2026-12-23: override layer =====

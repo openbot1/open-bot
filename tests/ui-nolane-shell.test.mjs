@@ -217,9 +217,40 @@ test('Markdown inline and fenced code use Obsidian & Signal semantic theme token
     [/\.tok-kw\s*\{[^}]*color:\s*var\(--accent\)/, 'keyword accents use the theme'],
     [/\.tok-str\s*\{[^}]*color:\s*var\(--ok\)/, 'string accents use the theme'],
     [/\.tok-com\s*\{[^}]*color:\s*var\(--text-dim\)/, 'comment text uses the theme'],
-    [/\.tok-num\s*\{[^}]*color:\s*var\(--signal\)/, 'numeric accents use the theme'],
+    [/\.tok-num\s*\{[^}]*color:\s*var\(--code-number\)/, 'numeric accents use the accessible code-number token'],
   ];
   for (const [pattern, message] of rules) assert.match(css, pattern, message);
+  const linearChannel = (hex, offset) => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (hex) =>
+    0.2126 * linearChannel(hex, 1)
+    + 0.7152 * linearChannel(hex, 3)
+    + 0.0722 * linearChannel(hex, 5);
+  const contrastRatio = (foreground, background) => {
+    const high = Math.max(luminance(foreground), luminance(background));
+    const low = Math.min(luminance(foreground), luminance(background));
+    return (high + 0.05) / (low + 0.05);
+  };
+  const themeBlocks = [
+    ['Light', /:root,\s*:root\[data-theme="light"\]\s*\{([^}]+)\}/s],
+    ['Dark', /:root\[data-theme="dark"\]\s*\{([^}]+)\}/s],
+    ['System dark', /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s*\{([^}]+)\}/s],
+    ['Paper', /:root\[data-theme="paper"\]\s*\{([^}]+)\}/s],
+  ];
+  for (const [theme, pattern] of themeBlocks) {
+    const block = css.match(pattern)?.[1];
+    assert.ok(block, theme + ' theme token block exists');
+    const foreground = block.match(/--code-number:\s*(#[0-9a-f]{6})/i)?.[1];
+    const background = block.match(/--surface-muted:\s*(#[0-9a-f]{6})/i)?.[1];
+    assert.ok(foreground && background, theme + ' declares numeric text and code surface tokens');
+    const ratio = contrastRatio(foreground, background);
+    assert.ok(
+      ratio >= 4.5,
+      theme + ' numeric code accent must meet WCAG AA for normal text; got ' + ratio.toFixed(2) + ':1',
+    );
+  }
   assert.doesNotMatch(css, /\.md-code\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
   assert.doesNotMatch(css, /\.md-code-head\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
   assert.doesNotMatch(css, /\.md-code pre code\s*\{[^}]*#[0-9a-f]{3,8}\b/i);
