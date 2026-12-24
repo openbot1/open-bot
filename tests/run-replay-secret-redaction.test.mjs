@@ -55,7 +55,8 @@ test('Run Replay applies display redaction to summaries, errors, replay text and
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['text']), 300)"));
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['outputPreview']), 200)"));
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['firstError']), 300)"));
-  assert.ok(source.includes("JSON.stringify(redactRunReplayValue(event.payload), null, 2)"));
+  assert.ok(source.includes("JSON.stringify(safeDisplayPayload(event.payload), null, 2)"));
+  assert.ok(source.includes('HIDDEN_RUN_IDENTIFIER_KEYS'));
   assert.ok(source.includes("safeDisplayString(replay.prompt)"));
   assert.equal((source.match(/setError\(String\(redactRunReplayValue\(e instanceof Error/g) ?? []).length, 5);
 });
