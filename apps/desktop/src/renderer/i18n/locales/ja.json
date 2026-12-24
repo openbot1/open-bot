@@ -8252,6 +8252,7 @@
   "trace.noSpans": "このトレースにはまだスパンがありません。",
   "trace.notFound": "トレースが見つかりません。",
   "trace.output": "出力",
+  "trace.redactedError": "安全のため、機密情報を非表示にしました。",
   "trace.refresh": "更新",
   "trace.run": "実行",
   "trace.spanCount": "{count}件のスパン",
