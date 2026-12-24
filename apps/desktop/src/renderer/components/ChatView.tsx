@@ -286,6 +286,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // reset to "Listen". A ref is written synchronously wherever the
   // source changes below, so the stop always hits the right backend.
   const ttsSourceRef = useRef<'system' | 'browser' | null>(null);
+  const ttsOwnerGenerationRef = useRef<number | null>(null);
   // v0.82: TTS voice/rate selection — only shown when the machine
   // really has a TTS engine; choices persist in localStorage.
   const [ttsAvailable, setTtsAvailable] = useState(false);
@@ -346,6 +347,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const operation = beginBotOperation();
     if (!operation) return;
     const seq = ++speakSeqRef.current;
+    ttsOwnerGenerationRef.current = operation.generation;
     setSpeakingId(id);
     setTtsNotice(null);
     try {
@@ -408,6 +410,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       if (seq === speakSeqRef.current && isBotOperationCurrent(operation)) {
         setSpeakingId(null);
         ttsSourceRef.current = null;
+        ttsOwnerGenerationRef.current = null;
       }
     }
   };
@@ -427,6 +430,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     // the pre-speak value if the stop lands before the re-render.
     const source = ttsSourceRef.current;
     ttsSourceRef.current = null;
+    ttsOwnerGenerationRef.current = null;
     try {
       if (source === 'browser') {
         stopBrowserSpeech();
@@ -754,10 +758,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     return () => {
       alive = false;
       if (botOperationGenerationRef.current === operation.generation) botOperationGenerationRef.current += 1;
-      speakSeqRef.current += 1;
-      ttsSourceRef.current = null;
-      window.speechSynthesis?.cancel();
-      if (typeof api.stopTts === 'function') void api.stopTts();
+      if (ttsOwnerGenerationRef.current === operation.generation) {
+        speakSeqRef.current += 1;
+        ttsSourceRef.current = null;
+        ttsOwnerGenerationRef.current = null;
+        window.speechSynthesis?.cancel();
+        if (typeof api.stopTts === 'function') void api.stopTts();
+      }
       rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
