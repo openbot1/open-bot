@@ -146,3 +146,12 @@ test('real-Electron acceptance mounts the production component and captures both
   assert.ok(smoke.includes('trace-inspector-phone-390x844.png'));
   assert.ok(smoke.includes('async function waitFor'));
 });
+
+
+test('Trace timestamps follow the selected app locale instead of the host default', () => {
+  assert.match(VIEW, /import \{ useLocale, useT \} from '\.\.\/i18n\/useT'/);
+  assert.match(VIEW, /const locale = useLocale\(\)/);
+  assert.match(VIEW, /function formatTime\(locale: string, epochMs: number\)/);
+  assert.match(VIEW, /new Intl\.DateTimeFormat\(locale, \{ dateStyle: 'medium', timeStyle: 'short' \}\)/);
+  assert.doesNotMatch(VIEW, /new Date\(epochMs\)\.toLocaleString\(\)/);
+});
