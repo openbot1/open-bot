@@ -16,6 +16,9 @@ test('Tools inventory bounds renderer rows for large tool and skill catalogues',
   assert.ok(view.includes('const visibleSkills = skills.slice(safeSkillPage * SKILL_PAGE_SIZE, (safeSkillPage + 1) * SKILL_PAGE_SIZE);'));
   assert.ok(view.includes('visibleTools.map((tool) =>'));
   assert.ok(view.includes('visibleSkills.map((skill) =>'));
+  assert.ok(view.includes('data-visible-count={visibleTools.length}'));
+  assert.ok(view.includes('data-matching-count={filtered.length}'));
+  assert.ok(view.includes("shown: visibleTools.length, total: filtered.length"));
   assert.ok(!view.includes('filtered.map((tool) =>'));
   assert.ok(!view.includes('skillsData.skills.map((skill) =>'));
 });
