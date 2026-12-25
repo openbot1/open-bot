@@ -23,7 +23,13 @@ export default function UpdateBanner({ status, onCheckAgain, onOpenDownload }: P
   if (!status.available && !status.updateRequiredByPolicy) return null;
   const required = status.updateRequiredByPolicy;
   return (
-    <div className="notice" role="alert" style={{ margin: '0 20px 12px' }}>
+    <div
+      className="notice"
+      role={required ? 'alert' : 'status'}
+      aria-live={required ? 'assertive' : 'polite'}
+      aria-atomic="true"
+      style={{ margin: '0 20px 12px' }}
+    >
       <strong>{required ? t('update.requiredTitle') : t('update.availableTitle')}</strong>{' '}
       {status.latestVersion
         ? t('update.availableLine', { version: status.latestVersion, current: status.currentVersion })
