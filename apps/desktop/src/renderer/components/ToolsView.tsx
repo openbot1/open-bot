@@ -51,6 +51,8 @@ interface InventoryPaginationProps {
   nextLabel: string;
   pageLabel: string;
   testId: string;
+  announcePage?: boolean;
+  announcementDetails?: string;
   onPrevious: () => void;
   onNext: () => void;
 }
@@ -63,17 +65,19 @@ function InventoryPagination({
   nextLabel,
   pageLabel,
   testId,
+  announcePage = false,
+  announcementDetails,
   onPrevious,
   onNext,
 }: InventoryPaginationProps) {
   if (pageCount <= 1) return null;
   return (
     <nav className="tools-pagination" aria-label={ariaLabel} data-testid={testId} data-page={page} data-page-count={pageCount}>
-      <button className="btn secondary" type="button" data-testid={`${testId}-previous`} disabled={page <= 1} onClick={onPrevious}>
+      <button className="btn secondary" type="button" data-testid={`${testId}-previous`} aria-disabled={page <= 1} onClick={() => { if (page > 1) onPrevious(); }}>
         {previousLabel}
       </button>
-      <span className="tools-page-indicator" role="status" aria-live="polite">{pageLabel}</span>
-      <button className="btn secondary" type="button" data-testid={`${testId}-next`} disabled={page >= pageCount} onClick={onNext}>
+      <span className="tools-page-indicator" role={announcePage ? "status" : undefined} aria-live={announcePage ? "polite" : undefined}>{pageLabel}{announcePage && announcementDetails ? <span className="tools-visually-hidden">. {announcementDetails}</span> : null}</span>
+      <button className="btn secondary" type="button" data-testid={`${testId}-next`} aria-disabled={page >= pageCount} onClick={() => { if (page < pageCount) onNext(); }}>
         {nextLabel}
       </button>
     </nav>
@@ -375,7 +379,6 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
             data-testid="tools-showing-count"
             data-visible-count={visibleTools.length}
             data-matching-count={filtered.length}
-            aria-live="polite"
           >
             {t('tools.showing', { shown: visibleTools.length, total: filtered.length })}
           </p>
@@ -387,6 +390,8 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
             nextLabel={t('tools.nextPage')}
             pageLabel={t('tools.page', { page: safeToolPage + 1, pages: toolPageCount })}
             testId="tools-pagination-top"
+            announcePage
+            announcementDetails={t('tools.showing', { shown: visibleTools.length, total: filtered.length })}
             onPrevious={() => setToolPage(Math.max(0, safeToolPage - 1))}
             onNext={() => setToolPage(Math.min(toolPageCount - 1, safeToolPage + 1))}
           />
@@ -524,6 +529,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
             nextLabel={t('tools.nextPage')}
             pageLabel={t('tools.page', { page: safeSkillPage + 1, pages: skillPageCount })}
             testId="skills-pagination"
+            announcePage
             onPrevious={() => setSkillPage(Math.max(0, safeSkillPage - 1))}
             onNext={() => setSkillPage(Math.min(skillPageCount - 1, safeSkillPage + 1))}
           />
