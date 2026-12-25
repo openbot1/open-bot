@@ -307,6 +307,8 @@ test('renderer: Automations is discoverable inside the Automate destination grou
   assert.equal(grouped.heading, 'Automate', 'Automations is assigned to the Automate category');
   assert.equal(grouped.label, 'Automations', 'the real localized Automations destination is rendered');
   assert.equal(grouped.visible, true, 'Automations is visible inside the open disclosure');
+  assert.equal(await evalJs('document.querySelectorAll("[data-nav-key=\\\"automations\\\"]").length'), 1,
+    'Automations has one rendered navigation destination, not a duplicate shortcut');
 
   assert.equal(await evalJs('(() => { const button = document.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
     true, 'activate Automations');
