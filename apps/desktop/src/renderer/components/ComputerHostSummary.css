@@ -44,7 +44,11 @@
 }
 
 .computer-host-summary__freshness--stale {
-  color: var(--warn);
+  /* Keep warning copy at the primary text contrast; the rail carries the
+   * warning hue so light/Paper surfaces do not render small text below AA. */
+  color: var(--text);
+  padding-left: 8px;
+  border-left: 2px solid var(--warn);
   font-weight: 650;
 }
 
