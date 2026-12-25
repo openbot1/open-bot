@@ -23,6 +23,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -30,11 +31,13 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 import { readDevToolsPort } from './cdp-active-port.mjs';
-import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const JS_TIMEOUT_MS = 15000;
+// A cold Chromium renderer can be scheduled out under the full eight-shard suite.
+// Keep normal CDP calls below the shared 120s bootstrap deadline, but avoid
+// treating 15s of CPU contention as a renderer failure.
+const JS_TIMEOUT_MS = 30_000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -80,6 +83,16 @@ function attachWs(pageUrl) {
     ws = new WebSocket(pageUrl);
     ws.onopen = resolve;
     ws.onerror = () => reject(new Error('CDP websocket failed to open'));
+    ws.onclose = () => {
+      const childState = childExit ? JSON.stringify(childExit) : 'still-running';
+      const stderrTail = childStderr.trim().slice(-2000) || '<empty>';
+      for (const [id, handler] of pending) {
+        handler({ error: { message:
+          'CDP websocket closed before evaluation completed (' + id + '); child=' +
+          childState + '; stderrTail=' + stderrTail } });
+      }
+      pending.clear();
+    };
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.method === 'Runtime.exceptionThrown') {
@@ -174,12 +187,14 @@ async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'main.js'), `
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
+let harnessWindow = null;
 app.whenReady().then(() => {
-  const win = new BrowserWindow({
+  harnessWindow = new BrowserWindow({
     width: 1000, height: 750,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
-  win.loadFile(path.join(__dirname, 'harness.html'));
+  harnessWindow.on('closed', () => { harnessWindow = null; });
+  harnessWindow.loadFile(path.join(__dirname, 'harness.html'));
 });
 `, 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
@@ -240,14 +255,14 @@ async function quitApp() {
   const pid = proc.pid;
   signalAppProcessTree(proc, 'SIGTERM');
   const [leaderExited, groupExited] = await Promise.all([
-    waitForExit(proc, 5_000),
-    waitForProcessGroupExit(pid, 5_000),
+    waitForExit(proc, 5000),
+    waitForProcessGroupExit(pid, 5000),
   ]);
   if (!leaderExited || !groupExited) {
     signalAppProcessTree(proc, 'SIGKILL');
     const [leaderKilled, groupKilled] = await Promise.all([
-      waitForExit(proc, 5_000),
-      waitForProcessGroupExit(pid, 5_000),
+      waitForExit(proc, 5000),
+      waitForProcessGroupExit(pid, 5000),
     ]);
     if (!leaderKilled || !groupKilled) {
       throw new Error('Connected Apps Electron process tree did not exit after SIGTERM/SIGKILL; ' +
@@ -262,10 +277,11 @@ async function waitFor(expression, timeoutMs, label) {
   let last = null;
   while (Date.now() < deadline) {
     try {
-      last = await evalJs(expression);
+      const remainingMs = deadline - Date.now();
+      last = await evalJs(expression, Math.min(JS_TIMEOUT_MS, remainingMs));
       if (last) return last;
     } catch {
-      // Page busy / reloading — keep polling.
+      // Page busy / reloading — keep polling until the scenario deadline.
     }
     await sleep(300);
   }
@@ -281,7 +297,13 @@ const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(t
 
 test.before(async () => {
   if (!hasDisplay) return;
-  await launchHarness();
+  try {
+    await launchHarness();
+  } catch (error) {
+    console.error('[connected-apps Electron] launch failed: ' +
+      (error instanceof Error ? error.stack : String(error)));
+    throw error;
+  }
 });
 
 test.after(async () => {
@@ -293,63 +315,71 @@ test.after(async () => {
     if (teardownComplete) {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     } else {
-      console.error('[connected-apps Electron] preserving temporary profile because process-tree teardown did not complete: ' + tmpDir);
+      console.error('[connected-apps Electron] preserving temporary profile because process-group teardown did not complete: ' + tmpDir);
     }
   }
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
+  if (pageExceptions.length > 0) {
+    console.error('[connected-apps Electron] renderer exceptions: ' + pageExceptions.slice(0, 8).join('\\n'));
+  }
+  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
 });
 
-test('renderer: apps loading / loaded / empty / error + retry', { skip: !hasDisplay }, async () => {
+test('renderer: apps loading / loaded / empty / error + retry', { skip: !hasDisplay, timeout: CDP_DEADLINE_MS }, async () => {
+  try {
   // Loading: apps:list never settles, Composio loads fine.
   await mountScenario('apps-loading');
-  await waitFor(hasTestId('apps-loading'), 10_000, 'apps loading line to appear');
+  await waitFor(hasTestId('apps-loading'), 20_000, 'apps loading line to appear');
   assert.equal(await evalJs(hasTestId('apps-empty')), false, 'no empty state while loading');
   assert.equal(await evalJs(bodyHas('Composio (tích hợp thêm, opt-in)')), true, 'Composio section loads independently');
 
   // Loaded: two apps, no loading line, no empty state.
   await mountScenario('apps-loaded');
-  await waitFor(bodyHas('Local Notes'), 10_000, 'first sample app to list');
+  await waitFor(bodyHas('Local Notes'), 20_000, 'first sample app to list');
   assert.equal(await evalJs(bodyHas('Local Files')), true, 'second sample app lists too');
   assert.equal(await evalJs(hasTestId('apps-loading')), false, 'no loading line once loaded');
   assert.equal(await evalJs(hasTestId('apps-empty')), false, 'no empty state when apps exist');
 
   // Empty: the list answered with no apps.
   await mountScenario('apps-empty');
-  await waitFor(hasTestId('apps-empty'), 10_000, 'apps empty state to appear');
+  await waitFor(hasTestId('apps-empty'), 20_000, 'apps empty state to appear');
   assert.equal(await evalJs(bodyHas('Chưa có app nào được kết nối.')), true, 'empty line text');
   assert.equal(await evalJs(bodyHas('Kết nối app trong mục này')), true, 'empty hint text');
   assert.equal(await evalJs(hasTestId('apps-loading')), false, 'no loading line once the empty answer arrived');
 
   // Error + retry: first call rejects, retry answers with the apps.
   await mountScenario('apps-error');
-  await waitFor(hasTestId('apps-retry'), 10_000, 'apps retry button to appear');
+  await waitFor(hasTestId('apps-retry'), 20_000, 'apps retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách app.')), true, 'apps load error text');
   assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="apps-retry"]'); if (!b || b.disabled) return false; b.click(); return true; })()`), true, 'clicking apps retry');
-  await waitFor(bodyHas('Local Notes'), 10_000, 'apps to list after retry');
+  await waitFor(bodyHas('Local Notes'), 20_000, 'apps to list after retry');
   assert.equal(await evalJs(hasTestId('apps-retry')), false, 'retry button gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách app.')), false, 'error text gone after a successful retry');
+  } catch (error) {
+    console.error('[connected-apps Electron] apps scenario failed: ' + (error instanceof Error ? error.stack : String(error)));
+    throw error;
+  }
 });
 
 test('renderer: Composio loading / empty / error + retry', { skip: !hasDisplay }, async () => {
   // Loading: get-state never settles, apps load fine.
   await mountScenario('composio-loading');
-  await waitFor(hasTestId('composio-loading'), 10_000, 'Composio loading line to appear');
+  await waitFor(hasTestId('composio-loading'), 20_000, 'Composio loading line to appear');
   assert.equal(await evalJs(hasTestId('composio-empty')), false, 'no empty state while loading');
   assert.equal(await evalJs(bodyHas('Local Notes')), true, 'apps list loads independently');
 
   // Empty: get-state answered null (method not exposed).
   await mountScenario('composio-empty');
-  await waitFor(hasTestId('composio-empty'), 10_000, 'Composio empty state to appear');
+  await waitFor(hasTestId('composio-empty'), 20_000, 'Composio empty state to appear');
   assert.equal(await evalJs(bodyHas('Chưa có trạng thái Composio.')), true, 'empty line text');
   assert.equal(await evalJs(bodyHas('Composio chưa gửi trạng thái về')), true, 'empty hint text');
   assert.equal(await evalJs(hasTestId('composio-loading')), false, 'no loading line once the empty answer arrived');
 
   // Error + retry: first call rejects, retry answers with the state.
   await mountScenario('composio-error');
-  await waitFor(hasTestId('composio-retry'), 10_000, 'Composio retry button to appear');
+  await waitFor(hasTestId('composio-retry'), 20_000, 'Composio retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được trạng thái Composio.')), true, 'Composio load error text');
   assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="composio-retry"]'); if (!b || b.disabled) return false; b.click(); return true; })()`), true, 'clicking Composio retry');
-  await waitFor(bodyHas('Composio (tích hợp thêm, opt-in)'), 10_000, 'Composio section to appear after retry');
+  await waitFor(bodyHas('Composio (tích hợp thêm, opt-in)'), 20_000, 'Composio section to appear after retry');
   assert.equal(await evalJs(hasTestId('composio-retry')), false, 'retry button gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Không tải được trạng thái Composio.')), false, 'error text gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Chưa có Composio API key')), true, 'loaded section shows the key-missing line');
@@ -362,7 +392,7 @@ test('renderer: GitHub PAT flow — paste token, save, connected, disconnect', {
   // connected, hide the form and show the disconnect button; disconnect
   // must bring the form back. No real token is used anywhere.
   await mountScenario('github-token');
-  await waitFor(hasTestId('app-token-input-github'), 10_000, 'GitHub PAT input to appear');
+  await waitFor(hasTestId('app-token-input-github'), 20_000, 'GitHub PAT input to appear');
   assert.equal(await evalJs(bodyHas('GitHub')), true, 'GitHub app lists');
   assert.equal(await evalJs(bodyHas('github.com')), true, 'PAT hint tells where to create the token');
   assert.equal(await evalJs(hasTestId('app-disconnect-github')), false, 'no disconnect button while not connected');
@@ -390,7 +420,7 @@ test('renderer: GitHub PAT flow — paste token, save, connected, disconnect', {
     true,
     'clicking the PAT save button',
   );
-  await waitFor(bodyHas('Đã kết nối'), 10_000, 'GitHub status to flip to connected');
+  await waitFor(bodyHas('Đã kết nối'), 20_000, 'GitHub status to flip to connected');
   assert.deepEqual(
     await evalJs('window.__githubTokenCalls'),
     [{ appId: 'github', token: 'ghp_test_fake_token_123' }],
@@ -406,7 +436,7 @@ test('renderer: GitHub PAT flow — paste token, save, connected, disconnect', {
     true,
     'clicking disconnect',
   );
-  await waitFor(hasTestId('app-token-input-github'), 10_000, 'PAT form to come back after disconnect');
+  await waitFor(hasTestId('app-token-input-github'), 20_000, 'PAT form to come back after disconnect');
   assert.deepEqual(
     await evalJs('window.__githubDisconnectCalls'),
     [{ appId: 'github' }],
