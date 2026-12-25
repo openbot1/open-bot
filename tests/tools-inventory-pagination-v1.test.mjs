@@ -45,6 +45,12 @@ test('Tools reads and mutations are isolated to the selected bot and component l
   assert.ok(view.includes('if (!isCurrent()) return;'));
   assert.ok(view.includes('setBotToolEnabled(targetBotId, tool.name, nextEnabled)'));
   assert.ok(view.includes('setBotSkillEnabled(targetBotId, skill.name, nextEnabled)'));
+  const toolToggle = view.slice(view.indexOf('const toggle = async'), view.indexOf('const sourceLabel ='));
+  const skillToggle = view.slice(view.indexOf('const toggleSkill = async'), view.indexOf('return ('));
+  assert.ok(toolToggle.includes('await load(targetBotId, botIdGeneration, ++loadGeneration.current);'),
+    'Tools refreshes after commit so a same-bot Retry cannot leave stale state');
+  assert.ok(skillToggle.includes('await load(targetBotId, botIdGeneration, ++loadGeneration.current);'),
+    'Skills refreshes after commit so a same-bot Retry cannot leave stale state');
   assert.ok(view.includes('if (isCurrent()) setBusyTool(null);'));
   assert.ok(view.includes('if (isCurrent()) setBusySkill(null);'));
   assert.ok(view.includes('const botIdGeneration = botGeneration.current;'));
