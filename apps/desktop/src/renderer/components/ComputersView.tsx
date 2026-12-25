@@ -119,15 +119,23 @@ export default function ComputersView({ bots, onBack }: Props) {
   // still-running operation.
   const busyActionKeysRef = useRef<Set<string>>(new Set());
 
+  const isQueueMutationKey = (key: string) =>
+    key === 'create' ||
+    key === 'shed' ||
+    key === 'auto-shed' ||
+    key.startsWith('priority:');
+
   const beginBusyAction = (key: string): (() => void) | null => {
     const isComputerMutation = key.startsWith('computer-mutation:');
+    const isQueueMutation = isQueueMutationKey(key);
     const hasComputerMutation = [...busyActionKeysRef.current].some((activeKey) =>
       activeKey.startsWith('computer-mutation:'),
     );
+    const hasQueueMutation = [...busyActionKeysRef.current].some(isQueueMutationKey);
     if (
       busyActionKeysRef.current.has(key) ||
-      (key === 'shed' && hasComputerMutation) ||
-      (isComputerMutation && busyActionKeysRef.current.has('shed'))
+      (isQueueMutation && (hasComputerMutation || hasQueueMutation)) ||
+      (isComputerMutation && hasQueueMutation)
     ) return null;
     busyActionKeysRef.current.add(key);
     setBusyActions(new Set(busyActionKeysRef.current));
@@ -141,6 +149,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   // one lock so Pause/Resume/Stop or a network/image update cannot overlap.
   const computerMutationKey = (botId: string) => `computer-mutation:${botId}`;
   const hasComputerMutationInFlight = [...busyActions].some((key) => key.startsWith('computer-mutation:'));
+  const hasQueueMutationInFlight = [...busyActions].some(isQueueMutationKey);
 
   const botName = useCallback(
     (botId: string): string => bots.find((b) => b.id === botId)?.name ?? botId,
@@ -499,7 +508,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           {busy && (
             <div className="computers-view__alert computers-view__alert--busy" role="status" aria-live="polite">
               <span>{t('computers.busy')}</span>
-              <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={isBusyAction('shed') || hasComputerMutationInFlight}>
+              <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={hasQueueMutationInFlight || hasComputerMutationInFlight}>
                 {isBusyAction('shed') ? t('computers.shedding') : t('computers.shedButton')}
               </button>
             </div>
@@ -634,7 +643,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                   </div>
                 )}
                 {plan.allocations.length > 0 && (
-                  <button type="button" className="btn computers-view__plan-create" data-testid="computers-plan-create" onClick={() => void handleCreate()} disabled={isBusyAction('create')}>
+                  <button type="button" className="btn computers-view__plan-create" data-testid="computers-plan-create" onClick={() => void handleCreate()} disabled={hasQueueMutationInFlight || hasComputerMutationInFlight}>
                     {isBusyAction('create') ? t('computers.creating') : t('computers.createButton')}
                   </button>
                 )}
@@ -656,7 +665,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <input
             type="checkbox"
             checked={queue?.autoShed ?? false}
-            disabled={isBusyAction('auto-shed')}
+            disabled={hasQueueMutationInFlight || hasComputerMutationInFlight}
             onChange={(e) => void handleSetAutoShed(e.target.checked)}
           />
           <span>
@@ -700,7 +709,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                         max={100}
                         value={priorityInputs[entry.botId] ?? String(entry.priority)}
                         aria-label={t('computers.priorityLabel')}
-                        disabled={isBusyAction(`priority:${entry.botId}`)}
+                        disabled={hasQueueMutationInFlight || hasComputerMutationInFlight}
                         onChange={(e) =>
                           setPriorityInputs((prev) => ({ ...prev, [entry.botId]: e.target.value }))
                         }
@@ -709,7 +718,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                         type="button"
                         className="btn secondary"
                         onClick={() => void handleSetPriority(entry.botId)}
-                        disabled={isBusyAction(`priority:${entry.botId}`)}
+                        disabled={hasQueueMutationInFlight || hasComputerMutationInFlight}
                       >
                         {t('computers.priorityApply')}
                       </button>
@@ -832,7 +841,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn secondary"
                           onClick={() => void handleComputerAction(computer.botId, 'pause')}
-                          disabled={isBusyAction('shed') || isBusyAction(computerMutationKey(computer.botId))}
+                          disabled={hasQueueMutationInFlight || isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.pause')}
                         </button>
@@ -841,7 +850,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn secondary"
                           onClick={() => void handleComputerAction(computer.botId, 'resume')}
-                          disabled={isBusyAction('shed') || isBusyAction(computerMutationKey(computer.botId))}
+                          disabled={hasQueueMutationInFlight || isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.resume')}
                         </button>
@@ -850,7 +859,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn"
                           onClick={() => void handleComputerAction(computer.botId, 'start')}
-                          disabled={isBusyAction('shed') || isBusyAction(computerMutationKey(computer.botId))}
+                          disabled={hasQueueMutationInFlight || isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.start')}
                         </button>
@@ -860,7 +869,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn danger"
                           onClick={() => void handleComputerAction(computer.botId, 'stop')}
-                          disabled={isBusyAction('shed') || isBusyAction(computerMutationKey(computer.botId))}
+                          disabled={hasQueueMutationInFlight || isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.stop')}
                         </button>
@@ -880,7 +889,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                             type="button"
                             className="btn secondary"
                             onClick={() => void handleSetVmImage(computer.botId)}
-                            disabled={isBusyAction('shed') || isBusyAction(computerMutationKey(computer.botId))}
+                            disabled={hasQueueMutationInFlight || isBusyAction(computerMutationKey(computer.botId))}
                           >
                             {t('computers.vmImageSet')}
                           </button>
@@ -890,7 +899,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                             <select
                               value={computer.vmNetwork ?? 'none'}
                               aria-label={t('computers.vmNetworkLabel')}
-                              disabled={isBusyAction('shed') || isBusyAction(computerMutationKey(computer.botId))}
+                              disabled={hasQueueMutationInFlight || isBusyAction(computerMutationKey(computer.botId))}
                               onChange={(e) =>
                                 void handleSetVmNetwork(
                                   computer.botId,
