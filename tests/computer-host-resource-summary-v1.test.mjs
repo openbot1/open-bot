@@ -118,7 +118,7 @@ test('Computers action busy state is keyed per operation so concurrent bot actio
   assert.ok(SCREEN.includes("const releaseBusyAction = beginBusyAction(`${action}:${botId}`);"));
   assert.ok(SCREEN.includes("isBusyAction(`priority:${entry.botId}`)"));
   assert.ok(SCREEN.includes("isBusyAction(`guest:${computer.botId}`)"));
-  assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\\(/);
+  assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\(/);
 });
 test('host probe freshness records successful snapshots and marks failed refreshes stale', () => {
   assert.match(COMPONENT, /Date\.parse\(profile\.probedAt\)/);
