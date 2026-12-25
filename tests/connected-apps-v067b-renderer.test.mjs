@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 import { readDevToolsPort } from './cdp-active-port.mjs';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -229,13 +230,31 @@ app.whenReady().then(() => {
 
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
+  for (const [id, handler] of pending) {
+    handler({ error: { message: 'CDP session closed during Connected Apps teardown (' + id + ')' } });
+  }
   pending.clear();
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  const pid = proc.pid;
+  signalAppProcessTree(proc, 'SIGTERM');
+  const [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    const [leaderKilled, groupKilled] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+    if (!leaderKilled || !groupKilled) {
+      throw new Error('Connected Apps Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+        'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+        '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
+    }
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -266,8 +285,17 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  let teardownComplete = false;
+  try {
+    await quitApp();
+    teardownComplete = true;
+  } finally {
+    if (teardownComplete) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } else {
+      console.error('[connected-apps Electron] preserving temporary profile because process-tree teardown did not complete: ' + tmpDir);
+    }
+  }
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
