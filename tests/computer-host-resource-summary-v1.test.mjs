@@ -210,51 +210,55 @@ test('resource columns use theme tokens, responsive layouts and forced-colors ov
 });
 
 test('Light, Dark and Paper stale freshness text and warning rail meet contrast thresholds', () => {
-  const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
+  const warningRule = [...STYLES.matchAll(/\\.computer-host-summary__warnings li\\s*\\{([^}]+)\\}/g)].at(-1);
   assert.ok(warningRule, 'warning text has a scoped style rule');
-  assert.match(warningRule[1], /color:\s*var\(--text\)/);
+  assert.match(warningRule[1], /color:\\s*var\\(--text\\)/);
 
-  const staleRule = [...STYLES.matchAll(/\.computer-host-summary__freshness--stale\s*\{([^}]+)\}/g)].at(-1);
+  const staleRule = [...STYLES.matchAll(/\\.computer-host-summary__freshness--stale\\s*\\{([^}]+)\\}/g)].at(-1);
   assert.ok(staleRule, 'stale freshness state has a scoped style rule');
-  assert.match(staleRule[1], /color:\s*var\(--text\)/, 'small stale copy must use the primary ink token');
-  assert.match(staleRule[1], /border-left:\s*2px solid var\(--warn\)/, 'warning remains identifiable without low-contrast text');
-  assert.doesNotMatch(staleRule[1], /color:\s*var\(--warn\)/);
+  assert.match(staleRule[1], /color:\\s*var\\(--text\\)/, 'small stale copy must use primary ink');
+  assert.match(staleRule[1], /border-left:\\s*2px solid var\\(--warn\\)/, 'warning remains identifiable without low-contrast text');
+  assert.doesNotMatch(staleRule[1], /color:\\s*var\\(--warn\\)/);
 
-  const readBlock = (selector, all = false) => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\test('Paper and Light warning text keeps AA ink contrast with a distinct warning rail', () => {
-  const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
-  assert.ok(warningRule, 'warning text has a scoped style rule');
-  assert.match(warningRule[1], /color:\s*var\(--text\)/);
-
-  const staleRule = [...STYLES.matchAll(/\.computer-host-summary__freshness--stale\s*\{([^}]+)\}/g)].at(-1);
-  assert.ok(staleRule, 'stale freshness state has a scoped style rule');
-  assert.match(staleRule[1], /color:\s*var\(--text\)/, 'small stale copy must use the primary ink token');
-  assert.match(staleRule[1], /border-left:\s*2px solid var\(--warn\)/, 'warning remains identifiable without low-contrast text');
-  assert.doesNotMatch(staleRule[1], /color:\s*var\(--warn\)/);
-});');
-    const blocks = [...THEME_STYLES.matchAll(new RegExp(escaped + '\\s*\\{([^}]*)\\}', 'g'))];
-    assert.ok(blocks.length > 0, 'theme tokens exist for ' + selector);
-    return (all ? blocks : [blocks[0]]).reduce((tokens, match) => {
-      for (const declaration of match[1].matchAll(/(--[a-z-]+)\\s*:\\s*([^;]+);/g)) {
-        tokens[declaration[1]] = declaration[2].trim();
+  const readBlocks = (selector, includeAll = false) => {
+    const marker = selector + ' {';
+    const collected = {};
+    let offset = 0;
+    let count = 0;
+    while (offset < THEME_STYLES.length) {
+      const start = THEME_STYLES.indexOf(marker, offset);
+      if (start < 0) break;
+      const bodyStart = start + marker.length;
+      const end = THEME_STYLES.indexOf('}', bodyStart);
+      if (end < 0) break;
+      for (const line of THEME_STYLES.slice(bodyStart, end).split('\\n')) {
+        const colon = line.indexOf(':');
+        if (colon < 0) continue;
+        const key = line.slice(0, colon).trim();
+        if (!key.startsWith('--')) continue;
+        collected[key] = line.slice(colon + 1).split(';')[0].trim();
       }
-      return tokens;
-    }, {});
+      count += 1;
+      offset = end + 1;
+      if (!includeAll) break;
+    }
+    assert.ok(count > 0, 'theme token block exists for ' + selector);
+    return collected;
   };
-  const baseTokens = readBlock(':root');
+  const base = readBlocks(':root');
   const themes = [
-    ['Light', ':root[data-theme="light"]', false],
-    ['Dark', ':root[data-theme="dark"]', false],
-    ['Paper', ':root[data-theme="paper"]', true],
+    ['Light', ':root[data-theme=\\\"light\\\"]', false],
+    ['Dark', ':root[data-theme=\\\"dark\\\"]', false],
+    ['Paper', ':root[data-theme=\\\"paper\\\"]', true],
   ];
-  const channel = (hex) => {
-    const value = hex.trim().replace(/^#/, '');
-    assert.match(value, /^[0-9a-fA-F]{6}$/, 'expected an opaque six-digit theme color: ' + hex);
-    const srgb = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
-    return srgb.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const linear = (hex) => {
+    const value = hex.trim().startsWith('#') ? hex.trim().slice(1) : hex.trim();
+    assert.equal(value.length, 6, 'theme color must be a six-digit hex value: ' + hex);
+    const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
+    return channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
   };
   const luminance = (hex) => {
-    const [red, green, blue] = channel(hex);
+    const [red, green, blue] = linear(hex);
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
   const contrast = (foreground, background) => {
@@ -262,16 +266,14 @@ test('Light, Dark and Paper stale freshness text and warning rail meet contrast 
     const b = luminance(background);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
-
-  for (const [name, selector, all] of themes) {
-    const tokens = { ...baseTokens, ...readBlock(selector, all) };
-    const textContrast = contrast(tokens['--text'], tokens['--bg-chat']);
-    const railContrast = contrast(tokens['--warn'], tokens['--bg-chat']);
-    assert.ok(textContrast >= 4.5, name + ' stale text must meet WCAG AA (got ' + textContrast.toFixed(2) + ':1)');
-    assert.ok(railContrast >= 3, name + ' warning rail must be distinguishable (got ' + railContrast.toFixed(2) + ':1)');
+  for (const [name, selector, includeAll] of themes) {
+    const tokens = { ...base, ...readBlocks(selector, includeAll) };
+    const textRatio = contrast(tokens['--text'], tokens['--bg-chat']);
+    const railRatio = contrast(tokens['--warn'], tokens['--bg-chat']);
+    assert.ok(textRatio >= 4.5, name + ' stale text must meet WCAG AA (got ' + textRatio.toFixed(2) + ':1)');
+    assert.ok(railRatio >= 3, name + ' warning rail must remain distinguishable (got ' + railRatio.toFixed(2) + ':1)');
   }
 });
-
 
 test('Computers actions consistently use the shared button component styles', () => {
   const buttons = [...SCREEN.matchAll(/<button\b[\s\S]*?>/g)].map(([markup]) => markup);
