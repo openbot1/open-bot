@@ -108,6 +108,12 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   // invalidates both reads and mutations before the next paint.
   const botGeneration = useRef(0);
   const loadGeneration = useRef(0);
+  const selectedBotIdRef = useRef<string | null>(botId);
+  const mountedRef = useRef(false);
+  // Keep a mutation lock across bot switches. The renderer may change away
+  // and back while the original IPC call is still pending.
+  const busyToolLockRef = useRef(false);
+  const busySkillLockRef = useRef(false);
 
   const load = async (id: string, botIdGeneration: number, requestId: number) => {
     const isCurrent = () =>
@@ -149,17 +155,26 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     void load(id, botIdGeneration, requestId);
   };
 
+  const refreshSelectedBot = async (targetBotId: string): Promise<boolean> => {
+    if (!mountedRef.current || selectedBotIdRef.current !== targetBotId) return false;
+    const currentBotGeneration = botGeneration.current;
+    const requestId = ++loadGeneration.current;
+    await load(targetBotId, currentBotGeneration, requestId);
+    return mountedRef.current && selectedBotIdRef.current === targetBotId;
+  };
+
   useLayoutEffect(() => {
-    // Invalidate the old bot before paint, so rows or busy flags from it are
-    // never briefly presented under the newly selected bot's heading.
+    // Invalidate the old bot before paint, so rows from it are never briefly
+    // presented under the newly selected bot's heading. Mutation locks remain
+    // held until their IPC operations settle, even across a bot switch.
     const botIdGeneration = ++botGeneration.current;
     const requestId = ++loadGeneration.current;
+    mountedRef.current = true;
+    selectedBotIdRef.current = botId;
     setData(null);
     setSkillsData(null);
     setError('');
     setSkillsError('');
-    setBusyTool(null);
-    setBusySkill(null);
     setLoading(Boolean(botId));
     if (botId) {
       setGroup('all');
@@ -172,6 +187,8 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       setLoading(false);
     }
     return () => {
+      if (selectedBotIdRef.current === botId) selectedBotIdRef.current = null;
+      mountedRef.current = false;
       botGeneration.current += 1;
       loadGeneration.current += 1;
     };
@@ -213,13 +230,15 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
 
   const toggle = async (tool: BotToolInfoView) => {
     const targetBotId = botId;
-    if (!targetBotId || busyTool) return;
-    const botIdGeneration = botGeneration.current;
-    const isCurrent = () => botGeneration.current === botIdGeneration;
+    if (!targetBotId || busyToolLockRef.current) return;
+    busyToolLockRef.current = true;
+    // Invalidate reads that began before the mutation. The final refresh below
+    // is deliberately bound to the currently selected bot, not the generation
+    // captured here: the user may switch away and back while IPC is pending.
+    loadGeneration.current += 1;
     setBusyTool(tool.name);
     setError('');
     const nextEnabled = !tool.enabled;
-    // Optimistic UI update; on error, roll back from the previous data.
     setData((prev) =>
       prev
         ? {
@@ -234,28 +253,20 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     );
     try {
       await window.openBot.setBotToolEnabled(targetBotId, tool.name, nextEnabled);
-      if (!isCurrent()) return;
-      // A same-bot Retry may have read before this mutation committed. Make
-      // the post-mutation snapshot the newest load so stale reads cannot win.
-      await load(targetBotId, botIdGeneration, ++loadGeneration.current);
+      await refreshSelectedBot(targetBotId);
     } catch (e) {
-      if (!isCurrent()) return;
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              tools: prev.tools.map((x) =>
-                x.name === tool.name ? { ...x, enabled: tool.enabled } : x,
-              ),
-              enabledTools: prev.enabledTools + (tool.enabled ? 1 : -1),
-              enabledTokens:
-                prev.enabledTokens + (tool.enabled ? tool.tokenEstimate : -tool.tokenEstimate),
-            }
-          : prev,
-      );
-      setError(e instanceof Error ? e.message : t('tools.toggleError'));
+      if (mountedRef.current && selectedBotIdRef.current === targetBotId) {
+        // The commit failed. Clear the optimistic snapshot and reload the
+        // authoritative state for the still-selected bot before showing error.
+        setData(null);
+        await refreshSelectedBot(targetBotId);
+        if (mountedRef.current && selectedBotIdRef.current === targetBotId) {
+          setError(e instanceof Error ? e.message : t('tools.toggleError'));
+        }
+      }
     } finally {
-      if (isCurrent()) setBusyTool(null);
+      busyToolLockRef.current = false;
+      if (mountedRef.current) setBusyTool(null);
     }
   };
 
@@ -272,9 +283,9 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   // below); this handler never runs for it.
   const toggleSkill = async (skill: BotSkillInfoView) => {
     const targetBotId = botId;
-    if (!targetBotId || busySkill) return;
-    const botIdGeneration = botGeneration.current;
-    const isCurrent = () => botGeneration.current === botIdGeneration;
+    if (!targetBotId || busySkillLockRef.current) return;
+    busySkillLockRef.current = true;
+    loadGeneration.current += 1;
     setBusySkill(skill.name);
     setSkillsError('');
     const nextEnabled = !skill.enabled;
@@ -291,25 +302,18 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     );
     try {
       await window.openBot.setBotSkillEnabled(targetBotId, skill.name, nextEnabled);
-      if (!isCurrent()) return;
-      // Reconcile Skills after commit for the same retry-vs-mutation race.
-      await load(targetBotId, botIdGeneration, ++loadGeneration.current);
+      await refreshSelectedBot(targetBotId);
     } catch (e) {
-      if (!isCurrent()) return;
-      setSkillsData((prev) =>
-        prev
-          ? {
-              ...prev,
-              skills: prev.skills.map((x) =>
-                x.name === skill.name ? { ...x, enabled: skill.enabled } : x,
-              ),
-              enabledSkills: prev.enabledSkills + (skill.enabled ? 1 : -1),
-            }
-          : prev,
-      );
-      setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
+      if (mountedRef.current && selectedBotIdRef.current === targetBotId) {
+        setSkillsData(null);
+        await refreshSelectedBot(targetBotId);
+        if (mountedRef.current && selectedBotIdRef.current === targetBotId) {
+          setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
+        }
+      }
     } finally {
-      if (isCurrent()) setBusySkill(null);
+      busySkillLockRef.current = false;
+      if (mountedRef.current) setBusySkill(null);
     }
   };
 

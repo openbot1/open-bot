@@ -47,6 +47,18 @@ test('Tools and Skills disable all sibling toggles while their single-flight mut
   assert.ok(view.includes('if (!targetBotId || busySkill) return;'));
 });
 
+test('Tools mutation completion refreshes only the currently selected bot after a bot switch', () => {
+  assert.ok(view.includes('const selectedBotIdRef = useRef<string | null>(botId);'));
+  assert.ok(view.includes('const mountedRef = useRef(false);'));
+  assert.ok(view.includes('const busyToolLockRef = useRef(false);'));
+  assert.ok(view.includes('const busySkillLockRef = useRef(false);'));
+  assert.ok(view.includes('selectedBotIdRef.current === targetBotId'));
+  assert.ok(view.includes('await refreshSelectedBot(targetBotId);'));
+  assert.ok(view.includes('loadGeneration.current += 1;'));
+  assert.ok(view.includes('busyToolLockRef.current = false;'));
+  assert.ok(view.includes('busySkillLockRef.current = false;'));
+});
+
 test('Tools reads and mutations are isolated to the selected bot and component lifetime', () => {
   assert.ok(view.includes('const botGeneration = useRef(0);'));
   assert.ok(view.includes('const loadGeneration = useRef(0);'));
@@ -61,12 +73,10 @@ test('Tools reads and mutations are isolated to the selected bot and component l
   const skillToggleStart = view.indexOf('const toggleSkill = async');
   const skillToggleEnd = view.indexOf('\n  };\n\n  return (', skillToggleStart);
   const skillToggle = view.slice(skillToggleStart, skillToggleEnd);
-  assert.ok(toolToggle.includes('await load(targetBotId, botIdGeneration, ++loadGeneration.current);'),
-    'Tools refreshes after commit so a same-bot Retry cannot leave stale state');
-  assert.ok(skillToggle.includes('await load(targetBotId, botIdGeneration, ++loadGeneration.current);'),
-    'Skills refreshes after commit so a same-bot Retry cannot leave stale state');
-  assert.ok(view.includes('if (isCurrent()) setBusyTool(null);'));
-  assert.ok(view.includes('if (isCurrent()) setBusySkill(null);'));
+  assert.ok(toolToggle.includes('await refreshSelectedBot(targetBotId);'),
+    'Tools refreshes only if the mutated bot is currently selected after IPC commit');
+  assert.ok(skillToggle.includes('await refreshSelectedBot(targetBotId);'),
+    'Skills refreshes only if the mutated bot is currently selected after IPC commit');
   assert.ok(view.includes('const botIdGeneration = botGeneration.current;'));
   assert.ok(view.includes('void load(id, botIdGeneration, requestId);'));
 });
