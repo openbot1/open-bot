@@ -24,6 +24,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -206,55 +207,7 @@ app.whenReady().then(() => {
   await connectCdp();
 }
 
-function waitForExit(proc, timeoutMs) {
-  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const onExit = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    const timer = setTimeout(() => {
-      proc.removeListener('exit', onExit);
-      resolve(false);
-    }, timeoutMs);
-    proc.once('exit', onExit);
-    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
-  });
-}
 
-async function waitForProcessGroupExit(pid, timeoutMs) {
-  if (process.platform === 'win32') return true;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try { process.kill(-pid, 0); }
-    catch (error) {
-      if (error?.code === 'ESRCH') return true;
-      if (error?.code !== 'EPERM') throw error;
-    }
-    await sleep(100);
-  }
-  try { process.kill(-pid, 0); return false; }
-  catch (error) {
-    if (error?.code === 'ESRCH') return true;
-    if (error?.code === 'EPERM') return false;
-    throw error;
-  }
-}
-
-
-
-function signalAppProcessTree(proc, signal) {
-  if (!proc?.pid) return;
-  try {
-    if (process.platform === 'win32') {
-      if (proc.exitCode === null && proc.signalCode === null) process.kill(proc.pid, signal);
-    } else process.kill(-proc.pid, signal);
-  } catch (error) {
-    if (error?.code !== 'ESRCH') {
-      try { proc.kill(signal); } catch { /* process may already be gone */ }
-    }
-  }
-}
 
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
