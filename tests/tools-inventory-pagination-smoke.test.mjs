@@ -103,7 +103,7 @@ async function launchApp() {
 
 async function clickTestId(testId) {
   return evalJs('(() => { const element = document.querySelector(' + selector(testId)
-    + '); if (!element || element.disabled) return false; element.click(); return true; })()');
+    + '); if (!element || element.disabled || element.getAttribute("aria-disabled") === "true") return false; element.click(); return true; })()');
 }
 
 async function setViewport(width, height, mobile) {
@@ -134,8 +134,8 @@ async function readInventory() {
     + 'const showing=root.querySelector(' + selector('tools-showing-count') + ');'
     + 'const toggle=root.querySelector("[data-testid^=\\\"tool-toggle-\\\"]");'
     + 'return {rowCount:rows.length,visibleCount:Number(showing?.dataset.visibleCount||0),matchingCount:Number(showing?.dataset.matchingCount||0),skillRowCount:skills.length,page:Number(nav?.dataset.page||1),pageCount:Number(nav?.dataset.pageCount||1),skillPage:Number(skillNav?.dataset.page||1),skillPageCount:Number(skillNav?.dataset.pageCount||1),'
-    + 'previousDisabled:nav?.querySelector(' + JSON.stringify('[data-testid="tools-pagination-top-previous"]') + ')?.disabled ?? true,'
-    + 'nextDisabled:nav?.querySelector(' + JSON.stringify('[data-testid="tools-pagination-top-next"]') + ')?.disabled ?? true,'
+    + 'previousAriaDisabled:nav?.querySelector(' + JSON.stringify('[data-testid="tools-pagination-top-previous"]') + ')?.getAttribute("aria-disabled") === "true",'
+    + 'nextAriaDisabled:nav?.querySelector(' + JSON.stringify('[data-testid="tools-pagination-top-next"]') + ')?.getAttribute("aria-disabled") === "true",'
     + 'searchLabel:search?.getAttribute("aria-label")||"",toggleLabel:toggle?.getAttribute("aria-label")||"",'
     + 'pageText:nav?.querySelector(".tools-page-indicator")?.textContent.trim()||"",'
     + 'pageFits:root.scrollWidth<=root.clientWidth && document.documentElement.scrollWidth<=document.documentElement.clientWidth};'
@@ -198,8 +198,11 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
     assert.equal(await clickTestId('skills-pagination-previous'), true, 'return to the first Skills page');
     await waitFor('document.querySelector(' + selector('skills-pagination') + ')?.dataset.page === "1"', 5_000, 'first skill page');
   }
-  assert.equal(first.previousDisabled, true, 'previous is disabled on first page');
-  assert.equal(first.nextDisabled, false, 'next is enabled while more pages exist');
+  assert.equal(first.previousAriaDisabled, true, 'previous is unavailable on first page but remains focusable');
+  assert.equal(first.nextAriaDisabled, false, 'next is enabled while more pages exist');
+  const firstBoundary = await evalJs('(() => { const b=document.querySelector(' + selector('tools-pagination-top-previous') + '); b.focus(); b.click(); return { focused:document.activeElement===b, page:document.querySelector(' + selector('tools-pagination-top') + ').dataset.page }; })()');
+  assert.equal(firstBoundary.focused, true, 'first-page Previous retains focus after an unavailable activation');
+  assert.equal(firstBoundary.page, '1', 'first-page Previous does not change the page');
   assert.ok(first.searchLabel, 'search has an accessible name');
   assert.ok(first.toggleLabel, 'the first tool toggle has an accessible name');
   assert.ok(first.pageText, 'page position is announced politely');
@@ -219,7 +222,10 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
   }
   const last = await readInventory();
   assert.equal(last.page, last.pageCount, 'navigation reaches the final page');
-  assert.equal(last.nextDisabled, true, 'next is disabled on the final page');
+  assert.equal(last.nextAriaDisabled, true, 'next is unavailable on the final page but remains focusable');
+  const lastBoundary = await evalJs('(() => { const b=document.querySelector(' + selector('tools-pagination-top-next') + '); b.focus(); b.click(); return { focused:document.activeElement===b, page:document.querySelector(' + selector('tools-pagination-top') + ').dataset.page }; })()');
+  assert.equal(lastBoundary.focused, true, 'final-page Next retains focus after an unavailable activation');
+  assert.equal(lastBoundary.page, String(last.pageCount), 'final-page Next does not change the page');
   assert.ok(last.rowCount > 0 && last.rowCount <= 40, 'final page is bounded and populated');
   assert.equal(last.visibleCount, last.rowCount, 'visible count matches rows on the final page');
 
