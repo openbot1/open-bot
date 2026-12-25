@@ -129,6 +129,9 @@ export default function ComputersView({ bots, onBack }: Props) {
     };
   };
   const isBusyAction = (key: string) => busyActions.has(key);
+  // Lifecycle and VM configuration mutate the same per-bot resource. Share
+  // one lock so Pause/Resume/Stop or a network/image update cannot overlap.
+  const computerMutationKey = (botId: string) => `computer-mutation:${botId}`;
 
   const botName = useCallback(
     (botId: string): string => bots.find((b) => b.id === botId)?.name ?? botId,
@@ -284,7 +287,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   }
 
   async function handleComputerAction(botId: string, action: 'start' | 'pause' | 'resume' | 'stop') {
-    const releaseBusyAction = beginBusyAction(`${action}:${botId}`);
+    const releaseBusyAction = beginBusyAction(computerMutationKey(botId));
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -312,7 +315,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   }
 
   async function handleSetVmNetwork(botId: string, network: 'none' | 'nat') {
-    const releaseBusyAction = beginBusyAction(`network:${botId}`);
+    const releaseBusyAction = beginBusyAction(computerMutationKey(botId));
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -336,7 +339,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   async function handleSetVmImage(botId: string) {
     const imagePath = (vmImageInputs[botId] ?? '').trim();
     if (!imagePath) return;
-    const releaseBusyAction = beginBusyAction(`image:${botId}`);
+    const releaseBusyAction = beginBusyAction(computerMutationKey(botId));
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -820,7 +823,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn secondary"
                           onClick={() => void handleComputerAction(computer.botId, 'pause')}
-                          disabled={isBusyAction(`pause:${computer.botId}`)}
+                          disabled={isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.pause')}
                         </button>
@@ -829,7 +832,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn secondary"
                           onClick={() => void handleComputerAction(computer.botId, 'resume')}
-                          disabled={isBusyAction(`resume:${computer.botId}`)}
+                          disabled={isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.resume')}
                         </button>
@@ -838,7 +841,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn"
                           onClick={() => void handleComputerAction(computer.botId, 'start')}
-                          disabled={isBusyAction(`start:${computer.botId}`)}
+                          disabled={isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.start')}
                         </button>
@@ -848,7 +851,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                           type="button"
                           className="btn danger"
                           onClick={() => void handleComputerAction(computer.botId, 'stop')}
-                          disabled={isBusyAction(`stop:${computer.botId}`)}
+                          disabled={isBusyAction(computerMutationKey(computer.botId))}
                         >
                           {t('computers.stop')}
                         </button>
@@ -868,7 +871,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                             type="button"
                             className="btn secondary"
                             onClick={() => void handleSetVmImage(computer.botId)}
-                            disabled={isBusyAction(`image:${computer.botId}`)}
+                            disabled={isBusyAction(computerMutationKey(computer.botId))}
                           >
                             {t('computers.vmImageSet')}
                           </button>
@@ -878,7 +881,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                             <select
                               value={computer.vmNetwork ?? 'none'}
                               aria-label={t('computers.vmNetworkLabel')}
-                              disabled={isBusyAction(`network:${computer.botId}`)}
+                              disabled={isBusyAction(computerMutationKey(computer.botId))}
                               onChange={(e) =>
                                 void handleSetVmNetwork(
                                   computer.botId,
