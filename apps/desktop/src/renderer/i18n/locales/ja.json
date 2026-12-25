@@ -4576,6 +4576,11 @@
   "memory.export": "JSONを書き出す",
   "memory.exportError": "ファイルを書き出せませんでした。",
   "memory.exported": "JSONファイルを書き出しました。",
+  "memory.groupAdvanced": "詳細",
+  "memory.groupCore": "基本",
+  "memory.groupHistory": "履歴",
+  "memory.groupNavigation": "メモリー領域",
+  "memory.groupStructure": "構造",
   "memory.intro": "ボットがあなたについて覚えていることです。メッセージを送るたびに、ボットは関連する記憶を思い出します。",
   "memory.loadError": "記憶を読み込めませんでした。",
   "memory.loading": "記憶を読み込んでいます…",
@@ -9708,10 +9713,5 @@
   "workspace.starterPromptSummarize": "現在の状態を要約し、次の一手を提案する",
   "workspace.starterPrompts": "タスクから始める",
   "workspace.title": "ワークスペース",
-  "workspace.toolCalls": "ツール呼び出し",
-  "memory.groupAdvanced": "詳細",
-  "memory.groupCore": "基本",
-  "memory.groupHistory": "履歴",
-  "memory.groupNavigation": "メモリー領域",
-  "memory.groupStructure": "構造"
+  "workspace.toolCalls": "ツール呼び出し"
 }
