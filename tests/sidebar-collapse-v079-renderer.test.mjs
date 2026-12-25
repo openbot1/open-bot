@@ -309,11 +309,11 @@ test('renderer: Automations is discoverable inside the Automate destination grou
   assert.equal(grouped.visible, true, 'Automations is visible inside the open disclosure');
   assert.equal(await evalJs('document.querySelectorAll(".workspace-primary-nav [data-nav-key=\\\"automations\\\"]").length'), 1,
     'Automations remains one pinned primary workspace shortcut');
-  assert.equal(await evalJs('automate?.querySelectorAll("[data-nav-key=\\\"automations\\\"]").length ?? 0'), 1,
+  assert.equal(await evalJs('(() => { const group = [...document.querySelectorAll(".workspace-tool-group")].find((item) => item.querySelector("h3")?.textContent.trim() === "Automate"); return group?.querySelectorAll("[data-nav-key=\\\"automations\\\"]").length ?? 0; })()'), 1,
     'Automations appears once inside its categorized Automate group');
 
-  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
-    true, 'activate Automations');
+  assert.equal(await evalJs('(() => { const group = [...document.querySelectorAll(".workspace-tool-group")].find((item) => item.querySelector("h3")?.textContent.trim() === "Automate"); const button = group?.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'activate the categorized Automations entry');
   assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openAutomations")'),
     true, 'navigation invokes the owner App callback');
   assert.equal(await evalJs('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open'),
