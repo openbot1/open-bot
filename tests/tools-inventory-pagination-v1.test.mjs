@@ -43,8 +43,10 @@ test('Tools and Skills disable all sibling toggles while their single-flight mut
     'all tool checkboxes reflect the handler-wide single-flight lock');
   assert.ok(view.includes('disabled={busySkill !== null || !skill.globallyEnabled}'),
     'all skill checkboxes reflect the handler-wide single-flight lock while preserving global disablement');
-  assert.ok(view.includes('if (!targetBotId || busyTool) return;'));
-  assert.ok(view.includes('if (!targetBotId || busySkill) return;'));
+  assert.ok(view.includes('if (!targetBotId || busyToolLockRef.current) return;'),
+    'a synchronous ref lock blocks overlapping tool mutations even across bot switches');
+  assert.ok(view.includes('if (!targetBotId || busySkillLockRef.current) return;'),
+    'a synchronous ref lock blocks overlapping skill mutations even across bot switches');
 });
 
 test('Tools mutation completion refreshes only the currently selected bot after a bot switch', () => {
