@@ -544,16 +544,19 @@ test('renderer: a failed bot-B load never re-exposes bot-A memory', { skip: !has
   assert.equal(await evalJs(bodyHas('đang làm open-bot')), false, 'bot A memory content is not shown in bot B');
 });
 
-test('renderer: MemoryView tabs — ArrowLeft/ArrowRight/Home/End keep focus and ARIA state synchronized', { skip: !hasDisplay }, async () => {
+test('renderer: MemoryView groups — four areas preserve all destinations and scoped ARIA tab behavior', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView');
   await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
   assert.equal(await evalJs(`document.querySelector('[data-testid="memory-tabs"]')?.getAttribute('role')`), 'tablist');
-  assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="memory-tab-"]').length`), 14, 'all 14 existing destinations remain available');
+  assert.equal(await evalJs(`document.querySelectorAll('[data-testid^="memory-tab-"]').length`), 14, 'all 14 existing destinations remain mounted');
+  assert.equal(await evalJs(`document.querySelectorAll('[data-testid="memory-group-navigation"] button').length`), 4, 'four named memory areas are available');
+  assert.equal(await evalJs(`[...document.querySelectorAll('[data-testid="memory-group-navigation"] button')].filter((button) => button.getAttribute('aria-pressed') === 'true').length`), 1, 'exactly one memory area is active');
+  assert.equal(await evalJs(`[...document.querySelectorAll('[data-testid="memory-tabs"] [role="tab"]')].filter((tab) => !tab.hidden).length`), 3, 'Core exposes only its three relevant destinations');
   assert.equal(await evalJs(`document.getElementById('memory-tab-panel')?.getAttribute('aria-labelledby')`), 'memory-tab-memories');
 
   const press = (tabId, key) => evalJs(`(() => {
     const tab = document.getElementById('${tabId}');
-    if (!tab) return false;
+    if (!tab || tab.hidden) return false;
     tab.focus();
     tab.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }));
     return true;
@@ -562,25 +565,44 @@ test('renderer: MemoryView tabs — ArrowLeft/ArrowRight/Home/End keep focus and
     document.getElementById('${tabId}')?.getAttribute('aria-selected') === 'true' &&
     document.getElementById('${tabId}')?.tabIndex === 0 &&
     document.querySelectorAll('[role="tab"][aria-selected="true"]').length === 1`;
+  const currentTab = (tabId) => `document.getElementById('${tabId}')?.getAttribute('aria-selected') === 'true' &&
+    document.getElementById('${tabId}')?.tabIndex === 0 &&
+    document.querySelectorAll('[role="tab"][aria-selected="true"]').length === 1`;
+  const chooseGroup = async (groupId, expectedTabs) => {
+    assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="memory-group-${groupId}"]'); if (!button) return false; button.click(); return true; })()`), true, groupId + ' group is selectable');
+    await waitFor(`document.querySelector('[data-testid="memory-group-${groupId}"]')?.getAttribute('aria-pressed') === 'true'`, 5_000, groupId + ' group becomes active');
+    await waitFor(`[...document.querySelectorAll('[data-testid="memory-tabs"] [role="tab"]')].filter((tab) => !tab.hidden).length === ${expectedTabs}`, 5_000, groupId + ' exposes only its destinations');
+  };
 
   assert.equal(await press('memory-tab-memories', 'ArrowRight'), true);
-  await waitFor(selected('memory-tab-blocks'), 5_000, 'ArrowRight selects and focuses the next tab');
+  await waitFor(selected('memory-tab-blocks'), 5_000, 'Core ArrowRight selects and focuses the next tab');
   assert.equal(await evalJs(`document.getElementById('memory-tab-panel')?.getAttribute('aria-labelledby')`), 'memory-tab-blocks');
-
   assert.equal(await press('memory-tab-blocks', 'ArrowLeft'), true);
-  await waitFor(selected('memory-tab-memories'), 5_000, 'ArrowLeft returns to the previous tab');
+  await waitFor(currentTab('memory-tab-memories'), 5_000, 'Core ArrowLeft returns to the previous tab');
 
+  await chooseGroup('history', 3);
+  await waitFor(currentTab('memory-tab-verbatim'), 5_000, 'History selects its first destination');
   assert.equal(await press('memory-tab-notes', 'Home'), true);
-  await waitFor(selected('memory-tab-memories'), 5_000, 'Home moves to the first tab');
+  await waitFor(selected('memory-tab-verbatim'), 5_000, 'History Home moves to the first tab');
+  assert.equal(await press('memory-tab-verbatim', 'End'), true);
+  await waitFor(selected('memory-tab-timeline'), 5_000, 'History End moves to the final tab');
 
-  assert.equal(await press('memory-tab-memories', 'End'), true);
-  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'End moves to the final tab');
-
+  await chooseGroup('advanced', 4);
+  await waitFor(currentTab('memory-tab-letta'), 5_000, 'Advanced selects its first destination');
+  assert.equal(await press('memory-tab-v11', 'End'), true);
+  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'Advanced End moves to its final tab');
   assert.equal(await press('memory-tab-v11-panel', 'ArrowRight'), true);
-  await waitFor(selected('memory-tab-memories'), 5_000, 'ArrowRight wraps from last to first');
+  await waitFor(selected('memory-tab-letta'), 5_000, 'Advanced ArrowRight wraps within the active group');
+  assert.equal(await press('memory-tab-letta', 'ArrowLeft'), true);
+  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'Advanced ArrowLeft wraps within the active group');
 
-  assert.equal(await press('memory-tab-memories', 'ArrowLeft'), true);
-  await waitFor(selected('memory-tab-v11-panel'), 5_000, 'ArrowLeft wraps from first to last');
+  await chooseGroup('structure', 4);
+  await waitFor(currentTab('memory-tab-graph'), 5_000, 'Structure selects its first destination');
+  assert.equal(await press('memory-tab-graph', 'ArrowRight'), true);
+  await waitFor(selected('memory-tab-v2'), 5_000, 'Structure keyboard navigation stays inside the active group');
+
+  await chooseGroup('core', 3);
+  await waitFor(currentTab('memory-tab-memories'), 5_000, 'returning to Core restores the canonical default destination');
 });
 
 test('renderer: ProfileSection — tải hồ sơ, đổi cách xưng hô, lưu xong báo đã lưu', { skip: !hasDisplay }, async () => {

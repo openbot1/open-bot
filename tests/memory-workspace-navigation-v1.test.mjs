@@ -55,19 +55,24 @@ test('packaged Electron smoke verifies the real Memory route at a 390px mobile v
   assert.match(packagedVerifier, /width: 390/);
   assert.match(packagedVerifier, /documentWidth <= 391/);
   assert.match(packagedVerifier, /tabOverflowX, 'auto'/);
+  assert.match(packagedVerifier, /groupCount, 4/);
+  assert.match(packagedVerifier, /activeGroupCount, 1/);
+  assert.match(packagedVerifier, /selectMemoryGroup/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('End', 'memory-tab-v11-panel'/);
   assert.match(packagedVerifier, /firstTabId/);
-  assert.match(packagedVerifier, /focusStart\.focusedFirst/);
+  assert.match(packagedVerifier, /state\.focusedId, group\.tabIds\[0\]/);
   assert.match(packagedVerifier, /Input\.dispatchKeyEvent/);
   assert.match(packagedVerifier, /keyDown/);
   assert.match(packagedVerifier, /keyUp/);
   assert.match(packagedVerifier, /memoryKeyCodes = \{ ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 \}/);
-  assert.match(packagedVerifier, /assertMemoryTabMove\('ArrowRight', 1/);
-  assert.match(packagedVerifier, /assertMemoryTabMove\('ArrowLeft', 0/);
-  assert.match(packagedVerifier, /assertMemoryTabMove\('End', 13/);
-  assert.match(packagedVerifier, /ArrowRight wrap-around/);
-  assert.match(packagedVerifier, /ArrowLeft wrap-around/);
-  assert.match(packagedVerifier, /assertMemoryTabMove\('Home', 0/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('ArrowRight', 'memory-tab-blocks'/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('ArrowLeft', 'memory-tab-memories'/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('End', 'memory-tab-blocks-editor'/);
+  assert.match(packagedVerifier, /Core ArrowRight wrap-around/);
+  assert.match(packagedVerifier, /Core ArrowLeft wrap-around/);
+  assert.match(packagedVerifier, /assertMemoryTabMove\('Home', 'memory-tab-memories'/);
   assert.match(packagedVerifier, /state\.selectedIds, \[expectedId\]/);
+  assert.match(packagedVerifier, /group\.tabIds/);
   assert.match(packagedVerifier, /Emulation\.clearDeviceMetricsOverride/);
 });
 
@@ -76,4 +81,9 @@ test('packaged Electron smoke terminates the Windows process tree and retries tr
   assert.match(packagedVerifier, /execFileSync\('taskkill', \['\/PID', String\(proc\.pid\), '\/T', '\/F'\]/);
   assert.match(packagedVerifier, /maxRetries:\s*20/);
   assert.match(packagedVerifier, /retryDelay:\s*250/);
+});
+
+test('Memory workspace is a labelled main landmark', () => {
+  assert.match(source, /<main className="main memory-workspace" aria-labelledby="memory-workspace-heading">/);
+  assert.match(source, /<h2 id="memory-workspace-heading">\{t\('memory\.title'\)\}<\/h2>/);
 });
