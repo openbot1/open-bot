@@ -118,6 +118,9 @@ export default function ComputersView({ bots, onBack }: Props) {
   const listInFlight = useRef(false);
   const listInFlightRequestId = useRef<number | null>(null);
   const listRefreshPending = useRef(false);
+  // Preserve the visible initial/manual loading state when a mutation invalidates
+  // an in-flight read and its coalesced refresh must run after the mutation.
+  const listRefreshShowLoading = useRef(false);
   const loadComputersRef = useRef<(quiet?: boolean) => Promise<void>>(async () => {});
   const probeInFlight = useRef(false);
   const listRequestGeneration = useRef(0);
@@ -201,7 +204,10 @@ export default function ComputersView({ bots, onBack }: Props) {
     const requestId = ++listRequestGeneration.current;
     const isCurrent = () =>
       mountedRef.current && listRequestGeneration.current === requestId;
-    if (!quiet) setComputersLoading(true);
+    if (!quiet) {
+      listRefreshShowLoading.current = true;
+      setComputersLoading(true);
+    }
     listInFlight.current = true;
     listInFlightRequestId.current = requestId;
     try {
@@ -217,14 +223,18 @@ export default function ComputersView({ bots, onBack }: Props) {
       if (listInFlightRequestId.current === requestId) {
         listInFlight.current = false;
         listInFlightRequestId.current = null;
-        if (isCurrent() && mountedRef.current) setComputersLoading(false);
+        if (isCurrent() && mountedRef.current) {
+          setComputersLoading(false);
+          listRefreshShowLoading.current = false;
+        }
         if (mountedRef.current && listRefreshPending.current) {
           const mutationInFlight = [...busyActionKeysRef.current].some((key) =>
             key.startsWith('computer-mutation:') || isQueueMutationKey(key),
           );
           if (!mutationInFlight) {
             listRefreshPending.current = false;
-            void loadComputersRef.current(true);
+            const refreshQuiet = !listRefreshShowLoading.current;
+            void loadComputersRef.current(refreshQuiet);
           }
         }
       }
@@ -240,7 +250,8 @@ export default function ComputersView({ bots, onBack }: Props) {
     );
     if (mutationInFlight || listInFlight.current) return;
     listRefreshPending.current = false;
-    void loadComputersRef.current(true);
+    const refreshQuiet = !listRefreshShowLoading.current;
+    void loadComputersRef.current(refreshQuiet);
   };
 
   const beginBusyMutation = (key: string): (() => void) | null => {
@@ -302,6 +313,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       listInFlight.current = false;
       listInFlightRequestId.current = null;
       listRefreshPending.current = false;
+      listRefreshShowLoading.current = false;
       probeInFlight.current = false;
       queueLoadGeneration.current += 1;
       clearInterval(listTimer);

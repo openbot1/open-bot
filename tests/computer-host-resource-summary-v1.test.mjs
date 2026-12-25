@@ -419,6 +419,10 @@ test('scheduler queue reads are latest-request-wins and invalidated by mutations
 test('computer-list polls discard pre-mutation snapshots and refresh after the last mutation releases', () => {
   assert.ok(SCREEN.includes('const listInFlightRequestId = useRef<number | null>(null);'));
   assert.ok(SCREEN.includes('const listRefreshPending = useRef(false);'));
+  assert.ok(SCREEN.includes('const listRefreshShowLoading = useRef(false);'));
+  assert.match(SCREEN, /const refreshQuiet = !listRefreshShowLoading\.current/);
+  assert.ok(SCREEN.includes('listRefreshShowLoading.current = true;'));
+  assert.ok(SCREEN.includes('listRefreshShowLoading.current = false;'));
 
   const loadStart = SCREEN.indexOf('const loadComputers = useCallback');
   const loadEnd = SCREEN.indexOf('const refreshComputersAfterMutation', loadStart);
