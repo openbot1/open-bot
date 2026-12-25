@@ -170,11 +170,11 @@ test('real Electron Tab reveals the desktop skip link and Enter focuses the acti
   const focused = await evalJs('(() => {'
     + 'const link=document.querySelector(".skip-link");'
     + 'const rect=link.getBoundingClientRect();'
-    + 'return {active:document.activeElement===link,top:rect.top,bottom:rect.bottom,'
+    + 'return {active:document.activeElement===link,top:rect.top,bottom:rect.bottom,height:window.innerHeight,'
     + 'styleTop:getComputedStyle(link).top,outline:getComputedStyle(link).outlineStyle};'
     + '})()');
   assert.equal(focused.active, true);
-  assert.ok(focused.top >= 0 && focused.bottom <= window.innerHeight,
+  assert.ok(focused.top >= 0 && focused.bottom <= focused.height,
     'focused skip link is visible in the viewport: ' + JSON.stringify(focused));
   assert.equal(focused.styleTop, '12px');
   assert.equal(focused.outline, 'solid');
