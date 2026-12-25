@@ -36,15 +36,19 @@ test('Tools pagination is keyboard-operable and preserves accessible inventory c
 
 
 test('Tools reads and mutations are isolated to the selected bot and component lifetime', () => {
-  assert.ok(view.includes('const requestGeneration = useRef(0);'));
-  assert.ok(view.includes('const isCurrent = () => requestGeneration.current === requestId;'));
-  assert.ok(view.includes('requestGeneration.current += 1;'));
+  assert.ok(view.includes('const botGeneration = useRef(0);'));
+  assert.ok(view.includes('const loadGeneration = useRef(0);'));
+  assert.ok(view.includes('botGeneration.current === botIdGeneration && loadGeneration.current === requestId'));
+  assert.ok(view.includes('botGeneration.current += 1;'));
+  assert.ok(view.includes('loadGeneration.current += 1;'));
   assert.ok(view.includes('useLayoutEffect(() => {'));
   assert.ok(view.includes('if (!isCurrent()) return;'));
   assert.ok(view.includes('setBotToolEnabled(targetBotId, tool.name, nextEnabled)'));
   assert.ok(view.includes('setBotSkillEnabled(targetBotId, skill.name, nextEnabled)'));
   assert.ok(view.includes('if (isCurrent()) setBusyTool(null);'));
   assert.ok(view.includes('if (isCurrent()) setBusySkill(null);'));
+  assert.ok(view.includes('const botIdGeneration = botGeneration.current;'));
+  assert.ok(view.includes('void load(id, botIdGeneration, requestId);'));
 });
 
 test('Tools workspace styling uses the Obsidian and warm-surface tokens, not generic blue', () => {
