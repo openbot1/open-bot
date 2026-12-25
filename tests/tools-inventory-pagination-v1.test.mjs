@@ -110,7 +110,7 @@ test('all shipped locale dictionaries include the Tools pagination copy', () => 
 
 test('shared Canvas Electron harness defines one process-group exit helper', () => {
   const canvasHarness = fs.readFileSync(path.join(repo, 'tests/canvas-view-v086c-renderer.test.mjs'), 'utf8');
-  assert.equal((canvasHarness.match(/^async function waitForProcessGroupExit\\(/gm) ?? []).length, 1);
+  assert.equal((canvasHarness.match(/^async function waitForProcessGroupExit\(/gm) ?? []).length, 1);
   assert.ok(canvasHarness.includes('function signalAppProcessTree(proc, signal)'));
   assert.ok(canvasHarness.includes('preserving temporary profile because process-group teardown did not complete'));
 });
