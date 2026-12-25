@@ -366,8 +366,14 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
               {t('tools.enabledOnly')}
             </label>
           </div>
-          <p className="tools-showing-count" data-testid="tools-showing-count" aria-live="polite">
-            {t('tools.showing', { shown: filtered.length, total: data.totalTools })}
+          <p
+            className="tools-showing-count"
+            data-testid="tools-showing-count"
+            data-visible-count={visibleTools.length}
+            data-matching-count={filtered.length}
+            aria-live="polite"
+          >
+            {t('tools.showing', { shown: visibleTools.length, total: filtered.length })}
           </p>
           <InventoryPagination
             page={safeToolPage + 1}
