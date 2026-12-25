@@ -70,7 +70,7 @@ test('host probe and computer-list polls ignore late IPC responses after unmount
   assert.ok(SCREEN.includes('const listRequestGeneration = useRef(0);'));
   assert.ok(SCREEN.includes('const probeRequestGeneration = useRef(0);'));
   assert.ok(SCREEN.includes('if (!mountedRef.current || probeInFlight.current) return;'));
-  assert.ok(SCREEN.includes('if (!mountedRef.current || listInFlight.current) return;'));
+  assert.ok(SCREEN.includes('if (!mountedRef.current || listInFlight.current || mutationInFlight) return;'));
   assert.ok(SCREEN.includes('mountedRef.current && probeRequestGeneration.current === requestId'));
   assert.ok(SCREEN.includes('mountedRef.current && listRequestGeneration.current === requestId'));
   assert.ok(SCREEN.includes('if (!isCurrent()) return;'));
