@@ -27,7 +27,7 @@ test('Tools pagination is keyboard-operable and preserves accessible inventory c
   assert.ok(view.includes('<nav className="tools-pagination" aria-label={ariaLabel}'));
   assert.ok(view.includes('aria-disabled={page <= 1}'));
   assert.ok(view.includes('aria-disabled={page >= pageCount}'));
-  assert.ok(!view.includes('disabled={page <= 1}') && !view.includes('disabled={page >= pageCount}'));
+  assert.ok(!view.includes(' disabled={page <= 1}') && !view.includes(' disabled={page >= pageCount}'));
   assert.ok(view.includes('announcePage'));
   assert.ok(view.includes('announcementDetails={t(\'tools.showing\''));
   assert.ok(view.includes('tools-visually-hidden'));
