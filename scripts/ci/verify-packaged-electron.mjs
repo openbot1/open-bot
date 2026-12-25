@@ -438,15 +438,19 @@ try {
       const workspace = document.querySelector('.memory-workspace');
       const tablist = workspace?.querySelector('[role="tablist"]');
       const tabs = Array.from(tablist?.querySelectorAll('[role="tab"]') ?? []);
+      const groups = Array.from(workspace?.querySelectorAll('[data-testid="memory-group-navigation"] button') ?? []);
       const selected = tabs.filter((item) => item.getAttribute('aria-selected') === 'true');
+      const visibleTabs = tabs.filter((item) => !item.hidden);
       const panel = workspace?.querySelector('[role="tabpanel"]');
       return {
         tabCount: tabs.length,
         selectedCount: selected.length,
         selectedId: selected[0]?.id ?? '',
         panelLabelledBy: panel?.getAttribute('aria-labelledby') ?? '',
-        firstTabId: tabs[0]?.id ?? '',
-        lastTabId: tabs[tabs.length - 1]?.id ?? '',
+        firstTabId: visibleTabs[0]?.id ?? '',
+        visibleTabIds: visibleTabs.map((item) => item.id),
+        groupCount: groups.length,
+        activeGroupCount: groups.filter((item) => item.getAttribute('aria-pressed') === 'true').length,
         width: window.innerWidth,
         tabOverflowX: tablist ? getComputedStyle(tablist).overflowX : '',
         documentWidth: document.documentElement.scrollWidth,
@@ -455,39 +459,51 @@ try {
     })()`);
     assert.ok(memorySurface, 'Memory workspace must expose its mobile navigation surface');
     assert.equal(memorySurface.tabCount, 14, 'Memory workspace must render all 14 tab destinations');
+    assert.equal(memorySurface.groupCount, 4, 'Memory workspace must expose four task-oriented groups');
+    assert.equal(memorySurface.activeGroupCount, 1, 'Memory workspace must expose one active group');
+    assert.equal(memorySurface.visibleTabIds.length, 3, 'Core group must expose only its three destinations');
     assert.equal(memorySurface.selectedCount, 1, 'Memory workspace must expose exactly one selected tab');
     assert.equal(memorySurface.panelLabelledBy, memorySurface.selectedId, 'Memory panel must be labelled by its selected tab');
     assert.equal(memorySurface.width, 390, 'CDP viewport must be 390px wide');
     assert.equal(memorySurface.documentWidth <= 391, true, 'Memory mobile route must not overflow horizontally');
-    assert.equal(memorySurface.tabOverflowX, 'auto', 'Memory tabs must remain horizontally scrollable on mobile');
+    assert.equal(memorySurface.tabOverflowX, 'auto', 'Memory tabs must retain a safe horizontal overflow policy');
     assert.equal(memorySurface.sidebarCollapsed, true, 'Memory route must use the collapsed mobile sidebar');
 
-    const memoryTabIds = [
-      'memory-tab-memories',
-      'memory-tab-blocks',
-      'memory-tab-blocks-editor',
-      'memory-tab-v2',
-      'memory-tab-graph',
-      'memory-tab-verbatim',
-      'memory-tab-notes',
-      'memory-tab-v3',
-      'memory-tab-v5',
-      'memory-tab-timeline',
-      'memory-tab-letta',
-      'memory-tab-v10',
-      'memory-tab-v11',
-      'memory-tab-v11-panel',
+    const memoryGroups = [
+      { id: 'core', tabIds: ['memory-tab-memories', 'memory-tab-blocks', 'memory-tab-blocks-editor'] },
+      { id: 'structure', tabIds: ['memory-tab-graph', 'memory-tab-v2', 'memory-tab-v3', 'memory-tab-v5'] },
+      { id: 'history', tabIds: ['memory-tab-verbatim', 'memory-tab-notes', 'memory-tab-timeline'] },
+      { id: 'advanced', tabIds: ['memory-tab-letta', 'memory-tab-v10', 'memory-tab-v11', 'memory-tab-v11-panel'] },
     ];
-    assert.equal(memoryTabIds.length, memorySurface.tabCount, 'keyboard smoke tab order must match all rendered destinations');
-    const focusStart = await evaluate(`(() => {
-      const first = document.getElementById('memory-tab-memories');
-      first?.focus();
-      return { focusedFirst: Boolean(first && document.activeElement?.id === first.id) };
-    })()`);
-    assert.equal(focusStart.focusedFirst, true, 'Memory first tab must be keyboard focusable');
+    const selectMemoryGroup = async (group) => {
+      const clicked = await evaluate(`(() => {
+        const button = document.querySelector('[data-testid="memory-group-${group.id}"]');
+        button?.click();
+        return Boolean(button);
+      })()`);
+      assert.equal(clicked, true, `${group.id}: group selector must be clickable before keyboard navigation`);
+      await sleep(100);
+      const state = await evaluate(`(() => {
+        const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
+        const visible = tabs.filter((tab) => !tab.hidden);
+        const first = visible[0];
+        first?.focus();
+        return {
+          activeGroups: Array.from(document.querySelectorAll('[data-testid="memory-group-navigation"] button'))
+            .filter((button) => button.getAttribute('aria-pressed') === 'true').length,
+          visibleIds: visible.map((tab) => tab.id),
+          focusedId: document.activeElement?.id ?? '',
+          selectedIds: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.id),
+        };
+      })()`);
+      assert.equal(state.activeGroups, 1, `${group.id}: exactly one memory group must be active`);
+      assert.deepEqual(state.visibleIds, group.tabIds, `${group.id}: only its own destinations must be visible`);
+      assert.equal(state.focusedId, group.tabIds[0], `${group.id}: focus must start at the first destination`);
+      assert.deepEqual(state.selectedIds, [group.tabIds[0]], `${group.id}: its first destination must be the only selected tab`);
+    };
 
     const memoryKeyCodes = { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 };
-    const assertMemoryTabMove = async (key, expectedIndex, description) => {
+    const assertMemoryTabMove = async (key, expectedId, group, description) => {
       const code = memoryKeyCodes[key];
       assert.ok(code, `unsupported Memory keyboard test key: ${key}`);
       await sendCommand('Input.dispatchKeyEvent', {
@@ -507,26 +523,45 @@ try {
       await sleep(100);
       const state = await evaluate(`(() => {
         const tabs = Array.from(document.querySelectorAll('.memory-workspace [role="tab"]'));
+        const visible = tabs.filter((tab) => !tab.hidden);
         return {
           focusedId: document.activeElement?.id ?? '',
           selectedIds: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.id),
+          visibleIds: visible.map((tab) => tab.id),
           tabCount: tabs.length,
         };
       })()`);
-      const expectedId = memoryTabIds[expectedIndex];
-      assert.equal(state.tabCount, memoryTabIds.length, `${description}: all Memory tabs must remain rendered`);
+      assert.equal(state.tabCount, 14, `${description}: all 14 Memory destinations must remain rendered`);
+      assert.deepEqual(state.visibleIds, group.tabIds, `${description}: keyboard navigation must stay inside ${group.id}`);
       assert.equal(state.focusedId, expectedId, `${description}: keyboard focus must move to the expected tab`);
       assert.deepEqual(state.selectedIds, [expectedId], `${description}: focused and selected tabs must stay synchronized`);
     };
 
-    // Exercise both directions, Home/End, and wrapping in the real packaged
-    // renderer instead of relying only on source-pattern assertions.
-    await assertMemoryTabMove('ArrowRight', 1, 'ArrowRight');
-    await assertMemoryTabMove('ArrowLeft', 0, 'ArrowLeft');
-    await assertMemoryTabMove('End', 13, 'End');
-    await assertMemoryTabMove('ArrowRight', 0, 'ArrowRight wrap-around');
-    await assertMemoryTabMove('ArrowLeft', 13, 'ArrowLeft wrap-around');
-    await assertMemoryTabMove('Home', 0, 'Home');
+    const core = memoryGroups[0];
+    await selectMemoryGroup(core);
+    await assertMemoryTabMove('ArrowRight', 'memory-tab-blocks', core, 'Core ArrowRight');
+    await assertMemoryTabMove('ArrowLeft', 'memory-tab-memories', core, 'Core ArrowLeft');
+    await assertMemoryTabMove('End', 'memory-tab-blocks-editor', core, 'Core End');
+    await assertMemoryTabMove('ArrowRight', 'memory-tab-memories', core, 'Core ArrowRight wrap-around');
+    await assertMemoryTabMove('ArrowLeft', 'memory-tab-blocks-editor', core, 'Core ArrowLeft wrap-around');
+    await assertMemoryTabMove('Home', 'memory-tab-memories', core, 'Core Home');
+
+    const structure = memoryGroups[1];
+    await selectMemoryGroup(structure);
+    await assertMemoryTabMove('ArrowRight', 'memory-tab-v2', structure, 'Structure ArrowRight');
+    await assertMemoryTabMove('End', 'memory-tab-v5', structure, 'Structure End');
+
+    const history = memoryGroups[2];
+    await selectMemoryGroup(history);
+    await assertMemoryTabMove('ArrowRight', 'memory-tab-notes', history, 'History ArrowRight');
+    await assertMemoryTabMove('End', 'memory-tab-timeline', history, 'History End');
+
+    const advanced = memoryGroups[3];
+    await selectMemoryGroup(advanced);
+    await assertMemoryTabMove('End', 'memory-tab-v11-panel', advanced, 'Advanced End');
+    await assertMemoryTabMove('ArrowRight', 'memory-tab-letta', advanced, 'Advanced ArrowRight wrap-around');
+    await assertMemoryTabMove('ArrowLeft', 'memory-tab-v11-panel', advanced, 'Advanced ArrowLeft wrap-around');
+    await assertMemoryTabMove('Home', 'memory-tab-letta', advanced, 'Advanced Home');
   } finally {
     if (memoryMetricsApplied) {
       await sendCommand('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
