@@ -232,7 +232,7 @@ test('real Electron Computers route renders host resources and responsive access
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
     + 'if (!root) return null;'
-    + 'const identity = root.querySelector(".computer-host-summary__identity h4")?.textContent.trim() ?? "";'
+    + 'const identity = root.querySelector(".computer-host-summary__identity h3")?.textContent.trim() ?? "";'
     + 'const columns = [...root.querySelectorAll(".computer-host-summary__column")];'
     + 'const meters = [...root.querySelectorAll("[role=\\"progressbar\\"]")];'
     + 'return { identityPresent: identity.length > 0, columnCount: columns.length,'
