@@ -129,3 +129,50 @@
   .tools-pagination .btn { min-width: 0; padding: 8px 10px; }
   .tools-page-indicator { min-width: 82px; font-size: 12px; }
 }
+
+/* Keep every inventory control visibly keyboard-reachable without changing
+ * the Obsidian / Paper / Signal palette. */
+.tools-view button:focus-visible,
+.tools-view input:focus-visible,
+.tools-view select:focus-visible,
+.tools-view summary:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .tools-inventory-summary,
+  .tools-inventory-row,
+  .tools-inventory-row details,
+  .tools-pagination .btn {
+    border-color: CanvasText;
+  }
+
+  .tools-inventory-summary,
+  .tools-inventory-row,
+  .tools-toolbar input,
+  .tools-toolbar select,
+  .tools-pagination .btn {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .tools-inventory-row code,
+  .tools-showing-count,
+  .tools-page-indicator,
+  .tools-toolbar > label {
+    color: CanvasText;
+  }
+
+  .tools-view button:focus-visible,
+  .tools-view input:focus-visible,
+  .tools-view select:focus-visible,
+  .tools-view summary:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .tools-pagination .btn:disabled {
+    border-style: dashed;
+    opacity: 1;
+  }
+}

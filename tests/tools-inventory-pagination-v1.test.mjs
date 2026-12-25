@@ -90,3 +90,11 @@ test('all shipped locale dictionaries include the Tools pagination copy', () => 
     }
   }
 });
+
+test('Tools controls expose a visible Signal focus ring and forced-colors fallback', () => {
+  assert.match(css, /\.tools-view button:focus-visible/);
+  assert.match(css, /outline:\s*2px solid var\(--signal\)/);
+  assert.match(css, /@media \(forced-colors:\s*active\)/);
+  assert.match(css, /outline-color:\s*Highlight/);
+  assert.match(css, /background:\s*Canvas/);
+});
