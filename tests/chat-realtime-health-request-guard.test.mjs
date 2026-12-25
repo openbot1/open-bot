@@ -13,7 +13,17 @@ const CHAT = readFileSync(
 test('realtime health snapshots cannot cross bot identity or outlive the Chat subscription', () => {
   assert.ok(CHAT.includes('const rtHealthRequestGeneration = useRef(0);'));
   assert.ok(CHAT.includes('const rtHealthBotIdRef = useRef(bot?.id ?? null);'));
-  assert.ok(CHAT.includes('rtHealthBotIdRef.current = bot?.id ?? null;'));
+  assert.doesNotMatch(
+    CHAT,
+    /rtHealthBotIdRef\.current\s*=\s*bot\?\.id/,
+    'render attempts must not publish a health owner before the bot switch commits',
+  );
+  const ownerEffect = CHAT.indexOf(
+    'useLayoutEffect(() => {\n    // Health-response ownership changes only after React commits the selected bot.\n    rtHealthBotIdRef.current = renderedBotId;',
+  );
+  assert.ok(ownerEffect >= 0, 'health owner follows the committed selected bot in a layout effect');
+  const ownerEffectEnd = CHAT.indexOf('}, [renderedBotId]);', ownerEffect);
+  assert.ok(ownerEffectEnd > ownerEffect, 'health owner is updated only for committed bot identity changes');
 
   const start = CHAT.indexOf('const refreshRtHealth = async () => {');
   const end = CHAT.indexOf('\n  };', start);
