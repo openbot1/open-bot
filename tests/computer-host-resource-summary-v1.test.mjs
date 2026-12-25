@@ -116,10 +116,10 @@ test('Computers mutations keep backend work but suppress late UI writes after un
   }
 });
 
-test('Computers mutations share one per-bot lock across lifecycle and VM configuration', () => {
+test('Computers serialize queue mutations with per-bot host mutations', () => {
   assert.ok(SCREEN.includes('const busyActionKeysRef = useRef<Set<string>>(new Set());'));
   assert.ok(SCREEN.includes('const [busyActions, setBusyActions] = useState<Set<string>>(() => new Set());'));
-  assert.ok(SCREEN.includes('if (busyActionKeysRef.current.has(key)) return null;'));
+  assert.ok(SCREEN.includes('busyActionKeysRef.current.has(key) ||'));
   assert.ok(SCREEN.includes('busyActionKeysRef.current.add(key);'));
   assert.ok(SCREEN.includes('busyActionKeysRef.current.delete(key)'));
   assert.ok(SCREEN.includes('const isBusyAction = (key: string) => busyActions.has(key);'));
@@ -134,10 +134,9 @@ test('Computers mutations share one per-bot lock across lifecycle and VM configu
   assert.ok(SCREEN.includes("const hasComputerMutationInFlight = [...busyActions].some((key) => key.startsWith('computer-mutation:'));"));
   assert.ok(SCREEN.includes("const hasQueueMutationInFlight = [...busyActions].some(isQueueMutationKey);"));
   assert.equal((SCREEN.match(/disabled=\{hasQueueMutationInFlight \|\| isBusyAction\(computerMutationKey\(computer\.botId\)\)\}/g) ?? []).length, 6,
-    'queue mutations such as Shed exclude every same-bot mutation control');
-  assert.equal((SCREEN.match(/disabled=\{hasQueueMutationInFlight \|\| hasComputerMutationInFlight\}/g) ?? []).length, 4,
-    'create, Shed, priority and auto-shed controls are disabled during any queue or host mutation');
-  assert.ok(SCREEN.includes("isBusyAction(`priority:${entry.botId}`)"));
+    'queue mutations exclude every same-bot mutation control');
+  assert.equal((SCREEN.match(/disabled=\{hasQueueMutationInFlight \|\| hasComputerMutationInFlight\}/g) ?? []).length, 5,
+    'create, Shed, both priority controls and auto-shed reflect the shared queue lock');
   assert.ok(SCREEN.includes("isBusyAction(`guest:${computer.botId}`)"));
   assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\(/);
 });
