@@ -94,7 +94,7 @@ function mountSidebar(collapsed: boolean): boolean {
       onOpenSkills={noop}
       onOpenMemory={noop}
       onOpenCanvas={() => record('openCanvas')}
-      onOpenAutomations={noop}
+      onOpenAutomations={() => record('openAutomations')}
       onOpenTools={noop}
       onOpenInternetData={noop}
       onOpenEventLog={noop}

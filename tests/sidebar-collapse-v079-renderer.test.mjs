@@ -287,6 +287,35 @@ test('renderer: primary and secondary workspace navigation invoke callbacks and 
     true, 'Canvas activation reaches the owning App callback');
 });
 
+test('renderer: Automations is discoverable inside the Automate destination group and invokes its App callback', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mount the expanded Sidebar');
+  await waitFor(bodyHas('Bot A'), 10_000, 'sidebar to render');
+  assert.equal(await evalJs('(() => { const disclosure = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!disclosure) return false; disclosure.click(); return true; })()'),
+    true, 'open the tools and destinations disclosure');
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
+    5_000, 'destination disclosure open');
+
+  const grouped = await evalJs('(() => {'
+    + 'const groups = [...document.querySelectorAll(".workspace-tool-group")];'
+    + 'const automate = groups.find((group) => group.querySelector("h3")?.textContent.trim() === "Automate");'
+    + 'const item = automate?.querySelector("[data-nav-key=\\\"automations\\\"]");'
+    + 'return { heading: automate?.querySelector("h3")?.textContent.trim() ?? null,'
+    + 'label: item?.textContent.trim() ?? null,'
+    + 'visible: Boolean(item && item.getClientRects().length),'
+    + 'groupCount: groups.length };'
+    + '})()');
+  assert.equal(grouped.heading, 'Automate', 'Automations is assigned to the Automate category');
+  assert.equal(grouped.label, 'Automations', 'the real localized Automations destination is rendered');
+  assert.equal(grouped.visible, true, 'Automations is visible inside the open disclosure');
+
+  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'activate Automations');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openAutomations")'),
+    true, 'navigation invokes the owner App callback');
+  assert.equal(await evalJs('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open'),
+    false, 'activating Automations closes the disclosure');
+});
+
 test('renderer: conversation create, rename and delete are wired to owner callbacks with an accessible confirmation', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mount Sidebar with a real conversation fixture');
   await waitFor(bodyHas('Conversation A'), 10_000, 'conversation fixture to render');
