@@ -29,6 +29,9 @@ test('Memory workspace visual system stays responsive and accessible', () => {
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /@media \(forced-colors: active\)/);
   assert.match(css, /var\(--surface-muted\)/);
+  assert.match(css, /var\(--surface-hover\)/);
+  assert.match(css, /var\(--surface-active\)/);
+  assert.doesNotMatch(css, /var\(--surface\)/, 'undefined --surface token must not return');
   assert.match(css, /var\(--text-dim\)/);
 });
 
