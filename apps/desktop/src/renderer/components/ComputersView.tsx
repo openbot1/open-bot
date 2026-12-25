@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { BotConfigLike, ComputerPlanView, ComputerQueueView, ComputerStatusView, ComputersProbeView, GuestAgentHealthView } from '../types';
 import { useT } from '../i18n/useT';
 import ComputerHostSummary from './ComputerHostSummary';
@@ -21,6 +21,23 @@ async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]
   const fn = api[channel] ?? api[camel];
   if (typeof fn !== 'function') return null;
   return (fn as (...a: unknown[]) => Promise<T>).apply(window.openBot, args);
+}
+
+function handleTableRegionKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  // Do not intercept keys while a control inside the table has focus.
+  // The region itself owns the horizontal keyboard-scroll contract.
+  if (event.target !== event.currentTarget) return;
+  const region = event.currentTarget;
+  const maxScrollLeft = Math.max(0, region.scrollWidth - region.clientWidth);
+  const step = Math.max(48, Math.round(region.clientWidth * 0.8));
+  let nextScrollLeft: number | null = null;
+  if (event.key === 'ArrowRight') nextScrollLeft = Math.min(maxScrollLeft, region.scrollLeft + step);
+  else if (event.key === 'ArrowLeft') nextScrollLeft = Math.max(0, region.scrollLeft - step);
+  else if (event.key === 'Home') nextScrollLeft = 0;
+  else if (event.key === 'End') nextScrollLeft = maxScrollLeft;
+  if (nextScrollLeft === null) return;
+  event.preventDefault();
+  region.scrollTo({ left: nextScrollLeft, behavior: 'auto' });
 }
 
 function formatBytes(bytes: number): string {
@@ -93,6 +110,10 @@ export default function ComputersView({ bots, onBack }: Props) {
   // Guards overlapping polls (a slow IPC reply must not pile up).
   const listInFlight = useRef(false);
   const probeInFlight = useRef(false);
+  const listRequestGeneration = useRef(0);
+  const probeRequestGeneration = useRef(0);
+  const queueLoadGeneration = useRef(0);
+  const mountedRef = useRef(false);
 
   const botName = useCallback(
     (botId: string): string => bots.find((b) => b.id === botId)?.name ?? botId,
@@ -100,14 +121,18 @@ export default function ComputersView({ bots, onBack }: Props) {
   );
 
   const loadProbe = useCallback(async (quiet = false) => {
-    // Check the guard before setting UI state: a manual click that overlaps
+    // Check the guards before setting UI state: a manual click that overlaps
     // a quiet poll must not leave a spinner that the quiet poll will not clear.
-    if (probeInFlight.current) return;
+    if (!mountedRef.current || probeInFlight.current) return;
+    const requestId = ++probeRequestGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && probeRequestGeneration.current === requestId;
     if (!quiet) setProbeLoading(true);
     probeInFlight.current = true;
     setError(null);
     try {
       const data = await callOpenBot<ComputersProbeView>('computers:probe', 'probeComputers');
+      if (!isCurrent()) return;
       if (data) {
         setProbe((prev) => (sameJson(prev, data) ? prev : data));
         setProbeStale(false);
@@ -116,39 +141,53 @@ export default function ComputersView({ bots, onBack }: Props) {
         if (!quiet) setError(t('computers.loadError'));
       }
     } catch (err) {
-      setProbeStale(true);
-      if (!quiet) setError((err as Error).message || t('computers.loadError'));
+      if (isCurrent()) {
+        setProbeStale(true);
+        if (!quiet) setError((err as Error).message || t('computers.loadError'));
+      }
     } finally {
-      probeInFlight.current = false;
-      if (!quiet) setProbeLoading(false);
+      if (probeRequestGeneration.current === requestId) {
+        probeInFlight.current = false;
+        if (!quiet && mountedRef.current) setProbeLoading(false);
+      }
     }
   }, [t]);
 
   const loadComputers = useCallback(async (quiet = false) => {
-    if (listInFlight.current) return;
+    if (!mountedRef.current || listInFlight.current) return;
+    const requestId = ++listRequestGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && listRequestGeneration.current === requestId;
     if (!quiet) setComputersLoading(true);
     listInFlight.current = true;
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:list', 'listComputers');
+      if (!isCurrent()) return;
       if (list) setComputers((prev) => (sameJson(prev, list) ? prev : list));
     } catch (err) {
-      if (!quiet) setActionError((err as Error).message || t('computers.actionError'));
+      if (isCurrent() && !quiet) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      listInFlight.current = false;
-      if (!quiet) setComputersLoading(false);
+      if (listRequestGeneration.current === requestId) {
+        listInFlight.current = false;
+        if (!quiet && mountedRef.current) setComputersLoading(false);
+      }
     }
   }, [t]);
 
   const loadQueue = useCallback(async () => {
+    const requestId = ++queueLoadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && queueLoadGeneration.current === requestId;
     try {
       const data = await callOpenBot<ComputerQueueView>('computers:queue', 'getComputerQueue');
-      if (data) setQueue((prev) => (sameJson(prev, data) ? prev : data));
+      if (data && isCurrent()) setQueue((prev) => (sameJson(prev, data) ? prev : data));
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (isCurrent()) setActionError((err as Error).message || t('computers.actionError'));
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadProbe();
     void loadComputers();
     void loadQueue();
@@ -175,6 +214,12 @@ export default function ComputersView({ bots, onBack }: Props) {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      mountedRef.current = false;
+      listRequestGeneration.current += 1;
+      probeRequestGeneration.current += 1;
+      listInFlight.current = false;
+      probeInFlight.current = false;
+      queueLoadGeneration.current += 1;
       clearInterval(listTimer);
       clearInterval(probeTimer);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -191,11 +236,12 @@ export default function ComputersView({ bots, onBack }: Props) {
       const data = await callOpenBot<ComputerPlanView>('computers:plan', 'planComputers', {
         botIds: botsWithoutComputers.map((b) => b.id),
       });
+      if (!mountedRef.current) return;
       if (data) setPlan(data);
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setPlanLoading(false);
+      if (mountedRef.current) setPlanLoading(false);
     }
   }
 
@@ -207,14 +253,17 @@ export default function ComputersView({ bots, onBack }: Props) {
       const list = await callOpenBot<ComputerStatusView[]>('computers:create', 'createComputers', {
         botIds: botsWithoutComputers.map((b) => b.id),
       });
+      if (!mountedRef.current) return;
       if (list) {
         setComputers(list);
         setPlan(null);
+        queueLoadGeneration.current += 1;
+        await loadQueue();
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -232,15 +281,16 @@ export default function ComputersView({ bots, onBack }: Props) {
               ? 'resumeComputer'
               : 'stopComputer';
       const updated = await callOpenBot<ComputerStatusView>(channel, camel, botId);
+      if (!mountedRef.current) return;
       if (updated) {
         setComputers((prev) =>
           prev.map((c) => (c.computer.botId === botId ? updated : c)),
         );
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -252,15 +302,16 @@ export default function ComputersView({ bots, onBack }: Props) {
         botId,
         network,
       });
+      if (!mountedRef.current) return;
       if (updated) {
         setComputers((prev) =>
           prev.map((c) => (c.computer.botId === botId ? updated : c)),
         );
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -274,15 +325,16 @@ export default function ComputersView({ bots, onBack }: Props) {
         botId,
         imagePath,
       });
+      if (!mountedRef.current) return;
       if (updated) {
         setComputers((prev) =>
           prev.map((c) => (c.computer.botId === botId ? updated : c)),
         );
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -292,14 +344,17 @@ export default function ComputersView({ bots, onBack }: Props) {
     setShedMessage(null);
     try {
       const result = await callOpenBot<{ paused: string[] }>('computers:shed', 'shedComputers');
+      if (!mountedRef.current) return;
       if (result) {
+        queueLoadGeneration.current += 1;
         setShedMessage(t('computers.shedDone', { count: result.paused.length }));
         await loadComputers();
+        await loadQueue();
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -317,12 +372,16 @@ export default function ComputersView({ bots, onBack }: Props) {
         botId,
         priority,
       });
-      if (data) setQueue(data);
+      if (!mountedRef.current) return;
+      if (data) {
+        queueLoadGeneration.current += 1;
+        setQueue(data);
+      }
       await loadComputers(true);
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -333,11 +392,15 @@ export default function ComputersView({ bots, onBack }: Props) {
       const data = await callOpenBot<ComputerQueueView>('computers:set-auto-shed', 'setComputerAutoShed', {
         enabled,
       });
-      if (data) setQueue(data);
+      if (!mountedRef.current) return;
+      if (data) {
+        queueLoadGeneration.current += 1;
+        setQueue(data);
+      }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -346,6 +409,7 @@ export default function ComputersView({ bots, onBack }: Props) {
     setActionError(null);
     try {
       const health = await callOpenBot<GuestAgentHealthView>('computers:guest-health', 'checkComputerGuestHealth', botId);
+      if (!mountedRef.current) return;
       if (health) {
         setComputers((prev) =>
           prev.map((c) =>
@@ -354,9 +418,9 @@ export default function ComputersView({ bots, onBack }: Props) {
         );
       }
     } catch (err) {
-      setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   }
 
@@ -364,64 +428,100 @@ export default function ComputersView({ bots, onBack }: Props) {
   const busy = probe?.busy || plan?.busy || false;
 
   return (
-    <div className="computers-view">
-      <button type="button" className="btn secondary" onClick={onBack}>
-        {t('computers.back')}
-      </button>
-      <h2>{t('computers.title')}</h2>
-      <p>{t('computers.intro')}</p>
-      <p>
-        <small>{t('computers.liveNote')}</small>
-      </p>
+    <main className="computers-view" data-testid="computers-workspace" aria-labelledby="computers-workspace-heading">
+      <header className="computers-view__hero">
+        <div className="computers-view__title-block">
+          <h1 id="computers-workspace-heading">{t('computers.title')}</h1>
+          <p className="computers-view__intro">{t('computers.intro')}</p>
+          <p className="computers-view__live-note">
+            <span aria-hidden="true" />
+            {t('computers.liveNote')}
+          </p>
+        </div>
+        <button type="button" className="btn secondary computers-view__back" onClick={onBack}>
+          {t('computers.back')}
+        </button>
+      </header>
 
-      {error && (
-        <p role="alert">
-          {error}{' '}
-          <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
-            {t('computers.retry')}
-          </button>
-        </p>
+      {(error || actionError || shedMessage || busy) && (
+        <div className="computers-view__alerts">
+          {error && (
+            <div className="computers-view__alert computers-view__alert--error" role="alert">
+              <span>{error}</span>
+              <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
+                {t('computers.retry')}
+              </button>
+            </div>
+          )}
+          {actionError && (
+            <p className="computers-view__alert computers-view__alert--error" role="alert">{actionError}</p>
+          )}
+          {shedMessage && (
+            <p className="computers-view__alert computers-view__alert--success" role="status" aria-live="polite">
+              {shedMessage}
+            </p>
+          )}
+          {busy && (
+            <div className="computers-view__alert computers-view__alert--busy" role="status" aria-live="polite">
+              <span>{t('computers.busy')}</span>
+              <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
+                {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
+              </button>
+            </div>
+          )}
+        </div>
       )}
-      {actionError && <p role="alert">{actionError}</p>}
-      {shedMessage && <p>{shedMessage}</p>}
 
-      {busy && (
-        <p role="alert">
-          {t('computers.busy')}{' '}
-          <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
-            {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
+      <section className="computers-view__section computers-view__section--host" aria-labelledby="computers-probe-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-probe-heading">{t('computers.probeTitle')}</h2>
+          </div>
+          <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
+            {t('computers.probeAgain')}
           </button>
-        </p>
-      )}
-
-      <section>
-        <h3>{t('computers.probeTitle')}</h3>
+        </div>
         {probeLoading ? (
-          <p>{t('computers.probing')}</p>
+          <p className="computers-view__empty">{t('computers.probing')}</p>
         ) : profile ? (
           <ComputerHostSummary profile={profile} stale={probeStale} />
         ) : null}
-        <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
-          {t('computers.probeAgain')}
-        </button>
       </section>
 
       {probe && (
-        <section>
-          <h3>{t('computers.backendsTitle')}</h3>
-          <ul>
+        <section className="computers-view__section" aria-labelledby="computers-backends-heading">
+          <div className="computers-view__section-heading">
+            <div>
+              <h2 id="computers-backends-heading">{t('computers.backendsTitle')}</h2>
+            </div>
+          </div>
+          <ul
+            className="computers-view__backend-list"
+            aria-label={t('computers.backendsTitle')}
+          >
             {probe.backends.map((b) => (
-              <li key={b.kind}>
-                {b.kind} ({levelLabel(t, b.level)}):{' '}
-                {b.available ? t('computers.backendAvailable') : t('computers.backendUnavailable')} — {b.detail}
+              <li key={b.kind} className="computers-view__backend-row" data-available={b.available ? 'true' : 'false'}>
+                <div className="computers-view__backend-heading">
+                  <strong>{b.kind}</strong>
+                  <span>{levelLabel(t, b.level)}</span>
+                </div>
+                <span className="computers-view__backend-status">
+                  <span aria-hidden="true" />
+                  {b.available ? t('computers.backendAvailable') : t('computers.backendUnavailable')}
+                </span>
+                <p>{b.detail}</p>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      <section>
-        <h3>{t('computers.planTitle')}</h3>
+      <section className="computers-view__section" aria-labelledby="computers-plan-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-plan-heading">{t('computers.planTitle')}</h2>
+          </div>
+        </div>
         {bots.length === 0 ? (
           <p>{t('computers.noBots')}</p>
         ) : botsWithoutComputers.length === 0 ? (
@@ -443,7 +543,16 @@ export default function ComputersView({ bots, onBack }: Props) {
                     <strong>{t('computers.planWarnings')}:</strong> {plan.warnings.join(' ')}
                   </p>
                 )}
-                <div className="computers-view__table-wrap" role="region" tabIndex={0} aria-label={t('computers.planTitle')} data-testid="computers-plan-table-wrap">
+                <div
+                  className="computers-view__table-wrap"
+                  role="region"
+                  tabIndex={0}
+                  aria-label={t('computers.planTitle')}
+                  aria-describedby="computers-plan-table-help"
+                  onKeyDown={handleTableRegionKeyDown}
+                  data-testid="computers-plan-table-wrap"
+                >
+                  <span className="computers-view__table-help" id="computers-plan-table-help">{t('computers.tableScrollHelp')}</span>
                   <table>
                     <thead>
                       <tr>
@@ -490,7 +599,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                   </div>
                 )}
                 {plan.allocations.length > 0 && (
-                  <button type="button" className="btn" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
+                  <button type="button" className="btn computers-view__plan-create" data-testid="computers-plan-create" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
                     {busyAction === 'create' ? t('computers.creating') : t('computers.createButton')}
                   </button>
                 )}
@@ -502,24 +611,37 @@ export default function ComputersView({ bots, onBack }: Props) {
         )}
       </section>
 
-      <section>
-        <h3>{t('computers.queueTitle')}</h3>
-        <label>
+      <section className="computers-view__section" aria-labelledby="computers-queue-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-queue-heading">{t('computers.queueTitle')}</h2>
+          </div>
+        </div>
+        <label className="computers-view__auto-shed">
           <input
             type="checkbox"
             checked={queue?.autoShed ?? false}
             disabled={busyAction === 'auto-shed'}
             onChange={(e) => void handleSetAutoShed(e.target.checked)}
-          />{' '}
-          {t('computers.autoShedLabel')}
+          />
+          <span>
+            <strong>{t('computers.autoShedLabel')}</strong>
+            <small>{t('computers.autoShedHint')}</small>
+          </span>
         </label>
-        <p>
-          <small>{t('computers.autoShedHint')}</small>
-        </p>
         {!queue || queue.queue.length === 0 ? (
           <p>{t('computers.queueEmpty')}</p>
         ) : (
-          <div className="computers-view__table-wrap" role="region" tabIndex={0} aria-label={t('computers.queueTitle')} data-testid="computers-queue-table-wrap">
+          <div
+            className="computers-view__table-wrap"
+            role="region"
+            tabIndex={0}
+            aria-label={t('computers.queueTitle')}
+            aria-describedby="computers-queue-table-help"
+            onKeyDown={handleTableRegionKeyDown}
+            data-testid="computers-queue-table-wrap"
+          >
+            <span className="computers-view__table-help" id="computers-queue-table-help">{t('computers.tableScrollHelp')}</span>
             <table>
               <thead>
                 <tr>
@@ -567,14 +689,27 @@ export default function ComputersView({ bots, onBack }: Props) {
         )}
       </section>
 
-      <section>
-        <h3>{t('computers.allocationsTitle')}</h3>
+      <section className="computers-view__section computers-view__section--allocations" aria-labelledby="computers-allocations-heading">
+        <div className="computers-view__section-heading">
+          <div>
+            <h2 id="computers-allocations-heading">{t('computers.allocationsTitle')}</h2>
+          </div>
+        </div>
         {computersLoading ? (
           <p>{t('computers.loading')}</p>
         ) : computers.length === 0 ? (
           <p>{t('computers.computersEmpty')}</p>
         ) : (
-          <div className="computers-view__table-wrap" role="region" tabIndex={0} aria-label={t('computers.allocationsTitle')} data-testid="computers-allocations-table-wrap">
+          <div
+            className="computers-view__table-wrap"
+            role="region"
+            tabIndex={0}
+            aria-label={t('computers.allocationsTitle')}
+            aria-describedby="computers-allocations-table-help"
+            onKeyDown={handleTableRegionKeyDown}
+            data-testid="computers-allocations-table-wrap"
+          >
+            <span className="computers-view__table-help" id="computers-allocations-table-help">{t('computers.tableScrollHelp')}</span>
             <table>
               <thead>
                 <tr>
@@ -744,6 +879,6 @@ export default function ComputersView({ bots, onBack }: Props) {
           </div>
         )}
       </section>
-    </div>
+    </main>
   );
 }

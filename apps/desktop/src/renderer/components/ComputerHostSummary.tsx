@@ -83,8 +83,8 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
       </p>
 
       <div className="computer-host-summary__grid">
-        <section className="computer-host-summary__card" data-testid="computer-host-cpu">
-          <div className="computer-host-summary__card-heading">
+        <section className="computer-host-summary__column" data-testid="computer-host-cpu">
+          <div className="computer-host-summary__column-heading">
             <h4>{t('computers.cpu')}</h4>
             <span className="computer-host-summary__metric">
               {t('computers.logicalCores', { count: profile.cpu.logicalCores })}
@@ -102,8 +102,8 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
           </p>
         </section>
 
-        <section className="computer-host-summary__card" data-testid="computer-host-memory">
-          <div className="computer-host-summary__card-heading">
+        <section className="computer-host-summary__column" data-testid="computer-host-memory">
+          <div className="computer-host-summary__column-heading">
             <h4>{t('computers.ram')}</h4>
             {memoryUsed !== null && (
               <span className="computer-host-summary__metric">{memoryUsed}%</span>
@@ -131,8 +131,8 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
           )}
         </section>
 
-        <section className="computer-host-summary__card" data-testid="computer-host-disks">
-          <div className="computer-host-summary__card-heading">
+        <section className="computer-host-summary__column" data-testid="computer-host-disks">
+          <div className="computer-host-summary__column-heading">
             <h4>{t('computers.disk')}</h4>
             <span className="computer-host-summary__metric">{profile.disks.length}</span>
           </div>
@@ -167,7 +167,7 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
           )}
         </section>
 
-        <section className="computer-host-summary__card" data-testid="computer-host-capabilities">
+        <section className="computer-host-summary__column" data-testid="computer-host-capabilities">
           <h4>{t('computers.virtualization')}</h4>
           <p className="computer-host-summary__primary">{profile.virtualization.detail}</p>
           <p className="computer-host-summary__meta">{t('computers.gpu')}</p>

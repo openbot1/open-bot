@@ -1642,6 +1642,7 @@
   "computers.stateRunning": "En ejecución",
   "computers.stateStopped": "Detenido",
   "computers.stop": "Detener",
+  "computers.tableScrollHelp": "Usa las flechas izquierda y derecha para desplazarte horizontalmente. Inicio y Fin van a cada extremo.",
   "computers.title": "Equipos de los bots",
   "computers.virtualization": "Virtualización",
   "computers.virtualizationSupported": "Compatible",
