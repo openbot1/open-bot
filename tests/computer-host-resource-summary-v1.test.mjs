@@ -103,11 +103,23 @@ test('Computers mutations keep backend work but suppress late UI writes after un
     const errorGuardIndex = body.indexOf('if (mountedRef.current) setActionError(', catchIndex);
     assert.ok(catchIndex >= 0 && errorGuardIndex > catchIndex, signature + ' suppresses late error UI writes');
     const finallyIndex = body.indexOf('finally {');
-    const busyGuardIndex = body.indexOf('if (mountedRef.current) set', finallyIndex);
-    assert.ok(finallyIndex >= 0 && busyGuardIndex > finallyIndex, signature + ' suppresses late busy/loading cleanup');
+    const busyGuardIndex = body.indexOf('releaseBusyAction();', finallyIndex);
+    assert.ok(finallyIndex >= 0 && busyGuardIndex > finallyIndex, signature + ' releases only its own in-flight action key');
   }
 });
 
+test('Computers action busy state is keyed per operation so concurrent bot actions stay locked independently', () => {
+  assert.ok(SCREEN.includes('const busyActionKeysRef = useRef<Set<string>>(new Set());'));
+  assert.ok(SCREEN.includes('const [busyActions, setBusyActions] = useState<Set<string>>(() => new Set());'));
+  assert.ok(SCREEN.includes('if (busyActionKeysRef.current.has(key)) return null;'));
+  assert.ok(SCREEN.includes('busyActionKeysRef.current.add(key);'));
+  assert.ok(SCREEN.includes('busyActionKeysRef.current.delete(key)'));
+  assert.ok(SCREEN.includes('const isBusyAction = (key: string) => busyActions.has(key);'));
+  assert.ok(SCREEN.includes("const releaseBusyAction = beginBusyAction(`${action}:${botId}`);"));
+  assert.ok(SCREEN.includes("isBusyAction(`priority:${entry.botId}`)"));
+  assert.ok(SCREEN.includes("isBusyAction(`guest:${computer.botId}`)"));
+  assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\\(/);
+});
 test('host probe freshness records successful snapshots and marks failed refreshes stale', () => {
   assert.match(COMPONENT, /Date\.parse\(profile\.probedAt\)/);
   assert.match(COMPONENT, /new Date\(probeTimestamp\)\.toLocaleString\(\)/);
