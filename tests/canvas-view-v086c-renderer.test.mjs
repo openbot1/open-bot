@@ -241,24 +241,7 @@ async function waitForProcessGroupExit(pid, timeoutMs) {
   }
 }
 
-async function waitForProcessGroupExit(pid, timeoutMs) {
-  if (process.platform === 'win32') return true;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try { process.kill(-pid, 0); }
-    catch (error) {
-      if (error?.code === 'ESRCH') return true;
-      if (error?.code !== 'EPERM') throw error;
-    }
-    await sleep(100);
-  }
-  try { process.kill(-pid, 0); return false; }
-  catch (error) {
-    if (error?.code === 'ESRCH') return true;
-    if (error?.code === 'EPERM') return false;
-    throw error;
-  }
-}
+
 
 function signalAppProcessTree(proc, signal) {
   if (!proc?.pid) return;
