@@ -25,9 +25,14 @@ test('Tools inventory bounds renderer rows for large tool and skill catalogues',
 
 test('Tools pagination is keyboard-operable and preserves accessible inventory controls', () => {
   assert.ok(view.includes('<nav className="tools-pagination" aria-label={ariaLabel}'));
-  assert.ok(view.includes('disabled={page <= 1}'));
-  assert.ok(view.includes('disabled={page >= pageCount}'));
-  assert.ok(view.includes('role="status" aria-live="polite"'));
+  assert.ok(view.includes('aria-disabled={page <= 1}'));
+  assert.ok(view.includes('aria-disabled={page >= pageCount}'));
+  assert.ok(!view.includes('disabled={page <= 1}') && !view.includes('disabled={page >= pageCount}'));
+  assert.ok(view.includes('announcePage'));
+  assert.ok(view.includes('announcementDetails={t(\'tools.showing\''));
+  assert.ok(view.includes('tools-visually-hidden'));
+  assert.match(css, /\.tools-view button:focus-visible[\s\S]*?outline: 2px solid var\(--text\)/);
+  assert.match(css, /box-shadow: 0 0 0 1px var\(--signal\)/);
   assert.ok(view.includes("aria-label={t('tools.searchPlaceholder')}"));
   assert.ok(view.includes('aria-label={tool.name}'));
   assert.ok(view.includes('aria-label={skill.name}'));
@@ -105,7 +110,8 @@ test('all shipped locale dictionaries include the Tools pagination copy', () => 
 
 test('Tools controls expose a visible Signal focus ring and forced-colors fallback', () => {
   assert.match(css, /\.tools-view button:focus-visible/);
-  assert.match(css, /outline:\s*2px solid var\(--signal\)/);
+  assert.match(css, /outline:\s*2px solid var\(--text\)/);
+  assert.match(css, /box-shadow:\s*0 0 0 1px var\(--signal\)/);
   assert.match(css, /@media \(forced-colors:\s*active\)/);
   assert.match(css, /outline-color:\s*Highlight/);
   assert.match(css, /background:\s*Canvas/);
