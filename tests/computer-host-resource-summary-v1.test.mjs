@@ -128,12 +128,15 @@ test('Computers mutations share one per-bot lock across lifecycle and VM configu
     'lifecycle, VM network and image mutations reserve the same bot-level lock');
   assert.ok((SCREEN.match(/isBusyAction\(computerMutationKey\(computer\.botId\)\)/g) ?? []).length >= 6,
     'all visible lifecycle and VM configuration controls expose the shared lock');
-  assert.ok(SCREEN.includes("(key === 'shed' && hasComputerMutation)"));
-  assert.ok(SCREEN.includes("(isComputerMutation && busyActionKeysRef.current.has('shed'))"));
+  assert.ok(SCREEN.includes("const isQueueMutationKey = (key: string) =>"));
+  assert.ok(SCREEN.includes("(isQueueMutation && (hasComputerMutation || hasQueueMutation))"));
+  assert.ok(SCREEN.includes("(isComputerMutation && hasQueueMutation)"));
   assert.ok(SCREEN.includes("const hasComputerMutationInFlight = [...busyActions].some((key) => key.startsWith('computer-mutation:'));"));
-  assert.ok(SCREEN.includes("disabled={isBusyAction('shed') || hasComputerMutationInFlight}"));
-  assert.equal((SCREEN.match(/disabled=\{isBusyAction\('shed'\) \|\| isBusyAction\(computerMutationKey\(computer\.botId\)\)\}/g) ?? []).length, 6,
-    'Shed disables every same-bot mutation control while it is active');
+  assert.ok(SCREEN.includes("const hasQueueMutationInFlight = [...busyActions].some(isQueueMutationKey);"));
+  assert.equal((SCREEN.match(/disabled=\{hasQueueMutationInFlight \|\| isBusyAction\(computerMutationKey\(computer\.botId\)\)\}/g) ?? []).length, 6,
+    'queue mutations such as Shed exclude every same-bot mutation control');
+  assert.equal((SCREEN.match(/disabled=\{hasQueueMutationInFlight \|\| hasComputerMutationInFlight\}/g) ?? []).length, 4,
+    'create, Shed, priority and auto-shed controls are disabled during any queue or host mutation');
   assert.ok(SCREEN.includes("isBusyAction(`priority:${entry.botId}`)"));
   assert.ok(SCREEN.includes("isBusyAction(`guest:${computer.botId}`)"));
   assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\(/);
