@@ -406,7 +406,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                       type="checkbox"
                       aria-label={tool.name}
                       checked={tool.enabled}
-                      disabled={busyTool === tool.name}
+                      disabled={busyTool !== null}
                       onChange={() => void toggle(tool)}
                     />
                     {tool.enabled ? t('tools.enabled') : t('tools.disabled')}
@@ -495,7 +495,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                     type="checkbox"
                     aria-label={skill.name}
                     checked={skill.enabled}
-                    disabled={busySkill === skill.name || !skill.globallyEnabled}
+                    disabled={busySkill !== null || !skill.globallyEnabled}
                     onChange={() => void toggleSkill(skill)}
                   />
                   {skill.enabled ? t('tools.enabled') : t('tools.disabled')}
