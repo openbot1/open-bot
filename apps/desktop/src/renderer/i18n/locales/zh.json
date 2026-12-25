@@ -4577,6 +4577,11 @@
   "memory.export": "导出 JSON",
   "memory.exportError": "无法导出文件。",
   "memory.exported": "已导出 JSON 文件。",
+  "memory.groupAdvanced": "高级",
+  "memory.groupCore": "核心",
+  "memory.groupHistory": "历史",
+  "memory.groupNavigation": "记忆分区",
+  "memory.groupStructure": "结构",
   "memory.intro": "机器人记住的关于你的事。每次你发消息时，机器人都会回忆相关记忆。",
   "memory.loadError": "无法加载记忆。",
   "memory.loading": "正在加载记忆…",
@@ -9704,10 +9709,5 @@
   "workspace.starterPromptSummarize": "总结当前状态并建议下一步",
   "workspace.starterPrompts": "从一项任务开始",
   "workspace.title": "工作区",
-  "workspace.toolCalls": "工具调用",
-  "memory.groupAdvanced": "高级",
-  "memory.groupCore": "核心",
-  "memory.groupHistory": "历史",
-  "memory.groupNavigation": "记忆分区",
-  "memory.groupStructure": "结构"
+  "workspace.toolCalls": "工具调用"
 }

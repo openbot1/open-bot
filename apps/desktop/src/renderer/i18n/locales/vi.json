@@ -4577,6 +4577,11 @@
   "memory.export": "Xuất JSON",
   "memory.exportError": "Không xuất được file.",
   "memory.exported": "Đã xuất file JSON.",
+  "memory.groupAdvanced": "Nâng cao",
+  "memory.groupCore": "Cốt lõi",
+  "memory.groupHistory": "Lịch sử",
+  "memory.groupNavigation": "Nhóm trí nhớ",
+  "memory.groupStructure": "Cấu trúc",
   "memory.intro": "Những điều bot đã ghi nhớ về bạn. Bot tự recall những memory liên quan mỗi khi bạn nhắn.",
   "memory.loadError": "Không tải được memory.",
   "memory.loading": "Đang tải memory…",
@@ -9704,10 +9709,5 @@
   "workspace.starterPromptSummarize": "Tóm tắt trạng thái hiện tại và đề xuất bước tiếp theo",
   "workspace.starterPrompts": "BẮT ĐẦU VỚI MỘT TÁC VỤ",
   "workspace.title": "Workspace",
-  "workspace.toolCalls": "Lượt gọi công cụ",
-  "memory.groupAdvanced": "Nâng cao",
-  "memory.groupCore": "Cốt lõi",
-  "memory.groupHistory": "Lịch sử",
-  "memory.groupNavigation": "Nhóm trí nhớ",
-  "memory.groupStructure": "Cấu trúc"
+  "workspace.toolCalls": "Lượt gọi công cụ"
 }

@@ -4577,6 +4577,11 @@
   "memory.export": "Exportar JSON",
   "memory.exportError": "No se pudo exportar el archivo.",
   "memory.exported": "Archivo JSON exportado.",
+  "memory.groupAdvanced": "Avanzado",
+  "memory.groupCore": "Principal",
+  "memory.groupHistory": "Historial",
+  "memory.groupNavigation": "Áreas de memoria",
+  "memory.groupStructure": "Estructura",
   "memory.intro": "Cosas que el bot ha recordado sobre ti. El bot recuerda memorias relevantes cada vez que envías un mensaje.",
   "memory.loadError": "No se pudieron cargar los recuerdos.",
   "memory.loading": "Cargando recuerdos…",
@@ -9704,10 +9709,5 @@
   "workspace.starterPromptSummarize": "Resume el estado actual y recomienda el siguiente paso",
   "workspace.starterPrompts": "EMPIEZA CON UNA TAREA",
   "workspace.title": "Espacios de trabajo",
-  "workspace.toolCalls": "Llamadas a herramientas",
-  "memory.groupAdvanced": "Avanzado",
-  "memory.groupCore": "Principal",
-  "memory.groupHistory": "Historial",
-  "memory.groupNavigation": "Áreas de memoria",
-  "memory.groupStructure": "Estructura"
+  "workspace.toolCalls": "Llamadas a herramientas"
 }
