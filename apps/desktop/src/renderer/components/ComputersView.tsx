@@ -111,6 +111,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   const listInFlight = useRef(false);
   const listInFlightRequestId = useRef<number | null>(null);
   const listRefreshPending = useRef(false);
+  const loadComputersRef = useRef<(quiet?: boolean) => Promise<void>>(async () => {});
   const probeInFlight = useRef(false);
   const listRequestGeneration = useRef(0);
   const probeRequestGeneration = useRef(0);
@@ -215,13 +216,20 @@ export default function ComputersView({ bots, onBack }: Props) {
       if (listInFlightRequestId.current === requestId) {
         listInFlight.current = false;
         listInFlightRequestId.current = null;
-        if (isCurrent() && !quiet && mountedRef.current) setComputersLoading(false);
+        if (isCurrent() && mountedRef.current) setComputersLoading(false);
         if (mountedRef.current && listRefreshPending.current) {
-          refreshComputersAfterMutation();
+          const mutationInFlight = [...busyActionKeysRef.current].some((key) =>
+            key.startsWith('computer-mutation:') || isQueueMutationKey(key),
+          );
+          if (!mutationInFlight) {
+            listRefreshPending.current = false;
+            void loadComputersRef.current(true);
+          }
         }
       }
     }
   }, [t]);
+  loadComputersRef.current = loadComputers;
 
   const refreshComputersAfterMutation = () => {
     if (!mountedRef.current) return;
