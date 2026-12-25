@@ -109,6 +109,8 @@ export default function ComputersView({ bots, onBack }: Props) {
   const [priorityInputs, setPriorityInputs] = useState<Record<string, string>>({});
   // Guards overlapping polls (a slow IPC reply must not pile up).
   const listInFlight = useRef(false);
+  const listInFlightRequestId = useRef<number | null>(null);
+  const listRefreshPending = useRef(false);
   const probeInFlight = useRef(false);
   const listRequestGeneration = useRef(0);
   const probeRequestGeneration = useRef(0);
@@ -190,12 +192,16 @@ export default function ComputersView({ bots, onBack }: Props) {
   }, [t]);
 
   const loadComputers = useCallback(async (quiet = false) => {
-    if (!mountedRef.current || listInFlight.current) return;
+    const mutationInFlight = [...busyActionKeysRef.current].some((key) =>
+      key.startsWith('computer-mutation:') || isQueueMutationKey(key),
+    );
+    if (!mountedRef.current || listInFlight.current || mutationInFlight) return;
     const requestId = ++listRequestGeneration.current;
     const isCurrent = () =>
       mountedRef.current && listRequestGeneration.current === requestId;
     if (!quiet) setComputersLoading(true);
     listInFlight.current = true;
+    listInFlightRequestId.current = requestId;
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:list', 'listComputers');
       if (!isCurrent()) return;
@@ -203,12 +209,43 @@ export default function ComputersView({ bots, onBack }: Props) {
     } catch (err) {
       if (isCurrent() && !quiet) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
-      if (listRequestGeneration.current === requestId) {
+      // A mutation may invalidate this snapshot while IPC is in flight. Only
+      // the request that owns the in-flight slot may release it; this also
+      // keeps an old StrictMode/unmounted request from clearing a newer slot.
+      if (listInFlightRequestId.current === requestId) {
         listInFlight.current = false;
-        if (!quiet && mountedRef.current) setComputersLoading(false);
+        listInFlightRequestId.current = null;
+        if (isCurrent() && !quiet && mountedRef.current) setComputersLoading(false);
+        if (mountedRef.current && listRefreshPending.current) {
+          refreshComputersAfterMutation();
+        }
       }
     }
   }, [t]);
+
+  const refreshComputersAfterMutation = () => {
+    if (!mountedRef.current) return;
+    listRefreshPending.current = true;
+    const mutationInFlight = [...busyActionKeysRef.current].some((key) =>
+      key.startsWith('computer-mutation:') || isQueueMutationKey(key),
+    );
+    if (mutationInFlight || listInFlight.current) return;
+    listRefreshPending.current = false;
+    void loadComputers(true);
+  };
+
+  const beginBusyMutation = (key: string): (() => void) | null => {
+    const releaseBusyAction = beginBusyAction(key);
+    if (!releaseBusyAction) return null;
+    // Invalidate a list read that started before this mutation. Polls are
+    // paused until the final overlapping mutation releases its own lock.
+    listRequestGeneration.current += 1;
+    listRefreshPending.current = true;
+    return () => {
+      releaseBusyAction();
+      refreshComputersAfterMutation();
+    };
+  };
 
   const loadQueue = useCallback(async () => {
     const requestId = ++queueLoadGeneration.current;
@@ -254,6 +291,8 @@ export default function ComputersView({ bots, onBack }: Props) {
       listRequestGeneration.current += 1;
       probeRequestGeneration.current += 1;
       listInFlight.current = false;
+      listInFlightRequestId.current = null;
+      listRefreshPending.current = false;
       probeInFlight.current = false;
       queueLoadGeneration.current += 1;
       clearInterval(listTimer);
@@ -283,7 +322,7 @@ export default function ComputersView({ bots, onBack }: Props) {
 
   async function handleCreate() {
     if (botsWithoutComputers.length === 0) return;
-    const releaseBusyAction = beginBusyAction('create');
+    const releaseBusyAction = beginBusyMutation('create');
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -305,7 +344,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   }
 
   async function handleComputerAction(botId: string, action: 'start' | 'pause' | 'resume' | 'stop') {
-    const releaseBusyAction = beginBusyAction(computerMutationKey(botId));
+    const releaseBusyAction = beginBusyMutation(computerMutationKey(botId));
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -333,7 +372,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   }
 
   async function handleSetVmNetwork(botId: string, network: 'none' | 'nat') {
-    const releaseBusyAction = beginBusyAction(computerMutationKey(botId));
+    const releaseBusyAction = beginBusyMutation(computerMutationKey(botId));
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -357,7 +396,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   async function handleSetVmImage(botId: string) {
     const imagePath = (vmImageInputs[botId] ?? '').trim();
     if (!imagePath) return;
-    const releaseBusyAction = beginBusyAction(computerMutationKey(botId));
+    const releaseBusyAction = beginBusyMutation(computerMutationKey(botId));
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -379,7 +418,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   }
 
   async function handleShed() {
-    const releaseBusyAction = beginBusyAction('shed');
+    const releaseBusyAction = beginBusyMutation('shed');
     if (!releaseBusyAction) return;
     setActionError(null);
     setShedMessage(null);
@@ -389,7 +428,6 @@ export default function ComputersView({ bots, onBack }: Props) {
       if (result) {
         queueLoadGeneration.current += 1;
         setShedMessage(t('computers.shedDone', { count: result.paused.length }));
-        await loadComputers();
         await loadQueue();
       }
     } catch (err) {
@@ -406,7 +444,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       setActionError(t('computers.priorityInvalid'));
       return;
     }
-    const releaseBusyAction = beginBusyAction(`priority:${botId}`);
+    const releaseBusyAction = beginBusyMutation(`priority:${botId}`);
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
@@ -419,7 +457,6 @@ export default function ComputersView({ bots, onBack }: Props) {
         queueLoadGeneration.current += 1;
         setQueue(data);
       }
-      await loadComputers(true);
     } catch (err) {
       if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
     } finally {
@@ -428,7 +465,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   }
 
   async function handleSetAutoShed(enabled: boolean) {
-    const releaseBusyAction = beginBusyAction('auto-shed');
+    const releaseBusyAction = beginBusyMutation('auto-shed');
     if (!releaseBusyAction) return;
     setActionError(null);
     try {
