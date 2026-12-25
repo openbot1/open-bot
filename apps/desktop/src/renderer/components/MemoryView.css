@@ -351,13 +351,13 @@
 
 .memory-workspace-group:hover {
   color: var(--text);
-  background: var(--surface);
+  background: var(--surface-hover);
 }
 
 .memory-workspace-group[aria-pressed="true"] {
   border-color: var(--border);
   color: var(--text);
-  background: var(--surface);
+  background: var(--surface-active);
 }
 
 .memory-workspace-group:focus-visible {
