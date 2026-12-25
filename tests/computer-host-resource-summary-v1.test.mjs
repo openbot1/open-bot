@@ -405,6 +405,7 @@ test('Computers workspace layout adapts at desktop, tablet and phone widths', ()
   assert.match(VIEW_STYLES, /grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(VIEW_STYLES, /\.computers-view__table-wrap:focus-visible/);
   assert.match(VIEW_STYLES, /box-shadow:\s*0 0 0 1px var\(--signal\)/);
+  assert.match(VIEW_STYLES, /@media \\(forced-colors: active\\)[\\s\\S]*?outline-color: Highlight;[\\s\\S]*?box-shadow: none;/);
   assert.match(VIEW_STYLES, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(VIEW_STYLES, /@media\s*\(forced-colors:\s*active\)/);
   assert.doesNotMatch(VIEW_STYLES, /#[0-9a-fA-F]{3,8}\b/);
