@@ -9708,5 +9708,10 @@
   "workspace.starterPromptSummarize": "总结当前状态并建议下一步",
   "workspace.starterPrompts": "从一项任务开始",
   "workspace.title": "工作区",
-  "workspace.toolCalls": "工具调用"
+  "workspace.toolCalls": "工具调用",
+  "memory.groupAdvanced": "高级",
+  "memory.groupCore": "核心",
+  "memory.groupHistory": "历史",
+  "memory.groupNavigation": "记忆分区",
+  "memory.groupStructure": "结构"
 }

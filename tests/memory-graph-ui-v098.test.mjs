@@ -154,7 +154,8 @@ test('MemoryView có tab đồ thị, renderer types + global.d.ts mirror đủ'
   const memoryView = fs.readFileSync(
     path.join(REPO, 'apps', 'desktop', 'src', 'renderer', 'components', 'MemoryView.tsx'), 'utf8',
   );
-  assert.ok(memoryView.includes("data-testid=\"memory-tab-graph\""), 'MemoryView thiếu tab graph');
+  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView thiếu factory testid cho graph');
+  assert.ok(memoryView.includes("tabs: ['graph', 'v2', 'v3', 'v5']"), 'Memory Structure thiếu Graph');
   assert.ok(memoryView.includes("t('memory.tabGraph')"), 'MemoryView thiếu nhãn memory.tabGraph');
   assert.ok(memoryView.includes('GraphView'), 'MemoryView chưa mount GraphView');
   const types = fs.readFileSync(path.join(REPO, 'apps', 'desktop', 'src', 'renderer', 'types.ts'), 'utf8');

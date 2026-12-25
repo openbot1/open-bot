@@ -61,6 +61,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
   scroll-snap-type: x proximity;
+  flex: 0 0 auto;
 }
 .memory-workspace-tab {
   position: relative;
@@ -315,4 +316,79 @@
   border-radius: 16px;
   background: var(--surface-muted);
   box-shadow: none;
+}
+
+
+/* Memory IA: a compact area selector keeps the fourteen destinations discoverable. */
+.memory-workspace-group-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 720px);
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-muted);
+  flex: 0 0 auto;
+}
+
+.memory-workspace-group {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.memory-workspace-group:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.memory-workspace-group[aria-pressed="true"] {
+  border-color: var(--border);
+  color: var(--text);
+  background: var(--surface-active);
+}
+
+.memory-workspace-group:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .memory-workspace-group-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-workspace-group {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .memory-workspace-group-nav {
+    border-color: CanvasText;
+  }
+
+  .memory-workspace-group[aria-pressed="true"] {
+    border-color: Highlight;
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  .memory-workspace-group:focus-visible {
+    outline-color: Highlight;
+  }
 }
