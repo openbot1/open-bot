@@ -231,6 +231,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
     { key: 'dashboard', icon: 'dashboard' as IconName, label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
     { key: 'plans', icon: 'plans' as IconName, label: t('sidebar.plans'), onOpen: onOpenPlanner },
     { key: 'computers', icon: 'monitor' as IconName, label: t('sidebar.computers'), onOpen: onOpenComputers },
+    { key: 'automations', icon: 'alarm' as IconName, label: t('sidebar.automations'), onOpen: onOpenAutomations },
     { key: 'memory', icon: 'memory' as IconName, label: t('sidebar.memory'), onOpen: onOpenMemory },
     { key: 'settings', icon: 'gear' as IconName, label: t('sidebar.settings'), onOpen: onOpenSettings },
   ];
