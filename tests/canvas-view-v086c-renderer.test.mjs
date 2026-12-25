@@ -222,13 +222,35 @@ function waitForExit(proc, timeoutMs) {
   });
 }
 
+async function waitForProcessGroupExit(pid, timeoutMs) {
+  if (process.platform === 'win32') return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { process.kill(-pid, 0); }
+    catch (error) {
+      if (error?.code === 'ESRCH') return true;
+      if (error?.code !== 'EPERM') throw error;
+    }
+    await sleep(100);
+  }
+  try { process.kill(-pid, 0); return false; }
+  catch (error) {
+    if (error?.code === 'ESRCH') return true;
+    if (error?.code === 'EPERM') return false;
+    throw error;
+  }
+}
+
 function signalAppProcessTree(proc, signal) {
-  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return;
+  if (!proc?.pid) return;
   try {
-    if (process.platform === 'win32') process.kill(proc.pid, signal);
-    else process.kill(-proc.pid, signal);
-  } catch {
-    try { proc.kill(signal); } catch { /* process may already be gone */ }
+    if (process.platform === 'win32') {
+      if (proc.exitCode === null && proc.signalCode === null) process.kill(proc.pid, signal);
+    } else process.kill(-proc.pid, signal);
+  } catch (error) {
+    if (error?.code !== 'ESRCH') {
+      try { proc.kill(signal); } catch { /* process may already be gone */ }
+    }
   }
 }
 
@@ -238,10 +260,23 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
+  const pid = proc.pid;
   signalAppProcessTree(proc, 'SIGTERM');
-  if (!(await waitForExit(proc, 5_000))) {
+  const [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
     signalAppProcessTree(proc, 'SIGKILL');
-    await waitForExit(proc, 5_000);
+    const [leaderKilled, groupKilled] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+    if (!leaderKilled || !groupKilled) {
+      throw new Error('Canvas Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+        'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+        '; leaderSignal=' + proc.signalCode);
+    }
   }
 }
 
@@ -275,9 +310,15 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
+  let teardownComplete = false;
+  try {
+    await quitApp();
+    teardownComplete = true;
+  } finally {
+    if (teardownComplete) fs.rmSync(tmpDir, { recursive: true, force: true });
+    else console.error('[canvas Electron] preserving temporary profile because process-group teardown did not complete: ' + tmpDir);
+  }
+  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
 });
 
 test('renderer: list shows both canvases, opening c1 renders markdown + code', { skip: !hasDisplay }, async () => {
