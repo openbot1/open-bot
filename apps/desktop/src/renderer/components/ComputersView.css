@@ -420,7 +420,10 @@
     color: CanvasText;
   }
 
-  .computers-view__table-wrap:focus-visible { outline-color: Highlight; }
+  .computers-view__table-wrap:focus-visible {
+    outline-color: Highlight;
+    box-shadow: none;
+  }
 }
 
 
