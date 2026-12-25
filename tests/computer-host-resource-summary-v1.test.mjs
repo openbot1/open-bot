@@ -116,14 +116,18 @@ test('Computers mutations keep backend work but suppress late UI writes after un
   }
 });
 
-test('Computers action busy state is keyed per operation so concurrent bot actions stay locked independently', () => {
+test('Computers mutations share one per-bot lock across lifecycle and VM configuration', () => {
   assert.ok(SCREEN.includes('const busyActionKeysRef = useRef<Set<string>>(new Set());'));
   assert.ok(SCREEN.includes('const [busyActions, setBusyActions] = useState<Set<string>>(() => new Set());'));
   assert.ok(SCREEN.includes('if (busyActionKeysRef.current.has(key)) return null;'));
   assert.ok(SCREEN.includes('busyActionKeysRef.current.add(key);'));
   assert.ok(SCREEN.includes('busyActionKeysRef.current.delete(key)'));
   assert.ok(SCREEN.includes('const isBusyAction = (key: string) => busyActions.has(key);'));
-  assert.ok(SCREEN.includes("const releaseBusyAction = beginBusyAction(`${action}:${botId}`);"));
+  assert.ok(SCREEN.includes('const computerMutationKey = (botId: string) => `computer-mutation:${botId}`;'));
+  assert.equal((SCREEN.match(/beginBusyAction\(computerMutationKey\(botId\)\)/g) ?? []).length, 3,
+    'lifecycle, VM network and image mutations reserve the same bot-level lock');
+  assert.ok((SCREEN.match(/isBusyAction\(computerMutationKey\(computer\.botId\)\)/g) ?? []).length >= 6,
+    'all visible lifecycle and VM configuration controls expose the shared lock');
   assert.ok(SCREEN.includes("isBusyAction(`priority:${entry.botId}`)"));
   assert.ok(SCREEN.includes("isBusyAction(`guest:${computer.botId}`)"));
   assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\(/);
