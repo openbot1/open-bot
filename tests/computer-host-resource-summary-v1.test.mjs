@@ -103,8 +103,15 @@ test('Computers mutations keep backend work but suppress late UI writes after un
     const errorGuardIndex = body.indexOf('if (mountedRef.current) setActionError(', catchIndex);
     assert.ok(catchIndex >= 0 && errorGuardIndex > catchIndex, signature + ' suppresses late error UI writes');
     const finallyIndex = body.indexOf('finally {');
-    const busyGuardIndex = body.indexOf('releaseBusyAction();', finallyIndex);
-    assert.ok(finallyIndex >= 0 && busyGuardIndex > finallyIndex, signature + ' releases only its own in-flight action key');
+    if (signature === 'async function handlePlan()') {
+      const loadingGuardIndex = body.indexOf('if (mountedRef.current) setPlanLoading(false);', finallyIndex);
+      assert.ok(finallyIndex >= 0 && loadingGuardIndex > finallyIndex,
+        signature + ' suppresses late loading-state cleanup after unmount');
+    } else {
+      const busyGuardIndex = body.indexOf('releaseBusyAction();', finallyIndex);
+      assert.ok(finallyIndex >= 0 && busyGuardIndex > finallyIndex,
+        signature + ' releases only its own in-flight action key');
+    }
   }
 });
 
