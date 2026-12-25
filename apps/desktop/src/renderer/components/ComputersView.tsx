@@ -85,6 +85,13 @@ function sameJson(prev: unknown, next: unknown): boolean {
   return JSON.stringify(prev) === JSON.stringify(next);
 }
 
+function isQueueMutationKey(key: string): boolean {
+  return key === 'create' ||
+    key === 'shed' ||
+    key === 'auto-shed' ||
+    key.startsWith('priority:');
+}
+
 interface Props {
   bots: BotConfigLike[];
   onBack: () => void;
@@ -121,12 +128,6 @@ export default function ComputersView({ bots, onBack }: Props) {
   // parallel. A scalar busy marker lets one completion unlock another
   // still-running operation.
   const busyActionKeysRef = useRef<Set<string>>(new Set());
-
-  const isQueueMutationKey = (key: string) =>
-    key === 'create' ||
-    key === 'shed' ||
-    key === 'auto-shed' ||
-    key.startsWith('priority:');
 
   const beginBusyAction = (key: string): (() => void) | null => {
     const isComputerMutation = key.startsWith('computer-mutation:');
@@ -239,7 +240,7 @@ export default function ComputersView({ bots, onBack }: Props) {
     );
     if (mutationInFlight || listInFlight.current) return;
     listRefreshPending.current = false;
-    void loadComputers(true);
+    void loadComputersRef.current(true);
   };
 
   const beginBusyMutation = (key: string): (() => void) | null => {
