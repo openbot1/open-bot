@@ -94,6 +94,7 @@ async function launchApp() {
   assert.ok(fs.existsSync(ELECTRON), 'Electron binary missing at ' + ELECTRON);
   child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + userDataDir], {
     cwd: APP_DIR,
+    detached: process.platform !== 'win32',
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -142,6 +143,49 @@ async function readInventory() {
     + '})()');
 }
 
+function processGroupExists(pid) {
+  if (process.platform === 'win32') return false;
+  try { process.kill(-pid, 0); return true; }
+  catch (error) {
+    if (error?.code === 'ESRCH') return false;
+    if (error?.code === 'EPERM') return true;
+    throw error;
+  }
+}
+
+async function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return true;
+  return new Promise((resolve) => {
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    const timer = setTimeout(() => { proc.removeListener('exit', onExit); resolve(false); }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+async function waitForProcessGroupExit(pid, timeoutMs) {
+  if (process.platform === 'win32') return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!processGroupExists(pid)) return true;
+    await sleep(100);
+  }
+  return !processGroupExists(pid);
+}
+
+function signalAppProcessTree(proc, signal) {
+  if (!proc?.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      if (proc.exitCode === null && proc.signalCode === null) process.kill(proc.pid, signal);
+    } else process.kill(-proc.pid, signal);
+  } catch (error) {
+    if (error?.code !== 'ESRCH') {
+      try { proc.kill(signal); } catch { /* process may already be gone */ }
+    }
+  }
+}
+
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   cdp?.clearPending();
@@ -149,13 +193,23 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  const didExit = await Promise.race([exited.then(() => true), sleep(5_000).then(() => false)]);
-  if (!didExit && proc.exitCode === null && proc.signalCode === null) {
-    proc.kill('SIGKILL');
-    await Promise.race([exited, sleep(2_000)]);
+  const pid = proc.pid;
+  signalAppProcessTree(proc, 'SIGTERM');
+  const [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    const [leaderKilled, groupKilled] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+    if (!leaderKilled || !groupKilled) {
+      throw new Error('Tools Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+        'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+        '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
+    }
   }
 }
 
@@ -164,8 +218,14 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(profileRoot, { recursive: true, force: true });
+  let teardownComplete = false;
+  try {
+    await quitApp();
+    teardownComplete = true;
+  } finally {
+    if (teardownComplete) fs.rmSync(profileRoot, { recursive: true, force: true });
+    else console.error('[tools Electron] preserving temporary profile because process-group teardown did not complete: ' + profileRoot);
+  }
   assert.equal(pageExceptions.length, 0, 'Tools renderer threw: ' + pageExceptions.slice(0, 3).join('\\n'));
 });
 
