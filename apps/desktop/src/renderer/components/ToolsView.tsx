@@ -234,6 +234,10 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     );
     try {
       await window.openBot.setBotToolEnabled(targetBotId, tool.name, nextEnabled);
+      if (!isCurrent()) return;
+      // A same-bot Retry may have read before this mutation committed. Make
+      // the post-mutation snapshot the newest load so stale reads cannot win.
+      await load(targetBotId, botIdGeneration, ++loadGeneration.current);
     } catch (e) {
       if (!isCurrent()) return;
       setData((prev) =>
@@ -287,6 +291,9 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     );
     try {
       await window.openBot.setBotSkillEnabled(targetBotId, skill.name, nextEnabled);
+      if (!isCurrent()) return;
+      // Reconcile Skills after commit for the same retry-vs-mutation race.
+      await load(targetBotId, botIdGeneration, ++loadGeneration.current);
     } catch (e) {
       if (!isCurrent()) return;
       setSkillsData((prev) =>
