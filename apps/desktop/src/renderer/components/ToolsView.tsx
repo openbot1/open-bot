@@ -14,7 +14,7 @@
  * self-contained so it does not import core; the logic is mirrored
  * compactly here, see `matchesQuery`).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   BotSkillInfoView,
   BotToolInfoView,
@@ -22,8 +22,12 @@ import type {
   ListBotToolsResultView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import './ToolsView.css';
 
 /** Essential communication tools — disabling one leaves the agent unable to ask the user back (see ESSENTIAL_TOOLS in toolFilter.ts). */
+const TOOL_PAGE_SIZE = 40;
+const SKILL_PAGE_SIZE = 24;
+
 const ESSENTIAL_TOOLS = new Set([
   'ask_user',
   'send_message_to_user',
@@ -36,6 +40,44 @@ function matchesQuery(tool: BotToolInfoView, query: string): boolean {
   if (words.length === 0) return true;
   const haystack = `${tool.name} ${tool.description} ${tool.group}`.toLowerCase();
   return words.every((w) => haystack.includes(w));
+}
+
+
+interface InventoryPaginationProps {
+  page: number;
+  pageCount: number;
+  ariaLabel: string;
+  previousLabel: string;
+  nextLabel: string;
+  pageLabel: string;
+  testId: string;
+  onPrevious: () => void;
+  onNext: () => void;
+}
+
+function InventoryPagination({
+  page,
+  pageCount,
+  ariaLabel,
+  previousLabel,
+  nextLabel,
+  pageLabel,
+  testId,
+  onPrevious,
+  onNext,
+}: InventoryPaginationProps) {
+  if (pageCount <= 1) return null;
+  return (
+    <nav className="tools-pagination" aria-label={ariaLabel} data-testid={testId} data-page={page} data-page-count={pageCount}>
+      <button className="btn secondary" type="button" data-testid={`${testId}-previous`} disabled={page <= 1} onClick={onPrevious}>
+        {previousLabel}
+      </button>
+      <span className="tools-page-indicator" role="status" aria-live="polite">{pageLabel}</span>
+      <button className="btn secondary" type="button" data-testid={`${testId}-next`} disabled={page >= pageCount} onClick={onNext}>
+        {nextLabel}
+      </button>
+    </nav>
+  );
 }
 
 interface Props {
@@ -59,38 +101,80 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const [skillsData, setSkillsData] = useState<ListBotSkillsResultView | null>(null);
   const [skillsError, setSkillsError] = useState('');
   const [busySkill, setBusySkill] = useState<string | null>(null);
+  const [toolPage, setToolPage] = useState(0);
+  const [skillPage, setSkillPage] = useState(0);
+  // Separate bot ownership from read freshness: retrying a load must not
+  // invalidate an in-flight mutation for the same bot, while a bot switch
+  // invalidates both reads and mutations before the next paint.
+  const botGeneration = useRef(0);
+  const loadGeneration = useRef(0);
 
-  const load = async (id: string) => {
+  const load = async (id: string, botIdGeneration: number, requestId: number) => {
+    const isCurrent = () =>
+      botGeneration.current === botIdGeneration && loadGeneration.current === requestId;
+    if (!isCurrent()) return;
     setLoading(true);
     setError('');
     setSkillsError('');
     try {
-      setData(await window.openBot.listBotTools(id));
+      const tools = await window.openBot.listBotTools(id);
+      if (!isCurrent()) return;
+      setData(tools);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('tools.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('tools.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
+    if (!isCurrent()) return;
     try {
-      setSkillsData(await window.openBot.listBotSkills(id));
+      const loadedSkills = await window.openBot.listBotSkills(id);
+      if (!isCurrent()) return;
+      setSkillsData(loadedSkills);
     } catch (e) {
-      setSkillsData(null);
-      setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
+      if (isCurrent()) {
+        setSkillsData(null);
+        setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
+      }
     }
   };
 
-  useEffect(() => {
-    if (!botId) {
-      setData(null);
-      setSkillsData(null);
-      setSkillsError('');
+  const reload = (id: string) => {
+    const botIdGeneration = botGeneration.current;
+    const requestId = ++loadGeneration.current;
+    setData(null);
+    setSkillsData(null);
+    setLoading(true);
+    setError('');
+    setSkillsError('');
+    void load(id, botIdGeneration, requestId);
+  };
+
+  useLayoutEffect(() => {
+    // Invalidate the old bot before paint, so rows or busy flags from it are
+    // never briefly presented under the newly selected bot's heading.
+    const botIdGeneration = ++botGeneration.current;
+    const requestId = ++loadGeneration.current;
+    setData(null);
+    setSkillsData(null);
+    setError('');
+    setSkillsError('');
+    setBusyTool(null);
+    setBusySkill(null);
+    setLoading(Boolean(botId));
+    if (botId) {
+      setGroup('all');
+      setQuery('');
+      setEnabledOnly(false);
+      setToolPage(0);
+      setSkillPage(0);
+      void load(botId, botIdGeneration, requestId);
+    } else {
       setLoading(false);
-      return;
     }
-    setGroup('all');
-    setQuery('');
-    setEnabledOnly(false);
-    void load(botId);
+    return () => {
+      botGeneration.current += 1;
+      loadGeneration.current += 1;
+    };
     // Reload whenever the selected bot changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
@@ -119,8 +203,19 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     });
   }, [data, group, enabledOnly, query]);
 
+  const toolPageCount = Math.max(1, Math.ceil(filtered.length / TOOL_PAGE_SIZE));
+  const safeToolPage = Math.min(toolPage, toolPageCount - 1);
+  const visibleTools = filtered.slice(safeToolPage * TOOL_PAGE_SIZE, (safeToolPage + 1) * TOOL_PAGE_SIZE);
+  const skills = skillsData?.skills ?? [];
+  const skillPageCount = Math.max(1, Math.ceil(skills.length / SKILL_PAGE_SIZE));
+  const safeSkillPage = Math.min(skillPage, skillPageCount - 1);
+  const visibleSkills = skills.slice(safeSkillPage * SKILL_PAGE_SIZE, (safeSkillPage + 1) * SKILL_PAGE_SIZE);
+
   const toggle = async (tool: BotToolInfoView) => {
-    if (!botId || busyTool) return;
+    const targetBotId = botId;
+    if (!targetBotId || busyTool) return;
+    const botIdGeneration = botGeneration.current;
+    const isCurrent = () => botGeneration.current === botIdGeneration;
     setBusyTool(tool.name);
     setError('');
     const nextEnabled = !tool.enabled;
@@ -138,8 +233,13 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         : prev,
     );
     try {
-      await window.openBot.setBotToolEnabled(botId, tool.name, nextEnabled);
+      await window.openBot.setBotToolEnabled(targetBotId, tool.name, nextEnabled);
+      if (!isCurrent()) return;
+      // A same-bot Retry may have read before this mutation committed. Make
+      // the post-mutation snapshot the newest load so stale reads cannot win.
+      await load(targetBotId, botIdGeneration, ++loadGeneration.current);
     } catch (e) {
+      if (!isCurrent()) return;
       setData((prev) =>
         prev
           ? {
@@ -155,7 +255,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       );
       setError(e instanceof Error ? e.message : t('tools.toggleError'));
     } finally {
-      setBusyTool(null);
+      if (isCurrent()) setBusyTool(null);
     }
   };
 
@@ -171,7 +271,10 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   // A globally disabled skill has its checkbox locked (see the row
   // below); this handler never runs for it.
   const toggleSkill = async (skill: BotSkillInfoView) => {
-    if (!botId || busySkill) return;
+    const targetBotId = botId;
+    if (!targetBotId || busySkill) return;
+    const botIdGeneration = botGeneration.current;
+    const isCurrent = () => botGeneration.current === botIdGeneration;
     setBusySkill(skill.name);
     setSkillsError('');
     const nextEnabled = !skill.enabled;
@@ -187,8 +290,12 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         : prev,
     );
     try {
-      await window.openBot.setBotSkillEnabled(botId, skill.name, nextEnabled);
+      await window.openBot.setBotSkillEnabled(targetBotId, skill.name, nextEnabled);
+      if (!isCurrent()) return;
+      // Reconcile Skills after commit for the same retry-vs-mutation race.
+      await load(targetBotId, botIdGeneration, ++loadGeneration.current);
     } catch (e) {
+      if (!isCurrent()) return;
       setSkillsData((prev) =>
         prev
           ? {
@@ -202,23 +309,23 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       );
       setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
     } finally {
-      setBusySkill(null);
+      if (isCurrent()) setBusySkill(null);
     }
   };
 
   return (
-    <div data-testid="tools-view">
+    <div data-testid="tools-view" className="tools-view">
       <button className="btn secondary" onClick={onBack}>
         {t('tools.back')}
       </button>
-      <h2>
+      <h2 className="tools-view-title">
         {botName ? t('tools.title', { bot: botName }) : 'Tools'}
       </h2>
       {!botId && <p className="empty">{t('tools.noBot')}</p>}
-      {botId && loading && <p>{t('tools.loading')}</p>}
+      {botId && loading && <p role="status" aria-live="polite">{t('tools.loading')}</p>}
       {botId && !loading && data && (
         <>
-          <p style={{ color: 'var(--text-dim)' }}>
+          <p className="tools-inventory-summary">
             {t('tools.summary', {
               enabled: data.enabledTools,
               total: data.totalTools,
@@ -226,19 +333,19 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
               totalTokens: data.totalTokens,
             })}
           </p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <div className="tools-toolbar">
             <input
               data-testid="tools-search"
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
               placeholder={t('tools.searchPlaceholder')}
-              style={{ flex: 1, minWidth: 200 }}
+              aria-label={t('tools.searchPlaceholder')}
+              onChange={(event) => { setQuery(event.target.value); setToolPage(0); }}
             />
             <select
               data-testid="tools-group-filter"
               value={group}
-              onChange={(e) => setGroup(e.target.value)}
+              onChange={(e) => { setGroup(e.target.value); setToolPage(0); }}
               aria-label={t('tools.allGroups')}
             >
               <option value="all">
@@ -254,28 +361,34 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
               <input
                 type="checkbox"
                 checked={enabledOnly}
-                onChange={(e) => setEnabledOnly(e.target.checked)}
+                onChange={(e) => { setEnabledOnly(e.target.checked); setToolPage(0); }}
               />
               {t('tools.enabledOnly')}
             </label>
           </div>
-          <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>
+          <p className="tools-showing-count" data-testid="tools-showing-count" aria-live="polite">
             {t('tools.showing', { shown: filtered.length, total: data.totalTools })}
           </p>
+          <InventoryPagination
+            page={safeToolPage + 1}
+            pageCount={toolPageCount}
+            ariaLabel={t('tools.pagination')}
+            previousLabel={t('tools.previousPage')}
+            nextLabel={t('tools.nextPage')}
+            pageLabel={t('tools.page', { page: safeToolPage + 1, pages: toolPageCount })}
+            testId="tools-pagination-top"
+            onPrevious={() => setToolPage(Math.max(0, safeToolPage - 1))}
+            onNext={() => setToolPage(Math.min(toolPageCount - 1, safeToolPage + 1))}
+          />
           {filtered.length === 0 && <p className="empty">{t('tools.noMatch')}</p>}
-          {filtered.map((tool) => {
+          {visibleTools.map((tool) => {
             const params = Object.entries(tool.parameters.properties);
             return (
               <div
                 key={tool.name}
                 data-testid={`tool-row-${tool.name}`}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  padding: 12,
-                  marginBottom: 8,
-                  opacity: tool.enabled ? 1 : 0.6,
-                }}
+                className="tools-inventory-row"
+                data-enabled={tool.enabled ? 'true' : 'false'}
               >
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <code style={{ fontWeight: 600 }}>{tool.name}</code>
@@ -291,8 +404,9 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                     <input
                       data-testid={`tool-toggle-${tool.name}`}
                       type="checkbox"
+                      aria-label={tool.name}
                       checked={tool.enabled}
-                      disabled={busyTool === tool.name}
+                      disabled={busyTool !== null}
                       onChange={() => void toggle(tool)}
                     />
                     {tool.enabled ? t('tools.enabled') : t('tools.disabled')}
@@ -327,14 +441,25 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
               </div>
             );
           })}
+          <InventoryPagination
+            page={safeToolPage + 1}
+            pageCount={toolPageCount}
+            ariaLabel={t('tools.pagination')}
+            previousLabel={t('tools.previousPage')}
+            nextLabel={t('tools.nextPage')}
+            pageLabel={t('tools.page', { page: safeToolPage + 1, pages: toolPageCount })}
+            testId="tools-pagination-bottom"
+            onPrevious={() => setToolPage(Math.max(0, safeToolPage - 1))}
+            onNext={() => setToolPage(Math.min(toolPageCount - 1, safeToolPage + 1))}
+          />
         </>
       )}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert">{error}</p>
           {/* v0.71 (audit): the tools load had a loading line and an
               error but no retry — switching bots was the only reload. */}
-          <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && void load(botId)}>
+          <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && reload(botId)}>
             {t('tools.retry')}
           </button>
         </>
@@ -351,17 +476,12 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
           {skillsData.skills.length === 0 && (
             <p className="empty">{t('tools.skillsEmpty')}</p>
           )}
-          {skillsData.skills.map((skill) => (
+          {visibleSkills.map((skill) => (
             <div
               key={skill.name}
               data-testid={`skill-row-${skill.name}`}
-              style={{
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                padding: 12,
-                marginBottom: 8,
-                opacity: skill.enabled ? 1 : 0.6,
-              }}
+              className="tools-inventory-row"
+              data-enabled={skill.enabled ? 'true' : 'false'}
             >
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <code style={{ fontWeight: 600 }}>{skill.name}</code>
@@ -373,8 +493,9 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
                   <input
                     data-testid={`skill-toggle-${skill.name}`}
                     type="checkbox"
+                    aria-label={skill.name}
                     checked={skill.enabled}
-                    disabled={busySkill === skill.name || !skill.globallyEnabled}
+                    disabled={busySkill !== null || !skill.globallyEnabled}
                     onChange={() => void toggleSkill(skill)}
                   />
                   {skill.enabled ? t('tools.enabled') : t('tools.disabled')}
@@ -385,14 +506,25 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
               )}
             </div>
           ))}
+          <InventoryPagination
+            page={safeSkillPage + 1}
+            pageCount={skillPageCount}
+            ariaLabel={t('tools.skillsPagination')}
+            previousLabel={t('tools.previousPage')}
+            nextLabel={t('tools.nextPage')}
+            pageLabel={t('tools.page', { page: safeSkillPage + 1, pages: skillPageCount })}
+            testId="skills-pagination"
+            onPrevious={() => setSkillPage(Math.max(0, safeSkillPage - 1))}
+            onNext={() => setSkillPage(Math.min(skillPageCount - 1, safeSkillPage + 1))}
+          />
         </>
       )}
       {skillsError && (
         <>
-          <p className="error">{skillsError}</p>
+          <p className="error" role="alert">{skillsError}</p>
           {/* v0.71 (audit): same retry as the tools load above — one
               load() reloads both lists. */}
-          <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && void load(botId)}>
+          <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && reload(botId)}>
             {t('tools.retry')}
           </button>
         </>
