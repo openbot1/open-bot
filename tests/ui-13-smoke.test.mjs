@@ -237,19 +237,23 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
   await waitFor(`document.querySelector('[data-testid="chat-context-panel"]')?.hidden === false`, 10_000, 'context panel to reopen');
 
-  const navKeys = await evalJsStrict(`(() => {
+  const navInventory = await evalJsStrict(`(() => {
     const toggle = document.querySelector('[data-testid="workspace-tools-toggle"]');
     const tools = toggle?.closest('details');
-    if (!toggle || !tools) return '';
+    if (!toggle || !tools) return null;
     if (!tools.open) toggle.click();
-    if (!tools.open) return '';
-    return [...document.querySelectorAll('[data-nav-key]')].map((b) => b.getAttribute('data-nav-key')).sort().join(',');
+    if (!tools.open) return null;
+    const keys = [...document.querySelectorAll('[data-nav-key]')].map((b) => b.getAttribute('data-nav-key'));
+    const duplicates = [...new Set(keys.filter((key, index) => keys.indexOf(key) !== index))].sort();
+    return { keys: [...new Set(keys)].sort().join(','), duplicates: duplicates.join(',') };
   })()`);
   assert.equal(
-    navKeys,
+    navInventory.keys,
     'a2a,acp-control,agent-teams,agent-teams-v2,agent-teams-v3,agui,automations,bot-marketplace,canvas,channels,chat,computers,connected-apps,dashboard,doctor-team,eval-fleet,eval-harness,eval-v111,event-stream,eventlog,fleet,fleet-console,group,harness2,internet-data,marketplace,mcp,mcp-apps,mcp-tasks,mcp-tasks-monitor,memory,plans,plugin-marketplace,runlog,settings,skills,team,tools,voice-sessions',
-    'all 38 destinations plus Chat are available without the retired grouped dropdown',
+    'all 38 unique destinations plus Chat remain available',
   );
+  assert.equal(navInventory.duplicates, 'automations',
+    'only the Automations destination is intentionally available as both a pinned shortcut and a categorized entry');
   assert.equal(
     await evalJsStrict(`(() => { const b = document.querySelector('[data-workspace-nav="settings"]'); if (!b) return false; b.click(); return true; })()`),
     true,
