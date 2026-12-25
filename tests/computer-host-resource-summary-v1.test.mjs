@@ -416,3 +416,36 @@ test('scheduler queue reads are latest-request-wins and invalidated by mutations
   assert.ok(shed.includes('await loadQueue();'), 'shed refreshes the scheduler queue after its action');
 });
 
+test('computer-list polls discard pre-mutation snapshots and refresh after the last mutation releases', () => {
+  assert.ok(SCREEN.includes('const listInFlightRequestId = useRef<number | null>(null);'));
+  assert.ok(SCREEN.includes('const listRefreshPending = useRef(false);'));
+
+  const loadStart = SCREEN.indexOf('const loadComputers = useCallback');
+  const loadEnd = SCREEN.indexOf('const refreshComputersAfterMutation', loadStart);
+  assert.ok(loadStart >= 0 && loadEnd > loadStart, 'computer-list loader has a bounded source block');
+  const loader = SCREEN.slice(loadStart, loadEnd);
+  assert.match(loader, /listInFlightRequestId\.current = requestId/);
+  assert.match(loader, /listInFlightRequestId\.current === requestId/,
+    'only the request owning the in-flight slot may release it');
+  assert.match(loader, /if \(!isCurrent\(\)\) return;/,
+    'a read started before a mutation cannot publish its snapshot');
+  assert.match(loader, /mutationInFlight/,
+    'polls do not start while a queue or computer mutation is active');
+  assert.match(loader, /listRefreshPending\.current\)/,
+    'a stale in-flight read drains the pending refresh after releasing its slot');
+
+  const mutationStart = SCREEN.indexOf('const beginBusyMutation = (key: string)');
+  const mutationEnd = SCREEN.indexOf('\n  };', mutationStart);
+  assert.ok(mutationStart >= 0 && mutationEnd > mutationStart, 'mutation wrapper exists');
+  const mutation = SCREEN.slice(mutationStart, mutationEnd);
+  assert.match(mutation, /listRequestGeneration\.current \+= 1/);
+  assert.match(mutation, /listRefreshPending\.current = true/);
+  assert.match(mutation, /releaseBusyAction\(\);[\s\S]*refreshComputersAfterMutation\(\)/);
+  assert.equal((SCREEN.match(/const releaseBusyAction = beginBusyMutation\(/g) ?? []).length, 7,
+    'all seven host/queue mutations invalidate stale list snapshots');
+  const guestStart = SCREEN.indexOf('async function handleCheckGuest(');
+  const guestEnd = SCREEN.indexOf('\n  }', guestStart);
+  assert.match(SCREEN.slice(guestStart, guestEnd), /beginBusyAction\(/,
+    'read-only guest-health checks do not enter the mutation refresh queue');
+});
+
