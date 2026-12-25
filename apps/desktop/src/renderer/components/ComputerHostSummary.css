@@ -18,8 +18,8 @@
 
 .computer-host-summary__identity-copy { min-width: 0; }
 
-.computer-host-summary__identity h4,
-.computer-host-summary__column h4 {
+.computer-host-summary__identity h3,
+.computer-host-summary__column h3 {
   margin: 0;
   color: var(--text);
   font-size: 12px;
