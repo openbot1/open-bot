@@ -58,7 +58,7 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
     <div className="computer-host-summary" data-testid="computer-host-summary">
       <header className="computer-host-summary__identity">
         <div className="computer-host-summary__identity-copy">
-          <h4>{profile.hostname}</h4>
+          <h3>{profile.hostname}</h3>
           <p>{profile.osVersion} · {profile.os} · {profile.arch}</p>
         </div>
         <span className="badge" data-testid="computer-host-virtualization">
@@ -85,7 +85,7 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
       <div className="computer-host-summary__grid">
         <section className="computer-host-summary__column" data-testid="computer-host-cpu">
           <div className="computer-host-summary__column-heading">
-            <h4>{t('computers.cpu')}</h4>
+            <h3>{t('computers.cpu')}</h3>
             <span className="computer-host-summary__metric">
               {t('computers.logicalCores', { count: profile.cpu.logicalCores })}
             </span>
@@ -104,7 +104,7 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
 
         <section className="computer-host-summary__column" data-testid="computer-host-memory">
           <div className="computer-host-summary__column-heading">
-            <h4>{t('computers.ram')}</h4>
+            <h3>{t('computers.ram')}</h3>
             {memoryUsed !== null && (
               <span className="computer-host-summary__metric">{memoryUsed}%</span>
             )}
@@ -133,7 +133,7 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
 
         <section className="computer-host-summary__column" data-testid="computer-host-disks">
           <div className="computer-host-summary__column-heading">
-            <h4>{t('computers.disk')}</h4>
+            <h3>{t('computers.disk')}</h3>
             <span className="computer-host-summary__metric">{profile.disks.length}</span>
           </div>
           {profile.disks.length === 0 ? (
@@ -168,7 +168,7 @@ export default function ComputerHostSummary({ profile, stale }: Props) {
         </section>
 
         <section className="computer-host-summary__column" data-testid="computer-host-capabilities">
-          <h4>{t('computers.virtualization')}</h4>
+          <h3>{t('computers.virtualization')}</h3>
           <p className="computer-host-summary__primary">{profile.virtualization.detail}</p>
           <p className="computer-host-summary__meta">{t('computers.gpu')}</p>
           {profile.gpus.length > 0 ? (
