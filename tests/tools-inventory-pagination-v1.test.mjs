@@ -34,6 +34,19 @@ test('Tools pagination is keyboard-operable and preserves accessible inventory c
   assert.ok(view.includes('setSkillPage(Math.max(0, safeSkillPage - 1))'));
 });
 
+
+test('Tools reads and mutations are isolated to the selected bot and component lifetime', () => {
+  assert.ok(view.includes('const requestGeneration = useRef(0);'));
+  assert.ok(view.includes('const isCurrent = () => requestGeneration.current === requestId;'));
+  assert.ok(view.includes('requestGeneration.current += 1;'));
+  assert.ok(view.includes('useLayoutEffect(() => {'));
+  assert.ok(view.includes('if (!isCurrent()) return;'));
+  assert.ok(view.includes('setBotToolEnabled(targetBotId, tool.name, nextEnabled)'));
+  assert.ok(view.includes('setBotSkillEnabled(targetBotId, skill.name, nextEnabled)'));
+  assert.ok(view.includes('if (isCurrent()) setBusyTool(null);'));
+  assert.ok(view.includes('if (isCurrent()) setBusySkill(null);'));
+});
+
 test('Tools workspace styling uses the Obsidian and warm-surface tokens, not generic blue', () => {
   for (const token of ['var(--bg-panel)', 'var(--surface-muted)', 'var(--border)', 'var(--font-display']) {
     assert.ok(css.includes(token), 'missing visual-system token: ' + token);
