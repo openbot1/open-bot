@@ -53,7 +53,7 @@ function evalJs(expression, timeoutMs = JS_TIMEOUT_MS) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`CDP evaluate timed out after ${timeoutMs}ms: ${expression.slice(0, 120)}`));
-    }, JS_TIMEOUT_MS);
+    }, timeoutMs);
     pending.set(id, (m) => {
       clearTimeout(timer);
       if (m.error) return reject(new Error(`CDP ${m.error.message ?? JSON.stringify(m.error)}`));
