@@ -124,7 +124,7 @@ test('Computers serialize queue mutations with per-bot host mutations', () => {
   assert.ok(SCREEN.includes('busyActionKeysRef.current.delete(key)'));
   assert.ok(SCREEN.includes('const isBusyAction = (key: string) => busyActions.has(key);'));
   assert.ok(SCREEN.includes('const computerMutationKey = (botId: string) => `computer-mutation:${botId}`;'));
-  assert.equal((SCREEN.match(/beginBusyAction\(computerMutationKey\(botId\)\)/g) ?? []).length, 3,
+  assert.equal((SCREEN.match(/beginBusyMutation\(computerMutationKey\(botId\)\)/g) ?? []).length, 3,
     'lifecycle, VM network and image mutations reserve the same bot-level lock');
   assert.ok((SCREEN.match(/isBusyAction\(computerMutationKey\(computer\.botId\)\)/g) ?? []).length >= 6,
     'all visible lifecycle and VM configuration controls expose the shared lock');
