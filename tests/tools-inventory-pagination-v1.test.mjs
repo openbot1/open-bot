@@ -108,11 +108,17 @@ test('all shipped locale dictionaries include the Tools pagination copy', () => 
   }
 });
 
-test('shared Canvas Electron harness defines one process-group exit helper', () => {
+test('Electron smoke harnesses use one shared process-tree teardown implementation', () => {
+  const processTree = fs.readFileSync(path.join(repo, 'tests/process-tree.mjs'), 'utf8');
   const canvasHarness = fs.readFileSync(path.join(repo, 'tests/canvas-view-v086c-renderer.test.mjs'), 'utf8');
-  assert.equal((canvasHarness.match(/^async function waitForProcessGroupExit\(/gm) ?? []).length, 1);
-  assert.ok(canvasHarness.includes('function signalAppProcessTree(proc, signal)'));
-  assert.ok(canvasHarness.includes('preserving temporary profile because process-group teardown did not complete'));
+  const toolsSmoke = fs.readFileSync(path.join(repo, 'tests/tools-inventory-pagination-smoke.test.mjs'), 'utf8');
+  assert.equal((processTree.match(/^export async function waitForProcessGroupExit\(/gm) ?? []).length, 1);
+  assert.ok(processTree.includes('export function processGroupExists(pid)'));
+  assert.ok(processTree.includes('export function signalAppProcessTree(proc, signal)'));
+  assert.ok(canvasHarness.includes("from './process-tree.mjs'"));
+  assert.ok(toolsSmoke.includes("from './process-tree.mjs'"));
+  assert.doesNotMatch(canvasHarness, /^async function waitForProcessGroupExit\(/m);
+  assert.doesNotMatch(toolsSmoke, /^async function waitForProcessGroupExit\(/m);
 });
 
 test('Tools controls expose a visible Signal focus ring and forced-colors fallback', () => {
