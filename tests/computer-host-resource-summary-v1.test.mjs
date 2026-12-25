@@ -128,7 +128,7 @@ test('Computers serialize queue mutations with per-bot host mutations', () => {
     'lifecycle, VM network and image mutations reserve the same bot-level lock');
   assert.ok((SCREEN.match(/isBusyAction\(computerMutationKey\(computer\.botId\)\)/g) ?? []).length >= 6,
     'all visible lifecycle and VM configuration controls expose the shared lock');
-  assert.ok(SCREEN.includes("const isQueueMutationKey = (key: string) =>"));
+  assert.ok(SCREEN.includes('function isQueueMutationKey(key: string): boolean {'));
   assert.ok(SCREEN.includes("(isQueueMutation && (hasComputerMutation || hasQueueMutation))"));
   assert.ok(SCREEN.includes("(isComputerMutation && hasQueueMutation)"));
   assert.ok(SCREEN.includes("const hasComputerMutationInFlight = [...busyActions].some((key) => key.startsWith('computer-mutation:'));"));
