@@ -9,6 +9,53 @@ import {
   waitForProcessGroupExit,
 } from './process-tree.mjs';
 
+function isProcessAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ESRCH') return false;
+    if (error?.code === 'EPERM') return true;
+    throw error;
+  }
+}
+
+async function spawnParentWithChild() {
+  const source = [
+    "const { spawn } = require('node:child_process');",
+    "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });",
+    "process.stdout.write(String(child.pid) + '\\n');",
+    "setInterval(() => {}, 1000);",
+  ].join(' ');
+  const parent = spawn(process.execPath, ['-e', source], {
+    detached: process.platform !== 'win32',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
+  });
+  await new Promise((resolve, reject) => {
+    parent.once('spawn', resolve);
+    parent.once('error', reject);
+  });
+  const childPid = await new Promise((resolve, reject) => {
+    let output = '';
+    const timeout = setTimeout(() => reject(new Error('descendant PID was not reported')), 3_000);
+    parent.stdout.setEncoding('utf8');
+    parent.stdout.on('data', (chunk) => {
+      output += chunk;
+      const value = Number(output.split(/\r?\n/, 1)[0]);
+      if (Number.isSafeInteger(value) && value > 0) {
+        clearTimeout(timeout);
+        resolve(value);
+      }
+    });
+    parent.once('exit', () => {
+      clearTimeout(timeout);
+      reject(new Error('parent exited before reporting its descendant PID'));
+    });
+  });
+  return { parent, childPid };
+}
+
 test('process-group helpers treat invalid ids as already exited', async () => {
   assert.equal(processGroupExists(0), false);
   assert.equal(processGroupExists(-1), false);
@@ -37,48 +84,36 @@ test('signalAppProcessTree safely ignores a missing ChildProcess handle', () => 
   assert.doesNotThrow(() => signalAppProcessTree({}, 'SIGKILL'));
 });
 
-test('detached Electron-style child teardown waits for the entire process group', async () => {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-    detached: process.platform !== 'win32',
-    stdio: 'ignore',
-  });
-
-  const waitForSpawn = new Promise((resolve, reject) => {
-    child.once('spawn', resolve);
-    child.once('error', reject);
-  });
-
-  await waitForSpawn;
-  const pid = child.pid;
+test('detached Electron-style teardown verifies the leader and its descendant', async () => {
+  const { parent, childPid } = await spawnParentWithChild();
+  const pid = parent.pid;
   try {
-    if (process.platform !== 'win32') {
-      assert.equal(processGroupExists(pid), true, 'detached child starts in a live process group');
-    }
+    assert.equal(processGroupExists(pid), true, 'the complete process tree is observable');
+    assert.equal(isProcessAlive(childPid), true, 'the child process starts before teardown');
 
-    signalAppProcessTree(child, 'SIGTERM');
+    signalAppProcessTree(parent, 'SIGTERM');
     let [leaderExited, groupExited] = await Promise.all([
-      waitForExit(child, 3000),
-      waitForProcessGroupExit(pid, 3000),
+      waitForExit(parent, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
     ]);
 
     if (!leaderExited || !groupExited) {
-      signalAppProcessTree(child, 'SIGKILL');
+      signalAppProcessTree(parent, 'SIGKILL');
       [leaderExited, groupExited] = await Promise.all([
-        waitForExit(child, 3000),
-        waitForProcessGroupExit(pid, 3000),
+        waitForExit(parent, 5_000),
+        waitForProcessGroupExit(pid, 5_000),
       ]);
     }
 
-    assert.equal(leaderExited, true, 'child leader exits after SIGTERM/SIGKILL');
-    assert.equal(groupExited, true, 'detached process group is gone, not just its leader');
-  } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      signalAppProcessTree(child, 'SIGKILL');
-      await waitForExit(child, 3000);
+    assert.equal(leaderExited, true, 'the Electron leader exits after teardown');
+    assert.equal(groupExited, true, 'the complete process tree exits, not just its leader');
+    if (process.platform === 'win32') {
+      assert.equal(isProcessAlive(childPid), false, 'Windows descendant PID is no longer running');
     }
-    if (process.platform !== 'win32' && processGroupExists(pid)) {
-      signalAppProcessTree(child, 'SIGKILL');
-      await waitForProcessGroupExit(pid, 3000);
+  } finally {
+    if (isProcessAlive(pid) || isProcessAlive(childPid)) {
+      signalAppProcessTree(parent, 'SIGKILL');
+      await Promise.all([waitForExit(parent, 5_000), waitForProcessGroupExit(pid, 5_000)]);
     }
   }
 });
