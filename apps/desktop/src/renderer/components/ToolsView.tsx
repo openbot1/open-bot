@@ -14,7 +14,7 @@
  * self-contained so it does not import core; the logic is mirrored
  * compactly here, see `matchesQuery`).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   BotSkillInfoView,
   BotToolInfoView,
@@ -103,40 +103,74 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const [busySkill, setBusySkill] = useState<string | null>(null);
   const [toolPage, setToolPage] = useState(0);
   const [skillPage, setSkillPage] = useState(0);
+  // Every bot selection owns a generation. Old IPC reads and mutations may
+  // finish, but they must never write into a different bot's visible state.
+  const requestGeneration = useRef(0);
 
-  const load = async (id: string) => {
+  const load = async (id: string, requestId: number) => {
+    const isCurrent = () => requestGeneration.current === requestId;
+    if (!isCurrent()) return;
     setLoading(true);
     setError('');
     setSkillsError('');
     try {
-      setData(await window.openBot.listBotTools(id));
+      const tools = await window.openBot.listBotTools(id);
+      if (!isCurrent()) return;
+      setData(tools);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('tools.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('tools.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
+    if (!isCurrent()) return;
     try {
-      setSkillsData(await window.openBot.listBotSkills(id));
+      const loadedSkills = await window.openBot.listBotSkills(id);
+      if (!isCurrent()) return;
+      setSkillsData(loadedSkills);
     } catch (e) {
-      setSkillsData(null);
-      setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
+      if (isCurrent()) {
+        setSkillsData(null);
+        setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
+      }
     }
   };
 
-  useEffect(() => {
-    if (!botId) {
-      setData(null);
-      setSkillsData(null);
-      setSkillsError('');
+  const reload = (id: string) => {
+    const requestId = ++requestGeneration.current;
+    setData(null);
+    setSkillsData(null);
+    setLoading(true);
+    setError('');
+    setSkillsError('');
+    void load(id, requestId);
+  };
+
+  useLayoutEffect(() => {
+    // Invalidate the old bot before paint, so rows or busy flags from it are
+    // never briefly presented under the newly selected bot's heading.
+    const requestId = ++requestGeneration.current;
+    setData(null);
+    setSkillsData(null);
+    setError('');
+    setSkillsError('');
+    setBusyTool(null);
+    setBusySkill(null);
+    setLoading(Boolean(botId));
+    if (botId) {
+      setGroup('all');
+      setQuery('');
+      setEnabledOnly(false);
+      setToolPage(0);
+      setSkillPage(0);
+      void load(botId, requestId);
+    } else {
       setLoading(false);
-      return;
     }
-    setGroup('all');
-    setQuery('');
-    setEnabledOnly(false);
-    setToolPage(0);
-    setSkillPage(0);
-    void load(botId);
+    return () => {
+      // Also invalidates manual retries and mutations that started after the
+      // effect body, not just the initial list load.
+      requestGeneration.current += 1;
+    };
     // Reload whenever the selected bot changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
@@ -174,7 +208,10 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const visibleSkills = skills.slice(safeSkillPage * SKILL_PAGE_SIZE, (safeSkillPage + 1) * SKILL_PAGE_SIZE);
 
   const toggle = async (tool: BotToolInfoView) => {
-    if (!botId || busyTool) return;
+    const targetBotId = botId;
+    if (!targetBotId || busyTool) return;
+    const requestId = requestGeneration.current;
+    const isCurrent = () => requestGeneration.current === requestId;
     setBusyTool(tool.name);
     setError('');
     const nextEnabled = !tool.enabled;
@@ -192,8 +229,9 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         : prev,
     );
     try {
-      await window.openBot.setBotToolEnabled(botId, tool.name, nextEnabled);
+      await window.openBot.setBotToolEnabled(targetBotId, tool.name, nextEnabled);
     } catch (e) {
+      if (!isCurrent()) return;
       setData((prev) =>
         prev
           ? {
@@ -209,7 +247,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       );
       setError(e instanceof Error ? e.message : t('tools.toggleError'));
     } finally {
-      setBusyTool(null);
+      if (isCurrent()) setBusyTool(null);
     }
   };
 
@@ -225,7 +263,10 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   // A globally disabled skill has its checkbox locked (see the row
   // below); this handler never runs for it.
   const toggleSkill = async (skill: BotSkillInfoView) => {
-    if (!botId || busySkill) return;
+    const targetBotId = botId;
+    if (!targetBotId || busySkill) return;
+    const requestId = requestGeneration.current;
+    const isCurrent = () => requestGeneration.current === requestId;
     setBusySkill(skill.name);
     setSkillsError('');
     const nextEnabled = !skill.enabled;
@@ -241,8 +282,9 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         : prev,
     );
     try {
-      await window.openBot.setBotSkillEnabled(botId, skill.name, nextEnabled);
+      await window.openBot.setBotSkillEnabled(targetBotId, skill.name, nextEnabled);
     } catch (e) {
+      if (!isCurrent()) return;
       setSkillsData((prev) =>
         prev
           ? {
@@ -256,7 +298,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       );
       setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
     } finally {
-      setBusySkill(null);
+      if (isCurrent()) setBusySkill(null);
     }
   };
 
@@ -406,7 +448,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
           <p className="error" role="alert">{error}</p>
           {/* v0.71 (audit): the tools load had a loading line and an
               error but no retry — switching bots was the only reload. */}
-          <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && void load(botId)}>
+          <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && reload(botId)}>
             {t('tools.retry')}
           </button>
         </>
@@ -471,7 +513,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
           <p className="error" role="alert">{skillsError}</p>
           {/* v0.71 (audit): same retry as the tools load above — one
               load() reloads both lists. */}
-          <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && void load(botId)}>
+          <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && reload(botId)}>
             {t('tools.retry')}
           </button>
         </>
