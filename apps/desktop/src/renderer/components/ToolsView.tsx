@@ -103,12 +103,15 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const [busySkill, setBusySkill] = useState<string | null>(null);
   const [toolPage, setToolPage] = useState(0);
   const [skillPage, setSkillPage] = useState(0);
-  // Every bot selection owns a generation. Old IPC reads and mutations may
-  // finish, but they must never write into a different bot's visible state.
-  const requestGeneration = useRef(0);
+  // Separate bot ownership from read freshness: retrying a load must not
+  // invalidate an in-flight mutation for the same bot, while a bot switch
+  // invalidates both reads and mutations before the next paint.
+  const botGeneration = useRef(0);
+  const loadGeneration = useRef(0);
 
-  const load = async (id: string, requestId: number) => {
-    const isCurrent = () => requestGeneration.current === requestId;
+  const load = async (id: string, botIdGeneration: number, requestId: number) => {
+    const isCurrent = () =>
+      botGeneration.current === botIdGeneration && loadGeneration.current === requestId;
     if (!isCurrent()) return;
     setLoading(true);
     setError('');
@@ -136,19 +139,21 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   };
 
   const reload = (id: string) => {
-    const requestId = ++requestGeneration.current;
+    const botIdGeneration = botGeneration.current;
+    const requestId = ++loadGeneration.current;
     setData(null);
     setSkillsData(null);
     setLoading(true);
     setError('');
     setSkillsError('');
-    void load(id, requestId);
+    void load(id, botIdGeneration, requestId);
   };
 
   useLayoutEffect(() => {
     // Invalidate the old bot before paint, so rows or busy flags from it are
     // never briefly presented under the newly selected bot's heading.
-    const requestId = ++requestGeneration.current;
+    const botIdGeneration = ++botGeneration.current;
+    const requestId = ++loadGeneration.current;
     setData(null);
     setSkillsData(null);
     setError('');
@@ -162,14 +167,13 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       setEnabledOnly(false);
       setToolPage(0);
       setSkillPage(0);
-      void load(botId, requestId);
+      void load(botId, botIdGeneration, requestId);
     } else {
       setLoading(false);
     }
     return () => {
-      // Also invalidates manual retries and mutations that started after the
-      // effect body, not just the initial list load.
-      requestGeneration.current += 1;
+      botGeneration.current += 1;
+      loadGeneration.current += 1;
     };
     // Reload whenever the selected bot changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,8 +214,8 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const toggle = async (tool: BotToolInfoView) => {
     const targetBotId = botId;
     if (!targetBotId || busyTool) return;
-    const requestId = requestGeneration.current;
-    const isCurrent = () => requestGeneration.current === requestId;
+    const botIdGeneration = botGeneration.current;
+    const isCurrent = () => botGeneration.current === botIdGeneration;
     setBusyTool(tool.name);
     setError('');
     const nextEnabled = !tool.enabled;
@@ -265,8 +269,8 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
   const toggleSkill = async (skill: BotSkillInfoView) => {
     const targetBotId = botId;
     if (!targetBotId || busySkill) return;
-    const requestId = requestGeneration.current;
-    const isCurrent = () => requestGeneration.current === requestId;
+    const botIdGeneration = botGeneration.current;
+    const isCurrent = () => botGeneration.current === botIdGeneration;
     setBusySkill(skill.name);
     setSkillsError('');
     const nextEnabled = !skill.enabled;
