@@ -1643,6 +1643,7 @@
   "computers.stateRunning": "実行中",
   "computers.stateStopped": "停止済み",
   "computers.stop": "停止",
+  "computers.tableScrollHelp": "左右の矢印キーで横にスクロールできます。Home と End で先頭と末尾に移動します。",
   "computers.title": "ボット用コンピューター",
   "computers.virtualization": "仮想化",
   "computers.virtualizationSupported": "対応",

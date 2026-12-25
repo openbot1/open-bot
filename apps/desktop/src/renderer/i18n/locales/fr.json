@@ -1643,6 +1643,7 @@
   "computers.stateRunning": "En cours d'exécution",
   "computers.stateStopped": "Arrêté",
   "computers.stop": "Arrêter",
+  "computers.tableScrollHelp": "Utilisez les flèches gauche et droite pour faire défiler horizontalement. Début et Fin vont à chaque extrémité.",
   "computers.title": "Ordinateurs des bots",
   "computers.virtualization": "Virtualisation",
   "computers.virtualizationSupported": "Prise en charge",

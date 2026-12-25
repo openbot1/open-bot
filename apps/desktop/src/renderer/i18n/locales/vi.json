@@ -1643,6 +1643,7 @@
   "computers.stateRunning": "Đang chạy",
   "computers.stateStopped": "Đã dừng",
   "computers.stop": "Dừng",
+  "computers.tableScrollHelp": "Dùng phím mũi tên trái/phải để cuộn ngang; Home và End để đến đầu hoặc cuối bảng.",
   "computers.title": "Máy tính của bot",
   "computers.virtualization": "Ảo hoá",
   "computers.virtualizationSupported": "Hỗ trợ",

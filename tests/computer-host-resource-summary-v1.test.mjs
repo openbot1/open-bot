@@ -18,6 +18,7 @@ const VIEW_STYLES = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.css'),
   'utf8',
 );
+const THEME_STYLES = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
 const SCREEN = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.tsx'),
   'utf8',
@@ -65,6 +66,68 @@ test('Computers host probe delegates to a read-only summary component', () => {
   assert.doesNotMatch(COMPONENT, /window\.openBot|setBotTool|computers:/);
 });
 
+test('host probe and computer-list polls ignore late IPC responses after unmount', () => {
+  assert.ok(SCREEN.includes('const listRequestGeneration = useRef(0);'));
+  assert.ok(SCREEN.includes('const probeRequestGeneration = useRef(0);'));
+  assert.ok(SCREEN.includes('if (!mountedRef.current || probeInFlight.current) return;'));
+  assert.ok(SCREEN.includes('if (!mountedRef.current || listInFlight.current) return;'));
+  assert.ok(SCREEN.includes('mountedRef.current && probeRequestGeneration.current === requestId'));
+  assert.ok(SCREEN.includes('mountedRef.current && listRequestGeneration.current === requestId'));
+  assert.ok(SCREEN.includes('if (!isCurrent()) return;'));
+  assert.ok(SCREEN.includes('listRequestGeneration.current += 1;'));
+  assert.ok(SCREEN.includes('probeRequestGeneration.current += 1;'));
+  assert.ok(SCREEN.includes('listInFlight.current = false;'));
+  assert.ok(SCREEN.includes('probeInFlight.current = false;'));
+});
+
+test('Computers mutations keep backend work but suppress late UI writes after unmount', () => {
+  const handlers = [
+    'async function handlePlan()',
+    'async function handleCreate()',
+    'async function handleComputerAction(',
+    'async function handleSetVmNetwork(',
+    'async function handleSetVmImage(',
+    'async function handleShed()',
+    'async function handleSetPriority(',
+    'async function handleSetAutoShed(',
+    'async function handleCheckGuest(',
+  ];
+  for (const signature of handlers) {
+    const start = SCREEN.indexOf(signature);
+    const end = SCREEN.indexOf('\n  }', start);
+    assert.ok(start >= 0 && end > start, 'handler exists: ' + signature);
+    const body = SCREEN.slice(start, end);
+    const awaitIndex = body.indexOf('await callOpenBot');
+    const successGuardIndex = body.indexOf('if (!mountedRef.current) return;', awaitIndex);
+    assert.ok(awaitIndex >= 0 && successGuardIndex > awaitIndex, signature + ' ignores late successful responses');
+    const catchIndex = body.indexOf('catch (err) {');
+    const errorGuardIndex = body.indexOf('if (mountedRef.current) setActionError(', catchIndex);
+    assert.ok(catchIndex >= 0 && errorGuardIndex > catchIndex, signature + ' suppresses late error UI writes');
+    const finallyIndex = body.indexOf('finally {');
+    if (signature === 'async function handlePlan()') {
+      const loadingGuardIndex = body.indexOf('if (mountedRef.current) setPlanLoading(false);', finallyIndex);
+      assert.ok(finallyIndex >= 0 && loadingGuardIndex > finallyIndex,
+        signature + ' suppresses late loading-state cleanup after unmount');
+    } else {
+      const busyGuardIndex = body.indexOf('releaseBusyAction();', finallyIndex);
+      assert.ok(finallyIndex >= 0 && busyGuardIndex > finallyIndex,
+        signature + ' releases only its own in-flight action key');
+    }
+  }
+});
+
+test('Computers action busy state is keyed per operation so concurrent bot actions stay locked independently', () => {
+  assert.ok(SCREEN.includes('const busyActionKeysRef = useRef<Set<string>>(new Set());'));
+  assert.ok(SCREEN.includes('const [busyActions, setBusyActions] = useState<Set<string>>(() => new Set());'));
+  assert.ok(SCREEN.includes('if (busyActionKeysRef.current.has(key)) return null;'));
+  assert.ok(SCREEN.includes('busyActionKeysRef.current.add(key);'));
+  assert.ok(SCREEN.includes('busyActionKeysRef.current.delete(key)'));
+  assert.ok(SCREEN.includes('const isBusyAction = (key: string) => busyActions.has(key);'));
+  assert.ok(SCREEN.includes("const releaseBusyAction = beginBusyAction(`${action}:${botId}`);"));
+  assert.ok(SCREEN.includes("isBusyAction(`priority:${entry.botId}`)"));
+  assert.ok(SCREEN.includes("isBusyAction(`guest:${computer.botId}`)"));
+  assert.doesNotMatch(SCREEN, /busyAction ===|setBusyAction\(/);
+});
 test('host probe freshness records successful snapshots and marks failed refreshes stale', () => {
   assert.match(COMPONENT, /Date\.parse\(profile\.probedAt\)/);
   assert.match(COMPONENT, /new Date\(probeTimestamp\)\.toLocaleString\(\)/);
@@ -135,29 +198,78 @@ test('host metadata, virtualization, GPUs and warnings remain visible', () => {
   }
 });
 
-test('resource cards use theme tokens, responsive columns and forced-colors overrides', () => {
-  assert.match(STYLES, /grid-template-columns:\s*repeat\(auto-fit/);
+test('resource columns use theme tokens, responsive layouts and forced-colors overrides', () => {
+  assert.match(STYLES, /grid-template-columns:\s*repeat\(4/);
   assert.match(STYLES, /@media\s*\(max-width:\s*480px\)/);
   assert.match(STYLES, /@media\s*\(forced-colors:\s*active\)/);
-  assert.match(STYLES, /background:\s*var\(--bg-panel\)/);
-  assert.match(STYLES, /border:\s*none/); // Obsidian: tonal cards, no border soup
+  assert.match(STYLES, /background:\s*transparent/);
+  assert.match(STYLES, /border-right:\s*1px solid var\(--border\)/);
   assert.match(STYLES, /color:\s*var\(--text-dim\)/);
   assert.match(STYLES, /background:\s*var\(--accent\)/);
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
 });
 
-test('Paper warning copy uses primary ink on its chat-surface background', () => {
-  const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
-  assert.ok(warningRule, 'warning text has a scoped style rule');
-  assert.match(warningRule[1], /color:\s*var\(--text\)/);
-});
+test('Light, Dark and Paper stale freshness text and warning rail meet contrast thresholds', () => {
+  const extractRule = (source, selector) => {
+    const start = source.lastIndexOf(selector + ' {');
+    assert.ok(start >= 0, 'CSS rule exists for ' + selector);
+    const bodyStart = start + selector.length + 2;
+    const end = source.indexOf('}', bodyStart);
+    assert.ok(end > bodyStart, 'CSS rule closes for ' + selector);
+    return source.slice(bodyStart, end);
+  };
+  const warningRule = extractRule(STYLES, '.computer-host-summary__warnings li');
+  assert.ok(warningRule.includes('color: var(--text)'), 'warning list text uses primary ink');
+  const staleRule = extractRule(STYLES, '.computer-host-summary__freshness--stale');
+  assert.ok(staleRule.includes('color: var(--text)'), 'stale copy uses primary ink');
+  assert.ok(staleRule.includes('border-left: 2px solid var(--warn)'), 'warning stays visible via its rail');
+  assert.ok(!staleRule.includes('color: var(--warn)'), 'warning hue is not used for small text');
 
+  const rules = [...THEME_STYLES.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const readTokens = (selector, includeAll = false) => {
+    const blocks = rules.filter(([, header]) => header.split(',').some((part) => part.trim() === selector));
+    assert.ok(blocks.length > 0, 'theme token block exists for ' + selector);
+    const selected = includeAll ? blocks : [blocks[0]];
+    return selected.reduce((tokens, [, , declarations]) => {
+      for (const declaration of declarations.matchAll(/(--[a-z-]+)\s*:\s*([^;]+);/g)) {
+        tokens[declaration[1]] = declaration[2].trim();
+      }
+      return tokens;
+    }, {});
+  };
+  const lightTokens = readTokens(':root[data-theme="light"]');
+  const themes = [
+    ['Light', lightTokens],
+    ['Dark', { ...lightTokens, ...readTokens(':root[data-theme="dark"]') }],
+    ['Paper', { ...lightTokens, ...readTokens(':root[data-theme="paper"]', true) }],
+  ];
+  const luminance = (hex) => {
+    const value = hex.trim().replace(/^#/, '');
+    assert.match(value, /^[0-9a-fA-F]{6}$/, 'theme color must be six-digit hex: ' + hex);
+    const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
+    const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const contrast = (foreground, background) => {
+    const a = luminance(foreground);
+    const b = luminance(background);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+  for (const [name, tokens] of themes) {
+    const textRatio = contrast(tokens['--text'], tokens['--bg-chat']);
+    const railRatio = contrast(tokens['--warn'], tokens['--bg-chat']);
+    assert.ok(textRatio >= 4.5, name + ' stale text must meet WCAG AA (got ' + textRatio.toFixed(2) + ':1)');
+    assert.ok(railRatio >= 3, name + ' warning rail must be distinguishable (got ' + railRatio.toFixed(2) + ':1)');
+  }
+});
 
 test('Computers actions consistently use the shared button component styles', () => {
   const buttons = [...SCREEN.matchAll(/<button\b[\s\S]*?>/g)].map(([markup]) => markup);
   assert.equal(buttons.length, 13, 'the current Computers view exposes thirteen explicit button actions');
   for (const button of buttons) {
-    assert.match(button, /\bclassName="btn(?:\s+(?:secondary|danger))?"/, button);
+    const className = button.match(/\bclassName="([^"]+)"/)?.[1] ?? '';
+    assert.ok(className.split(/\s+/).includes('btn'), 'action uses shared btn styling: ' + button);
+    assert.ok(className.split(/\s+/).every((name) => /^[a-z0-9_-]+$/.test(name)), 'button classes are stable tokens: ' + button);
   }
 });
 
@@ -169,9 +281,42 @@ test('progressbar value text is localized instead of hard-coded English', () => 
 });
 
 
+test('Computers host diagnostics and backend inventory do not revive the rejected dashboard-card treatment', () => {
+  const columnRule = STYLES.match(/\.computer-host-summary__column\s*\{([^}]+)\}/);
+  assert.ok(columnRule, 'flat host metric column rule exists');
+  assert.match(columnRule[1], /background:\s*transparent/);
+  assert.match(columnRule[1], /border-right:\s*1px solid var\(--border\)/);
+  assert.doesNotMatch(columnRule[1], /border-radius|box-shadow/);
+
+  const backendRule = VIEW_STYLES.match(/\.computers-view__backend-row\s*\{([^}]+)\}/);
+  assert.ok(backendRule, 'backend inventory row rule exists');
+  assert.match(backendRule[1], /display:\s*grid/);
+  assert.match(backendRule[1], /border-bottom:\s*1px solid var\(--border\)/);
+  assert.match(backendRule[1], /background:\s*transparent/);
+  assert.doesNotMatch(backendRule[1], /border-radius|box-shadow/);
+
+  const sectionRule = VIEW_STYLES.match(/\.computers-view__section\s*\{([^}]+)\}/);
+  assert.ok(sectionRule, 'workspace section separator rule exists');
+  assert.match(sectionRule[1], /border-radius:\s*0/);
+  assert.match(sectionRule[1], /background:\s*transparent/);
+});
+
+test('plan create action is visually separated from the horizontal table scrollbar', () => {
+  assert.match(SCREEN, /className="btn computers-view__plan-create" data-testid="computers-plan-create"/);
+  assert.match(VIEW_STYLES, /\.computers-view__plan-create\s*\{[^}]*display:\s*block[^}]*margin-top:\s*12px/s);
+});
+
 test('Computers plan, queue and allocation tables use focusable horizontal scroll regions', () => {
-  const wrappers = [...SCREEN.matchAll(/<div className="computers-view__table-wrap" role="region" tabIndex=\{0\}/g)];
+  const wrappers = [...SCREEN.matchAll(/className="computers-view__table-wrap"/g)];
   assert.equal(wrappers.length, 3, 'plan, queue and allocations each have a keyboard-focusable scroll region');
+  assert.equal([...SCREEN.matchAll(/onKeyDown=\{handleTableRegionKeyDown\}/g)].length, 3,
+    'all three table regions implement real keyboard horizontal scrolling');
+  assert.equal([...SCREEN.matchAll(/aria-describedby="computers-(?:plan|queue|allocations)-table-help"/g)].length, 3,
+    'every scroll region announces its keyboard instructions');
+  assert.match(SCREEN, /function handleTableRegionKeyDown/);
+  for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+    assert.ok(SCREEN.includes("event.key === '" + key + "'"), 'keyboard table navigation supports ' + key);
+  }
   for (const marker of [
     'data-testid="computers-plan-table-wrap"',
     'data-testid="computers-queue-table-wrap"',
@@ -182,3 +327,80 @@ test('Computers plan, queue and allocation tables use focusable horizontal scrol
   assert.match(VIEW_STYLES, /:focus-visible\s*\{/);
   assert.match(VIEW_STYLES, /@media\s*\(forced-colors:\s*active\)/);
 });
+
+
+test('Computers route presents a structured production workspace without changing IPC ownership', () => {
+  assert.match(SCREEN, /<main className="computers-view" data-testid="computers-workspace" aria-labelledby="computers-workspace-heading">/);
+  assert.match(SCREEN, /<h1 id="computers-workspace-heading">\{t\('computers\.title'\)\}<\/h1>/);
+  assert.match(SCREEN, /<header className="computers-view__hero">/);
+  assert.equal([...SCREEN.matchAll(/<h1(?:\s|>)/g)].length, 1, 'the named primary workspace has one localized h1');
+  assert.match(SCREEN, /computers-view__live-note/);
+  assert.match(SCREEN, /computers-view__alerts/);
+  assert.match(SCREEN, /role="status" aria-live="polite"/);
+  assert.match(SCREEN, /role="alert"/);
+  for (const [id, key] of [
+    ['computers-probe-heading', 'computers.probeTitle'],
+    ['computers-backends-heading', 'computers.backendsTitle'],
+    ['computers-plan-heading', 'computers.planTitle'],
+    ['computers-queue-heading', 'computers.queueTitle'],
+    ['computers-allocations-heading', 'computers.allocationsTitle'],
+  ]) {
+    assert.ok(SCREEN.includes('id="' + id + '"'), 'missing section heading id: ' + id);
+    assert.ok(SCREEN.includes('aria-labelledby="' + id + '"'), 'missing section landmark label: ' + id);
+    assert.ok(SCREEN.includes("t('" + key + "')"), 'section title remains localized: ' + key);
+  }
+  assert.match(SCREEN, /computers-view__backend-list/);
+  assert.match(SCREEN, /data-available=\{b\.available \? 'true' : 'false'\}/);
+  assert.match(SCREEN, /computers-view__auto-shed/);
+  assert.match(SCREEN, /data-testid="computers-plan-table-wrap"/);
+  assert.match(SCREEN, /data-testid="computers-queue-table-wrap"/);
+  assert.match(SCREEN, /data-testid="computers-allocations-table-wrap"/);
+  assert.match(SCREEN, /callOpenBot<ComputersProbeView>\('computers:probe', 'probeComputers'\)/);
+  assert.match(SCREEN, /callOpenBot<ComputerStatusView\[]>\('computers:list', 'listComputers'\)/);
+  assert.match(SCREEN, /callOpenBot<ComputerQueueView>\('computers:set-auto-shed', 'setComputerAutoShed'/);
+});
+
+test('table scrolling instructions are localized in every shipped language', () => {
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      path.join(REPO, 'apps/desktop/src/renderer/i18n/locales', locale + '.json'),
+      'utf8',
+    ));
+    assert.equal(typeof messages['computers.tableScrollHelp'], 'string', locale + ' table keyboard help');
+    assert.ok(messages['computers.tableScrollHelp'].trim().length > 0, locale + ' non-empty table keyboard help');
+  }
+  assert.match(SCREEN, /t\('computers\.tableScrollHelp'\)/);
+});
+
+test('Computers workspace layout adapts at desktop, tablet and phone widths', () => {
+  assert.match(VIEW_STYLES, /\.computers-view \{[\s\S]*?max-width:\s*1600px/);
+  assert.match(VIEW_STYLES, /\.computers-view__hero/);
+  assert.match(VIEW_STYLES, /\.computers-view__section/);
+  assert.match(VIEW_STYLES, /\.computers-view__backend-list/);
+  assert.match(VIEW_STYLES, /@media\s*\(max-width:\s*920px\)/);
+  assert.match(VIEW_STYLES, /@media\s*\(max-width:\s*720px\)/);
+  assert.match(VIEW_STYLES, /grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(VIEW_STYLES, /\.computers-view__table-wrap:focus-visible/);
+  assert.match(VIEW_STYLES, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.match(VIEW_STYLES, /@media\s*\(forced-colors:\s*active\)/);
+  assert.doesNotMatch(VIEW_STYLES, /#[0-9a-fA-F]{3,8}\b/);
+});
+
+test('scheduler queue reads are latest-request-wins and invalidated by mutations and unmount', () => {
+  assert.ok(SCREEN.includes('const queueLoadGeneration = useRef(0);'));
+  assert.ok(SCREEN.includes('const mountedRef = useRef(false);'));
+  assert.ok(SCREEN.includes('const requestId = ++queueLoadGeneration.current;'));
+  assert.ok(SCREEN.includes('mountedRef.current && queueLoadGeneration.current === requestId'));
+  assert.ok(SCREEN.includes('if (data && isCurrent()) setQueue('));
+  assert.ok(SCREEN.includes('if (isCurrent()) setActionError('));
+  assert.ok(SCREEN.includes('mountedRef.current = true;'));
+  assert.ok(SCREEN.includes('mountedRef.current = false;'));
+  assert.ok(SCREEN.includes('queueLoadGeneration.current += 1;'));
+  const priority = SCREEN.slice(SCREEN.indexOf('async function handleSetPriority'), SCREEN.indexOf('async function handleSetAutoShed'));
+  assert.ok(priority.indexOf('queueLoadGeneration.current += 1;') < priority.indexOf('setQueue(data)'), 'priority snapshot invalidates older queue polls');
+  const autoShed = SCREEN.slice(SCREEN.indexOf('async function handleSetAutoShed'), SCREEN.indexOf('async function handleCheckGuest'));
+  assert.ok(autoShed.indexOf('queueLoadGeneration.current += 1;') < autoShed.indexOf('setQueue(data)'), 'auto-shed snapshot invalidates older queue polls');
+  const shed = SCREEN.slice(SCREEN.indexOf('async function handleShed'), SCREEN.indexOf('async function handleSetPriority'));
+  assert.ok(shed.includes('await loadQueue();'), 'shed refreshes the scheduler queue after its action');
+});
+

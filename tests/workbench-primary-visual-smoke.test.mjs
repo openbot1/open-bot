@@ -412,7 +412,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     { key: 'chat', selector: '[data-testid="chat-workbench"]', expectsMain: true },
     { key: 'dashboard', selector: '[data-testid="dashboard-view"]', expectsMain: true },
     { key: 'plans', selector: '[data-testid="plan-view"]', expectsMain: true },
-    { key: 'computers', selector: '.computers-view' },
+    { key: 'computers', selector: '.computers-view', expectsMain: true },
     { key: 'automations', selector: '.automation-workspace', expectsMain: true },
     { key: 'memory', selector: '.memory-workspace' },
     { key: 'settings', selector: '[data-testid="settings-search"]', expectsMain: true },
