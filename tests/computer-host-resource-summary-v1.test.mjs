@@ -195,6 +195,15 @@ test('logical core count and one-minute load-per-core labels are translated in a
   assert.doesNotMatch(COMPONENT, /\\$\{profile\.cpu\.logicalCores\} core/);
 });
 
+test('host summary headings follow the document hierarchy without skipping levels', () => {
+  assert.match(SCREEN, /<h2 id="computers-probe-heading"/);
+  assert.match(COMPONENT, /<h3>\{profile\.hostname\}<\/h3>/);
+  assert.match(COMPONENT, /<h3>\{t\('computers\.cpu'\)\}<\/h3>/);
+  assert.doesNotMatch(COMPONENT, /<h4\b|<\/h4>/);
+  assert.match(STYLES, /\.computer-host-summary__identity h3/);
+  assert.match(STYLES, /\.computer-host-summary__column h3/);
+});
+
 test('host metadata, virtualization, GPUs and warnings remain visible', () => {
   for (const marker of [
     'profile.hostname',
@@ -249,11 +258,13 @@ test('Light, Dark and Paper stale freshness text and warning rail meet contrast 
       return tokens;
     }, {});
   };
-  const lightTokens = readTokens(':root[data-theme="light"]');
+  const baseTokens = readTokens(':root');
   const themes = [
-    ['Light', lightTokens],
-    ['Dark', { ...lightTokens, ...readTokens(':root[data-theme="dark"]') }],
-    ['Paper', { ...lightTokens, ...readTokens(':root[data-theme="paper"]', true) }],
+    ['Light', { ...baseTokens, ...readTokens(':root[data-theme="light"]') }],
+    ['Dark', { ...baseTokens, ...readTokens(':root[data-theme="dark"]') }],
+    // Paper is its own warm palette: merge its overrides onto shared root
+    // defaults, never onto the Light theme's resolved values.
+    ['Paper', { ...baseTokens, ...readTokens(':root[data-theme="paper"]', true) }],
   ];
   const luminance = (hex) => {
     const value = hex.trim().replace(/^#/, '');
