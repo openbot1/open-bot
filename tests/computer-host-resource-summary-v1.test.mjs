@@ -280,8 +280,10 @@ test('Light, Dark and Paper stale freshness text and warning rail meet contrast 
   };
   for (const [name, tokens] of themes) {
     const textRatio = contrast(tokens['--text'], tokens['--bg-chat']);
+    const secondaryTextRatio = contrast(tokens['--text-dim'], tokens['--bg-chat']);
     const railRatio = contrast(tokens['--warn'], tokens['--bg-chat']);
     assert.ok(textRatio >= 4.5, name + ' stale text must meet WCAG AA (got ' + textRatio.toFixed(2) + ':1)');
+    assert.ok(secondaryTextRatio >= 4.5, name + ' 11px secondary metadata must meet WCAG AA on the actual chat surface (got ' + secondaryTextRatio.toFixed(2) + ':1)');
     assert.ok(railRatio >= 3, name + ' warning rail must be distinguishable (got ' + railRatio.toFixed(2) + ':1)');
   }
 });
