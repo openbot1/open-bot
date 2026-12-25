@@ -131,8 +131,9 @@ async function readInventory() {
     + 'const skills=[...root.querySelectorAll("[data-testid^=\\\"skill-row-\\\"]")];'
     + 'const skillNav=root.querySelector(' + selector('skills-pagination') + ');'
     + 'const search=root.querySelector(' + selector('tools-search') + ');'
+    + 'const showing=root.querySelector(' + selector('tools-showing-count') + ');'
     + 'const toggle=root.querySelector("[data-testid^=\\\"tool-toggle-\\\"]");'
-    + 'return {rowCount:rows.length,skillRowCount:skills.length,page:Number(nav?.dataset.page||1),pageCount:Number(nav?.dataset.pageCount||1),skillPage:Number(skillNav?.dataset.page||1),skillPageCount:Number(skillNav?.dataset.pageCount||1),'
+    + 'return {rowCount:rows.length,visibleCount:Number(showing?.dataset.visibleCount||0),matchingCount:Number(showing?.dataset.matchingCount||0),skillRowCount:skills.length,page:Number(nav?.dataset.page||1),pageCount:Number(nav?.dataset.pageCount||1),skillPage:Number(skillNav?.dataset.page||1),skillPageCount:Number(skillNav?.dataset.pageCount||1),'
     + 'previousDisabled:nav?.querySelector(' + JSON.stringify('[data-testid="tools-pagination-top-previous"]') + ')?.disabled ?? true,'
     + 'nextDisabled:nav?.querySelector(' + JSON.stringify('[data-testid="tools-pagination-top-next"]') + ')?.disabled ?? true,'
     + 'searchLabel:search?.getAttribute("aria-label")||"",toggleLabel:toggle?.getAttribute("aria-label")||"",'
@@ -185,6 +186,8 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
   assert.ok(first.pageCount > 1, 'the production catalogue must exercise more than one 40-row page: ' + JSON.stringify(first));
   assert.equal(first.page, 1, 'inventory opens at page one');
   assert.ok(first.rowCount > 0 && first.rowCount <= 40, 'no more than 40 tool rows render: ' + JSON.stringify(first));
+  assert.equal(first.visibleCount, first.rowCount, 'visible count matches rows on page one');
+  assert.ok(first.matchingCount >= first.visibleCount, 'filtered total includes the visible first page');
   assert.ok(first.skillRowCount <= 24, 'no more than 24 skill rows render: ' + JSON.stringify(first));
   if (first.skillPageCount > 1) {
     assert.equal(await clickTestId('skills-pagination-next'), true, 'navigate the Skills inventory');
@@ -208,6 +211,7 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
   const second = await readInventory();
   assert.equal(second.page, 2);
   assert.ok(second.rowCount <= 40, 'second page remains bounded');
+  assert.equal(second.visibleCount, second.rowCount, 'visible count matches rows on page two');
 
   for (let target = 3; target <= second.pageCount; target += 1) {
     assert.equal(await clickTestId('tools-pagination-top-next'), true, 'advance to page ' + target);
@@ -217,6 +221,7 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
   assert.equal(last.page, last.pageCount, 'navigation reaches the final page');
   assert.equal(last.nextDisabled, true, 'next is disabled on the final page');
   assert.ok(last.rowCount > 0 && last.rowCount <= 40, 'final page is bounded and populated');
+  assert.equal(last.visibleCount, last.rowCount, 'visible count matches rows on the final page');
 
   // Moving away from page one and then searching must always return to page one.
   const search = await evalJs('(() => { const input=document.querySelector(' + selector('tools-search') + '); if(!input)return false; const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set; setter.call(input,"file"); input.dispatchEvent(new Event("input",{bubbles:true})); return true; })()');
@@ -224,6 +229,8 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
   await waitFor('(() => { const nav=document.querySelector(' + selector('tools-pagination-top') + '); return !nav || nav.dataset.page === "1"; })()', 5_000, 'search resets pagination');
   const filtered = await readInventory();
   assert.ok(filtered.rowCount <= 40, 'filtered results remain bounded');
+  assert.equal(filtered.visibleCount, filtered.rowCount, 'filtered visible count matches the rendered page');
+  assert.ok(filtered.matchingCount >= filtered.visibleCount, 'filtered match count covers the visible page');
   const clear = await evalJs('(() => { const input=document.querySelector(' + selector('tools-search') + '); if(!input)return false; const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set; setter.call(input,""); input.dispatchEvent(new Event("input",{bubbles:true})); return true; })()');
   assert.equal(clear, true, 'search can be cleared');
   await waitFor('document.querySelector(' + selector('tools-pagination-top') + ')?.dataset.pageCount === ' + JSON.stringify(String(first.pageCount)), 5_000, 'cleared search restores the full catalogue');
@@ -234,6 +241,7 @@ test('real Electron Tools inventory stays bounded and paginates accessibly on de
   await waitFor('document.querySelector(' + selector('sidebar') + ')?.classList.contains("collapsed")', 5_000, 'phone sidebar state');
   const phone = await readInventory();
   assert.ok(phone && phone.rowCount <= 40, 'phone still renders a bounded page');
+  assert.equal(phone.visibleCount, phone.rowCount, 'phone visible count matches rendered rows');
   assert.equal(phone.pageFits, true, '390px Tools view does not overflow horizontally: ' + JSON.stringify(phone));
   await captureVisualEvidence('tools-inventory-mobile-390.png');
 });
