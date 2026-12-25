@@ -110,6 +110,14 @@ jobs:
             "primary-computers-desktop-1440x900.png"
             "primary-automations-desktop-1440x900.png"
             "primary-memory-desktop-1440x900.png"
+            "primary-memory-core-desktop-1440x900.png"
+            "primary-memory-structure-desktop-1440x900.png"
+            "primary-memory-history-desktop-1440x900.png"
+            "primary-memory-advanced-desktop-1440x900.png"
+            "primary-memory-core-mobile-390x844.png"
+            "primary-memory-structure-mobile-390x844.png"
+            "primary-memory-history-mobile-390x844.png"
+            "primary-memory-advanced-mobile-390x844.png"
             "primary-settings-desktop-1440x900.png"
             "primary-chat-mobile-390x844.png"
             "primary-dashboard-mobile-390x844.png"
@@ -133,7 +141,7 @@ jobs:
           const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
           const actual = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           if (manifest.revision !== actual) throw new Error(`workbench evidence revision mismatch: manifest=${manifest.revision ?? 'missing'} checkout=${actual}`);
-          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' || manifest.primaryRouteEvidence?.length !== 14) throw new Error('workbench manifest is missing the real-Electron seven-route desktop/phone matrix');
+          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' || manifest.primaryRouteEvidence?.length !== 14 || manifest.memoryGroupEvidence?.length !== 8) throw new Error('workbench manifest is missing the real-Electron seven-route and four-area Memory desktop/phone matrix');
           console.log('Verified exact-head workbench evidence:', actual);
           NODE
       - name: Upload full-screen workbench evidence

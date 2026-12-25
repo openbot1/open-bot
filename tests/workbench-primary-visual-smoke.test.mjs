@@ -414,7 +414,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     { key: 'plans', selector: '[data-testid="plan-view"]', expectsMain: true },
     { key: 'computers', selector: '.computers-view', expectsMain: true },
     { key: 'automations', selector: '.automation-workspace', expectsMain: true },
-    { key: 'memory', selector: '.memory-workspace' },
+    { key: 'memory', selector: '.memory-workspace', expectsMain: true },
     { key: 'settings', selector: '[data-testid="settings-search"]', expectsMain: true },
   ];
 
@@ -552,37 +552,82 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       assert.equal(settingsLayout.pageOverflow, false, 'Settings has no page-level horizontal overflow');
     }
     if (route.key === 'memory') {
-      const memoryLayout = await evalJs('(() => {'
-        + 'const tabs = document.querySelector(".memory-workspace-tabs[role=tablist]");'
-        + 'const toolbar = document.querySelector(".memory-workspace-toolbar");'
-        + 'const back = document.querySelector("[data-testid=memory-back]");'
-        + 'const backRect = back?.getBoundingClientRect();'
-        + 'const buttons = [...(toolbar?.querySelectorAll("button") ?? [])];'
-        + 'return { tabCount: tabs?.querySelectorAll("[role=tab]").length ?? 0,'
-        + 'selectedTabs: tabs?.querySelectorAll("[role=tab][aria-selected=true]").length ?? 0,'
-        + 'toolbarColumns: toolbar ? getComputedStyle(toolbar).gridTemplateColumns.trim().split(" ").length : 0,'
-        + 'expectedColumns: window.innerWidth > 760 ? 4 : 2,'
-        + 'toolbarWidth: toolbar?.clientWidth ?? 0,'
-        + 'botScope: !!toolbar?.querySelector("[data-testid=memory-bot-select]"),'
-        + 'searchInput: !!toolbar?.querySelector("[data-testid=memory-search]"),'
-        + 'actionsVisible: buttons.length === 2 && buttons.every(button => button.getBoundingClientRect().width > 0 && button.scrollWidth <= button.clientWidth + 1),'
-        + 'backWhiteSpace: back ? getComputedStyle(back).whiteSpace : null,'
-        + 'backHeight: backRect?.height ?? 0,'
-        + 'pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };'
+      const memoryGroups = [
+        { id: 'core', count: 3, defaultTab: 'memories' },
+        { id: 'structure', count: 4, defaultTab: 'graph' },
+        { id: 'history', count: 3, defaultTab: 'verbatim' },
+        { id: 'advanced', count: 4, defaultTab: 'letta' },
+      ];
+      const initialMemoryLayout = await evalJs('(() => {'
+        + 'const groupNav = document.querySelector("[data-testid=memory-group-navigation]");'
+        + 'const tabRail = document.querySelector("[data-testid=memory-tabs]");'
+        + 'const groups = document.querySelectorAll("[data-testid=memory-group-navigation] button");'
+        + 'const tabs = [...document.querySelectorAll("[data-testid=memory-tabs] [role=\\\"tab\\\"]")];'
+        + 'const selectedTab = tabs.find(tab => tab.getAttribute("aria-selected") === "true");'
+        + 'return { groupNavHeight: groupNav?.getBoundingClientRect().height ?? 0, tabRailHeight: tabRail?.getBoundingClientRect().height ?? 0, selectedTabHeight: selectedTab?.getBoundingClientRect().height ?? 0, groupCount: groups.length, activeGroups: [...groups].filter(button => button.getAttribute("aria-pressed") === "true").length,'
+        + 'tabCount: tabs.length, visibleTabCount: tabs.filter(tab => !tab.hidden).length,'
+        + 'selectedTabs: tabs.filter(tab => tab.getAttribute("aria-selected") === "true").length,'
+        + 'toolbarColumns: getComputedStyle(document.querySelector(".memory-workspace-toolbar")).gridTemplateColumns.trim().split(" ").length };'
         + '})()');
-      assert.equal(memoryLayout.tabCount, 14, 'Memory keeps all 14 feature tabs in one scrollable rail');
-      assert.equal(memoryLayout.selectedTabs, 1, 'Memory exposes exactly one selected tab');
-      assert.equal(memoryLayout.toolbarColumns, memoryLayout.expectedColumns,
-        'Memory scope/search/actions reflow between desktop and phone: ' + JSON.stringify(memoryLayout));
-      assert.ok(memoryLayout.toolbarWidth > 0, 'Memory toolbar remains visible');
-      assert.equal(memoryLayout.botScope, true, 'Memory bot scope remains available');
-      assert.equal(memoryLayout.searchInput, true, 'Memory search remains available');
-      assert.equal(memoryLayout.actionsVisible, true, 'Memory Search and Export actions remain visible and fit');
-      assert.equal(memoryLayout.backWhiteSpace, 'nowrap', 'Memory back action does not wrap');
-      assert.equal(memoryLayout.backHeight <= 44, true,
-        'Memory back action stays a single-line control: ' + JSON.stringify(memoryLayout));
-      assert.equal(memoryLayout.pageOverflow, false,
-        'Memory route has no page-level horizontal overflow: ' + JSON.stringify(memoryLayout));
+      assert.ok(initialMemoryLayout.groupNavHeight >= 54, 'Memory area selector keeps both touch rows fully visible');
+      assert.ok(initialMemoryLayout.tabRailHeight >= 46, 'Memory destination tab rail never flex-shrinks below its controls');
+      assert.ok(initialMemoryLayout.selectedTabHeight >= 36, 'selected Memory destination keeps its minimum control height');
+      assert.equal(initialMemoryLayout.groupCount, 4, 'Memory groups four areas into a clear navigation rail');
+      assert.equal(initialMemoryLayout.activeGroups, 1, 'Memory exposes exactly one active area');
+      assert.equal(initialMemoryLayout.tabCount, 14, 'all fourteen existing Memory destinations remain available');
+      assert.equal(initialMemoryLayout.visibleTabCount, 3, 'only the active area destinations are visible');
+      assert.equal(initialMemoryLayout.selectedTabs, 1, 'Memory retains a single selected destination');
+      const viewportWidth = await evalJs('window.innerWidth');
+      const phoneViewport = viewportWidth <= 480;
+      assert.equal(initialMemoryLayout.toolbarColumns, viewportWidth > 760 ? 4 : 2,
+        'Memory scope/search/actions adapt to the current viewport');
+      if (phoneViewport) {
+        const drawerExpanded = await evalJs('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"');
+        assert.equal(drawerExpanded, true, 'Memory group phone capture starts with route navigation expanded');
+        assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'collapse the phone drawer before Memory group captures');
+        await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "false"',
+          3_000, 'Memory phone group screenshots use the compact navigation header');
+      }
+      for (const group of memoryGroups) {
+        assert.equal(await clickTestId('memory-group-' + group.id), true, group.id + ' memory area is reachable');
+        await waitFor('document.querySelector("[data-testid=\\\"memory-group-' + group.id + '\\\"]")?.getAttribute("aria-pressed") === "true"',
+          5_000, group.id + ' memory area to become active');
+        const groupState = await evalJs('(() => {'
+          + 'const group = document.querySelector("[data-testid=\\\"memory-group-' + group.id + '\\\"]");'
+          + 'const rail = document.querySelector("[data-testid=memory-tabs]");'
+          + 'const tabs = [...document.querySelectorAll("[data-testid=memory-tabs] [role=\\\"tab\\\"]")];'
+          + 'const selected = tabs.find(tab => tab.getAttribute("aria-selected") === "true");'
+          + 'const sidebar = document.querySelector("[data-testid=\\\"sidebar\\\"]");'
+          + 'const workspace = document.querySelector(".memory-workspace");'
+          + 'return { railHeight: rail?.getBoundingClientRect().height ?? 0, selectedHeight: selected?.getBoundingClientRect().height ?? 0, sidebarCollapsed: sidebar?.classList.contains("collapsed") === true, workspaceTop: workspace?.getBoundingClientRect().top ?? -1, pageWidth: document.documentElement.scrollWidth, active: group?.getAttribute("aria-pressed") === "true",'
+          + 'visibleTabs: tabs.filter(tab => !tab.hidden).length,'
+          + 'selected: selected?.id ?? null,'
+          + 'panelLabel: document.querySelector("[role=\\\"tabpanel\\\"]")?.getAttribute("aria-labelledby") ?? null };'
+          + '})()');
+        if (phoneViewport) {
+          assert.equal(groupState.sidebarCollapsed, true, group.id + ' phone screenshot keeps navigation collapsed');
+          assert.ok(groupState.workspaceTop <= 64, group.id + ' phone workspace starts immediately below the compact header');
+          assert.ok(groupState.pageWidth <= 391, group.id + ' phone screenshot has no page-level horizontal overflow');
+        }
+        assert.ok(groupState.railHeight >= 46, group.id + ' tab rail remains fully visible at both viewports');
+        assert.ok(groupState.selectedHeight >= 36, group.id + ' selected tab keeps its minimum hit height');
+        assert.equal(groupState.active, true, group.id + ' area is selected');
+        assert.equal(groupState.visibleTabs, group.count, group.id + ' exposes exactly its own destinations');
+        assert.equal(groupState.selected, 'memory-tab-' + group.defaultTab, group.id + ' selects its canonical default');
+        assert.equal(groupState.panelLabel, groupState.selected, group.id + ' panel is labelled by its selected tab');
+        const viewport = await evalJs('window.innerWidth <= 480 ? "390x844" : "1440x900"');
+        const suffix = viewport === '390x844' ? 'mobile-390x844' : 'desktop-1440x900';
+        await capture('primary-memory-' + group.id + '-' + suffix + '.png');
+        memoryGroupEvidence.push({ group: group.id, viewport });
+      }
+      assert.equal(await clickTestId('memory-group-core'), true, 'restore Memory Core as the default visible area');
+      await waitFor('document.querySelector("[data-testid=\\\"memory-tab-memories\\\"]")?.getAttribute("aria-selected") === "true"',
+        5_000, 'Memory Core default destination to be restored');
+      if (phoneViewport) {
+        assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'restore expanded route navigation for the outer phone route flow');
+        await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"',
+          3_000, 'expanded route navigation restored after Memory group captures');
+      }
     }
     await sleep(350);
     const geometry = await evalJs('(() => {'
@@ -600,6 +645,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   };
 
   const routeEvidence = [];
+  const memoryGroupEvidence = [];
   for (const route of primaryRouteMatrix) {
     await openPrimaryRoute(route);
     await capture('primary-' + route.key + '-desktop-1440x900.png');
@@ -648,10 +694,20 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       'native Tools & Destinations disclosure opened and closed with Space',
       'session inspector expanded and collapsed with its actual button',
       'mobile navigation collapsed and expanded with aria-expanded checked against visibility',
+      'Memory group phone screenshots are captured with the drawer collapsed and workspace at the compact-header edge',
       'composer visibility and page-level horizontal overflow checked on phone',
     ],
     primaryRouteEvidence: routeEvidence,
+    memoryGroupEvidence,
     screenshots: [
+      'primary-memory-core-desktop-1440x900.png',
+      'primary-memory-structure-desktop-1440x900.png',
+      'primary-memory-history-desktop-1440x900.png',
+      'primary-memory-advanced-desktop-1440x900.png',
+      'primary-memory-core-mobile-390x844.png',
+      'primary-memory-structure-mobile-390x844.png',
+      'primary-memory-history-mobile-390x844.png',
+      'primary-memory-advanced-mobile-390x844.png',
       'workbench-manual-light-1440x900.png',
       'workbench-desktop-1440x900.png',
       'workbench-desktop-inspector-1440x900.png',

@@ -9704,5 +9704,10 @@
   "workspace.starterPromptSummarize": "Résumez l’état actuel et recommandez la prochaine étape",
   "workspace.starterPrompts": "COMMENCER PAR UNE TÂCHE",
   "workspace.title": "Espaces de travail",
-  "workspace.toolCalls": "Appels d’outils"
+  "workspace.toolCalls": "Appels d’outils",
+  "memory.groupAdvanced": "Avancé",
+  "memory.groupCore": "Essentiel",
+  "memory.groupHistory": "Historique",
+  "memory.groupNavigation": "Sections de mémoire",
+  "memory.groupStructure": "Structure"
 }

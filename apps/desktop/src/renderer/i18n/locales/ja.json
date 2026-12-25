@@ -9704,5 +9704,10 @@
   "workspace.starterPromptSummarize": "現在の状態を要約し、次の一手を提案する",
   "workspace.starterPrompts": "タスクから始める",
   "workspace.title": "ワークスペース",
-  "workspace.toolCalls": "ツール呼び出し"
+  "workspace.toolCalls": "ツール呼び出し",
+  "memory.groupAdvanced": "詳細",
+  "memory.groupCore": "基本",
+  "memory.groupHistory": "履歴",
+  "memory.groupNavigation": "メモリー領域",
+  "memory.groupStructure": "構造"
 }

@@ -139,7 +139,8 @@ test('MemoryView có tab notes, renderer types + global.d.ts mirror đủ', () =
   const memoryView = fs.readFileSync(
     path.join(REPO, 'apps', 'desktop', 'src', 'renderer', 'components', 'MemoryView.tsx'), 'utf8',
   );
-  assert.ok(memoryView.includes('data-testid="memory-tab-notes"'), 'MemoryView thiếu tab notes');
+  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView thiếu factory testid cho notes');
+  assert.ok(memoryView.includes("tabs: ['verbatim', 'notes', 'timeline']"), 'MemoryView thiếu nhóm History cho notes');
   assert.ok(memoryView.includes("t('memory.tabNotes')"), 'MemoryView thiếu nhãn memory.tabNotes');
   assert.ok(memoryView.includes('MemoryNotesView'), 'MemoryView chưa mount MemoryNotesView');
   const types = fs.readFileSync(path.join(REPO, 'apps', 'desktop', 'src', 'renderer', 'types.ts'), 'utf8');
