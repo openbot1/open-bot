@@ -155,8 +155,7 @@ test('real Electron Tab reveals the desktop skip link and Enter focuses the acti
     + 'const link=document.querySelector(".skip-link");'
     + 'const target=document.getElementById("main-content");'
     + 'const root=document.querySelector(".app-shell");'
-    + 'return {linkBeforeSidebar:link.compareDocumentPosition(document.querySelector(".app-shell > .sidebar")) & Node.DOCUMENT_POSITION_FOLLOWING ? false : true,'
-    + 'href:link.getAttribute("href"),targetId:target.id,targetTabIndex:target.tabIndex,'
+    + 'return {href:link.getAttribute("href"),targetId:target.id,targetTabIndex:target.tabIndex,'
     + 'linkTop:link.getBoundingClientRect().top,rootPresent:!!root};'
     + '})()');
   assert.equal(initial.href, '#main-content');
