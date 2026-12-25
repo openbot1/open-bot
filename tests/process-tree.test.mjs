@@ -25,7 +25,7 @@ async function spawnParentWithChild() {
     "const { spawn } = require('node:child_process');",
     "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });",
     "process.stdout.write(String(child.pid) + '\\n');",
-    "process.on('SIGTERM', () => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); child.once('exit', () => process.exit(0)); });",
+    "process.on('SIGTERM', () => { if (child.exitCode !== null || child.signalCode !== null) process.exit(0); child.once('exit', () => process.exit(0)); child.kill('SIGTERM'); });",
     "setInterval(() => {}, 1000);",
   ].join(' ');
   const parent = spawn(process.execPath, ['-e', source], {
