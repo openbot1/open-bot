@@ -219,45 +219,33 @@ test('Light, Dark and Paper stale freshness text and warning rail meet contrast 
     return source.slice(bodyStart, end);
   };
   const warningRule = extractRule(STYLES, '.computer-host-summary__warnings li');
-  assert.ok(warningRule.includes('color: var(--text)'), 'warning list text uses the primary ink');
+  assert.ok(warningRule.includes('color: var(--text)'), 'warning list text uses primary ink');
   const staleRule = extractRule(STYLES, '.computer-host-summary__freshness--stale');
-  assert.ok(staleRule.includes('color: var(--text)'), 'small stale copy uses the primary ink token');
-  assert.ok(staleRule.includes('border-left: 2px solid var(--warn)'), 'warning remains identifiable through a separate rail');
+  assert.ok(staleRule.includes('color: var(--text)'), 'stale copy uses primary ink');
+  assert.ok(staleRule.includes('border-left: 2px solid var(--warn)'), 'warning stays visible via its rail');
   assert.ok(!staleRule.includes('color: var(--warn)'), 'warning hue is not used for small text');
 
-  const readBlocks = (selector, includeAll = false) => {
-    const marker = selector + ' {';
-    const tokens = {};
-    let offset = 0;
-    let count = 0;
-    while (offset < THEME_STYLES.length) {
-      const start = THEME_STYLES.indexOf(marker, offset);
-      if (start < 0) break;
-      const bodyStart = start + marker.length;
-      const end = THEME_STYLES.indexOf('}', bodyStart);
-      if (end < 0) break;
-      for (const declaration of THEME_STYLES.slice(bodyStart, end).split(';')) {
-        const colon = declaration.indexOf(':');
-        if (colon < 0) continue;
-        const key = declaration.slice(0, colon).trim();
-        if (key.startsWith('--')) tokens[key] = declaration.slice(colon + 1).trim();
+  const rules = [...THEME_STYLES.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const readTokens = (selector, includeAll = false) => {
+    const blocks = rules.filter(([, header]) => header.split(',').some((part) => part.trim() === selector));
+    assert.ok(blocks.length > 0, 'theme token block exists for ' + selector);
+    const selected = includeAll ? blocks : [blocks[0]];
+    return selected.reduce((tokens, [, , declarations]) => {
+      for (const declaration of declarations.matchAll(/(--[a-z-]+)\s*:\s*([^;]+);/g)) {
+        tokens[declaration[1]] = declaration[2].trim();
       }
-      count += 1;
-      offset = end + 1;
-      if (!includeAll) break;
-    }
-    assert.ok(count > 0, 'theme token block exists for ' + selector);
-    return tokens;
+      return tokens;
+    }, {});
   };
-  const base = readBlocks(':root');
+  const lightTokens = readTokens(':root[data-theme="light"]');
   const themes = [
-    ['Light', ':root[data-theme="light"]', false],
-    ['Dark', ':root[data-theme="dark"]', false],
-    ['Paper', ':root[data-theme="paper"]', true],
+    ['Light', lightTokens],
+    ['Dark', { ...lightTokens, ...readTokens(':root[data-theme="dark"]') }],
+    ['Paper', { ...lightTokens, ...readTokens(':root[data-theme="paper"]', true) }],
   ];
   const luminance = (hex) => {
-    const value = hex.trim().replace('#', '');
-    assert.equal(value.length, 6, 'theme color must be a six-digit hex value: ' + hex);
+    const value = hex.trim().replace(/^#/, '');
+    assert.match(value, /^[0-9a-fA-F]{6}$/, 'theme color must be six-digit hex: ' + hex);
     const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
     const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
@@ -267,8 +255,7 @@ test('Light, Dark and Paper stale freshness text and warning rail meet contrast 
     const b = luminance(background);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
-  for (const [name, selector, includeAll] of themes) {
-    const tokens = { ...base, ...readBlocks(selector, includeAll) };
+  for (const [name, tokens] of themes) {
     const textRatio = contrast(tokens['--text'], tokens['--bg-chat']);
     const railRatio = contrast(tokens['--warn'], tokens['--bg-chat']);
     assert.ok(textRatio >= 4.5, name + ' stale text must meet WCAG AA (got ' + textRatio.toFixed(2) + ':1)');
