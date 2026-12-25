@@ -208,10 +208,16 @@ test('resource columns use theme tokens, responsive layouts and forced-colors ov
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
 });
 
-test('Paper warning copy uses primary ink on its chat-surface background', () => {
+test('Paper and Light warning text keeps AA ink contrast with a distinct warning rail', () => {
   const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
   assert.ok(warningRule, 'warning text has a scoped style rule');
   assert.match(warningRule[1], /color:\s*var\(--text\)/);
+
+  const staleRule = [...STYLES.matchAll(/\.computer-host-summary__freshness--stale\s*\{([^}]+)\}/g)].at(-1);
+  assert.ok(staleRule, 'stale freshness state has a scoped style rule');
+  assert.match(staleRule[1], /color:\s*var\(--text\)/, 'small stale copy must use the primary ink token');
+  assert.match(staleRule[1], /border-left:\s*2px solid var\(--warn\)/, 'warning remains identifiable without low-contrast text');
+  assert.doesNotMatch(staleRule[1], /color:\s*var\(--warn\)/);
 });
 
 
