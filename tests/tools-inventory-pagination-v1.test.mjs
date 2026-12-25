@@ -35,6 +35,15 @@ test('Tools pagination is keyboard-operable and preserves accessible inventory c
 });
 
 
+test('Tools and Skills disable all sibling toggles while their single-flight mutation is busy', () => {
+  assert.ok(view.includes('disabled={busyTool !== null}'),
+    'all tool checkboxes reflect the handler-wide single-flight lock');
+  assert.ok(view.includes('disabled={busySkill !== null || !skill.globallyEnabled}'),
+    'all skill checkboxes reflect the handler-wide single-flight lock while preserving global disablement');
+  assert.ok(view.includes('if (!targetBotId || busyTool) return;'));
+  assert.ok(view.includes('if (!targetBotId || busySkill) return;'));
+});
+
 test('Tools reads and mutations are isolated to the selected bot and component lifetime', () => {
   assert.ok(view.includes('const botGeneration = useRef(0);'));
   assert.ok(view.includes('const loadGeneration = useRef(0);'));
