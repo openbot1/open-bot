@@ -47,13 +47,13 @@ let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
 
-function evalJs(expression) {
+function evalJs(expression, timeoutMs = JS_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(`CDP evaluate timed out after ${JS_TIMEOUT_MS}ms: ${expression.slice(0, 120)}`));
-    }, JS_TIMEOUT_MS);
+      reject(new Error(`CDP evaluate timed out after ${timeoutMs}ms: ${expression.slice(0, 120)}`));
+    }, timeoutMs);
     pending.set(id, (m) => {
       clearTimeout(timer);
       if (m.error) return reject(new Error(`CDP ${m.error.message ?? JSON.stringify(m.error)}`));
@@ -106,13 +106,32 @@ async function connectCdp() {
   assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
-  const mountDeadline = Date.now() + 30_000;
+  // The bundled renderer can still be compiling/executing on a cold Electron
+  // under full-suite load after CDP has already exposed the page target. Keep
+  // ordinary interaction evaluations short, but let this one bootstrap check
+  // retry through the shared cold-start deadline instead of aborting on its
+  // first 15s CDP timeout.
+  const mountDeadline = Date.now() + CDP_DEADLINE_MS;
+  let lastMountEvalTimeout = null;
   while (Date.now() < mountDeadline) {
-    const ok = await evalJs(`typeof window.__mountConnectedApps === 'function'`);
-    if (ok) return;
+    try {
+      const remainingMs = mountDeadline - Date.now();
+      const ok = await evalJs(
+        `typeof window.__mountConnectedApps === 'function'`,
+        Math.min(30_000, remainingMs),
+      );
+      if (ok) return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.startsWith('CDP evaluate timed out after ')) throw error;
+      lastMountEvalTimeout = message;
+    }
     await sleep(500);
   }
-  throw new Error('harness did not expose __mountConnectedApps within 30s');
+  throw new Error(
+    `harness did not expose __mountConnectedApps within ${CDP_DEADLINE_MS / 1000}s` +
+    (lastMountEvalTimeout ? `; last CDP timeout: ${lastMountEvalTimeout}` : ''),
+  );
 }
 
 async function launchHarness() {
