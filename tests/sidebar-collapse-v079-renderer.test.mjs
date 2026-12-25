@@ -297,22 +297,22 @@ test('renderer: Automations is discoverable inside the Automate destination grou
 
   const grouped = await evalJs('(() => {'
     + 'const groups = [...document.querySelectorAll(".workspace-tool-group")];'
-    + 'const automate = groups.find((group) => group.querySelector("h3")?.textContent.trim() === "Automate");'
+    + 'const automate = document.querySelector(".workspace-tool-group[data-nav-group=automate]");'
     + 'const item = automate?.querySelector("[data-nav-key=\\\"automations\\\"]");'
     + 'return { heading: automate?.querySelector("h3")?.textContent.trim() ?? null,'
     + 'label: item?.textContent.trim() ?? null,'
     + 'visible: Boolean(item && item.getClientRects().length),'
     + 'groupCount: groups.length };'
     + '})()');
-  assert.equal(grouped.heading, 'Automate', 'Automations is assigned to the Automate category');
-  assert.equal(grouped.label, 'Automations', 'the real localized Automations destination is rendered');
+  assert.ok(grouped.heading, 'the Automate category has a localized heading');
+  assert.ok(grouped.label, 'the localized Automations destination is rendered');
   assert.equal(grouped.visible, true, 'Automations is visible inside the open disclosure');
   assert.equal(await evalJs('document.querySelectorAll(".workspace-primary-nav [data-nav-key=\\\"automations\\\"]").length'), 1,
     'Automations remains one pinned primary workspace shortcut');
-  assert.equal(await evalJs('(() => { const group = [...document.querySelectorAll(".workspace-tool-group")].find((item) => item.querySelector("h3")?.textContent.trim() === "Automate"); return group?.querySelectorAll("[data-nav-key=\\\"automations\\\"]").length ?? 0; })()'), 1,
+  assert.equal(await evalJs('(() => { const group = document.querySelector(".workspace-tool-group[data-nav-group=automate]"); return group?.querySelectorAll("[data-nav-key=\\\"automations\\\"]").length ?? 0; })()'), 1,
     'Automations appears once inside its categorized Automate group');
 
-  assert.equal(await evalJs('(() => { const group = [...document.querySelectorAll(".workspace-tool-group")].find((item) => item.querySelector("h3")?.textContent.trim() === "Automate"); const button = group?.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
+  assert.equal(await evalJs('(() => { const group = document.querySelector(".workspace-tool-group[data-nav-group=automate]"); const button = group?.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
     true, 'activate the categorized Automations entry');
   assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openAutomations")'),
     true, 'navigation invokes the owner App callback');

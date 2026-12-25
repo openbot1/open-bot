@@ -194,7 +194,6 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
     { key: 'a2a', icon: 'link' as IconName, label: t('sidebar.a2aAgents'), onOpen: onOpenA2a },
     { key: 'team', icon: 'users' as IconName, label: t('sidebar.team'), onOpen: onOpenTeam },
     { key: 'computers', icon: 'monitor' as IconName, label: t('sidebar.computers'), onOpen: onOpenComputers },
-    { key: 'automations', icon: 'alarm' as IconName, label: t('sidebar.automations'), onOpen: onOpenAutomations },
     { key: 'fleet', icon: 'fleet' as IconName, label: t('sidebar.fleet'), onOpen: onOpenFleet },
     { key: 'acp-control', icon: 'sliders' as IconName, label: t('sidebar.acpControl'), onOpen: onOpenAcpControl },
     { key: 'fleet-console', icon: 'sliders' as IconName, label: t('sidebar.fleetConsole'), onOpen: onOpenFleetConsole },
@@ -573,7 +572,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
               );
               if (items.length === 0) return null;
               return (
-                <section key={group.key} className="workspace-tool-group">
+                <section key={group.key} className="workspace-tool-group" data-nav-group={group.key}>
                   <h3>{group.label}</h3>
                   {items.map((item) => (
                     <button
