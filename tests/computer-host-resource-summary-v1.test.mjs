@@ -18,6 +18,7 @@ const VIEW_STYLES = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.css'),
   'utf8',
 );
+const THEME_STYLES = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
 const SCREEN = readFileSync(
   path.join(REPO, 'apps/desktop/src/renderer/components/ComputersView.tsx'),
   'utf8',
@@ -208,7 +209,7 @@ test('resource columns use theme tokens, responsive layouts and forced-colors ov
   assert.doesNotMatch(STYLES, /#[0-9a-fA-F]{3,8}\b/);
 });
 
-test('Paper and Light warning text keeps AA ink contrast with a distinct warning rail', () => {
+test('Light, Dark and Paper stale freshness text and warning rail meet contrast thresholds', () => {
   const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
   assert.ok(warningRule, 'warning text has a scoped style rule');
   assert.match(warningRule[1], /color:\s*var\(--text\)/);
@@ -218,6 +219,57 @@ test('Paper and Light warning text keeps AA ink contrast with a distinct warning
   assert.match(staleRule[1], /color:\s*var\(--text\)/, 'small stale copy must use the primary ink token');
   assert.match(staleRule[1], /border-left:\s*2px solid var\(--warn\)/, 'warning remains identifiable without low-contrast text');
   assert.doesNotMatch(staleRule[1], /color:\s*var\(--warn\)/);
+
+  const readBlock = (selector, all = false) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\test('Paper and Light warning text keeps AA ink contrast with a distinct warning rail', () => {
+  const warningRule = [...STYLES.matchAll(/\.computer-host-summary__warnings li\s*\{([^}]+)\}/g)].at(-1);
+  assert.ok(warningRule, 'warning text has a scoped style rule');
+  assert.match(warningRule[1], /color:\s*var\(--text\)/);
+
+  const staleRule = [...STYLES.matchAll(/\.computer-host-summary__freshness--stale\s*\{([^}]+)\}/g)].at(-1);
+  assert.ok(staleRule, 'stale freshness state has a scoped style rule');
+  assert.match(staleRule[1], /color:\s*var\(--text\)/, 'small stale copy must use the primary ink token');
+  assert.match(staleRule[1], /border-left:\s*2px solid var\(--warn\)/, 'warning remains identifiable without low-contrast text');
+  assert.doesNotMatch(staleRule[1], /color:\s*var\(--warn\)/);
+});');
+    const blocks = [...THEME_STYLES.matchAll(new RegExp(escaped + '\\s*\\{([^}]*)\\}', 'g'))];
+    assert.ok(blocks.length > 0, 'theme tokens exist for ' + selector);
+    return (all ? blocks : [blocks[0]]).reduce((tokens, match) => {
+      for (const declaration of match[1].matchAll(/(--[a-z-]+)\\s*:\\s*([^;]+);/g)) {
+        tokens[declaration[1]] = declaration[2].trim();
+      }
+      return tokens;
+    }, {});
+  };
+  const baseTokens = readBlock(':root');
+  const themes = [
+    ['Light', ':root[data-theme="light"]', false],
+    ['Dark', ':root[data-theme="dark"]', false],
+    ['Paper', ':root[data-theme="paper"]', true],
+  ];
+  const channel = (hex) => {
+    const value = hex.trim().replace(/^#/, '');
+    assert.match(value, /^[0-9a-fA-F]{6}$/, 'expected an opaque six-digit theme color: ' + hex);
+    const srgb = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
+    return srgb.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  };
+  const luminance = (hex) => {
+    const [red, green, blue] = channel(hex);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const contrast = (foreground, background) => {
+    const a = luminance(foreground);
+    const b = luminance(background);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+
+  for (const [name, selector, all] of themes) {
+    const tokens = { ...baseTokens, ...readBlock(selector, all) };
+    const textContrast = contrast(tokens['--text'], tokens['--bg-chat']);
+    const railContrast = contrast(tokens['--warn'], tokens['--bg-chat']);
+    assert.ok(textContrast >= 4.5, name + ' stale text must meet WCAG AA (got ' + textContrast.toFixed(2) + ':1)');
+    assert.ok(railContrast >= 3, name + ' warning rail must be distinguishable (got ' + railContrast.toFixed(2) + ':1)');
+  }
 });
 
 
