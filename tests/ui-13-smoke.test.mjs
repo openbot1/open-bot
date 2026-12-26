@@ -227,6 +227,23 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     30_000,
     'chat to appear after sample-bot creation',
   );
+  await waitFor(
+    `!!document.querySelector('[data-testid="chat-send-shortcut-hint"]')`,
+    10_000,
+    'persistent Enter / Shift+Enter guidance to render below the composer',
+  );
+  const shortcutHint = await evalJsStrict(`(() => {
+    const input = document.querySelector('.chat-input textarea');
+    const hint = document.querySelector('[data-testid="chat-send-shortcut-hint"]');
+    return {
+      visible: !!hint && hint.getClientRects().length > 0,
+      text: hint?.textContent?.trim() ?? '',
+      described: input?.getAttribute('aria-describedby')?.split(/\\s+/).includes('chat-send-shortcut-hint') ?? false,
+    };
+  })()`);
+  assert.equal(shortcutHint.visible, true, 'shortcut guidance is visibly rendered in the real composer');
+  assert.match(shortcutHint.text, /Enter.*Shift\\+Enter/s, 'shortcut text covers send and newline behavior');
+  assert.equal(shortcutHint.described, true, 'the textarea references its persistent shortcut help');
 
   // --- Workbench shell: persistent primary navigation + functional tool directory. ---
   assert.equal(await evalJsStrict(`!!document.querySelector('[data-testid="app-shell"]')`), true, 'desktop app shell has its stable root selector');
