@@ -350,9 +350,9 @@ test('Agent Teams v3 localizes persisted status and activity enums in every bund
 
 
 test('Agent Teams empty wave collections render a localized empty state instead of a synthetic 1/0 index', () => {
-  assert.match(source, /selected\\.waves\\.length > 0/);
-  assert.match(source, /member\\.currentWave !== undefined/);
-  assert.match(source, /session\\.totalWaves > 0 \\?/);
+  assert.ok(source.includes('selected.waves.length > 0 ?'));
+  assert.ok(source.includes("selected.waves.length > 0 && member.currentWave !== undefined"));
+  assert.ok(source.includes('session.totalWaves > 0 ?'));
   assert.ok(source.includes("t('teamsV3.noWaves')"));
 });
 
