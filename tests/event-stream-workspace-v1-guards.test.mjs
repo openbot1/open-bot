@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEW = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/EventStreamView.tsx'), 'utf8');
 const CSS = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/EventStreamView.css'), 'utf8');
+const EVAL_HARNESS = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/EvalHarnessView.tsx'), 'utf8');
 const PRESENTATION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/eventStreamPresentation.ts'), 'utf8');
 const REDACTION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/runReplayRedaction.ts'), 'utf8');
 const compiled = ts.transpileModule(PRESENTATION, {
@@ -53,6 +54,9 @@ test('Existing read-only IPC contract, bounded result size and newest-first wind
   assert.ok(VIEW.includes('eventPayloadPreview(redactRunReplayPayload(event.payload))'));
   assert.ok(VIEW.includes("import { redactRunReplayPayload, redactRunReplayValue } from './runReplayRedaction';"));
   assert.ok(VIEW.includes('redactRunReplayValue(run.title)'), 'run titles derived from user prompts are display-redacted');
+  assert.ok(EVAL_HARNESS.includes("import { redactRunReplayValue } from './runReplayRedaction';"));
+  assert.ok(EVAL_HARNESS.includes('String(redactRunReplayValue(r.title))'), 'Eval Harness run title choices redact prompt-derived metadata');
+  assert.ok(EVAL_HARNESS.includes("t('runlog.untitledRun')"), 'untitled Eval Harness runs do not expose internal run IDs');
   assert.ok(VIEW.includes("t('eventStream.errorsShort')"), 'per-bucket errors remain visibly counted');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*color:\s*var\(--text\)/s, 'per-bucket error text uses the high-contrast foreground token');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*text-decoration-color:\s*var\(--danger\)/s, 'danger remains a non-text decorative cue');
