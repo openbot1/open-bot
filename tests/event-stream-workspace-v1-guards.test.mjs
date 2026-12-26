@@ -220,3 +220,21 @@ test('Every Event Stream label key exists in all six shipped locales', () => {
     }
   }
 });
+
+
+test('Event Stream announces loading and filtered summaries outside/inside the busy results boundary', () => {
+  const loadingIndex = VIEW.indexOf('className="event-stream-feedback"');
+  const errorIndex = VIEW.indexOf('className="event-stream-feedback event-stream-feedback--error"');
+  const dataStart = VIEW.indexOf('className="event-stream-data"');
+  const summaryIndex = VIEW.indexOf('className="event-stream-overview"');
+  const metricsIndex = VIEW.indexOf('className="event-stream-metrics"');
+  const eventsIndex = VIEW.indexOf('className="event-stream-events"');
+  assert.match(VIEW, /className="event-stream-feedback" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(VIEW, /className="event-stream-feedback event-stream-feedback--error" role="alert"/);
+  assert.match(VIEW, /className="event-stream-data" aria-busy=\{loading\}/);
+  assert.match(VIEW, /className="event-stream-metrics" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.ok(loadingIndex >= 0 && errorIndex > loadingIndex, 'loading and error status regions stay outside the results boundary');
+  assert.ok(dataStart > errorIndex && dataStart < summaryIndex, 'the busy boundary begins after the error alert and before settled data');
+  assert.ok(metricsIndex > dataStart && eventsIndex > dataStart, 'summary and event list are inside the busy results boundary');
+  assert.match(CSS, /\.event-stream-event\s*\{[^}]*background:\s*var\(--bg-panel\)/s, 'the dedicated stylesheet retains event-card styling');
+});
