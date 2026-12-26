@@ -357,7 +357,7 @@ import {
   // v0.94c: nhịp kiểm tra digest project tới hạn (15 phút).
   PROJECT_UPDATES_CHECK_MS,
 } from '@open-bot/core';
-import { AgentProfileStore, builtinHarborTasks } from '@open-bot/core';
+import { AgentProfileStore, builtinHarborTasks, sanitizeRunLogString } from '@open-bot/core';
 import { summarizeEvalV111ProfileCatalog } from './evalV111CatalogSummary';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
 import { TeamService, TeamsV109Store, validateStoredTeam } from '@open-bot/core';
@@ -4558,7 +4558,10 @@ function registerIpc(): void {
     })),
   );
   registerMainWindowIpcHandler('evalV111:listProfiles', () =>
-    summarizeEvalV111ProfileCatalog(new AgentProfileStore(app.getPath('userData')).list()),
+    summarizeEvalV111ProfileCatalog(
+      new AgentProfileStore(app.getPath('userData')).list(),
+      sanitizeRunLogString,
+    ),
   );
 
   registerMainWindowIpcHandler('bots:create', (_event: unknown, config: Partial<BotConfig>) => {
