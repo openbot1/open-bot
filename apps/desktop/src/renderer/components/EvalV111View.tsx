@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { validateProfileCatalog, validateTaskCatalog, type CatalogProfile, type CatalogTask } from './evalV111CatalogValidation';
+import './EvalV111View.css';
 
 /**
  * Harbor eval + training-data UI (v1.11, Team T2).
@@ -19,27 +21,6 @@ import { useT } from '../i18n/useT';
  * is labelled honestly (see `evalV111.noIpc`) — the panel never
  * pretends a run happened when none did.
  */
-
-interface CatalogTask {
-  id: string;
-  name: string;
-  kind: string;
-  description: string;
-  tests: { name: string; weight: number }[];
-  timeoutMs: number;
-}
-
-interface CatalogProfile {
-  id: string;
-  label: string;
-  kind: string;
-  description: string;
-  provider: string;
-  model: string;
-  tools: string[];
-  turnBudget: number;
-  enabled: boolean;
-}
 
 /** Static catalog mirroring the core built-ins (fallback when no IPC). */
 const FALLBACK_TASKS: CatalogTask[] = [
@@ -102,7 +83,7 @@ const FALLBACK_PROFILES: CatalogProfile[] = [
 ];
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
-  const api = window.openBot as unknown as Record<string, unknown>;
+  const api = (window.openBot ?? {}) as unknown as Record<string, unknown>;
   const fn = api[channel] ?? api[camel];
   if (typeof fn !== 'function') return null;
   return (fn as (...a: unknown[]) => Promise<T>).apply(window.openBot, args);
@@ -122,121 +103,247 @@ export default function EvalV111View({ onBack }: Props) {
   const [profiles, setProfiles] = useState<CatalogProfile[]>(FALLBACK_PROFILES);
   const [selectedTaskId, setSelectedTaskId] = useState(FALLBACK_TASKS[0].id);
   const [selectedProfileId, setSelectedProfileId] = useState(FALLBACK_PROFILES[0].id);
-  const [ipcAvailable, setIpcAvailable] = useState(false);
+  const [catalogSource, setCatalogSource] = useState<'loading' | 'live' | 'partial' | 'fallback'>('loading');
+  const mountedRef = useRef(false);
+  const requestGeneration = useRef(0);
 
   const load = useCallback(async () => {
-    const [taskList, profileList] = await Promise.all([
-      callOpenBot<CatalogTask[]>('evalV111:listTasks', 'listEvalV111Tasks'),
-      callOpenBot<CatalogProfile[]>('evalV111:listProfiles', 'listEvalV111Profiles'),
+    const requestId = ++requestGeneration.current;
+    const isCurrent = () => mountedRef.current && requestGeneration.current === requestId;
+    const [taskResult, profileResult] = await Promise.allSettled([
+      callOpenBot<unknown>('evalV111:listTasks', 'listEvalV111Tasks'),
+      callOpenBot<unknown>('evalV111:listProfiles', 'listEvalV111Profiles'),
     ]);
-    if (taskList && taskList.length > 0) {
-      setTasks(taskList);
-      setSelectedTaskId((current) => (taskList.some((task) => task.id === current) ? current : taskList[0].id));
-      setIpcAvailable(true);
-    }
-    if (profileList && profileList.length > 0) {
-      setProfiles(profileList);
-      setSelectedProfileId((current) => (profileList.some((p) => p.id === current) ? current : profileList[0].id));
-      setIpcAvailable(true);
-    }
+    if (!isCurrent()) return;
+    const taskList =
+      taskResult.status === 'fulfilled' && validateTaskCatalog(taskResult.value)
+        ? taskResult.value
+        : null;
+    const profileList =
+      profileResult.status === 'fulfilled' && validateProfileCatalog(profileResult.value)
+        ? profileResult.value
+        : null;
+    const nextTasks = taskList ?? FALLBACK_TASKS;
+    const nextProfiles = profileList ?? FALLBACK_PROFILES;
+
+    setTasks(nextTasks);
+    setProfiles(nextProfiles);
+    setCatalogSource(
+      taskList !== null && profileList !== null
+        ? 'live'
+        : taskList !== null || profileList !== null
+          ? 'partial'
+          : 'fallback',
+    );
+    setSelectedTaskId((current) =>
+      nextTasks.some((task) => task.id === current) ? current : (nextTasks[0]?.id ?? ''),
+    );
+    setSelectedProfileId((current) =>
+      nextProfiles.some((profile) => profile.id === current)
+        ? current
+        : (nextProfiles[0]?.id ?? ''),
+    );
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      requestGeneration.current += 1;
+    };
   }, [load]);
 
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? tasks[0];
-  const selectedProfile = profiles.find((p) => p.id === selectedProfileId) ?? profiles[0];
+  const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId) ?? profiles[0];
 
   return (
-    <div className="view">
-      <div className="view-header">
-        <button type="button" className="btn-ghost" onClick={onBack}>
+    <main className="view eval-v111-view" aria-labelledby="eval-v111-title" aria-busy={catalogSource === 'loading'}>
+      <header className="eval-v111-hero">
+        <button type="button" className="btn-ghost eval-v111-back" onClick={onBack}>
           {t('evalV111.back')}
         </button>
-        <h2>{t('evalV111.title')}</h2>
+        <div className="eval-v111-hero-copy">
+          <p className="eval-v111-eyebrow">Harbor · v1.11</p>
+          <h2 id="eval-v111-title">{t('evalV111.title')}</h2>
+          <p className="eval-v111-intro">{t('evalV111.intro')}</p>
+        </div>
+      </header>
+
+      <div className="eval-v111-context">
+        {catalogSource === 'fallback' ? (
+          <p className="eval-v111-source-note" role="status" data-testid="eval-v111-source-status">
+            {t('evalV111.noIpc')}
+          </p>
+        ) : catalogSource === 'partial' ? (
+          <p className="eval-v111-source-note" role="status" data-testid="eval-v111-source-status">
+            {t('evalV111.partialIpc')}
+          </p>
+        ) : null}
+        <p className="eval-v111-sandbox-note">{t('evalV111.sandboxNote')}</p>
       </div>
-      <p className="muted">{t('evalV111.intro')}</p>
-      {!ipcAvailable ? <p className="notice">{t('evalV111.noIpc')}</p> : null}
-      <p className="muted">{t('evalV111.sandboxNote')}</p>
 
-      <h3>
-        {t('evalV111.tasks')} ({t('evalV111.taskCount', { count: tasks.length })})
-      </h3>
-      {tasks.length === 0 ? (
-        <p className="muted">{t('evalV111.noTasks')}</p>
+      {catalogSource === 'loading' ? (
+        <p className="eval-v111-loading" role="status" aria-live="polite" data-testid="eval-v111-loading">
+          {t('evalV111.loading')}
+        </p>
       ) : (
-        <div className="eval-v111-list">
-          {tasks.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              className={task.id === selectedTaskId ? 'eval-v111-item selected' : 'eval-v111-item'}
-              onClick={() => setSelectedTaskId(task.id)}
-            >
-              <strong>{task.name}</strong>
-              <span className="muted">
-                {t('evalV111.taskKind')}: {task.kind}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      {selectedTask ? (
-        <div className="eval-v111-detail">
-          <p>
-            <strong>{selectedTask.name}</strong> — {selectedTask.description}
-          </p>
-          <p className="muted">
-            {t('evalV111.taskTests')}:{' '}
-            {selectedTask.tests.map((test) => `${test.name} (${test.weight})`).join(', ')} — {t('evalV111.taskTimeout')}{' '}
-            {formatTimeout(selectedTask.timeoutMs)}
-          </p>
-        </div>
-      ) : null}
+        <>
+      <div className="eval-v111-grid">
+        <section className="eval-v111-panel" aria-labelledby="eval-v111-tasks-title">
+          <div className="eval-v111-section-head">
+            <div>
+              <p className="eval-v111-eyebrow">{t('evalV111.taskKind')}</p>
+              <h3 id="eval-v111-tasks-title">{t('evalV111.tasks')}</h3>
+            </div>
+            <span className="eval-v111-count">{t('evalV111.taskCount', { count: tasks.length })}</span>
+          </div>
 
-      <h3>
-        {t('evalV111.profiles')} ({t('evalV111.profileCount', { count: profiles.length })})
-      </h3>
-      {profiles.length === 0 ? (
-        <p className="muted">{t('evalV111.noProfiles')}</p>
-      ) : (
-        <div className="eval-v111-list">
-          {profiles.map((profile) => (
-            <button
-              key={profile.id}
-              type="button"
-              className={profile.id === selectedProfileId ? 'eval-v111-item selected' : 'eval-v111-item'}
-              onClick={() => setSelectedProfileId(profile.id)}
-            >
-              <strong>{profile.label}</strong>
-              <span className="muted">
-                {t('evalV111.profileKind')}: {profile.kind} ·{' '}
-                {profile.enabled ? t('evalV111.profileEnabled') : t('evalV111.profileDisabled')}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      {selectedProfile ? (
-        <div className="eval-v111-detail">
-          <p>
-            <strong>{selectedProfile.label}</strong> — {selectedProfile.description}
-          </p>
-          <p className="muted">
-            {t('evalV111.profileModel')}: {selectedProfile.provider}/
-            {selectedProfile.model === '' ? t('evalV111.profileRegistryDefault') : selectedProfile.model}
-          </p>
-          <p className="muted">
-            {t('evalV111.profileTools')}:{' '}
-            {selectedProfile.tools.length === 0 ? '—' : selectedProfile.tools.join(', ')}
-          </p>
-        </div>
-      ) : null}
+          <div className="eval-v111-browser">
+            <div className="eval-v111-picker" role="group" aria-label={t('evalV111.tasks')}>
+              {tasks.length === 0 ? (
+                <p className="eval-v111-empty">{t('evalV111.noTasks')}</p>
+              ) : (
+                tasks.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    className={task.id === selectedTaskId ? 'eval-v111-item selected' : 'eval-v111-item'}
+                    aria-pressed={task.id === selectedTaskId}
+                    data-testid="eval-v111-task"
+                    onClick={() => setSelectedTaskId(task.id)}
+                  >
+                    <span className="eval-v111-item-copy">
+                      <strong>{task.name}</strong>
+                      <span>{task.description}</span>
+                    </span>
+                    <span className="eval-v111-item-meta">{task.kind}</span>
+                  </button>
+                ))
+              )}
+            </div>
 
-      <h3>{t('evalV111.howToRun')}</h3>
-      <p className="muted">{t('evalV111.howToRunBody')}</p>
-      <p className="muted">{t('evalV111.rolloutNote')}</p>
-    </div>
+            {selectedTask ? (
+              <article className="eval-v111-detail" aria-labelledby="eval-v111-task-detail-title" aria-live="polite">
+                <div className="eval-v111-detail-head">
+                  <div>
+                    <p className="eval-v111-eyebrow">{t('evalV111.taskTests')}</p>
+                    <h4 id="eval-v111-task-detail-title">{selectedTask.name}</h4>
+                  </div>
+                  <span className="eval-v111-timeout">
+                    {t('evalV111.taskTimeout')} · {formatTimeout(selectedTask.timeoutMs)}
+                  </span>
+                </div>
+                <p className="eval-v111-description">{selectedTask.description}</p>
+                <ul className="eval-v111-test-list" aria-label={t('evalV111.taskTests')}>
+                  {selectedTask.tests.map((check) => (
+                    <li key={check.name}>
+                      <span>{check.name}</span>
+                      <span className="eval-v111-weight">{check.weight}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ) : (
+              <div className="eval-v111-detail eval-v111-detail-empty">
+                <p>{t('evalV111.noTasks')}</p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="eval-v111-panel" aria-labelledby="eval-v111-profiles-title">
+          <div className="eval-v111-section-head">
+            <div>
+              <p className="eval-v111-eyebrow">{t('evalV111.profileKind')}</p>
+              <h3 id="eval-v111-profiles-title">{t('evalV111.profiles')}</h3>
+            </div>
+            <span className="eval-v111-count">{t('evalV111.profileCount', { count: profiles.length })}</span>
+          </div>
+
+          <div className="eval-v111-browser">
+            <div className="eval-v111-picker" role="group" aria-label={t('evalV111.profiles')}>
+              {profiles.length === 0 ? (
+                <p className="eval-v111-empty">{t('evalV111.noProfiles')}</p>
+              ) : (
+                profiles.map((profile) => (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    className={profile.id === selectedProfileId ? 'eval-v111-item selected' : 'eval-v111-item'}
+                    aria-pressed={profile.id === selectedProfileId}
+                    data-testid="eval-v111-profile"
+                    onClick={() => setSelectedProfileId(profile.id)}
+                  >
+                    <span className="eval-v111-item-copy">
+                      <strong>{profile.label}</strong>
+                      <span>{profile.description}</span>
+                    </span>
+                    <span className={profile.enabled ? 'eval-v111-state enabled' : 'eval-v111-state disabled'}>
+                      {profile.enabled ? t('evalV111.profileEnabled') : t('evalV111.profileDisabled')}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+
+            {selectedProfile ? (
+              <article className="eval-v111-detail" aria-labelledby="eval-v111-profile-detail-title" aria-live="polite">
+                <div className="eval-v111-detail-head">
+                  <div>
+                    <p className="eval-v111-eyebrow">{t('evalV111.profileKind')}</p>
+                    <h4 id="eval-v111-profile-detail-title">{selectedProfile.label}</h4>
+                  </div>
+                  <span className={selectedProfile.enabled ? 'eval-v111-state enabled' : 'eval-v111-state disabled'}>
+                    {selectedProfile.enabled ? t('evalV111.profileEnabled') : t('evalV111.profileDisabled')}
+                  </span>
+                </div>
+                <p className="eval-v111-description">{selectedProfile.description}</p>
+                <div className="eval-v111-profile-meta">
+                  <div>
+                    <span>{t('evalV111.profileModel')}</span>
+                    <strong>
+                      {selectedProfile.provider}/
+                      {selectedProfile.model === '' ? t('evalV111.profileRegistryDefault') : selectedProfile.model}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{t('evalV111.profileKind')}</span>
+                    <strong>{selectedProfile.kind}</strong>
+                  </div>
+                </div>
+                <div className="eval-v111-tools">
+                  <span className="eval-v111-tools-label">{t('evalV111.profileTools')}</span>
+                  {selectedProfile.tools.length === 0 ? (
+                    <p className="eval-v111-empty-tools">—</p>
+                  ) : (
+                    <ul aria-label={t('evalV111.profileTools')}>
+                      {selectedProfile.tools.map((tool) => (
+                        <li key={tool}><code>{tool}</code></li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </article>
+            ) : (
+              <div className="eval-v111-detail eval-v111-detail-empty">
+                <p>{t('evalV111.noProfiles')}</p>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <section className="eval-v111-guidance" aria-labelledby="eval-v111-guidance-title">
+        <div>
+          
+          <h3 id="eval-v111-guidance-title">{t('evalV111.howToRun')}</h3>
+          <p>{t('evalV111.howToRunBody')}</p>
+        </div>
+        <p className="eval-v111-guidance-note">{t('evalV111.rolloutNote')}</p>
+      </section>
+        </>
+      )}
+    </main>
   );
 }
