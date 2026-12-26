@@ -6,8 +6,8 @@
  * để event-log không phụ thuộc vào harness):
  * - Key trông giống secret (token/password/api-key/auth/…) → value
  *   thành `'<redacted>'` (kể cả key lồng nhau).
- * - Chuỗi `Bearer <token>` → token bị redact; dạng key provider đã
- *   biết (`sk-…`, `xai-…`, `sk-ant-…`) → redact; `apiKey: <v>` /
+ * - Chuỗi `Bearer <token>` → token bị redact; dạng key provider/GitHub đã
+ *   biết (`sk-…`, `xai-…`, `ghp_…`, `github_pat_…`) → redact; `apiKey: <v>` /
  *   `token=<v>` trong text tự do → redact value.
  * - Tool args: CHỈ giữ tên key, không bao giờ giữ value (value có
  *   thể chứa đường dẫn, nội dung file, secret).
@@ -31,7 +31,7 @@ export const RUN_LOG_DEPTH_LIMIT = 4;
 
 /** Key trông giống secret — value bị thay bằng '<redacted>'. */
 const SECRET_KEY_RE =
-  /token|secret|password|passwd|api[-_]?key|auth|credential|bearer|session|private/i;
+  /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie|signature|^sig$/i;
 /** Key là bộ đếm token (số), KHÔNG phải secret — giữ nguyên. */
 const TOKEN_COUNT_KEYS = new Set([
   'inputTokens',
@@ -45,11 +45,19 @@ const TOKEN_COUNT_KEYS = new Set([
   'tokensAfter',
 ]);
 
-/** Dạng key provider đã biết (`sk-…`, `xai-…`, `sk-ant-…`). */
-const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b/g;
-/** `apiKey: <value>` / `token=<value>` / `password: <value>` trong text tự do. */
+/** Dạng token provider/GitHub/cloud đã biết. */
+const KNOWN_KEY_SHAPE_RE =
+  /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bglpat-[A-Za-z0-9_-]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bxapp-[A-Za-z0-9-]{10,}\b|\bsk_(?:live|test)_[A-Za-z0-9]{8,}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bnpm_[A-Za-z0-9]{20,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bhf_[A-Za-z0-9]{20,}\b|\bpypi-[A-Za-z0-9_-]{20,}\b|\bdckr_pat_[A-Za-z0-9_-]{20,}\b|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/g;
+/** Signed JWTs, including common three-segment identity tokens. */
+const JWT_VALUE_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+/** Credentials embedded in URL authority user-info. */
+const URL_USERINFO_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
+/** PEM private-key material must never enter a persistent run log. */
+const PRIVATE_KEY_BLOCK_RE =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gi;
+/** Secret assignments in free text, including cloud/session/auth headers. */
 const KEY_VALUE_SHAPE_RE =
-  /\b(api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|passwd|token)\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi;
+  /\b((?:[A-Za-z_][A-Za-z0-9.-]*[_-])?(?:api[-_]?key|access[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|passwd|pwd|token|authorization|private[-_]?key|aws[-_]?secret[-_]?access[-_]?key|aws[-_]?access[-_]?key[-_]?id|aws[-_]?session[-_]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session[-_]?token|signature|sig|client[-_]?(?:id[-_]?)?secret|passphrase|credentials?|cookie))\s*[:=]\s*("[^"]*"|'[^']*'|[^\s"',}\]]+)/gi;
 
 /**
  * Sanitize một chuỗi: redact Bearer/key, redact `key: value` trong
@@ -58,7 +66,10 @@ const KEY_VALUE_SHAPE_RE =
 export function sanitizeRunLogString(value: string, limit = RUN_LOG_STRING_LIMIT): string {
   let out = redactBearer(value);
   out = out.replace(KNOWN_KEY_SHAPE_RE, REDACTED);
-  out = out.replace(KEY_VALUE_SHAPE_RE, (_m, key: string) => `${key}=${REDACTED}`);
+  out = out.replace(JWT_VALUE_RE, REDACTED);
+  out = out.replace(URL_USERINFO_RE, (_m, scheme: string) => scheme + REDACTED + '@');
+  out = out.replace(PRIVATE_KEY_BLOCK_RE, REDACTED);
+  out = out.replace(KEY_VALUE_SHAPE_RE, (_m, key: string) => key + '=' + REDACTED);
   if (out.length > limit) {
     const suffix = '…[cắt ngắn]';
     return `${out.slice(0, limit - suffix.length)}${suffix}`;
