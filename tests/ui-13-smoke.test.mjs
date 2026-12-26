@@ -173,6 +173,46 @@ async function clickButtonByText(text) {
   })()`);
 }
 
+async function openAndCloseQuickFindFromSidebar(label) {
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const button = document.querySelector('[data-testid="sidebar-quick-find"]');
+      if (!button || button.disabled || button.getClientRects().length === 0) return false;
+      button.focus();
+      if (document.activeElement !== button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    `${label}: Quick Find is visible, focusable and clickable`,
+  );
+  await waitFor(
+    `!!document.querySelector('[data-testid="command-palette"]')`,
+    10_000,
+    `${label}: Quick Find opens the real Command Palette`,
+  );
+  await waitFor(
+    `document.activeElement?.dataset.testid === 'command-palette-input'`,
+    10_000,
+    `${label}: focus enters the palette search input`,
+  );
+  assert.equal(
+    await dispatchKey('[data-testid="command-palette-input"]', 'Escape'),
+    true,
+    `${label}: Escape closes the Command Palette`,
+  );
+  await waitFor(
+    `!document.querySelector('[data-testid="command-palette"]')`,
+    10_000,
+    `${label}: palette closes`,
+  );
+  await waitFor(
+    `document.activeElement?.dataset.testid === 'sidebar-quick-find'`,
+    10_000,
+    `${label}: focus returns to the Quick Find trigger`,
+  );
+}
+
 /** Set a React-controlled <select> value (native setter + change event). */
 async function setSelect(selector, value) {
   return evalJsStrict(`(() => {
@@ -412,6 +452,40 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to open a third time');
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'pressing Esc in the palette');
   await waitFor(`!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'palette to close on Esc');
+
+  // Quick Find must work from the expanded workspace sidebar and its icon rail.
+  await openAndCloseQuickFindFromSidebar('expanded sidebar');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    'collapsing the sidebar before the icon-rail Quick Find check',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'false'`,
+    10_000,
+    'sidebar collapses to its icon rail',
+  );
+  await openAndCloseQuickFindFromSidebar('collapsed sidebar');
+  assert.equal(
+    await evalJsStrict(`(() => {
+      const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    'expanding the sidebar after the icon-rail Quick Find check',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true'`,
+    10_000,
+    'sidebar returns to its expanded state',
+  );
 
   // --- Palette slash insert: a second bot with a real command seeded in
   // its explicit workspace; pick /hello in the palette, the composer
