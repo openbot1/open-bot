@@ -214,10 +214,18 @@ test('Agent Teams v3 supports keyboard team switching and fits desktop and mobil
   await evaluate('window.__agentTeamsV3ShowEmptyWaves?.(); document.querySelector("[data-testid=teams-v3-refresh]")?.click()');
   await waitFor('document.querySelector("[data-testid=teams-v3-workspace]")?.getAttribute("aria-busy") === "false" && document.querySelector("[aria-labelledby=teams-v3-waves-title] .teams-v3-section-empty")?.textContent?.length > 0', 'empty wave dashboard');
   const emptyWaveState = await evaluate('(() => { const body=document.body.textContent??""; const waveEmpty=document.querySelector("[aria-labelledby=teams-v3-waves-title] .teams-v3-section-empty")?.textContent??""; const memberMeta=[...document.querySelectorAll(".teams-v3-member-meta")].map((item)=>item.textContent??"").join(" "); const sessionMeta=[...document.querySelectorAll(".teams-v3-session small")].map((item)=>item.textContent??"").join(" "); return { waveCount:document.querySelectorAll(".teams-v3-wave").length, waveEmpty, memberMeta, sessionMeta, hasSyntheticOneOfZero:body.includes("Wave 1/0") }; })()');
+  const noWaveLabels = [
+    'No waves yet',
+    'Aún no hay waves',
+    'Aucune wave pour le moment',
+    'Wave はまだありません',
+    'Chưa có wave nào',
+    '暂无 Wave',
+  ];
   assert.equal(emptyWaveState.waveCount, 0, 'empty-wave dashboard does not invent a wave row');
-  assert.equal(emptyWaveState.waveEmpty, 'No waves yet', 'empty-wave dashboard uses localized empty state');
+  assert.ok(noWaveLabels.includes(emptyWaveState.waveEmpty), 'empty-wave dashboard uses one of the six supported localized labels');
   assert.equal(emptyWaveState.memberMeta.includes('Wave 1'), false, 'member metadata does not invent current wave one');
-  assert.match(emptyWaveState.sessionMeta, /No waves yet/, 'background session shows the no-wave state');
+  assert.ok(emptyWaveState.sessionMeta.includes(emptyWaveState.waveEmpty), 'background session shows the same localized no-wave state');
   assert.equal(emptyWaveState.hasSyntheticOneOfZero, false, 'dashboard never displays Wave 1/0');
   await evaluate('window.__agentTeamsV3RestoreDashboard?.(); document.querySelector("[data-testid=teams-v3-refresh]")?.click()');
   await waitFor('document.querySelectorAll("[data-testid=teams-v3-team-tab]").length === 2 && document.querySelector("[data-testid=teams-v3-workspace]")?.getAttribute("aria-busy") === "false"', 'restore original dashboard fixture');
