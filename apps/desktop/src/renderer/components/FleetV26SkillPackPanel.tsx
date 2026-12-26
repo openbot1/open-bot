@@ -127,7 +127,7 @@ export default function FleetV26SkillPackPanel({ panel, onLoadBody }: FleetV26Sk
                   {loading === m.name ? (
                     <p style={{ margin: 0, fontSize: 13 }}>{t('fleet.v26.skillLoading')}</p>
                   ) : body !== undefined ? (
-                    <pre style={{ margin: 0, padding: 8, background: 'var(--surface-muted)', borderRadius: 6, fontSize: 12, whiteSpace: 'pre-wrap' }}>{body}</pre>
+                    <pre style={{ margin: 0, padding: 8, background: 'var(--hatch-widget-surface-muted, #f5f5f5)', borderRadius: 6, fontSize: 12, whiteSpace: 'pre-wrap' }}>{body}</pre>
                   ) : (
                     <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{t('fleet.v26.skillBodyUnavailable')}</p>
                   )}

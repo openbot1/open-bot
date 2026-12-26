@@ -696,13 +696,15 @@ async function openSettingsAndFindToggle() {
     const chromeY = await chromeOffsetY();
     return toScreen(rect, win, chromeY);
   };
-  // Open the native Tools & destinations disclosure before taking its real screen coordinates.
-  await evalJs(`document.querySelector('[data-testid="workspace-tools-toggle"]')?.scrollIntoView({ block: 'center' })`);
+  // v0.61 (UI-13): the bottom nav is one "⋯ Menu" button now — open
+  // it first; the Settings entry lives in the dropdown (it is not in
+  // the sidebar DOM until the menu opens).
+  await evalJs(`document.querySelector('[data-testid="sidebar-nav-menu"]')?.scrollIntoView({ block: 'center' })`);
   await sleep(300);
   await clickUntilEffect(
     async () => {
       const r = await evalJs(`(() => {
-        const b = document.querySelector('[data-testid="workspace-tools-toggle"]');
+        const b = document.querySelector('[data-testid="sidebar-nav-menu"]');
         if (!b) return null;
         const q = b.getBoundingClientRect();
         return { x: q.x, y: q.y, w: q.width, h: q.height };

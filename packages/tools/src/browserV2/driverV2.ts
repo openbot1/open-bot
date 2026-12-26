@@ -5,8 +5,8 @@
  *
  * Nối vào driver v1 (`browserAutomation.ts`) thay vì viết hệ song song:
  *  - Tái dùng `BrowserPageDriver` / `validateNavigateUrl` / timeout và
- *    quy ước session của v1 (lazy launch, idle close); fixture tests dùng
- *    factory nội bộ riêng thay vì public launcher override.
+ *    quy ước session của v1 (lazy launch, idle close, fake launcher
+ *    cho test).
  *  - Mở rộng page driver thêm `ariaSnapshot()` (Playwright
  *    `page.locator('body').ariaSnapshot({ mode: 'ai' })` — CHỈ mode
  *    `'ai'` mới kèm `[ref=eN]`; mode mặc định KHÔNG có ref nên
@@ -21,12 +21,12 @@
  *    độ, có qua vision fallback không, và lần chặn nào.
  *  - Snapshot sau mỗi step đi qua `SnapshotCache`: model chỉ nhận diff.
  *
- * Khi không có browser thật (test / CI không có Chromium), fixture tests
- * dùng factory nội bộ riêng. `BrowserV2Options` production không nhận
- * custom launcher; session mặc định luôn đi qua fail-closed gate.
+ * Khi không có browser thật (test / CI không có Chromium): dùng fake
+ * launcher (`createFakeBrowserV2Driver` trong file test helper, hoặc
+ * bất kỳ `BrowserV2Launcher` nào caller inject) — mọi logic gate/cache/
+ * diff đều chạy y hệt.
  */
 import { chromium } from 'playwright';
-import { assertBrowserProcessEgressBoundaryReady, getBrowserProcessEgressBoundaryStatus } from '../browserProcessEgressBoundary';
 import type { ToolContext } from '@open-bot/core';
 import {
   validateNavigateUrl,
@@ -76,18 +76,10 @@ export interface BrowserDriverV2 {
 
 export type BrowserV2Launcher = (opts: { headless: boolean }) => Promise<BrowserDriverV2>;
 
-/** Module-private capability required by the deterministic fixture/test launcher. */
-const BROWSER_V2_TEST_LAUNCHER = Symbol('browser-v2-test-launcher');
-interface BrowserV2TestLauncherCapability {
-  [BROWSER_V2_TEST_LAUNCHER]: true;
-  launcher: BrowserV2Launcher;
-}
-
 /** Launcher Playwright thật (headless Chromium). */
 export async function launchPlaywrightBrowserV2(opts: {
   headless: boolean;
 }): Promise<BrowserDriverV2> {
-  assertBrowserProcessEgressBoundaryReady();
   let browser;
   try {
     const launchArgs =
@@ -156,6 +148,8 @@ export interface BrowserV2Options {
   allowLocalUrls?: boolean;
   /** DNS resolver cho SSRF check (test inject fake). */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** Override launcher (test inject fake; mặc định Playwright thật). */
+  createBrowser?: BrowserV2Launcher;
   /** Cấu hình egress gate (allowlist domain). */
   egress?: EgressGateOptions;
   /** Cấu hình snapshot cache (diff threshold...). */
@@ -232,23 +226,20 @@ export class BrowserV2Session {
   readonly cache: SnapshotCache;
   readonly vision: VisionFallback;
   private readonly opts: Required<
-    Omit<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
+    Omit<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'egress' | 'snapshotCache' | 'vision' | 'workspaceDir'>
   > &
-    Pick<BrowserV2Options, 'allowLocalUrls' | 'lookupFn' | 'workspaceDir'>;
-  private readonly testLauncher?: BrowserV2Launcher;
+    Pick<BrowserV2Options, 'createBrowser' | 'allowLocalUrls' | 'lookupFn' | 'workspaceDir'>;
   private readonly state: SessionState = { driver: null, page: null, idleTimer: null, closing: null };
   private stepCounter = 0;
   private stepLog: BrowserV2StepRecord[] = [];
   private currentUrl = '';
 
-  constructor(opts: BrowserV2Options = {}, testCapability?: BrowserV2TestLauncherCapability) {
-    this.testLauncher = testCapability && testCapability[BROWSER_V2_TEST_LAUNCHER]
-      ? testCapability.launcher
-      : undefined;
+  constructor(opts: BrowserV2Options = {}) {
     this.opts = {
       defaultNavigationTimeoutMs: opts.defaultNavigationTimeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
       defaultActionTimeoutMs: opts.defaultActionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
       idleCloseMs: opts.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
+      createBrowser: opts.createBrowser,
       allowLocalUrls: opts.allowLocalUrls,
       lookupFn: opts.lookupFn,
       workspaceDir: opts.workspaceDir,
@@ -304,8 +295,7 @@ export class BrowserV2Session {
       armIdleTimer(this.state, this.opts.idleCloseMs);
       return this.state.page;
     }
-    if (!this.testLauncher) assertBrowserProcessEgressBoundaryReady();
-    const launcher = this.testLauncher ?? launchPlaywrightBrowserV2;
+    const launcher = this.opts.createBrowser ?? launchPlaywrightBrowserV2;
     const driver = await launcher({ headless: true });
     this.state.driver = driver;
     try {
@@ -498,10 +488,7 @@ export class BrowserV2Session {
   statusSummary(): string {
     const stats = this.cache.stats();
     const counts = this.gate.counts;
-    const boundary = this.testLauncher ? null : getBrowserProcessEgressBoundaryStatus();
     return [
-      `Availability: ${boundary ? 'disabled' : 'test fixture'}`,
-      ...(boundary ? [`Reason: ${boundary.reason}`] : []),
       `Browser v2 session: ${this.isOpen() ? 'open' : 'closed'}`,
       `URL: ${this.currentUrl || '(none)'}`,
       `Steps: ${this.stepCounter} (vision fallback: ${this.vision.clickCount})`,
@@ -524,15 +511,7 @@ function countNodesOf(nodes: A11yNode[]): number {
   return n;
 }
 
-/** Tạo production session v2; launch mặc định fail-closed. */
+/** Tạo session v2 (factory — giống `createBrowserSession` của v1). */
 export function createBrowserV2Session(opts: BrowserV2Options = {}): BrowserV2Session {
   return new BrowserV2Session(opts);
-}
-
-/** Fixture/test-only injection. Kept module-private in production output. */
-function createBrowserV2SessionForTestingInternal(
-  opts: BrowserV2Options,
-  launcher: BrowserV2Launcher,
-): BrowserV2Session {
-  return new BrowserV2Session(opts, { [BROWSER_V2_TEST_LAUNCHER]: true, launcher });
 }

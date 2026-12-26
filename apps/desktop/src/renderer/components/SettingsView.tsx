@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   ApiStatusView,
-  BrowserEgressStatusView,
   DetectedEnginesView,
   HookCommandView,
   HookLogView,
@@ -17,7 +16,6 @@ import type {
   UpdateStatusView,
   WebhookView,
 } from '../types';
-import './SettingsView.css';
 import { setLocale } from '../i18n';
 import { useLocale, useT } from '../i18n/useT';
 import { clearStoresForNoStorage } from '../store/persistedStore';
@@ -155,10 +153,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // v0.4: Vault + usage + limits + dream + performance.
   const [vaultSecrets, setVaultSecrets] = useState<Record<string, string[]>>({});
-  const [vaultStorageStatus, setVaultStorageStatus] = useState<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null>(null);
-  const [browserEgressStatus, setBrowserEgressStatus] = useState<BrowserEgressStatusView | null>(null);
-  const [browserEgressLoading, setBrowserEgressLoading] = useState(true);
-  const [browserEgressError, setBrowserEgressError] = useState('');
+  const [vaultStorageStatus, setVaultStorageStatus] = useState<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null } | null>(null);
   const [usage, setUsage] = useState<SpendStatusData | null>(null);
   const [limits, setLimits] = useState<{ dailyUsd?: number; monthlyUsd?: number }>({});
   const [dream, setDream] = useState<{ enabled: boolean; idleMinutes: number }>({ enabled: false, idleMinutes: 15 });
@@ -1830,23 +1825,6 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
   };
 
-  const loadBrowserEgress = async () => {
-    setBrowserEgressLoading(true);
-    setBrowserEgressError('');
-    try {
-      const status = await window.openBot.getBrowserEgressStatus();
-      if (!status || typeof status.available !== 'boolean' || typeof status.reason !== 'string') {
-        throw new Error('Invalid Browser egress status response.');
-      }
-      setBrowserEgressStatus(status);
-    } catch {
-      setBrowserEgressStatus(null);
-      setBrowserEgressError(t('settings.browserEgressLoadError'));
-    } finally {
-      setBrowserEgressLoading(false);
-    }
-  };
-
   const loadVault = async () => {
     const showLoading = !vaultLoadedOnce.current;
     if (showLoading) {
@@ -1926,7 +1904,6 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // is independent and best-effort so one missing IPC does not block the rest.
   useEffect(() => {
     const loadExtras = async () => {
-      await loadBrowserEgress();
       await loadVault();
       await loadUsage();
       await loadLimits();
@@ -2067,7 +2044,6 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     connectorMessage, connectorBusy, startConnector,
     updateInfo, checkingUpdate, checkUpdate, openUpdateDownload, updateStatus, updateTrack,
     changeUpdateTrack, updateStatusError, updateStatusLoading, reloadUpdateStatus: loadUpdateStatus,
-    browserEgressStatus, browserEgressLoading, browserEgressError, reloadBrowserEgress: loadBrowserEgress,
     vaultSecrets, vaultStorageStatus, deleteVaultKey, noStorage, changeNoStorage,
     noStorageLoading, noStorageError, reloadNoStorage: loadNoStorage,
     vaultLoading, vaultError, reloadVault: loadVault,
@@ -2120,45 +2096,39 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const matched: SettingsSectionId[] | null = query.trim() ? filterSections(query) : null;
 
   return (
-    <main className="panel settings-workspace" data-testid="settings-workspace" aria-labelledby="settings-workspace-heading">
-      <header className="settings-workspace-header">
-        <div className="settings-workspace-heading">
-          <h2 id="settings-workspace-heading">{t('settings.title')}</h2>
-          <p>{t('settings.intro')}</p>
-        </div>
-        <button className="btn secondary settings-workspace-back" onClick={onBack}>{t('settings.back')}</button>
-      </header>
-      {error && <p className="error settings-workspace-message">{error}</p>}
-      {saved && <p className="success settings-workspace-message">{t('settings.saved')}</p>}
-      <div className="settings-workspace-tabbar">
-        <SettingsTabBar
-          tabs={SETTINGS_TABS}
-          activeTab={activeTab}
-          onSelect={setActiveTab}
-          query={query}
-          onQueryChange={setQuery}
-        />
-      </div>
-      <div className="settings-workspace-content">
-        {matched ? (
-          matched.length === 0 ? (
-            <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
-          ) : (
-            SETTINGS_TABS.map((tab) => {
-              const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
-              if (ids.length === 0) return null;
-              return (
-                <div key={tab.id} className="settings-workspace-search-group">
-                  <h3>{t(tab.labelKey)}</h3>
-                  {renderTab(tab.id, ids)}
-                </div>
-              );
-            })
-          )
+    <div className="panel">
+      <button className="btn secondary" onClick={onBack}>{t('settings.back')}</button>
+      <h2>{t('settings.title')}</h2>
+      <p style={{ color: 'var(--text-dim)' }}>
+        {t('settings.intro')}
+      </p>
+      {error && <p className="error">{error}</p>}
+      {saved && <p className="success">{t('settings.saved')}</p>}
+      <SettingsTabBar
+        tabs={SETTINGS_TABS}
+        activeTab={activeTab}
+        onSelect={setActiveTab}
+        query={query}
+        onQueryChange={setQuery}
+      />
+      {matched ? (
+        matched.length === 0 ? (
+          <p>{t('settings.searchNoResults', { query: query.trim() })}</p>
         ) : (
-          renderTab(activeTab)
-        )}
-      </div>
+          SETTINGS_TABS.map((tab) => {
+            const ids = matched.filter((id) => SECTION_TAB[id] === tab.id);
+            if (ids.length === 0) return null;
+            return (
+              <div key={tab.id}>
+                <h3>{t(tab.labelKey)}</h3>
+                {renderTab(tab.id, ids)}
+              </div>
+            );
+          })
+        )
+      ) : (
+        renderTab(activeTab)
+      )}
       {pendingConfirm && (
         <ConfirmModal
           title={pendingConfirm.title}
@@ -2177,6 +2147,6 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

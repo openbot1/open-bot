@@ -597,7 +597,6 @@ import {
   ToolCallHistoryStore,
   uninstallMarketplacePlugin,
   getMemoryV10Manager,
-  getBrowserProcessEgressBoundaryStatus,
   validatePluginMarketplaceEntry,
 } from '@open-bot/tools';
 import type { PluginMarketplaceEntry, PreparedPlugin } from '@open-bot/tools';
@@ -973,7 +972,6 @@ let vault: Vault;
 /** Encryptor OS-backed — sibling secret stores use their own safe opener/migration. */
 let vaultEncryptor: Encryptor | undefined;
 let vaultStorageStatus: 'available' | 'degraded' | 'unavailable' = 'unavailable';
-let credentialMigrationStatus: 'complete' | 'deferred' | 'attention' = 'complete';
 let usageTracker: UsageTracker;
 
 function initVaultAndUsage(userDataDir: string): void {
@@ -1202,61 +1200,30 @@ function getOnePasswordBroker(): OnePasswordBroker {
  * BAO GIỜ chứa API key nữa. Idempotent: chạy lại không làm gì vì apiKey
  * đã rỗng.
  */
-/**
- * Count legacy provider API keys without copying or logging their values.
- * settings.json is a second migration source beside Vault namespace audit
- * findings and must remain visible when NO_STORAGE defers destination writes.
- */
-function countLegacyApiKeysInSettings(): number {
-  return Object.values(settings.providers).filter(
-    (provider) => typeof provider.apiKey === 'string' && provider.apiKey.trim().length > 0,
-  ).length;
-}
-
-function pendingCredentialMigrationCount(): number {
-  return countLegacyApiKeysInSettings() + auditCredentialNamespaces(vault).length;
-}
-
 function migrateApiKeysToVault(): void {
-  // NO_STORAGE keeps Vault changes in memory only. Never clear the durable
-  // settings.json source unless the destination credential can survive restart.
-  if (vault.isNoStorage()) {
-    console.error('[open-bot] Deferred legacy API-key migration because NO_STORAGE is enabled; settings.json values were preserved.');
-    return;
-  }
-  // Never migrate or delete a plaintext source unless OS-backed encryption
-  // is currently available. Degraded LocalEncryptor mode is not startup consent.
-  if (vaultStorageStatus !== 'available') {
-    console.error('[open-bot] Deferred legacy API-key migration because OS-backed Vault storage is unavailable; settings.json values were preserved.');
+  // Never clear legacy plaintext settings while any existing Vault entry is
+  // unreadable; the old value may be the only recoverable copy.
+  if (vaultStorageStatus === 'unavailable') {
+    console.error('[open-bot] Deferred legacy API-key migration because Vault cannot decrypt every existing entry; settings.json values were preserved.');
     return;
   }
   let moved = false;
   for (const [id, p] of Object.entries(settings.providers)) {
     const key = p.apiKey?.trim();
     if (!key) continue;
-    try {
-      // A live entry may be session-only: hasSecret() includes the in-memory
-      // session store. Verify an existing value before overwriting, then always
-      // issue a durable Vault write before clearing the settings.json source.
-      // A mismatch is a conflict; keep both copies for explicit operator review.
-      const existing = vault.getSecret('provider', id);
-      if (existing !== null && existing !== key) {
-        console.error('[open-bot] Deferred legacy API-key migration because the active Vault value conflicts with settings.json; source was preserved.');
-        continue;
-      }
-      const durableExisting = vault.getDurableSecret('provider', id);
-      if (durableExisting !== null && durableExisting !== key) {
-        console.error('[open-bot] Deferred legacy API-key migration because the durable Vault value conflicts with settings.json; source was preserved.');
-        continue;
-      }
-      if (durableExisting === null) {
+    if (!vault.hasSecret('provider', id)) {
+      try {
+        // Legacy plaintext migration is not treated as user consent to the
+        // weaker LocalEncryptor fallback. Keep the source value intact if
+        // persistence is refused so no credential is silently discarded.
         vault.setSecret('provider', id, key);
+      } catch (err) {
+        console.error(
+          '[open-bot] Deferred legacy API-key migration; Vault requires OS storage or an explicit user-approved save:',
+          (err as Error).message,
+        );
+        continue;
       }
-    } catch {
-      // Covers corrupt/unreadable destination entries, Vault write refusal,
-      // quota exhaustion and durable-store failures without logging a secret.
-      console.error('[open-bot] Deferred legacy API-key migration because the destination could not be verified and durably stored; settings.json value was preserved.');
-      continue;
     }
     p.apiKey = '';
     moved = true;
@@ -8030,11 +7997,6 @@ function registerIpc(): void {
     },
   );
 
-  // Read-only Browser posture for Security Settings; never starts Chromium.
-  registerMainWindowIpcHandler('browser:egress-status', () =>
-    getBrowserProcessEgressBoundaryStatus(),
-  );
-
   // v0.31 (P1-2): agent A2A ngoài mà user đã tin tưởng — file JSON trong
   // userData, chỉ user mới thêm/xoá được (tool a2a_* không tự trust).
   // Token KHÔNG lưu ở đây: a2a:trusted-add chỉ dùng token cho lần đọc
@@ -8548,10 +8510,6 @@ function registerIpc(): void {
       canWrite: vaultStorageStatus === 'available',
       canWriteWithConsent: vaultStorageStatus === 'degraded',
       consentRequired: vaultStorageStatus === 'degraded',
-      credentialMigration: {
-        status: credentialMigrationStatus,
-        pendingCount: pendingCredentialMigrationCount(),
-      },
       // Keep the dedicated webhook-key store independent: it can be in a
       // different state from vault.json and must not be hidden by it.
       webhookKeyStore:
@@ -11283,27 +11241,31 @@ function registerIpc(): void {
 
   registerMainWindowIpcHandler('fleet:audit', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listAudit({
-      ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
-      ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
-      ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
-      ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
-      ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+    const records = getFleetManager().listAudit({
+      ...(typeof rec.actor === 'string' ? { actor: rec.actor.slice(0, 128) } : {}),
+      ...(typeof rec.action === 'string' ? { action: rec.action.slice(0, 160) } : {}),
+      ...(typeof rec.target === 'string' ? { target: rec.target.slice(0, 256) } : {}),
+      ...(typeof rec.since === 'number' && Number.isFinite(rec.since) ? { since: rec.since } : {}),
+      ...(typeof rec.until === 'number' && Number.isFinite(rec.until) ? { until: rec.until } : {}),
+      limit: 100,
     });
+    return records.map(projectFleetAuditRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:audit-verify', () => getFleetManager().verifyAudit());
 
   registerMainWindowIpcHandler('fleet:decisions', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listDecisions({
-      ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
-      ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
-      ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
+    const records = getFleetManager().listDecisions({
+      ...(typeof rec.actor === 'string' ? { actor: rec.actor.slice(0, 128) } : {}),
+      ...(typeof rec.action === 'string' ? { action: rec.action.slice(0, 160) } : {}),
+      ...(typeof rec.target === 'string' ? { target: rec.target.slice(0, 256) } : {}),
       ...(rec.decision === 'allow' || rec.decision === 'deny' ? { decision: rec.decision } : {}),
-      ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
-      ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+      ...(typeof rec.since === 'number' && Number.isFinite(rec.since) ? { since: rec.since } : {}),
+      ...(typeof rec.until === 'number' && Number.isFinite(rec.until) ? { until: rec.until } : {}),
+      limit: 100,
     });
+    return records.map(projectFleetDecisionRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:decisions-verify', () => getFleetManager().verifyDecisions());
@@ -12836,37 +12798,11 @@ async function bootstrap(): Promise<void> {
   migrateApiKeysToVault();
   // v0.7: dời credential nằm sai namespace về đúng chỗ (oauth ->
   // oauth-refresh, ...); audit còn sót thì log để admin xử lý.
-  // Credential relocation writes a new encrypted Vault entry before it deletes
-  // the legacy source. Never treat an upgrade as consent to weaker storage:
-  // defer unless OS-backed encryption AND durable-write mode are both available.
-  // In NO_STORAGE, Vault mutations are memory-only and would be lost on restart.
-  let migration: ReturnType<typeof migrateCredentials> | null = null;
-  if (vaultStorageStatus === 'available' && !vault.isNoStorage()) {
-    try {
-      migration = migrateCredentials(vault);
-      credentialMigrationStatus = 'complete';
-    } catch (err) {
-      credentialMigrationStatus = 'attention';
-      console.error(
-        '[open-bot] Credential namespace migration did not complete; source entries remain available for recovery:',
-        (err as Error).message,
-      );
-    }
-  } else {
-    credentialMigrationStatus = pendingCredentialMigrationCount() > 0 ? 'deferred' : 'complete';
-  }
-  if (migration && migration.moved.length > 0) {
+  const migration = migrateCredentials(vault);
+  if (migration.moved.length > 0) {
     console.log(`[open-bot] Đã dời ${migration.moved.length} credential về đúng namespace.`);
   }
   const auditLeftovers = auditCredentialNamespaces(vault);
-  const pendingMigrationCount = pendingCredentialMigrationCount();
-  if (pendingMigrationCount === 0) {
-    credentialMigrationStatus = 'complete';
-  } else if (vaultStorageStatus !== 'available' || vault.isNoStorage()) {
-    credentialMigrationStatus = 'deferred';
-  } else if (credentialMigrationStatus !== 'attention') {
-    credentialMigrationStatus = 'attention';
-  }
   if (auditLeftovers.length > 0) {
     console.warn('[open-bot] Credential còn nằm sai namespace:', auditLeftovers.join('; '));
   }

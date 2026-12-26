@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ComputerPlanView, ComputerQueueView, ComputerStatusView, ComputersProbeView, GuestAgentHealthView } from '../types';
 import { useT } from '../i18n/useT';
-import ComputerHostSummary from './ComputerHostSummary';
-import './ComputersView.css';
 
 /**
  * One computer per bot (Team B, platform wave) — screen showing the
@@ -76,7 +74,6 @@ interface Props {
 export default function ComputersView({ bots, onBack }: Props) {
   const t = useT();
   const [probe, setProbe] = useState<ComputersProbeView | null>(null);
-  const [probeStale, setProbeStale] = useState(false);
   const [probeLoading, setProbeLoading] = useState(true);
   const [plan, setPlan] = useState<ComputerPlanView | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
@@ -100,23 +97,15 @@ export default function ComputersView({ bots, onBack }: Props) {
   );
 
   const loadProbe = useCallback(async (quiet = false) => {
-    // Check the guard before setting UI state: a manual click that overlaps
-    // a quiet poll must not leave a spinner that the quiet poll will not clear.
-    if (probeInFlight.current) return;
     if (!quiet) setProbeLoading(true);
+    if (probeInFlight.current) return;
     probeInFlight.current = true;
     setError(null);
     try {
       const data = await callOpenBot<ComputersProbeView>('computers:probe', 'probeComputers');
-      if (data) {
-        setProbe((prev) => (sameJson(prev, data) ? prev : data));
-        setProbeStale(false);
-      } else {
-        setProbeStale(true);
-        if (!quiet) setError(t('computers.loadError'));
-      }
+      if (data) setProbe((prev) => (sameJson(prev, data) ? prev : data));
+      else if (!quiet) setError(t('computers.loadError'));
     } catch (err) {
-      setProbeStale(true);
       if (!quiet) setError((err as Error).message || t('computers.loadError'));
     } finally {
       probeInFlight.current = false;
@@ -125,8 +114,8 @@ export default function ComputersView({ bots, onBack }: Props) {
   }, [t]);
 
   const loadComputers = useCallback(async (quiet = false) => {
-    if (listInFlight.current) return;
     if (!quiet) setComputersLoading(true);
+    if (listInFlight.current) return;
     listInFlight.current = true;
     try {
       const list = await callOpenBot<ComputerStatusView[]>('computers:list', 'listComputers');
@@ -364,9 +353,9 @@ export default function ComputersView({ bots, onBack }: Props) {
   const busy = probe?.busy || plan?.busy || false;
 
   return (
-    <div className="computers-view">
-      <button type="button" className="btn secondary" onClick={onBack}>
-        {t('computers.back')}
+    <div>
+      <button type="button" onClick={onBack}>
+        ← {t('computers.back')}
       </button>
       <h2>{t('computers.title')}</h2>
       <p>{t('computers.intro')}</p>
@@ -377,7 +366,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       {error && (
         <p role="alert">
           {error}{' '}
-          <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
+          <button type="button" onClick={() => void loadProbe()}>
             {t('computers.retry')}
           </button>
         </p>
@@ -388,7 +377,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       {busy && (
         <p role="alert">
           {t('computers.busy')}{' '}
-          <button type="button" className="btn danger" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
+          <button type="button" onClick={() => void handleShed()} disabled={busyAction === 'shed'}>
             {busyAction === 'shed' ? t('computers.shedding') : t('computers.shedButton')}
           </button>
         </p>
@@ -399,9 +388,47 @@ export default function ComputersView({ bots, onBack }: Props) {
         {probeLoading ? (
           <p>{t('computers.probing')}</p>
         ) : profile ? (
-          <ComputerHostSummary profile={profile} stale={probeStale} />
+          <div>
+            <p>
+              <strong>{t('computers.os')}:</strong> {profile.osVersion} ({profile.os} {profile.arch}) —{' '}
+              {profile.hostname}
+            </p>
+            <p>
+              <strong>{t('computers.cpu')}:</strong> {profile.cpu.model} — {profile.cpu.logicalCores} core
+              {profile.cpu.physicalCores !== null ? ` ${t('computers.physicalCores', { count: profile.cpu.physicalCores })}` : ''}
+              {profile.cpu.speedMhz !== null ? ` — ${profile.cpu.speedMhz} MHz` : ''}
+              {profile.cpu.loadPerCore !== null
+                ? ` — ${t('computers.load')}: ${(profile.cpu.loadPerCore * 100).toFixed(0)}%/core`
+                : ''}
+            </p>
+            <p>
+              <strong>{t('computers.ram')}:</strong> {formatBytes(profile.memory.freeBytes)} {t('computers.ramFree')} /{' '}
+              {formatBytes(profile.memory.totalBytes)}
+            </p>
+            <p>
+              <strong>{t('computers.disk')}:</strong>{' '}
+              {profile.disks.map((d) => `${d.mount}: ${formatBytes(d.freeBytes)} ${t('computers.ramFree')} / ${formatBytes(d.totalBytes)}`).join(' · ') ||
+                '—'}
+            </p>
+            <p>
+              <strong>{t('computers.virtualization')}:</strong> {profile.virtualization.detail} (
+              {profile.virtualization.supported
+                ? t('computers.virtualizationSupported')
+                : t('computers.virtualizationUnsupported')}
+              )
+            </p>
+            <p>
+              <strong>{t('computers.gpu')}:</strong>{' '}
+              {profile.gpus.length > 0 ? profile.gpus.map((g) => g.model).join(' · ') : t('computers.noGpu')}
+            </p>
+            {profile.warnings.length > 0 && (
+              <p>
+                <strong>{t('computers.planWarnings')}:</strong> {profile.warnings.join(' ')}
+              </p>
+            )}
+          </div>
         ) : null}
-        <button type="button" className="btn secondary" onClick={() => void loadProbe()} disabled={probeLoading}>
+        <button type="button" onClick={() => void loadProbe()} disabled={probeLoading}>
           {t('computers.probeAgain')}
         </button>
       </section>
@@ -428,7 +455,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           <p>{t('computers.allBotsHaveComputers')}</p>
         ) : (
           <div>
-            <button type="button" className="btn" data-testid="computers-plan-button" onClick={() => void handlePlan()} disabled={planLoading}>
+            <button type="button" onClick={() => void handlePlan()} disabled={planLoading}>
               {planLoading ? t('computers.planning') : t('computers.planButton')}
             </button>
             {plan ? (
@@ -443,38 +470,35 @@ export default function ComputersView({ bots, onBack }: Props) {
                     <strong>{t('computers.planWarnings')}:</strong> {plan.warnings.join(' ')}
                   </p>
                 )}
-                <div className="computers-view__table-wrap" role="region" tabIndex={0} aria-label={t('computers.planTitle')} data-testid="computers-plan-table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{t('computers.botLabel')}</th>
-                        <th>{t('computers.level')}</th>
-                        <th>{t('computers.backend')}</th>
-                        <th>{t('computers.cpuAlloc')}</th>
-                        <th>{t('computers.ramAlloc')}</th>
-                        <th>{t('computers.diskAlloc')}</th>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('computers.botLabel')}</th>
+                      <th>{t('computers.level')}</th>
+                      <th>{t('computers.backend')}</th>
+                      <th>{t('computers.cpuAlloc')}</th>
+                      <th>{t('computers.ramAlloc')}</th>
+                      <th>{t('computers.diskAlloc')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plan.allocations.map((a) => (
+                      <tr key={a.botId}>
+                        <td>{botName(a.botId)}</td>
+                        <td>
+                          {levelLabel(t, a.level)}
+                          {a.downgradedFrom ? ` (${t('computers.downgradedFrom', { level: levelLabel(t, a.downgradedFrom) })})` : ''}
+                        </td>
+                        <td>
+                          {a.backend} — {a.backendDetail}
+                        </td>
+                        <td>{a.cpuCores} core</td>
+                        <td>{formatBytes(a.ramBytes)}</td>
+                        <td>{formatBytes(a.diskBytes)}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {plan.allocations.map((a) => (
-                        <tr key={a.botId}>
-                          <td>{botName(a.botId)}</td>
-                          <td>
-                            {levelLabel(t, a.level)}
-                            {a.downgradedFrom ? ` (${t('computers.downgradedFrom', { level: levelLabel(t, a.downgradedFrom) })})` : ''}
-                          </td>
-                          <td>
-                            {a.backend} — {a.backendDetail}
-                          </td>
-                          <td>{a.cpuCores} core</td>
-                          <td>{formatBytes(a.ramBytes)}</td>
-                          <td>{formatBytes(a.diskBytes)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
                 {plan.rejected.length > 0 && (
                   <div>
                     <p>
@@ -490,7 +514,7 @@ export default function ComputersView({ bots, onBack }: Props) {
                   </div>
                 )}
                 {plan.allocations.length > 0 && (
-                  <button type="button" className="btn" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
+                  <button type="button" onClick={() => void handleCreate()} disabled={busyAction === 'create'}>
                     {busyAction === 'create' ? t('computers.creating') : t('computers.createButton')}
                   </button>
                 )}
@@ -519,51 +543,47 @@ export default function ComputersView({ bots, onBack }: Props) {
         {!queue || queue.queue.length === 0 ? (
           <p>{t('computers.queueEmpty')}</p>
         ) : (
-          <div className="computers-view__table-wrap" role="region" tabIndex={0} aria-label={t('computers.queueTitle')} data-testid="computers-queue-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t('computers.botLabel')}</th>
-                  <th>{t('computers.priorityLabel')}</th>
-                  <th>{t('computers.queueReason')}</th>
+          <table>
+            <thead>
+              <tr>
+                <th>{t('computers.botLabel')}</th>
+                <th>{t('computers.priorityLabel')}</th>
+                <th>{t('computers.queueReason')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {queue.queue.map((entry) => (
+                <tr key={entry.botId}>
+                  <td>
+                    {botName(entry.botId)}
+                    <br />
+                    <small>{new Date(entry.enqueuedAt).toLocaleString()}</small>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={priorityInputs[entry.botId] ?? String(entry.priority)}
+                      aria-label={t('computers.priorityLabel')}
+                      disabled={busyAction === `priority:${entry.botId}`}
+                      onChange={(e) =>
+                        setPriorityInputs((prev) => ({ ...prev, [entry.botId]: e.target.value }))
+                      }
+                    />{' '}
+                    <button
+                      type="button"
+                      onClick={() => void handleSetPriority(entry.botId)}
+                      disabled={busyAction === `priority:${entry.botId}`}
+                    >
+                      {t('computers.priorityApply')}
+                    </button>
+                  </td>
+                  <td>{entry.reason ?? '—'}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {queue.queue.map((entry) => (
-                  <tr key={entry.botId}>
-                    <td>
-                      {botName(entry.botId)}
-                      <br />
-                      <small>{new Date(entry.enqueuedAt).toLocaleString()}</small>
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={priorityInputs[entry.botId] ?? String(entry.priority)}
-                        aria-label={t('computers.priorityLabel')}
-                        disabled={busyAction === `priority:${entry.botId}`}
-                        onChange={(e) =>
-                          setPriorityInputs((prev) => ({ ...prev, [entry.botId]: e.target.value }))
-                        }
-                      />{' '}
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        onClick={() => void handleSetPriority(entry.botId)}
-                        disabled={busyAction === `priority:${entry.botId}`}
-                      >
-                        {t('computers.priorityApply')}
-                      </button>
-                    </td>
-                    <td>{entry.reason ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 
@@ -574,174 +594,165 @@ export default function ComputersView({ bots, onBack }: Props) {
         ) : computers.length === 0 ? (
           <p>{t('computers.computersEmpty')}</p>
         ) : (
-          <div className="computers-view__table-wrap" role="region" tabIndex={0} aria-label={t('computers.allocationsTitle')} data-testid="computers-allocations-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t('computers.botLabel')}</th>
-                  <th>{t('computers.level')}</th>
-                  <th>{t('computers.effectiveLevel')}</th>
-                  <th>{t('computers.state')}</th>
-                  <th>{t('computers.cpuAlloc')}</th>
-                  <th>{t('computers.ramAlloc')}</th>
-                  <th>{t('computers.diskUsed')}</th>
-                  <th>{t('computers.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {computers.map(({ computer, effectiveLevel, levelWarning, vmNetworkWarning, guestAgentConnected, guestAgentHealth }) => (
-                  <tr key={computer.id}>
-                    <td>
-                      {botName(computer.botId)}
-                      <br />
-                      <small>{computer.backend} — {computer.backendDetail}</small>
-                      {computer.lastError && (
-                        <p role="alert">
-                          <small>{computer.lastError}</small>
-                        </p>
-                      )}
-                      {computer.state === 'paused' && computer.lastPauseReason && (
-                        <p>
-                          <small>
-                            {t('computers.pausedReason')}: {computer.lastPauseReason}
-                          </small>
-                        </p>
-                      )}
-                      {levelWarning && (
-                        <p>
-                          <small>{levelWarning}</small>
-                        </p>
-                      )}
-                      {vmNetworkWarning && (
-                        <p role="alert">
-                          <small>{vmNetworkWarning}</small>
-                        </p>
-                      )}
-                      {computer.level === 'vm' && (
-                        <p>
-                          <small>
-                            {t('computers.guestLabel')}: {guestHealthLabel(t, guestAgentHealth)}
-                            {guestAgentHealth?.version
-                              ? ` — ${t('computers.guestVersion', { version: guestAgentHealth.version })}`
-                              : ''}
-                            {guestAgentHealth?.uptimeSeconds !== undefined
-                              ? ` — ${t('computers.guestUptime', { seconds: guestAgentHealth.uptimeSeconds })}`
-                              : ''}
-                            {guestAgentConnected === false && guestAgentHealth?.status !== 'ok'
-                              ? ` (${t('computers.guestNotConnected')})`
-                              : ''}
-                          </small>
-                          {guestAgentHealth?.hint && (
-                            <span>
-                              <br />
-                              <small>{guestAgentHealth.hint}</small>
-                            </span>
-                          )}{' '}
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            onClick={() => void handleCheckGuest(computer.botId)}
-                            disabled={busyAction === `guest:${computer.botId}`}
-                          >
-                            {busyAction === `guest:${computer.botId}`
-                              ? t('computers.guestChecking')
-                              : t('computers.guestCheck')}
-                          </button>
-                        </p>
-                      )}
-                    </td>
-                    <td>{levelLabel(t, computer.level)}</td>
-                    <td>{levelLabel(t, effectiveLevel)}</td>
-                    <td>{stateLabel(t, computer.state)}</td>
-                    <td>{computer.cpuCores} core</td>
-                    <td>{formatBytes(computer.ramBytes)}</td>
-                    <td>{computer.diskUsedBytes != null ? formatBytes(computer.diskUsedBytes) : '—'}</td>
-                    <td>
-                      {computer.state === 'running' ? (
+          <table>
+            <thead>
+              <tr>
+                <th>{t('computers.botLabel')}</th>
+                <th>{t('computers.level')}</th>
+                <th>{t('computers.effectiveLevel')}</th>
+                <th>{t('computers.state')}</th>
+                <th>{t('computers.cpuAlloc')}</th>
+                <th>{t('computers.ramAlloc')}</th>
+                <th>{t('computers.diskUsed')}</th>
+                <th>{t('computers.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {computers.map(({ computer, effectiveLevel, levelWarning, vmNetworkWarning, guestAgentConnected, guestAgentHealth }) => (
+                <tr key={computer.id}>
+                  <td>
+                    {botName(computer.botId)}
+                    <br />
+                    <small>{computer.backend} — {computer.backendDetail}</small>
+                    {computer.lastError && (
+                      <p role="alert">
+                        <small>{computer.lastError}</small>
+                      </p>
+                    )}
+                    {computer.state === 'paused' && computer.lastPauseReason && (
+                      <p>
+                        <small>
+                          {t('computers.pausedReason')}: {computer.lastPauseReason}
+                        </small>
+                      </p>
+                    )}
+                    {levelWarning && (
+                      <p>
+                        <small>{levelWarning}</small>
+                      </p>
+                    )}
+                    {vmNetworkWarning && (
+                      <p role="alert">
+                        <small>{vmNetworkWarning}</small>
+                      </p>
+                    )}
+                    {computer.level === 'vm' && (
+                      <p>
+                        <small>
+                          {t('computers.guestLabel')}: {guestHealthLabel(t, guestAgentHealth)}
+                          {guestAgentHealth?.version
+                            ? ` — ${t('computers.guestVersion', { version: guestAgentHealth.version })}`
+                            : ''}
+                          {guestAgentHealth?.uptimeSeconds !== undefined
+                            ? ` — ${t('computers.guestUptime', { seconds: guestAgentHealth.uptimeSeconds })}`
+                            : ''}
+                          {guestAgentConnected === false && guestAgentHealth?.status !== 'ok'
+                            ? ` (${t('computers.guestNotConnected')})`
+                            : ''}
+                        </small>
+                        {guestAgentHealth?.hint && (
+                          <span>
+                            <br />
+                            <small>{guestAgentHealth.hint}</small>
+                          </span>
+                        )}{' '}
                         <button
                           type="button"
-                          className="btn secondary"
-                          onClick={() => void handleComputerAction(computer.botId, 'pause')}
-                          disabled={busyAction === `pause:${computer.botId}`}
+                          onClick={() => void handleCheckGuest(computer.botId)}
+                          disabled={busyAction === `guest:${computer.botId}`}
                         >
-                          {t('computers.pause')}
+                          {busyAction === `guest:${computer.botId}`
+                            ? t('computers.guestChecking')
+                            : t('computers.guestCheck')}
                         </button>
-                      ) : computer.state === 'paused' ? (
+                      </p>
+                    )}
+                  </td>
+                  <td>{levelLabel(t, computer.level)}</td>
+                  <td>{levelLabel(t, effectiveLevel)}</td>
+                  <td>{stateLabel(t, computer.state)}</td>
+                  <td>{computer.cpuCores} core</td>
+                  <td>{formatBytes(computer.ramBytes)}</td>
+                  <td>{computer.diskUsedBytes != null ? formatBytes(computer.diskUsedBytes) : '—'}</td>
+                  <td>
+                    {computer.state === 'running' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleComputerAction(computer.botId, 'pause')}
+                        disabled={busyAction === `pause:${computer.botId}`}
+                      >
+                        {t('computers.pause')}
+                      </button>
+                    ) : computer.state === 'paused' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleComputerAction(computer.botId, 'resume')}
+                        disabled={busyAction === `resume:${computer.botId}`}
+                      >
+                        {t('computers.resume')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleComputerAction(computer.botId, 'start')}
+                        disabled={busyAction === `start:${computer.botId}`}
+                      >
+                        {t('computers.start')}
+                      </button>
+                    )}{' '}
+                    {computer.state !== 'stopped' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleComputerAction(computer.botId, 'stop')}
+                        disabled={busyAction === `stop:${computer.botId}`}
+                      >
+                        {t('computers.stop')}
+                      </button>
+                    )}
+                    {computer.level === 'vm' && (
+                      <div>
+                        <input
+                          type="text"
+                          value={vmImageInputs[computer.botId] ?? computer.imagePath ?? ''}
+                          placeholder={t('computers.vmImagePlaceholder')}
+                          aria-label={t('computers.vmImageLabel')}
+                          onChange={(e) =>
+                            setVmImageInputs((prev) => ({ ...prev, [computer.botId]: e.target.value }))
+                          }
+                        />{' '}
                         <button
                           type="button"
-                          className="btn secondary"
-                          onClick={() => void handleComputerAction(computer.botId, 'resume')}
-                          disabled={busyAction === `resume:${computer.botId}`}
+                          onClick={() => void handleSetVmImage(computer.botId)}
+                          disabled={busyAction === `image:${computer.botId}`}
                         >
-                          {t('computers.resume')}
+                          {t('computers.vmImageSet')}
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={() => void handleComputerAction(computer.botId, 'start')}
-                          disabled={busyAction === `start:${computer.botId}`}
-                        >
-                          {t('computers.start')}
-                        </button>
-                      )}{' '}
-                      {computer.state !== 'stopped' && (
-                        <button
-                          type="button"
-                          className="btn danger"
-                          onClick={() => void handleComputerAction(computer.botId, 'stop')}
-                          disabled={busyAction === `stop:${computer.botId}`}
-                        >
-                          {t('computers.stop')}
-                        </button>
-                      )}
-                      {computer.level === 'vm' && (
-                        <div>
-                          <input
-                            type="text"
-                            value={vmImageInputs[computer.botId] ?? computer.imagePath ?? ''}
-                            placeholder={t('computers.vmImagePlaceholder')}
-                            aria-label={t('computers.vmImageLabel')}
+                        {!computer.imagePath && <p><small>{t('computers.vmImageMissing')}</small></p>}
+                        <label>
+                          {t('computers.vmNetworkLabel')}{' '}
+                          <select
+                            value={computer.vmNetwork ?? 'none'}
+                            aria-label={t('computers.vmNetworkLabel')}
+                            disabled={busyAction === `network:${computer.botId}`}
                             onChange={(e) =>
-                              setVmImageInputs((prev) => ({ ...prev, [computer.botId]: e.target.value }))
+                              void handleSetVmNetwork(
+                                computer.botId,
+                                e.target.value === 'nat' ? 'nat' : 'none',
+                              )
                             }
-                          />{' '}
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            onClick={() => void handleSetVmImage(computer.botId)}
-                            disabled={busyAction === `image:${computer.botId}`}
                           >
-                            {t('computers.vmImageSet')}
-                          </button>
-                          {!computer.imagePath && <p><small>{t('computers.vmImageMissing')}</small></p>}
-                          <label>
-                            {t('computers.vmNetworkLabel')}{' '}
-                            <select
-                              value={computer.vmNetwork ?? 'none'}
-                              aria-label={t('computers.vmNetworkLabel')}
-                              disabled={busyAction === `network:${computer.botId}`}
-                              onChange={(e) =>
-                                void handleSetVmNetwork(
-                                  computer.botId,
-                                  e.target.value === 'nat' ? 'nat' : 'none',
-                                )
-                              }
-                            >
-                              <option value="none">{t('computers.vmNetworkNone')}</option>
-                              <option value="nat">{t('computers.vmNetworkNat')}</option>
-                            </select>
-                          </label>
-                          <p><small>{t('computers.vmNetworkHint')}</small></p>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-
-            </table>
-          </div>
+                            <option value="none">{t('computers.vmNetworkNone')}</option>
+                            <option value="nat">{t('computers.vmNetworkNat')}</option>
+                          </select>
+                        </label>
+                        <p><small>{t('computers.vmNetworkHint')}</small></p>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
     </div>

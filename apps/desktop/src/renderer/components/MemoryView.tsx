@@ -10,7 +10,7 @@
  * onSelectBot + onBack). Inline edit: value + tags (comma-separated).
  * Delete asks for confirmation in two steps (no window.confirm).
  */
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { BotConfigLike, MemoryEntryView } from '../types';
 import MemoryBlocksView from './MemoryBlocksView';
@@ -26,23 +26,6 @@ import MemoryTimelineView from './MemoryTimelineView';
 import MemoryV10View from './MemoryV10View';
 import MemoryV11View from './MemoryV11View';
 import MemoryPanelV11 from './MemoryPanelV11';
-import './MemoryView.css';
-
-type MemoryTab =
-  | 'memories' | 'blocks' | 'blocks-editor' | 'v2' | 'graph' | 'verbatim' | 'notes'
-  | 'v3' | 'v5' | 'timeline' | 'letta' | 'v10' | 'v11' | 'v11-panel';
-type MemoryGroup = 'core' | 'structure' | 'history' | 'advanced';
-
-const MEMORY_GROUPS: ReadonlyArray<{
-  id: MemoryGroup;
-  tabs: readonly MemoryTab[];
-  defaultTab: MemoryTab;
-}> = [
-  { id: 'core', tabs: ['memories', 'blocks', 'blocks-editor'], defaultTab: 'memories' },
-  { id: 'structure', tabs: ['graph', 'v2', 'v3', 'v5'], defaultTab: 'graph' },
-  { id: 'history', tabs: ['verbatim', 'notes', 'timeline'], defaultTab: 'verbatim' },
-  { id: 'advanced', tabs: ['letta', 'v10', 'v11', 'v11-panel'], defaultTab: 'letta' },
-];
 
 interface Props {
   bots: BotConfigLike[];
@@ -75,20 +58,6 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   const [editTags, setEditTags] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [notice, setNotice] = useState('');
-  // Prevent double-submit of save/delete for the same bot+memory while the
-  // host mutation is in flight. Keep the ref as the synchronous single-flight
-  // guard; state drives the accessible disabled/busy UI.
-  const pendingMemoryMutationKeysRef = useRef(new Set<string>());
-  const [pendingMemoryMutationKeys, setPendingMemoryMutationKeys] = useState<Set<string>>(new Set());
-  const loadSequence = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
   // v0.96 (Team T1): memory blocks tab — same MemoryView screen.
   // v0.96 (Team T1): memory blocks tab — same MemoryView screen.
   // v0.97 (Team T4): memory v2 tab (graph + hybrid search + sleep agent).
@@ -104,93 +73,11 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
   // CoALA + versioned blocks + fused 3-signal retrieval).
   // v1.11 (Doi T1): memory v11 tab (shared supervisor blocks + unified
   // block_history + <memory_blocks> + sleep-time consolidation).
-  const [tab, setTab] = useState<MemoryTab>('memories');
-  const [activeGroup, setActiveGroup] = useState<MemoryGroup>('core');
-  const activeGroupConfig = MEMORY_GROUPS.find((group) => group.id === activeGroup) ?? MEMORY_GROUPS[0];
+  const [tab, setTab] = useState<'memories' | 'blocks' | 'blocks-editor' | 'v2' | 'graph' | 'verbatim' | 'notes' | 'v3' | 'v5' | 'timeline' | 'letta' | 'v10' | 'v11' | 'v11-panel'>('memories');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
-  // Async mutations may outlive a bot switch. Keep their UI effects scoped to
-  // the bot that initiated them so a late response cannot alter another bot's
-  // entries, editor state or announcements.
-  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
-  const memoryMutationKey = (operationBotId: string, memoryId: string) =>
-    JSON.stringify([operationBotId, memoryId]);
-  const reserveMemoryMutation = (key: string): boolean => {
-    if (pendingMemoryMutationKeysRef.current.has(key)) return false;
-    pendingMemoryMutationKeysRef.current.add(key);
-    setPendingMemoryMutationKeys(new Set(pendingMemoryMutationKeysRef.current));
-    return true;
-  };
-  const releaseMemoryMutation = (key: string): void => {
-    pendingMemoryMutationKeysRef.current.delete(key);
-    if (mountedRef.current) {
-      setPendingMemoryMutationKeys(new Set(pendingMemoryMutationKeysRef.current));
-    }
-  };
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: MemoryTab) => {
-    const currentIndex = activeGroupConfig.tabs.indexOf(current);
-    if (currentIndex < 0) return;
-    let nextIndex = currentIndex;
-    switch (event.key) {
-      case 'ArrowRight':
-        nextIndex = (currentIndex + 1) % activeGroupConfig.tabs.length;
-        break;
-      case 'ArrowLeft':
-        nextIndex = (currentIndex - 1 + activeGroupConfig.tabs.length) % activeGroupConfig.tabs.length;
-        break;
-      case 'Home':
-        nextIndex = 0;
-        break;
-      case 'End':
-        nextIndex = activeGroupConfig.tabs.length - 1;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    const nextTab = activeGroupConfig.tabs[nextIndex];
-    setTab(nextTab);
-    document.getElementById(`memory-tab-${nextTab}`)?.focus();
-  };
-
-  const chooseMemoryGroup = (groupId: MemoryGroup) => {
-    const nextGroup = MEMORY_GROUPS.find((group) => group.id === groupId);
-    if (!nextGroup) return;
-    setActiveGroup(groupId);
-    if (!nextGroup.tabs.includes(tab)) setTab(nextGroup.defaultTab);
-  };
-
-  const memoryGroupLabel = (groupId: MemoryGroup): string => {
-    switch (groupId) {
-      case 'core': return t('memory.groupCore');
-      case 'structure': return t('memory.groupStructure');
-      case 'history': return t('memory.groupHistory');
-      case 'advanced': return t('memory.groupAdvanced');
-    }
-  };
-
-  const memoryTabLabel = (memoryTab: MemoryTab): string => {
-    switch (memoryTab) {
-      case 'memories': return t('memory.tabMemories');
-      case 'blocks': return t('memory.tabBlocks');
-      case 'blocks-editor': return t('memory.tabBlocksEditor');
-      case 'v2': return t('memory.tabV2');
-      case 'graph': return t('memory.tabGraph');
-      case 'verbatim': return t('memory.tabVerbatim');
-      case 'notes': return t('memory.tabNotes');
-      case 'v3': return t('memory.tabV3');
-      case 'v5': return t('memory.tabV5');
-      case 'timeline': return t('memory.tabTimeline');
-      case 'letta': return t('memory.tabLetta');
-      case 'v10': return t('memory.tabV10');
-      case 'v11': return t('memory.tabV11');
-      case 'v11-panel': return t('memory.tabV11Panel');
-    }
-  };
 
   const load = async (id: string | null, q: string) => {
-    const requestId = ++loadSequence.current;
     if (!id) {
       setEntries([]);
       setStatus(null);
@@ -198,43 +85,23 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       return;
     }
     setLoading(true);
-    setStatus(null);
     setError('');
     try {
       const [list, st] = await Promise.all([
         window.openBot.listMemories({ botId: id, ...(q.trim() ? { query: q.trim() } : {}) }),
         window.openBot.getMemoryStatus({ botId: id }),
       ]);
-      // A slower search or previous bot must not replace the newest snapshot.
-      if (requestId !== loadSequence.current) return;
       setEntries(list);
       setStatus(st);
     } catch (e) {
-      if (requestId === loadSequence.current) {
-        setError(e instanceof Error ? e.message : t('memory.loadError'));
-      }
+      setError(e instanceof Error ? e.message : t('memory.loadError'));
     } finally {
-      if (requestId === loadSequence.current) setLoading(false);
+      setLoading(false);
     }
   };
 
-  useLayoutEffect(() => {
-    // Update the committed bot identity and hide the previous bot's snapshot
-    // before paint. This prevents a one-frame cross-bot memory/status flash.
-    activeBotIdRef.current = activeBot?.id ?? null;
-    // Never keep the previous bot's rows available if the new bot load fails.
-    setEntries([]);
-    setQuery('');
-    setEditingId('');
-    setEditValue('');
-    setEditTags('');
-    setConfirmDeleteId('');
-    setError('');
-    setNotice('');
+  useEffect(() => {
     void load(activeBot?.id ?? null, '');
-    return () => {
-      loadSequence.current += 1;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
@@ -253,41 +120,27 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
 
   const saveEdit = async (entry: MemoryEntryView) => {
     if (!activeBot) return;
-    const operationBotId = activeBot.id;
-    const mutationKey = memoryMutationKey(operationBotId, entry.id);
-    if (!reserveMemoryMutation(mutationKey)) return;
     setError('');
     try {
       const updated = await window.openBot.updateMemory({
-        botId: operationBotId,
+        botId: activeBot.id,
         id: entry.id,
         value: editValue,
         tags: parseTags(editTags),
       });
-      if (!mountedRef.current || activeBotIdRef.current !== operationBotId) return;
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? updated : e)));
-      // A save may settle after leaving and returning to this bot. Do not close
-      // a different entry that the operator has started editing in the meantime.
-      setEditingId((current) => (current === entry.id ? '' : current));
+      setEditingId('');
       setNotice(t('memory.updated'));
     } catch (e) {
-      if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        setError(e instanceof Error ? e.message : t('memory.saveError'));
-      }
-    } finally {
-      releaseMemoryMutation(mutationKey);
+      setError(e instanceof Error ? e.message : t('memory.saveError'));
     }
   };
 
   const remove = async (entry: MemoryEntryView) => {
     if (!activeBot) return;
-    const operationBotId = activeBot.id;
-    const mutationKey = memoryMutationKey(operationBotId, entry.id);
-    if (!reserveMemoryMutation(mutationKey)) return;
     setError('');
     try {
-      const res = await window.openBot.deleteMemory({ botId: operationBotId, id: entry.id });
-      if (!mountedRef.current || activeBotIdRef.current !== operationBotId) return;
+      const res = await window.openBot.deleteMemory({ botId: activeBot.id, id: entry.id });
       if (res.deleted) {
         setEntries((prev) => prev.filter((e) => e.id !== entry.id));
         setNotice(t('memory.deleted'));
@@ -295,38 +148,27 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
         setError(t('memory.deleteError'));
       }
     } catch (e) {
-      if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        setError(e instanceof Error ? e.message : t('memory.deleteError'));
-      }
+      setError(e instanceof Error ? e.message : t('memory.deleteError'));
     } finally {
-      if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        // A late delete must not dismiss a confirmation for another memory.
-        setConfirmDeleteId((current) => (current === entry.id ? '' : current));
-      }
-      releaseMemoryMutation(mutationKey);
+      setConfirmDeleteId('');
     }
   };
 
   const exportAll = async () => {
     if (!activeBot) return;
-    const operationBotId = activeBot.id;
     setError('');
     try {
-      const json = await window.openBot.exportMemories({ botId: operationBotId });
-      // Do not download another bot's export or perform DOM work after this view is gone.
-      if (!mountedRef.current || activeBotIdRef.current !== operationBotId) return;
+      const json = await window.openBot.exportMemories({ botId: activeBot.id });
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `open-bot-memories-${operationBotId}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `open-bot-memories-${activeBot.id}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      if (mountedRef.current && activeBotIdRef.current === operationBotId) setNotice(t('memory.exported'));
+      setNotice(t('memory.exported'));
     } catch (e) {
-      if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        setError(e instanceof Error ? e.message : t('memory.exportError'));
-      }
+      setError(e instanceof Error ? e.message : t('memory.exportError'));
     }
   };
 
@@ -334,68 +176,129 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
     entry.botId === '' ? t('memory.shared') : (bots.find((b) => b.id === entry.botId)?.name ?? entry.botId);
 
   return (
-    <main className="main memory-workspace" aria-labelledby="memory-workspace-heading">
-      <div className="row memory-workspace-header" style={{ justifyContent: 'space-between' }}>
-        <h2 id="memory-workspace-heading">{t('memory.title')}</h2>
+    <div className="main">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2>{t('memory.title')}</h2>
         <button className="btn secondary" data-testid="memory-back" onClick={onBack}>
           {t('memory.back')}
         </button>
       </div>
       <p className="hint">{t('memory.intro')}</p>
       <p className="hint">{t('memory.localOnly')}</p>
-      <div
-        className="memory-workspace-group-nav"
-        data-testid="memory-group-navigation"
-        role="group"
-        aria-label={t('memory.groupNavigation')}
-      >
-        {MEMORY_GROUPS.map((group) => (
-          <button
-            key={group.id}
-            type="button"
-            className="memory-workspace-group"
-            data-testid={`memory-group-${group.id}`}
-            aria-pressed={activeGroup === group.id}
-            onClick={() => chooseMemoryGroup(group.id)}
-          >
-            {memoryGroupLabel(group.id)}
-          </button>
-        ))}
+      <div className="row" data-testid="memory-tabs">
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-memories"
+          onClick={() => setTab('memories')}
+          disabled={tab === 'memories'}
+        >
+          {t('memory.tabMemories')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-blocks"
+          onClick={() => setTab('blocks')}
+          disabled={tab === 'blocks'}
+        >
+          {t('memory.tabBlocks')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-blocks-editor"
+          onClick={() => setTab('blocks-editor')}
+          disabled={tab === 'blocks-editor'}
+        >
+          {t('memory.tabBlocksEditor')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-v2"
+          onClick={() => setTab('v2')}
+          disabled={tab === 'v2'}
+        >
+          {t('memory.tabV2')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-graph"
+          onClick={() => setTab('graph')}
+          disabled={tab === 'graph'}
+        >
+          {t('memory.tabGraph')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-verbatim"
+          onClick={() => setTab('verbatim')}
+          disabled={tab === 'verbatim'}
+        >
+          {t('memory.tabVerbatim')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-notes"
+          onClick={() => setTab('notes')}
+          disabled={tab === 'notes'}
+        >
+          {t('memory.tabNotes')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-v3"
+          onClick={() => setTab('v3')}
+          disabled={tab === 'v3'}
+        >
+          {t('memory.tabV3')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-v5"
+          onClick={() => setTab('v5')}
+          disabled={tab === 'v5'}
+        >
+          {t('memory.tabV5')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-timeline"
+          onClick={() => setTab('timeline')}
+          disabled={tab === 'timeline'}
+        >
+          {t('memory.tabTimeline')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-letta"
+          onClick={() => setTab('letta')}
+          disabled={tab === 'letta'}
+        >
+          {t('memory.tabLetta')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-v10"
+          onClick={() => setTab('v10')}
+          disabled={tab === 'v10'}
+        >
+          {t('memory.tabV10')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-v11"
+          onClick={() => setTab('v11')}
+          disabled={tab === 'v11'}
+        >
+          {t('memory.tabV11')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="memory-tab-v11-panel"
+          onClick={() => setTab('v11-panel')}
+          disabled={tab === 'v11-panel'}
+        >
+          {t('memory.tabV11Panel')}
+        </button>
       </div>
-      <div
-        className="memory-workspace-tabs"
-        data-testid="memory-tabs"
-        role="tablist"
-        aria-label={t('memory.title')}
-        aria-orientation="horizontal"
-      >
-        {MEMORY_GROUPS.flatMap((group) => group.tabs.map((memoryTab) => (
-          <button
-            key={memoryTab}
-            type="button"
-            id={`memory-tab-${memoryTab}`}
-            className="memory-workspace-tab"
-            data-testid={`memory-tab-${memoryTab}`}
-            data-memory-tab={memoryTab}
-            role="tab"
-            hidden={group.id !== activeGroup}
-            aria-selected={tab === memoryTab}
-            aria-controls="memory-tab-panel"
-            tabIndex={tab === memoryTab ? 0 : -1}
-            onClick={() => setTab(memoryTab)}
-            onKeyDown={(event) => handleTabKeyDown(event, memoryTab)}
-          >
-            {memoryTabLabel(memoryTab)}
-          </button>
-        )))}
-      </div>
-      <div
-        id="memory-tab-panel"
-        className="memory-workspace-panel"
-        role="tabpanel"
-        aria-labelledby={`memory-tab-${tab}`}
-        tabIndex={0}
-      >
       {tab === 'v11-panel' ? (
         <MemoryPanelV11 />
       ) : tab === 'v11' ? (
@@ -434,7 +337,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
           })}
         </p>
       )}
-      <div className="memory-workspace-toolbar">
+      <div className="row">
         <label>
           {t('memory.bot')}
           <select
@@ -469,25 +372,17 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
           {t('memory.export')}
         </button>
       </div>
-      {loading && <p className="hint" role="status" aria-live="polite" data-testid="memory-loading">{t('memory.loading')}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="hint" role="status" aria-live="polite" data-testid="memory-notice">{notice}</p>}
+      {loading && <p className="hint" data-testid="memory-loading">{t('memory.loading')}</p>}
+      {error && <p className="error">{error}</p>}
+      {notice && <p className="hint" data-testid="memory-notice">{notice}</p>}
       {!loading && !activeBot && <p className="hint">{t('memory.noBot')}</p>}
       {!loading && activeBot && entries.length === 0 && (
         <p className="hint" data-testid="memory-empty">{t('memory.empty')}</p>
       )}
       {!loading && entries.length > 0 && (
-        <ul className="memory-workspace-list" data-testid="memory-list">
-          {entries.map((entry) => {
-            const mutationKey = activeBot ? memoryMutationKey(activeBot.id, entry.id) : '';
-            const mutationPending = mutationKey !== '' && pendingMemoryMutationKeys.has(mutationKey);
-            return (
-            <li
-              key={entry.id}
-              className="card memory-entry-card"
-              data-testid={`memory-row-${entry.id}`}
-              aria-busy={mutationPending || undefined}
-            >
+        <ul data-testid="memory-list">
+          {entries.map((entry) => (
+            <li key={entry.id} className="card" data-testid={`memory-row-${entry.id}`}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>{entry.key}</strong>
                 <span className="hint">{scopeLabel(entry)}</span>
@@ -495,11 +390,8 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
               {editingId === entry.id ? (
                 <>
                   <textarea
-                    autoFocus
-                    aria-label={`${t('memory.edit')}: ${entry.key}`}
                     value={editValue}
                     data-testid={`memory-edit-value-${entry.id}`}
-                    disabled={mutationPending}
                     onChange={(e) => setEditValue(e.target.value)}
                     rows={3}
                   />
@@ -509,16 +401,15 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                       type="text"
                       value={editTags}
                       data-testid={`memory-edit-tags-${entry.id}`}
-                      disabled={mutationPending}
                       onChange={(e) => setEditTags(e.target.value)}
                       placeholder={t('memory.tagsPlaceholder')}
                     />
                   </label>
                   <div className="row">
-                    <button className="btn" data-testid={`memory-save-${entry.id}`} onClick={() => void saveEdit(entry)} disabled={mutationPending} aria-busy={mutationPending || undefined}>
+                    <button className="btn" data-testid={`memory-save-${entry.id}`} onClick={() => void saveEdit(entry)}>
                       {t('memory.save')}
                     </button>
-                    <button className="btn secondary" onClick={() => setEditingId('')} disabled={mutationPending}>
+                    <button className="btn secondary" onClick={() => setEditingId('')}>
                       {t('memory.cancel')}
                     </button>
                   </div>
@@ -531,15 +422,15 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                     {t('memory.confidence')}: {entry.confidence.toFixed(2)}
                   </p>
                   <div className="row">
-                    <button className="btn secondary" data-testid={`memory-edit-${entry.id}`} onClick={() => startEdit(entry)} disabled={mutationPending}>
+                    <button className="btn secondary" data-testid={`memory-edit-${entry.id}`} onClick={() => startEdit(entry)}>
                       {t('memory.edit')}
                     </button>
                     {confirmDeleteId === entry.id ? (
                       <>
-                        <button className="btn" data-testid={`memory-delete-confirm-${entry.id}`} onClick={() => void remove(entry)} disabled={mutationPending} aria-busy={mutationPending || undefined}>
+                        <button className="btn" data-testid={`memory-delete-confirm-${entry.id}`} onClick={() => void remove(entry)}>
                           {t('memory.deleteConfirm')}
                         </button>
-                        <button className="btn secondary" onClick={() => setConfirmDeleteId('')} disabled={mutationPending}>
+                        <button className="btn secondary" onClick={() => setConfirmDeleteId('')}>
                           {t('memory.cancel')}
                         </button>
                       </>
@@ -548,7 +439,6 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                         className="btn secondary"
                         data-testid={`memory-delete-${entry.id}`}
                         onClick={() => setConfirmDeleteId(entry.id)}
-                        disabled={mutationPending}
                       >
                         {t('memory.delete')}
                       </button>
@@ -557,13 +447,11 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
                 </>
               )}
             </li>
-            );
-          })}
+          ))}
         </ul>
       )}
         </>
       )}
-      </div>
-    </main>
+    </div>
   );
 }

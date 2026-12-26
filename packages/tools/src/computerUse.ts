@@ -50,7 +50,7 @@ const CONTROL_TIMEOUT_MS = 10_000;
 const RECORD_READY_WAIT_MS = 1_000;
 const RECORD_STOP_TIMEOUT_MS = 10_000;
 const RECORD_KILL_GRACE_MS = 5_000;
-const MAX_THUMBNAIL_BYTES = 12_000; // base64 <= 16 KB, leaving room inside the 20 KB tool-result budget
+const MAX_THUMBNAIL_BYTES = 200_000;
 const MAX_TYPE_CHARS = 1_000;
 const DEFAULT_MAX_RECORD_SECONDS = 600; // 10 minutes
 const MIN_MAX_RECORD_SECONDS = 5;
@@ -263,8 +263,8 @@ export function parsePngDimensions(buf: Buffer): { width: number; height: number
 
 /** Build a small JPEG thumbnail (base64) of a PNG, capped at ~200 KB. */
 async function makeThumbnail(pngPath: string, signal?: AbortSignal): Promise<string | null> {
-  // Progressively reduce the preview so it fits the 20 KB JSON tool-result budget.
-  for (const width of [640, 320, 160, 80]) {
+  // Try 640px wide first, then 320px if still too big.
+  for (const width of [640, 320]) {
     const result = await runProcess(
       'convert',
       [pngPath, '-resize', `${width}x>`, '-quality', '82', 'jpg:-'],
@@ -368,7 +368,7 @@ function makeScreenshotTool(): Tool {
     definition: {
       name: 'computer_screenshot',
       description:
-        'Take a screenshot of the whole X11 screen (ImageMagick `import -window root`) and save it as a PNG inside the workspace. Pass `window` (a window title, or a window id such as "12345678" / "0x1a00007") to capture just that one window instead (`import -window <id>`); no match or several matching windows is an error, never a guessed window. Read-only. Returns the file path, screen/window size, file size and a small base64 JPEG thumbnail (max 12 KB so the JSON fits the tool-result limit). Requires a running X display.',
+        'Take a screenshot of the whole X11 screen (ImageMagick `import -window root`) and save it as a PNG inside the workspace. Pass `window` (a window title, or a window id such as "12345678" / "0x1a00007") to capture just that one window instead (`import -window <id>`); no match or several matching windows is an error, never a guessed window. Read-only. Returns the file path, screen/window size, file size and a small base64 JPEG thumbnail (max ~200 KB). Requires a running X display.',
       parameters: {
         type: 'object',
         properties: {
@@ -426,29 +426,22 @@ function makeScreenshotTool(): Tool {
         if (stat.size === 0) throw new Error('Screenshot failed: the PNG file is empty.');
         const dims = parsePngDimensions(fs.readFileSync(fullPath).subarray(0, 24));
         const thumbnail = await makeThumbnail(fullPath, ctx.signal).catch(() => null);
-        const payload = {
-          ok: true,
-          path: relPath,
-          window: windowQuery === '' ? null : windowQuery,
-          windowId,
-          width: dims?.width ?? null,
-          height: dims?.height ?? null,
-          sizeBytes: stat.size,
-          thumbnailBase64: thumbnail,
-          thumbnailNote: thumbnail === null
-            ? 'Thumbnail unavailable (conversion failed or still over 12 KB at 80px).'
-            : undefined,
-        };
-        const serialized = JSON.stringify(payload);
-        if (serialized.length <= MAX_TOOL_RESULT_CHARS) return serialized;
-        // Never truncate JSON: callers must always receive a parseable tool result.
-        const withoutThumbnail = JSON.stringify({
-          ...payload,
-          thumbnailBase64: null,
-          thumbnailNote: 'Thumbnail omitted to keep the screenshot result within the tool output limit.',
-        });
-        if (withoutThumbnail.length <= MAX_TOOL_RESULT_CHARS) return withoutThumbnail;
-        throw new Error('Screenshot metadata exceeds the maximum tool-result size.');
+        return truncate(
+          JSON.stringify({
+            ok: true,
+            path: relPath,
+            window: windowQuery === '' ? null : windowQuery,
+            windowId,
+            width: dims?.width ?? null,
+            height: dims?.height ?? null,
+            sizeBytes: stat.size,
+            thumbnailBase64: thumbnail,
+            thumbnailNote:
+              thumbnail === null
+                ? 'Thumbnail unavailable (conversion failed or still over 200 KB at 320px).'
+                : undefined,
+          }),
+        );
       } catch (err) {
         return errorResult((err as Error).message);
       }

@@ -142,7 +142,7 @@ export default function McpTasksView({ onBack }: Props) {
                     style={{
                       height: 8,
                       borderRadius: 4,
-                      background: 'var(--surface-muted)',
+                      background: 'var(--bg-dim)',
                       overflow: 'hidden',
                     }}
                   >
@@ -181,7 +181,7 @@ export default function McpTasksView({ onBack }: Props) {
                   style={{
                     margin: '6px 0 0',
                     padding: 8,
-                    background: 'var(--surface-muted)',
+                    background: 'var(--bg-dim)',
                     borderRadius: 6,
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',

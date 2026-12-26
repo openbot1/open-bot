@@ -7,9 +7,6 @@
  * `ToolDefinition` types and calls `tool.execute(args, ctx)`, handling
  * user approval from each tool's `needsApproval` flag.
  */
-export { getBrowserProcessEgressBoundaryStatus } from './browserProcessEgressBoundary';
-export type { BrowserProcessEgressBoundaryStatus } from './browserProcessEgressBoundary';
-
 export {
   createDefaultTools,
   ALL_TOOLS,

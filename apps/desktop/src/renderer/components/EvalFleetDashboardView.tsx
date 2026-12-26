@@ -135,12 +135,12 @@ function ScoreChart({ history }: { history: EvalHistoryView['history'] }) {
             {pct(v)}
           </text>
         ))}
-        <path d={line((p) => p.f1)} fill="none" style={{ stroke: 'var(--text)' }} strokeWidth="2" />
-        <path d={line((p) => p.recall)} fill="none" stroke="#B06A3B" strokeWidth="2" />
+        <path d={line((p) => p.f1)} fill="none" stroke="#2563eb" strokeWidth="2" />
+        <path d={line((p) => p.recall)} fill="none" stroke="#ea580c" strokeWidth="2" />
         {points.map((p) => (
           <g key={p.label + p.x}>
-            <circle cx={p.x} cy={y(p.f1)} r="3" style={{ fill: 'var(--text)' }} />
-            <circle cx={p.x} cy={y(p.recall)} r="3" fill="#B06A3B" />
+            <circle cx={p.x} cy={y(p.f1)} r="3" fill="#2563eb" />
+            <circle cx={p.x} cy={y(p.recall)} r="3" fill="#ea580c" />
             <text x={p.x} y={height - 8} fontSize="10" fill="#888" textAnchor="middle">
               {p.label.slice(0, 12)}
             </text>
@@ -148,9 +148,9 @@ function ScoreChart({ history }: { history: EvalHistoryView['history'] }) {
         ))}
       </svg>
       <div style={{ fontSize: 12, color: '#666' }}>
-        <span style={{ color: 'var(--text)' }}>— {t('evalFleet.f1')}</span>
+        <span style={{ color: '#2563eb' }}>— {t('evalFleet.f1')}</span>
         {'  '}
-        <span style={{ color: '#B06A3B' }}>— {t('evalFleet.recall')}</span>
+        <span style={{ color: '#ea580c' }}>— {t('evalFleet.recall')}</span>
       </div>
     </div>
   );

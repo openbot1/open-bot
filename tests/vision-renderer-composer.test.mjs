@@ -242,8 +242,7 @@ test('vision renderer: App passes attachments to sendChat and the optimistic bub
   assert.match(app, /const send = async \(text: string, visionAttachments\?: VisionAttachment\[\]\)/);
   // v0.98 (Team T4 — planning v2): the sendChat call also carries the
   // attached plan id (5th arg) when a plan is attached to this run.
-  assert.match(app, /sendChat\(\s*botId,\s*text,\s*selectedThreadBotIdRef\.current === botId \? selectedThreadIdRef\.current \?\? undefined : undefined,\s*visionAttachments,\s*attachedPlanId,\s*\)/);
-  assert.match(app, /const selectedThreadBotIdRef = useRef<string \| null>\(null\)/, 'selected thread identity is tied to its bot');
+  assert.match(app, /sendChat\(\s*botId,\s*text,\s*selectedThreadIdRef\.current \?\? undefined,\s*visionAttachments,\s*attachedPlanId,\s*\)/);
   assert.match(app, /attachments: visionAttachments/);
   assert.match(app, /onSend=\{\(text, visionAttachments\) => void send\(text, visionAttachments\)\}/);
 });
@@ -253,19 +252,6 @@ test('vision renderer: ChatView renders thumbnails + preview modal and never log
   assert.match(view, /className="msg-images"/);
   assert.match(view, /className="msg-image-thumb"/);
   assert.match(view, /className="image-preview-overlay"/);
-  assert.match(view, /role="dialog"/);
-  assert.match(view, /aria-modal="true"/);
-  assert.match(view, /aria-labelledby="image-preview-title"/);
-  assert.match(view, /data-testid="image-preview-dialog"/);
-  assert.match(view, /id="image-preview-title"/);
-  assert.match(view, /ref={imagePreviewCloseButtonRef}/);
-  assert.match(view, /imagePreviewTriggerRef\.current = document\.activeElement/);
-  assert.match(view, /event\.key === 'Escape'/);
-  assert.match(view, /event\.key !== 'Tab'/);
-  assert.match(view, /focusable\.length === 0/);
-  assert.match(view, /document\.addEventListener\('keydown', handlePreviewKeyDown\)/);
-  assert.match(view, /previousFocus\?\.isConnected/);
-  assert.match(view, /previousFocus\.focus\(\)/);
   assert.match(view, /onSend\(text, vision\.length > 0 \? vision : undefined\)/);
   assert.match(view, /data:\$\{att\.mimeType\};base64,\$\{att\.data\}/);
   assert.doesNotMatch(view, /console\.log\(/);

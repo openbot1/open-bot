@@ -102,8 +102,8 @@ export default function FleetV26Dashboard({ dashboard }: { dashboard?: FleetV26D
             onClick={() => { setTab(key); setExpanded(false); }}
             style={{
               padding: '4px 10px', borderRadius: 999, border: '1px solid var(--border, #ccc)',
-              background: tab === key ? 'var(--accent)' : 'transparent',
-              color: tab === key ? 'var(--accent-text)' : 'inherit',
+              background: tab === key ? 'var(--hatch-widget-accent, #2f6feb)' : 'transparent',
+              color: tab === key ? 'var(--hatch-widget-on-accent, #fff)' : 'inherit',
               cursor: 'pointer',
             }}
           >

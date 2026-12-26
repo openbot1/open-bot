@@ -186,8 +186,8 @@ test('smoke: Connected apps screen lists the real apps (never a blank screen)', 
   );
 
   // Open Connected apps from the nav menu.
-  assert.equal(await clickTestId('workspace-tools-toggle'), true, 'opening the nav menu');
-  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
+  assert.equal(await clickTestId('sidebar-nav-menu'), true, 'opening the nav menu');
+  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="connected-apps"]'); if (!b) return false; b.click(); return true; })()`),
     true,

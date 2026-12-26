@@ -24,31 +24,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from './cdp-active-port.mjs';
 import { createCdpHarness } from './cdp-wait.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
+const CDP_PORT = 9800 + (process.pid % 200);
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-canvas-view-v086c-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
-const cdpUserDataDir = path.join(tmpDir, 'electron-cdp-profile');
 
 let child = null;
-let childSpawnError = null;
-let childExit = null;
-let childStderr = '';
-let cdpPort = null;
 let ws = null;
 const pageExceptions = [];
 
@@ -76,53 +70,26 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // Chromium assigns a unique port for each isolated user-data profile.
-  // A PID-derived fixed port can collide with other Electron renderer tests
-  // running concurrently in the eight-shard full suite.
+  // v0.85: 60s, not 30s — a cold Electron under full-suite load
+  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let lastTargets = [];
-  let lastFetchError = null;
   while (Date.now() < deadline) {
-    if (childSpawnError || childExit) break;
-    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
-    if (port === null) {
-      lastFetchError = 'DevToolsActivePort not published yet';
-    } else {
-      cdpPort = port;
-      try {
-        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
-        if (!response.ok) {
-          lastFetchError = 'HTTP ' + response.status;
-        } else {
-          const list = await response.json();
-          lastTargets = Array.isArray(list)
-            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
-            : [];
-          const main = Array.isArray(list)
-            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
-            : null;
-          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-        }
-      } catch (error) {
-        lastFetchError = error.name + ': ' + error.message;
-      }
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+    } catch {
+      // DevTools not up yet.
     }
     await sleep(500);
   }
-  if (!pageUrl) {
-    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
-    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
-    throw new Error(
-      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
-      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
-      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
-      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
-      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
-    );
-  }
+  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
   await attachWs(pageUrl);
   cdp.send('Runtime.enable');
+  // v0.94b: mount poll via the shared waitFor — short 5s attempts
+  // retried until the unchanged 30s deadline (the old single 15s
+  // evaluate could abort the whole wait, same bug as tts-voice v0.93c).
   await waitFor(`typeof window.__mountCanvas === 'function'`, 30_000, 'harness to expose __mountCanvas');
 }
 
@@ -177,37 +144,14 @@ app.whenReady().then(() => {
     logLevel: 'warning',
     plugins: [markdownAlias],
   });
-  fs.mkdirSync(cdpUserDataDir, { recursive: true });
-  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
-  childSpawnError = null;
-  childExit = null;
-  childStderr = '';
-  cdpPort = null;
-  child = spawn(ELECTRON, [
-    tmpDir,
-    '--no-sandbox',
-    '--remote-debugging-port=0',
-    '--user-data-dir=' + cdpUserDataDir,
-  ], {
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
     cwd: tmpDir,
-    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.once('error', (error) => {
-    childSpawnError = error.name + ': ' + error.message;
-  });
-  child.once('exit', (code, signal) => {
-    childExit = { code, signal };
-  });
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (chunk) => {
-    childStderr = (childStderr + chunk).slice(-8_000);
-  });
+  child.stderr.on('data', () => {});
   await connectCdp();
 }
-
-
 
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
@@ -215,24 +159,9 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const pid = proc.pid;
-  signalAppProcessTree(proc, 'SIGTERM');
-  const [leaderExited, groupExited] = await Promise.all([
-    waitForExit(proc, 5_000),
-    waitForProcessGroupExit(pid, 5_000),
-  ]);
-  if (!leaderExited || !groupExited) {
-    signalAppProcessTree(proc, 'SIGKILL');
-    const [leaderKilled, groupKilled] = await Promise.all([
-      waitForExit(proc, 5_000),
-      waitForProcessGroupExit(pid, 5_000),
-    ]);
-    if (!leaderKilled || !groupKilled) {
-      throw new Error('Canvas Electron process tree did not exit after SIGTERM/SIGKILL; ' +
-        'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
-        '; leaderSignal=' + proc.signalCode);
-    }
-  }
+  const exited = new Promise((resolve) => proc.once('exit', resolve));
+  proc.kill('SIGTERM');
+  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
@@ -265,15 +194,9 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  let teardownComplete = false;
-  try {
-    await quitApp();
-    teardownComplete = true;
-  } finally {
-    if (teardownComplete) fs.rmSync(tmpDir, { recursive: true, force: true });
-    else console.error('[canvas Electron] preserving temporary profile because process-group teardown did not complete: ' + tmpDir);
-  }
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
+  await quitApp();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
 test('renderer: list shows both canvases, opening c1 renders markdown + code', { skip: !hasDisplay }, async () => {
