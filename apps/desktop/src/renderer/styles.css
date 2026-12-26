@@ -2209,7 +2209,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 
 
-/* Reserve the full persistent composer/help row below the phone inspector. */
+/* Leave the full phone composer/help row visible below the inspector; the extra 24px clears the measured 22.125px overlap. */
 @media (max-width: 720px) {
   .chat-workbench-main .chat-context-panel {
     bottom: max(172px, env(safe-area-inset-bottom) + 156px);
