@@ -376,7 +376,7 @@ test.after(async () => {
     if (teardownComplete) fs.rmSync(tmpDir, { recursive: true, force: true });
     else console.error('[Memory UI Electron] preserving temporary profile because process-tree teardown did not complete: ' + tmpDir);
   }
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
+  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inline, xoá 2 bước, xuất JSON', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView ok');
