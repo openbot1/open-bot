@@ -1,5 +1,3 @@
-import { sanitizeRunLogString } from '@open-bot/core';
-
 export interface EvalV111ProfileSummary {
   id: string;
   label: string;
@@ -45,7 +43,10 @@ function isBoundedInteger(value: unknown, min: number, max: number): value is nu
  * displaying a partial custom-profile list as complete. No prompt, deny-list,
  * internal flags or other private profile fields cross the IPC boundary.
  */
-export function summarizeEvalV111ProfileCatalog(value: unknown): EvalV111ProfileSummary[] {
+export function summarizeEvalV111ProfileCatalog(
+  value: unknown,
+  sanitizeDisplayText: (value: string, limit: number) => string,
+): EvalV111ProfileSummary[] {
   if (!Array.isArray(value)) {
     throw new TypeError('Harbor profile catalog must be an array.');
   }
@@ -88,12 +89,12 @@ export function summarizeEvalV111ProfileCatalog(value: unknown): EvalV111Profile
       id: entry.id,
       // Profile display fields are user-authored and may accidentally contain
       // credentials. Redact before crossing the main/preload IPC boundary.
-      label: sanitizeRunLogString(entry.label, MAX_PROFILE_LABEL_LENGTH),
+      label: sanitizeDisplayText(entry.label, MAX_PROFILE_LABEL_LENGTH),
       kind: entry.kind,
-      description: sanitizeRunLogString(entry.description, MAX_PROFILE_DESCRIPTION_LENGTH),
-      provider: sanitizeRunLogString(entry.provider, MAX_PROFILE_PROVIDER_LENGTH),
-      model: sanitizeRunLogString(entry.model, MAX_PROFILE_MODEL_LENGTH),
-      tools: tools.map((tool) => sanitizeRunLogString(tool, MAX_PROFILE_TOOL_NAME_LENGTH)),
+      description: sanitizeDisplayText(entry.description, MAX_PROFILE_DESCRIPTION_LENGTH),
+      provider: sanitizeDisplayText(entry.provider, MAX_PROFILE_PROVIDER_LENGTH),
+      model: sanitizeDisplayText(entry.model, MAX_PROFILE_MODEL_LENGTH),
+      tools: tools.map((tool) => sanitizeDisplayText(tool, MAX_PROFILE_TOOL_NAME_LENGTH)),
       turnBudget: entry.turnBudget,
       enabled: entry.enabled,
     };
