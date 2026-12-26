@@ -1643,6 +1643,7 @@
   "computers.stateRunning": "运行中",
   "computers.stateStopped": "已停止",
   "computers.stop": "停止",
+  "computers.tableScrollHelp": "使用左右方向键横向滚动；按 Home 和 End 可移至表格两端。",
   "computers.title": "机器人电脑",
   "computers.virtualization": "虚拟化",
   "computers.virtualizationSupported": "支持",

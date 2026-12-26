@@ -1643,6 +1643,7 @@
   "computers.stateRunning": "Running",
   "computers.stateStopped": "Stopped",
   "computers.stop": "Stop",
+  "computers.tableScrollHelp": "Use Left and Right Arrow keys to scroll horizontally. Home and End move to either end.",
   "computers.title": "Bot computers",
   "computers.virtualization": "Virtualization",
   "computers.virtualizationSupported": "Supported",
