@@ -1068,21 +1068,38 @@ export class FleetManager {
   /** Ghi file trong workspace qua write-ahead audit trước mọi filesystem mutation. */
   writeWorkspaceFile(workspaceId: string, relPath: string, content: string, actor?: string): void {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    withFleetAuditTransaction(
-      this.rootDir,
-      {
-        actor: who,
-        action: 'file.write',
-        target: `workspace:${workspaceId}`,
-        detail: { relPath, bytes: Buffer.byteLength(content, 'utf8') },
-      },
-      () => withFleetWorkspaceAccessLock(this.rootDir, workspaceId, () => {
-        // Re-read the registry only after acquiring the same lease as removal;
-        // never recreate a data root from a stale workspace snapshot.
-        const ws = this.getWorkspace(workspaceId);
-        writeWorkspaceFile(ws, relPath, content);
-      }),
-    );
+    try {
+      withFleetAuditTransaction(
+        this.rootDir,
+        {
+          actor: who,
+          action: 'file.write',
+          target: `workspace:${workspaceId}`,
+          detail: { relPath, bytes: Buffer.byteLength(content, 'utf8') },
+        },
+        () => withFleetWorkspaceAccessLock(this.rootDir, workspaceId, () => {
+          // Re-read the registry only after acquiring the same lease as removal;
+          // never recreate a data root from a stale workspace snapshot.
+          const ws = this.getWorkspace(workspaceId);
+          writeWorkspaceFile(ws, relPath, content);
+        }),
+      );
+    } catch (err) {
+      // Preserve the established denial event for rejected workspace paths.
+      // If the write-ahead lease itself is held/corrupt, keep the original
+      // failure rather than masking it with a second audit append attempt.
+      try {
+        appendFleetAuditEvent(this.rootDir, {
+          actor: who,
+          action: 'file.write-denied',
+          target: `workspace:${workspaceId}`,
+          detail: { relPath },
+        });
+      } catch {
+        // The durable write-ahead transaction error remains authoritative.
+      }
+      throw err;
+    }
   }
 
   /** Đọc mẫu mức dùng thô của một workspace. */
