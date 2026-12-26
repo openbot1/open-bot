@@ -113,6 +113,10 @@ target.__agentTeamsV3ShowEmptyWaves = () => {
     teamName: 'Empty wave state',
     currentWaveIndex: 0,
     waves: [],
+    challenges: first.challenges.map((challenge) => ({
+      ...challenge,
+      teamId: 'team-v3-empty-waves',
+    })),
     leadBoard: first.leadBoard.map((member) => ({ ...member, currentWave: 0 })),
     backgroundSessions: first.backgroundSessions.map((session) => ({
       ...session,
