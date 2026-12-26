@@ -194,20 +194,20 @@ function MeterBar({ percent, overCap }: { percent: number | null; overCap: boole
       style={{
         position: 'relative',
         height: 12,
-        border: '1px solid var(--border)',
+        border: '1px solid var(--hatch-widget-border)',
         borderRadius: 6,
         overflow: 'hidden',
-        background: 'var(--surface-muted)',
+        background: 'var(--hatch-widget-surface-muted)',
       }}
     >
       <div
         style={{
           width: `${fill}%`,
           height: '100%',
-          background: overCap ? '#c0392b' : fill >= 80 ? '#e67e22' : 'var(--accent)',
+          background: overCap ? '#c0392b' : fill >= 80 ? '#e67e22' : 'var(--hatch-widget-accent)',
         }}
       />
-      <div style={{ position: 'absolute', left: '80%', top: 0, bottom: 0, width: 1, background: 'var(--text)', opacity: 0.6 }} />
+      <div style={{ position: 'absolute', left: '80%', top: 0, bottom: 0, width: 1, background: 'var(--hatch-widget-text)', opacity: 0.6 }} />
     </div>
   );
 }

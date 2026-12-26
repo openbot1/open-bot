@@ -201,8 +201,7 @@ test('timeline tab wired into MemoryView + view has the expected data-testids', 
   const memoryView = read(['apps', 'desktop', 'src', 'renderer', 'components', 'MemoryView.tsx']);
   const view = read(['apps', 'desktop', 'src', 'renderer', 'components', 'MemoryTimelineView.tsx']);
   assert.ok(memoryView.includes("import MemoryTimelineView from './MemoryTimelineView'"));
-  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'));
-  assert.ok(memoryView.includes("tabs: ['verbatim', 'notes', 'timeline']"));
+  assert.ok(memoryView.includes("data-testid=\"memory-tab-timeline\""));
   assert.ok(memoryView.includes("'timeline'"));
   assert.ok(memoryView.includes('<MemoryTimelineView bots={bots} botId={botId} onSelectBot={onSelectBot} />'));
   for (const id of ['memory-timeline-view', 'memory-timeline-bot-select', 'memory-timeline-search', 'memory-timeline-tiers', 'memory-timeline-refresh', 'memory-timeline-count', 'memory-timeline-list', 'memory-timeline-detail', 'memory-timeline-restore']) {

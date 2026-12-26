@@ -35,7 +35,7 @@ export function filterBots(bots: BotConfigLike[], query: string): BotConfigLike[
   const tokens = normalizeBotQuery(query).split(/\s+/).filter((t) => t.length > 0);
   if (tokens.length === 0) return bots;
   return bots.filter((bot) => {
-    const haystack = normalizeBotQuery(`${bot.name} ${bot.description ?? ''} ${bot.providerId} ${bot.model ?? ''}`);
+    const haystack = normalizeBotQuery(`${bot.name} ${bot.providerId} ${bot.model ?? ''}`);
     return tokens.every((token) => haystack.includes(token));
   });
 }

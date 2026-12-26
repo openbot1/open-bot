@@ -1065,24 +1065,25 @@ export class FleetManager {
     }
   }
 
-  /** Ghi file trong workspace qua write-ahead audit trước mọi filesystem mutation. */
+  /** Ghi file trong workspace (fail-closed khi nằm ngoài workspace). */
   writeWorkspaceFile(workspaceId: string, relPath: string, content: string, actor?: string): void {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    withFleetAuditTransaction(
-      this.rootDir,
-      {
-        actor: who,
-        action: 'file.write',
-        target: `workspace:${workspaceId}`,
-        detail: { relPath, bytes: Buffer.byteLength(content, 'utf8') },
-      },
-      () => withFleetWorkspaceAccessLock(this.rootDir, workspaceId, () => {
+    try {
+      withFleetWorkspaceAccessLock(this.rootDir, workspaceId, () => {
         // Re-read the registry only after acquiring the same lease as removal;
         // never recreate a data root from a stale workspace snapshot.
         const ws = this.getWorkspace(workspaceId);
         writeWorkspaceFile(ws, relPath, content);
-      }),
-    );
+      });
+    } catch (err) {
+      appendFleetAuditEvent(this.rootDir, {
+        actor: who,
+        action: 'file.write-denied',
+        target: `workspace:${workspaceId}`,
+        detail: { relPath },
+      });
+      throw err;
+    }
   }
 
   /** Đọc mẫu mức dùng thô của một workspace. */

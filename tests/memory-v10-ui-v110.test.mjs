@@ -175,8 +175,7 @@ test('MemoryView: v10 tab mounted with its own button + testid', () => {
     'utf8',
   );
   assert.ok(memoryView.includes("import MemoryV10View from './MemoryV10View'"), 'missing import');
-  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'missing generated tab button testid');
-  assert.ok(memoryView.includes("'v10'"), 'missing v10 advanced-group destination');
+  assert.ok(memoryView.includes("data-testid=\"memory-tab-v10\""), 'missing tab button testid');
   assert.ok(memoryView.includes("t('memory.tabV10')"), 'missing tab label');
   assert.ok(memoryView.includes("tab === 'v10'"), 'missing tab condition');
   assert.ok(memoryView.includes('<MemoryV10View bots={bots} botId={botId} onSelectBot={onSelectBot} />'), 'missing mount');

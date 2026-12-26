@@ -148,8 +148,7 @@ test('MemoryView: v11 tab registered (button + branch + import)', () => {
     'utf8',
   );
   assert.ok(source.includes("import MemoryV11View from './MemoryV11View'"));
-  assert.ok(source.includes('data-testid={`memory-tab-${memoryTab}`}'));
-  assert.ok(source.includes("tabs: ['letta', 'v10', 'v11', 'v11-panel']"));
+  assert.ok(source.includes("data-testid=\"memory-tab-v11\""));
   assert.ok(source.includes("t('memory.tabV11')"));
   assert.ok(source.includes("tab === 'v11'"));
   assert.ok(source.includes('<MemoryV11View bots={bots} botId={botId} onSelectBot={onSelectBot} />'));

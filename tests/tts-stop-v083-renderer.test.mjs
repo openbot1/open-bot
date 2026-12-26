@@ -234,7 +234,7 @@ test('renderer: stop button kills a long utterance and resets the button', { ski
   await evalJs(`document.querySelector('[data-testid="speak-m2"]').click()`);
   await waitFor(`window.__speakCalls.length === 1`, 10_000, 'speakText to be called');
   // While it speaks, the same button is Stop (not disabled).
-  await waitFor(bodyHas('Dừng'), 10_000, 'stop button to appear while speaking');
+  await waitFor(bodyHas('⏹ Dừng'), 10_000, 'stop button to appear while speaking');
   assert.equal(
     await evalJs(`document.querySelector('[data-testid="speak-m2"]').disabled`),
     false,
@@ -242,7 +242,7 @@ test('renderer: stop button kills a long utterance and resets the button', { ski
   );
   await evalJs(`document.querySelector('[data-testid="speak-m2"]').click()`);
   await waitFor(`window.__stopCalls.length === 1`, 10_000, 'stopTts to be called');
-  await waitFor(bodyHas('Nghe'), 10_000, 'button back to Listen after stop');
+  await waitFor(bodyHas('🔊 Nghe'), 10_000, 'button back to Listen after stop');
   assert.equal(
     await evalJs(`!!document.querySelector('[data-testid="tts-notice"]')`),
     false,
@@ -276,10 +276,10 @@ test('renderer: browser fallback speaks with browser voices and stops via cancel
     0,
     'main speakText is never called on the fallback path',
   );
-  await waitFor(bodyHas('Dừng'), 10_000, 'stop button to appear while the browser speaks');
+  await waitFor(bodyHas('⏹ Dừng'), 10_000, 'stop button to appear while the browser speaks');
   await evalJs(`document.querySelector('[data-testid="speak-m2"]').click()`);
   await waitFor(`window.__browserCancels.length === 1`, 10_000, 'speechSynthesis.cancel to be called');
-  await waitFor(bodyHas('Nghe'), 10_000, 'button back to Listen after browser stop');
+  await waitFor(bodyHas('🔊 Nghe'), 10_000, 'button back to Listen after browser stop');
   assert.equal(
     await evalJs(`!!document.querySelector('[data-testid="tts-notice"]')`),
     false,
@@ -290,10 +290,10 @@ test('renderer: browser fallback speaks with browser voices and stops via cancel
   // starts, can be stopped again, and still shows no notice.
   await evalJs(`document.querySelector('[data-testid="speak-m2"]').click()`);
   await waitFor(`window.__browserCalls.length === 2`, 10_000, 'browser speak to be called again after stop');
-  await waitFor(bodyHas('Dừng'), 10_000, 'stop button to appear again while the browser speaks');
+  await waitFor(bodyHas('⏹ Dừng'), 10_000, 'stop button to appear again while the browser speaks');
   await evalJs(`document.querySelector('[data-testid="speak-m2"]').click()`);
   await waitFor(`window.__browserCancels.length === 2`, 10_000, 'speechSynthesis.cancel to be called again');
-  await waitFor(bodyHas('Nghe'), 10_000, 'button back to Listen after the second browser stop');
+  await waitFor(bodyHas('🔊 Nghe'), 10_000, 'button back to Listen after the second browser stop');
   assert.equal(
     await evalJs(`!!document.querySelector('[data-testid="tts-notice"]')`),
     false,

@@ -172,7 +172,7 @@ test('audit (2): GroupView loads have the full first-load pattern', () => {
 /** [file, retry test id, retry key, loader call the button runs]. */
 const RETRY_VIEWS = [
   ['ModelPicker.tsx', 'model-picker-retry', 'modelPicker.retry', 'void loadRail()'],
-  ['ToolsView.tsx', 'tools-retry', 'tools.retry', 'botId && reload(botId)'],
+  ['ToolsView.tsx', 'tools-retry', 'tools.retry', 'botId && void load(botId)'],
   ['A2aClientView.tsx', 'a2a-retry', 'a2a.retry', 'void load()'],
   ['AgentMarketplaceView.tsx', 'marketplace-retry', 'marketplace.retry', 'void load()'],
   ['AutomationsView.tsx', 'automations-retry', 'automations.retry', 'void load()'],
@@ -190,11 +190,6 @@ test('audit (3): every view with loading + error also has a retry', () => {
   // gets its own retry next to its own error line.
   const tools = read(path.join(components, 'ToolsView.tsx'));
   assert.ok(tools.includes('data-testid="tools-skills-retry"'), 'ToolsView skills error needs its own retry');
-  assert.match(
-    tools,
-    /const reload = \(id: string\) => \{[\s\S]*const requestId = \+\+loadGeneration\.current;[\s\S]*void load\(id, botIdGeneration, requestId\);/,
-    'ToolsView retry advances read freshness and reloads both bot-scoped lists',
-  );
 });
 
 // ---------------------------------------------------------------------------

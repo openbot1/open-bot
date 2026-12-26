@@ -35,7 +35,6 @@ import { filterBots } from './botList';
 import { normalizeSearchText } from './settings/settingsTabs';
 import { fuzzyFilter, fuzzyScore } from './fuzzySearch';
 import { readPaletteRecent, recordPaletteRecent } from './paletteRecent';
-import { Icon, type IconName } from './icons';
 
 export type PaletteViewId =
   | 'chat'
@@ -72,7 +71,6 @@ interface PaletteItem {
   key: string;
   group: 'recent' | 'bots' | 'actions' | 'commands' | 'views';
   label: string;
-  icon: IconName;
   description: string;
   /** Text the fuzzy matcher scores against (label + description). */
   searchText: string;
@@ -116,17 +114,9 @@ export default function CommandPalette({
   const [automations, setAutomations] = useState<Array<{ id: string; name: string }>>([]);
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readPaletteRecent(safeLocalStorage()));
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const activeElement = document.activeElement;
-    previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null;
     inputRef.current?.focus();
-    return () => {
-      const previous = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (previous?.isConnected) previous.focus();
-    };
   }, []);
 
   useEffect(() => {
@@ -184,26 +174,26 @@ export default function CommandPalette({
     };
   }, []);
 
-  const views: Array<{ id: PaletteViewId; label: string; icon: IconName }> = [
-    { id: 'chat', label: t('palette.chatView'), icon: 'chat' },
-    { id: 'dashboard', label: t('sidebar.dashboard'), icon: 'dashboard' },
-    { id: 'planner', label: t('sidebar.plans'), icon: 'plans' },
-    { id: 'marketplace', label: t('sidebar.marketplace'), icon: 'store' },
-    { id: 'mcp', label: t('sidebar.mcpMarketplace'), icon: 'plug' },
-    { id: 'a2a', label: t('sidebar.a2aAgents'), icon: 'link' },
-    { id: 'team', label: t('sidebar.team'), icon: 'users' },
-    { id: 'computers', label: t('sidebar.computers'), icon: 'monitor' },
-    { id: 'fleet', label: t('sidebar.fleet'), icon: 'fleet' },
-    { id: 'group', label: t('sidebar.groupChat'), icon: 'users' },
-    { id: 'skills', label: t('sidebar.skills'), icon: 'flask' },
-    { id: 'memory', label: t('sidebar.memory'), icon: 'memory' },
-    { id: 'canvas', label: t('sidebar.canvas'), icon: 'canvas' },
-    { id: 'tools', label: t('sidebar.tools'), icon: 'tools' },
-    { id: 'internet-data', label: t('sidebar.internetData'), icon: 'globe' },
-    { id: 'eventlog', label: t('sidebar.eventLog'), icon: 'scroll' },
-    { id: 'connected-apps', label: t('sidebar.connectedApps'), icon: 'puzzle' },
-    { id: 'automations', label: t('sidebar.automations'), icon: 'alarm' },
-    { id: 'settings', label: t('sidebar.settings'), icon: 'gear' },
+  const views: Array<{ id: PaletteViewId; label: string }> = [
+    { id: 'chat', label: t('palette.chatView') },
+    { id: 'dashboard', label: `📊 ${t('sidebar.dashboard')}` },
+    { id: 'planner', label: `🗺️ ${t('sidebar.plans')}` },
+    { id: 'marketplace', label: `🛍️ ${t('sidebar.marketplace')}` },
+    { id: 'mcp', label: `🔌 ${t('sidebar.mcpMarketplace')}` },
+    { id: 'a2a', label: `🔗 ${t('sidebar.a2aAgents')}` },
+    { id: 'team', label: `👥 ${t('sidebar.team')}` },
+    { id: 'computers', label: `🖥️ ${t('sidebar.computers')}` },
+    { id: 'fleet', label: `🚢 ${t('sidebar.fleet')}` },
+    { id: 'group', label: `💬 ${t('sidebar.groupChat')}` },
+    { id: 'skills', label: `🧠 ${t('sidebar.skills')}` },
+    { id: 'memory', label: `💭 ${t('sidebar.memory')}` },
+    { id: 'canvas', label: `🎨 ${t('sidebar.canvas')}` },
+    { id: 'tools', label: t('sidebar.tools') },
+    { id: 'internet-data', label: `🌐 ${t('sidebar.internetData')}` },
+    { id: 'eventlog', label: `📜 ${t('sidebar.eventLog')}` },
+    { id: 'connected-apps', label: `🧩 ${t('sidebar.connectedApps')}` },
+    { id: 'automations', label: `⏰ ${t('sidebar.automations')}` },
+    { id: 'settings', label: `⚙️ ${t('sidebar.settings')}` },
   ];
 
   const q = normalizeSearchText(query);
@@ -215,7 +205,6 @@ export default function CommandPalette({
         key: `bot:${bot.id}`,
         group: 'bots',
         label: bot.name,
-        icon: 'bot',
         description: `${bot.providerId} · ${bot.model || ''}`.trim(),
         searchText: `${bot.name} ${bot.providerId} ${bot.model || ''}`,
         run: () => onSelectBot(bot.id),
@@ -226,7 +215,6 @@ export default function CommandPalette({
       {
         key: 'action:create-bot',
         group: 'actions',
-        icon: 'plus',
         label: t('palette.createBot'),
         description: t('palette.createBotDesc'),
         searchText: `${t('palette.createBot')} ${t('palette.createBotDesc')}`,
@@ -235,7 +223,6 @@ export default function CommandPalette({
       {
         key: 'action:open-tools',
         group: 'actions',
-        icon: 'tools',
         label: t('palette.openTools'),
         description: t('palette.openToolsDesc'),
         searchText: `${t('palette.openTools')} ${t('palette.openToolsDesc')}`,
@@ -244,7 +231,6 @@ export default function CommandPalette({
       {
         key: 'action:switch-model',
         group: 'actions',
-        icon: 'sliders',
         label: t('palette.switchModel'),
         description: t('palette.switchModelDesc'),
         searchText: `${t('palette.switchModel')} ${t('palette.switchModelDesc')}`,
@@ -253,7 +239,6 @@ export default function CommandPalette({
       {
         key: 'action:open-settings',
         group: 'actions',
-        icon: 'gear',
         label: t('palette.openSettings'),
         description: t('palette.openSettingsDesc'),
         searchText: `${t('palette.openSettings')} ${t('palette.openSettingsDesc')}`,
@@ -262,7 +247,6 @@ export default function CommandPalette({
       {
         key: 'action:open-group',
         group: 'actions',
-        icon: 'users',
         label: t('palette.openGroup'),
         description: t('palette.openGroupDesc'),
         searchText: `${t('palette.openGroup')} ${t('palette.openGroupDesc')}`,
@@ -273,7 +257,6 @@ export default function CommandPalette({
       actions.push({
         key: `action:run-automation:${automation.id}`,
         group: 'actions',
-        icon: 'alarm',
         label: t('palette.runAutomation', { name: automation.name }),
         description: t('palette.runAutomationDesc'),
         searchText: `${automation.name} ${t('palette.runAutomationDesc')}`,
@@ -289,7 +272,6 @@ export default function CommandPalette({
       out.push({
         key: `cmd:/${cmd.name}`,
         group: 'commands',
-        icon: 'bolt',
         label: `/${cmd.name}`,
         description: cmd.description,
         searchText: `/${cmd.name} ${cmd.description}`,
@@ -302,7 +284,6 @@ export default function CommandPalette({
         key: `view:${view.id}`,
         group: 'views',
         label: view.label,
-        icon: view.icon,
         description: '',
         searchText: view.label,
         run: () => onOpenView(view.id),
@@ -369,70 +350,77 @@ export default function CommandPalette({
   ];
 
   return (
-    <div className="command-palette-backdrop" onClick={onClose}>
-      <section className="command-palette" role="dialog" aria-modal="true"
-        aria-labelledby="command-palette-title" data-testid="command-palette"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Tab') { event.preventDefault(); inputRef.current?.focus(); }
-        }}>
-        <header className="command-palette-header">
-          <div><span className="command-palette-eyebrow">OPEN-BOT</span><h2 id="command-palette-title">{t('palette.title')}</h2></div>
-          <kbd>Esc</kbd>
-        </header>
-        <div className="command-palette-search">
-          <span aria-hidden="true">⌕</span>
-          <input ref={inputRef} className="command-palette-input" type="search" role="combobox"
-            aria-autocomplete="list" aria-controls="command-palette-options" aria-expanded="true"
-            aria-activedescendant={items.length > 0 ? `command-palette-option-${active}` : undefined}
-            value={query} data-testid="command-palette-input"
-            onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault();
-                if (items.length === 0) return;
-                const direction = event.key === 'ArrowDown' ? 1 : -1;
-                setActiveIndex((previous) => (previous + direction + items.length) % items.length);
-                return;
-              }
-              if (event.key === 'Enter' && items.length > 0) {
-                event.preventDefault();
-                const item = items[active];
-                if (item) runItem(item);
-              }
-            }}
-            placeholder={t('palette.placeholder')} aria-label={t('palette.placeholder')} />
-        </div>
-        <div id="command-palette-options" className="palette-list" role="listbox"
-          aria-label={t('palette.title')} onMouseMove={() => { pointerMovedRef.current = true; }}>
-          {items.length === 0 && <div className="palette-empty" role="status">{t('palette.empty')}</div>}
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-label={t('palette.title')}
+        data-testid="command-palette"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <input
+          ref={inputRef}
+          type="search"
+          value={query}
+          data-testid="command-palette-input"
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              onClose();
+              return;
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (items.length === 0) return;
+              const dir = e.key === 'ArrowDown' ? 1 : -1;
+              setActiveIndex((prev) => (prev + dir + items.length) % items.length);
+              return;
+            }
+            if (e.key === 'Enter' && items.length > 0) {
+              e.preventDefault();
+              const item = items[active];
+              if (item) runItem(item);
+            }
+          }}
+          placeholder={t('palette.placeholder')}
+          aria-label={t('palette.placeholder')}
+        />
+        <div className="palette-list" onMouseMove={() => { pointerMovedRef.current = true; }}>
+          {items.length === 0 && <div className="palette-empty">{t('palette.empty')}</div>}
           {groups.map((group) => {
-            const rows = items.map((item, index) => ({ item, index })).filter(({ item }) => item.group === group.id);
+            const rows = items
+              .map((item, index) => ({ item, index }))
+              .filter(({ item }) => item.group === group.id);
             if (rows.length === 0) return null;
             return (
-              <div key={group.id} role="group" aria-label={group.title}>
-                <div className="palette-group" aria-hidden="true">{group.title}</div>
+              <div key={group.id}>
+                <div className="palette-group">{group.title}</div>
                 {rows.map(({ item, index }) => (
-                  <button key={item.key} id={`command-palette-option-${index}`} type="button"
-                    role="option" tabIndex={-1} aria-selected={index === active}
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="option"
+                    aria-selected={index === active}
                     className={`palette-item${index === active ? ' active' : ''}`}
-                    onMouseDown={(event) => event.preventDefault()}
                     onMouseEnter={() => { if (pointerMovedRef.current) setActiveIndex(index); }}
-                    onClick={() => runItem(item)}>
-                    <span className="palette-item-main">
-                      <Icon name={item.icon} size={16} />
-                      <span className="palette-item-label">{item.label}</span>
-                    </span>
-                    {item.description ? <span className="palette-item-desc">{item.description}</span> : null}
+                    onClick={() => runItem(item)}
+                  >
+                    <span className="palette-item-label">{item.label}</span>
+                    {item.description ? (
+                      <span className="palette-item-desc">{item.description}</span>
+                    ) : null}
                   </button>
                 ))}
               </div>
             );
           })}
         </div>
-        <footer className="command-palette-footer"><span>{t('palette.hint')}</span><kbd>↑</kbd><kbd>↓</kbd><kbd>Enter</kbd></footer>
-      </section>
+        <p className="palette-empty" style={{ paddingBottom: 0 }}>{t('palette.hint')}</p>
+      </div>
     </div>
   );
 }

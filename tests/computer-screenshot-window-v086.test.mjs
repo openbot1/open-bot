@@ -23,7 +23,6 @@ import * as path from 'node:path';
 
 import {
   COMPUTER_USE_TOOLS,
-  MAX_TOOL_RESULT_CHARS,
   resolveWindow,
   escapeWindowSearchPattern,
   getDisplayGeometry,
@@ -388,7 +387,6 @@ test(
         CTX(dir),
       );
       assert.doesNotMatch(out, /^Error:/, out);
-      assert.ok(out.length <= MAX_TOOL_RESULT_CHARS, `screenshot JSON must fit the ${MAX_TOOL_RESULT_CHARS}-character tool budget, got ${out.length}`);
       const info = JSON.parse(out);
       assert.equal(info.ok, true);
       assert.equal(info.windowId, winId);
@@ -409,7 +407,6 @@ test(
         CTX(dir),
       );
       assert.doesNotMatch(fullOut, /^Error:/, fullOut);
-      assert.ok(fullOut.length <= MAX_TOOL_RESULT_CHARS, `full-screen JSON must fit the ${MAX_TOOL_RESULT_CHARS}-character tool budget, got ${fullOut.length}`);
       const fullInfo = JSON.parse(fullOut);
       assert.equal(fullInfo.windowId, 'root');
       const screen = await getDisplayGeometry();

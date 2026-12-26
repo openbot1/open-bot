@@ -120,8 +120,7 @@ test('MemoryV5View có đủ testid: score, metrics, issues, contradictions, run
 test('MemoryView mount tab v5 + renderer types có đủ 3 view v5', () => {
   const memoryView = read(['apps', 'desktop', 'src', 'renderer', 'components', 'MemoryView.tsx']);
   assert.ok(memoryView.includes("import MemoryV5View from './MemoryV5View'"), 'MemoryView chưa import MemoryV5View');
-  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView thiếu factory testid cho v5');
-  assert.ok(memoryView.includes("tabs: ['graph', 'v2', 'v3', 'v5']"), 'Memory Structure thiếu v5');
+  assert.ok(memoryView.includes("data-testid=\"memory-tab-v5\""), 'MemoryView thiếu nút tab v5');
   assert.ok(memoryView.includes('<MemoryV5View '), 'MemoryView chưa render MemoryV5View');
   const types = read(['apps', 'desktop', 'src', 'renderer', 'types.ts']);
   assert.ok(types.includes('MemoryV5HealthView'), 'types thiếu MemoryV5HealthView');

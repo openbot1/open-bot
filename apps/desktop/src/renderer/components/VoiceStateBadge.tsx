@@ -26,8 +26,8 @@ interface Props {
 const STATE_COLORS: Record<VoiceCallState, string> = {
   idle: '#6b7280',
   connecting: '#d48806',
-  listening: '#2E7D4F',
-  speaking: 'var(--text)',
+  listening: '#2e7d32',
+  speaking: '#2563eb',
   interrupted: '#d48806',
   reconnecting: '#d48806',
   degraded: '#c0392b',
