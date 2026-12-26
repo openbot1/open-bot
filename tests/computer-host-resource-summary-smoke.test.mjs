@@ -189,15 +189,53 @@ test('real Electron Computers route renders host resources and responsive access
   await waitFor('!!document.querySelector("[data-testid=\\"computer-host-summary\\"]")'
     + ' && !!document.querySelector("[data-testid=\\"computer-host-cpu\\"]")'
     + ' && !!document.querySelector("[data-testid=\\"computer-host-memory\\"]")',
-  45_000, 'real host probe and CPU/RAM summary cards');
+  45_000, 'real host probe and CPU/RAM metric columns');
+
+  const workspace = await evalJs('(() => {'
+    + 'const root = document.querySelector("[data-testid=\\\"computers-workspace\\\"]");'
+    + 'if (!root) return null;'
+    + 'const sections = [...root.querySelectorAll(".computers-view__section")];'
+    + 'const hero = root.querySelector(".computers-view__hero");'
+    + 'const tableRegions = [...root.querySelectorAll(".computers-view__table-wrap")];'
+    + 'const metricGrid = root.querySelector(".computer-host-summary__grid");'
+    + 'const metricColumns = [...(metricGrid?.querySelectorAll(".computer-host-summary__column") ?? [])];'
+    + 'const backendList = root.querySelector(".computers-view__backend-list");'
+    + 'const backendRows = [...(backendList?.querySelectorAll(":scope > li") ?? [])];'
+    + 'return { heading: root.querySelector("h1")?.textContent.trim() ?? "",'
+    + 'backendListName: backendList?.getAttribute("aria-label") ?? "",'
+    + 'hero: !!hero, liveNote: !!root.querySelector(".computers-view__live-note"),'
+    + 'sections: sections.length,'
+    + 'sectionHeadingsNamed: sections.every((section) => { const id = section.getAttribute("aria-labelledby"); return !!id && !!document.getElementById(id); }),'
+    + 'hasBackendRows: backendRows.length > 0,'
+    + 'backendRowsComplete: backendRows.length > 0 && backendRows.every((row) => !!row.querySelector(".computers-view__backend-heading strong")?.textContent.trim() && !!row.querySelector(".computers-view__backend-status")?.textContent.trim() && !!row.querySelector("p")?.textContent.trim()),'
+    + 'metricColumnCount: metricColumns.length,'
+    + 'metricGridColumns: metricGrid ? getComputedStyle(metricGrid).gridTemplateColumns.trim().split(String.fromCharCode(32)).filter(Boolean).length : 0,'
+    + 'legacyCardMarkupAbsent: !root.querySelector(".computers-view__backend-grid, .computer-host-summary__card"),'
+    + 'tableRegionsNamed: tableRegions.every((region) => region.getAttribute("role") === "region" && region.tabIndex === 0 && !!region.getAttribute("aria-label")),'
+    + 'rootFits: root.scrollWidth <= root.clientWidth };'
+    + '})()');
+  assert.ok(workspace, 'Computers route exposes a dedicated workspace root');
+  assert.ok(workspace.heading.length > 0, 'workspace has a visible page heading');
+  assert.equal(workspace.hero, true, 'workspace has a title and back-navigation hero');
+  assert.equal(workspace.liveNote, true, 'refresh cadence remains visible');
+  assert.ok(workspace.sections >= 4, 'host, backend, plan, queue and allocation surfaces are sectioned');
+  assert.equal(workspace.sectionHeadingsNamed, true, 'each workspace section has an accessible named heading');
+  assert.equal(workspace.hasBackendRows, true, 'backend availability is presented as compact inventory rows');
+  assert.ok(workspace.backendListName.trim(), 'backend inventory list has an explicit accessible name');
+  assert.equal(workspace.backendRowsComplete, true, 'each backend inventory row has a name, availability state and diagnostic detail');
+  assert.equal(workspace.metricColumnCount, 4, 'host diagnostics use four flat resource metric columns');
+  assert.equal(workspace.metricGridColumns, 4, 'desktop host metrics render in four columns');
+  assert.equal(workspace.legacyCardMarkupAbsent, true, 'rejected repeated dashboard-card markup is absent');
+  assert.equal(workspace.tableRegionsNamed, true, 'wide tables remain named and keyboard focusable');
+  assert.equal(workspace.rootFits, true, 'desktop workspace has no horizontal overflow');
 
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
     + 'if (!root) return null;'
-    + 'const identity = root.querySelector(".computer-host-summary__identity h4")?.textContent.trim() ?? "";'
-    + 'const cards = [...root.querySelectorAll(".computer-host-summary__card")];'
+    + 'const identity = root.querySelector(".computer-host-summary__identity h3")?.textContent.trim() ?? "";'
+    + 'const columns = [...root.querySelectorAll(".computer-host-summary__column")];'
     + 'const meters = [...root.querySelectorAll("[role=\\"progressbar\\"]")];'
-    + 'return { identityPresent: identity.length > 0, cardCount: cards.length,'
+    + 'return { identityPresent: identity.length > 0, columnCount: columns.length,'
     + 'cpu: !!root.querySelector("[data-testid=\\"computer-host-cpu\\"]"),'
     + 'memory: !!root.querySelector("[data-testid=\\"computer-host-memory\\"]"),'
     + 'disks: !!root.querySelector("[data-testid=\\"computer-host-disks\\"]"),'
@@ -215,7 +253,7 @@ test('real Electron Computers route renders host resources and responsive access
     + '})()');
   assert.deepEqual(semantics, {
     identityPresent: true,
-    cardCount: 4,
+    columnCount: 4,
     cpu: true,
     memory: true,
     disks: true,
@@ -225,7 +263,7 @@ test('real Electron Computers route renders host resources and responsive access
     freshnessHasProbeTime: true,
     memoryMeter: true,
     metersAccessible: true,
-  }, 'real host probe renders four summary cards and bounded accessible resource meters');
+  }, 'real host probe renders four metric columns and bounded accessible resource meters');
 
   if (process.env.UI_VISUAL_EVIDENCE === '1') {
     await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
@@ -262,7 +300,7 @@ test('real Electron Computers route renders host resources and responsive access
     + 'pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth };'
     + '})()');
   assert.ok(layout && layout.columns === 1, '390px host summary should use one column; got ' + JSON.stringify(layout));
-  assert.equal(layout.gridFits, true, 'host resource cards must fit their grid at 390px: ' + JSON.stringify(layout));
+  assert.equal(layout.gridFits, true, 'host resource metrics must fit their columns at 390px: ' + JSON.stringify(layout));
   assert.equal(layout.summaryFits, true, 'host resource summary must not overflow at 390px: ' + JSON.stringify(layout));
   assert.equal(layout.pageFits, true, 'Computers page must not overflow horizontally at 390px: ' + JSON.stringify(layout));
   await captureVisualEvidence('computer-host-summary-mobile-390.png');
@@ -279,6 +317,7 @@ test('real Electron Computers route renders host resources and responsive access
     + 'return { role: region.getAttribute("role"), tabIndex: region.tabIndex,'
     + 'overflowX: getComputedStyle(region).overflowX,'
     + 'tableWidth: table.getBoundingClientRect().width, regionWidth: region.clientWidth,'
+    + 'scrollWidth: region.scrollWidth, scrollLeft: region.scrollLeft,'
     + 'regionFitsParent: region.getBoundingClientRect().width <= region.parentElement.getBoundingClientRect().width + 1,'
     + 'pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,'
     + 'label: region.getAttribute("aria-label") };'
@@ -290,6 +329,38 @@ test('real Electron Computers route renders host resources and responsive access
   assert.equal(tableLayout.regionFitsParent, true, 'table wrapper must stay within the page width: ' + JSON.stringify(tableLayout));
   assert.equal(tableLayout.pageFits, true, 'narrow Computers page must not overflow: ' + JSON.stringify(tableLayout));
   assert.ok(tableLayout.label, 'table wrapper has an accessible name');
+  assert.ok(tableLayout.scrollWidth > tableLayout.regionWidth,
+    'mobile plan table overflows only inside its own scroll region: ' + JSON.stringify(tableLayout));
+  assert.equal(await evalJs('(() => { const region = document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]");'
+    + 'if (!region) return false; region.scrollLeft = 0; region.focus(); return document.activeElement === region; })()'),
+    true, 'the narrow plan table scroll region receives real keyboard focus');
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35,
+  });
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35,
+  });
+  await waitFor('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]")?.scrollLeft > 0',
+    3_000, 'keyboard End scrolls the focused table region horizontally');
+  const keyboardScrollLeft = await evalJs('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]")?.scrollLeft ?? 0');
+  assert.ok(keyboardScrollLeft > 0, 'keyboard navigation actually changes the region scroll position');
+  const planActionSpacing = await evalJs('(() => {'
+    + 'const region = document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]");'
+    + 'const action = document.querySelector("[data-testid=\\\"computers-plan-create\\\"]");'
+    + 'if (!region || !action) return null;'
+    + 'const regionRect = region.getBoundingClientRect();'
+    + 'const actionRect = action.getBoundingClientRect();'
+    + 'return { regionBottom: regionRect.bottom, actionTop: actionRect.top,'
+    + 'gap: actionRect.top - regionRect.bottom, display: getComputedStyle(action).display };'
+    + '})()');
+  assert.ok(planActionSpacing && planActionSpacing.gap >= 8,
+    'the create action must sit below the table and its horizontal scrollbar: ' + JSON.stringify(planActionSpacing));
+  assert.equal(planActionSpacing.display, 'block', 'the action begins on its own line below the scroll region');
   await evalJs('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]").scrollIntoView({ block: "center" })');
+  await evalJs('(() => { const region = document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]"); if (!region) return false; region.scrollLeft = 0; return true; })()');
+  await waitFor('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]")?.scrollLeft === 0',
+    3_000, 'restore the first plan-table column before the phone screenshot');
+  const captureScrollLeft = await evalJs('document.querySelector("[data-testid=\\\"computers-plan-table-wrap\\\"]")?.scrollLeft ?? -1');
+  assert.equal(captureScrollLeft, 0, 'the phone screenshot shows the complete plan table from its first column');
   await captureVisualEvidence('computer-host-summary-mobile-plan-table-390.png');
 });

@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
+import { processGroupExists, signalAppProcessTree as signalHarnessProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -210,42 +211,32 @@ app.whenReady().then(() => {
   await connectCdp();
 }
 
-function waitForExit(proc, timeoutMs) {
-  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const onExit = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    const timer = setTimeout(() => {
-      proc.off('exit', onExit);
-      resolve(false);
-    }, timeoutMs);
-    proc.once('exit', onExit);
-    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
-  });
-}
-
-function signalHarnessProcessTree(proc, signal) {
-  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
-  try {
-    if (process.platform === 'win32') process.kill(proc.pid, signal);
-    else process.kill(-proc.pid, signal);
-  } catch {
-    try { proc.kill(signal); } catch { /* the process may already be gone */ }
-  }
-}
-
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
+  for (const [id, handler] of pending) {
+    handler({ error: { message: 'CDP session closed during Memory UI teardown (' + id + ')' } });
+  }
   pending.clear();
   if (!child) return;
   const proc = child;
   child = null;
+  const pid = proc.pid;
   signalHarnessProcessTree(proc, 'SIGTERM');
-  if (!(await waitForExit(proc, 5_000))) {
+  let [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
     signalHarnessProcessTree(proc, 'SIGKILL');
-    await waitForExit(proc, 5_000);
+    [leaderExited, groupExited] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+  }
+  if (!leaderExited || !groupExited) {
+    throw new Error('Memory UI Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+      'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+      '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
   }
 }
 
@@ -377,11 +368,16 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  let teardownComplete = false;
+  try {
+    await quitApp();
+    teardownComplete = true;
+  } finally {
+    if (teardownComplete) fs.rmSync(tmpDir, { recursive: true, force: true });
+    else console.error('[Memory UI Electron] preserving temporary profile because process-tree teardown did not complete: ' + tmpDir);
+  }
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
-
 test('renderer: MemoryView — liệt kê + status, tìm kiếm lọc, sửa inline, xoá 2 bước, xuất JSON', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMemory()`), true, 'mounting MemoryView ok');
   await waitFor(bodyHas('Trí nhớ dài hạn'), 10_000, 'MemoryView title');
