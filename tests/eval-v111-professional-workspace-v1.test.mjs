@@ -230,12 +230,12 @@ test('Harbor Eval exposes a named primary main landmark', () => {
 });
 
 test('Harbor task and profile catalogs are wired through sender-guarded main IPC and typed preload', () => {
-  assert.match(MAIN, /import \{ AgentProfileStore, builtinHarborTasks \} from '@open-bot\/core';/);
+  assert.match(MAIN, /import \{ AgentProfileStore, builtinHarborTasks, sanitizeRunLogString \} from '@open-bot\/core';/);
   assert.match(MAIN, /function registerMainWindowIpcHandler\([\s\S]*?assertTrustedMainWindowIpcSender\(event, mainWindow, expectedMainRendererUrl\(\), channel\)/);
   assert.match(MAIN, /registerMainWindowIpcHandler\('evalV111:listTasks',[\s\S]*?builtinHarborTasks\(\)\.map\(\(task\) => \(\{/);
   assert.match(MAIN, /tests: Object\.entries\(task\.meta\.testWeights\)\.map\(\(\[name, weight\]\) => \(\{ name, weight \}\)\)/);
   assert.ok(MAIN.includes("import { summarizeEvalV111ProfileCatalog } from './evalV111CatalogSummary';"));
-  assert.match(MAIN, /registerMainWindowIpcHandler\('evalV111:listProfiles', \(\) =>\s*summarizeEvalV111ProfileCatalog\(new AgentProfileStore\(app\.getPath\('userData'\)\)\.list\(\)\),\s*\);/);
+  assert.match(MAIN, /registerMainWindowIpcHandler\('evalV111:listProfiles', \(\) =>\s*summarizeEvalV111ProfileCatalog\(\s*new AgentProfileStore\(app\.getPath\('userData'\)\)\.list\(\),\s*sanitizeRunLogString,\s*\),\s*\);/);
   assert.match(PROFILE_SUMMARY, /MAX_EVAL_V111_PROFILE_COUNT = 100/);
   assert.match(PROFILE_SUMMARY, /MAX_PROFILE_DESCRIPTION_LENGTH = 2_000/);
   assert.match(PROFILE_SUMMARY, /profile count exceeds the renderer contract/);
