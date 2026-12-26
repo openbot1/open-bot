@@ -6,7 +6,7 @@
  * - Tool ghi file + ok → tự suy ra `file.change` (path từ args).
  * - Tool build + lỗi → tự suy ra `compile.error` (dòng lỗi đầu tiên).
  * - Secret trong prompt/output/tool args KHÔNG vào log: key secret →
- *   '<redacted>', `sk-…` → redact, tool args chỉ giữ tên key.
+ *   '<redacted>', provider `sk-…` và GitHub `ghp_…`/`github_pat_…` → redact, tool args chỉ giữ tên key.
  * - complete/fail/abort: chỉ lần đầu có hiệu lực, ghi đúng event kết thúc.
  * - record() không throw khi store lỗi (droppedEvents tăng).
  * - pause/resume qua recorder đóng/mở gate.
@@ -28,10 +28,10 @@ function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-runlog-recorder-'));
 }
 
-function makeRecorder(runId = 'run-1') {
+function makeRecorder(runId = 'run-1', title) {
   const dir = tmpDir();
   const store = new RunLogStore({ logDir: path.join(dir, 'run-logs') });
-  const recorder = new RunLogRecorder({ runId, botId: 'bot-1', store, model: 'm', maxSteps: 5 });
+  const recorder = new RunLogRecorder({ runId, botId: 'bot-1', store, model: 'm', maxSteps: 5, ...(title !== undefined ? { title } : {}) });
   return { dir, store, recorder };
 }
 
@@ -107,8 +107,10 @@ test('recorder: tool không phải build/file thì không suy ra event phụ', (
   assert.equal(store.queryRun('run-1', { types: ['compile.error'] }).total, 0);
 });
 
-test('recorder: secret không vào log — prompt, output, key args đều redact', () => {
-  const { store, recorder } = makeRecorder();
+test('recorder: secret không vào log — prompt, output, key args và run title đều redact', () => {
+  const githubToken = 'ghp_' + 'a'.repeat(36);
+  const fineGrainedToken = 'github_pat_11AA' + 'b'.repeat(40);
+  const { store, recorder } = makeRecorder('run-1', `Release audit ${githubToken} ${fineGrainedToken}`);
   recorder.recordPrompt('dùng key sk-abcdefgh12345678 để gọi API, password=hunter2');
   recorder.recordModelResponse({
     step: 0,
@@ -123,6 +125,11 @@ test('recorder: secret không vào log — prompt, output, key args đều redac
   assert.ok(!jsonl.includes('sk-secret-value'), 'value của tool args không bao giờ vào log');
   assert.ok(!jsonl.includes('abcdefghij123456'), 'Bearer token phải bị redact');
   assert.ok(!jsonl.includes('sk-xyz123456789'), 'key trong output phải bị redact');
+  assert.ok(!jsonl.includes(githubToken), 'GitHub classic PAT trong run title không được ghi vào JSONL');
+  assert.ok(!jsonl.includes(fineGrainedToken), 'GitHub fine-grained PAT trong run title không được ghi vào JSONL');
+  const metaTitle = store.meta('run-1').title;
+  assert.ok(!metaTitle.includes(githubToken) && !metaTitle.includes(fineGrainedToken), 'run metadata trả về không giữ GitHub token');
+  assert.ok(metaTitle.includes('<redacted>'), 'run metadata thay token bằng marker');
   assert.ok(jsonl.includes('<redacted>'), 'phải có marker redact');
   // Tên key args vẫn được giữ (chỉ value bị bỏ).
   const modelEvent = store.queryRun('run-1', { types: ['model.response'] }).events[0];
