@@ -10,7 +10,8 @@ const CSS = readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/styles.css')
 const LOCALES = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
 
 test('composer keeps Enter and Shift+Enter guidance visible and associated with the textarea', () => {
-  const input = CHAT.indexOf('aria-describedby="chat-send-shortcut-hint"');
+  const input = CHAT.indexOf('data-testid="chat-composer-textarea"');
+  assert.match(CHAT, /data-testid="chat-composer-textarea"[\s\S]*?aria-describedby="chat-send-shortcut-hint"/);
   const hint = CHAT.indexOf('id="chat-send-shortcut-hint"');
   assert.ok(input >= 0 && hint > input, 'the textarea references the persistent help rendered in its composer');
   assert.match(CHAT, /data-testid="chat-send-shortcut-hint"[\s\S]*?\{t\('chat\.sendShortcutHint'\)\}/);
