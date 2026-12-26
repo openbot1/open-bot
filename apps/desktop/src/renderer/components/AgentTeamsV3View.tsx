@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useLocale, useT } from '../i18n/useT';
+import { redactRunReplayValue } from './runReplayRedaction';
 import './AgentTeamsV3View.css';
 
 type DashboardRecord = Record<string, unknown>;
@@ -424,7 +425,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
     <main className="panel teams-v3-workspace" data-testid="teams-v3-workspace" aria-labelledby="teams-v3-title" aria-busy={loading}>
       <header className="teams-v3-header">
         <div className="teams-v3-heading">
-          <p className="teams-v3-eyebrow">{t('teamsV3.leadMode')}</p>
+          <p className="teams-v3-eyebrow">{t('teamsV3.workspaceEyebrow')}</p>
           <h2 id="teams-v3-title" className="teams-v3-title">{t('teamsV3.title')}</h2>
         </div>
         <div className="teams-v3-header-actions">
@@ -459,7 +460,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
         <section className="teams-v3-empty" data-testid="teams-v3-empty">
           <span className="teams-v3-empty-mark" aria-hidden="true">T3</span>
           <h3>{t('teamsV3.empty')}</h3>
-          <p>{t('teamsV3.emptyHint')}</p>
+          <p>{t('teamsV3.emptyDashboardHint')}</p>
           <p className="teams-v3-empty-note">
             {t('teamsV3.costWarning')} {t('teamsV3.oneTeamPerSession')} {t('teamsV3.noSubTeams')}
           </p>
@@ -541,7 +542,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
               <section className="teams-v3-section" aria-labelledby="teams-v3-roster-title">
                 <div className="teams-v3-section-heading">
                   <div>
-                    <p className="teams-v3-eyebrow">{t('teamsV3.leadMode')}</p>
+                    <p className="teams-v3-eyebrow">{t('teamsV3.rosterEyebrow')}</p>
                     <h4 id="teams-v3-roster-title">{t('teamsV3.teammateStatus')}</h4>
                   </div>
                   <span className="teams-v3-count">{selected.leadBoard.length}</span>
@@ -626,7 +627,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                           {pane.logLines.slice(-5).map((line) => line.line).join('\n')}
                         </pre>
                       ) : (
-                        <p className="teams-v3-pane-empty">{t('teamsV3.emptyHint')}</p>
+                        <p className="teams-v3-pane-empty">{t('teamsV3.emptyPaneLog')}</p>
                       )}
                     </article>
                   ))}
@@ -657,7 +658,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="teams-v3-section-empty">{t('teamsV3.emptyHint')}</p>
+                  <p className="teams-v3-section-empty">{t('teamsV3.emptyChallenges')}</p>
                 )}
               </section>
 
@@ -684,7 +685,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                     ))}
                   </ol>
                 ) : (
-                  <p className="teams-v3-section-empty">{t('teamsV3.emptyHint')}</p>
+                  <p className="teams-v3-section-empty">{t('teamsV3.emptyActivity')}</p>
                 )}
               </section>
 
@@ -703,12 +704,12 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                         <strong>{session.teamName}</strong>
                         <span className="teams-v3-status" data-status={session.status}>{statusLabel(session.status, teamStatusLabels)}</span>
                         <small>{session.totalWaves > 0 ? `${t('teamsV3.wave')} ${session.currentWave + 1}/${session.totalWaves} · ` : `${t('teamsV3.noWaves')} · `}{session.tasksDone}/{session.tasksTotal} {t('teamsV3.tasks')}</small>
-                        <code>{session.sessionId}</code>
+                        <code>{String(redactRunReplayValue(session.sessionId, 'sessionId'))}</code>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="teams-v3-section-empty">{t('teamsV3.emptyHint')}</p>
+                  <p className="teams-v3-section-empty">{t('teamsV3.emptySessions')}</p>
                 )}
               </section>
 
