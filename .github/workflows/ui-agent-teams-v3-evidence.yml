@@ -4,6 +4,13 @@ on:
   pull_request:
     branches: ["**"]
     paths:
+      - "apps/desktop/src/main/main.ts"
+      - "apps/desktop/src/main/preload.ts"
+      - "apps/desktop/src/renderer/components/runReplayRedaction.ts"
+      - "apps/desktop/src/renderer/global.d.ts"
+      - "apps/desktop/src/renderer/i18n/locales/*.json"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/run-replay-secret-redaction.test.mjs"
       - "apps/desktop/src/renderer/components/AgentTeamsV3View.tsx"
       - "apps/desktop/src/renderer/components/AgentTeamsV3View.css"
       - "tests/fixtures/agent-teams-v3-professional-v1-harness.tsx"
