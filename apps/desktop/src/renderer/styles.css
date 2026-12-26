@@ -2207,3 +2207,11 @@ progress::-moz-progress-bar { background: var(--accent); }
   overflow-wrap: anywhere;
   user-select: none;
 }
+
+
+/* Keep phone inspector clearance with the persistent composer help. */
+@media (max-width: 720px) {
+  .chat-workbench-main .chat-input textarea {
+    min-height: 54px;
+  }
+}
