@@ -61,7 +61,7 @@ test('run-log sanitizer redacts common credentials, JWTs, URI userinfo and priva
     'Authorization: Bearer bearer-secret-value',
     secrets[13],
     'aws_secret_access_key=' + secrets[14],
-    '-----BEGIN RSA PRIVATE KEY-----\\n' + secrets[15] + '\\n-----END RSA PRIVATE KEY-----',
+    '-----BEGIN RSA PRIVATE KEY-----\n' + secrets[15] + '\n-----END RSA PRIVATE KEY-----',
     'https://alice:' + secrets[16] + '@example.test/repository',
   ].join(' ');
   const safe = sanitizeRunLogString(source);
