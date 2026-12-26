@@ -165,6 +165,11 @@ jobs:
           tests/fleet-console-audit-lock-contention-v1.test.mjs
           tests/fleet-workspace-file-write-audit-v1.test.mjs
 
+      # Prove that stop intent and OS process termination both wait behind the
+      # shared audit lease when another process owns it.
+      - name: Fleet service stop waits for audit lease before signaling worker
+        run: node --test tests/fleet-stop-service-audit-lock-contention-v1.test.mjs
+
       # This Darwin override test must remain safe on an actual macOS runner.
       - name: Verify iMessage platform override is side-effect free
         if: runner.os == 'macOS'
