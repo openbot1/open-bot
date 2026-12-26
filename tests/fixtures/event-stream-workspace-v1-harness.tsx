@@ -9,7 +9,7 @@ const pausedRunId = 'run-stream-paused-003';
 
 const runs = [
   {
-    runId: selectedRunId, botId: 'bot-workbench', title: 'Production workbench review',
+    runId: selectedRunId, botId: 'bot-workbench', title: 'ghp_abcdefghijklmnopqrstuvwxyz123456',
     status: 'running', startedAt: new Date(baseTime).toISOString(), eventCount: 7,
     lastSeq: 7, toolCalls: 1, fileChanges: 1, errors: 0,
   },

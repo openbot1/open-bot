@@ -6,7 +6,7 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useLocale, useT } from '../i18n/useT';
-import { redactRunReplayPayload } from './runReplayRedaction';
+import { redactRunReplayPayload, redactRunReplayValue } from './runReplayRedaction';
 import { eventPayloadPreview, eventTone, formatEventTimestamp } from './eventStreamPresentation';
 import './EventStreamView.css';
 
@@ -225,7 +225,7 @@ export default function EventStreamView({ onBack }: Props) {
                   aria-pressed={selected}
                   onClick={() => toggleRun(run.runId)}
                 >
-                  <span className="event-stream-run-chip__title">{run.title ?? t('eventStream.unnamedRun')}</span>
+                  <span className="event-stream-run-chip__title">{run.title === undefined ? t('eventStream.unnamedRun') : String(redactRunReplayValue(run.title))}</span>
                   <span className="event-stream-run-chip__meta">
                     {runStatusLabel(t, run.status)} · {run.eventCount}
                   </span>

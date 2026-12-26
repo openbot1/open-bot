@@ -302,6 +302,8 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
   assert.equal(await evalJs('document.querySelectorAll("[data-testid=event-stream-event]").length'), 13);
   assert.equal(await evalJs('["run-stream-active-001", "run-stream-completed-002", "run-stream-paused-003"].some((id) => document.documentElement.innerHTML.includes(id))'), false, 'internal run identifiers must not appear in rendered DOM text or attributes');
   assert.equal(await evalJs('document.querySelector("[data-testid=event-stream-event]")?.getAttribute("data-event-type")'), 'run.completed', 'the newest event is presented first');
+  assert.equal(await evalJs('document.querySelector("[data-testid=event-stream-run-chip] .event-stream-run-chip__title")?.textContent'), '<redacted>', 'user-originated run title is redacted before display');
+  assert.equal(await evalJs('document.documentElement.innerHTML.includes("ghp_abcdefghijklmnopqrstuvwxyz123456")'), false, 'raw GitHub-token run title never enters the rendered DOM');
   assert.ok(await evalJs('document.querySelector("[data-testid=event-stream-view]")?.textContent.includes("Production workbench review")'));
   assert.ok(await evalJs('Array.from(document.querySelectorAll("[data-testid=event-stream-overview] .event-stream-metric__value")).some((value) => value.textContent.replace(/[^0-9]/g, "").includes("1210"))'), 'token count is rendered with locale-aware digit grouping');
 
