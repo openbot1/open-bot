@@ -28,6 +28,7 @@ test('Run Replay announces settled event counts and connects pagination to the e
   assert.match(VIEW, /<ol className="run-replay-event-list" id="run-replay-event-list">/);
   assert.match(VIEW, /aria-controls="run-replay-event-list"/);
   assert.match(VIEW, /aria-busy=\{loading \|\| loadingMore\}/);
+  assert.match(VIEW, /className="run-replay-load-more">[\s\S]*?<button[\s\S]*?aria-controls="run-replay-event-list"[\s\S]*?disabled=\{loadingMore\}/);
 });
 
 test('Incremental loading is announced outside the busy timeline subtree', () => {
