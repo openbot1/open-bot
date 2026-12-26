@@ -38,8 +38,8 @@ const TOKEN_COUNT_KEYS = new Set([
   'outputTokens',
   'tokensUsed',
   'totalTokens',
-  // v1.04 (Đội T4): số token trước/sau nén của marker \`run.compacted\`
-  // — trước đây regex secret (\`token\`) redact nhầm hai key này thành
+  // v1.04 (Đội T4): số token trước/sau nén của marker `run.compacted`
+  // — trước đây regex secret (`token`) redact nhầm hai key này thành
   // '<redacted>', khiến marker nén mất số đo token trên đĩa.
   'tokensBefore',
   'tokensAfter',
