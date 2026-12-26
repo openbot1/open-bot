@@ -8229,6 +8229,7 @@
   "teamsV3.waveReady": "reclamable",
   "teamsV3.waveStatus": "Estado del wave",
   "teamsV3.waves": "Waves",
+  "teamsV3.noWaves": "Aún no hay waves",
   "telemetry.meanLatency": "Latencia media",
   "telemetry.otlpDisabled": "La exportación OTLP está desactivada",
   "telemetry.otlpEnabled": "La exportación OTLP está activada (solo colector local)",

@@ -8229,6 +8229,7 @@
   "teamsV3.waveReady": "được claim",
   "teamsV3.waveStatus": "Trạng thái wave",
   "teamsV3.waves": "Waves",
+  "teamsV3.noWaves": "Chưa có wave nào",
   "telemetry.meanLatency": "Độ trễ trung bình",
   "telemetry.otlpDisabled": "OTLP export đang tắt",
   "telemetry.otlpEnabled": "OTLP export đang bật (chỉ collector local)",

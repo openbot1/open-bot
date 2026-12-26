@@ -557,7 +557,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       </div>
                       {member.currentTaskTitle && <p>{member.currentTaskTitle}</p>}
                       <div className="teams-v3-member-meta">
-                        {member.currentWave !== undefined && <span>{t('teamsV3.wave')} {member.currentWave + 1}</span>}
+                        {selected.waves.length > 0 && member.currentWave !== undefined && <span>{t('teamsV3.wave')} {member.currentWave + 1}</span>}
                         {member.unreadMessages > 0 && <span>{member.unreadMessages} {t('teamsV2.unread')}</span>}
                         {member.openChallenges > 0 && <span>{member.openChallenges} {t('teamsV3.challenge')}</span>}
                       </div>
@@ -569,12 +569,13 @@ export default function AgentTeamsV3View({ onBack }: Props) {
               <section className="teams-v3-section" aria-labelledby="teams-v3-waves-title">
                 <div className="teams-v3-section-heading">
                   <div>
-                    <p className="teams-v3-eyebrow">{t('teamsV3.currentWave')} {selected.currentWaveIndex + 1}/{selected.waves.length}</p>
+                    <p className="teams-v3-eyebrow">{selected.waves.length > 0 ? `${t('teamsV3.currentWave')} ${selected.currentWaveIndex + 1}/${selected.waves.length}` : t('teamsV3.waves')}</p>
                     <h4 id="teams-v3-waves-title">{t('teamsV3.waves')}</h4>
                   </div>
                   <span className="teams-v3-count">{selected.waves.length}</span>
                 </div>
-                <ol className="teams-v3-waves">
+                {selected.waves.length > 0 ? (
+                  <ol className="teams-v3-waves">
                   {selected.waves.map((wave) => {
                     const maximum = Math.max(wave.taskIds.length, 1);
                     const closed = Math.min(Math.max(wave.closedCount, 0), maximum);
@@ -595,7 +596,10 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       </li>
                     );
                   })}
-                </ol>
+                  </ol>
+                ) : (
+                  <p className="teams-v3-section-empty">{t('teamsV3.noWaves')}</p>
+                )}
               </section>
 
               <section className="teams-v3-section" aria-labelledby="teams-v3-panes-title">
@@ -698,7 +702,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       <li className="teams-v3-session" key={session.sessionId}>
                         <strong>{session.teamName}</strong>
                         <span className="teams-v3-status" data-status={session.status}>{statusLabel(session.status, teamStatusLabels)}</span>
-                        <small>{t('teamsV3.wave')} {session.currentWave + 1}/{session.totalWaves} · {session.tasksDone}/{session.tasksTotal} {t('teamsV3.tasks')}</small>
+                        <small>{session.totalWaves > 0 ? `${t('teamsV3.wave')} ${session.currentWave + 1}/${session.totalWaves} · ` : `${t('teamsV3.noWaves')} · `}{session.tasksDone}/{session.tasksTotal} {t('teamsV3.tasks')}</small>
                         <code>{session.sessionId}</code>
                       </li>
                     ))}

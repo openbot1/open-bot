@@ -8229,6 +8229,7 @@
   "teamsV3.waveReady": "可认领",
   "teamsV3.waveStatus": "Wave 状态",
   "teamsV3.waves": "Waves",
+  "teamsV3.noWaves": "暂无 Wave",
   "telemetry.meanLatency": "平均延迟",
   "telemetry.otlpDisabled": "OTLP 导出已关闭",
   "telemetry.otlpEnabled": "OTLP 导出已开启（仅本地收集器）",

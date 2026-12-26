@@ -240,7 +240,7 @@ const TEAM_V3_LABEL_KEYS = [
   'teamsV3.teamDissolved', 'teamsV3.teamPaused', 'teamsV3.teammateBlocked',
   'teamsV3.teammateDone', 'teamsV3.teammateFailed', 'teamsV3.teammateIdle',
   'teamsV3.teammateWaiting', 'teamsV3.teammateWorking', 'teamsV3.tokenUnit',
-  'teamsV3.waveActive', 'teamsV3.wavePending',
+  'teamsV3.waveActive', 'teamsV3.wavePending', 'teamsV3.noWaves',
 ];
 
 test('Agent Teams cost metric localizes its token unit in every bundled locale', () => {
@@ -346,6 +346,14 @@ test('Agent Teams v3 localizes persisted status and activity enums in every bund
       assert.ok(messages[key].trim().length > 0, locale + ' has an empty ' + key);
     }
   }
+});
+
+
+test('Agent Teams empty wave collections render a localized empty state instead of a synthetic 1/0 index', () => {
+  assert.match(source, /selected\\.waves\\.length > 0/);
+  assert.match(source, /member\\.currentWave !== undefined/);
+  assert.match(source, /session\\.totalWaves > 0 \\?/);
+  assert.ok(source.includes("t('teamsV3.noWaves')"));
 });
 
 test('Agent Teams v3 renders translated enum labels instead of raw storage values', () => {

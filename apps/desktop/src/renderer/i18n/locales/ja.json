@@ -8229,6 +8229,7 @@
   "teamsV3.waveReady": "取得可能",
   "teamsV3.waveStatus": "Wave の状態",
   "teamsV3.waves": "Waves",
+  "teamsV3.noWaves": "Wave はまだありません",
   "telemetry.meanLatency": "平均レイテンシ",
   "telemetry.otlpDisabled": "OTLP エクスポートはオフです",
   "telemetry.otlpEnabled": "OTLP エクスポートはオンです（ローカルコレクターのみ）",
