@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { sanitizeRunLogString } from '@open-bot/core';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = readFileSync(
@@ -15,6 +16,7 @@ const compiled = ts.transpileModule(SOURCE, {
 }).outputText;
 const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
 const { summarizeEvalV111ProfileCatalog } = await import(moduleUrl);
+const summarize = (value) => summarizeEvalV111ProfileCatalog(value, sanitizeRunLogString);
 
 function profile(overrides = {}) {
   return {
@@ -36,7 +38,7 @@ function profile(overrides = {}) {
 }
 
 test('profile summaries keep only the read-only renderer contract and omit private fields', () => {
-  const result = summarizeEvalV111ProfileCatalog([profile()]);
+  const result = summarize([profile()]);
   assert.deepEqual(result, [{
     id: 'profile-one',
     label: 'Coding',
@@ -54,14 +56,36 @@ test('profile summaries keep only the read-only renderer contract and omit priva
   assert.equal(JSON.stringify(result).includes('builtin'), false);
 });
 
+test('user-authored profile display fields redact credentials before IPC projection', () => {
+  const githubToken = 'github_pat_' + 'x'.repeat(40);
+  const urlCredential = 'https://alice:private-password@example.test/repo';
+  const result = summarize([profile({
+    label: 'Research ' + githubToken,
+    description: 'Use ' + urlCredential + ' and Bearer ' + 'z'.repeat(32),
+    provider: 'provider-' + githubToken,
+    model: 'model-' + githubToken,
+    tools: ['safe_tool', 'token=' + 'q'.repeat(40)],
+  })])[0];
+
+  const serialized = JSON.stringify(result);
+  for (const secret of [githubToken, 'alice:private-password', 'private-password', 'z'.repeat(32), 'q'.repeat(40)]) {
+    assert.equal(serialized.includes(secret), false, 'profile display projection leaked ' + secret);
+  }
+  assert.match(result.label, /<redacted>/);
+  assert.match(result.description, /<redacted>/);
+  assert.match(result.provider, /<redacted>/);
+  assert.match(result.model, /<redacted>/);
+  assert.match(result.tools[1], /<redacted>/);
+});
+
 test('an intentionally empty profile catalog is accepted', () => {
-  assert.deepEqual(summarizeEvalV111ProfileCatalog([]), []);
+  assert.deepEqual(summarize([]), []);
 });
 
 test('over-count and malformed catalogs fail closed instead of silently truncating', () => {
-  assert.throws(() => summarizeEvalV111ProfileCatalog(new Array(101).fill(profile())), /count exceeds/);
-  assert.throws(() => summarizeEvalV111ProfileCatalog(null), /must be an array/);
-  assert.throws(() => summarizeEvalV111ProfileCatalog([null]), /invalid or oversized profile/);
+  assert.throws(() => summarize(new Array(101).fill(profile())), /count exceeds/);
+  assert.throws(() => summarize(null), /must be an array/);
+  assert.throws(() => summarize([null]), /invalid or oversized profile/);
 });
 
 test('all profile text fields are bounded to the renderer contract', () => {
@@ -76,21 +100,21 @@ test('all profile text fields are bounded to the renderer contract', () => {
     profile({ turnBudget: 0 }),
     profile({ enabled: 'true' }),
   ]) {
-    assert.throws(() => summarizeEvalV111ProfileCatalog([value]), /invalid or oversized profile/);
+    assert.throws(() => summarize([value]), /invalid or oversized profile/);
   }
 });
 
 test('duplicate profile IDs, duplicate tools and oversized tool names fail closed', () => {
   assert.throws(
-    () => summarizeEvalV111ProfileCatalog([profile({ tools: ['x'.repeat(129)] })]),
+    () => summarize([profile({ tools: ['x'.repeat(129)] })]),
     /invalid, oversized or duplicate tool name/,
   );
   assert.throws(
-    () => summarizeEvalV111ProfileCatalog([profile(), profile({ label: 'Another' })]),
+    () => summarize([profile(), profile({ label: 'Another' })]),
     /duplicate profile ID/,
   );
   assert.throws(
-    () => summarizeEvalV111ProfileCatalog([profile({ tools: ['read_file', 'read_file'] })]),
+    () => summarize([profile({ tools: ['read_file', 'read_file'] })]),
     /invalid, oversized or duplicate tool name/,
   );
 });
