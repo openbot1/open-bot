@@ -233,17 +233,23 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'persistent Enter / Shift+Enter guidance to render below the composer',
   );
   const shortcutHint = await evalJsStrict(`(() => {
-    const input = document.querySelector('[data-testid="chat-composer-textarea"]');
     const hint = document.querySelector('[data-testid="chat-send-shortcut-hint"]');
+    const composer = hint?.closest('.composer-box');
+    const input = composer?.querySelector('textarea');
+    const describedBy = input?.getAttribute('aria-describedby') ?? null;
     return {
       visible: !!hint && hint.getClientRects().length > 0,
       text: hint?.textContent?.trim() ?? '',
-      described: input?.getAttribute('aria-describedby')?.split(/\s+/).includes('chat-send-shortcut-hint') ?? false,
+      inputFound: !!input,
+      inputTestId: input?.getAttribute('data-testid') ?? null,
+      describedBy,
+      described: describedBy?.split(/\s+/).includes('chat-send-shortcut-hint') ?? false,
+      composerTextareas: composer?.querySelectorAll('textarea').length ?? 0,
     };
   })()`);
   assert.equal(shortcutHint.visible, true, 'shortcut guidance is visibly rendered in the real composer');
   assert.match(shortcutHint.text, /Enter.*Shift\+Enter/s, 'shortcut text covers send and newline behavior');
-  assert.equal(shortcutHint.described, true, 'the textarea references its persistent shortcut help');
+  assert.equal(shortcutHint.described, true, 'the composer textarea references its persistent shortcut help: ' + JSON.stringify(shortcutHint));
 
   // --- Workbench shell: persistent primary navigation + functional tool directory. ---
   assert.equal(await evalJsStrict(`!!document.querySelector('[data-testid="app-shell"]')`), true, 'desktop app shell has its stable root selector');
