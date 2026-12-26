@@ -52,7 +52,7 @@ test('Existing read-only IPC contract, bounded result size and newest-first wind
   assert.ok(VIEW.includes("t('eventStream.unnamedRun')"), 'untitled runs use a localized, descriptive fallback');
   assert.ok(VIEW.includes('eventPayloadPreview(redactRunReplayPayload(event.payload))'));
   assert.ok(VIEW.includes("import { redactRunReplayPayload, redactRunReplayValue } from './runReplayRedaction';"));
-  assert.match(VIEW, /redactRunReplayValue\\(run\\.title\\)/, 'run titles derived from user prompts are display-redacted');
+  assert.ok(VIEW.includes('redactRunReplayValue(run.title)'), 'run titles derived from user prompts are display-redacted');
   assert.ok(VIEW.includes("t('eventStream.errorsShort')"), 'per-bucket errors remain visibly counted');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*color:\s*var\(--text\)/s, 'per-bucket error text uses the high-contrast foreground token');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*text-decoration-color:\s*var\(--danger\)/s, 'danger remains a non-text decorative cue');
