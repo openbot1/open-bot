@@ -36,16 +36,39 @@ function makeRecorder(runId = 'run-1') {
   return { dir, store, recorder };
 }
 
-test('run-log sanitizer redacts GitHub PATs and URI userinfo', () => {
-  const githubPat = 'github_pat_' + 'g'.repeat(40);
-  const classicPat = 'ghp_' + 'h'.repeat(36);
-  const source = 'PAT ' + githubPat + ' / ' + classicPat
-    + ' URL https://alice:private-url-password@example.test/repository';
+test('run-log sanitizer redacts common credentials, JWTs, URI userinfo and private keys', () => {
+  const secrets = [
+    'github_pat_' + 'g'.repeat(40),
+    'ghp_' + 'h'.repeat(36),
+    'glpat-' + 'l'.repeat(28),
+    'xoxb-' + 's'.repeat(16),
+    'sk_live_' + 't'.repeat(30),
+    'AIza' + 'a'.repeat(35),
+    'npm_' + 'n'.repeat(24),
+    'AKIA' + 'A'.repeat(16),
+    'ASIA' + 'B'.repeat(16),
+    'hf_' + 'f'.repeat(24),
+    'pypi-' + 'p'.repeat(24),
+    'dckr_pat_' + 'd'.repeat(24),
+    'SG.' + 's'.repeat(20) + '.' + 't'.repeat(20),
+    'eyJ' + 'a'.repeat(20) + '.' + 'b'.repeat(20) + '.' + 'c'.repeat(20),
+    'aws-secret-access-value',
+    'private-key-material',
+    'private-url-password',
+  ];
+  const source = [
+    ...secrets.slice(0, 13),
+    'Authorization: Bearer bearer-secret-value',
+    secrets[13],
+    'aws_secret_access_key=' + secrets[14],
+    '-----BEGIN RSA PRIVATE KEY-----\\n' + secrets[15] + '\\n-----END RSA PRIVATE KEY-----',
+    'https://alice:' + secrets[16] + '@example.test/repository',
+  ].join(' ');
   const safe = sanitizeRunLogString(source);
-  assert.equal(safe.includes(githubPat), false);
-  assert.equal(safe.includes(classicPat), false);
-  assert.equal(safe.includes('alice:private-url-password'), false);
-  assert.equal(safe.includes('private-url-password'), false);
+  for (const secret of [...secrets, 'bearer-secret-value', 'alice:private-url-password']) {
+    assert.equal(safe.includes(secret), false, 'run-log sanitizer leaked ' + secret);
+  }
+  assert.ok(safe.includes('<redacted>'));
   assert.match(safe, /https:\/\/<redacted>@example\.test/);
 });
 
