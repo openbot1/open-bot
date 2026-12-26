@@ -110,7 +110,24 @@ test('recorder: tool không phải build/file thì không suy ra event phụ', (
 test('recorder: secret không vào log — prompt, output, key args và run title đều redact', () => {
   const githubToken = 'ghp_' + 'a'.repeat(36);
   const fineGrainedToken = 'github_pat_11AA' + 'b'.repeat(40);
-  const { store, recorder } = makeRecorder('run-1', `Release audit ${githubToken} ${fineGrainedToken}`);
+  const credentials = [
+    'glpat-' + 'c'.repeat(28), 'xoxb-' + 'd'.repeat(24), 'xapp-' + 'e'.repeat(24),
+    'sk_live_' + 'f'.repeat(24), 'AIza' + 'G'.repeat(36), 'npm_' + 'h'.repeat(24),
+    'AKIA' + 'I'.repeat(16), 'ASIA' + 'J'.repeat(16), 'hf_' + 'k'.repeat(24),
+    'pypi-' + 'l'.repeat(24), 'dckr_pat_' + 'm'.repeat(24),
+    'SG.' + 'n'.repeat(20) + '.' + 'o'.repeat(20),
+  ];
+  const jwt = 'eyJ' + 'p'.repeat(18) + '.' + 'q'.repeat(18) + '.' + 'r'.repeat(18);
+  const urlPassword = 'url-password-fixture-2026';
+  const privateKeyMaterial = 'private-key-fixture-2026';
+  const title = [
+    `Release audit ${githubToken} ${fineGrainedToken}`, ...credentials, jwt,
+    `https://fixture-user:${urlPassword}@example.invalid/private`,
+    `Authorization=Bearer auth-assignment-fixture-2026 cookie=cookie-assignment-fixture-2026 passphrase=passphrase-fixture-2026`,
+    `AWS_ACCESS_KEY_ID=AKIA${'Z'.repeat(16)} AWS_SECRET_ACCESS_KEY=aws-secret-fixture-2026`,
+    `-----BEGIN RSA PRIVATE KEY-----\\n${privateKeyMaterial}\\n-----END RSA PRIVATE KEY-----`,
+  ].join(' | ');
+  const { store, recorder } = makeRecorder('run-1', title);
   recorder.recordPrompt('dùng key sk-abcdefgh12345678 để gọi API, password=hunter2');
   recorder.recordModelResponse({
     step: 0,
@@ -125,11 +142,12 @@ test('recorder: secret không vào log — prompt, output, key args và run titl
   assert.ok(!jsonl.includes('sk-secret-value'), 'value của tool args không bao giờ vào log');
   assert.ok(!jsonl.includes('abcdefghij123456'), 'Bearer token phải bị redact');
   assert.ok(!jsonl.includes('sk-xyz123456789'), 'key trong output phải bị redact');
-  assert.ok(!jsonl.includes(githubToken), 'GitHub classic PAT trong run title không được ghi vào JSONL');
-  assert.ok(!jsonl.includes(fineGrainedToken), 'GitHub fine-grained PAT trong run title không được ghi vào JSONL');
   const metaTitle = store.meta('run-1').title;
-  assert.ok(!metaTitle.includes(githubToken) && !metaTitle.includes(fineGrainedToken), 'run metadata trả về không giữ GitHub token');
-  assert.ok(metaTitle.includes('<redacted>'), 'run metadata thay token bằng marker');
+  for (const credential of [githubToken, fineGrainedToken, ...credentials, jwt, urlPassword, privateKeyMaterial, 'auth-assignment-fixture-2026', 'cookie-assignment-fixture-2026', 'passphrase-fixture-2026', 'aws-secret-fixture-2026', 'AKIA' + 'Z'.repeat(16)]) {
+    assert.ok(!jsonl.includes(credential), 'credential ' + credential.slice(0, 12) + ' must not be persisted in JSONL');
+    assert.ok(!metaTitle.includes(credential), 'credential ' + credential.slice(0, 12) + ' must not be returned in run metadata');
+  }
+  assert.ok(metaTitle.includes('<redacted>'), 'run metadata replaces credential values with marker');
   assert.ok(jsonl.includes('<redacted>'), 'phải có marker redact');
   // Tên key args vẫn được giữ (chỉ value bị bỏ).
   const modelEvent = store.queryRun('run-1', { types: ['model.response'] }).events[0];
