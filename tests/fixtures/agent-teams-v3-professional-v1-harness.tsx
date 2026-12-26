@@ -48,13 +48,13 @@ const first: TeamV3Dashboard = {
   },
   sizeWarnings: ['One teammate is still collecting platform diagnostics.'],
   challenges: [
-    { id: 'challenge-1', teamId: 'team-v3-release', taskId: 'task-e', taskTitle: 'Native acceptance', challengerId: 'worker-1', challengerName: 'Build verifier', targetId: 'lead-1', targetName: 'Orchestrator', conclusion: 'Automated AX evidence is ready.', body: 'Please confirm whether spoken screen-reader acceptance is available for this release.', status: 'open', createdAt: stamp, updatedAt: stamp },
+    { id: 'challenge-1', teamId: 'team-v3-release', taskId: 'task-e', taskTitle: 'Native acceptance', challengerId: 'worker-1', challengerName: 'Build verifier', targetId: 'lead-1', targetName: 'Orchestrator', conclusion: 'Automated AX evidence is ready.', body: 'Review request includes Authorization: Bearer challenge-secret-fixture-2026.', status: 'open', createdAt: stamp, updatedAt: stamp },
   ],
   challengeSummary: '1 open',
   conversation: [
     { at: stamp, kind: 'message', fromName: 'Orchestrator', fromId: 'lead-1', body: 'The release review is underway.' },
     { at: stamp + 120_000, kind: 'lifecycle', fromName: 'Build verifier', fromId: 'worker-1', taskId: 'task-e', body: 'Linux and Windows package startup checks are green.' },
-    { at: stamp + 240_000, kind: 'challenge', fromName: 'Accessibility reviewer', fromId: 'worker-2', taskId: 'task-e', body: 'Automated AX evidence is ready; human spoken acceptance remains required.' },
+    { at: stamp + 240_000, kind: 'challenge', fromName: 'Accessibility reviewer', fromId: 'worker-2', taskId: 'task-e', body: 'Trace note: api_key=activity-secret-fixture-2026.' },
   ],
   backgroundSessions: [
     { sessionId: 'session-local-001', teamId: 'team-v3-release', teamName: 'Release readiness', leadName: 'Orchestrator', status: 'active', leadMode: 'delegate', teammateCount: 3, workingCount: 2, currentWave: 1, totalWaves: 3, tasksDone: 3, tasksTotal: 6, createdAt: stamp, updatedAt: stamp + 240_000 },

@@ -292,6 +292,11 @@ function formatActivityTimestamp(locale: string, value: number | string): string
   }
 }
 
+function displayTeamText(value: string): string {
+  const safeValue = redactRunReplayValue(value);
+  return typeof safeValue === 'string' ? safeValue : REDACTED_RUN_REPLAY_VALUE;
+}
+
 /**
  * Agent Teams v3 is a read-only operations view. All team/task mutations
  * remain owned by the existing tools and host IPC.
@@ -484,7 +489,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 onClick={() => selectTeam(dashboard.teamId)}
                 onKeyDown={(event) => handleTeamTabKeyDown(event, index)}
               >
-                <span>{dashboard.teamName}</span>
+                <span>{displayTeamText(dashboard.teamName)}</span>
                 <span className="teams-v3-status" data-status={dashboard.status}>{statusLabel(dashboard.status, teamStatusLabels)}</span>
               </button>
             ))}
@@ -502,8 +507,8 @@ export default function AgentTeamsV3View({ onBack }: Props) {
               <header className="teams-v3-team-heading">
                 <div className="teams-v3-team-heading-copy">
                   <p className="teams-v3-eyebrow">{t('teamsV3.teammateStatus')}</p>
-                  <h3>{selected.teamName}</h3>
-                  <p className="teams-v3-goal">{selected.goal}</p>
+                  <h3>{displayTeamText(selected.teamName)}</h3>
+                  <p className="teams-v3-goal">{displayTeamText(selected.goal)}</p>
                 </div>
                 <div className="teams-v3-lead-mode">
                   <span>{t('teamsV3.leadMode')}</span>
@@ -534,7 +539,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 <aside className="teams-v3-warnings" aria-label={t('teamsV3.costWarning')}>
                   <strong>{t('teamsV3.costWarning')}</strong>
                   {[...selected.cost.warnings, ...selected.sizeWarnings].map((warning, index) => (
-                    <p key={index}>{warning}</p>
+                    <p key={index}>{displayTeamText(warning)}</p>
                   ))}
                 </aside>
               )}
@@ -551,12 +556,12 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                   {selected.leadBoard.map((member) => (
                     <li className="teams-v3-member" key={member.id}>
                       <div className="teams-v3-member-heading">
-                        <strong>{member.name}</strong>
+                        <strong>{displayTeamText(member.name)}</strong>
                         <span className="teams-v3-status" data-status={member.role === 'lead' ? 'lead' : member.status}>
                           {member.role === 'lead' ? t('teamsV3.roleLead') : statusLabel(member.status, teammateStatusLabels)}
                         </span>
                       </div>
-                      {member.currentTaskTitle && <p>{member.currentTaskTitle}</p>}
+                      {member.currentTaskTitle && <p>{displayTeamText(member.currentTaskTitle)}</p>}
                       <div className="teams-v3-member-meta">
                         {selected.waves.length > 0 && member.currentWave !== undefined && <span>{t('teamsV3.wave')} {member.currentWave + 1}</span>}
                         {member.unreadMessages > 0 && <span>{member.unreadMessages} {t('teamsV2.unread')}</span>}
@@ -616,15 +621,15 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                     <article className="teams-v3-pane" key={pane.teammateId}>
                       <header className="teams-v3-pane-heading">
                         <div>
-                          <strong>{pane.name}</strong>
+                          <strong>{displayTeamText(pane.name)}</strong>
                           <span>{pane.role === 'lead' ? t('teamsV3.roleLead') : `${t('teamsV3.roleTeammate')} · ${statusLabel(pane.status, teammateStatusLabels)}`}</span>
                         </div>
                         <span className="teams-v3-pane-coordinate">{pane.row},{pane.col}</span>
                       </header>
-                      {pane.currentTaskTitle && <p className="teams-v3-pane-task">{pane.currentTaskTitle}</p>}
+                      {pane.currentTaskTitle && <p className="teams-v3-pane-task">{displayTeamText(pane.currentTaskTitle)}</p>}
                       {pane.logLines.length > 0 ? (
-                        <pre tabIndex={0} aria-label={pane.name + ' ' + t('teamsV3.panes') + ' log'}>
-                          {pane.logLines.slice(-5).map((line) => String(redactRunReplayValue(line.line))).join('\n')}
+                        <pre tabIndex={0} aria-label={displayTeamText(pane.name) + ' ' + t('teamsV3.panes') + ' log'}>
+                          {pane.logLines.slice(-5).map((line) => displayTeamText(line.line)).join('\n')}
                         </pre>
                       ) : (
                         <p className="teams-v3-pane-empty">{t('teamsV3.emptyPaneLog')}</p>
@@ -647,13 +652,13 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                     {selected.challenges.map((challenge) => (
                       <li className="teams-v3-challenge" key={challenge.id}>
                         <div className="teams-v3-challenge-route">
-                          <strong>{challenge.challengerName}</strong>
+                          <strong>{displayTeamText(challenge.challengerName)}</strong>
                           <span aria-hidden="true">→</span>
-                          <strong>{challenge.targetName}</strong>
+                          <strong>{displayTeamText(challenge.targetName)}</strong>
                           <span className="teams-v3-status" data-status={challenge.status}>{statusLabel(challenge.status, challengeStatusLabels)}</span>
                         </div>
-                        <p className="teams-v3-challenge-task">{challenge.taskTitle}</p>
-                        <p>{challenge.body}</p>
+                        <p className="teams-v3-challenge-task">{displayTeamText(challenge.taskTitle)}</p>
+                        <p>{displayTeamText(challenge.body)}</p>
                       </li>
                     ))}
                   </ul>
@@ -676,10 +681,10 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                         <span className="teams-v3-activity-kind">{statusLabel(entry.kind, activityKindLabels)}</span>
                         <div className="teams-v3-activity-copy">
                           <div className="teams-v3-activity-meta">
-                            <strong>{entry.fromName}</strong>
+                            <strong>{displayTeamText(entry.fromName)}</strong>
                             <time dateTime={machineTimestamp(entry.at)}>{formatActivityTimestamp(locale, entry.at)}</time>
                           </div>
-                          <p>{entry.body}</p>
+                          <p>{displayTeamText(entry.body)}</p>
                         </div>
                       </li>
                     ))}
@@ -703,7 +708,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       const displaySessionId = redactRunReplayValue(session.sessionId, 'sessionId');
                       return (
                       <li className="teams-v3-session" key={session.sessionId}>
-                        <strong>{session.teamName}</strong>
+                        <strong>{displayTeamText(session.teamName)}</strong>
                         <span className="teams-v3-status" data-status={session.status}>{statusLabel(session.status, teamStatusLabels)}</span>
                         <small>{session.totalWaves > 0 ? `${t('teamsV3.wave')} ${session.currentWave + 1}/${session.totalWaves} · ` : `${t('teamsV3.noWaves')} · `}{session.tasksDone}/{session.tasksTotal} {t('teamsV3.tasks')}</small>
                         <code>{displaySessionId === REDACTED_RUN_REPLAY_VALUE ? t('teamsV3.sessionIdRedacted') : String(displaySessionId ?? '')}</code>
