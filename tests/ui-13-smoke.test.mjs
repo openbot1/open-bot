@@ -243,7 +243,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       inputFound: !!input,
       inputTestId: input?.getAttribute('data-testid') ?? null,
       describedBy,
-      described: describedBy?.split(/\s+/).includes('chat-send-shortcut-hint') ?? false,
+      described: describedBy === 'chat-send-shortcut-hint',
       composerTextareas: composer?.querySelectorAll('textarea').length ?? 0,
     };
   })()`);
