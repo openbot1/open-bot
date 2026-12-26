@@ -2180,6 +2180,7 @@
   "eventStream.total": "{count} 个事件",
   "eventStream.typeAll": "全部类型",
   "eventStream.typeLabel": "类型",
+  "eventStream.unnamedRun": "未命名运行",
   "eventlog.back": "← 返回聊天",
   "eventlog.count": "{count} / {total} 条事件",
   "eventlog.empty": "该线程暂无事件——先让机器人运行一次，然后再回来查看。",

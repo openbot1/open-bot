@@ -2180,6 +2180,7 @@
   "eventStream.total": "{count} 件のイベント",
   "eventStream.typeAll": "すべての種類",
   "eventStream.typeLabel": "種類",
+  "eventStream.unnamedRun": "名前のない実行",
   "eventlog.back": "← チャットに戻る",
   "eventlog.count": "{count} / {total} 件のイベント",
   "eventlog.empty": "このスレッドにはまだイベントがありません——ボットを一度実行してから戻ってください。",

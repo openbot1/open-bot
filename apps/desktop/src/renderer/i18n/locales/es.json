@@ -2180,6 +2180,7 @@
   "eventStream.total": "{count} eventos",
   "eventStream.typeAll": "Todos los tipos",
   "eventStream.typeLabel": "Tipo",
+  "eventStream.unnamedRun": "Ejecución sin nombre",
   "eventlog.back": "← Volver al chat",
   "eventlog.count": "{count} / {total} eventos",
   "eventlog.empty": "Este hilo aún no tiene eventos — ejecuta el bot una vez y vuelve.",

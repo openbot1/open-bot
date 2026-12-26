@@ -225,7 +225,7 @@ export default function EventStreamView({ onBack }: Props) {
                   aria-pressed={selected}
                   onClick={() => toggleRun(run.runId)}
                 >
-                  <span className="event-stream-run-chip__title">{run.title ?? t('eventStream.runs')}</span>
+                  <span className="event-stream-run-chip__title">{run.title ?? t('eventStream.unnamedRun')}</span>
                   <span className="event-stream-run-chip__meta">
                     {runStatusLabel(t, run.status)} · {run.eventCount}
                   </span>

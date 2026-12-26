@@ -2180,6 +2180,7 @@
   "eventStream.total": "{count} events",
   "eventStream.typeAll": "All types",
   "eventStream.typeLabel": "Type",
+  "eventStream.unnamedRun": "Unnamed run",
   "eventlog.back": "← Back to chat",
   "eventlog.count": "{count} / {total} events",
   "eventlog.empty": "This thread has no events yet — run the bot once, then come back.",

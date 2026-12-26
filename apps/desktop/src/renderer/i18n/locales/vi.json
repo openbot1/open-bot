@@ -2180,6 +2180,7 @@
   "eventStream.total": "{count} event",
   "eventStream.typeAll": "Mọi loại",
   "eventStream.typeLabel": "Loại",
+  "eventStream.unnamedRun": "Lượt chạy chưa đặt tên",
   "eventlog.back": "← Quay lại chat",
   "eventlog.count": "{count} / {total} event",
   "eventlog.empty": "Thread này chưa có event nào — chạy bot một lượt rồi quay lại.",
