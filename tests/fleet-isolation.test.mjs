@@ -65,7 +65,26 @@ test('isolation: đọc/ghi đúng workspace được, đọc chéo bằng ../ b
   assert.throws(() => readWorkspaceFile(alice, '/etc/passwd'), /tương đối|nằm ngoài workspace/);
   assert.throws(() => readWorkspaceFile(alice, 'nope.txt'), /ENOENT/);
   assert.doesNotThrow(() => assertWorkspaceRootInsideFleet(fleetRoot, rootA));
-  assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, '/etc'), /phải nằm trong thư mục gốc của fleet/);
+  assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, fleetRoot), /không được trùng root fleet/);
+  assert.throws(() => assertWorkspaceRootInsideFleet(fleetRoot, '/etc'), /phải là thư mục con riêng biệt/);
+});
+
+test('isolation: missing workspace descendants resolve symlinked existing ancestors', () => {
+  if (process.platform === 'win32') return; // symlink creation may require Developer Mode/privileges.
+  const fleetRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-root-path-'));
+  const outsideRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-outside-path-'));
+  try {
+    fs.symlinkSync(outsideRoot, path.join(fleetRoot, 'linked-workspaces'), 'dir');
+    const notYetCreated = path.join(fleetRoot, 'linked-workspaces', 'new-workspace');
+    assert.throws(
+      () => assertWorkspaceRootInsideFleet(fleetRoot, notYetCreated),
+      /phải nằm trong thư mục gốc của fleet/,
+      'a missing final directory must not hide that its existing parent resolves outside Fleet',
+    );
+  } finally {
+    fs.rmSync(fleetRoot, { recursive: true, force: true });
+    fs.rmSync(outsideRoot, { recursive: true, force: true });
+  }
 });
 
 test('isolation: symlink trong workspace trỏ ra ngoài bị chặn', () => {
@@ -121,4 +140,37 @@ test('isolation: probeOsUser/isRunningPrivileged/getOsUserUid phản ánh hệ t
   assert.equal(isRunningPrivileged(), process.geteuid?.() === 0);
   assert.equal(getOsUserUid(current), uid);
   assert.equal(getOsUserUid('chắc-chắn-không-có-user-này-xyz'), null);
+});
+
+
+test('isolation: workspace writes never follow a pre-created temporary-file alias outside the workspace', () => {
+  const { fleetRoot, rootA, rootB } = setup();
+  const alice = ws(rootA);
+  const protectedFile = path.join(rootB, 'must-not-change.txt');
+  const target = path.join(rootA, 'new-file.txt');
+  const legacyTempAlias = `${target}.tmp-${process.pid}`;
+  const symlinkTempAlias = `${target}.tmp-symlink-${process.pid}`;
+  fs.writeFileSync(protectedFile, 'outside sentinel', 'utf8');
+
+  try {
+    // Hard links are supported on the same test volume on all three CI OSes.
+    // The old predictable temp path would truncate this outside file before
+    // rename. Exclusive, random temp creation must leave it untouched.
+    fs.linkSync(protectedFile, legacyTempAlias);
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(protectedFile, symlinkTempAlias);
+    }
+
+    writeWorkspaceFile(alice, 'new-file.txt', 'workspace content');
+
+    assert.equal(fs.readFileSync(protectedFile, 'utf8'), 'outside sentinel');
+    assert.equal(fs.readFileSync(target, 'utf8'), 'workspace content');
+    assert.equal(fs.lstatSync(legacyTempAlias).isFile(), true);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.lstatSync(symlinkTempAlias).isSymbolicLink(), true);
+      assert.equal(fs.readFileSync(symlinkTempAlias, 'utf8'), 'outside sentinel');
+    }
+  } finally {
+    fs.rmSync(fleetRoot, { recursive: true, force: true });
+  }
 });

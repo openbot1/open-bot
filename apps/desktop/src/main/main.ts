@@ -357,6 +357,7 @@ import {
   // v0.94c: nhịp kiểm tra digest project tới hạn (15 phút).
   PROJECT_UPDATES_CHECK_MS,
 } from '@open-bot/core';
+import { projectFleetAuditRendererEvent, projectFleetDecisionRendererEvent } from '@open-bot/core';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
 import { TeamService, TeamsV109Store } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
@@ -11282,27 +11283,31 @@ function registerIpc(): void {
 
   registerMainWindowIpcHandler('fleet:audit', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listAudit({
+    const records = getFleetManager().listAudit({
       ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
       ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
       ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
       ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
       ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+      limit: 100,
     });
+    return records.map(projectFleetAuditRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:audit-verify', () => getFleetManager().verifyAudit());
 
   registerMainWindowIpcHandler('fleet:decisions', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listDecisions({
+    const records = getFleetManager().listDecisions({
       ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
       ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
       ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
       ...(rec.decision === 'allow' || rec.decision === 'deny' ? { decision: rec.decision } : {}),
       ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
       ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+      limit: 100,
     });
+    return records.map(projectFleetDecisionRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:decisions-verify', () => getFleetManager().verifyDecisions());
@@ -11438,7 +11443,7 @@ function registerIpc(): void {
   });
 
   registerMainWindowIpcHandler('fleet:quotas-remove', (_event: unknown, payload: unknown) => {
-    const removed = removeBotQuota(fleetRootDir(), asStringParam(payload));
+    const removed = removeBotQuota(fleetRootDir(), asStringParam(payload), fleetActor());
     return { removed };
   });
 
