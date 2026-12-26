@@ -1,24 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   EventStreamBucketView,
   EventStreamSummaryView,
   RunLogEventView,
   RunLogMetaView,
 } from '../types';
-import { useT } from '../i18n/useT';
-
-/**
- * Event-stream viewer (v1.03) — the cross-run lens over the
- * event-sourced run log.
- *
- * Left: run list (newest first). Main: a text/type filter over the
- * events of the selected runs, a summary (counts per type, errors,
- * tokens, tool calls), per-minute buckets (burst shape), and the
- * newest events first. Events are already sanitised in core (no
- * secrets, tool args keep key names only), so the UI renders them
- * directly. Data flows over IPC `runlog:list` + `runlog:event-stream`
- * (see main.ts) — this view reads no T1 code directly.
- */
+import { useLocale, useT } from '../i18n/useT';
+import { redactRunReplayPayload } from './runReplayRedaction';
+import { eventPayloadPreview, eventTone, formatEventTimestamp } from './eventStreamPresentation';
+import './EventStreamView.css';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -50,8 +40,27 @@ const ALL_TYPES = [
   'checkpoint.saved',
 ] as const;
 
+interface EventStreamResult {
+  events: RunLogEventView[];
+  summary: EventStreamSummaryView;
+  buckets: EventStreamBucketView[];
+}
+
+function runStatusLabel(t: ReturnType<typeof useT>, status: RunLogMetaView['status']): string {
+  switch (status) {
+    case 'running': return t('eventStream.status.running');
+    case 'paused': return t('eventStream.status.paused');
+    case 'completed': return t('eventStream.status.completed');
+    case 'failed': return t('eventStream.status.failed');
+    case 'aborted': return t('eventStream.status.aborted');
+    case 'forked': return t('eventStream.status.forked');
+    default: return status;
+  }
+}
+
 export default function EventStreamView({ onBack }: Props) {
   const t = useT();
+  const locale = useLocale();
   const [runs, setRuns] = useState<RunLogMetaView[]>([]);
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState('');
@@ -61,177 +70,300 @@ export default function EventStreamView({ onBack }: Props) {
   const [buckets, setBuckets] = useState<EventStreamBucketView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const runsRequestId = useRef(0);
+  const streamRequestId = useRef(0);
 
   const loadRuns = useCallback(async () => {
+    const requestId = ++runsRequestId.current;
     try {
       const list = await callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs');
-      if (list) setRuns(list);
+      if (requestId !== runsRequestId.current || !Array.isArray(list)) return;
+      setRuns(list);
     } catch {
-      // Runs are best-effort; the stream still works with no filter.
+      // The event stream remains useful when run metadata is temporarily unavailable.
     }
   }, []);
 
   useEffect(() => {
     void loadRuns();
+    return () => {
+      runsRequestId.current += 1;
+    };
   }, [loadRuns]);
 
   const loadStream = useCallback(async () => {
+    const requestId = ++streamRequestId.current;
     setLoading(true);
     setError(null);
     try {
-      const result = await callOpenBot<{
-        events: RunLogEventView[];
-        summary: EventStreamSummaryView;
-        buckets: EventStreamBucketView[];
-      }>('runlog:event-stream', 'readEventStream', {
+      const result = await callOpenBot<EventStreamResult>('runlog:event-stream', 'readEventStream', {
         ...(selectedRunIds.length > 0 ? { runIds: selectedRunIds } : {}),
         ...(typeFilter ? { types: [typeFilter] } : {}),
         ...(text.trim() ? { text: text.trim() } : {}),
         limit: 500,
       });
-      if (!result) {
+      if (requestId !== streamRequestId.current) return;
+      if (!result || !Array.isArray(result.events) || !result.summary || !Array.isArray(result.buckets)) {
+        setEvents([]);
+        setSummary(null);
+        setBuckets([]);
         setError(t('eventStream.loadError'));
         return;
       }
       setEvents(result.events);
       setSummary(result.summary);
       setBuckets(result.buckets);
-    } catch (err) {
-      setError((err as Error).message || t('eventStream.loadError'));
+    } catch {
+      if (requestId !== streamRequestId.current) return;
+      setEvents([]);
+      setSummary(null);
+      setBuckets([]);
+      // Do not echo arbitrary IPC error text into the renderer.
+      setError(t('eventStream.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === streamRequestId.current) setLoading(false);
     }
   }, [selectedRunIds, typeFilter, text, t]);
 
   useEffect(() => {
     void loadStream();
+    return () => {
+      streamRequestId.current += 1;
+    };
   }, [loadStream]);
 
   function toggleRun(runId: string) {
-    setSelectedRunIds((prev) =>
-      prev.includes(runId) ? prev.filter((id) => id !== runId) : [...prev, runId],
+    setSelectedRunIds((previous) =>
+      previous.includes(runId)
+        ? previous.filter((id) => id !== runId)
+        : [...previous, runId],
     );
   }
 
-  const maxBucket = buckets.reduce((m, b) => Math.max(m, b.count), 0);
+  const maxBucket = buckets.reduce((maximum, bucket) => Math.max(maximum, bucket.count), 0);
+  const metrics = summary
+    ? [
+        { label: t('eventStream.eventsLabel'), value: summary.total, tone: 'neutral' },
+        { label: t('eventStream.runsLabel'), value: summary.runs, tone: 'neutral' },
+        { label: t('eventStream.errorsLabel'), value: summary.errors, tone: 'danger' },
+        { label: t('eventStream.toolCallsLabel'), value: summary.toolCalls, tone: 'neutral' },
+        { label: t('eventStream.tokensLabel'), value: summary.tokensUsed, tone: 'neutral' },
+      ]
+    : [];
 
   return (
-    <div>
-      <div className="row" style={{ alignItems: 'center', gap: 8 }}>
-        <button className="btn secondary" onClick={onBack}>
+    <main className="panel event-stream-view" data-testid="event-stream-view" aria-labelledby="event-stream-title">
+      <header className="event-stream-header">
+        <button type="button" className="btn secondary event-stream-back" onClick={onBack}>
           {t('marketplace.back')}
         </button>
-        <h2 style={{ margin: 0, flex: 1 }}>{t('eventStream.title')}</h2>
-        <button className="btn secondary" onClick={() => void loadStream()} disabled={loading}>
-          {t('fleet.refresh')}
-        </button>
-      </div>
-      <p style={{ color: '#666', marginTop: 4 }}>{t('eventStream.subtitle')}</p>
+        <div className="event-stream-heading-copy">
+          <h2 id="event-stream-title">{t('eventStream.title')}</h2>
+          <p>{t('eventStream.subtitle')}</p>
+        </div>
+        <div className="event-stream-header__actions">
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => {
+              void loadRuns();
+              void loadStream();
+            }}
+            disabled={loading}
+          >
+            {t('fleet.refresh')}
+          </button>
+        </div>
+      </header>
 
-      <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={t('eventStream.textPlaceholder')}
-          style={{ flex: 1, minWidth: 180 }}
-        />
-        <label>
-          {t('eventStream.typeLabel')}{' '}
-          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+      <section className="event-stream-filters" aria-label={t('eventStream.subtitle')}>
+        <label className="event-stream-field">
+          <span>{t('eventStream.textPlaceholder')}</span>
+          <input
+            type="search"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            aria-label={t('eventStream.textPlaceholder')}
+            data-testid="event-stream-search"
+          />
+        </label>
+        <label className="event-stream-field event-stream-field--type">
+          <span>{t('eventStream.typeLabel')}</span>
+          <select
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            aria-label={t('eventStream.typeLabel')}
+            data-testid="event-stream-type-filter"
+          >
             <option value="">{t('eventStream.typeAll')}</option>
             {ALL_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
+              <option key={type} value={type}>{type}</option>
             ))}
           </select>
         </label>
-      </div>
+      </section>
 
       {runs.length > 0 && (
-        <div style={{ marginBottom: 12 }}>
-          <strong style={{ fontSize: 13 }}>{t('eventStream.runs')}</strong>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-            {runs.slice(0, 12).map((run) => (
-              <button
-                key={run.runId}
-                className={selectedRunIds.includes(run.runId) ? 'btn' : 'btn secondary'}
-                style={{ fontSize: 12, padding: '2px 8px' }}
-                onClick={() => toggleRun(run.runId)}
-              >
-                {run.title ?? run.runId.slice(0, 8)} · {run.status}
-              </button>
-            ))}
+        <section className="event-stream-runs" aria-labelledby="event-stream-runs-title">
+          <div className="event-stream-section-heading">
+            <h3 id="event-stream-runs-title">{t('eventStream.runs')}</h3>
+            <span className="event-stream-section-heading__hint">
+              {selectedRunIds.length === 0
+                ? t('eventStream.allRuns')
+                : t('eventStream.runsCount', { count: String(selectedRunIds.length) })}
+            </span>
           </div>
-          {selectedRunIds.length === 0 && (
-            <div style={{ color: '#666', fontSize: 13, marginTop: 4 }}>{t('eventStream.allRuns')}</div>
-          )}
-        </div>
+          <div className="event-stream-run-list" role="group" aria-label={t('eventStream.runs')}>
+            {runs.slice(0, 12).map((run) => {
+              const selected = selectedRunIds.includes(run.runId);
+              return (
+                <button
+                  key={run.runId}
+                  type="button"
+                  className="event-stream-run-chip"
+                  data-testid="event-stream-run-chip"
+                  aria-pressed={selected}
+                  onClick={() => toggleRun(run.runId)}
+                >
+                  <span className="event-stream-run-chip__title">{run.title ?? t('eventStream.unnamedRun')}</span>
+                  <span className="event-stream-run-chip__meta">
+                    {runStatusLabel(t, run.status)} · {run.eventCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
-      {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
+      {loading && <p className="event-stream-feedback" role="status">{t('marketplace.loading')}</p>}
+      {error && <p className="event-stream-feedback event-stream-feedback--error" role="alert" data-testid="event-stream-error">{error}</p>}
 
       {!loading && !error && summary && (
-        <div style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-          <div>
-            {t('eventStream.total', { count: summary.total })} ·{' '}
-            {t('eventStream.runsCount', { count: summary.runs })} ·{' '}
-            {t('eventStream.errors', { count: summary.errors })} ·{' '}
-            {t('eventStream.toolCalls', { count: summary.toolCalls })} ·{' '}
-            {t('eventStream.tokens', { count: summary.tokensUsed })}
+        <section className="event-stream-overview" aria-label={t('eventStream.subtitle')} data-testid="event-stream-overview">
+          <div className="event-stream-metrics">
+            {metrics.map((metric) => (
+              <article
+                key={metric.label}
+                className="event-stream-metric"
+                data-tone={metric.tone ?? 'neutral'}
+              >
+                <span className="event-stream-metric__value">{metric.value.toLocaleString(locale)}</span>
+                <span className="event-stream-metric__label">{metric.label}</span>
+              </article>
+            ))}
           </div>
-          <div style={{ marginTop: 6, fontSize: 13, color: '#555' }}>
-            {Object.entries(summary.byType)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 8)
-              .map(([type, count]) => `${type}: ${count}`)
-              .join(' · ')}
-          </div>
-          {buckets.length > 0 && (
-            <div style={{ marginTop: 10 }}>
-              {buckets.map((b) => (
-                <div key={b.at} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                  <span style={{ width: 90, color: '#666' }}>
-                    {new Date(b.at).toLocaleTimeString()}
+
+          {Object.keys(summary.byType).length > 0 && (
+            <div className="event-stream-type-summary">
+              {Object.entries(summary.byType)
+                .sort((left, right) => right[1] - left[1])
+                .slice(0, 8)
+                .map(([type, count]) => (
+                  <span className="event-stream-type-summary__item" key={type}>
+                    <span className="event-stream-type-summary__name">{type}</span>
+                    <strong>{count.toLocaleString(locale)}</strong>
                   </span>
-                  <div
-                    style={{
-                      height: 10,
-                      width: `${maxBucket === 0 ? 0 : Math.round((b.count / maxBucket) * 100)}%`,
-                      minWidth: b.count > 0 ? 4 : 0,
-                      background: b.errors > 0 ? '#d33' : '#4a4',
-                      borderRadius: 2,
-                    }}
-                  />
-                  <span>
-                    {b.count}
-                    {b.errors > 0 ? ` (${b.errors} ${t('eventStream.errorsShort')})` : ''}
-                  </span>
-                </div>
-              ))}
+                ))}
             </div>
           )}
+
+          {buckets.length > 0 && (
+            <section className="event-stream-activity" aria-labelledby="event-stream-activity-title">
+              <div className="event-stream-section-heading">
+                <h3 id="event-stream-activity-title">{t('eventStream.activityLabel')}</h3>
+                <span className="event-stream-section-heading__hint">
+                  {summary.firstAt && summary.lastAt
+                    ? formatEventTimestamp(locale, summary.firstAt) + ' — ' + formatEventTimestamp(locale, summary.lastAt)
+                    : ''}
+                </span>
+              </div>
+              <ul className="event-stream-buckets">
+                {buckets.map((bucket) => (
+                  <li className="event-stream-bucket" key={bucket.at}>
+                    <time dateTime={new Date(bucket.at).toISOString()}>
+                      {formatEventTimestamp(locale, bucket.at)}
+                    </time>
+                    <div
+                      className="event-stream-bucket__track"
+                      role="img"
+                      aria-label={
+                        formatEventTimestamp(locale, bucket.at) + ', ' +
+                        t('eventStream.total', { count: String(bucket.count) }) + ', ' +
+                        t('eventStream.errors', { count: String(bucket.errors) })
+                      }
+                    >
+                      <span
+                        className="event-stream-bucket__fill"
+                        aria-hidden="true"
+                        style={{ width: (maxBucket > 0 ? Math.round((bucket.count / maxBucket) * 100) : 0) + '%' }}
+                      />
+                      {bucket.errors > 0 && (
+                        <span
+                          className="event-stream-bucket__errors"
+                          aria-hidden="true"
+                          style={{ width: (bucket.errors / Math.max(bucket.count, 1) * 100) + '%' }}
+                        />
+                      )}
+                    </div>
+                    <span className="event-stream-bucket__counts">
+                      {bucket.count.toLocaleString(locale)}
+                      {bucket.errors > 0 && (
+                        <span className="event-stream-bucket__error-count">
+                          {bucket.errors.toLocaleString(locale)} {t('eventStream.errorsShort')}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </section>
+      )}
+
+      {!loading && !error && events.length === 0 && (
+        <div className="event-stream-empty" data-testid="event-stream-empty">
+          <h3>{t('eventStream.noEvents')}</h3>
         </div>
       )}
 
-      {!loading && !error && events.length === 0 && <p>{t('eventStream.noEvents')}</p>}
-      {!loading &&
-        !error &&
-        events
-          .slice(-100)
-          .reverse()
-          .map((event) => (
-            <div key={`${event.runId}:${event.seq}`} style={{ borderBottom: '1px solid #eee', padding: '6px 0', fontSize: 13 }}>
-              <strong>{event.type}</strong>{' '}
-              <span style={{ color: '#666' }}>
-                #{event.seq} · {event.runId.slice(0, 8)} · {new Date(event.at).toLocaleTimeString()}
-              </span>
-              <div style={{ color: '#555', wordBreak: 'break-word' }}>
-                {JSON.stringify(event.payload).slice(0, 300)}
-              </div>
-            </div>
-          ))}
-    </div>
+      {!loading && !error && events.length > 0 && (
+        <section className="event-stream-events" aria-labelledby="event-stream-events-title">
+          <div className="event-stream-section-heading">
+            <h3 id="event-stream-events-title">{t('eventStream.eventsLabel')}</h3>
+            <span className="event-stream-section-heading__hint">
+              {t('eventStream.total', { count: String(events.length) })}
+            </span>
+          </div>
+          <ol className="event-stream-event-list" data-testid="event-stream-event-list">
+            {events.slice(-100).reverse().map((event) => {
+              const tone = eventTone(event.type);
+              return (
+                <li key={event.runId + ':' + event.seq}>
+                  <article
+                    className="event-stream-event"
+                    data-testid="event-stream-event"
+                    data-event-type={event.type}
+                    data-tone={tone}
+                  >
+                    <div className="event-stream-event__heading">
+                      <span className="event-stream-event__type" data-tone={tone}>{event.type}</span>
+                      <time dateTime={event.at}>{formatEventTimestamp(locale, event.at)}</time>
+                    </div>
+                    <div className="event-stream-event__meta">
+                      <span>#{event.seq}</span>
+                    </div>
+                    <pre className="event-stream-event__payload">
+                      <code>{eventPayloadPreview(redactRunReplayPayload(event.payload))}</code>
+                    </pre>
+                  </article>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+    </main>
   );
 }

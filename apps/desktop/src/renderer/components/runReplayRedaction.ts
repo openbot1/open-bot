@@ -55,3 +55,34 @@ export function redactRunReplayValue(value: unknown, key = '', depth = 0): unkno
 
   return String(value);
 }
+
+// Fields that are useful to internal orchestration but should not be repeated
+// in the cross-run event payload shown to a human. The event card already
+// presents its own short run reference separately.
+const HIDDEN_RUN_IDENTIFIER_KEYS = new Set([
+  'runid',
+  'botid',
+  'parentrunid',
+  'childrunid',
+  'otherrunid',
+  'sessionid',
+]);
+
+function normalizeRunIdentifierKey(key: string): string {
+  return key.replace(/[-_]/g, '').toLowerCase();
+}
+
+/** Apply Run Replay credential redaction and hide internal run identifiers for UI payload previews. */
+export function redactRunReplayPayload(value: unknown): unknown {
+  const redacted = redactRunReplayValue(value);
+  const hideIdentifiers = (entry: unknown): unknown => {
+    if (Array.isArray(entry)) return entry.map(hideIdentifiers);
+    if (typeof entry !== 'object' || entry === null) return entry;
+    return Object.fromEntries(
+      Object.entries(entry as Record<string, unknown>)
+        .filter(([key]) => !HIDDEN_RUN_IDENTIFIER_KEYS.has(normalizeRunIdentifierKey(key)))
+        .map(([key, nested]) => [key, hideIdentifiers(nested)]),
+    );
+  };
+  return hideIdentifiers(redacted);
+}
