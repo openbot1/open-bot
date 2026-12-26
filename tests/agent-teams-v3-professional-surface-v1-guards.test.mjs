@@ -42,7 +42,7 @@ test('Agent Teams v3 remains a read-only view over the existing dashboard IPC', 
 });
 
 test('Agent Teams v3 display-redacts background session identifiers', () => {
-  assert.match(source, /import \{ redactRunReplayValue \} from '\.\/runReplayRedaction';/);
+  assert.match(source, /import \{ REDACTED_RUN_REPLAY_VALUE, redactRunReplayValue \} from '\.\/runReplayRedaction';/);
   assert.match(source, /const displaySessionId = redactRunReplayValue\(session\.sessionId, 'sessionId'\)/);
   assert.match(source, /displaySessionId === REDACTED_RUN_REPLAY_VALUE \? t\('teamsV3\.sessionIdRedacted'\)/);
   assert.doesNotMatch(source, /<code>\{session\.sessionId\}<\/code>/);
