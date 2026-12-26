@@ -20,6 +20,7 @@ import {
   DEFAULT_MAX_TEAMMATES,
   TeamService,
   TeamsV109Store,
+  validateStoredTeam,
   assessTeamEscalation,
   buildFileLocks,
   canAddTeammate,
@@ -407,6 +408,27 @@ test('store: save/load roundtrip; file hỏng → loadError + rỗng', () => {
   const broken = store.load();
   assert.deepEqual(broken.teams, []);
   assert.match(broken.loadError, /JSON hỏng/);
+  assert.throws(
+    () => store.find(service.snapshot.id),
+    /Agent Teams store could not load:.*JSON hỏng/,
+    'the convenience lookup must not turn a corrupt store into a missing team',
+  );
+
+  writeFileSync(
+    join(dir, 'agent-teams-v109.json'),
+    JSON.stringify({ version: 1, teams: [service.snapshot, { name: 'Missing id' }] }),
+  );
+  const malformedEntry = store.load();
+  assert.deepEqual(malformedEntry.teams, [], 'invalid rows must not make a partial dashboard look complete');
+  assert.match(malformedEntry.loadError, /entry không hợp lệ|thiếu id/);
+
+  writeFileSync(
+    join(dir, 'agent-teams-v109.json'),
+    JSON.stringify({ version: 2, teams: [service.snapshot] }),
+  );
+  const unsupportedVersion = store.load();
+  assert.deepEqual(unsupportedVersion.teams, []);
+  assert.match(unsupportedVersion.loadError, /sai version/);
 });
 
 // ----------------------------------------------------------------- tools ---
@@ -487,4 +509,375 @@ test('i18n: teamsV109 keys có đủ 6 locale, placeholder khớp nhau', () => {
       assert.ok(typeof dicts[code][key] === 'string' && dicts[code][key].length > 0, `${code}.${key} rỗng`);
     }
   }
+});
+
+
+// ---------------------------------------------------------- store guards ---
+test('store validation: malformed persisted teammates return errors without throwing', () => {
+  const validTeam = makeTeam().snapshot;
+  assert.deepEqual(validateStoredTeam(validTeam), []);
+
+  for (const malformedMember of [null, 7, 'not-a-teammate', {}]) {
+    const corrupted = {
+      ...validTeam,
+      teammates: [...validTeam.teammates, malformedMember],
+    };
+    let errors = [];
+    assert.doesNotThrow(() => {
+      errors = validateStoredTeam(corrupted);
+    });
+    assert.ok(errors.length > 0, 'malformed teammate must fail closed');
+  }
+
+  const duplicateMember = { ...validTeam.teammates[0] };
+  const duplicate = {
+    ...validTeam,
+    teammates: [...validTeam.teammates, duplicateMember],
+  };
+  assert.ok(validateStoredTeam(duplicate).some((error) => /Trùng id teammate|Trùng tên teammate/.test(error)));
+});
+
+
+test('store load: corrupted teammate rows fail closed for every team-list consumer', () => {
+  const dir = tmpDir();
+  const store = new TeamsV109Store(dir);
+  const validTeam = makeTeam().snapshot;
+  writeFileSync(store.path, JSON.stringify({
+    version: 1,
+    teams: [{ ...validTeam, teammates: [null] }],
+  }), 'utf8');
+
+  const loaded = store.load();
+  assert.deepEqual(loaded.teams, []);
+  assert.match(loaded.loadError ?? '', /entry không hợp lệ/);
+});
+
+
+test('store validation: malformed tasks, mailbox, config and events fail closed', () => {
+  const service = makeTeam();
+  const task = addTask(service, 'Valid task');
+  const validTeam = service.snapshot;
+  const malformedSnapshots = [
+    { ...validTeam, tasks: [null] },
+    { ...validTeam, messages: [null] },
+    { ...validTeam, events: [null] },
+    { ...validTeam, config: { ...validTeam.config, partitionMode: 'invalid' } },
+    { ...validTeam, config: { ...validTeam.config, maxTeammates: undefined } },
+    { ...validTeam, tasks: [{ ...task, status: 'unknown' }] },
+    { ...validTeam, tasks: [{ ...task, dependsOn: [task.id] }] },
+  ];
+
+  for (const corrupted of malformedSnapshots) {
+    let errors = [];
+    assert.doesNotThrow(() => {
+      errors = validateStoredTeam(corrupted);
+    });
+    assert.ok(errors.length > 0, 'malformed persisted team sections must fail closed');
+  }
+});
+
+test('store load: malformed task and mailbox rows never reach TeamService consumers', () => {
+  const dir = tmpDir();
+  const store = new TeamsV109Store(dir);
+  const validTeam = makeTeam().snapshot;
+
+  for (const corrupted of [
+    { ...validTeam, tasks: [null] },
+    { ...validTeam, messages: [null] },
+    { ...validTeam, config: { ...validTeam.config, allowQuestionsToLead: 'yes' } },
+  ]) {
+    writeFileSync(store.path, JSON.stringify({ version: 1, teams: [corrupted] }), 'utf8');
+    const loaded = store.load();
+    assert.deepEqual(loaded.teams, []);
+    assert.match(loaded.loadError ?? '', /entry không hợp lệ/);
+  }
+});
+
+
+test('store validation: leadId must point to the only teammate with the lead role', () => {
+  const service = makeTeam();
+  const worker = addMate(service, 'Worker');
+  const corrupted = { ...service.snapshot, leadId: worker.id };
+  assert.ok(validateStoredTeam(corrupted).some((error) => /leadId không trỏ tới teammate lead hợp lệ/.test(error)));
+});
+
+
+test('store validation: active tasks cannot be claimed by the lead and mailbox ids stay unique', () => {
+  const service = makeTeam();
+  const task = addTask(service, 'Task');
+  const snapshot = service.snapshot;
+  const claimedByLead = {
+    ...snapshot,
+    tasks: [{
+      ...task,
+      status: 'claimed',
+      claimedBy: snapshot.leadId,
+      claimedAt: snapshot.createdAt,
+      attempts: 1,
+    }],
+  };
+  assert.ok(validateStoredTeam(claimedByLead).some((error) => /owner không hợp lệ/.test(error)));
+
+  const broadcast = {
+    id: 'msg-duplicate',
+    teamId: snapshot.id,
+    fromId: snapshot.leadId,
+    fromName: 'Lead',
+    toId: '*',
+    kind: 'broadcast',
+    body: 'Team update',
+    read: false,
+    createdAt: snapshot.createdAt,
+  };
+  const duplicateMessages = { ...snapshot, messages: [broadcast, { ...broadcast }] };
+  assert.ok(validateStoredTeam(duplicateMessages).some((error) => /Trùng id mailbox message/.test(error)));
+});
+
+
+test('store load: duplicate team ids fail closed instead of aliasing team state', () => {
+  const dir = tmpDir();
+  const store = new TeamsV109Store(dir);
+  const validTeam = makeTeam().snapshot;
+  writeFileSync(store.path, JSON.stringify({
+    version: 1,
+    teams: [validTeam, { ...validTeam, name: 'Duplicate identity' }],
+  }), 'utf8');
+
+  const loaded = store.load();
+  assert.deepEqual(loaded.teams, []);
+  assert.match(loaded.loadError ?? '', /id bị trùng/);
+});
+
+
+test('legacy Team IPC consumers surface store load errors instead of returning empty results', () => {
+  const mainPath = join(import.meta.dirname, '..', 'apps/desktop/src/main/main.ts');
+  const main = readFileSync(mainPath, 'utf-8');
+  const helperStart = main.indexOf('const loadAgentTeamsOrThrow = (baseDir: string) =>');
+  const fleetStart = main.indexOf("registerMainWindowIpcHandler('fleet:capacity'", helperStart);
+  assert.ok(helperStart >= 0 && fleetStart > helperStart, 'shared fail-closed Team store reader exists');
+  const teamIpc = main.slice(helperStart, fleetStart);
+  assert.ok(teamIpc.includes('if (loaded.loadError)'));
+  assert.ok(teamIpc.includes("throw new Error('Agent Teams could not load the team store: ' + loaded.loadError)"));
+
+  for (const channel of [
+    "registerMainWindowIpcHandler('agent-teams-v109:list'",
+    "registerMainWindowIpcHandler('agent-teams-v109:status'",
+    "registerMainWindowIpcHandler('agent-teams-v2:dashboard'",
+  ]) {
+    const at = teamIpc.indexOf(channel);
+    assert.ok(at >= 0, 'missing Team IPC handler: ' + channel);
+    const nextHandler = teamIpc.indexOf('registerMainWindowIpcHandler(', at + channel.length);
+    const handler = teamIpc.slice(at, nextHandler < 0 ? teamIpc.length : nextHandler);
+    assert.ok(handler.includes('loadAgentTeamsOrThrow'),
+      channel + ' must propagate invalid persisted team state');
+  }
+
+  const v2Start = teamIpc.indexOf("registerMainWindowIpcHandler('agent-teams-v2:dashboard'");
+  const v2Handler = teamIpc.slice(v2Start);
+  assert.ok(v2Handler.includes('if (loaded.loadError)'),
+    'V2 dashboard must reject an invalid V2 state file instead of displaying defaults');
+});
+
+
+test('service/store: removing a teammate preserves mailbox history and reloadable identity tombstones', () => {
+  const service = makeTeam();
+  const worker = addMate(service, 'Former Worker');
+  const leadId = service.lead.id;
+  const sentAt = Date.now() + 10;
+  const fromWorker = service.sendMessage({
+    fromId: worker.id,
+    toId: leadId,
+    kind: 'request',
+    body: 'Historical request from worker',
+  }, sentAt);
+  assert.ok(fromWorker.ok, fromWorker.error);
+  const toWorker = service.sendMessage({
+    fromId: leadId,
+    toId: worker.id,
+    kind: 'request',
+    body: 'Historical request to worker',
+  }, sentAt + 1);
+  assert.ok(toWorker.ok, toWorker.error);
+
+  const removedAt = sentAt + 2;
+  const removed = service.removeTeammate(worker.id, removedAt);
+  assert.ok(removed.ok, removed.error);
+  const snapshot = service.snapshot;
+  assert.deepEqual(snapshot.formerTeammates, [{ id: worker.id, removedAt }]);
+  assert.equal(snapshot.events.filter((event) => event.type === 'teammate-removed').at(-1)?.at, removedAt,
+    'the removal audit timestamp must match the tombstone boundary');
+  assert.equal(snapshot.messages.length, 2);
+  assert.deepEqual(validateStoredTeam(snapshot), []);
+
+  const lateFromFormer = {
+    ...snapshot.messages[0],
+    id: 'msg-after-former-sender-removed',
+    createdAt: removedAt + 1,
+  };
+  const lateToFormer = {
+    ...snapshot.messages[1],
+    id: 'msg-after-former-recipient-removed',
+    createdAt: removedAt + 1,
+  };
+  assert.ok(
+    validateStoredTeam({ ...snapshot, messages: [...snapshot.messages, lateFromFormer] })
+      .some((error) => error.includes('được gửi sau khi sender đã rời team')),
+    'a former teammate cannot send a mailbox message after the removal cutoff',
+  );
+  assert.ok(
+    validateStoredTeam({ ...snapshot, messages: [...snapshot.messages, lateToFormer] })
+      .some((error) => error.includes('được gửi sau khi recipient đã rời team')),
+    'a removed teammate cannot receive a mailbox message after the removal cutoff',
+  );
+
+  const store = new TeamsV109Store(tmpDir());
+  store.save([snapshot]);
+  const loaded = store.load();
+  assert.equal(loaded.loadError, undefined);
+  assert.equal(loaded.teams.length, 1);
+  assert.deepEqual(loaded.teams[0].formerTeammates, [{ id: worker.id, removedAt }]);
+  assert.deepEqual(loaded.teams[0].messages, JSON.parse(JSON.stringify(snapshot.messages)),
+    'mailbox history must survive the same JSON serialization used by the store');
+});
+
+test('store load: legacy removed-mailbox history migrates with or without a retained removal event', () => {
+  const service = makeTeam();
+  const worker = addMate(service, 'Legacy Former Worker');
+  const leadId = service.lead.id;
+  const sentAt = Date.now() + 10;
+  const sentFromWorker = service.sendMessage({
+    fromId: worker.id,
+    toId: leadId,
+    kind: 'request',
+    body: 'Legacy mailbox history from former worker',
+  }, sentAt);
+  assert.ok(sentFromWorker.ok, sentFromWorker.error);
+  const sentToWorker = service.sendMessage({
+    fromId: leadId,
+    toId: worker.id,
+    kind: 'request',
+    body: 'Legacy mailbox history to former worker',
+  }, sentAt + 1);
+  assert.ok(sentToWorker.ok, sentToWorker.error);
+  const removedAt = sentAt + 2;
+  assert.ok(service.removeTeammate(worker.id, removedAt).ok);
+
+  // Simulate a pre-tombstone V1 file: removal audit and mailbox still exist,
+  // but the optional formerTeammates field does not yet exist.
+  const legacySnapshot = { ...service.snapshot };
+  delete legacySnapshot.formerTeammates;
+  const store = new TeamsV109Store(tmpDir());
+  store.save([legacySnapshot]);
+  const withEvent = store.load();
+  assert.equal(withEvent.loadError, undefined);
+  assert.deepEqual(withEvent.teams[0].formerTeammates, [{ id: worker.id, removedAt }]);
+  assert.equal(withEvent.teams[0].messages.length, 2);
+
+  // With a short audit log, a missing removal event cannot be explained by
+  // retention pruning; an unknown participant still fails closed.
+  const shortAudit = {
+    ...legacySnapshot,
+    events: legacySnapshot.events.filter((event) => event.type !== 'teammate-removed'),
+  };
+  store.save([shortAudit]);
+  const withoutEventOrPruning = store.load();
+  assert.deepEqual(withoutEventOrPruning.teams, []);
+  assert.match(withoutEventOrPruning.loadError ?? '', /sender|recipient không thuộc team/);
+
+  // The audit is bounded to 1,000 entries. Only at the cap can the removal
+  // event legitimately have rolled off while the mailbox still retains
+  // messages. Infer the cutoff from the latest remaining mailbox timestamp.
+  const retainedEvents = shortAudit.events;
+  const cappedAudit = {
+    ...shortAudit,
+    events: [
+      ...retainedEvents,
+      ...Array.from({ length: 1000 - retainedEvents.length }, (_, index) => ({
+        at: removedAt,
+        type: 'message-sent',
+        message: 'retained audit entry ' + index,
+        teammateId: leadId,
+      })),
+    ],
+  };
+  assert.equal(cappedAudit.events.length, 1000);
+  store.save([cappedAudit]);
+  const withoutEventAfterPruning = store.load();
+  assert.equal(withoutEventAfterPruning.loadError, undefined);
+  assert.deepEqual(withoutEventAfterPruning.teams[0].formerTeammates, [{ id: worker.id, removedAt: sentAt + 1 }]);
+  assert.equal(withoutEventAfterPruning.teams[0].messages.length, 2);
+  assert.equal(withoutEventAfterPruning.teams[0].messages[0].body, 'Legacy mailbox history from former worker');
+
+  // Malformed legacy mailbox entries remain fail-closed even when a tombstone
+  // could otherwise be inferred from a full, retained audit log.
+  const malformed = {
+    ...cappedAudit,
+    messages: cappedAudit.messages.map((message) =>
+      message.fromId === worker.id ? { ...message, fromName: '' } : message),
+  };
+  store.save([malformed]);
+  const rejected = store.load();
+  assert.deepEqual(rejected.teams, []);
+  assert.match(rejected.loadError ?? '', /sender\/recipient không hợp lệ/);
+});
+
+test('store validation: persisted mailbox messages retain membership and sender policy', () => {
+  const service = makeTeam();
+  const worker = addMate(service, 'Worker');
+  const snapshot = service.snapshot;
+  const baseMessage = {
+    id: 'msg-policy',
+    teamId: snapshot.id,
+    fromId: snapshot.leadId,
+    fromName: 'Lead',
+    toId: worker.id,
+    kind: 'request',
+    body: 'Please review',
+    read: false,
+    createdAt: snapshot.createdAt,
+  };
+  const malformedMessages = [
+    { ...baseMessage, fromId: 'missing-member' },
+    { ...baseMessage, toId: 'missing-member' },
+    { ...baseMessage, fromId: worker.id, toId: worker.id },
+    { ...baseMessage, fromId: worker.id, toId: '*', kind: 'broadcast' },
+    { ...baseMessage, kind: 'question', toId: worker.id },
+    { ...baseMessage, kind: 'result' },
+  ];
+
+  for (const message of malformedMessages) {
+    assert.ok(validateStoredTeam({ ...snapshot, messages: [message] }).length > 0,
+      'invalid persisted mailbox policy must fail closed');
+  }
+});
+
+
+test('Agent Teams v1 tools fail closed and preserve a corrupt store file', async () => {
+  const dir = tmpDir();
+  const service = makeTeam();
+  const validTeam = service.snapshot;
+  const corruptJson = JSON.stringify({
+    version: 1,
+    teams: [{ ...validTeam, tasks: [null] }],
+  });
+  const store = new TeamsV109Store(dir);
+  writeFileSync(store.path, corruptJson, 'utf8');
+
+  const tools = createAgentTeamsV109Tools(() => dir);
+  const byName = (name) => tools.find((tool) => tool.definition.name === name);
+  const calls = [
+    ['team_list', {}],
+    ['team_status', {}],
+    ['team_add_teammate', { teamId: validTeam.id, name: 'Another worker' }],
+    ['team_create', { name: 'Replacement', goal: 'Do not overwrite corrupt state' }],
+  ];
+
+  for (const [name, args] of calls) {
+    const tool = byName(name);
+    assert.ok(tool, 'missing tool ' + name);
+    const result = await tool.execute(args, {});
+    assert.match(result, /^Error: Agent Teams store could not load:/, name + ' must surface the store failure');
+  }
+  assert.equal(readFileSync(store.path, 'utf8'), corruptJson,
+    'create/read tools must not silently replace the corrupt persisted file');
 });

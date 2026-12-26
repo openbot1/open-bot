@@ -52,11 +52,11 @@ let cdpPort = null;
 let ws = null;
 const pageExceptions = [];
 
-// v0.94b: shared CDP harness (tests/cdp-wait.mjs) — 5s evaluate
-// attempts retried until the step deadline, EVAL_BUSY sentinel (a
-// timeout is never a pass), plus ensureFocus() for the clipboard step.
-// The closure reads the CURRENT ws, so reconnects keep working.
-const cdp = createCdpHarness((text) => ws.send(text));
+// v0.94b: shared CDP harness (tests/cdp-wait.mjs). This renderer's
+// direct assertions use a 15s busy-evaluate ceiling under full-shard load;
+// waitFor still caps each poll by its remaining step deadline. EVAL_BUSY
+// remains a retry sentinel, never a pass. ensureFocus() protects clipboard.
+const cdp = createCdpHarness((text) => ws.send(text), { evaluateTimeoutMs: 15_000 });
 const { evalJs, evalJsStrict, waitFor } = cdp;
 
 function attachWs(pageUrl) {

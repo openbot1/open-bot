@@ -361,6 +361,7 @@ import {
 import { TeamService, TeamsV109Store } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
 import { TeamServiceV2 } from '@open-bot/core';
+// v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
 // v0.95d4 (Đội D4): user profile + long-term memory (local-first) cho IPC.
 import { loadLocalProfile, LongTermMemory, OllamaEmbeddings, updateLocalProfile } from '@open-bot/core';
 // v1.05 (Đội T3): model refresh + per-bot computer v2 status.
@@ -11246,17 +11247,27 @@ function registerIpc(): void {
     getFleetManager().healthCheck(asStringParam(payload)),
   );
 
+  // One fail-closed read path keeps legacy v1/v2 IPC consumers from
+  // presenting a corrupt team store as an empty catalogue or missing team.
+  const loadAgentTeamsOrThrow = (baseDir: string) => {
+    const loaded = new TeamsV109Store(baseDir).load();
+    if (loaded.loadError) {
+      throw new Error('Agent Teams could not load the team store: ' + loaded.loadError);
+    }
+    return loaded.teams;
+  };
+
   // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (CHỈ ĐỌC, local-first).
   // Đọc file `<userData>/agent-teams-v109.json` qua TeamsV109Store; tạo
   // team / claim task do agent làm qua tool team_* (không qua IPC này).
   registerMainWindowIpcHandler('agent-teams-v109:list', () => {
-    const store = new TeamsV109Store(app.getPath('userData'));
-    return store.load().teams.map((team) => TeamService.restore(team).summary());
+    const teams = loadAgentTeamsOrThrow(app.getPath('userData'));
+    return teams.map((team) => TeamService.restore(team).summary());
   });
 
   registerMainWindowIpcHandler('agent-teams-v109:status', (_event: unknown, payload: unknown) => {
-    const store = new TeamsV109Store(app.getPath('userData'));
-    return store.find(asStringParam(payload)) ?? null;
+    const teamId = asStringParam(payload);
+    return loadAgentTeamsOrThrow(app.getPath('userData')).find((team) => team.id === teamId) ?? null;
   });
 
   // v1.10 (Đội T3): Agent Teams v2 — dashboard (CHỈ ĐỌC, local-first).
@@ -11265,12 +11276,16 @@ function registerIpc(): void {
   // teams_v2_* (không qua IPC này).
   registerMainWindowIpcHandler('agent-teams-v2:dashboard', () => {
     const baseDir = app.getPath('userData');
-    const store = new TeamsV109Store(baseDir);
-    return store.load().teams.flatMap((team) => {
-      const { service } = TeamServiceV2.load(baseDir, team.id);
-      return service ? [service.dashboard()] : [];
+    return loadAgentTeamsOrThrow(baseDir).flatMap((team) => {
+      const loaded = TeamServiceV2.load(baseDir, team.id);
+      if (loaded.loadError) {
+        throw new Error('Agent Teams v2 dashboard could not load team ' + team.id + ': ' + loaded.loadError);
+      }
+      return loaded.service ? [loaded.service.dashboard()] : [];
     });
   });
+
+
 
   registerMainWindowIpcHandler('fleet:capacity', async (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
