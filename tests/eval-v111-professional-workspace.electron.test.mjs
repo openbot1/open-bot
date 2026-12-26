@@ -283,7 +283,7 @@ test('real Electron Harbor catalog is keyboard operable and fits desktop + phone
       headSha,
       desktop: { viewport: '1440x900', ...desktop },
       phone: { viewport: '390x844', ...phone },
-      controls: { ...semantics, keyboardTabEnter: true, mouseSelection: true },
+      controls: { ...semantics, keyboardArrowNavigation: true, mouseSelection: true },
       catalog: { tasks: initial.tasks, profiles: initial.profiles, sourceStatus: initial.sourceStatus },
       chromiumAccessibilityTree: 'captured',
       spokenScreenReaderAcceptance: false,
