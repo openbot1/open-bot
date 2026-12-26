@@ -1859,9 +1859,9 @@ export interface OpenBotApi {
   'fleet:restart'(id: string): Promise<FleetStatusView>;
   'fleet:health'(id: string): Promise<{ uptimeMs: number; pid: number }>;
   'fleet:capacity'(payload: { cpuCores?: number; ramBytes?: number; diskBytes?: number }): Promise<FleetCapacityCheck>;
-  'fleet:audit'(payload?: { actor?: string; action?: string; target?: string; since?: number; until?: number }): Promise<AuditEvent[]>;
+  'fleet:audit'(payload?: { actor?: string; action?: string; target?: string; since?: number; until?: number }): Promise<FleetAuditRendererEvent[]>;
   'fleet:audit-verify'(): Promise<AuditVerifyResult>;
-  'fleet:decisions'(payload?: { actor?: string; action?: string; target?: string; decision?: 'allow' | 'deny'; since?: number; until?: number }): Promise<FleetDecision[]>;
+  'fleet:decisions'(payload?: { actor?: string; action?: string; target?: string; decision?: 'allow' | 'deny'; since?: number; until?: number }): Promise<FleetDecisionRendererEvent[]>;
   'fleet:decisions-verify'(): Promise<AuditVerifyResult>;
   'fleet:usage'(id: string): Promise<FleetUsageSummary | null>;
   'fleet:record-usage'(id: string): Promise<FleetUsageSummary | null>;
