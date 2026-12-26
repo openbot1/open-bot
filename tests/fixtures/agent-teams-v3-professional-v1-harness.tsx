@@ -98,12 +98,35 @@ const second: TeamV3Dashboard = {
 const target = window as unknown as {
   openBot: Record<string, unknown>;
   __mountAgentTeamsV3?: () => boolean;
+  __agentTeamsV3ShowEmptyWaves?: () => void;
+  __agentTeamsV3RestoreDashboard?: () => void;
   __agentTeamsV3Back?: boolean;
 };
 target.openBot = {
   'agent-teams-v3:dashboard': async () => [first, second] as TeamV3Dashboard[],
 };
 target.__agentTeamsV3Back = false;
+target.__agentTeamsV3ShowEmptyWaves = () => {
+  const emptyWaveDashboard: TeamV3Dashboard = {
+    ...first,
+    teamId: 'team-v3-empty-waves',
+    teamName: 'Empty wave state',
+    currentWaveIndex: 0,
+    waves: [],
+    leadBoard: first.leadBoard.map((member) => ({ ...member, currentWave: 0 })),
+    backgroundSessions: first.backgroundSessions.map((session) => ({
+      ...session,
+      teamId: 'team-v3-empty-waves',
+      teamName: 'Empty wave state',
+      currentWave: 0,
+      totalWaves: 0,
+    })),
+  };
+  target.openBot['agent-teams-v3:dashboard'] = async () => [emptyWaveDashboard] as TeamV3Dashboard[];
+};
+target.__agentTeamsV3RestoreDashboard = () => {
+  target.openBot['agent-teams-v3:dashboard'] = async () => [first, second] as TeamV3Dashboard[];
+};
 let root: Root | null = null;
 target.__mountAgentTeamsV3 = () => {
   const host = document.getElementById('root');
