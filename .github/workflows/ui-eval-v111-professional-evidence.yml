@@ -1,0 +1,102 @@
+name: Harbor Eval professional UI exact-head evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/EvalV111View.tsx"
+      - "apps/desktop/src/main/main.ts"
+      - "apps/desktop/src/main/preload.ts"
+      - "apps/desktop/src/main/evalV111CatalogSummary.ts"
+      - "apps/desktop/src/renderer/components/evalV111CatalogValidation.ts"
+      - "apps/desktop/src/renderer/global.d.ts"
+      - "apps/desktop/src/renderer/components/EvalV111View.css"
+      - "apps/desktop/src/renderer/i18n/locales/en.json"
+      - "apps/desktop/src/renderer/i18n/locales/es.json"
+      - "apps/desktop/src/renderer/i18n/locales/fr.json"
+      - "apps/desktop/src/renderer/i18n/locales/ja.json"
+      - "apps/desktop/src/renderer/i18n/locales/vi.json"
+      - "apps/desktop/src/renderer/i18n/locales/zh.json"
+      - "tests/eval-v111-professional-workspace.electron.test.mjs"
+      - "tests/eval-v111-professional-workspace-v1.test.mjs"
+      - ".github/workflows/ui-eval-v111-professional-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-v111-professional-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  electron-evidence:
+    name: real Electron Harbor Eval desktop, phone, keyboard and AX evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull-request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify checkout is the exact pull-request head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify versions and build workspace packages
+        run: |
+          npm run version:check
+          npm run build
+      - name: Verify hosted Linux virtual display
+        shell: bash
+        run: |
+          command -v xvfb-run
+          command -v Xvfb
+          xvfb-run -a sh -c 'test -n "$DISPLAY"'
+      - name: Exercise exact-head Harbor UI and capture real Electron evidence
+        env:
+          EVAL_V111_VISUAL_EVIDENCE: "1"
+          EVAL_V111_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/eval-v111-professional-workspace.electron.test.mjs
+      - name: Verify desktop, phone, accessibility and manifest evidence
+        if: always()
+        shell: bash
+        run: |
+          for file in \
+            harbor-eval-desktop-1440x900.png \
+            harbor-eval-phone-390x844.png \
+            harbor-eval-ax-tree.json \
+            harbor-eval-acceptance.json
+          do
+            test -s "artifacts/ui-acceptance/eval-v111/$file" || {
+              echo "::error::Missing Harbor Eval acceptance evidence: $file"
+              exit 1
+            }
+          done
+      - name: Upload exact-head Harbor Eval evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harbor-eval-professional-desktop-phone-ax
+          path: artifacts/ui-acceptance/eval-v111/*
+          if-no-files-found: error
+          retention-days: 14

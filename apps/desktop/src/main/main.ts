@@ -357,6 +357,8 @@ import {
   // v0.94c: nhịp kiểm tra digest project tới hạn (15 phút).
   PROJECT_UPDATES_CHECK_MS,
 } from '@open-bot/core';
+import { AgentProfileStore, builtinHarborTasks } from '@open-bot/core';
+import { summarizeEvalV111ProfileCatalog } from './evalV111CatalogSummary';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
 import { TeamService, TeamsV109Store, validateStoredTeam } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
@@ -4543,6 +4545,22 @@ function registerMainWindowIpcListener(
 function registerIpc(): void {
   registerMainWindowIpcHandler('bots:list', () => settings.bots);
 
+  // v1.11 Harbor catalog: expose only read-only, bounded summaries.
+  // The sender guard in registerMainWindowIpcHandler protects both channels.
+  registerMainWindowIpcHandler('evalV111:listTasks', () =>
+    builtinHarborTasks().map((task) => ({
+      id: task.meta.id,
+      name: task.meta.name,
+      kind: task.meta.kind,
+      description: task.meta.description,
+      tests: Object.entries(task.meta.testWeights).map(([name, weight]) => ({ name, weight })),
+      timeoutMs: task.meta.timeoutMs,
+    })),
+  );
+  registerMainWindowIpcHandler('evalV111:listProfiles', () =>
+    summarizeEvalV111ProfileCatalog(new AgentProfileStore(app.getPath('userData')).list()),
+  );
+
   registerMainWindowIpcHandler('bots:create', (_event: unknown, config: Partial<BotConfig>) => {
     // v0.7: validate đầu vào — tên/model/workspace đều có giới hạn,
     // workspaceDir phải nằm trong thư mục cho phép (resolveWithin).
@@ -8553,6 +8571,13 @@ function registerIpc(): void {
         webhookKeyStorageStatus = isWebhookKeySafeStorageAvailable() ? 'unavailable' : 'degraded';
       }
     }
+    // Derive status and the returned count from one snapshot so a concurrent
+    // migration cannot make the two fields disagree. A failed durable migration
+    // requires attention; a status refresh must not downgrade that signal.
+    const pendingMigrationCount = pendingCredentialMigrationCount();
+    if (credentialMigrationStatus !== 'attention' || pendingMigrationCount === 0) {
+      credentialMigrationStatus = pendingMigrationCount > 0 ? 'deferred' : 'complete';
+    }
     return {
       status: vaultStorageStatus,
       backend:
@@ -8566,7 +8591,7 @@ function registerIpc(): void {
       consentRequired: vaultStorageStatus === 'degraded',
       credentialMigration: {
         status: credentialMigrationStatus,
-        pendingCount: pendingCredentialMigrationCount(),
+        pendingCount: pendingMigrationCount,
       },
       // Keep the dedicated webhook-key store independent: it can be in a
       // different state from vault.json and must not be hidden by it.
