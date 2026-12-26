@@ -23,6 +23,7 @@ import * as path from 'node:path';
 
 import { RunLogStore } from '../packages/core/dist/event-log/store.js';
 import { RunLogRecorder } from '../packages/core/dist/event-log/recorder.js';
+import { sanitizeRunLogString } from '../packages/core/dist/event-log/sanitize.js';
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-runlog-recorder-'));
@@ -34,6 +35,19 @@ function makeRecorder(runId = 'run-1') {
   const recorder = new RunLogRecorder({ runId, botId: 'bot-1', store, model: 'm', maxSteps: 5 });
   return { dir, store, recorder };
 }
+
+test('run-log sanitizer redacts GitHub PATs and URI userinfo', () => {
+  const githubPat = 'github_pat_' + 'g'.repeat(40);
+  const classicPat = 'ghp_' + 'h'.repeat(36);
+  const source = 'PAT ' + githubPat + ' / ' + classicPat
+    + ' URL https://alice:private-url-password@example.test/repository';
+  const safe = sanitizeRunLogString(source);
+  assert.equal(safe.includes(githubPat), false);
+  assert.equal(safe.includes(classicPat), false);
+  assert.equal(safe.includes('alice:private-url-password'), false);
+  assert.equal(safe.includes('private-url-password'), false);
+  assert.match(safe, /https:\/\/<redacted>@example\.test/);
+});
 
 test('recorder: vòng đời đầy đủ, meta đúng số liệu', () => {
   const { store, recorder } = makeRecorder();
