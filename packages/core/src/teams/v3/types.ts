@@ -44,7 +44,7 @@
  */
 
 import type { AgentTeamV109, TeamTask, Teammate } from '../types';
-import type { TeamCostEstimate, TeamV2Config } from '../v2/types';
+import { validateTeamV2Config, type TeamCostEstimate, type TeamV2Config } from '../v2/types';
 
 /** Đúng 7 primitives của Agent Teams v3 (theo thứ tự survey). */
 export const TEAM_V3_PRIMITIVES = [
@@ -112,6 +112,9 @@ export const MAX_TEAM_CONVERSATION_ENTRIES = 500;
 
 /** Số challenge tối đa giữ trong một team. */
 export const MAX_TEAM_CHALLENGES = 200;
+
+/** Số lần chuyển lead mode tối đa được giữ trong audit history. */
+export const MAX_TEAM_LEAD_MODE_HISTORY = 1000;
 
 /** Tên thư mục v3 trong thư mục dữ liệu của app. */
 export const TEAMS_V3_DIR = 'teams-v3';
@@ -295,9 +298,22 @@ export function validateTeamV3Config(config: Partial<TeamV3Config>): string[] {
   if (config.leadMode !== undefined && config.leadMode !== 'delegate' && config.leadMode !== 'implement') {
     errors.push('leadMode phải là "delegate" hoặc "implement".');
   }
+  if (config.allowChallenges !== undefined && typeof config.allowChallenges !== 'boolean') {
+    errors.push('allowChallenges phải là boolean.');
+  }
+  if (config.allowFileOverride !== undefined && typeof config.allowFileOverride !== 'boolean') {
+    errors.push('allowFileOverride phải là boolean.');
+  }
   if (config.paneColumns !== undefined) {
     if (!Number.isInteger(config.paneColumns) || config.paneColumns < 0 || config.paneColumns > 4) {
       errors.push('paneColumns phải là số nguyên 0..4 (0 = tự tính).');
+    }
+  }
+  if (config.v2 !== undefined) {
+    if (typeof config.v2 !== 'object' || config.v2 === null || Array.isArray(config.v2)) {
+      errors.push('v2 phải là object cấu hình hợp lệ.');
+    } else {
+      errors.push(...validateTeamV2Config(config.v2));
     }
   }
   return errors;

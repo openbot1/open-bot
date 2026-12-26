@@ -125,8 +125,12 @@ function getStringArrayArg(args: Record<string, unknown>, name: string): string[
   return [...(value as string[])];
 }
 
-function loadTeams(store: TeamsV109Store): { teams: AgentTeamV109[]; loadError?: string } {
-  return store.load();
+function loadTeams(store: TeamsV109Store): { teams: AgentTeamV109[] } {
+  const loaded = store.load();
+  if (loaded.loadError) {
+    throw new Error('Agent Teams store could not load: ' + loaded.loadError);
+  }
+  return { teams: loaded.teams };
 }
 
 function saveTeams(store: TeamsV109Store, teams: AgentTeamV109[]): void {
@@ -186,7 +190,7 @@ export function createAgentTeamsV109Tools(
       const store = storeFor();
       if (!store) return errorResult(NOT_WIRED);
       try {
-        const { teams, loadError } = loadTeams(store);
+        const { teams } = loadTeams(store);
         const name = getStringArg(args, 'name');
         if (teams.some((t) => t.name.toLowerCase() === name.trim().toLowerCase())) {
           return errorResult(`Đã có team tên "${name.trim()}" — đặt tên khác.`);
@@ -213,11 +217,10 @@ export function createAgentTeamsV109Tools(
         if (!created.ok) return errorResult(created.error);
         const team = created.value.snapshot;
         saveTeams(store, [...teams, team]);
-        const warn = loadError ? ` (cảnh báo: file team cũ lỗi, đã bắt đầu mới: ${loadError})` : '';
         return (
           `Đã tạo team "${team.name}" (${team.id}), lead "${team.teammates[0].name}", ` +
           `tối đa ${team.config.maxTeammates} teammate, ${team.config.maxParallelTasks} task song song, ` +
-          `lưu tại ${path.join(store.path)}.${warn}`
+          `lưu tại ${path.join(store.path)}.`
         );
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
@@ -441,7 +444,7 @@ export function createAgentTeamsV109Tools(
       const store = storeFor();
       if (!store) return errorResult(NOT_WIRED);
       try {
-        const { teams, loadError } = loadTeams(store);
+        const { teams } = loadTeams(store);
         const teamId = getOptionalStringArg(args, 'teamId');
         const includeConflicts = getBooleanArg(args, 'includeConflicts', true);
         if (teamId) {
@@ -480,7 +483,6 @@ export function createAgentTeamsV109Tools(
               lines.push('Không có xung đột file.');
             }
           }
-          if (loadError) lines.push(`Cảnh báo: ${loadError}`);
           return lines.join('\n');
         }
         if (teams.length === 0) return `Chưa có team nào. File: ${AGENT_TEAMS_V109_FILE}.`;
@@ -554,10 +556,9 @@ export function createAgentTeamsV109Tools(
       const store = storeFor();
       if (!store) return errorResult(NOT_WIRED);
       try {
-        const { teams, loadError } = loadTeams(store);
+        const { teams } = loadTeams(store);
         if (teams.length === 0) return `Chưa có team nào. File: ${AGENT_TEAMS_V109_FILE}.`;
         const lines = teams.map(summarizeTeamLine);
-        if (loadError) lines.push(`Cảnh báo: ${loadError}`);
         return lines.join('\n');
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));

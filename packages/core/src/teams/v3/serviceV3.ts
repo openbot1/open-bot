@@ -14,11 +14,13 @@
 
 import type { AgentTeamV109, MailboxMessage, TeamTask, Teammate } from '../types';
 import { TeamServiceV2, type CreateTeamV2Input, type TeamServiceV2Result } from '../v2/serviceV2';
+import { closeTeammateSession } from '../v2/sessions';
 import { checkTeamSize, estimateTeamTokens } from '../v2/cost';
 import { defaultTeamV2Config } from '../v2/types';
 import type { TeamV2Config } from '../v2/types';
 import {
   MAX_TEAM_CONVERSATION_ENTRIES,
+  MAX_TEAM_LEAD_MODE_HISTORY,
   TEAM_V3_PRIMITIVES,
   defaultTeamV3State,
   v3OutcomeOf,
@@ -50,6 +52,7 @@ import {
 import { syncPanes, appendPaneLog, focusPane, paneGridSize, summarizeBackgroundSession } from './panes';
 import {
   assertCanCreateTeam,
+  dissolveTeamSession,
   listTeamSessions,
   registerTeamSession,
   unregisterTeamSession,
@@ -155,6 +158,10 @@ export class TeamServiceV3 {
     input: CreateTeamV3Input,
     now = Date.now(),
   ): TeamV3Result<TeamServiceV3> {
+    const v3ConfigErrors = validateTeamV3Config(input.v3config ?? {});
+    if (v3ConfigErrors.length > 0) {
+      return { ok: false, error: v3ConfigErrors.join(' ') };
+    }
     const gate = assertCanCreateTeam(baseDir, input.sessionId, {
       isTeammateOfTeamId: input.actorIsTeammateOfTeamId,
     });
@@ -191,8 +198,20 @@ export class TeamServiceV3 {
       teamName: team.name,
       createdAt: now,
     });
-    if (!registered.ok) return { ok: false, error: registered.error };
-    svc.save();
+    if (!registered.ok) {
+      // The V2 create path has created the lead session file but has not
+      // persisted the team snapshot yet. Close that transient session so a
+      // registry race/error cannot leave an apparently live orphan.
+      closeTeammateSession(baseDir, team.id, v2svc.lead.id, now);
+      return { ok: false, error: registered.error };
+    }
+    try {
+      svc.save();
+    } catch (err) {
+      unregisterTeamSession(baseDir, team.id);
+      closeTeammateSession(baseDir, team.id, v2svc.lead.id, now);
+      return { ok: false, error: 'Không thể lưu team v3 sau khi đăng ký session: ' + (err as Error).message };
+    }
     return { ok: true, value: svc };
   }
 
@@ -204,14 +223,30 @@ export class TeamServiceV3 {
     const loaded = TeamServiceV2.load(baseDir, teamId);
     if (!loaded.service) return { service: null, loadError: loaded.loadError };
     const { state, loadError } = new TeamV3Store(baseDir, teamId).load();
-    return { service: new TeamServiceV3(loaded.service, state, baseDir), loadError };
+    if (loadError) return { service: null, loadError };
+    return { service: new TeamServiceV3(loaded.service, state, baseDir) };
   }
 
   /** Lưu team v1 + state v2 + state v3 xuống disk (panes đồng bộ trước khi lưu). */
   save(): void {
-    this.v3 = { ...this.v3, panes: syncPanes(this.v3.panes, this.v2.snapshot, this.v3.config.paneColumns) };
+    const v3Store = new TeamV3Store(this.baseDir, this.snapshot.id);
+    const currentErrors = v3Store.validateForSave(this.v3);
+    if (currentErrors.length > 0) {
+      throw new Error('Refusing to persist invalid Agent Teams v3 state: ' + currentErrors.join(' '));
+    }
+    const nextV3 = {
+      ...this.v3,
+      panes: syncPanes(this.v3.panes, this.v2.snapshot, this.v3.config.paneColumns),
+    };
+    const errors = v3Store.validateForSave(nextV3);
+    if (errors.length > 0) {
+      throw new Error('Refusing to persist invalid Agent Teams v3 state: ' + errors.join(' '));
+    }
+    // Validate the V3 layer before writing V1 or V2 so a corrupt snapshot
+    // cannot leave a partially advanced team across the three durable stores.
     this.v2.save();
-    new TeamV3Store(this.baseDir, this.snapshot.id).save(this.v3);
+    v3Store.save(nextV3);
+    this.v3 = nextV3;
   }
 
   /** Cập nhật cấu hình v3 (validate trước). */
@@ -656,7 +691,7 @@ export class TeamServiceV3 {
     this.v3 = {
       ...this.v3,
       leadMode: mode,
-      leadModeHistory: [...this.v3.leadModeHistory, { mode, at: now, byName: this.v2.lead.name }],
+      leadModeHistory: [...this.v3.leadModeHistory, { mode, at: now, byName: this.v2.lead.name }].slice(-MAX_TEAM_LEAD_MODE_HISTORY),
       conversation: [
         ...this.v3.conversation,
         {
@@ -821,10 +856,11 @@ export class TeamServiceV3 {
 
   /** Giải tán team: v2 dissolve + gỡ khỏi session registry. */
   dissolve(reason: string, now = Date.now()): TeamServiceV2Result<AgentTeamV109> {
-    const res = this.v2.dissolve(reason, now);
-    if (!res.ok) return { ok: false, error: res.error };
-    unregisterTeamSession(this.baseDir, this.snapshot.id);
-    return { ok: true, value: res.value };
+    return dissolveTeamSession(
+      this.baseDir,
+      this.snapshot.id,
+      () => this.v2.dissolve(reason, now),
+    );
   }
 
   /** Tạm dừng / tiếp tục team (v2, không đổi). */

@@ -16,7 +16,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -34,6 +34,7 @@ import {
   isValidV3Transition,
   linearCostWarning,
   listTeamSessions,
+  registerTeamSession,
   openChallenge,
   renderPaneGrid,
   syncPanes,
@@ -87,6 +88,22 @@ async function runTool(tools, name, args) {
   assert.equal(typeof out, 'string');
   return out;
 }
+
+test('create rejects invalid v3 configuration before creating V1/V2 sessions', () => {
+  const dir = tmpDir();
+  const created = TeamServiceV3.create(dir, {
+    name: 'Invalid V3 config',
+    goal: 'A configuration must be checked before any durable side effect.',
+    leadName: 'lead',
+    sessionId: 'sess-invalid-v3-config',
+    v3config: { allowChallenges: 'false' },
+  }, T0);
+
+  assert.equal(created.ok, false);
+  assert.match(created.error, /allowChallenges phải là boolean/);
+  assert.deepEqual(listTeamSessions(dir), [],
+    'invalid V3 config must not create V1/V2 team or session artifacts');
+});
 
 // ---------------------------------------------------------------------------
 // 7 primitives
@@ -390,6 +407,115 @@ test('session registry: 1 session chỉ 1 team, teammate không tạo team con, 
 // Teammate messaging trực tiếp + challenge
 // ---------------------------------------------------------------------------
 
+test('session registry: corrupt or duplicate records fail closed without changing teams', () => {
+  const dir = tmpDir();
+  const first = TeamServiceV3.create(dir, { name: 'Protected team', goal: 'Keep registry integrity', sessionId: 'sess-protected' }, T0);
+  assert.ok(first.ok, first.error);
+  first.value.save();
+
+  const registryPath = join(dir, 'teams-v3', 'sessions.json');
+  const validRegistry = JSON.parse(readFileSync(registryPath, 'utf8'));
+  const duplicate = registerTeamSession(dir, {
+    ...validRegistry.entries[0],
+    teamId: 'team-duplicate',
+    teamName: 'Duplicate team',
+  });
+  assert.equal(duplicate.ok, false, 'registration must not replace an existing session owner');
+  assert.deepEqual(JSON.parse(readFileSync(registryPath, 'utf8')), validRegistry);
+
+  const lockPath = registryPath + '.lock';
+  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, acquiredAt: T0 }), 'utf8');
+  const busyCreate = TeamServiceV3.create(dir, {
+    name: 'Must wait for lock',
+    goal: 'A concurrent registry transaction must not be overwritten',
+    sessionId: 'sess-lock-busy',
+  }, T0 + 500);
+  assert.equal(busyCreate.ok, false);
+  assert.match(busyCreate.error, /Registry session đang được cập nhật/);
+  const busyDissolve = first.value.dissolve('must not mutate while registry is locked', T0 + 600);
+  assert.equal(busyDissolve.ok, false);
+  assert.equal(first.value.snapshot.status, 'active');
+  assert.deepEqual(JSON.parse(readFileSync(registryPath, 'utf8')), validRegistry);
+  unlinkSync(lockPath);
+
+  const corruptRegistry = JSON.stringify({ version: 2, entries: validRegistry.entries });
+  writeFileSync(registryPath, corruptRegistry, 'utf8');
+  const second = TeamServiceV3.create(dir, {
+    name: 'Must not be created',
+    goal: 'Corrupt registry must block writes',
+    sessionId: 'sess-new',
+  }, T0 + 1000);
+  assert.equal(second.ok, false);
+  assert.match(second.error, /registry session không đọc được/);
+  assert.equal(readFileSync(registryPath, 'utf8'), corruptRegistry,
+    'create must not rewrite an unsupported registry version');
+  assert.throws(() => listTeamSessions(dir), /session registry could not load/);
+
+  const dissolved = first.value.dissolve('must remain active while registry is corrupt', T0 + 2000);
+  assert.equal(dissolved.ok, false);
+  assert.match(dissolved.error, /registry session không đọc được/);
+  assert.equal(first.value.snapshot.status, 'active',
+    'dissolve must not mutate the team when registry ownership cannot be verified');
+  assert.equal(readFileSync(registryPath, 'utf8'), corruptRegistry);
+});
+
+test('session registry: stale-lock recovery is serialized and preserves a held recovery lease', () => {
+  const dir = tmpDir();
+  const registryDir = join(dir, 'teams-v3');
+  mkdirSync(registryDir, { recursive: true });
+  const registryPath = join(registryDir, 'sessions.json');
+  const lockPath = registryPath + '.lock';
+  const recoveryLockPath = lockPath + '.recovery';
+
+  // A malformed owner marker older than the recovery threshold represents a
+  // stale lock. A different process already holding the reaper lease must
+  // prevent us from unlinking or replacing that lock.
+  writeFileSync(lockPath, JSON.stringify({ pid: 'not-a-pid', acquiredAt: T0 }), 'utf8');
+  const staleTime = new Date(Date.now() - 180_000);
+  utimesSync(lockPath, staleTime, staleTime);
+  writeFileSync(recoveryLockPath, JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }), 'utf8');
+
+  const blocked = TeamServiceV3.create(dir, {
+    name: 'Must preserve recovery owner',
+    goal: 'A second stale-lock reaper must fail closed',
+    sessionId: 'sess-recovery-blocked',
+  }, T0);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /đang được phục hồi/);
+  assert.equal(existsSync(lockPath), true, 'a contender must not unlink the stale lock while another reaper owns the lease');
+
+  unlinkSync(recoveryLockPath);
+  const recovered = TeamServiceV3.create(dir, {
+    name: 'Recovered team',
+    goal: 'Stale lock can be recovered after the exclusive lease is released',
+    sessionId: 'sess-recovered',
+  }, T0 + 1000);
+  assert.ok(recovered.ok, recovered.error);
+  assert.equal(existsSync(lockPath), false, 'the recovered owner must release its registry lock');
+  assert.equal(existsSync(recoveryLockPath), false, 'the recovery lease must be released');
+  assert.deepEqual(listTeamSessions(dir).map((entry) => entry.sessionId), ['sess-recovered']);
+});
+
+test('session registry: malformed and duplicate entries are rejected, never filtered', () => {
+  const dir = tmpDir();
+  const registryPath = join(dir, 'teams-v3', 'sessions.json');
+  mkdirSync(join(dir, 'teams-v3'), { recursive: true });
+  writeFileSync(registryPath, JSON.stringify({
+    version: 3,
+    entries: [
+      { sessionId: 's-1', teamId: 't-1', teamName: 'Team 1', createdAt: T0 },
+      { sessionId: 's-1', teamId: 't-2', teamName: 'Team 2', createdAt: T0 + 1 },
+    ],
+  }), 'utf8');
+  assert.throws(() => listTeamSessions(dir), /sessionId bị trùng/);
+
+  writeFileSync(registryPath, JSON.stringify({
+    version: 3,
+    entries: [{ sessionId: 's-1', teamId: 't-1', teamName: '', createdAt: T0 }],
+  }), 'utf8');
+  assert.throws(() => listTeamSessions(dir), /entry 1 không hợp lệ/);
+});
+
 test('sendMessage trực tiếp: teammate nhắn nhau không qua lead, broadcast chỉ lead', () => {
   const dir = tmpDir();
   const svc = makeTeamV3(dir);
@@ -627,6 +753,99 @@ test('service: save/load round-trip giữ lead mode + challenge + conversation',
   assert.equal(state.version, 3);
   assert.equal(state.leadMode, 'implement');
   assert.equal(state.sessionId, 'sess-1');
+});
+
+test('service save: malformed V3 state is rejected before V1/V2 durable writes', () => {
+  const dir = tmpDir();
+  const svc = makeTeamV3(dir, 'sess-save-guard');
+  const v1Path = join(dir, 'agent-teams-v109.json');
+  const v2Path = join(dir, 'teams-v2', svc.snapshot.id, 'v2.json');
+  const beforeV1 = readFileSync(v1Path, 'utf8');
+  const beforeV2 = readFileSync(v2Path, 'utf8');
+
+  // Exercise the durable boundary with an invalid in-memory state shape.
+  svc.v3.challenges = 'not-an-array';
+  assert.throws(
+    () => svc.save(),
+    /Refusing to persist invalid Agent Teams v3 state/,
+  );
+  assert.equal(readFileSync(v1Path, 'utf8'), beforeV1);
+  assert.equal(readFileSync(v2Path, 'utf8'), beforeV2);
+});
+
+test('store v3: malformed snapshots fail closed and service never substitutes empty defaults', () => {
+  const dir = tmpDir();
+  const svc = makeTeamV3(dir);
+  const store = new TeamV3Store(dir, svc.snapshot.id);
+  const valid = store.load().state;
+  const malformedStates = [
+    { ...valid, challenges: 'corrupt-array' },
+    { ...valid, conversation: [{ kind: 'not-a-valid-kind' }] },
+    { ...valid, panes: [{ teammateId: 'broken-pane' }] },
+    { ...valid, leadModeHistory: [null] },
+    { ...valid, config: { ...valid.config, allowChallenges: 'false' } },
+  ];
+
+  for (const malformed of malformedStates) {
+    writeFileSync(store.path, JSON.stringify(malformed), 'utf8');
+    const direct = store.load();
+    assert.ok(direct.loadError, 'invalid V3 fields must be reported instead of replaced with empty arrays');
+    const beforeRejectedSave = readFileSync(store.path, 'utf8');
+    assert.throws(
+      () => store.save(malformed),
+      /Refusing to persist invalid Agent Teams v3 state/,
+      'invalid state must not be written back over the durable file',
+    );
+    assert.equal(readFileSync(store.path, 'utf8'), beforeRejectedSave);
+    const loaded = TeamServiceV3.load(dir, svc.snapshot.id);
+    assert.equal(loaded.service, null, 'the service must not be constructed from fallback V3 defaults');
+    assert.match(loaded.loadError ?? '', /File v3 có dữ liệu không hợp lệ/);
+  }
+
+  assert.throws(
+    () => store.save({ ...valid, panes: undefined }),
+    /Refusing to persist invalid Agent Teams v3 state/,
+    'current V3 writes must include all required collection fields',
+  );
+
+  // Historical V3 snapshots could omit fields introduced by the original
+  // V3 store and were normalized to defaults. Keep that migration, but do
+  // not normalize malformed values that are actually present.
+  const legacy = { ...valid };
+  delete legacy.config;
+  delete legacy.leadMode;
+  delete legacy.leadModeHistory;
+  delete legacy.challenges;
+  delete legacy.conversation;
+  delete legacy.panes;
+  delete legacy.updatedAt;
+  writeFileSync(store.path, JSON.stringify(legacy), 'utf8');
+  const migrated = store.load();
+  assert.equal(migrated.loadError, undefined);
+  assert.equal(migrated.state.leadMode, 'delegate');
+  assert.deepEqual(migrated.state.leadModeHistory, []);
+  assert.deepEqual(migrated.state.challenges, []);
+  assert.deepEqual(migrated.state.conversation, []);
+  assert.deepEqual(migrated.state.panes, []);
+  const loadedLegacy = TeamServiceV3.load(dir, svc.snapshot.id);
+  assert.ok(loadedLegacy.service, loadedLegacy.loadError);
+
+  // Earlier releases did not cap lead-mode history. A valid older snapshot
+  // may exceed the new write budget; load trims it to the retained window.
+  const legacyLongHistory = {
+    ...valid,
+    leadModeHistory: Array.from({ length: 1001 }, (_, index) => ({
+      mode: index % 2 === 0 ? 'delegate' : 'implement',
+      at: T0 + index,
+      byName: 'lead',
+    })),
+  };
+  writeFileSync(store.path, JSON.stringify(legacyLongHistory), 'utf8');
+  const trimmedLegacy = store.load();
+  assert.equal(trimmedLegacy.loadError, undefined);
+  assert.equal(trimmedLegacy.state.leadModeHistory.length, 1000);
+  assert.equal(trimmedLegacy.state.leadModeHistory.at(-1).at, T0 + 1000);
+  assert.doesNotThrow(() => store.save(trimmedLegacy.state));
 });
 
 test('service: closeTask failed theo ngữ nghĩa v1 — còn lượt thì về pending (retry), hết lượt mới failed, wave mở khi hết lượt', async () => {

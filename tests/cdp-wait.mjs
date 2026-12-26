@@ -153,7 +153,11 @@ export function createCdpHarness(send, { evaluateTimeoutMs = CDP_EVAL_ATTEMPT_MS
     let last;
     let busyPolls = 0;
     while (Date.now() < deadline) {
-      last = await evalJs(expression);
+      // Never let a renderer-busy poll outlive the remaining step budget.
+      // Direct evalJsStrict callers still get the configured full attempt;
+      // waitFor always caps each poll at its own remaining deadline.
+      const remainingMs = Math.max(1, deadline - Date.now());
+      last = await evalJs(expression, Math.min(evaluateTimeoutMs, remainingMs));
       if (isEvalBusy(last)) busyPolls++;
       else if (last) return last;
       await sleep(pollMs);

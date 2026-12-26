@@ -133,7 +133,8 @@ function getStringArrayArg(args: Record<string, unknown>, name: string): string[
 }
 
 function loadV2(baseDir: string, teamId: string): TeamServiceV2 | null {
-  const { service } = TeamServiceV2.load(baseDir, teamId);
+  const { service, loadError } = TeamServiceV2.load(baseDir, teamId);
+  if (loadError) throw new Error(loadError);
   return service;
 }
 
