@@ -659,17 +659,18 @@ export default function RunReplayView({ onBack }: Props) {
                 </section>
               )}
 
-              {loading && <p className="run-replay-loading" role="status" aria-live="polite">{t('runlog.loading')}</p>}
-              {!loading && events.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.empty')}</p>}
+              {loading && <p className="run-replay-loading" role="status" aria-live="polite" aria-atomic="true">{t('runlog.loading')}</p>}
+              {!loading && events.length === 0 && !error && <p className="empty run-replay-empty" role="status" aria-live="polite" aria-atomic="true">{t('runlog.empty')}</p>}
               {events.length > 0 && (
+                <>
                 <section className="run-replay-timeline" aria-label={t('runlog.title')} aria-busy={loading || loadingMore}>
                   <div className="run-replay-timeline-header">
-                    <span className="run-replay-event-count">
+                    <span className="run-replay-event-count" role="status" aria-live="polite" aria-atomic="true">
                       {t('runlog.count', { count: String(events.length), total: String(total) })}
                     </span>
                   </div>
                   <div className="run-replay-event-scroll">
-                    <ol className="run-replay-event-list">
+                    <ol className="run-replay-event-list" id="run-replay-event-list">
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
@@ -724,6 +725,7 @@ export default function RunReplayView({ onBack }: Props) {
                     <div className="run-replay-load-more">
                       <button
                         className="btn secondary"
+                        aria-controls="run-replay-event-list"
                         onClick={() => void loadPage(selectedRun.runId, pageOffset, true)}
                         disabled={loadingMore}
                       >
@@ -732,6 +734,10 @@ export default function RunReplayView({ onBack }: Props) {
                     </div>
                   )}
                 </section>
+                {loadingMore && (
+                  <p className="run-replay-loading run-replay-loading-more" role="status" aria-live="polite" aria-atomic="true">{t('runlog.loading')}</p>
+                )}
+                </>
               )}
             </>
           )}
