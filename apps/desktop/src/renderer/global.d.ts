@@ -172,6 +172,7 @@ import type {
 } from './types';
 // v0.94c: renderer mirror of core VisionAttachment (composer.ts is
 // import-free, so this creates no cycle — same pattern as ./types).
+import type { TeamV3Dashboard } from '@open-bot/core';
 import type { VisionAttachment } from './components/composer';
 
 export interface OpenBotApi {
@@ -179,6 +180,9 @@ export interface OpenBotApi {
   createBot(config: Partial<BotConfigLike>): Promise<BotConfigLike>;
   updateBot(config: BotConfigLike): Promise<BotConfigLike>;
   deleteBot(botId: string): Promise<boolean>;
+  // v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
+  'agent-teams-v3:dashboard'(): Promise<TeamV3Dashboard[]>;
+  agentTeamsV3Dashboard(): Promise<TeamV3Dashboard[]>;
   // M4: đổi model giữa chừng (không mất thread).
   switchModel(payload: { botId: string; providerId: string; model: string }): Promise<SwitchModelView>;
   // v0.63 (vision channel): images ride along as VisionAttachment
