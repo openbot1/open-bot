@@ -11283,27 +11283,31 @@ function registerIpc(): void {
 
   registerMainWindowIpcHandler('fleet:audit', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listAudit({
+    const records = getFleetManager().listAudit({
       ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
       ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
       ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
       ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
       ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+      limit: 100,
     });
+    return records.map(projectFleetAuditRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:audit-verify', () => getFleetManager().verifyAudit());
 
   registerMainWindowIpcHandler('fleet:decisions', (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;
-    return getFleetManager().listDecisions({
+    const records = getFleetManager().listDecisions({
       ...(typeof rec.actor === 'string' ? { actor: rec.actor } : {}),
       ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
       ...(typeof rec.target === 'string' ? { target: rec.target } : {}),
       ...(rec.decision === 'allow' || rec.decision === 'deny' ? { decision: rec.decision } : {}),
       ...(typeof rec.since === 'number' ? { since: rec.since } : {}),
       ...(typeof rec.until === 'number' ? { until: rec.until } : {}),
+      limit: 100,
     });
+    return records.map(projectFleetDecisionRendererEvent);
   });
 
   registerMainWindowIpcHandler('fleet:decisions-verify', () => getFleetManager().verifyDecisions());
