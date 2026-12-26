@@ -2209,9 +2209,10 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 
 
-/* Keep phone inspector clearance with the persistent composer help. */
+/* Reserve the full persistent composer/help row below the phone inspector. */
 @media (max-width: 720px) {
-  .chat-workbench-main .chat-input textarea {
-    min-height: 54px;
+  .chat-workbench-main .chat-context-panel {
+    bottom: max(172px, env(safe-area-inset-bottom) + 156px);
+    max-height: calc(100% - max(172px, env(safe-area-inset-bottom) + 156px));
   }
 }
