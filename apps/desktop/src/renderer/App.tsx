@@ -127,7 +127,6 @@ export default function App() {
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
-  const [sessionToolsOpen, setSessionToolsOpen] = useState(false);
   const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
   // v0.98 (Team T4 — planning v2): run plan attached to the NEXT chat
   // run (one-shot — `send` consumes it). The plan's owner bot must
@@ -238,11 +237,6 @@ export default function App() {
 
   const selectedBotIdRef = useRef<string | null>(null);
   selectedBotIdRef.current = selectedBotId;
-  // Locale updates rerender App and replace `t`; long-lived bot/thread loaders
-  // read the current translator without changing identity, so a language switch
-  // cannot re-trigger the bot-selection effect and discard the active thread.
-  const translateRef = useRef(t);
-  translateRef.current = t;
 
   // v0.86 (P2-6): deep-link — the botId in the route may arrive before
   // the bot list finishes loading; keep it here so loadBots applies it
@@ -255,9 +249,6 @@ export default function App() {
 
   const selectedThreadIdRef = useRef<string | null>(null);
   selectedThreadIdRef.current = selectedThreadId;
-  // A thread id is only valid for the bot whose thread list/selection produced it.
-  // This closes the render-to-effect window during fast bot switching.
-  const selectedThreadBotIdRef = useRef<string | null>(null);
 
   // v0.59 (UI-2): true once the in-flight run streamed at least one
   // delta. send() uses it to tell a stopped run with partial text
@@ -272,12 +263,6 @@ export default function App() {
   // before appending optimistic messages (UI-5 race, found by the
   // UI-1/2 smoke: a late loadHistory wiped a just-sent message).
   const historyLoadSeq = useRef(0);
-  // Bot-scoped sidebar reads may settle after a fast bot switch. Each read
-  // owns a generation and may update the renderer only while its bot remains
-  // selected; the switch effect invalidates all outstanding generations.
-  const threadsLoadSeq = useRef(0);
-  const tasksLoadSeq = useRef(0);
-  const threadSearchSeq = useRef(0);
 
   // v0.63 (pending-stop): a send in flight for this bot. The sequence
   // guard above only stops loads that STARTED before send() — the
@@ -355,14 +340,14 @@ export default function App() {
     const seq = ++historyLoadSeq.current;
     try {
       const rows = await window.openBot.getHistory(botId, 50, threadId);
-      if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
+      if (historyLoadSeq.current !== seq) return;
       // v0.63 (pending-stop): never apply over an in-flight send —
       // the rows predate the assistant message main has not saved yet
       // (see sendInFlightRef). A later load sees the saved rows.
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages(rows);
     } catch {
-      if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
+      if (historyLoadSeq.current !== seq) return;
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages([]);
     }
@@ -376,33 +361,25 @@ export default function App() {
    * newest thread. Returns the selected thread id (null on error).
    */
   const loadThreads = useCallback(async (botId: string, selectId?: string): Promise<string | null> => {
-    const seq = ++threadsLoadSeq.current;
-    const isCurrent = () =>
-      threadsLoadSeq.current === seq && selectedBotIdRef.current === botId;
     try {
       const list = await window.openBot.listThreads(botId);
-      if (!isCurrent()) return null;
       setThreads(list);
       const wanted = selectId ?? selectedThreadIdRef.current;
       const chosen = (wanted && list.some((th) => th.id === wanted) ? wanted : list[0]?.id) ?? null;
-      selectedThreadBotIdRef.current = chosen ? botId : null;
       setSelectedThreadId(chosen);
       return chosen;
     } catch {
-      if (!isCurrent()) return null;
       setThreads([]);
-      selectedThreadBotIdRef.current = null;
       setSelectedThreadId(null);
-      setLoadError(translateRef.current('thread.loadError'));
+      setLoadError(t('thread.loadError'));
       return null;
     }
-  }, []);
+  }, [t]);
 
   /** v0.59 (UI-5): resume a thread — load exactly its messages. */
   const selectThread = useCallback(async (threadId: string) => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
-    selectedThreadBotIdRef.current = botId;
     setSelectedThreadId(threadId);
     setMessages([]);
     setToolEvents([]);
@@ -413,37 +390,27 @@ export default function App() {
   /** v0.59 (UI-5): search the selected bot's threads (title/content). */
   const searchThreads = useCallback(async (query: string) => {
     const botId = selectedBotIdRef.current;
-    const seq = ++threadSearchSeq.current;
     if (!botId) return;
     if (!query.trim()) {
       setThreadSearchResults(null);
       return;
     }
-    const isCurrent = () =>
-      threadSearchSeq.current === seq && selectedBotIdRef.current === botId;
     try {
-      const results = await window.openBot.searchThreads({ botId, query: query.trim() });
-      if (isCurrent()) setThreadSearchResults(results);
+      setThreadSearchResults(await window.openBot.searchThreads({ botId, query: query.trim() }));
     } catch {
-      if (!isCurrent()) return;
       setThreadSearchResults([]);
       setLoadError(t('thread.searchError'));
     }
   }, [t]);
 
   const loadTasks = useCallback(async (botId: string) => {
-    const seq = ++tasksLoadSeq.current;
-    const isCurrent = () =>
-      tasksLoadSeq.current === seq && selectedBotIdRef.current === botId;
-    if (!isCurrent()) return;
     setTasksLoading(true);
     try {
-      const list = await window.openBot.listTasks(botId);
-      if (isCurrent()) setTasks(list);
+      setTasks(await window.openBot.listTasks(botId));
     } catch {
-      if (isCurrent()) setTasks([]);
+      setTasks([]);
     } finally {
-      if (isCurrent()) setTasksLoading(false);
+      setTasksLoading(false);
     }
   }, []);
 
@@ -568,19 +535,7 @@ export default function App() {
   // only selected-bot-scoped state (ask-user, elicitation, notices)
   // is reset on switch.
   useEffect(() => {
-    // Invalidate bot-scoped reads immediately on every selection change,
-    // including transitions through the no-bot state. A response from the
-    // previously selected bot must never repopulate the new sidebar/chat.
-    historyLoadSeq.current += 1;
-    threadsLoadSeq.current += 1;
-    tasksLoadSeq.current += 1;
-    threadSearchSeq.current += 1;
     if (!selectedBotId) return;
-    // Never carry the previous bot's thread id into the new bot's send path.
-    // Clear the ref synchronously before the next user interaction can fire.
-    selectedThreadBotIdRef.current = null;
-    selectedThreadIdRef.current = null;
-    setSelectedThreadId(null);
     setMessages([]);
     setToolEvents([]);
     setAskUser(null);
@@ -923,7 +878,7 @@ export default function App() {
       const res = await window.openBot.sendChat(
         botId,
         text,
-        selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current ?? undefined : undefined,
+        selectedThreadIdRef.current ?? undefined,
         visionAttachments,
         attachedPlanId,
       );
@@ -1023,34 +978,26 @@ export default function App() {
   const createThread = async () => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
-    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       // No title passed: the thread keeps the core default title until
       // its first user message auto-titles it (a passed title would
       // count as hand-picked and never be auto-titled).
       const thread = await window.openBot.createThread(botId);
-      if (!isCurrentBot()) return;
       const chosen = await loadThreads(botId, thread.id);
-      if (!isCurrentBot()) return;
       setView('chat');
       void loadHistory(botId, chosen ?? thread.id);
     } catch {
-      if (isCurrentBot()) setLoadError(t('thread.createError'));
+      setLoadError(t('thread.createError'));
     }
   };
 
   /** v0.59 (UI-5): rename a thread (hand-picked title, never auto-titled after). */
   const renameThread = async (threadId: string, title: string) => {
-    const botId = selectedBotIdRef.current;
-    if (!botId) return;
-    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       const updated = await window.openBot.renameThread(threadId, title);
-      if (isCurrentBot()) {
-        setThreads((prev) => prev.map((th) => (th.id === updated.id ? updated : th)));
-      }
+      setThreads((prev) => prev.map((th) => (th.id === updated.id ? updated : th)));
     } catch {
-      if (isCurrentBot()) setLoadError(t('thread.renameError'));
+      setLoadError(t('thread.renameError'));
     }
   };
 
@@ -1058,18 +1005,12 @@ export default function App() {
   const deleteThread = async (threadId: string) => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
-    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
-      const result = await window.openBot.deleteThread(threadId);
-      if (!isCurrentBot()) return;
-      if (!result.deleted) {
-        setLoadError(t('thread.deleteError'));
-        return;
-      }
+      await window.openBot.deleteThread(threadId);
       const chosen = await loadThreads(botId);
-      if (isCurrentBot()) void loadHistory(botId, chosen ?? undefined);
+      void loadHistory(botId, chosen ?? undefined);
     } catch {
-      if (isCurrentBot()) setLoadError(t('thread.deleteError'));
+      setLoadError(t('thread.deleteError'));
     }
   };
 
@@ -1085,9 +1026,7 @@ export default function App() {
     try {
       await window.openBot.stopChat(botId);
     } catch (e) {
-      if (selectedBotIdRef.current === botId) {
-        setLoadError(e instanceof Error ? e.message : t('chat.stopFailed'));
-      }
+      setLoadError(e instanceof Error ? e.message : t('chat.stopFailed'));
     }
   };
 
@@ -1161,8 +1100,6 @@ export default function App() {
       setSelectedBotId(null);
       // v0.59 (UI-5): the deleted bot's threads leave with it.
       setThreads([]);
-      selectedThreadBotIdRef.current = null;
-      selectedThreadIdRef.current = null;
       setSelectedThreadId(null);
       setThreadSearchResults(null);
     }
@@ -1318,7 +1255,7 @@ export default function App() {
   const copyConversationId = async (botId: string) => {
     const id = conversationIdForCopy(
       botId,
-      selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current : null,
+      selectedBotIdRef.current === botId ? selectedThreadIdRef.current : null,
     );
     try {
       await navigator.clipboard.writeText(id);
@@ -1352,11 +1289,8 @@ export default function App() {
     view === 'chat' && botsLoaded && shouldShowOnboarding(bots.length, onboardingDone);
 
   return (
-    <div className="app app-shell" data-testid="app-shell">
-      <a className="skip-link" href="#main-content">{t('app.skipToMain')}</a>
+    <div className="app">
       <Sidebar
-        activeView={view === 'planner' ? 'plans' : view}
-        onOpenChat={() => setView('chat')}
         bots={bots}
         selectedBotId={selectedBotId}
         onSelect={(id) => {
@@ -1454,7 +1388,7 @@ export default function App() {
             onOpenDownload={(url) => void openUpdateDownload(url)}
           />
         )}
-        <div id="main-content" tabIndex={-1} style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+        <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
           {view === 'dashboard' ? (
             <DashboardView
               bots={bots}
@@ -1619,9 +1553,9 @@ export default function App() {
             <VoiceSessionPanel onBack={() => setView('chat')} />
           </div>
         ) : view === 'runlog' ? (
-          <main className="main" data-testid="run-replay-route" aria-labelledby="run-replay-title">
+          <div className="main">
             <RunReplayView onBack={() => setView('chat')} />
-          </main>
+          </div>
         ) : view === 'event-stream' ? (
           <div className="main">
             <EventStreamView onBack={() => setView('chat')} />
@@ -1783,25 +1717,17 @@ export default function App() {
               )}
               {notices.map((n) => (
                 <div key={n.id} className={`notice ${n.kind}`}>
-                  {n.text}
+                  {n.kind === 'summary' ? '✅ ' : '⏳ '}{n.text}
                 </div>
               ))}
-              <div
-                className="chat-session-toolbar"
-                data-testid="chat-session-toolbar"
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape' || !sessionToolsOpen) return;
-                  setSessionToolsOpen(false);
-                  event.currentTarget.querySelector<HTMLButtonElement>('[data-testid="chat-session-more-toggle"]')?.focus();
-                }}
-              >
-                {/* Keep the two live operational controls visible; progressive
-                    disclosure holds secondary navigation off the composer row. */}
+              <div style={{ padding: '0 20px 10px', background: 'var(--bg-panel)' }}>
+                {/* v0.77 (UI parity §3.7): toggle with a running-task badge. */}
                 <TasksToggleButton
                   showTasks={showTasks}
                   runningCount={tasks.filter((task) => task.status === 'running').length}
                   onToggle={() => setShowTasks((v) => !v)}
-                />
+                />{' '}
+                {/* v0.60 (UI-9): toggle the approval tray dock. */}
                 <button
                   className="btn secondary"
                   data-testid="approval-tray-toggle"
@@ -1809,56 +1735,24 @@ export default function App() {
                 >
                   {t('approval.trayToggle')}
                   {pendingTotal > 0 ? ` (${pendingTotal})` : ''}
+                </button>{' '}
+                <button className="btn secondary" onClick={() => setView('traces')}>
+                  {t('trace.title')}
+                </button>{' '}
+                <button className="btn secondary" onClick={() => setView('plans')}>
+                  {t('plan.button')}
+                  {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
+                    ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
+                    : ''}
+                </button>{' '}
+                {/* v0.54 (P1-8): resume/time-travel panel from checkpoint. */}
+                <button
+                  className="btn secondary"
+                  disabled={!selectedBot}
+                  onClick={() => setShowCheckpoints((v) => !v)}
+                >
+                  {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
                 </button>
-                <div className={'chat-session-more' + (sessionToolsOpen ? ' is-open' : '')} data-testid="chat-session-more">
-                  <button
-                    type="button"
-                    className="chat-session-more__toggle"
-                    data-testid="chat-session-more-toggle"
-                    aria-label={t('chat.moreActions')}
-                    aria-expanded={sessionToolsOpen}
-                    aria-controls="chat-session-more-menu"
-                    onClick={() => setSessionToolsOpen((open) => !open)}
-                    onKeyDown={(event) => {
-                      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
-                      // Handle keyboard activation explicitly so Electron/Chromium
-                      // has the same disclosure semantics as pointer activation.
-                      event.preventDefault();
-                      setSessionToolsOpen((open) => !open);
-                    }}
-                  >
-                    <span>{t('chat.moreActions')}</span>
-                    <span className="chat-session-more__chevron" aria-hidden="true">⌄</span>
-                  </button>
-                  <div
-                    className="chat-session-more__menu"
-                    id="chat-session-more-menu"
-                    role="group"
-                    aria-label={t('chat.moreActions')}
-                    hidden={!sessionToolsOpen}
-                  >
-                    <button type="button" onClick={() => { setSessionToolsOpen(false); setView('traces'); }}>
-                      {t('trace.title')}
-                    </button>
-                    <button type="button" onClick={() => { setSessionToolsOpen(false); setView('plans'); }}>
-                      {t('plan.button')}
-                      {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
-                        ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
-                        : ''}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!selectedBot}
-                      onClick={(event) => {
-                        setSessionToolsOpen(false);
-                        setShowCheckpoints((v) => !v);
-                        event.currentTarget.closest('.chat-session-toolbar')?.querySelector<HTMLButtonElement>('[data-testid="chat-session-more-toggle"]')?.focus();
-                      }}
-                    >
-                      {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
-                    </button>
-                  </div>
-                </div>
               </div>
               {showCheckpoints && selectedBot && (
                 <CheckpointPanel

@@ -197,7 +197,7 @@ export default function FleetV26McpAppsPanel({ panel, onSettingsChange, onApprov
               ) : null}
             </div>
             {showCsp === app.uri ? (
-              <pre style={{ margin: '8px 0 0', padding: 8, background: 'var(--surface-muted)', borderRadius: 6, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{app.csp}</pre>
+              <pre style={{ margin: '8px 0 0', padding: 8, background: 'var(--hatch-widget-surface-muted, #f5f5f5)', borderRadius: 6, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{app.csp}</pre>
             ) : null}
           </li>
         ))}

@@ -54,7 +54,7 @@ const EXPECTED_TESTIDS = [
 
 // Tab chuyển Memories <-> Memory blocks sống trong MemoryView (không
 // phải MemoryBlocksView).
-const EXPECTED_TAB_TESTIDS = ['memory-tabs'];
+const EXPECTED_TAB_TESTIDS = ['memory-tabs', 'memory-tab-memories', 'memory-tab-blocks'];
 
 const EXPECTED_IPC_CHANNELS = [
   'memory-blocks:list',
@@ -133,8 +133,7 @@ test('i18n: MemoryBlocksView + MemoryView tab chỉ dùng key đã tồn tại',
   }
   // Tab blocks được nối vào MemoryView.
   assert.ok(memoryView.includes('MemoryBlocksView'), 'MemoryView phải import MemoryBlocksView');
-  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView phải tạo testid ổn định cho từng destination');
-  assert.ok(memoryView.includes("tabs: ['memories', 'blocks', 'blocks-editor']"), 'Memory Core phải nhóm memories và blocks');
+  assert.ok(memoryView.includes("memory-tab-blocks"), 'MemoryView phải có tab memory blocks');
 });
 
 test('ipc: main đăng ký đủ 12 kênh memory-blocks:*', () => {
@@ -176,7 +175,6 @@ test('component: MemoryBlocksView có đủ data-testid cho các thao tác chín
   for (const testid of EXPECTED_TAB_TESTIDS) {
     assert.ok(memoryView.includes(testid), `MemoryView thiếu data-testid ${testid}`);
   }
-  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView must expose generated destination test IDs');
   for (const fragment of [
     'memory-block-edit-',
     'memory-block-save-',

@@ -1,7 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BotConfigLike, ChatMessageView, ToolCallView } from '../types';
 import { useT } from '../i18n/useT';
-import { registerVoiceSurfaceLifecycle } from './voiceSurfaceRegistration';
 import { composerDraftsStore } from '../store/persistedStore';
 import workletUrl from '../pcm-capture.worklet.js?url';
 import CallView from './CallView';
@@ -58,7 +57,6 @@ import {
 } from './composer';
 import { formatTokenCount, formatTurnCostUsd } from './turnUsage';
 import { botColor, botInitial } from './botColors';
-import { Icon } from './icons';
 
 export type ChatStatus = 'idle' | 'thinking' | 'tool';
 
@@ -161,72 +159,10 @@ function playEarcon(kind: 'connect' | 'disconnect'): void {
   }
 }
 
-type ChatBotOperation = { botId: string; generation: number };
-
-/** Teardown is best-effort: closing IPC or an already-retired bot must not leak an unhandled rejection. */
-function runVoiceCleanup(action: () => unknown): void {
-  try {
-    void Promise.resolve(action()).catch(() => undefined);
-  } catch {
-    // Cleanup must not throw during bot switch or unmount.
-  }
-}
-
 export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
   const t = useT();
-  // Async voice work belongs to the bot and mounted ChatView that started it.
-  const activeBotIdRef = useRef<string | null>(bot?.id ?? null);
-  const previousBotIdRef = useRef<string | null>(bot?.id ?? null);
-  const botOperationGenerationRef = useRef(0);
-  const chatViewMountedRef = useRef(true);
-  const renderedBotId = bot?.id ?? null;
-  // Ref ownership must follow committed UI, not render attempts: concurrent
-  // React can abandon a render, and render-phase ref writes would invalidate
-  // a still-visible bot's in-flight voice work even though no switch committed.
-  useLayoutEffect(() => {
-    chatViewMountedRef.current = true;
-    if (previousBotIdRef.current !== renderedBotId) {
-      previousBotIdRef.current = renderedBotId;
-      botOperationGenerationRef.current += 1;
-      // The retired bot's TTS promise is invalidated, so its finally block
-      // cannot clear these controls; reset them in the new committed bot.
-      setSpeakingId(null);
-      setTtsNotice(null);
-    }
-    activeBotIdRef.current = renderedBotId;
-    return () => {
-      chatViewMountedRef.current = false;
-      botOperationGenerationRef.current += 1;
-    };
-  }, [renderedBotId]);
-  const beginBotOperation = (): ChatBotOperation | null =>
-    bot ? { botId: bot.id, generation: botOperationGenerationRef.current } : null;
-  const isBotOperationCurrent = (operation: ChatBotOperation): boolean =>
-    chatViewMountedRef.current
-    && activeBotIdRef.current === operation.botId
-    && botOperationGenerationRef.current === operation.generation;
   const [input, setInput] = useState('');
-  const [contextOpen, setContextOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
-  const followLatestRef = useRef(true);
-  const firstMessageIdRef = useRef(messages[0]?.id ?? null);
-
-  const handleChatScroll = () => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
-    followLatestRef.current = nearBottom;
-    setShowJumpToLatest(!nearBottom);
-  };
-
-  const jumpToLatest = () => {
-    const el = bodyRef.current;
-    if (!el) return;
-    followLatestRef.current = true;
-    el.scrollTop = el.scrollHeight;
-    setShowJumpToLatest(false);
-  };
   // v0.62 (UI-13): nonce of the last palette insert already applied —
   // the effect below runs on every externalInsert change, including
   // re-renders with the same object.
@@ -274,68 +210,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // v0.63 (vision channel): image the user clicked to view large
   // (data URL built from the bubble's own base64 — never logged).
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
-  const imagePreviewOwnerBotIdRef = useRef<string | null>(null);
-  const imagePreviewCloseButtonRef = useRef<HTMLButtonElement | null>(null);
-  const imagePreviewTriggerRef = useRef<HTMLElement | null>(null);
-  const closeImagePreview = () => {
-    imagePreviewOwnerBotIdRef.current = null;
-    setPreviewImage(null);
-  };
-  // A modal opened in bot A must not remain visible after ChatView is reused for bot B.
-  // Close it before paint to avoid even a one-frame cross-bot image flash.
-  useLayoutEffect(() => {
-    if (imagePreviewOwnerBotIdRef.current !== null
-      && imagePreviewOwnerBotIdRef.current !== (bot?.id ?? null)) {
-      imagePreviewOwnerBotIdRef.current = null;
-      imagePreviewTriggerRef.current = null;
-      setPreviewImage(null);
-    }
-  }, [bot?.id]);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    if (!previewImage) return;
-    const previousFocus = imagePreviewTriggerRef.current;
-    const previewOwnerBotId = imagePreviewOwnerBotIdRef.current;
-    imagePreviewCloseButtonRef.current?.focus();
-
-    const handlePreviewKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeImagePreview();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-
-      const dialog = document.querySelector('[data-testid="image-preview-dialog"]');
-      const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      ).filter((element) => !element.hasAttribute('hidden') && element.getAttribute('aria-hidden') !== 'true');
-      if (focusable.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const focusIsInside = Boolean(dialog?.contains(document.activeElement));
-      if (event.shiftKey && (document.activeElement === first || !focusIsInside)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !focusIsInside)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handlePreviewKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handlePreviewKeyDown);
-      if (previousFocus?.isConnected && activeBotIdRef.current === previewOwnerBotId) previousFocus.focus();
-      imagePreviewTriggerRef.current = null;
-    };
-  }, [previewImage]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   // v0.59 (UI-2): Stop was pressed while a run is in flight. The button
   // stays disabled until the run settles and status returns to idle.
@@ -364,7 +239,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // reset to "Listen". A ref is written synchronously wherever the
   // source changes below, so the stop always hits the right backend.
   const ttsSourceRef = useRef<'system' | 'browser' | null>(null);
-  const ttsOwnerGenerationRef = useRef<number | null>(null);
   // v0.82: TTS voice/rate selection — only shown when the machine
   // really has a TTS engine; choices persist in localStorage.
   const [ttsAvailable, setTtsAvailable] = useState(false);
@@ -422,10 +296,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
 
   /** Read one assistant answer aloud via main's TTS harness. */
   const speakMessage = async (id: string, text: string) => {
-    const operation = beginBotOperation();
-    if (!operation) return;
     const seq = ++speakSeqRef.current;
-    ttsOwnerGenerationRef.current = operation.generation;
     setSpeakingId(id);
     setTtsNotice(null);
     try {
@@ -437,14 +308,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       if (!useSystem && typeof window.openBot?.getTtsStatus === 'function') {
         try {
           const status = await window.openBot.getTtsStatus();
-          if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
           useSystem = status?.available === true;
           if (useSystem) setTtsAvailable(true);
         } catch {
           useSystem = false;
         }
       }
-      if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
+      if (seq !== speakSeqRef.current) return;
       if (useSystem) {
         if (typeof window.openBot?.speakText !== 'function') return;
         ttsSourceRef.current = 'system';
@@ -452,7 +322,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           voice: ttsVoice || undefined,
           rate: ttsRate,
         });
-        if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
+        if (seq !== speakSeqRef.current) return;
         if (!res.spoken) {
           setTtsNotice(
             res.reason === 'no-engine-available' ? t('chat.ttsNoEngine') : t('chat.ttsFailed'),
@@ -471,7 +341,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           // voices; the source is shown, never hidden.
           ttsSourceRef.current = 'browser';
           const res = await speakWithBrowser(text, { voice: ttsVoice || undefined, rate: ttsRate });
-          if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
+          if (seq !== speakSeqRef.current) return;
           if (!res.spoken) {
             setTtsNotice(
               res.reason === 'no-browser-voices' ? t('chat.ttsNoEngine') : t('chat.ttsBrowserFailed'),
@@ -482,13 +352,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         }
       }
     } catch {
-      if (seq !== speakSeqRef.current || !isBotOperationCurrent(operation)) return;
+      if (seq !== speakSeqRef.current) return;
       setTtsNotice(t('chat.ttsFailed'));
     } finally {
-      if (seq === speakSeqRef.current && isBotOperationCurrent(operation)) {
+      if (seq === speakSeqRef.current) {
         setSpeakingId(null);
         ttsSourceRef.current = null;
-        ttsOwnerGenerationRef.current = null;
       }
     }
   };
@@ -502,15 +371,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
    * never leaves the button stuck on "reading").
    */
   const stopSpeaking = async () => {
-    const operation = beginBotOperation();
-    if (!operation || ttsOwnerGenerationRef.current !== operation.generation) return;
     speakSeqRef.current++;
     setSpeakingId(null);
     // v0.84c: read the ref, not the state — the state may still hold
     // the pre-speak value if the stop lands before the re-render.
     const source = ttsSourceRef.current;
     ttsSourceRef.current = null;
-    ttsOwnerGenerationRef.current = null;
     try {
       if (source === 'browser') {
         stopBrowserSpeech();
@@ -524,35 +390,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   useEffect(() => {
     if (status === 'idle') setStopping(false);
   }, [status]);
-  // Nolane pass: stream status shows elapsed time (a run that is
-  // working must not look hung), and offline is a visible state,
-  // not a silent send failure.
-  const [runSeconds, setRunSeconds] = useState(0);
-  const runStartedRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (status === 'idle') {
-      runStartedRef.current = null;
-      setRunSeconds(0);
-      return undefined;
-    }
-    if (runStartedRef.current === null) runStartedRef.current = Date.now();
-    const started = runStartedRef.current;
-    const timer = window.setInterval(
-      () => setRunSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
-    return () => window.clearInterval(timer);
-  }, [status]);
-  const [online, setOnline] = useState(
-    () => typeof navigator === 'undefined' || navigator.onLine !== false);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
   // v0.54 (P1-10): draft id of the composer for the current bot (UUID key,
   // stored in the persisted store `open-bot:composer-drafts`).
   const draftIdRef = useRef<string | null>(null);
@@ -587,7 +424,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const dictationStreamRef = useRef<MediaStream | null>(null);
   const dictationCtxRef = useRef<AudioContext | null>(null);
   const dictationFramesRef = useRef<string[]>([]);
-  const dictationOwnerGenerationRef = useRef<number | null>(null);
   // Current composer text, mirrored for async dictation callbacks
   // (the `input` state in their closure may be stale).
   const inputRef = useRef('');
@@ -615,25 +451,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // with the health poll.
   const [rtBargeInStats, setRtBargeInStats] = useState<RealtimeBargeInStats | null>(null);
   const rtOnRef = useRef(false);
-  const rtSessionOwnerGenerationRef = useRef<number | null>(null);
-  const rtHealthRequestGeneration = useRef(0);
-  const rtHealthBotIdRef = useRef(bot?.id ?? null);
-  useLayoutEffect(() => {
-    // Health-response ownership changes only after React commits the selected bot.
-    rtHealthBotIdRef.current = renderedBotId;
-  }, [renderedBotId]);
   // v0.96 (Team T5): fetch per-adapter health from main (best-effort
   // — the panel works without it; the IPC may not exist yet in an
   // older main, hence the typeof guard).
   const refreshRtHealth = async () => {
-    const botId = bot?.id;
-    if (!botId || typeof window.openBot.voiceRealtimeHealth !== 'function') return;
-    const requestId = ++rtHealthRequestGeneration.current;
-    const isCurrent = () =>
-      rtHealthRequestGeneration.current === requestId && rtHealthBotIdRef.current === botId;
+    if (!bot) return;
+    if (typeof window.openBot.voiceRealtimeHealth !== 'function') return;
     try {
-      const res = await window.openBot.voiceRealtimeHealth(botId);
-      if (!isCurrent()) return;
+      const res = await window.openBot.voiceRealtimeHealth(bot.id);
       if (res?.ok && res.health && typeof res.health === 'object') {
         setRtHealth(res.health as RealtimeAdapterHealth);
       }
@@ -648,121 +473,28 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   const [memoRecording, setMemoRecording] = useState(false);
   const [memoBusy, setMemoBusy] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const memoStreamRef = useRef<MediaStream | null>(null);
-  const memoOwnerGenerationRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const audioContextOwnerGenerationRef = useRef<number | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceCtxRef = useRef<AudioContext | null>(null);
-  const voiceStreamOwnerGenerationRef = useRef<number | null>(null);
   // The App-level error callback changes identity every render; keep it in
   // a ref so the voice subscription effect below does not re-run.
   const onVoiceErrorRef = useRef(onVoiceError);
   onVoiceErrorRef.current = onVoiceError;
 
   useEffect(() => {
-    const firstMessageId = messages[0]?.id ?? null;
-    if (firstMessageIdRef.current !== firstMessageId) {
-      firstMessageIdRef.current = firstMessageId;
-      followLatestRef.current = true;
-      setShowJumpToLatest(false);
-    }
-  }, [messages]);
-
-  // Preserve the reader's position while they inspect older messages.
-  // Only follow automatically while the viewport remains near the latest turn.
-  useEffect(() => {
     const el = bodyRef.current;
-    if (!el) return;
-    if (followLatestRef.current) {
-      el.scrollTop = el.scrollHeight;
-      setShowJumpToLatest(false);
-    } else {
-      setShowJumpToLatest(true);
-    }
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages, toolEvents, status]);
 
-  // Resource cleanup is independent from optional voice IPC subscriptions.
-  // Use a layout effect so old-bot media is retired before the new bot paints.
-  // It releases only resources owned by the bot generation being retired.
-  useLayoutEffect(() => {
-    const operation = beginBotOperation();
-    if (!operation) return;
-    return () => {
-      if (rtSessionOwnerGenerationRef.current === operation.generation) {
-        rtOnRef.current = false;
-        rtSessionOwnerGenerationRef.current = null;
-      }
-      if (ttsOwnerGenerationRef.current === operation.generation) {
-        speakSeqRef.current += 1;
-        ttsSourceRef.current = null;
-        ttsOwnerGenerationRef.current = null;
-        window.speechSynthesis?.cancel();
-        if (typeof window.openBot?.stopTts === 'function') void window.openBot.stopTts();
-      }
-      if (audioContextOwnerGenerationRef.current === operation.generation) {
-        const audioContext = audioCtxRef.current;
-        audioCtxRef.current = null;
-        audioContextOwnerGenerationRef.current = null;
-        void audioContext?.close().catch(() => undefined);
-      }
-      if (voiceStreamOwnerGenerationRef.current === operation.generation) {
-        voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
-        voiceStreamRef.current = null;
-        voiceStreamOwnerGenerationRef.current = null;
-        const voiceContext = voiceCtxRef.current;
-        voiceCtxRef.current = null;
-        void voiceContext?.close().catch(() => undefined);
-      }
-      if (dictationOwnerGenerationRef.current === operation.generation) {
-        dictationStreamRef.current?.getTracks().forEach((track) => track.stop());
-        dictationStreamRef.current = null;
-        dictationOwnerGenerationRef.current = null;
-        const dictationContext = dictationCtxRef.current;
-        dictationCtxRef.current = null;
-        void dictationContext?.close().catch(() => undefined);
-      }
-      if (memoOwnerGenerationRef.current === operation.generation) {
-        const recorder = mediaRecorderRef.current;
-        mediaRecorderRef.current = null;
-        memoOwnerGenerationRef.current = null;
-        if (recorder && recorder.state !== 'inactive') {
-          try { recorder.stop(); } catch { /* recorder may already be stopping */ }
-        }
-        memoStreamRef.current?.getTracks().forEach((track) => track.stop());
-        memoStreamRef.current = null;
-      }
-    };
-    // Operation is intentionally captured per bot selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bot?.id]);
-
   useEffect(() => {
-    const operation = beginBotOperation();
-    if (!operation) return;
+    if (!bot) return;
     let alive = true;
     const api = window.openBot;
-    // ChatView is reused across selected-bot changes; reset bot-owned controls.
-    setVoiceAvailable(false);
-    setWorkletReady(false);
-    rtOnRef.current = false;
-    rtSessionOwnerGenerationRef.current = null;
-    setVoiceOn(false);
-    setVoiceTranscripts([]);
-    setCallStatus('ended');
-    setVoiceLastTool(null);
-    setRtState('idle');
-    setRtHealth(null);
-    setRtSessionId(undefined);
-    setDictating(false);
-    setDictationBusy(false);
-    setMemoRecording(false);
-    setMemoBusy(false);
     // The v0.4 voice IPC may not be exposed yet while the main process is
     // being updated in parallel; without it, voice stays hidden.
     if (typeof api.voiceAvailable !== 'function') return;
-    void api.voiceAvailable(operation.botId).then((r) => {
-      if (alive && isBotOperationCurrent(operation)) setVoiceAvailable(r.available);
+    void api.voiceAvailable(bot.id).then((r) => {
+      if (alive) setVoiceAvailable(r.available);
     });
     // Probe the AudioWorklet once: if it cannot load, the voice-call
     // button stays hidden and only the voice memo remains available.
@@ -775,14 +507,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       try {
         const probe = new OfflineAudioContext(1, 1, 16000);
         await probe.audioWorklet.addModule(workletUrl);
-        if (alive && isBotOperationCurrent(operation)) setWorkletReady(true);
+        if (alive) setWorkletReady(true);
       } catch {
-        if (alive && isBotOperationCurrent(operation)) setWorkletReady(false);
+        if (alive) setWorkletReady(false);
       }
     };
     void probeWorklet();
     const offTranscript = api.onVoiceTranscript(({ botId, text, isFinal }) => {
-      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
+      if (botId !== bot.id) return;
       // v0.59: live transcript goes to the call view (interim lines
       // update in place, final lines close the turn) and, as before,
       // a final line is also inserted into the composer.
@@ -790,12 +522,11 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       if (isFinal) setInput((prev) => (prev ? `${prev} ` : '') + text);
     });
     const offAudio = api.onVoiceAudio(({ botId, audioBase64 }) => {
-      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
+      if (botId !== bot.id) return;
       // PCM16 24 kHz mono -> play through the speakers.
       const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
       const pcm = new Int16Array(bytes.buffer);
       const ctx = (audioCtxRef.current ??= new AudioContext({ sampleRate: 24000 }));
-      audioContextOwnerGenerationRef.current = operation.generation;
       const buf = ctx.createBuffer(1, pcm.length, 24000);
       const out = buf.getChannelData(0);
       for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
@@ -805,14 +536,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       src.start();
     });
     const offError = api.onVoiceError(({ botId, message }) => {
-      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
+      if (botId !== bot.id) return;
       setVoiceOn(false);
       setCallStatus('ended');
       setVoiceLastTool(null);
       onVoiceErrorRef.current?.(message);
     });
     const offToolCall = api.onVoiceToolCall(({ botId, call, outcome }) => {
-      if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
+      if (botId !== bot.id) return;
       const name =
         call && typeof call === 'object' && 'name' in call
           ? String((call as { name?: unknown }).name ?? '')
@@ -835,7 +566,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const offRealtimeState =
       typeof api.onVoiceRealtimeState === 'function'
         ? api.onVoiceRealtimeState(({ botId, kind, state, source }) => {
-            if (!alive || !isBotOperationCurrent(operation) || botId !== operation.botId) return;
+            if (botId !== bot.id) return;
             if (kind === 'state' && typeof state === 'string') {
               const known: RealtimePanelState[] = [
                 'idle',
@@ -849,10 +580,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               if ((known as string[]).includes(state)) {
                 setRtState(state as RealtimePanelState);
               }
-              if (state === 'closed') {
-                rtOnRef.current = false;
-                if (rtSessionOwnerGenerationRef.current === operation.generation) rtSessionOwnerGenerationRef.current = null;
-              }
+              if (state === 'closed') rtOnRef.current = false;
             }
             if (kind === 'interrupted') {
               setRtBargeIns((n) => n + 1);
@@ -868,36 +596,54 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         : () => {};
     return () => {
       alive = false;
-      if (botOperationGenerationRef.current === operation.generation) botOperationGenerationRef.current += 1;
-
-      rtHealthRequestGeneration.current += 1;
       offTranscript();
       offAudio();
       offError();
       offToolCall();
       offRealtimeState();
-      runVoiceCleanup(() => api.voiceDisconnect(operation.botId));
+      void api.voiceDisconnect(bot.id);
       if (typeof api.voiceRealtimeDisconnect === 'function') {
-        runVoiceCleanup(() => api.voiceRealtimeDisconnect(operation.botId));
+        void api.voiceRealtimeDisconnect(bot.id);
+      }
+      voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+      voiceStreamRef.current = null;
+      if (voiceCtxRef.current) {
+        void voiceCtxRef.current.close().catch(() => undefined);
+        voiceCtxRef.current = null;
+      }
+      // v0.59: a dictation in progress must not keep the mic open
+      // after the view is gone.
+      dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+      dictationStreamRef.current = null;
+      if (dictationCtxRef.current) {
+        void dictationCtxRef.current.close().catch(() => undefined);
+        dictationCtxRef.current = null;
       }
     };
   }, [bot?.id]);
 
-  // v0.56: register this ChatView as a main-process voice surface.
-  // The helper owns async registration and retires a result that resolves
-  // after this effect has already cleaned up on bot switch or unmount.
+  // v0.56: register this chat view as a voice surface in main (the
+  // surface on record drives the session-instructions guidance and
+  // the spoken-reply length cap). Changing the surface in the select
+  // below re-registers; closing the view unregisters so main drops
+  // the listener.
+  const voiceSurfaceIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!bot) return;
     const api = window.openBot;
-    const register = api.voiceSurfaceRegister;
-    if (typeof register !== 'function') return;
-    const unregister = api.voiceSurfaceUnregister;
-    return registerVoiceSurfaceLifecycle({
-      register: () => register.call(api, bot.id, voiceSurface, 'chat'),
-      unregister: typeof unregister === 'function'
-        ? (surfaceId) => unregister.call(api, surfaceId)
-        : undefined,
+    if (typeof api.voiceSurfaceRegister !== 'function') return;
+    let alive = true;
+    void api.voiceSurfaceRegister(bot.id, voiceSurface, 'chat').then((r) => {
+      if (alive && r.ok && r.surfaceId) voiceSurfaceIdRef.current = r.surfaceId;
     });
+    return () => {
+      alive = false;
+      const id = voiceSurfaceIdRef.current;
+      voiceSurfaceIdRef.current = null;
+      if (id && typeof api.voiceSurfaceUnregister === 'function') {
+        void api.voiceSurfaceUnregister(id);
+      }
+    };
   }, [bot?.id, voiceSurface]);
 
   // v0.62 (UI-13): apply a command-palette insert exactly once — append
@@ -1213,199 +959,145 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setAttachNotice(null);
   };
 
-  const stopVoiceCapture = async (operation = beginBotOperation()) => {
-    if (!operation || !isBotOperationCurrent(operation)) return;
+  const stopVoiceCapture = async () => {
+    // v0.95 (Team D3): a live realtime session stops through its own
+    // disconnect (its mic frames go to another IPC channel).
     if (rtOnRef.current) {
-      await stopRealtime(operation);
+      await stopRealtime();
       return;
     }
-    await stopMicCapture(operation);
-    await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
-    if (!isBotOperationCurrent(operation)) return;
+    voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+    voiceStreamRef.current = null;
+    if (voiceCtxRef.current) {
+      await voiceCtxRef.current.close().catch(() => undefined);
+      voiceCtxRef.current = null;
+    }
+    await window.openBot.voiceDisconnect(bot.id);
     setVoiceOn(false);
     setCallStatus('ended');
     setVoiceLastTool(null);
     playEarcon('disconnect');
   };
 
-  /** Shared microphone setup; late permission/worklet completions are discarded. */
-  const startMicCapture = async (route: 'call' | 'realtime', operation: ChatBotOperation): Promise<boolean> => {
-    let stream: MediaStream | undefined;
-    let ctx: AudioContext | undefined;
+  /**
+   * Shared mic capture for both voice paths (v0.95, Team D3): get the
+   * mic, load the pcm-capture worklet, and forward each PCM16 frame
+   * to main — to `voice:audio` for the old call, to
+   * `voice:realtime-audio` for a realtime session. Returns false
+   * when the mic / worklet could not start (the caller disconnects
+   * the session it just opened).
+   */
+  const startMicCapture = async (route: 'call' | 'realtime'): Promise<boolean> => {
+    let stream: MediaStream;
+    let ctx: AudioContext;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!isBotOperationCurrent(operation)) {
-        stream.getTracks().forEach((track) => track.stop());
-        return false;
-      }
       ctx = new AudioContext({ sampleRate: 16000 });
     } catch {
-      stream?.getTracks().forEach((track) => track.stop());
-      await ctx?.close().catch(() => undefined);
       return false;
     }
     try {
+      // v0.55: the worklet loads from a file asset (`?url`) — see the probe above.
       await ctx.audioWorklet.addModule(workletUrl);
     } catch {
-      stream.getTracks().forEach((track) => track.stop());
+      stream.getTracks().forEach((tr) => tr.stop());
       await ctx.close().catch(() => undefined);
-      if (isBotOperationCurrent(operation)) setWorkletReady(false);
+      setWorkletReady(false);
       return false;
     }
-    if (!isBotOperationCurrent(operation)) {
-      stream.getTracks().forEach((track) => track.stop());
-      await ctx.close().catch(() => undefined);
-      return false;
-    }
-    try {
-      const node = new AudioWorkletNode(ctx, 'pcm-capture');
-      node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
-        if (!isBotOperationCurrent(operation)) return;
-        if (route === 'realtime') {
-          window.openBot.voiceRealtimeSendAudio(operation.botId, event.data.audioBase64);
-        } else {
-          window.openBot.voiceSendAudio(operation.botId, event.data.audioBase64);
-        }
-      };
-      ctx.createMediaStreamSource(stream).connect(node);
-      if (!isBotOperationCurrent(operation)) {
-        stream.getTracks().forEach((track) => track.stop());
-        await ctx.close().catch(() => undefined);
-        return false;
+    const node = new AudioWorkletNode(ctx, 'pcm-capture');
+    node.port.onmessage = (e: MessageEvent<{ audioBase64: string }>) => {
+      if (route === 'realtime') {
+        window.openBot.voiceRealtimeSendAudio(bot.id, e.data.audioBase64);
+      } else {
+        window.openBot.voiceSendAudio(bot.id, e.data.audioBase64);
       }
-      voiceStreamRef.current = stream;
-      voiceCtxRef.current = ctx;
-      voiceStreamOwnerGenerationRef.current = operation.generation;
-      return true;
-    } catch {
-      stream.getTracks().forEach((track) => track.stop());
-      await ctx.close().catch(() => undefined);
-      if (isBotOperationCurrent(operation)) setWorkletReady(false);
-      return false;
+    };
+    ctx.createMediaStreamSource(stream).connect(node);
+    voiceStreamRef.current = stream;
+    voiceCtxRef.current = ctx;
+    return true;
+  };
+
+  const stopMicCapture = async () => {
+    voiceStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+    voiceStreamRef.current = null;
+    if (voiceCtxRef.current) {
+      await voiceCtxRef.current.close().catch(() => undefined);
+      voiceCtxRef.current = null;
     }
   };
 
-  const stopMicCapture = async (operation?: ChatBotOperation) => {
-    if (operation && voiceStreamOwnerGenerationRef.current !== null
-      && voiceStreamOwnerGenerationRef.current !== operation.generation) return;
-    const stream = voiceStreamRef.current;
-    const ctx = voiceCtxRef.current;
-    voiceStreamRef.current = null;
-    voiceCtxRef.current = null;
-    voiceStreamOwnerGenerationRef.current = null;
-    stream?.getTracks().forEach((track) => track.stop());
-    await ctx?.close().catch(() => undefined);
-  };
-
+  // Capture mic audio as PCM16 16 kHz via AudioWorklet and forward each
+  // frame to the main process.
   const toggleVoice = async () => {
-    const operation = beginBotOperation();
-    if (!operation) return;
     if (voiceOn) {
-      await stopVoiceCapture(operation);
+      await stopVoiceCapture();
       return;
     }
     setCallStatus('connecting');
     setVoiceTranscripts([]);
-    try {
-      const result = await window.openBot.voiceConnect(operation.botId);
-      if (!isBotOperationCurrent(operation)) {
-        if (result.ok) await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
-        return;
-      }
-      if (!result.ok) {
-        setCallStatus('ended');
-        onVoiceError?.(result.error ?? t('voice.connectError'));
-        return;
-      }
-      const started = await startMicCapture('call', operation);
-      if (!isBotOperationCurrent(operation)) {
-        await stopMicCapture(operation);
-        await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
-        return;
-      }
-      if (!started) {
-        await window.openBot.voiceDisconnect(operation.botId).catch(() => undefined);
-        if (isBotOperationCurrent(operation)) {
-          setCallStatus('ended');
-          onVoiceError?.(t('voice.connectError'));
-        }
-        return;
-      }
-      setVoiceOn(true);
-      setCallStatus('active');
-      setVoiceLastTool(null);
-      playEarcon('connect');
-    } catch {
-      if (isBotOperationCurrent(operation)) {
-        setCallStatus('ended');
-        onVoiceError?.(t('voice.connectError'));
-      }
+    const res = await window.openBot.voiceConnect(bot.id);
+    if (!res.ok) {
+      setCallStatus('ended');
+      onVoiceError?.(res.error ?? t('voice.connectError'));
+      return;
     }
+    if (!(await startMicCapture('call'))) {
+      await window.openBot.voiceDisconnect(bot.id);
+      setCallStatus('ended');
+      onVoiceError?.(t('voice.connectError'));
+      return;
+    }
+    setVoiceOn(true);
+    setCallStatus('active');
+    setVoiceLastTool(null);
+    playEarcon('connect');
   };
 
-  /** Start a real-time voice session without allowing stale bot continuations. */
+  /**
+   * v0.95 (Team D3): start a realtime 2-way session (RealtimeSession
+   * in main — provider adapter + barge-in + turn-taking) instead of
+   * the old voice call. Transcript/audio still arrive on the
+   * voice:* channels, so the call view below keeps working.
+   */
   const startRealtime = async () => {
-    const operation = beginBotOperation();
-    if (!operation || typeof window.openBot.voiceRealtimeConnect !== 'function') return;
+    if (typeof window.openBot.voiceRealtimeConnect !== 'function') return;
     setCallStatus('connecting');
     setRtState('connecting');
     setVoiceTranscripts([]);
     setRtBargeIns(0);
     setRtBargeInStats(null);
-    try {
-      const result = await window.openBot.voiceRealtimeConnect(operation.botId, rtProvider, rtTurnMode);
-      if (!isBotOperationCurrent(operation)) {
-        if (result.ok) await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
-        return;
-      }
-      if (!result.ok) {
-        setCallStatus('ended');
-        setRtState('idle');
-        onVoiceError?.(result.error ?? t('voice.connectError'));
-        return;
-      }
-      const started = await startMicCapture('realtime', operation);
-      if (!isBotOperationCurrent(operation)) {
-        await stopMicCapture(operation);
-        await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
-        return;
-      }
-      if (!started) {
-        await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
-        if (isBotOperationCurrent(operation)) {
-          setCallStatus('ended');
-          setRtState('idle');
-          onVoiceError?.(t('voice.connectError'));
-        }
-        return;
-      }
-      rtOnRef.current = true;
-      rtSessionOwnerGenerationRef.current = operation.generation;
-      setVoiceOn(true);
-      setCallStatus('active');
-      setRtState((result.state as RealtimePanelState) || 'listening');
-      setVoiceLastTool(null);
-      void refreshRtHealth();
-      playEarcon('connect');
-    } catch {
-      if (isBotOperationCurrent(operation)) {
-        setCallStatus('ended');
-        setRtState('idle');
-        onVoiceError?.(t('voice.connectError'));
-      }
+    const res = await window.openBot.voiceRealtimeConnect(bot.id, rtProvider, rtTurnMode);
+    if (!res.ok) {
+      setCallStatus('ended');
+      setRtState('idle');
+      onVoiceError?.(res.error ?? t('voice.connectError'));
+      return;
     }
+    if (!(await startMicCapture('realtime'))) {
+      await window.openBot.voiceRealtimeDisconnect(bot.id);
+      setCallStatus('ended');
+      setRtState('idle');
+      onVoiceError?.(t('voice.connectError'));
+      return;
+    }
+    rtOnRef.current = true;
+    setVoiceOn(true);
+    setCallStatus('active');
+    setRtState((res.state as RealtimePanelState) || 'listening');
+    setVoiceLastTool(null);
+    void refreshRtHealth();
+    playEarcon('connect');
   };
 
-  const stopRealtime = async (operation = beginBotOperation()) => {
-    if (!operation || !isBotOperationCurrent(operation)) return;
+  const stopRealtime = async () => {
     rtOnRef.current = false;
-    if (rtSessionOwnerGenerationRef.current === operation.generation) rtSessionOwnerGenerationRef.current = null;
-    if (isBotOperationCurrent(operation)) setRtTalkHeld(false);
-    await stopMicCapture(operation);
+    setRtTalkHeld(false);
+    await stopMicCapture();
     if (typeof window.openBot.voiceRealtimeDisconnect === 'function') {
-      await window.openBot.voiceRealtimeDisconnect(operation.botId).catch(() => undefined);
+      await window.openBot.voiceRealtimeDisconnect(bot.id);
     }
-    if (!isBotOperationCurrent(operation)) return;
     setVoiceOn(false);
     setCallStatus('ended');
     setRtState('closed');
@@ -1414,30 +1106,19 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     setVoiceLastTool(null);
     playEarcon('disconnect');
   };
+
   const handleRealtimeTurnMode = async (mode: RealtimeTurnModeOption) => {
-    const operation = beginBotOperation();
-    if (!operation || !isBotOperationCurrent(operation)) return;
     setRtTurnMode(mode);
-    if (rtOnRef.current
-      && rtSessionOwnerGenerationRef.current === operation.generation
-      && typeof window.openBot.voiceRealtimeMode === 'function') {
-      await window.openBot.voiceRealtimeMode(operation.botId, mode);
+    if (rtOnRef.current && typeof window.openBot.voiceRealtimeMode === 'function') {
+      await window.openBot.voiceRealtimeMode(bot.id, mode);
     }
   };
 
   const handleRealtimeTalkHold = async (held: boolean) => {
-    const operation = beginBotOperation();
-    if (!operation || !isBotOperationCurrent(operation)
-      || !rtOnRef.current || rtSessionOwnerGenerationRef.current !== operation.generation) return;
     setRtTalkHeld(held);
-    await window.openBot.voiceRealtimeTalk(operation.botId, held);
-  };
-
-  const handleRealtimeInterrupt = async () => {
-    const operation = beginBotOperation();
-    if (!operation || !isBotOperationCurrent(operation)
-      || !rtOnRef.current || rtSessionOwnerGenerationRef.current !== operation.generation) return;
-    await window.openBot.voiceRealtimeInterrupt?.(operation.botId);
+    if (rtOnRef.current && typeof window.openBot.voiceRealtimeTalk === 'function') {
+      await window.openBot.voiceRealtimeTalk(bot.id, held);
+    }
   };
 
   /**
@@ -1449,223 +1130,116 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
    * inserts the transcript into the composer. Never runs at the same
    * time as a voice call (both need the mic).
    */
-  const stopDictation = async (operation = beginBotOperation()) => {
-    if (!operation) return;
-    if (dictationOwnerGenerationRef.current !== operation.generation) return;
+  const stopDictation = async () => {
     const frames = dictationFramesRef.current;
     dictationFramesRef.current = [];
-    const stream = dictationStreamRef.current;
-    const ctx = dictationCtxRef.current;
+    dictationStreamRef.current?.getTracks().forEach((tr) => tr.stop());
     dictationStreamRef.current = null;
-    dictationOwnerGenerationRef.current = null;
-    dictationCtxRef.current = null;
-    stream?.getTracks().forEach((track) => track.stop());
-    await ctx?.close().catch(() => undefined);
-    if (!isBotOperationCurrent(operation)) return;
+    if (dictationCtxRef.current) {
+      await dictationCtxRef.current.close().catch(() => undefined);
+      dictationCtxRef.current = null;
+    }
     setDictating(false);
     const audioBase64 = concatPcm16Base64(frames);
     if (!audioBase64) return;
     setDictationBusy(true);
     try {
-      const result = await window.openBot.voiceDictation(operation.botId, audioBase64);
-      if (!isBotOperationCurrent(operation)) return;
-      if (result.ok && result.text) {
-        onInputChange(insertDictationText(inputRef.current, result.text));
+      const res = await window.openBot.voiceDictation(bot.id, audioBase64);
+      if (res.ok && res.text) {
+        onInputChange(insertDictationText(inputRef.current, res.text));
       } else {
-        onVoiceError?.(result.error ?? t('voice.dictationError'));
+        onVoiceError?.(res.error ?? t('voice.dictationError'));
       }
-    } catch {
-      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.dictationError'));
     } finally {
-      if (isBotOperationCurrent(operation)) setDictationBusy(false);
+      setDictationBusy(false);
     }
   };
 
   const toggleDictation = async () => {
-    const operation = beginBotOperation();
-    if (!operation) return;
     if (dictating) {
-      await stopDictation(operation);
+      await stopDictation();
       return;
     }
     let stream: MediaStream | undefined;
     let ctx: AudioContext | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!isBotOperationCurrent(operation)) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
       ctx = new AudioContext({ sampleRate: 16000 });
       await ctx.audioWorklet.addModule(workletUrl);
-      if (!isBotOperationCurrent(operation)) {
-        stream.getTracks().forEach((track) => track.stop());
-        await ctx.close().catch(() => undefined);
-        return;
-      }
     } catch {
-      stream?.getTracks().forEach((track) => track.stop());
+      stream?.getTracks().forEach((tr) => tr.stop());
       await ctx?.close().catch(() => undefined);
-      if (isBotOperationCurrent(operation)) {
-        setWorkletReady(false);
-        onVoiceError?.(t('voice.dictationError'));
-      }
+      setWorkletReady(false);
+      onVoiceError?.(t('voice.dictationError'));
       return;
     }
-    if (!isBotOperationCurrent(operation)) {
-      stream.getTracks().forEach((track) => track.stop());
-      await ctx.close().catch(() => undefined);
-      return;
-    }
-    try {
-      const node = new AudioWorkletNode(ctx, 'pcm-capture');
-      dictationFramesRef.current = [];
-      node.port.onmessage = (event: MessageEvent<{ audioBase64: string }>) => {
-        if (isBotOperationCurrent(operation)) dictationFramesRef.current.push(event.data.audioBase64);
-      };
-      ctx.createMediaStreamSource(stream).connect(node);
-      if (!isBotOperationCurrent(operation)) {
-        stream.getTracks().forEach((track) => track.stop());
-        await ctx.close().catch(() => undefined);
-        return;
-      }
-      dictationStreamRef.current = stream;
-      dictationCtxRef.current = ctx;
-      dictationOwnerGenerationRef.current = operation.generation;
-      setDictating(true);
-    } catch {
-      stream.getTracks().forEach((track) => track.stop());
-      await ctx.close().catch(() => undefined);
-      if (isBotOperationCurrent(operation)) {
-        setWorkletReady(false);
-        onVoiceError?.(t('voice.dictationError'));
-      }
-    }
+    const node = new AudioWorkletNode(ctx, 'pcm-capture');
+    dictationFramesRef.current = [];
+    node.port.onmessage = (e: MessageEvent<{ audioBase64: string }>) => {
+      dictationFramesRef.current.push(e.data.audioBase64);
+    };
+    ctx.createMediaStreamSource(stream).connect(node);
+    dictationStreamRef.current = stream;
+    dictationCtxRef.current = ctx;
+    setDictating(true);
   };
 
-  // Voice memo capture is bot-scoped; a late transcription must not enter another bot's composer.
+  // Voice memo: record webm/opus with MediaRecorder, send it for
+  // transcription, and insert the returned text into the input box.
   const toggleMemo = async () => {
-    const operation = beginBotOperation();
-    if (!operation) return;
-    const currentRecorder = mediaRecorderRef.current;
-    const currentMemoOwner = memoOwnerGenerationRef.current;
-    if (memoRecording && currentRecorder && currentRecorder.state !== 'inactive'
-      && currentMemoOwner === operation.generation) {
-      currentRecorder.stop();
+    if (memoRecording) {
+      mediaRecorderRef.current?.stop();
       setMemoRecording(false);
       return;
     }
-    // A recorder from the prior bot can still be stopping while this
-    // component is already rendering the next bot. Retire it before
-    // replacing the shared refs with a new recorder.
-    if (currentRecorder && currentRecorder.state !== 'inactive'
-      && currentMemoOwner !== operation.generation) {
-      mediaRecorderRef.current = null;
-      memoOwnerGenerationRef.current = null;
-      currentRecorder.ondataavailable = null;
-      currentRecorder.onstop = null;
-      try { currentRecorder.stop(); } catch { /* recorder may already be stopping */ }
-      memoStreamRef.current?.getTracks().forEach((track) => track.stop());
-      memoStreamRef.current = null;
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
-      return;
-    }
-    if (!isBotOperationCurrent(operation)) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    let recorder: MediaRecorder;
-    try {
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : undefined;
-      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-    } catch {
-      stream.getTracks().forEach((track) => track.stop());
-      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
-      return;
-    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+      ? 'audio/webm;codecs=opus'
+      : undefined;
+    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
     };
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((track) => track.stop());
-      if (memoStreamRef.current === stream) memoStreamRef.current = null;
-      if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
-      if (memoOwnerGenerationRef.current === operation.generation) memoOwnerGenerationRef.current = null;
-      if (!isBotOperationCurrent(operation)) return;
-      setMemoRecording(false);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((tr) => tr.stop());
       setMemoBusy(true);
       try {
-        const buffer = await new Blob(chunks).arrayBuffer();
-        if (!isBotOperationCurrent(operation)) return;
-        const result = await window.openBot.transcribeMemo(operation.botId, arrayBufferToBase64(buffer));
-        if (!isBotOperationCurrent(operation)) return;
-        if (result.ok && result.text) {
-          setInput((previous) => (previous ? `${previous} ` : '') + result.text);
+        const buf = await new Blob(chunks).arrayBuffer();
+        const res = await window.openBot.transcribeMemo(bot.id, arrayBufferToBase64(buf));
+        if (res.ok && res.text) {
+          setInput((prev) => (prev ? `${prev} ` : '') + res.text);
         } else {
-          onVoiceError?.(result.error ?? t('voice.memoError'));
+          onVoiceError?.(res.error ?? t('voice.memoError'));
         }
-      } catch {
-        if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
       } finally {
-        if (isBotOperationCurrent(operation)) setMemoBusy(false);
+        setMemoBusy(false);
       }
     };
-    mediaRecorderRef.current = recorder;
-    memoStreamRef.current = stream;
-    memoOwnerGenerationRef.current = operation.generation;
-    try {
-      recorder.start();
-      if (!isBotOperationCurrent(operation)) {
-        recorder.ondataavailable = null;
-        recorder.onstop = null;
-        mediaRecorderRef.current = null;
-        memoStreamRef.current = null;
-        memoOwnerGenerationRef.current = null;
-        stream.getTracks().forEach((track) => track.stop());
-        try { recorder.stop(); } catch { /* recorder may not have started */ }
-        return;
-      }
-      setMemoRecording(true);
-    } catch {
-      recorder.ondataavailable = null;
-      recorder.onstop = null;
-      if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
-      if (memoStreamRef.current === stream) memoStreamRef.current = null;
-      if (memoOwnerGenerationRef.current === operation.generation) memoOwnerGenerationRef.current = null;
-      stream.getTracks().forEach((track) => track.stop());
-      if (recorder.state !== 'inactive') {
-        try { recorder.stop(); } catch { /* recorder may already be stopping */ }
-      }
-      if (isBotOperationCurrent(operation)) onVoiceError?.(t('voice.memoError'));
-    }
+    mediaRecorderRef.current = rec;
+    rec.start();
+    setMemoRecording(true);
   };
+
   return (
-    <main className="main chat-workbench-main" data-testid="chat-workbench">
-      <header className="chat-header workspace-chat-header">
+    <div className="main">
+      <header className="chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
           {botInitial(bot.name)}
         </span>
-        <div className="chat-header-title">
+        <div>
           <h2>{bot.name}</h2>
           <span className="sub">{bot.providerId} · {bot.model || t('chat.defaultModel')}{sourceLabel ? ` · ${sourceLabel}` : ''}{bot.autoApprove ? ` · ${t('chat.autoApprove')}` : ''}</span>
         </div>
         {(onSwitchModel || ttsAvailable || browserVoices.length > 0) && (
-          <div className="chat-header-controls">
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
             {/* v0.82: TTS voice/rate — only when a real engine exists.
                 v0.83: also shown for the browser-voice fallback (no
                 system engine) — the options are then the browser's
                 voices, and the hint names the source honestly. */}
             {(ttsAvailable || browserVoices.length > 0) && (
-              <span className="tts-controls">
+              <span className="tts-controls" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <label htmlFor="tts-voice">{t('tts.voice')}</label>
                 <select
                   id="tts-voice"
@@ -1715,61 +1289,15 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               </span>
             )}
             {onSwitchModel && (
-              <button className="btn secondary chat-model-switch" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
+              <button className="btn secondary" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
             )}
           </div>
         )}
-        <button
-          type="button"
-          className={'chat-context-toggle' + (contextOpen ? ' active' : '')}
-          data-testid="chat-context-toggle"
-          aria-controls="chat-context-panel"
-          aria-expanded={contextOpen}
-          aria-label={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
-          onClick={() => setContextOpen((value) => !value)}
-          title={contextOpen ? t('chat.hideContext') : t('chat.showContext')}
-        >
-          <Icon name="sliders" size={15} />
-          <span>{contextOpen ? t('chat.hideContext') : t('chat.showContext')}</span>
-        </button>
       </header>
 
-      <div className="chat-workspace-grid">
-        <section className="chat-workspace-primary" aria-label={t('workspace.chat')}>
-      {!online && (
-        <div className="offline-banner" role="status" data-testid="offline-banner">
-          <Icon name="alert" size={16} />
-          {t('chat.offline')}
-        </div>
-      )}
-      <div className="chat-body-wrap">
-      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll} role="log" aria-live="polite" aria-relevant="additions text" aria-label={t('workspace.chat')}>
+      <div className="chat-body" ref={bodyRef}>
         {messages.length === 0 && (
-          <div className="chat-empty-workbench" data-testid="chat-empty">
-            <span className="chat-empty-eyebrow">{t('workspace.emptyStateEyebrow')}</span>
-            <h2>{bot.name}</h2>
-            <p>{t('workspace.emptyStateDescription')}</p>
-            <div className="chat-shortcut-hints">
-              <span><kbd>@</kbd>{t('workspace.referenceFiles')}</span>
-              <span><kbd>/</kbd>{t('workspace.slashCommands')}</span>
-            </div>
-            <section className="chat-starter-prompts" data-testid="chat-starter-prompts"
-              aria-label={t('workspace.starterPrompts')}>
-              <h3>{t('workspace.starterPrompts')}</h3>
-              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-plan"
-                onClick={() => { onInputChange(t('workspace.starterPromptPlan')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
-                <span>{t('workspace.starterPromptPlan')}</span><span aria-hidden="true">↗</span>
-              </button>
-              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
-                onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
-                <span>{t('workspace.starterPromptReview')}</span><span aria-hidden="true">↗</span>
-              </button>
-              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
-                onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
-                <span>{t('workspace.starterPromptSummarize')}</span><span aria-hidden="true">↗</span>
-              </button>
-            </section>
-          </div>
+          <p className="empty">{t('chat.emptyGreeting', { name: bot.name })}</p>
         )}
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
@@ -1792,7 +1320,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                       className="msg-image-unavailable"
                       title={att.name ?? t('chat.attachedImageFallback')}
                     >
-                      <Icon name="image" size={16} />
+                      <span aria-hidden="true">🖼️</span>
                       <span>{att.name ?? t('chat.attachedImageFallback')}</span>
                       <span>{t('chat.imageUnavailable')}</span>
                     </div>
@@ -1801,16 +1329,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                       key={`${att.name ?? 'image'}-${i}`}
                       type="button"
                       className="msg-image-thumb-btn"
-                      onClick={() => {
-                        imagePreviewOwnerBotIdRef.current = bot.id;
-                        imagePreviewTriggerRef.current = document.activeElement instanceof HTMLElement
-                          ? document.activeElement
-                          : null;
+                      onClick={() =>
                         setPreviewImage({
                           src: `data:${att.mimeType};base64,${att.data}`,
                           name: att.name ?? t('chat.attachedImageFallback'),
-                        });
-                      }}
+                        })
+                      }
                       title={att.name ?? t('chat.attachedImageFallback')}
                     >
                       <img
@@ -1854,7 +1378,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 }
                 title={speakingId === m.id ? t('chat.stopSpeakTitle') : t('chat.speakTitle')}
               >
-                {speakingId === m.id ? <><Icon name="stop" size={13} /> {t('chat.stopSpeak')}</> : <><Icon name="volume" size={13} /> {t('chat.speak')}</>}
+                {speakingId === m.id ? `⏹ ${t('chat.stopSpeak')}` : `🔊 ${t('chat.speak')}`}
               </button>
             )}
           </div>
@@ -1862,7 +1386,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         {toolEvents.map((ev) => (
           <details key={ev.id} className="tool-card" open={!ev.done}>
             <summary>
-              <Icon name="tools" size={13} /> {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
+              🔧 {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
             </summary>
             <pre>{JSON.stringify(ev.call.args ?? ev.call.arguments ?? ev.call, null, 2)}</pre>
             {(() => {
@@ -1880,15 +1404,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </details>
         ))}
-        {status !== 'idle' && (
-          <div className="status-line" role="status" data-testid="stream-status">
-            <span className="spinner" aria-hidden="true" />
-            <span>{status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}</span>
-            {runSeconds > 0 && (
-              <span aria-hidden="true">· {t('chat.elapsedSeconds', { seconds: String(runSeconds) })}</span>
-            )}
-          </div>
-        )}
+        {status === 'thinking' && <div className="status">{t('chat.thinking')}</div>}
+        {status === 'tool' && <div className="status">{t('chat.toolWorking')}</div>}
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
@@ -1918,7 +1435,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                   title={att.relPath ?? att.name}
                 >
                   <span aria-hidden="true">
-                    <Icon name={att.kind === 'image' ? 'image' : att.kind === 'text' ? 'file' : 'paperclip'} size={13} />
+                    {att.kind === 'image' ? '🖼️' : att.kind === 'text' ? '📄' : '📎'}
                   </span>
                   <span className="composer-chip-name">{att.name}</span>
                   <span className="composer-chip-size">{formatFileSize(att.size)}</span>
@@ -1963,7 +1480,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               }
             }}
             placeholder={t('chat.inputPlaceholder')}
-            aria-label={t('chat.inputPlaceholder')}
             disabled={status !== 'idle'}
           />
           {autocomplete && (
@@ -1997,18 +1513,17 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           }}
         />
         <button
-          className="btn secondary icon-only"
+          className="btn secondary"
           data-testid="attach-button"
           onClick={() => fileInputRef.current?.click()}
           disabled={status !== 'idle'}
           title={t('chat.attachHint')}
-          aria-label={t('chat.attachHint')}
         >
-          <Icon name="paperclip" size={17} />
+          📎
         </button>
         {voiceAvailable && workletReady && (
           <button
-            className="btn secondary"
+            className="btn"
             onClick={() => void toggleVoice()}
             disabled={status !== 'idle' || dictating}
             title={t('voice.callHint')}
@@ -2021,7 +1536,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             `voice:dictation` transcribes it into the input box. */}
         {voiceAvailable && (
           <button
-            className="btn secondary"
+            className="btn"
             data-testid="dictation-button"
             onClick={() => void toggleDictation()}
             disabled={status !== 'idle' || voiceOn || memoRecording || dictationBusy}
@@ -2032,7 +1547,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </button>
         )}
         <button
-          className="btn secondary"
+          className="btn"
           onClick={() => void toggleMemo()}
           disabled={status !== 'idle' || memoBusy}
           title={t('voice.memoHint')}
@@ -2057,13 +1572,11 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </button>
         )}
         <button
-          className="btn composer-send"
+          className="btn"
           onClick={send}
           disabled={status !== 'idle' || (!input.trim() && attachments.length === 0)}
-          title={t('chat.send')}
-          aria-label={t('chat.send')}
         >
-          <Icon name="send" size={17} />
+          {t('chat.send')}
         </button>
       </div>
       {/* v0.59: dedicated call view while a call is live (or just
@@ -2101,7 +1614,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           onTurnModeChange={(mode) => void handleRealtimeTurnMode(mode)}
           onStart={() => void startRealtime()}
           onStop={() => void stopRealtime()}
-          onInterrupt={() => void handleRealtimeInterrupt()}
+          onInterrupt={() => void window.openBot.voiceRealtimeInterrupt?.(bot.id)}
           onTalkHold={(held) => void handleRealtimeTalkHold(held)}
         />
       )}
@@ -2111,92 +1624,19 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         </div>
       )}
       {dictationBusy && <div className="status">{t('voice.dictationTranscribing')}</div>}
-      {showJumpToLatest && (
-        <button
-          className="btn secondary chat-jump-latest"
-          type="button"
-          data-testid="chat-jump-to-latest"
-          onClick={jumpToLatest}
-        >
-          {t('chat.jumpToLatest')}
-        </button>
-      )}
-      </div>
-        </section>
-        <aside className="chat-context-panel" id="chat-context-panel" data-testid="chat-context-panel" hidden={!contextOpen} aria-label={t('workspace.context')}>
-            <div className="chat-context-panel-header">
-              <div>
-                <span className="chat-context-eyebrow">{t('workspace.context')}</span>
-                <h3>{t('workspace.session')}</h3>
-              </div>
-              <span className="chat-context-status">
-                <span className={status === 'idle' ? 'idle' : 'running'} />
-                {status === 'idle' ? t('workspace.idle') : status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}
-              </span>
-            </div>
-            <section className="chat-context-section">
-              <h4>{t('workspace.agent')}</h4>
-              <div className="chat-context-agent">
-                <span className="workspace-agent-avatar" style={{ background: botColor(bot.color) }}>{botInitial(bot.name)}</span>
-                <div><strong>{bot.name}</strong><small>{bot.providerId}</small></div>
-              </div>
-              <dl className="chat-context-facts">
-                <div><dt>{t('workspace.model')}</dt><dd>{bot.model || t('chat.defaultModel')}</dd></div>
-                {sourceLabel && <div><dt>{t('workspace.modelSource')}</dt><dd>{sourceLabel}</dd></div>}
-                <div><dt>{t('workspace.approvalMode')}</dt><dd>{
-                  bot.confirmationPolicy === 'allow-all'
-                    ? t('workspace.approvalAllowAll')
-                    : bot.confirmationPolicy === 'confirm-all' || bot.approvalLevel === 'ask-always'
-                      ? t('workspace.approvalConfirmAll')
-                      : bot.confirmationPolicy === 'confirm-risky'
-                        ? t('workspace.approvalConfirmRisky')
-                        : bot.approvalLevel === 'ask-for-writes'
-                          ? t('workspace.approvalConfirmWrites')
-                          : bot.approvalLevel === 'auto-approve-safe' || bot.autoApprove
-                            ? t('workspace.approvalAutoSafe')
-                            : t('workspace.approvalConfirmRisky')
-                }</dd></div>
-              </dl>
-            </section>
-            <section className="chat-context-section">
-              <h4>{t('workspace.activity')}</h4>
-              <div className="chat-context-metrics">
-                <div><strong>{messages.length}</strong><span>{t('workspace.messageCount')}</span></div>
-                <div><strong>{toolEvents.length}</strong><span>{t('workspace.toolCalls')}</span></div>
-              </div>
-              <div className="chat-context-activity">
-                {toolEvents.length === 0 ? (
-                  <p className="workspace-empty-note">{t('workspace.noRecentActivity')}</p>
-                ) : toolEvents.slice(-5).reverse().map((event) => (
-                  <div className="chat-context-activity-row" key={event.id}>
-                    <span className={event.done ? 'complete' : 'in-progress'} />
-                    <div><strong>{toolLabel(event.call)}</strong><small>{event.done ? (event.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}</small></div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </aside>
-      </div>
       {/* v0.63 (vision channel): click a thumbnail to view the image
           large. Click the backdrop or the button to close. */}
       {previewImage && (
         <div
           className="image-preview-overlay"
           role="dialog"
-          aria-modal="true"
-          aria-labelledby="image-preview-title"
-          data-testid="image-preview-dialog"
-          onClick={closeImagePreview}
+          aria-label={previewImage.name}
+          onClick={() => setPreviewImage(null)}
         >
           <div className="image-preview-box" onClick={(e) => e.stopPropagation()}>
             <div className="image-preview-head">
-              <span id="image-preview-title" className="composer-chip-name">{previewImage.name}</span>
-              <button
-                ref={imagePreviewCloseButtonRef}
-                type="button"
-                className="btn secondary"
-                onClick={closeImagePreview}
-              >
+              <span className="composer-chip-name">{previewImage.name}</span>
+              <button type="button" className="btn secondary" onClick={() => setPreviewImage(null)}>
                 {t('chat.closeImagePreview')}
               </button>
             </div>
@@ -2204,6 +1644,6 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

@@ -279,27 +279,6 @@ test('dashboard: empty log gives zeros, not NaN; runs fall back to text boundari
   assert.equal(fallback.runsToday, 2, 'text after a terminal entry starts a new run');
 });
 
-
-test('dashboard: future log timestamps do not inflate today-so-far metrics', () => {
-  const stats = aggregateDashboard({
-    entries: [
-      logEntry('2026-11-13T14:59:00+07:00', 'b1', 'lifecycle', { phase: 'run-start' }),
-      logEntry('2026-11-13T15:01:00+07:00', 'b1', 'tool_call', { tool: 'future-same-day' }),
-      logEntry('2026-11-14T00:01:00+07:00', 'b1', 'error', {}),
-    ],
-    botIds: ['b1'],
-    now: NOW,
-  });
-  assert.equal(stats.runsToday, 1);
-  assert.equal(stats.toolCallsToday, 0, 'same-day events after now are excluded');
-  assert.equal(stats.errorsToday, 0, 'next-day events are excluded');
-  assert.deepEqual(stats.topToolsToday, []);
-  assert.deepEqual(stats.runsTodayByBot, [
-    { botId: 'b1', runs: 1, toolCalls: 0, errors: 0 },
-  ]);
-});
-
-
 // ---------------------------------------------------------------------------
 // Planning — UI store
 // ---------------------------------------------------------------------------

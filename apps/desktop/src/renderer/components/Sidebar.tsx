@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
 import { botColor, botInitial } from './botColors';
-import { Icon, type IconName } from './icons';
 import {
   hiddenBots as getHiddenBots,
   sortBots,
@@ -11,8 +10,6 @@ import {
 } from './botManager';
 
 interface Props {
-  activeView: string;
-  onOpenChat: () => void;
   bots: BotConfigLike[];
   selectedBotId: string | null;
   onSelect: (botId: string) => void;
@@ -109,7 +106,7 @@ interface Props {
   onToggleCollapse: () => void;
 }
 
-export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, onSelect, onCreate, onEdit, onDelete, onClone, botMeta = {}, onTogglePin, onToggleHide, onCopyConversationId, onOpenDashboard, onOpenPlanner, onOpenSettings, onOpenMarketplace, onOpenMcpMarketplace, onOpenMcpApps, onOpenMcpTasks, onOpenMcpTasksMonitor, onOpenDoctorTeam, onOpenA2a, onOpenTeam, onOpenComputers, onOpenFleet, onOpenAcpControl, onOpenAgentTeams, onOpenAgentTeamsV2, onOpenAgentTeamsV3, onOpenFleetConsole, onOpenBotMarketplace, onOpenPluginMarketplace, onOpenGroupChat, onOpenChannels, onOpenSkills, onOpenMemory, onOpenCanvas, onOpenAutomations, onOpenTools, onOpenInternetData, onOpenEventLog, onOpenVoiceSessions, onOpenEventStream, onOpenEvalHarness, onOpenEvalV111, onOpenEvalFleet, onOpenRunLog, onOpenAgUi, onOpenHarness2, onOpenConnectedApps, threads, selectedThreadId, threadSearchResults, onSelectThread, onCreateThread, onRenameThread, onDeleteThread, onSearchThreads, runningBotIds, pendingCounts, collapsed, onToggleCollapse }: Props) {
+export default function Sidebar({ bots, selectedBotId, onSelect, onCreate, onEdit, onDelete, onClone, botMeta = {}, onTogglePin, onToggleHide, onCopyConversationId, onOpenDashboard, onOpenPlanner, onOpenSettings, onOpenMarketplace, onOpenMcpMarketplace, onOpenMcpApps, onOpenMcpTasks, onOpenMcpTasksMonitor, onOpenDoctorTeam, onOpenA2a, onOpenTeam, onOpenComputers, onOpenFleet, onOpenAcpControl, onOpenAgentTeams, onOpenAgentTeamsV2, onOpenAgentTeamsV3, onOpenFleetConsole, onOpenBotMarketplace, onOpenPluginMarketplace, onOpenGroupChat, onOpenChannels, onOpenSkills, onOpenMemory, onOpenCanvas, onOpenAutomations, onOpenTools, onOpenInternetData, onOpenEventLog, onOpenVoiceSessions, onOpenEventStream, onOpenEvalHarness, onOpenEvalV111, onOpenEvalFleet, onOpenRunLog, onOpenAgUi, onOpenHarness2, onOpenConnectedApps, threads, selectedThreadId, threadSearchResults, onSelectThread, onCreateThread, onRenameThread, onDeleteThread, onSearchThreads, runningBotIds, pendingCounts, collapsed, onToggleCollapse }: Props) {
   const t = useT();
   // v0.59 (UI-5): thread search box + inline rename + delete confirm
   // (in-app modal, never window.confirm).
@@ -121,125 +118,68 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
   // list until the user shows them again (see botManager.ts).
   const visibleBots = sortBots(filterBots(bots, botQuery), botMeta);
   const hidden = getHiddenBots(bots, botMeta);
+  const [showHidden, setShowHidden] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ThreadView | null>(null);
-  const newThreadButtonRef = useRef<HTMLButtonElement | null>(null);
-  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
-  const deleteDialogWasOpenRef = useRef(false);
+  // v0.62 (UI-13): the bottom nav collapses into one menu — the
+  // bot/thread lists keep their height instead of being pushed up by
+  // a wall of buttons. Esc closes the menu (and the thread-delete
+  // modal below); picking a destination closes it too.
+  const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
-    if (!deleteTarget) {
-      if (deleteDialogWasOpenRef.current) {
-        if (deleteTriggerRef.current?.isConnected) {
-          deleteTriggerRef.current.focus();
-        } else {
-          newThreadButtonRef.current?.focus();
-        }
-        deleteTriggerRef.current = null;
-        deleteDialogWasOpenRef.current = false;
-      }
-      return undefined;
-    }
-
-    deleteDialogWasOpenRef.current = true;
-    const dialog = deleteDialogRef.current;
-    const getFocusable = () => Array.from(
-      dialog?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ) ?? [],
-    ).filter((element) => element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true');
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
+    if (!navOpen && !deleteTarget) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNavOpen(false);
         setDeleteTarget(null);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-
-      const focusable = getFocusable();
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog?.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && (active === first || !dialog?.contains(active))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (active === last || !dialog?.contains(active))) {
-        event.preventDefault();
-        first.focus();
       }
     };
-
-    getFocusable()[0]?.focus();
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [deleteTarget]);
-  const [toolFilter, setToolFilter] = useState('');
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navOpen, deleteTarget]);
   const navItems = [
-    { key: 'dashboard', icon: 'dashboard' as IconName, label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
-    { key: 'plans', icon: 'plans' as IconName, label: t('sidebar.plans'), onOpen: onOpenPlanner },
-    { key: 'marketplace', icon: 'store' as IconName, label: t('sidebar.marketplace'), onOpen: onOpenMarketplace },
-    { key: 'bot-marketplace', icon: 'bot' as IconName, label: t('sidebar.botMarketplace'), onOpen: onOpenBotMarketplace },
-    { key: 'plugin-marketplace', icon: 'package' as IconName, label: t('sidebar.pluginMarketplace'), onOpen: onOpenPluginMarketplace },
-    { key: 'mcp', icon: 'plug' as IconName, label: t('sidebar.mcpMarketplace'), onOpen: onOpenMcpMarketplace },
-    { key: 'mcp-apps', icon: 'grid' as IconName, label: t('sidebar.mcpApps'), onOpen: onOpenMcpApps },
-    { key: 'mcp-tasks', icon: 'clock' as IconName, label: t('sidebar.mcpTasks'), onOpen: onOpenMcpTasks },
-    { key: 'a2a', icon: 'link' as IconName, label: t('sidebar.a2aAgents'), onOpen: onOpenA2a },
-    { key: 'team', icon: 'users' as IconName, label: t('sidebar.team'), onOpen: onOpenTeam },
-    { key: 'computers', icon: 'monitor' as IconName, label: t('sidebar.computers'), onOpen: onOpenComputers },
-    { key: 'fleet', icon: 'fleet' as IconName, label: t('sidebar.fleet'), onOpen: onOpenFleet },
-    { key: 'acp-control', icon: 'sliders' as IconName, label: t('sidebar.acpControl'), onOpen: onOpenAcpControl },
-    { key: 'fleet-console', icon: 'sliders' as IconName, label: t('sidebar.fleetConsole'), onOpen: onOpenFleetConsole },
-    { key: 'agent-teams', icon: 'users' as IconName, label: t('sidebar.agentTeams'), onOpen: onOpenAgentTeams },
-    { key: 'agent-teams-v2', icon: 'users' as IconName, label: t('sidebar.agentTeamsV2'), onOpen: onOpenAgentTeamsV2 },
-    { key: 'agent-teams-v3', icon: 'users' as IconName, label: t('sidebar.agentTeamsV3'), onOpen: onOpenAgentTeamsV3 },
-    { key: 'group', icon: 'chat' as IconName, label: t('sidebar.groupChat'), onOpen: onOpenGroupChat },
-    { key: 'channels', icon: 'radio' as IconName, label: t('sidebar.channels'), onOpen: onOpenChannels },
-    { key: 'skills', icon: 'spark' as IconName, label: t('sidebar.skills'), onOpen: onOpenSkills },
-    { key: 'memory', icon: 'memory' as IconName, label: t('sidebar.memory'), onOpen: onOpenMemory },
-    { key: 'canvas', icon: 'canvas' as IconName, label: t('sidebar.canvas'), onOpen: onOpenCanvas },
-    { key: 'tools', icon: 'tools' as IconName, label: t('sidebar.tools'), onOpen: onOpenTools },
-    { key: 'internet-data', icon: 'globe' as IconName, label: t('sidebar.internetData'), onOpen: onOpenInternetData },
-    { key: 'eventlog', icon: 'scroll' as IconName, label: t('sidebar.eventLog'), onOpen: onOpenEventLog },
+    { key: 'dashboard', label: `📊 ${t('sidebar.dashboard')}`, onOpen: onOpenDashboard },
+    { key: 'plans', label: `🗺️ ${t('sidebar.plans')}`, onOpen: onOpenPlanner },
+    { key: 'marketplace', label: `🛍️ ${t('sidebar.marketplace')}`, onOpen: onOpenMarketplace },
+    { key: 'bot-marketplace', label: `🤖 ${t('sidebar.botMarketplace')}`, onOpen: onOpenBotMarketplace },
+    { key: 'plugin-marketplace', label: `📦 ${t('sidebar.pluginMarketplace')}`, onOpen: onOpenPluginMarketplace },
+    { key: 'mcp', label: `🔌 ${t('sidebar.mcpMarketplace')}`, onOpen: onOpenMcpMarketplace },
+    { key: 'mcp-apps', label: `🖼️ ${t('sidebar.mcpApps')}`, onOpen: onOpenMcpApps },
+    { key: 'mcp-tasks', label: `⏳ ${t('sidebar.mcpTasks')}`, onOpen: onOpenMcpTasks },
+    { key: 'a2a', label: `🔗 ${t('sidebar.a2aAgents')}`, onOpen: onOpenA2a },
+    { key: 'team', label: `👥 ${t('sidebar.team')}`, onOpen: onOpenTeam },
+    { key: 'computers', label: `🖥️ ${t('sidebar.computers')}`, onOpen: onOpenComputers },
+    { key: 'fleet', label: `🚢 ${t('sidebar.fleet')}`, onOpen: onOpenFleet },
+    { key: 'acp-control', label: `🎛️ ${t('sidebar.acpControl')}`, onOpen: onOpenAcpControl },
+    { key: 'fleet-console', label: `🎛️ ${t('sidebar.fleetConsole')}`, onOpen: onOpenFleetConsole },
+    { key: 'agent-teams', label: `🤝 ${t('sidebar.agentTeams')}`, onOpen: onOpenAgentTeams },
+    { key: 'agent-teams-v2', label: `🤝 ${t('sidebar.agentTeamsV2')}`, onOpen: onOpenAgentTeamsV2 },
+    { key: 'agent-teams-v3', label: `🤝 ${t('sidebar.agentTeamsV3')}`, onOpen: onOpenAgentTeamsV3 },
+    { key: 'group', label: `💬 ${t('sidebar.groupChat')}`, onOpen: onOpenGroupChat },
+    { key: 'channels', label: `📡 ${t('sidebar.channels')}`, onOpen: onOpenChannels },
+    { key: 'skills', label: `🧠 ${t('sidebar.skills')}`, onOpen: onOpenSkills },
+    { key: 'memory', label: `💭 ${t('sidebar.memory')}`, onOpen: onOpenMemory },
+    { key: 'canvas', label: `🎨 ${t('sidebar.canvas')}`, onOpen: onOpenCanvas },
+    { key: 'tools', label: t('sidebar.tools'), onOpen: onOpenTools },
+    { key: 'internet-data', label: `🌐 ${t('sidebar.internetData')}`, onOpen: onOpenInternetData },
+    { key: 'eventlog', label: `📜 ${t('sidebar.eventLog')}`, onOpen: onOpenEventLog },
     // v1.08 (Team T5): voice v7 sessions panel.
-    { key: 'voice-sessions', icon: 'mic' as IconName, label: t('sidebar.voiceSessions'), onOpen: onOpenVoiceSessions },
-    { key: 'runlog', icon: 'replay' as IconName, label: t('sidebar.runLog'), onOpen: onOpenRunLog },
-    { key: 'event-stream', icon: 'radio' as IconName, label: t('sidebar.eventStream'), onOpen: onOpenEventStream },
-    { key: 'eval-harness', icon: 'flask' as IconName, label: t('sidebar.evalHarness'), onOpen: onOpenEvalHarness },
+    { key: 'voice-sessions', label: `🎙️ ${t('sidebar.voiceSessions')}`, onOpen: onOpenVoiceSessions },
+    { key: 'runlog', label: `🎞️ ${t('sidebar.runLog')}`, onOpen: onOpenRunLog },
+    { key: 'event-stream', label: `📡 ${t('sidebar.eventStream')}`, onOpen: onOpenEventStream },
+    { key: 'eval-harness', label: `🧪 ${t('sidebar.evalHarness')}`, onOpen: onOpenEvalHarness },
     // v1.11 (Team T2): Harbor eval + training data.
-    { key: 'eval-v111', icon: 'flask' as IconName, label: t('sidebar.evalV111'), onOpen: onOpenEvalV111 },
-    { key: 'eval-fleet', icon: 'chart' as IconName, label: t('sidebar.evalFleet'), onOpen: onOpenEvalFleet },
-    { key: 'agui', icon: 'bolt' as IconName, label: t('sidebar.activityFeed'), onOpen: onOpenAgUi },
-    { key: 'connected-apps', icon: 'puzzle' as IconName, label: t('sidebar.connectedApps'), onOpen: onOpenConnectedApps },
-    { key: 'automations', icon: 'alarm' as IconName, label: t('sidebar.automations'), onOpen: onOpenAutomations },
-    { key: 'harness2', icon: 'plug' as IconName, label: t('sidebar.harness2'), onOpen: onOpenHarness2 },
-    { key: 'settings', icon: 'gear' as IconName, label: t('sidebar.settings'), onOpen: onOpenSettings },
+    { key: 'eval-v111', label: `🧪 ${t('sidebar.evalV111')}`, onOpen: onOpenEvalV111 },
+    { key: 'eval-fleet', label: `📈 ${t('sidebar.evalFleet')}`, onOpen: onOpenEvalFleet },
+    { key: 'agui', label: `⚡ ${t('sidebar.activityFeed')}`, onOpen: onOpenAgUi },
+    { key: 'connected-apps', label: `🧩 ${t('sidebar.connectedApps')}`, onOpen: onOpenConnectedApps },
+    { key: 'automations', label: `⏰ ${t('sidebar.automations')}`, onOpen: onOpenAutomations },
+    { key: 'harness2', label: `🔌 ${t('sidebar.harness2')}`, onOpen: onOpenHarness2 },
+    { key: 'settings', label: `⚙️ ${t('sidebar.settings')}`, onOpen: onOpenSettings },
     // v1.06 (Team T5): appended at the end of the nav list.
-    { key: 'mcp-tasks-monitor', icon: 'chart' as IconName, label: t('sidebar.mcpTasksMonitor'), onOpen: onOpenMcpTasksMonitor },
-    { key: 'doctor-team', icon: 'health' as IconName, label: t('sidebar.doctorTeam'), onOpen: onOpenDoctorTeam },
-  ];
-  const primaryNavItems = [
-    { key: 'chat', icon: 'chat' as IconName, label: t('workspace.chat'), onOpen: onOpenChat },
-    { key: 'dashboard', icon: 'dashboard' as IconName, label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
-    { key: 'plans', icon: 'plans' as IconName, label: t('sidebar.plans'), onOpen: onOpenPlanner },
-    { key: 'computers', icon: 'monitor' as IconName, label: t('sidebar.computers'), onOpen: onOpenComputers },
-    { key: 'automations', icon: 'alarm' as IconName, label: t('sidebar.automations'), onOpen: onOpenAutomations },
-    { key: 'memory', icon: 'memory' as IconName, label: t('sidebar.memory'), onOpen: onOpenMemory },
-    { key: 'settings', icon: 'gear' as IconName, label: t('sidebar.settings'), onOpen: onOpenSettings },
-  ];
-  const toolGroups = [
-    { key: 'build', label: t('workspace.groupBuild'), keys: ['canvas', 'skills', 'tools'] },
-    { key: 'operate', label: t('workspace.groupOperate'), keys: ['fleet', 'acp-control', 'fleet-console', 'agent-teams', 'agent-teams-v2', 'agent-teams-v3', 'mcp-tasks', 'mcp-tasks-monitor', 'doctor-team'] },
-    { key: 'connect', label: t('workspace.groupConnect'), keys: ['marketplace', 'bot-marketplace', 'plugin-marketplace', 'mcp', 'mcp-apps', 'a2a', 'team', 'group', 'channels', 'connected-apps', 'internet-data'] },
-    { key: 'observe', label: t('workspace.groupObserve'), keys: ['runlog', 'eventlog', 'event-stream', 'voice-sessions', 'eval-harness', 'eval-v111', 'eval-fleet', 'agui'] },
-    { key: 'automate', label: t('workspace.groupAutomate'), keys: ['harness2'] },
+    { key: 'mcp-tasks-monitor', label: `📈 ${t('sidebar.mcpTasksMonitor')}`, onOpen: onOpenMcpTasksMonitor },
+    { key: 'doctor-team', label: `🩺 ${t('sidebar.doctorTeam')}`, onOpen: onOpenDoctorTeam },
   ];
   const searching = query.trim() !== '';
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
@@ -265,239 +205,180 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
     }
   };
   return (
-    <aside className={'sidebar workspace-sidebar' + (collapsed ? ' collapsed' : '')} data-testid="sidebar">
-      <header className="workspace-sidebar-header">
-        <div className="workspace-brand">
-          <span className="workspace-brand-mark" aria-hidden="true"><Icon name="bot" size={18} /></span>
-          <span className="workspace-brand-copy">
-            <strong>Open Bot</strong>
-            <small>{t('workspace.localWorkspace')}</small>
-          </span>
-        </div>
+    <aside className={collapsed ? 'sidebar collapsed' : 'sidebar'} data-testid="sidebar">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h1 style={{ flex: 1, minWidth: 0 }}>🤖 Open Bot</h1>
         <button
-          className="icon-btn-quiet sidebar-collapse-toggle"
+          className="btn secondary"
+          style={{ padding: '4px 10px', flexShrink: 0 }}
           data-testid="sidebar-collapse-toggle"
           title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-expanded={!collapsed}
-          aria-controls="workspace-sidebar-scroll"
-          onClick={() => {
-            if (!collapsed) {
-              onToggleCollapse();
-              return;
-            }
-            // The region is display:none while collapsed; resetting before
-            // React reveals it can be discarded by scroll restoration. Reset
-            // on the next frame so every primary route starts in the visible
-            // portion of the opened drawer.
-            onToggleCollapse();
-            requestAnimationFrame(() => {
-              const scrollRegion = document.getElementById('workspace-sidebar-scroll');
-              if (scrollRegion) scrollRegion.scrollTop = 0;
-            });
-          }}
+          onClick={onToggleCollapse}
         >
-          <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
+          {collapsed ? '»' : '«'}
         </button>
-      </header>
-
-      <button
-        className="workspace-new-agent"
-        onClick={onCreate}
-        data-testid="workspace-new-agent"
-        aria-label={t('sidebar.createBot')}
-      >
-        <Icon name="plus" size={16} />
-        <span>{t('sidebar.createBot')}</span>
-      </button>
-
-      <div className="workspace-sidebar-scroll" id="workspace-sidebar-scroll" data-testid="workspace-nav-scroll">
-        <nav className="workspace-primary-nav" aria-label={t('workspace.primaryNav')}>
-          <div className="workspace-section-label">{t('workspace.sectionWorkspace')}</div>
-          {primaryNavItems.map((item) => (
+      </div>
+      <button className="btn" onClick={onCreate}>{collapsed ? '+' : `+ ${t('sidebar.createBot')}`}</button>
+      <h2>{t('sidebar.yourBots')}</h2>
+      <input
+        type="search"
+        value={botQuery}
+        onChange={(e) => setBotQuery(e.target.value)}
+        placeholder={t('sidebar.searchBotsPlaceholder')}
+        aria-label={t('sidebar.searchBotsPlaceholder')}
+        data-testid="bot-search"
+      />
+      {bots.length === 0 && <p className="empty">{t('sidebar.noBots')}</p>}
+      {bots.length > 0 && visibleBots.length === 0 && (
+        <p className="empty">{t('sidebar.noBotResults')}</p>
+      )}
+      {visibleBots.map((bot) => (
+        <div key={bot.id} className={`bot-item ${bot.id === selectedBotId ? 'active' : ''}`} data-testid="bot-row" data-bot-id={bot.id}>
+          {/* v0.60 (UI-11): running/idle dot — a bot with a turn in
+              flight shows green, everything else idle grey. */}
+          <span
+            className={`bot-status ${runningBotIds.has(bot.id) ? 'running' : 'idle'}`}
+            title={runningBotIds.has(bot.id) ? t('sidebar.botRunning') : t('sidebar.botIdle')}
+            aria-label={runningBotIds.has(bot.id) ? t('sidebar.botRunning') : t('sidebar.botIdle')}
+          >
+            ●
+          </span>
+          {/* v0.62 (UI-13): avatar — coloured circle with the bot's
+              initial, so bots are recognisable at a glance. v0.79c: in
+              the collapsed rail the name button is hidden by CSS, so
+              the avatar itself becomes the select button. */}
+          {collapsed ? (
             <button
-              key={item.key}
-              type="button"
-              className={'workspace-nav-row' + (activeView === item.key ? ' active' : '')}
-              data-workspace-nav={item.key}
-              data-nav-key={item.key}
-              aria-current={activeView === item.key ? 'page' : undefined}
-              aria-label={item.label}
-              title={item.label}
-              onClick={(event) => {
-                const toolsDisclosure = event.currentTarget
-                  .closest('.workspace-sidebar-scroll')
-                  ?.querySelector('details.workspace-tools');
-                toolsDisclosure?.removeAttribute('open');
-                setToolFilter('');
-                item.onOpen();
-              }}
+              className="bot-avatar"
+              style={{ background: botColor(bot.color), border: 'none', cursor: 'pointer' }}
+              data-testid="bot-avatar"
+              data-bot-id={bot.id}
+              title={bot.name}
+              aria-label={bot.name}
+              onClick={() => onSelect(bot.id)}
             >
-              <Icon name={item.icon} size={16} />
-              <span>{item.label}</span>
+              {botInitial(bot.name)}
             </button>
-          ))}
-        </nav>
-
-        <section className="workspace-agents" aria-labelledby="workspace-agents-heading">
-          <div className="workspace-section-heading">
-            <h2 id="workspace-agents-heading">{t('workspace.agents')}</h2>
-            <span className="workspace-count">{bots.length}</span>
-          </div>
-          <label className="workspace-search">
-            <Icon name="search" size={14} />
-            <input
-              type="search"
-              value={botQuery}
-              onChange={(e) => setBotQuery(e.target.value)}
-              placeholder={t('sidebar.searchBotsPlaceholder')}
-              aria-label={t('sidebar.searchBotsPlaceholder')}
-              data-testid="bot-search"
+          ) : (
+            <span
+              className="bot-avatar"
+              style={{ background: botColor(bot.color) }}
+              data-testid="bot-avatar"
+              aria-hidden="true"
+            >
+              {botInitial(bot.name)}
+            </span>
+          )}
+          <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelect(bot.id)} title={bot.description?.trim() ? `${bot.name} — ${bot.description.trim()}` : bot.name}>
+            <span className="name">
+              {bot.name}
+              <span className="meta">{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</span>
+              {/* v0.77 (UI parity §3.3): short description under the name. */}
+              {bot.description?.trim() && (
+                <span className="desc" data-testid="bot-description">{bot.description.trim()}</span>
+              )}
+            </span>
+          </button>
+          {/* v0.60 (UI-9): pending decision cards for this bot — the
+              count mirrors the approval tray; 0 shows no badge. */}
+          {(pendingCounts[bot.id] ?? 0) > 0 && (
+            <span
+              className="badge approval"
+              data-testid="bot-approval-badge"
+              title={t('sidebar.pendingApprovals', { count: String(pendingCounts[bot.id] ?? 0) })}
+            >
+              {pendingCounts[bot.id] ?? 0}
+            </span>
+          )}
+          {/* v0.96 (T6): unread dot — the bot streamed while another
+              bot was selected (cleared when the bot is opened). */}
+          {botMeta[bot.id]?.unread === true && (
+            <span
+              className="badge"
+              data-testid="bot-unread-dot"
+              title={t('botMgmt.unread')}
+              aria-label={t('botMgmt.unread')}
+              style={{ background: '#2563eb', minWidth: 8, width: 8, height: 8, padding: 0, borderRadius: '50%' }}
             />
-          </label>
-          {bots.length === 0 && <p className="empty">{t('sidebar.noBots')}</p>}
-          {bots.length > 0 && visibleBots.length === 0 && <p className="empty">{t('sidebar.noBotResults')}</p>}
-          <div className="workspace-agent-list">
-            {visibleBots.map((bot) => (
-              <div
-                key={bot.id}
-                className={'workspace-agent-row' + (bot.id === selectedBotId ? ' active' : '')}
-                data-testid="bot-row"
-                data-bot-id={bot.id}
-              >
-                <button
-                  className="workspace-agent-select"
-                  type="button"
-                  data-bot-id={bot.id}
-                  data-testid="bot-select"
-                  onClick={() => onSelect(bot.id)}
-                  title={bot.description?.trim() ? bot.name + ' — ' + bot.description.trim() : bot.name}
-                  aria-label={bot.description?.trim() ? bot.name + '. ' + bot.description.trim() : bot.name}
-                  aria-current={bot.id === selectedBotId ? 'true' : undefined}
-                >
-                  <span
-                    className={'workspace-agent-avatar' + (runningBotIds.has(bot.id) ? ' running' : '')}
-                    data-testid="bot-avatar"
-                    style={{ background: botColor(bot.color) }}
-                  >
-                    {botInitial(bot.name)}
-                  </span>
-                  <span className="workspace-agent-copy">
-                    <strong>{bot.name}</strong>
-                    {bot.description?.trim() && <small data-testid="bot-description">{bot.description.trim()}</small>}
-                    <small className="workspace-agent-meta">{bot.providerId} · {bot.model || t('sidebar.defaultModel')}</small>
-                  </span>
-                  {runningBotIds.has(bot.id) && <span className="bot-status workspace-running-dot" data-testid="bot-status" role="status" aria-label={t('sidebar.botRunning')} title={t('sidebar.botRunning')} />}
-                  {(pendingCounts[bot.id] ?? 0) > 0 && (
-                    <span className="badge approval" data-testid="bot-approval-badge" aria-label={t('sidebar.pendingApprovals', { count: String(pendingCounts[bot.id] ?? 0) })}>{pendingCounts[bot.id]}</span>
-                  )}
-                  {botMeta[bot.id]?.unread === true && <span className="workspace-unread-dot" aria-label={t('botMgmt.unread')} />}
-                  {botMeta[bot.id]?.pinned === true && <Icon name="pin" size={12} />}
-                </button>
-                <details className="workspace-agent-actions">
-                  <summary data-testid="bot-actions" aria-label={t('sidebar.botActions')} title={t('sidebar.botActions')}>
-                    <Icon name="dots" size={15} />
-                  </summary>
-                  <div className="workspace-agent-action-list">
-                    <button type="button" title={botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onTogglePin(bot.id); }}>
-                      <Icon name="pin" size={14} />{botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')}
-                    </button>
-                    <button type="button" title={t('sidebar.editBot')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onEdit(bot); }}>
-                      <Icon name="pencil" size={14} />{t('sidebar.editBot')}
-                    </button>
-                    <button type="button" title={t('sidebar.cloneBot')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onClone(bot); }}>
-                      <Icon name="copy" size={14} />{t('sidebar.cloneBot')}
-                    </button>
-                    <button type="button" title={t('botMgmt.copyId')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onCopyConversationId(bot.id); }}>
-                      <Icon name="link" size={14} />{t('botMgmt.copyId')}
-                    </button>
-                    <button type="button" title={t('botMgmt.hide')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onToggleHide(bot.id); }}>
-                      <Icon name="eyeOff" size={14} />{t('botMgmt.hide')}
-                    </button>
-                    <button type="button" className="danger" title={t('sidebar.deleteBot')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onDelete(bot); }}>
-                      <Icon name="trash" size={14} />{t('sidebar.deleteBot')}
-                    </button>
-                  </div>
-                </details>
-              </div>
-            ))}
+          )}
+          {/* v0.96 (T6): pinned bots sort to the top (pin icon filled). */}
+          {botMeta[bot.id]?.pinned === true && (
+            <span title={t('botMgmt.pinned')} aria-label={t('botMgmt.pinned')}>📌</span>
+          )}
+          <button className="icon-btn" title={botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')} aria-label={botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')} onClick={() => onTogglePin(bot.id)}>📌</button>
+          <button className="icon-btn" title={t('botMgmt.hide')} aria-label={t('botMgmt.hide')} onClick={() => onToggleHide(bot.id)}>🙈</button>
+          <button className="icon-btn" title={t('botMgmt.copyId')} aria-label={t('botMgmt.copyId')} onClick={() => onCopyConversationId(bot.id)}>🔗</button>
+          <button className="icon-btn" title={t('sidebar.editBot')} onClick={() => onEdit(bot)}>✏️</button>
+          <button className="icon-btn" title={t('sidebar.cloneBot')} onClick={() => onClone(bot)}>📋</button>
+          <button className="icon-btn" title={t('sidebar.deleteBot')} onClick={() => onDelete(bot)}>🗑️</button>
+        </div>
+      ))}
+      {hidden.length > 0 && (
+        <button
+          className="btn secondary"
+          style={{ marginTop: 4 }}
+          data-testid="sidebar-show-hidden"
+          onClick={() => setShowHidden((v) => !v)}
+        >
+          {showHidden
+            ? t('botMgmt.hideHidden')
+            : t('botMgmt.showHidden', { count: String(hidden.length) })}
+        </button>
+      )}
+      {showHidden && hidden.map((bot) => (
+        <div key={bot.id} className="bot-item" data-testid="bot-row-hidden" data-bot-id={bot.id}>
+          <span className="name" style={{ opacity: 0.6 }}>{bot.name}</span>
+          <button className="icon-btn" title={t('botMgmt.unhide')} aria-label={t('botMgmt.unhide')} onClick={() => onToggleHide(bot.id)}>👁️</button>
+        </div>
+      ))}
+      {selectedBot && (
+        <>
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 4 }}>
+            <h2 style={{ margin: 0 }}>{t('thread.title')}</h2>
+            <button className="btn secondary" style={{ padding: '4px 10px' }} onClick={onCreateThread} title={t('thread.new')} data-testid="thread-new">
+              + {t('thread.new')}
+            </button>
           </div>
-          {hidden.length > 0 && (
-            <details className="workspace-hidden-agents">
-              <summary>{t('botMgmt.showHidden', { count: String(hidden.length) })}</summary>
-              {hidden.map((bot) => (
-                <div key={bot.id} className="workspace-hidden-row" data-testid="bot-row-hidden">
-                  <span>{bot.name}</span>
-                  <button className="icon-btn-quiet" title={t('botMgmt.unhide')} aria-label={t('botMgmt.unhide')} onClick={() => onToggleHide(bot.id)}>
-                    <Icon name="eye" size={14} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => handleSearch(e.target.value)}
+            placeholder={t('thread.searchPlaceholder')}
+            aria-label={t('thread.searchPlaceholder')}
+            data-testid="thread-search"
+          />
+          {searching ? (
+            <>
+              {threadSearchResults !== null && threadSearchResults.length === 0 && (
+                <p className="empty" style={{ padding: '12px 0' }}>{t('thread.noResults')}</p>
+              )}
+              {(threadSearchResults ?? []).map((hit) => (
+                <div key={hit.thread.id} className={`bot-item ${hit.thread.id === selectedThreadId ? 'active' : ''}`} data-testid="thread-row">
+                  <button
+                    className="bot-item"
+                    style={{ border: 'none', padding: 0 }}
+                    onClick={() => {
+                      onSelectThread(hit.thread.id);
+                      setQuery('');
+                      onSearchThreads('');
+                    }}
+                    title={hit.thread.title}
+                  >
+                    <span className="name">
+                      {hit.thread.title}
+                      <span className="meta">{hit.snippet}</span>
+                    </span>
                   </button>
                 </div>
               ))}
-            </details>
-          )}
-        </section>
-
-        <section className="workspace-conversations" aria-labelledby="workspace-conversations-heading">
-          <div className="workspace-section-heading">
-            <h2 id="workspace-conversations-heading">{t('workspace.conversations')}</h2>
-            <button
-              ref={newThreadButtonRef}
-              className="icon-btn-quiet"
-              onClick={onCreateThread}
-              aria-label={t('thread.new')}
-              title={t('thread.new')}
-              data-testid="thread-new"
-              disabled={!selectedBot}
-            >
-              <span className="workspace-thread-new-glyph" aria-hidden="true">+</span>
-            </button>
-          </div>
-          <label className="workspace-search">
-            <Icon name="search" size={14} />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => handleSearch(e.target.value)}
-              placeholder={t('thread.searchPlaceholder')}
-              aria-label={t('thread.searchPlaceholder')}
-              data-testid="thread-search"
-              disabled={!selectedBot}
-            />
-          </label>
-          {!selectedBot && <p className="workspace-empty-note">{t('workspace.selectAgentForConversations')}</p>}
-          {selectedBot && searching && (
-            <div className="workspace-conversation-list">
-              {threadSearchResults !== null && threadSearchResults.length === 0 && <p className="empty">{t('thread.noResults')}</p>}
-              {(threadSearchResults ?? []).map((hit) => (
-                <button
-                  key={hit.thread.id}
-                  type="button"
-                  className={'workspace-conversation-row' + (hit.thread.id === selectedThreadId ? ' active' : '')}
-                  data-testid="thread-row"
-                  data-thread-id={hit.thread.id}
-                  aria-current={hit.thread.id === selectedThreadId ? 'true' : undefined}
-                  onClick={() => {
-                    onSelectThread(hit.thread.id);
-                    setQuery('');
-                    onSearchThreads('');
-                  }}
-                >
-                  <span className="workspace-conversation-title">{hit.thread.title}</span>
-                  <small>{hit.snippet}</small>
-                </button>
-              ))}
-            </div>
-          )}
-          {selectedBot && !searching && (
-            <div className="workspace-conversation-list">
-              {threads.length === 0 && <p className="empty">{t('thread.noThreads')}</p>}
+            </>
+          ) : (
+            <>
+              {threads.length === 0 && <p className="empty" style={{ padding: '12px 0' }}>{t('thread.noThreads')}</p>}
               {threads.map((thread) => (
-                <div
-                  key={thread.id}
-                  className={'workspace-conversation-wrap' + (thread.id === selectedThreadId ? ' active' : '')}
-                  data-testid="thread-row"
-                  data-thread-id={thread.id}
-                >
+                <div key={thread.id} className={`bot-item ${thread.id === selectedThreadId ? 'active' : ''}`} data-testid="thread-row">
                   {renamingId === thread.id ? (
                     <input
                       autoFocus
@@ -513,120 +394,91 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                       aria-label={t('thread.renamePlaceholder')}
                     />
                   ) : (
-                    <button
-                      type="button"
-                      className="workspace-conversation-row"
-                      onClick={() => onSelectThread(thread.id)}
-                      title={thread.title}
-                      aria-current={thread.id === selectedThreadId ? 'true' : undefined}
-                    >
-                      <span className="workspace-conversation-title">{thread.title}</span>
-                      <small>{t('workspace.conversationMeta', { count: String(thread.messageCount), date: threadDate(thread) })}</small>
+                    <button className="bot-item" style={{ border: 'none', padding: 0 }} onClick={() => onSelectThread(thread.id)} title={thread.title}>
+                      <span className="name">
+                        {thread.title}
+                        <span className="meta">
+                          {thread.messageCount} · {threadDate(thread)}
+                        </span>
+                      </span>
                     </button>
                   )}
-                  <div className="workspace-conversation-actions">
-                    <button className="icon-btn-quiet" title={t('thread.rename')} aria-label={t('thread.rename')} onClick={() => {
+                  <button
+                    className="icon-btn"
+                    title={t('thread.rename')}
+                    onClick={() => {
                       setRenamingId(thread.id);
                       setRenameValue(thread.title);
-                    }}>
-                      <Icon name="pencil" size={13} />
-                    </button>
-                    <button
-                      className="icon-btn-quiet"
-                      title={t('thread.delete')}
-                      aria-label={t('thread.delete')}
-                      onClick={(event) => {
-                        deleteTriggerRef.current = event.currentTarget;
-                        setDeleteTarget(thread);
-                      }}
-                    >
-                      <Icon name="trash" size={13} />
-                    </button>
-                  </div>
+                    }}
+                  >
+                    ✏️
+                  </button>
+                  <button className="icon-btn" title={t('thread.delete')} onClick={() => setDeleteTarget(thread)}>🗑️</button>
                 </div>
               ))}
-            </div>
+            </>
           )}
-        </section>
-
-        <details className="workspace-tools" data-testid="workspace-tools">
-          <summary data-testid="workspace-tools-toggle" aria-label={t('workspace.allTools')}>
-            <span><Icon name="tools" size={15} />{t('workspace.allTools')}</span>
-          </summary>
-          <label className="workspace-search">
-            <Icon name="search" size={14} />
-            <input
-              type="search"
-              value={toolFilter}
-              onChange={(e) => setToolFilter(e.target.value)}
-              placeholder={t('workspace.searchTools')}
-              aria-label={t('workspace.searchTools')}
-              data-testid="workspace-tool-search"
-            />
-          </label>
-          <div className="workspace-tool-groups">
-            {toolGroups.map((group) => {
-              const items = navItems.filter((item) =>
-                group.keys.includes(item.key) &&
-                item.label.toLocaleLowerCase().includes(toolFilter.trim().toLocaleLowerCase()),
-              );
-              if (items.length === 0) return null;
-              return (
-                <section key={group.key} className="workspace-tool-group">
-                  <h3>{group.label}</h3>
-                  {items.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className={'workspace-tool-row' + (activeView === item.key ? ' active' : '')}
-                      data-nav-key={item.key}
-                      aria-current={activeView === item.key ? 'page' : undefined}
-                      onClick={(event) => {
-                        event.currentTarget.closest('details.workspace-tools')?.removeAttribute('open');
-                        setToolFilter('');
-                        item.onOpen();
-                      }}
-                    >
-                      <Icon name={item.icon} size={14} />
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </section>
-              );
-            })}
-          </div>
-        </details>
+        </>
+      )}
+      <div style={{ flex: 1 }} />
+      <div className="sidebar-nav">
+        <button
+          className="btn secondary"
+          style={{ width: '100%' }}
+          data-testid="sidebar-nav-menu"
+          aria-expanded={navOpen}
+          aria-haspopup="menu"
+          onClick={() => setNavOpen((v) => !v)}
+          title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}
+        >
+          {collapsed ? '⋯' : t('sidebar.navMenu')}
+        </button>
+        {navOpen && (
+          <>
+            {/* Click-outside closes the menu (Esc and picking a
+                destination already did); the overlay sits under the
+                dropdown (z-index 4 vs 5) so menu rows stay clickable. */}
+            <div className="sidebar-nav-overlay" onClick={() => setNavOpen(false)} />
+            <div className="sidebar-nav-dropdown" role="menu" data-testid="sidebar-nav-dropdown">
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className="btn secondary"
+                data-nav-key={item.key}
+                onClick={() => {
+                  setNavOpen(false);
+                  item.onOpen();
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+            </div>
+          </>
+        )}
       </div>
-
-      <footer className="workspace-sidebar-footer">
-        <span className="workspace-local-indicator"><span />{t('workspace.localMode')}</span>
-        <small>{t('sidebar.localFirstNote')}</small>
-      </footer>
-
+      <p className="sidebar-note" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 0' }}>
+        {t('sidebar.localFirstNote')}
+      </p>
       {deleteTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
-          <div
-            className="modal"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="workspace-thread-delete-heading"
-            aria-describedby="workspace-thread-delete-description"
-            data-testid="thread-delete-dialog"
-            ref={deleteDialogRef}
-            tabIndex={-1}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 id="workspace-thread-delete-heading">{t('thread.deleteTitle')}</h2>
-            <p id="workspace-thread-delete-description">{t('thread.deleteConfirm', { title: deleteTarget.title })}</p>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>{t('thread.deleteTitle')}</h2>
+            <p>{t('thread.deleteConfirm', { title: deleteTarget.title })}</p>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" autoFocus onClick={() => setDeleteTarget(null)}>{t('botForm.cancel')}</button>
-              <button className="btn danger" onClick={() => {
-                // The triggering row is removed after deletion; return focus
-                // to the persistent new-thread action when the dialog closes.
-                deleteTriggerRef.current = null;
-                onDeleteThread(deleteTarget.id);
-                setDeleteTarget(null);
-              }}>{t('thread.delete')}</button>
+              <button className="btn secondary" onClick={() => setDeleteTarget(null)}>
+                {t('botForm.cancel')}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  onDeleteThread(deleteTarget.id);
+                  setDeleteTarget(null);
+                }}
+              >
+                {t('thread.delete')}
+              </button>
             </div>
           </div>
         </div>

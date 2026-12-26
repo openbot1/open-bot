@@ -245,7 +245,7 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
   // Open Settings from the sidebar (default locale is vi).
   // v0.61 (UI-13): Settings lives in the sidebar nav menu now — open
   // the menu first, then the "Cài đặt" entry appears in the dropdown.
-  const menuOpened = await evalJs(`(() => { const b = document.querySelector('[data-testid="workspace-tools-toggle"]'); if (!b) return false; b.click(); return true; })()`);
+  const menuOpened = await evalJs(`(() => { const b = document.querySelector('[data-testid="sidebar-nav-menu"]'); if (!b) return false; b.click(); return true; })()`);
   assert.equal(menuOpened, true, 'nav menu button not found');
   await sleep(500);
   await clickButton('Cài đặt');
@@ -295,7 +295,7 @@ test('UI-4 smoke: Settings tabs, search, state kept across tabs, Connected apps'
 
   // Connected apps: its own view from the sidebar.
   // v0.61 (UI-13): same nav-menu move as Settings above.
-  const menuOpened2 = await evalJs(`(() => { const b = document.querySelector('[data-testid="workspace-tools-toggle"]'); if (!b) return false; b.click(); return true; })()`);
+  const menuOpened2 = await evalJs(`(() => { const b = document.querySelector('[data-testid="sidebar-nav-menu"]'); if (!b) return false; b.click(); return true; })()`);
   assert.equal(menuOpened2, true, 'nav menu button not found');
   await sleep(500);
   await clickButton('App đã kết nối');

@@ -85,9 +85,8 @@ test('verbatim ui: component uses only existing keys, no hard-coded Vietnamese',
     'utf8',
   );
   assert.ok(memoryView.includes('VerbatimMemoryView'));
-  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'));
-  assert.ok(memoryView.includes("tabs: ['verbatim', 'notes', 'timeline']"));
-  assert.ok(memoryView.includes("case 'verbatim': return t('memory.tabVerbatim')"));
+  assert.ok(memoryView.includes('memory-tab-verbatim'));
+  assert.ok(memoryView.includes("setTab('verbatim')"));
 });
 
 test('verbatim ui: preload exposes verbatim API, main registers channels', () => {

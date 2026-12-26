@@ -66,7 +66,7 @@ const EXPECTED_TESTIDS = [
   'memory-letta-sleep-last',
 ];
 
-const EXPECTED_TAB_TESTIDS = ['memory-tabs'];
+const EXPECTED_TAB_TESTIDS = ['memory-tabs', 'memory-tab-letta'];
 
 const EXPECTED_IPC_CHANNELS = [
   'memory-letta:status',
@@ -208,8 +208,6 @@ test('component: MemoryView có tab Letta + render MemoryLettaView', () => {
   for (const testid of EXPECTED_TAB_TESTIDS) {
     assert.ok(source.includes(`data-testid="${testid}"`), `MemoryView thiếu testid ${testid}`);
   }
-  assert.ok(source.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView thiếu generated destination testid');
-  assert.ok(source.includes("tabs: ['letta', 'v10', 'v11', 'v11-panel']"), 'Advanced group thiếu Letta');
   assert.ok(source.includes("import MemoryLettaView from './MemoryLettaView'"), 'MemoryView chưa import MemoryLettaView');
   assert.ok(source.includes("tab === 'letta'"), 'MemoryView chưa có nhánh render tab letta');
   assert.ok(source.includes('<MemoryLettaView bots={bots} botId={botId} onSelectBot={onSelectBot} />'), 'MemoryView chưa render MemoryLettaView');

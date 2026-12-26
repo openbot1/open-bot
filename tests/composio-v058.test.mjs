@@ -17,7 +17,7 @@
  * xem docs/composio-integration.md §11, không test được ở đây vì
  * không có Electron).
  */
-import { test, afterEach, before, after, describe } from 'node:test';
+import { test, afterEach, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -629,6 +629,12 @@ after(async () => {
   }
 });
 
+afterEach(async () => {
+  // Reset Composio về TẮT sau mỗi test (trả registry dùng chung về mặc định)
+  // — giữ nguyên selection đủ 40 toolkit để lần bật sau mở đủ app.
+  await coordinator.handle('composio.setState', { enabled: false, toolkits: [...COMPOSIO_TOOLKIT_SLUGS] });
+});
+
 function coordBotConfig(id, ws) {
   return {
     id,
@@ -652,13 +658,7 @@ async function coordCreateBot(id) {
   return created;
 }
 
-describe('Composio coordinator RPC in-process', () => {
-  afterEach(async () => {
-    // Scope the shared coordinator reset to the tests that actually use it.
-    await coordinator.handle('composio.setState', { enabled: false, toolkits: [...COMPOSIO_TOOLKIT_SLUGS] });
-  });
-
-  test('composio v058: RPC set/get state — toggle, toolkit lạ lỗi và không đổi trạng thái', async () => {
+test('composio v058: RPC set/get state — toggle, toolkit lạ lỗi và không đổi trạng thái', async () => {
   const initial = await coordinator.handle('composio.getState', {});
   assert.equal(initial.enabled, false);
   assert.deepEqual(initial.registeredAppIds, []);
@@ -730,8 +730,6 @@ test('composio v058: bot tạo sau khi bật → có meta-tool; runTool chạy t
   );
   const afterOff = await coordCreateBot('v058-after-off');
   assert.ok(!afterOff.toolNames.includes(COMPOSIO_SEARCH_TOOL));
-});
-
 });
 
 // ---------------------------------------------------------------------------

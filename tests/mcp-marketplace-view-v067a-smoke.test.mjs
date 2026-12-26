@@ -31,24 +31,19 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
-import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const FAKE_SERVER = path.join(REPO, 'tests', 'mcp-marketplace-probe-fake-server.mjs');
+const CDP_PORT = 9800 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v067a-smoke-xdg-'));
-const cdpUserDataDir = path.join(xdgDir, 'electron-cdp-profile');
 let child = null;
-let childSpawnError = null;
-let childExit = null;
-let childStderr = '';
-let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -98,16 +93,6 @@ for (const appDir of ['@open-bot/desktop', 'open-bot']) {
   fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
 }
 
-/* The isolated Chromium profile is passed via --user-data-dir. Seed it too:
- * Electron builds differ in whether app.getPath('userData') follows XDG or
- * the explicit profile root, and the smoke must work with either resolution.
- */
-for (const appDir of ['', '@open-bot/desktop', 'open-bot']) {
-  const dir = path.join(cdpUserDataDir, appDir, 'marketplace');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify(REGISTRY, null, 2), 'utf8');
-}
-
 function evalJs(expression) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
@@ -150,48 +135,21 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
+  // v0.85: 60s, not 30s — a cold Electron under full-suite load
+  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  let lastTargets = [];
-  let lastFetchError = null;
   while (Date.now() < deadline) {
-    if (childSpawnError || childExit) break;
-    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
-    if (port === null) {
-      lastFetchError = 'DevToolsActivePort not published yet';
-    } else {
-      cdpPort = port;
-      try {
-        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
-        if (!response.ok) {
-          lastFetchError = 'HTTP ' + response.status;
-        } else {
-          const list = await response.json();
-          lastTargets = Array.isArray(list)
-            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
-            : [];
-          const main = Array.isArray(list)
-            ? list.find((target) => target.type === 'page' && target.url.includes('index.html'))
-            : null;
-          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-        }
-      } catch (error) {
-        lastFetchError = error.name + ': ' + error.message;
-      }
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+    } catch {
+      // DevTools not up yet.
     }
     await sleep(500);
   }
-  if (!pageUrl) {
-    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
-    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
-    throw new Error(
-      'CDP page target (index.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
-      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
-      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
-      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
-      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
-    );
-  }
+  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -203,60 +161,13 @@ async function connectCdp() {
   throw new Error('React did not mount in the app window within 30s');
 }
 
-function waitForExit(proc, timeoutMs) {
-  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const onExit = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    const timer = setTimeout(() => {
-      proc.removeListener('exit', onExit);
-      resolve(false);
-    }, timeoutMs);
-    proc.once('exit', onExit);
-    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
-  });
-}
-
-function signalAppProcessTree(proc, signal) {
-  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return;
-  try {
-    if (process.platform === 'win32') process.kill(proc.pid, signal);
-    else process.kill(-proc.pid, signal);
-  } catch {
-    try { proc.kill(signal); } catch { /* process may already be gone */ }
-  }
-}
-
 async function launchApp() {
-  fs.mkdirSync(cdpUserDataDir, { recursive: true });
-  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
-  childSpawnError = null;
-  childExit = null;
-  childStderr = '';
-  cdpPort = null;
-  child = spawn(ELECTRON, [
-    '.',
-    '--no-sandbox',
-    '--remote-debugging-port=0',
-    '--user-data-dir=' + cdpUserDataDir,
-  ], {
+  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
     cwd: APP_DIR,
-    detached: process.platform !== 'win32',
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.once('error', (error) => {
-    childSpawnError = error.name + ': ' + error.message;
-  });
-  child.once('exit', (code, signal) => {
-    childExit = { code, signal };
-  });
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (chunk) => {
-    childStderr = (childStderr + chunk).slice(-8_000);
-  });
+  child.stderr.on('data', () => {});
   await connectCdp();
 }
 
@@ -266,11 +177,9 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  signalAppProcessTree(proc, 'SIGTERM');
-  if (!(await waitForExit(proc, 5_000))) {
-    signalAppProcessTree(proc, 'SIGKILL');
-    await waitForExit(proc, 5_000);
-  }
+  const exited = new Promise((resolve) => proc.once('exit', resolve));
+  proc.kill('SIGTERM');
+  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -332,8 +241,8 @@ test('smoke: marketplace search + tag filter + View tools on a fake server', { s
   );
 
   // Open MCP marketplace from the nav menu.
-  assert.equal(await evalJs(`(() => { const details = document.querySelector('[data-testid="workspace-tools"]'); const summary = details?.querySelector('summary'); if (!details || !summary) return false; if (!details.open) summary.click(); return true; })()`), true, 'opening the native tools disclosure');
-  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
+  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu');
+  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="mcp"]'); if (!b) return false; b.click(); return true; })()`),
     true,

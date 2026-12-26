@@ -1,12 +1,5 @@
 # UI parity review — open-bot renderer vs hướng Grok Bot (v0.50)
 
-> **Superseding product direction — 2026-12-22:** Huy rejected the visual direction from PR #675. The grouped Main / Explore / Advanced icon navigation, menu-first destination discovery, starter-prompt card grid and associated Nolane shell styling are historical implementation only, **not an approved product baseline**. Do not extend or revive those patterns.
->
-> Replacement direction: a persistent, text-first desktop workbench. Keep core workspaces visible; separate agent and conversation lists with independent search; place secondary destinations in a searchable native disclosure organized around user tasks (Build, Operate, Connect, Observe, Automate); center the chat reading surface; provide a contextual session inspector that can be hidden without losing the main workspace. Preserve existing IPC/provider behavior and the reader-position-aware streaming behavior. Use real state, real labels and native controls; do not show unimplemented shortcuts or placeholder actions.
->
-> Active implementation branch: `ui/workbench-replacement-20261222` (based directly on main `9d0a8299e9e1699f24f74be0d783c16d9cd3c820`). This direction is still **proposed / Draft / HOLD** until exact-head CI, an independent review, and desktop visual + keyboard/screen-reader acceptance pass. Source inspection is not a substitute for real Electron screenshots or interaction testing.
-
-
 - **Ngày:** 2026-11-09
 - **Baseline:** repo `~/workspace/open-bot`, branch `main`, HEAD v0.50 (`bfd66d6`, M1–M8 xong)
 - **Phạm vi:** CHỈ rà soát + tài liệu. Không sửa code UI trong sóng này.
@@ -290,8 +283,12 @@ theo bot.
   ✅ XONG v0.60: hóa ra đã có sẵn từ v0.11/v0.18 — chỉ tách reader sang `plans.ts`
   để test được + sửa comment cũ sai trong App.tsx; test round-trip core
   write/parse/update status; test 16/16.
-- [x] UI-13 (P2) — historical implementation only: the old grouped/icon-nav and menu-first navigation was implemented in v0.62, but **Huy rejected that visual direction on 2026-12-22**. It is not the accepted shell design; the replacement workbench direction above supersedes it.
-  - Historical nav implementation: bottom destinations collapsed into a "⋯ Menu" dropdown in `Sidebar.tsx` and CSS `.sidebar-nav-dropdown`. This must not be extended or used as a visual reference for new work.
+- [x] UI-13 (P2): Gom 8 nút nav đáy sidebar thành menu/icon rail; thay `window.confirm`
+  xoá bot bằng modal xác nhận trong app; toggle theme tay; phím tắt (Cmd/Ctrl+K, Esc);
+  banner lỗi thống nhất theo mẫu A2A persist banner; cron builder + log automation;
+  bật/tắt skill theo bot; avatar/màu bot. ✅ XONG v0.62 (trừ 2 mục ghi ở cuối):
+  - Nav menu: 10 nút đáy sidebar → 1 nút "⋯ Menu" + dropdown (10 đích, Esc đóng,
+    chọn là đóng); `Sidebar.tsx` + CSS `.sidebar-nav-dropdown`.
   - Xoá bot: modal xác nhận trong app thay `window.confirm` (`App.tsx`,
     `delete-bot-modal`/`delete-bot-confirm`, Esc huỷ, xác nhận xoá); các
     `window.confirm` khác (A2A, marketplace, automations, group, MCP, settings) còn

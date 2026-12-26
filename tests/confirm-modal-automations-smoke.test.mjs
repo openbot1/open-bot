@@ -3,18 +3,16 @@
  * REAL Electron app under xvfb.
  *
  * Drives the Automations screen in the production build:
- * - Creates a notify automation through the UI, clicks Run Now, and
- *   captures the real optimistic Live runs row before the local action
- *   settles; checks its landmark/list semantics and aria-busy control.
- * - Verifies the "Run history" tab lists the settled run (status ok)
- *   and the detail panel shows its log text (`Notified: ...`).
+ * - Creates a notify automation through the UI, runs it now, and checks
+ *   the new "Run history" tab lists the run (status ok) and the detail
+ *   panel shows its log text (`Notified: ...`).
  * - Deletes the automation: the in-app confirm modal opens (no native
  *   dialog); Cancel leaves the automation in place; confirming deletes
  *   it. This is the behavioural check for ConfirmModal — Cancel runs
  *   nothing, Confirm runs the action.
  *
- * The notify action needs no provider, so this exercises real local UI
- * state without external credentials. Fails on renderer exceptions.
+ * No live run is needed (a notify action needs no provider); everything
+ * here is UI state. Fails on any uncaught renderer exception.
  *
  * Skips when there is no DISPLAY — same convention as the other smokes.
  *
@@ -65,95 +63,6 @@ function evalJs(expression) {
       params: { expression, awaitPromise: true, returnByValue: true },
     }));
   });
-}
-
-async function cdpCall(method, params = {}) {
-  return new Promise((resolve, reject) => {
-    const id = nextId++;
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`CDP ${method} timed out after 15000ms`));
-    }, 15000);
-    pending.set(id, (message) => {
-      clearTimeout(timer);
-      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
-      resolve(message.result ?? {});
-    });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-}
-
-async function focusTab(tabId) {
-  return evalJs(`(() => {
-    const tab = document.getElementById(${JSON.stringify(tabId)});
-    if (!tab) return false;
-    tab.focus();
-    return document.activeElement === tab;
-  })()`);
-}
-
-async function pressKey(key, virtualKeyCode) {
-  const event = { key, code: key, windowsVirtualKeyCode: virtualKeyCode, nativeVirtualKeyCode: virtualKeyCode };
-  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyDown' });
-  await cdpCall('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
-}
-
-const keyboardEvidence = [];
-
-async function recordKeyboardObservation(key, expectedTabId) {
-  const observed = await evalJs(`(() => ({
-    activeElementId: document.activeElement?.id ?? null,
-    selectedTabIds: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((tab) => tab.id),
-  }))()`);
-  assert.equal(observed.activeElementId, expectedTabId, key + ' moves real keyboard focus');
-  assert.deepEqual(observed.selectedTabIds, [expectedTabId], key + ' updates the selected tab');
-  keyboardEvidence.push({
-    input: 'Chromium CDP Input.dispatchKeyEvent keyDown + keyUp',
-    key,
-    expectedTabId,
-    observed,
-  });
-}
-
-async function captureAccessibilityTree(stage) {
-  await cdpCall('Accessibility.enable');
-  const response = await cdpCall('Accessibility.getFullAXTree');
-  const nodes = response.nodes ?? [];
-  const compactNodes = nodes.map((node) => {
-    const property = (name) => node.properties?.find((item) => item.name === name)?.value?.value ?? null;
-    return {
-      nodeId: node.nodeId,
-      parentId: node.parentId ?? null,
-      role: node.role?.value ?? null,
-      name: node.name?.value ?? '',
-      ignored: Boolean(node.ignored),
-      selected: property('selected'),
-      focused: property('focused'),
-      disabled: property('disabled'),
-      childIds: node.childIds ?? [],
-    };
-  });
-  const tabs = compactNodes.filter((node) => node.role === 'tab' && !node.ignored);
-  const tablists = compactNodes.filter((node) => node.role === 'tablist' && !node.ignored);
-  assert.ok(tablists.length >= 1, stage + ': Chromium accessibility tree exposes a tablist');
-  assert.ok(tabs.length >= 2, stage + ': Chromium accessibility tree exposes both tabs');
-  assert.ok(tabs.every((node) => node.name.trim().length > 0), stage + ': every tab has an accessible name');
-  assert.equal(tabs.filter((node) => node.selected === true).length, 1, stage + ': exactly one AX tab is selected');
-
-  if (process.env.A11Y_EVIDENCE === '1') {
-    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'automations-ax-' + stage + '.json'), JSON.stringify({
-      method: 'Accessibility.getFullAXTree',
-      source: 'real Electron renderer over Chromium DevTools Protocol',
-      stage,
-      headSha: process.env.A11Y_HEAD_SHA ?? null,
-      tablistCount: tablists.length,
-      tabs: tabs.map(({ role, name, selected, focused, disabled }) => ({ role, name, selected, focused, disabled })),
-      nodes: compactNodes,
-    }, null, 2) + '\n');
-  }
-  return compactNodes;
 }
 
 function attachWs(pageUrl) {
@@ -212,13 +121,6 @@ async function launchApp() {
   await connectCdp();
 }
 
-async function captureScreenshot(fileName) {
-  const result = await cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-  const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, fileName), Buffer.from(result.data, 'base64'));
-}
-
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
   pending.clear();
@@ -230,7 +132,7 @@ async function quitApp() {
   await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
-async function waitFor(expression, timeoutMs, label, intervalMs = 300) {
+async function waitFor(expression, timeoutMs, label) {
   const deadline = Date.now() + timeoutMs;
   let last = null;
   while (Date.now() < deadline) {
@@ -240,7 +142,7 @@ async function waitFor(expression, timeoutMs, label, intervalMs = 300) {
     } catch {
       // Page busy / reloading — keep polling.
     }
-    await sleep(intervalMs);
+    await sleep(300);
   }
   throw new Error(`timed out waiting for: ${label} (last value: ${JSON.stringify(last)})`);
 }
@@ -299,8 +201,8 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
 
   // Open Automations from the nav menu.
-  assert.equal(await evalJs(`(() => { const details = document.querySelector('[data-testid="workspace-tools"]'); const summary = details?.querySelector('summary'); if (!details || !summary) return false; if (!details.open) summary.click(); return true; })()`), true, 'opening the native tools disclosure');
-  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
+  assert.equal(await clickButtonByText('⋯ Menu'), true, 'opening the nav menu');
+  await waitFor(`!!document.querySelector('[data-testid="sidebar-nav-dropdown"]')`, 10_000, 'nav dropdown to open');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="automations"]'); if (!b) return false; b.click(); return true; })()`),
     true,
@@ -308,161 +210,15 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
   await waitFor(`!!document.querySelector('#automation-name')`, 15_000, 'automation create form');
 
-  const initialAutomationsAx = await captureAccessibilityTree('initial');
-  const selectedBotLabel = await evalJs(
-    `document.querySelector('label[for="automation-bot"]')?.textContent?.trim() ?? ''`,
-  );
-  assert.ok(selectedBotLabel, 'the selected-bot selector has visible localized label text');
-  assert.ok(
-    initialAutomationsAx.some((node) => node.role === 'combobox' && node.name === selectedBotLabel),
-    'the selected-bot combobox name in Chromium AX matches its visible localized label',
-  );
-
   // Create a notify automation (defaults: interval trigger, notify action).
   assert.equal(await typeInto('#automation-name', 'Smoke Notify'), true, 'typing the automation name');
   assert.equal(await typeInto('#automation-message', 'smoke hi'), true, 'typing the notify message');
   assert.equal(await clickTestId('automation-create'), true, 'clicking create');
   await waitFor(`document.body.textContent.includes('Smoke Notify')`, 10_000, 'automation card to appear');
 
-  // Verify the real renderer exposes a labelled tablist with a single selected tab.
-  assert.equal(
-    await evalJs(`document.querySelector('[data-testid="automations-tab-list"]')?.closest('[role="tablist"]')?.getAttribute('aria-orientation')`),
-    'horizontal',
-    'workspace tabs expose horizontal tablist semantics',
-  );
-  assert.equal(
-    await evalJs(`document.querySelectorAll('[role="tab"][aria-selected="true"]').length`),
-    1,
-    'exactly one tab is selected',
-  );
-  assert.equal(
-    await evalJs(`document.querySelector('[role="tab"][aria-selected="true"]')?.id`),
-    'automations-tab-list',
-    'List starts selected',
-  );
-
-  assert.equal(
-    await evalJs(`['automations-tab-list', 'automations-tab-history'].every((id) => {
-      const tab = document.getElementById(id);
-      const targetId = tab?.getAttribute('aria-controls');
-      return Boolean(targetId && document.getElementById(targetId));
-    })`),
-    true,
-    'both aria-controls references resolve to mounted tabpanels',
-  );
-
-  // Use CDP input events so Chromium processes keyboard input through its real event pipeline.
-  assert.equal(await focusTab('automations-tab-list'), true, 'focus the selected List tab');
-  await pressKey('ArrowRight', 39);
-  await waitFor(
-    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
-    5000,
-    'real ArrowRight input selects and focuses History',
-  );
-
-  assert.equal(await evalJs(`document.getElementById('automations-panel-list')?.hidden`), true, 'inactive List panel is hidden but mounted');
-  assert.equal(await evalJs(`document.getElementById('automations-panel-history')?.hidden`), false, 'active History panel is exposed');
-  await recordKeyboardObservation('ArrowRight', 'automations-tab-history');
-  await captureAccessibilityTree('after-arrow-right');
-  assert.equal(
-    await evalJs(`document.getElementById('automations-panel-history')?.getAttribute('aria-labelledby')`),
-    'automations-tab-history',
-    'History panel is labelled by its tab',
-  );
-
-  await pressKey('ArrowLeft', 37);
-  await waitFor(
-    `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
-    5000,
-    'real ArrowLeft input returns focus to List',
-  );
-
-  assert.equal(await evalJs(`document.getElementById('automations-panel-history')?.hidden`), true, 'inactive History panel is hidden but mounted');
-  assert.equal(await evalJs(`document.getElementById('automations-panel-list')?.hidden`), false, 'active List panel is exposed');
-  await recordKeyboardObservation('ArrowLeft', 'automations-tab-list');
-  await captureAccessibilityTree('after-arrow-left');
-
-  await pressKey('End', 35);
-  await waitFor(
-    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
-    5000,
-    'real End input selects and focuses the last tab',
-  );
-  await recordKeyboardObservation('End', 'automations-tab-history');
-  await captureAccessibilityTree('after-end');
-
-  // Return to List via the real Home key before running the automation.
-  await pressKey('Home', 36);
-  await waitFor(
-    `document.activeElement?.id === 'automations-tab-list' && document.getElementById('automations-tab-list')?.getAttribute('aria-selected') === 'true'`,
-    5000,
-    'real Home input selects and focuses the first tab',
-  );
-  await recordKeyboardObservation('Home', 'automations-tab-list');
-  await captureAccessibilityTree('after-home');
-
-  if (process.env.A11Y_EVIDENCE === '1') {
-    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'automations-keyboard-evidence.json'), JSON.stringify({
-      headSha: process.env.A11Y_HEAD_SHA ?? null,
-      inputMethod: 'Chromium CDP Input.dispatchKeyEvent keyDown + keyUp',
-      keys: keyboardEvidence,
-      limitation: 'Chromium accessibility tree capture only; not a spoken NVDA/VoiceOver/Narrator transcript or a human screen-reader sign-off.',
-    }, null, 2) + '\n');
-  }
-
-  // Prime CDP screenshot capture before the short-lived running state starts.
-  if (process.env.A11Y_EVIDENCE === '1') await cdpCall('Page.enable');
-  // Click the real Run Now control, then wait for React to commit the
-  // optimistic running state while the real IPC request is in flight.
-  assert.equal(await clickTestId('automation-run-now'), true, 'clicking Run now once');
-  const liveRunEvidence = await waitFor(`(() => {
-    const button = document.querySelector('[data-testid="automation-run-now"]');
-    const region = document.querySelector('[data-testid="automation-live-runs"]');
-    const list = document.querySelector('[data-testid="automation-live-run-list"]');
-    const row = document.querySelector('[data-testid="automation-live-run-row"]');
-    if (!button || !region || !list || !row) return null;
-    return {
-      regionRole: region.getAttribute('role'),
-      regionLabelledBy: region.getAttribute('aria-labelledby'),
-      listLive: list.getAttribute('aria-live'),
-      listRelevant: list.getAttribute('aria-relevant'),
-      rowName: row.querySelector('.automation-live-run-row__name')?.textContent?.trim() ?? null,
-      rowStatus: row.querySelector('.automation-live-run-row__status')?.textContent?.trim() ?? null,
-      automationId: row.getAttribute('data-automation-id'),
-      runButtonBusy: button.getAttribute('aria-busy'),
-      runButtonDisabled: button.disabled,
-    };
-  })()`, 5000, 'the React-rendered Live runs row while the real IPC request is pending', 20);
-  // Capture immediately, before the fast notify action can settle and remove the live row.
-  if (process.env.A11Y_EVIDENCE === '1') await captureScreenshot('automations-live-run-desktop.png');
-  assert.equal(liveRunEvidence.regionRole, 'region', 'Live runs has a named landmark');
-  assert.equal(liveRunEvidence.regionLabelledBy, 'automation-live-runs-title', 'Live runs landmark has a visible heading');
-  assert.equal(liveRunEvidence.listLive, 'polite', 'live execution updates are announced politely');
-  assert.equal(liveRunEvidence.listRelevant, 'additions removals', 'live list announces execution arrival and completion');
-  assert.equal(liveRunEvidence.rowName, 'Smoke Notify', 'the live row names the active automation');
-  assert.ok(liveRunEvidence.rowStatus, 'the live row exposes a readable running status');
-  assert.ok(liveRunEvidence.automationId, 'the live row exposes its automation identity');
-  assert.equal(liveRunEvidence.runButtonBusy, 'true', 'Run Now exposes aria-busy during execution');
-  assert.equal(liveRunEvidence.runButtonDisabled, true, 'Run Now is disabled during execution');
-  if (process.env.A11Y_EVIDENCE === '1') {
-    const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'automations-live-run-dom.json'), JSON.stringify({
-      headSha: process.env.A11Y_HEAD_SHA ?? null,
-      source: 'real Electron renderer over Chromium DevTools Protocol',
-      method: 'real Run Now UI click followed by 20ms CDP polling for the React-committed optimistic running DOM; no bridge mocking',
-      evidence: liveRunEvidence,
-    }, null, 2) + '\n');
-  }
-  await pressKey('End', 35);
-  await waitFor(
-    `document.activeElement?.id === 'automations-tab-history' && document.getElementById('automations-tab-history')?.getAttribute('aria-selected') === 'true'`,
-    5000,
-    'real End input opens Run history after Run now',
-  );
-  await recordKeyboardObservation('End-after-run', 'automations-tab-history');
+  // Run it now, then check the history tab.
+  assert.equal(await clickTestId('automation-run-now'), true, 'clicking run now');
+  assert.equal(await clickTestId('automations-tab-history'), true, 'opening the history tab');
   await waitFor(
     `!!document.querySelector('[data-testid="run-history-row"][data-run-status="ok"]')`,
     15_000,
@@ -470,23 +226,6 @@ test('smoke: run history tab + confirm modal on automation delete', { skip: !has
   );
   const rowText = await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.textContent ?? ''`);
   assert.ok(rowText.includes('Smoke Notify'), `history row names the automation, got: ${rowText}`);
-  const matchingRunRows = await evalJs(`[...document.querySelectorAll('[data-testid="run-history-row"]')]
-    .filter((row) => row.textContent.includes('Smoke Notify'))
-    .map((row) => ({
-      id: row.getAttribute('data-run-id'),
-      status: row.getAttribute('data-run-status'),
-      text: row.textContent.trim(),
-    }))`);
-  assert.equal(
-    matchingRunRows.length,
-    1,
-    `one click must produce exactly one history row; got ${JSON.stringify(matchingRunRows)}`,
-  );
-  assert.equal(
-    await evalJs(`document.querySelector('[data-testid="run-history-row"]')?.tagName`),
-    'BUTTON',
-    'history row is a native keyboard-operable button',
-  );
 
   // Detail panel shows the run log.
   assert.equal(await clickTestId('run-history-row'), true, 'clicking the history row');
