@@ -21,6 +21,8 @@ interface Props {
   onDelete: (bot: BotConfigLike) => void;
   onClone: (bot: BotConfigLike) => void;
   onOpenSettings: () => void;
+  // Open the existing global Cmd/Ctrl+K palette from the persistent sidebar.
+  onOpenQuickFind?: () => void;
   onOpenMarketplace: () => void;
   onOpenMcpMarketplace: () => void;
   // v0.98 (T6): MCP Apps (sandboxed iframe) + MCP Tasks (long-running).
@@ -109,7 +111,7 @@ interface Props {
   onToggleCollapse: () => void;
 }
 
-export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, onSelect, onCreate, onEdit, onDelete, onClone, botMeta = {}, onTogglePin, onToggleHide, onCopyConversationId, onOpenDashboard, onOpenPlanner, onOpenSettings, onOpenMarketplace, onOpenMcpMarketplace, onOpenMcpApps, onOpenMcpTasks, onOpenMcpTasksMonitor, onOpenDoctorTeam, onOpenA2a, onOpenTeam, onOpenComputers, onOpenFleet, onOpenAcpControl, onOpenAgentTeams, onOpenAgentTeamsV2, onOpenAgentTeamsV3, onOpenFleetConsole, onOpenBotMarketplace, onOpenPluginMarketplace, onOpenGroupChat, onOpenChannels, onOpenSkills, onOpenMemory, onOpenCanvas, onOpenAutomations, onOpenTools, onOpenInternetData, onOpenEventLog, onOpenVoiceSessions, onOpenEventStream, onOpenEvalHarness, onOpenEvalV111, onOpenEvalFleet, onOpenRunLog, onOpenAgUi, onOpenHarness2, onOpenConnectedApps, threads, selectedThreadId, threadSearchResults, onSelectThread, onCreateThread, onRenameThread, onDeleteThread, onSearchThreads, runningBotIds, pendingCounts, collapsed, onToggleCollapse }: Props) {
+export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, onSelect, onCreate, onEdit, onDelete, onClone, botMeta = {}, onTogglePin, onToggleHide, onCopyConversationId, onOpenDashboard, onOpenPlanner, onOpenSettings, onOpenQuickFind, onOpenMarketplace, onOpenMcpMarketplace, onOpenMcpApps, onOpenMcpTasks, onOpenMcpTasksMonitor, onOpenDoctorTeam, onOpenA2a, onOpenTeam, onOpenComputers, onOpenFleet, onOpenAcpControl, onOpenAgentTeams, onOpenAgentTeamsV2, onOpenAgentTeamsV3, onOpenFleetConsole, onOpenBotMarketplace, onOpenPluginMarketplace, onOpenGroupChat, onOpenChannels, onOpenSkills, onOpenMemory, onOpenCanvas, onOpenAutomations, onOpenTools, onOpenInternetData, onOpenEventLog, onOpenVoiceSessions, onOpenEventStream, onOpenEvalHarness, onOpenEvalV111, onOpenEvalFleet, onOpenRunLog, onOpenAgUi, onOpenHarness2, onOpenConnectedApps, threads, selectedThreadId, threadSearchResults, onSelectThread, onCreateThread, onRenameThread, onDeleteThread, onSearchThreads, runningBotIds, pendingCounts, collapsed, onToggleCollapse }: Props) {
   const t = useT();
   // v0.59 (UI-5): thread search box + inline rename + delete confirm
   // (in-app modal, never window.confirm).
@@ -309,6 +311,22 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
       >
         <Icon name="plus" size={16} />
         <span>{t('sidebar.createBot')}</span>
+      </button>
+
+      <button
+        type="button"
+        className="workspace-quick-find"
+        data-testid="sidebar-quick-find"
+        onClick={() => onOpenQuickFind?.()}
+        aria-label={t('palette.title')}
+        aria-keyshortcuts="Control+K Meta+K"
+        title={t('palette.title') + ' · ⌘K / Ctrl+K'}
+      >
+        <Icon name="search" size={16} />
+        <span className="workspace-quick-find-label">{t('palette.title')}</span>
+        <span className="workspace-quick-find-shortcut" aria-hidden="true">
+          <kbd>⌘K</kbd><span>/</span><kbd>Ctrl+K</kbd>
+        </span>
       </button>
 
       <div className="workspace-sidebar-scroll" id="workspace-sidebar-scroll" data-testid="workspace-nav-scroll">
