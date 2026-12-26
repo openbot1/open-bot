@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { TeamV3Dashboard } from '@open-bot/core';
 import { useLocale, useT } from '../i18n/useT';
-import { redactRunReplayValue } from './runReplayRedaction';
+import { REDACTED_RUN_REPLAY_VALUE, redactRunReplayValue } from './runReplayRedaction';
 import './AgentTeamsV3View.css';
 
 type DashboardRecord = Record<string, unknown>;
@@ -699,14 +699,17 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                 </div>
                 {selected.backgroundSessions.length > 0 ? (
                   <ul className="teams-v3-sessions">
-                    {selected.backgroundSessions.map((session) => (
+                    {selected.backgroundSessions.map((session) => {
+                      const displaySessionId = redactRunReplayValue(session.sessionId, 'sessionId');
+                      return (
                       <li className="teams-v3-session" key={session.sessionId}>
                         <strong>{session.teamName}</strong>
                         <span className="teams-v3-status" data-status={session.status}>{statusLabel(session.status, teamStatusLabels)}</span>
                         <small>{session.totalWaves > 0 ? `${t('teamsV3.wave')} ${session.currentWave + 1}/${session.totalWaves} · ` : `${t('teamsV3.noWaves')} · `}{session.tasksDone}/{session.tasksTotal} {t('teamsV3.tasks')}</small>
-                        <code>{String(redactRunReplayValue(session.sessionId, 'sessionId'))}</code>
+                        <code>{displaySessionId === REDACTED_RUN_REPLAY_VALUE ? t('teamsV3.sessionIdRedacted') : String(displaySessionId ?? '')}</code>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="teams-v3-section-empty">{t('teamsV3.emptySessions')}</p>
