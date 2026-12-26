@@ -36,21 +36,24 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 import { createCdpHarness } from './cdp-wait.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9600 + (process.pid % 400);
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-ui13-smoke-xdg-'));
+const cdpUserDataDir = path.join(xdgDir, 'electron-cdp-profile');
+fs.mkdirSync(cdpUserDataDir, { recursive: true });
 // Smoke workspaces must sit under an allowed root (~/workspace).
 const WORKSPACE_ROOT = path.join(os.homedir(), 'workspace');
 const slashWs = path.join(WORKSPACE_ROOT, `open-bot-ui13-slash-${process.pid}`);
 let child = null;
+let cdpPort = null;
 let ws = null;
 const pageExceptions = [];
 
@@ -80,26 +83,48 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Each smoke uses a private profile and Chromium's OS-assigned port.
+  // PID-derived ports can collide with other Electron tests in parallel shards.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let lastFetchError = null;
+  let lastTargets = [];
   while (Date.now() < deadline) {
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    if (port === null) {
+      await sleep(500);
+      continue;
+    }
+    cdpPort = port;
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      const response = await fetch('http://127.0.0.1:' + port + '/json/list');
+      if (!response.ok) {
+        lastFetchError = 'HTTP ' + response.status;
+      } else {
+        const targets = await response.json();
+        lastTargets = Array.isArray(targets)
+          ? targets.slice(0, 8).map((item) => ({ type: item.type, url: item.url }))
+          : [];
+        const main = Array.isArray(targets)
+          ? targets.find((item) => item.type === 'page' && item.url.includes('index.html'))
+          : null;
+        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      }
+    } catch (error) {
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    'CDP page target (index.html) did not appear; port=' + (cdpPort ?? 'not-published') +
+      '; lastFetchError=' + (lastFetchError ?? 'none') +
+      '; targets=' + JSON.stringify(lastTargets),
+  );
   await attachWs(pageUrl);
   cdp.send('Runtime.enable');
   // v0.94b: mount poll via the shared waitFor — short 5s attempts
-  // retried until the unchanged 30s deadline (the old single 15s
-  // evaluate could abort the whole wait, same bug as tts-voice v0.93c).
+  // retried until the unchanged 30s deadline.
   await waitFor(
     `document.getElementById('root')?.children.length ?? 0`,
     30_000,
@@ -108,7 +133,9 @@ async function connectCdp() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  cdpPort = null;
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + cdpUserDataDir], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
