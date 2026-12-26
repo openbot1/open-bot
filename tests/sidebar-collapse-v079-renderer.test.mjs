@@ -22,10 +22,10 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9690 + (process.pid % 150);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -33,8 +33,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-sidebar-collapse-v079-'));
 const bundlePath = path.join(tmpDir, 'bundle.js');
+const cdpUserDataDir = path.join(tmpDir, 'electron-cdp-profile');
+fs.mkdirSync(cdpUserDataDir, { recursive: true });
 
 let child = null;
+let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -98,21 +101,44 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
+  // Let Chromium allocate a unique port for every isolated Electron profile.
+  // PID-derived ports can collide with other renderer smokes running in parallel.
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let lastFetchError = null;
+  let lastTargets = [];
   while (Date.now() < deadline) {
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    if (port === null) {
+      await sleep(500);
+      continue;
+    }
+    cdpPort = port;
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+      if (!response.ok) {
+        lastFetchError = 'HTTP ' + response.status;
+      } else {
+        const targets = await response.json();
+        lastTargets = Array.isArray(targets)
+          ? targets.slice(0, 8).map((item) => ({ type: item.type, url: item.url }))
+          : [];
+        const main = Array.isArray(targets)
+          ? targets.find((item) => item.type === 'page' && item.url.includes('harness.html'))
+          : null;
+        if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      }
+    } catch (error) {
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(
+    pageUrl,
+    'CDP page target (harness.html) did not appear; port=' + (cdpPort ?? 'not-published') +
+      '; lastFetchError=' + (lastFetchError ?? 'none') +
+      '; targets=' + JSON.stringify(lastTargets),
+  );
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -162,7 +188,9 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  cdpPort = null;
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + cdpUserDataDir], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -285,6 +313,39 @@ test('renderer: primary and secondary workspace navigation invoke callbacks and 
     5_000, 'destination activation closes disclosure and clears its filter');
   assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openCanvas")'),
     true, 'Canvas activation reaches the owning App callback');
+});
+
+test('renderer: Automations is discoverable inside the Automate destination group and invokes its App callback', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs('window.__mountSidebar(false)'), true, 'mount the expanded Sidebar');
+  await waitFor(bodyHas('Bot A'), 10_000, 'sidebar to render');
+  assert.equal(await evalJs('(() => { const disclosure = document.querySelector("[data-testid=\\\"workspace-tools-toggle\\\"]"); if (!disclosure) return false; disclosure.click(); return true; })()'),
+    true, 'open the tools and destinations disclosure');
+  await waitFor('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open === true',
+    5_000, 'destination disclosure open');
+
+  const grouped = await evalJs('(() => {'
+    + 'const groups = [...document.querySelectorAll(".workspace-tool-group")];'
+    + 'const automate = document.querySelector(".workspace-tool-group[data-nav-group=automate]");'
+    + 'const item = automate?.querySelector("[data-nav-key=\\\"automations\\\"]");'
+    + 'return { heading: automate?.querySelector("h3")?.textContent.trim() ?? null,'
+    + 'label: item?.textContent.trim() ?? null,'
+    + 'visible: Boolean(item && item.getClientRects().length),'
+    + 'groupCount: groups.length };'
+    + '})()');
+  assert.ok(grouped.heading, 'the Automate category has a localized heading');
+  assert.ok(grouped.label, 'the localized Automations destination is rendered');
+  assert.equal(grouped.visible, true, 'Automations is visible inside the open disclosure');
+  assert.equal(await evalJs('document.querySelectorAll(".workspace-primary-nav [data-nav-key=\\\"automations\\\"]").length'), 1,
+    'Automations remains one pinned primary workspace shortcut');
+  assert.equal(await evalJs('(() => { const group = document.querySelector(".workspace-tool-group[data-nav-group=automate]"); return group?.querySelectorAll("[data-nav-key=\\\"automations\\\"]").length ?? 0; })()'), 1,
+    'Automations appears once inside its categorized Automate group');
+
+  assert.equal(await evalJs('(() => { const group = document.querySelector(".workspace-tool-group[data-nav-group=automate]"); const button = group?.querySelector("[data-nav-key=\\\"automations\\\"]"); if (!button) return false; button.click(); return true; })()'),
+    true, 'activate the categorized Automations entry');
+  assert.equal(await evalJs('window.__sidebarCalls?.some((call) => call.type === "openAutomations")'),
+    true, 'navigation invokes the owner App callback');
+  assert.equal(await evalJs('document.querySelector("[data-testid=\\\"workspace-tools\\\"]")?.open'),
+    false, 'activating Automations closes the disclosure');
 });
 
 test('renderer: conversation create, rename and delete are wired to owner callbacks with an accessible confirmation', { skip: !hasDisplay }, async () => {

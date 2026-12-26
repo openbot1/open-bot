@@ -239,7 +239,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
     { key: 'operate', label: t('workspace.groupOperate'), keys: ['fleet', 'acp-control', 'fleet-console', 'agent-teams', 'agent-teams-v2', 'agent-teams-v3', 'mcp-tasks', 'mcp-tasks-monitor', 'doctor-team'] },
     { key: 'connect', label: t('workspace.groupConnect'), keys: ['marketplace', 'bot-marketplace', 'plugin-marketplace', 'mcp', 'mcp-apps', 'a2a', 'team', 'group', 'channels', 'connected-apps', 'internet-data'] },
     { key: 'observe', label: t('workspace.groupObserve'), keys: ['runlog', 'eventlog', 'event-stream', 'voice-sessions', 'eval-harness', 'eval-v111', 'eval-fleet', 'agui'] },
-    { key: 'automate', label: t('workspace.groupAutomate'), keys: ['harness2'] },
+    { key: 'automate', label: t('workspace.groupAutomate'), keys: ['automations', 'harness2'] },
   ];
   const searching = query.trim() !== '';
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
@@ -572,7 +572,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
               );
               if (items.length === 0) return null;
               return (
-                <section key={group.key} className="workspace-tool-group">
+                <section key={group.key} className="workspace-tool-group" data-nav-group={group.key}>
                   <h3>{group.label}</h3>
                   {items.map((item) => (
                     <button
