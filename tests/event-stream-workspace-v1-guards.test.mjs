@@ -209,7 +209,7 @@ test('Every Event Stream label key exists in all six shipped locales', () => {
     'eventStream.activityLabel', 'eventStream.eventsLabel', 'eventStream.runsLabel',
     'eventStream.errorsLabel', 'eventStream.toolCallsLabel', 'eventStream.tokensLabel',
     'eventStream.status.running', 'eventStream.status.paused', 'eventStream.status.completed',
-    'eventStream.untitledRun',
+    'eventStream.unnamedRun',
     'eventStream.status.failed', 'eventStream.status.aborted', 'eventStream.status.forked',
     'marketplace.back', 'fleet.refresh', 'marketplace.loading',
   ];
