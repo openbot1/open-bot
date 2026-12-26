@@ -6,8 +6,8 @@
  * để event-log không phụ thuộc vào harness):
  * - Key trông giống secret (token/password/api-key/auth/…) → value
  *   thành `'<redacted>'` (kể cả key lồng nhau).
- * - Chuỗi `Bearer <token>` → token bị redact; dạng key provider đã
- *   biết (`sk-…`, `xai-…`, `sk-ant-…`) → redact; `apiKey: <v>` /
+ * - Chuỗi `Bearer <token>` → token bị redact; dạng key provider/GitHub đã
+ *   biết (`sk-…`, `xai-…`, `ghp_…`, `github_pat_…`) → redact; `apiKey: <v>` /
  *   `token=<v>` trong text tự do → redact value.
  * - Tool args: CHỈ giữ tên key, không bao giờ giữ value (value có
  *   thể chứa đường dẫn, nội dung file, secret).
@@ -45,8 +45,9 @@ const TOKEN_COUNT_KEYS = new Set([
   'tokensAfter',
 ]);
 
-/** Dạng key provider đã biết (`sk-…`, `xai-…`, `sk-ant-…`). */
-const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b/g;
+/** Dạng token provider/GitHub đã biết. */
+const KNOWN_KEY_SHAPE_RE =
+  /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/g;
 /** `apiKey: <value>` / `token=<value>` / `password: <value>` trong text tự do. */
 const KEY_VALUE_SHAPE_RE =
   /\b(api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|passwd|token)\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi;
