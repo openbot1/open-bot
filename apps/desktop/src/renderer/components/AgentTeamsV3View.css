@@ -99,6 +99,9 @@
 @media (max-width:980px) { .teams-v3-roster,.teams-v3-waves { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:680px) {
  .teams-v3-workspace { gap:16px; padding:16px 13px 26px; }
+ .teams-v3-team-tabs { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; overflow:visible; }
+ .teams-v3-team-tab { box-sizing:border-box; width:100%; min-width:0; justify-content:space-between; white-space:normal; text-align:left; }
+ .teams-v3-team-tab > span:first-child { min-width:0; overflow-wrap:anywhere; }
  .teams-v3-header { align-items:flex-start; flex-direction:column; gap:12px; }
  .teams-v3-header-actions { width:100%; }
  .teams-v3-header-actions .btn { flex:1 1 auto; }

@@ -142,6 +142,8 @@ test('route styling uses shared theme tokens and responsive production layout', 
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /@media \(max-width:\s*980px\)/);
   assert.match(css, /@media \(max-width:\s*680px\)/);
+  assert.ok(css.includes('.teams-v3-team-tabs { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; overflow:visible; }'), 'mobile team tabs become fully visible stacked controls');
+  assert.ok(css.includes('.teams-v3-team-tab { box-sizing:border-box; width:100%; min-width:0; justify-content:space-between; white-space:normal; text-align:left; }'), 'mobile team tab content can wrap without clipping');
   assert.match(css, /@media \(prefers-reduced-motion:\s*reduce\)/);
   assert.match(css, /@media \(forced-colors:\s*active\)/);
   assert.match(css, /:focus-visible/);
