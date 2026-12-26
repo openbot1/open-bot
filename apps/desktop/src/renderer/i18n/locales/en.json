@@ -840,6 +840,7 @@
   "chat.removeAttachment": "Remove attachment",
   "chat.runStopped": "Run stopped.",
   "chat.send": "Send",
+  "chat.sendShortcutHint": "Enter to send · Shift+Enter for a new line",
   "chat.showContext": "Show context",
   "chat.speak": "Listen",
   "chat.speakTitle": "Read this answer aloud",
