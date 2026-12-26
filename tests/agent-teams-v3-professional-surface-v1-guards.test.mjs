@@ -1,4 +1,5 @@
 import test from 'node:test';
+import ts from 'typescript';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -9,6 +10,10 @@ const themeCss = readFileSync(new URL('../apps/desktop/src/renderer/styles.css',
 const mainSource = readFileSync(new URL('../apps/desktop/src/main/main.ts', import.meta.url), 'utf8');
 const preloadSource = readFileSync(new URL('../apps/desktop/src/main/preload.ts', import.meta.url), 'utf8');
 const globalDtsSource = readFileSync(new URL('../apps/desktop/src/renderer/global.d.ts', import.meta.url), 'utf8');
+const redactionHelperSource = readFileSync(new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url), 'utf8');
+const redactionHelperCompiled = ts.transpileModule(redactionHelperSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+const redactionHelperUrl = 'data:text/javascript;base64,' + Buffer.from(redactionHelperCompiled).toString('base64');
+const { redactRunReplayValue, REDACTED_RUN_REPLAY_VALUE } = await import(redactionHelperUrl);
 
 test('Agent Teams v3 dashboard is wired through sender-guarded main IPC and typed preload', () => {
   assert.match(mainSource, /import \{ TeamServiceV3 \} from '@open-bot\/core';/);
@@ -33,8 +38,27 @@ test('Agent Teams v3 remains a read-only view over the existing dashboard IPC', 
   assert.match(source, /'agentTeamsV3Dashboard'/);
   assert.match(source, /onBack: \(\) => void/);
   assert.doesNotMatch(source, /teams_v3_(?:create|claim|start|close|send)/);
-  assert.doesNotMatch(source, /toolEventRedaction|redactToolEventValue/);
   assert.doesNotMatch(source, /×/, 'renderer display text must not use symbols treated as hard-coded localized strings');
+});
+
+test('Agent Teams v3 display-redacts background session identifiers', () => {
+  assert.match(source, /import \{ redactRunReplayValue \} from '\.\/runReplayRedaction';/);
+  assert.match(source, /String\(redactRunReplayValue\(session\.sessionId, 'sessionId'\)\)/);
+  assert.doesNotMatch(source, /<code>\{session\.sessionId\}<\/code>/);
+  assert.equal(
+    redactRunReplayValue('agent-session-private-123456', 'sessionId'),
+    REDACTED_RUN_REPLAY_VALUE,
+    'sessionId keys are redacted by the shared display-only helper',
+  );
+});
+
+test('Agent Teams v3 uses contextual eyebrows and distinct empty-state copy', () => {
+  assert.ok(source.includes("t('teamsV3.workspaceEyebrow')"));
+  assert.ok(source.includes("t('teamsV3.rosterEyebrow')"));
+  for (const key of ['emptyDashboardHint', 'emptyPaneLog', 'emptyChallenges', 'emptyActivity', 'emptySessions']) {
+    assert.ok(source.includes("t('teamsV3." + key + "')"), 'missing dedicated empty state: ' + key);
+  }
+  assert.equal((source.match(/t\('teamsV3\.emptyHint'\)/g) ?? []).length, 0);
 });
 
 test('dashboard refreshes and unmounts invalidate stale asynchronous responses', () => {
@@ -235,12 +259,14 @@ const TEAM_V3_LABEL_KEYS = [
   'teamsV3.activityModeSwitch', 'teamsV3.activityTeamCreated',
   'teamsV3.activityTeammateSpawned', 'teamsV3.activityWaveAdvance',
   'teamsV3.activityWaveBlocked', 'teamsV3.challengeAnswered',
-  'teamsV3.closed', 'teamsV3.roleLead', 'teamsV3.roleTeammate',
+  'teamsV3.closed', 'teamsV3.emptyActivity', 'teamsV3.emptyChallenges',
+  'teamsV3.emptyDashboardHint', 'teamsV3.emptyPaneLog', 'teamsV3.emptySessions',
+  'teamsV3.roleLead', 'teamsV3.roleTeammate', 'teamsV3.rosterEyebrow',
   'teamsV3.tasks', 'teamsV3.teamActive', 'teamsV3.teamCompleted',
-  'teamsV3.teamDissolved', 'teamsV3.teamPaused', 'teamsV3.teammateBlocked',
+  'teamsV3.sessionIdRedacted', 'teamsV3.teamDissolved', 'teamsV3.teamPaused', 'teamsV3.teammateBlocked',
   'teamsV3.teammateDone', 'teamsV3.teammateFailed', 'teamsV3.teammateIdle',
   'teamsV3.teammateWaiting', 'teamsV3.teammateWorking', 'teamsV3.tokenUnit',
-  'teamsV3.waveActive', 'teamsV3.wavePending', 'teamsV3.noWaves',
+  'teamsV3.waveActive', 'teamsV3.wavePending', 'teamsV3.noWaves', 'teamsV3.workspaceEyebrow',
 ];
 
 test('Agent Teams cost metric localizes its token unit in every bundled locale', () => {
