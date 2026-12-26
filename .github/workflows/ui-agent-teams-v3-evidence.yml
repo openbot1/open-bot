@@ -1,0 +1,86 @@
+name: Agent Teams v3 desktop and phone evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/main/main.ts"
+      - "apps/desktop/src/main/preload.ts"
+      - "apps/desktop/src/renderer/components/runReplayRedaction.ts"
+      - "apps/desktop/src/renderer/global.d.ts"
+      - "apps/desktop/src/renderer/i18n/locales/*.json"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/run-replay-secret-redaction.test.mjs"
+      - "apps/desktop/src/renderer/components/AgentTeamsV3View.tsx"
+      - "apps/desktop/src/renderer/components/AgentTeamsV3View.css"
+      - "tests/fixtures/agent-teams-v3-professional-v1-harness.tsx"
+      - "tests/agent-teams-v3-professional-surface-v1-guards.test.mjs"
+      - "tests/agent-teams-v3-professional-surface-v1.electron.test.mjs"
+      - ".github/workflows/ui-agent-teams-v3-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-teams-v3-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-teams-v3:
+    name: Agent Teams v3 real Electron desktop and phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact pull request head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup Node.js 24
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify versions, production build and workspace typecheck
+        run: |
+          npm run version:check
+          npm run build
+          npm run typecheck
+      - name: Run Agent Teams v3 presentation and hardening guards
+        run: node --test tests/agent-teams-v3-professional-surface-v1-guards.test.mjs
+      - name: Run production Agent Teams v3 in Electron at desktop and phone sizes
+        env:
+          AGENT_TEAMS_V3_EVIDENCE: "1"
+          AGENT_TEAMS_V3_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/agent-teams-v3-professional-surface-v1.electron.test.mjs
+      - name: Verify exact-head desktop and phone evidence
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test -s artifacts/ui-acceptance/agent-teams-v3/agent-teams-v3-desktop-1440x900.png
+          test -s artifacts/ui-acceptance/agent-teams-v3/agent-teams-v3-phone-390x844.png
+          test -s artifacts/ui-acceptance/agent-teams-v3/agent-teams-v3-evidence.json
+          node -e 'const fs=require("node:fs"); const p="artifacts/ui-acceptance/agent-teams-v3/agent-teams-v3-evidence.json"; const m=JSON.parse(fs.readFileSync(p,"utf8")); if(m.revision !== process.env.EXPECTED_HEAD) process.exit(1); if(m.assertions?.noHorizontalOverflow !== true || m.assertions?.teamSwitchWorks !== true || m.assertions?.arrowKeyNavigationWorks !== true) process.exit(1); console.log(JSON.stringify(m.assertions));'
+      - name: Upload Agent Teams v3 evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-teams-v3-desktop-phone
+          path: artifacts/ui-acceptance/agent-teams-v3/*
+          if-no-files-found: error
+          retention-days: 14

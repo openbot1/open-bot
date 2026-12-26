@@ -358,10 +358,11 @@ import {
   PROJECT_UPDATES_CHECK_MS,
 } from '@open-bot/core';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
-import { TeamService, TeamsV109Store } from '@open-bot/core';
+import { TeamService, TeamsV109Store, validateStoredTeam } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
 import { TeamServiceV2 } from '@open-bot/core';
 // v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
+import { TeamServiceV3 } from '@open-bot/core';
 // v0.95d4 (Đội D4): user profile + long-term memory (local-first) cho IPC.
 import { loadLocalProfile, LongTermMemory, OllamaEmbeddings, updateLocalProfile } from '@open-bot/core';
 // v1.05 (Đội T3): model refresh + per-bot computer v2 status.
@@ -11300,7 +11301,26 @@ function registerIpc(): void {
     });
   });
 
-
+  // v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
+  // TeamServiceV3.load also supports existing v1/v2 teams that have no v3
+  // state file yet, returning the default v3 snapshot without mutating them.
+  registerMainWindowIpcHandler('agent-teams-v3:dashboard', () => {
+    const baseDir = app.getPath('userData');
+    const teams = loadAgentTeamsOrThrow(baseDir);
+    for (const team of teams) {
+      const validationErrors = validateStoredTeam(team);
+      if (validationErrors.length > 0) {
+        throw new Error('Agent Teams v3 dashboard found invalid team ' + team.id + ': ' + validationErrors.join(' '));
+      }
+    }
+    return teams.flatMap((team) => {
+      const loaded = TeamServiceV3.load(baseDir, team.id);
+      if (loaded.loadError) {
+        throw new Error('Agent Teams v3 dashboard could not load team ' + team.id + ': ' + loaded.loadError);
+      }
+      return loaded.service ? [loaded.service.dashboard()] : [];
+    });
+  });
 
   registerMainWindowIpcHandler('fleet:capacity', async (_event: unknown, payload: unknown) => {
     const rec = (payload ?? {}) as Record<string, unknown>;

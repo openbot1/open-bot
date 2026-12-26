@@ -252,6 +252,10 @@ app.whenReady().then(() => {
   child = spawn(ELECTRON, [
     tmpDir,
     '--no-sandbox',
+    // Chromium's GPU process is unstable in the headless Xvfb runner; use software rendering.
+    '--disable-gpu',
+    // Avoid small container /dev/shm limits during the eight-shard test suite.
+    '--disable-dev-shm-usage',
     '--remote-debugging-port=0',
     `--user-data-dir=${cdpUserDataDir}`,
   ], {
