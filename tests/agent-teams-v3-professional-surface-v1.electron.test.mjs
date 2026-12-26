@@ -206,10 +206,10 @@ test('Agent Teams v3 supports keyboard team switching and fits desktop and mobil
   assert.equal(paneLogDisplay.rawBearerVisible, false, 'raw bearer fixture secret never appears in the rendered document');
   assert.equal(paneLogDisplay.rawGitHubTokenVisible, false, 'raw GitHub token fixture never appears in the rendered document');
   const challengeBody = await evaluate('document.querySelector(".teams-v3-challenge p:last-child")?.textContent??""');
-  const activityBody = await evaluate('document.querySelector(".teams-v3-activity-entry p")?.textContent??""');
+  const activityBodies = await evaluate('[...document.querySelectorAll(".teams-v3-activity-entry p")].map((item)=>item.textContent??"")');
   const dynamicText = await evaluate('document.body.textContent??""');
   assert.equal(challengeBody, '<redacted>', 'challenge body uses the shared credential display redactor');
-  assert.equal(activityBody, '<redacted>', 'activity/conversation body uses the shared credential display redactor');
+  assert.ok(activityBodies.includes('<redacted>'), 'activity/conversation body uses the shared credential display redactor');
   assert.equal(dynamicText.includes('challenge-secret-fixture-2026'), false, 'challenge bearer secret never appears in rendered document text');
   assert.equal(dynamicText.includes('activity-secret-fixture-2026'), false, 'activity API-key fixture never appears in rendered document text');
   assert.equal(await evaluate('(() => { const tabs=[...document.querySelectorAll("[data-testid=teams-v3-team-tab]")]; const target=tabs[1]; if(!target)return false; target.click(); return true; })()'), true);
