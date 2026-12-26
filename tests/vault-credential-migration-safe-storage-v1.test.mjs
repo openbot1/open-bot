@@ -141,7 +141,7 @@ test('desktop startup defers namespace migration outside the OS-backed state and
   );
   assert.match(
     main,
-    /readCredentialMigrationStatusSnapshot\(credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/,
+    /readCredentialMigrationStatusSnapshot\(\s*credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/,
     'storage status refresh preserves attention only while legacy credentials still need recovery',
   );
   assert.match(main, /else if \(vaultStorageStatus !== 'available' \|\| vault\.isNoStorage\(\)\) \{\s*credentialMigrationStatus = 'deferred';/);
@@ -272,10 +272,10 @@ test('NO_STORAGE legacy API keys remain visible as pending migration without exp
     1,
     'status and count must share a single pending-migration snapshot',
   );
-  assert.match(statusHandler, /readCredentialMigrationStatusSnapshot\(credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/);
+  assert.match(statusHandler, /readCredentialMigrationStatusSnapshot\(\s*credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/);
   assert.match(
     statusHandler,
-    /readCredentialMigrationStatusSnapshot\(credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/,
+    /readCredentialMigrationStatusSnapshot\(\s*credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/,
     'a status refresh may update complete/deferred but must preserve a migration failure requiring attention',
   );
   assert.match(statusHandler, /pendingCount: migrationSnapshot\.pendingCount/);
@@ -297,7 +297,7 @@ test('safe-storage status refresh preserves attention while credentials remain p
     'startup must retain an explicit attention state when durable migration fails');
   assert.match(
     statusHandler,
-    /readCredentialMigrationStatusSnapshot\(credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/,
+    /readCredentialMigrationStatusSnapshot\(\s*credentialMigrationStatus,\s*pendingCredentialMigrationCount,\s*\)/,
     'refresh must not downgrade a failed migration to ordinary deferral',
   );
   assert.match(statusHandler, /pendingCount: migrationSnapshot\.pendingCount/);
