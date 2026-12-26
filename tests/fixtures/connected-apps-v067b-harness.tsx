@@ -178,12 +178,11 @@ function mount(scenario: HarnessScenario): boolean {
   installMock(scenario);
   const el = document.getElementById('root');
   if (!el) return false;
-  if (root) {
-    root.unmount();
-    root = null;
-  }
-  root = createRoot(el);
-  root.render(<ConnectedAppsView onBack={() => {}} />);
+  // Keep one React root for the lifetime of the harness. Switching the
+  // scenario key remounts the view (fresh hook state/effects) without
+  // tearing down and recreating a root on the same DOM container.
+  if (!root) root = createRoot(el);
+  root.render(<ConnectedAppsView key={scenario} onBack={() => {}} />);
   return true;
 }
 
