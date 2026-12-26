@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 import { readDevToolsPort } from './cdp-active-port.mjs';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
@@ -170,26 +171,6 @@ async function connectCdp() {
   await waitFor('document.querySelectorAll(".run-replay-run-choice").length === 3', 15_000, 'run list to render');
 }
 
-function waitForExit(proc, timeoutMs) {
-  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const onExit = () => { clearTimeout(timer); resolve(true); };
-    const timer = setTimeout(() => { proc.removeListener('exit', onExit); resolve(false); }, timeoutMs);
-    proc.once('exit', onExit);
-    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
-  });
-}
-
-function signalAppProcessTree(proc, signal) {
-  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return;
-  try {
-    if (process.platform === 'win32') process.kill(proc.pid, signal);
-    else process.kill(-proc.pid, signal);
-  } catch {
-    try { proc.kill(signal); } catch { /* process may already be gone */ }
-  }
-}
-
 async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
     name: 'open-bot-run-replay-v1-harness', private: true, version: '0.0.0', main: 'main.js',
@@ -247,14 +228,30 @@ async function launchHarness() {
 
 async function quitHarness() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
+  for (const [id, handler] of pending) {
+    handler({ error: { message: 'CDP session closed during Run Replay teardown (' + id + ')' } });
+  }
   pending.clear();
   if (!child) return;
   const proc = child;
   child = null;
+  const pid = proc.pid;
   signalAppProcessTree(proc, 'SIGTERM');
-  if (!(await waitForExit(proc, 5_000))) {
+  let [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
     signalAppProcessTree(proc, 'SIGKILL');
-    await waitForExit(proc, 5_000);
+    [leaderExited, groupExited] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+  }
+  if (!leaderExited || !groupExited) {
+    throw new Error('Run Replay Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+      'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+      '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
   }
 }
 
@@ -315,9 +312,15 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitHarness();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  assert.equal(pageExceptions.length, 0, 'renderer exceptions: ' + pageExceptions.slice(0, 4).join('\n'));
+  let teardownComplete = false;
+  try {
+    await quitHarness();
+    teardownComplete = true;
+  } finally {
+    if (teardownComplete) fs.rmSync(tmpDir, { recursive: true, force: true });
+    else console.error('[Run Replay Electron] preserving temporary profile because process-tree teardown did not complete: ' + tmpDir);
+  }
+  assert.equal(pageExceptions.length, 0, 'renderer exceptions: ' + pageExceptions.slice(0, 4).join('\\n'));
 });
 
 test('Run Replay supports focusable run selection, filtering and payload disclosure on desktop and phone', {

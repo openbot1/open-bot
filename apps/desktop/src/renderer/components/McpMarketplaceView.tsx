@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
   McpMarketplaceProbeResultLike,
   McpMarketplaceServerLike,
@@ -10,6 +10,8 @@ import type {
   TrustedMarketplaceKeyLike,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { pluginSourceOf } from './pluginSource';
+import './McpMarketplaceView.css';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   MARKETPLACE_ALL_TAGS,
@@ -23,6 +25,8 @@ type MarketplaceTab = 'mcp' | 'plugins';
 interface Props {
   /** Bot currently selected; null means the user must pick a bot first. */
   botId: string | null;
+  /** Optional human-readable bot label; internal ids are never presented as names. */
+  botName?: string | null;
   onBack: () => void;
 }
 
@@ -40,14 +44,28 @@ interface Props {
  * via `mcp-marketplace:tools`; the main process caches probe results
  * for the session. A server that needs a key is never probed.
  */
-export default function McpMarketplaceView({ botId, onBack }: Props) {
+export default function McpMarketplaceView({ botId, botName, onBack }: Props) {
   const t = useT();
+  const [compactViewport, setCompactViewport] = useState(() => window.innerWidth <= 600);
+
+  // Electron's emulated visual viewport can differ from the CSS layout viewport.
+  // Track the real renderer width so the heading remains readable on narrow windows.
+  useEffect(() => {
+    const updateViewport = () => setCompactViewport(window.innerWidth <= 600);
+    window.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    updateViewport();
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+    };
+  }, []);
   const [servers, setServers] = useState<McpMarketplaceServerLike[]>([]);
   const [installed, setInstalled] = useState<McpServerConfigLike[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyActions, setBusyActions] = useState<Set<string>>(() => new Set());
   /** Next-steps shown after a successful install, keyed by marketplace id. */
   const [nextSteps, setNextSteps] = useState<Record<string, string[]>>({});
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
@@ -69,6 +87,30 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   const [argsDraft, setArgsDraft] = useState<Record<string, string>>({});
   /** v0.89a (Marketplace v2): active tab — MCP servers or plugins. */
   const [tab, setTab] = useState<MarketplaceTab>('mcp');
+
+  /** WAI-ARIA tablist keyboard model: one tab stop, wrapping arrow navigation. */
+  const handleMarketplaceTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let nextTab: MarketplaceTab | null = null;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextTab = tab === 'mcp' ? 'plugins' : 'mcp';
+        break;
+      case 'ArrowLeft':
+        nextTab = tab === 'mcp' ? 'plugins' : 'mcp';
+        break;
+      case 'Home':
+        nextTab = 'mcp';
+        break;
+      case 'End':
+        nextTab = 'plugins';
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setTab(nextTab);
+    document.getElementById(`mcp-marketplace-tab-${nextTab}`)?.focus();
+  };
   /** v0.89a: update info per server id (from mcp-marketplace:check-updates). */
   const [updates, setUpdates] = useState<Record<string, McpUpdateInfoLike>>({});
   /** v0.89a: remote-catalog URL typed by the user (https, allowlisted host). */
@@ -89,8 +131,6 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   const [downgradeInfoById, setDowngradeInfoById] = useState<
     Record<string, PluginDowngradeInfoLike>
   >({});
-  /** v0.94a: plugin id whose downgrade is currently running. */
-  const [downgradeBusyId, setDowngradeBusyId] = useState<string | null>(null);
   /** v0.94a: trusted publisher keys. The IPC only ever returns the
       derived keyId + label + added date — no key material reaches
       this view, and none is shown. */
@@ -102,8 +142,50 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   const [newKeyLabel, setNewKeyLabel] = useState('');
   const [addKeyBusy, setAddKeyBusy] = useState(false);
   const [addKeyError, setAddKeyError] = useState('');
-  /** v0.94a: key id whose removal is currently running. */
-  const [removeKeyBusyId, setRemoveKeyBusyId] = useState<string | null>(null);
+  // Bot-scoped marketplace reads must never let a slower previous selection
+  // overwrite the installed state of the currently selected bot.
+  const botLoadGeneration = useRef(0);
+  const pluginLoadGeneration = useRef(0);
+  const trustedKeysLoadGeneration = useRef(0);
+  const remoteCatalogGeneration = useRef(0);
+  const toolsRequestGeneration = useRef<Record<string, number>>({});
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef(botId);
+  const pluginPrepareGeneration = useRef(0);
+  const preparedPluginRef = useRef<PreparedPluginLike | null>(null);
+  const setPreparedPluginCandidate = (prepared: PreparedPluginLike | null) => {
+    preparedPluginRef.current = prepared;
+    setPreparedPlugin(prepared);
+  };
+  const discardStagedPlugin = (stagingId: string) => {
+    void window.openBot.discardPreparedPluginInstall(stagingId).catch(() => undefined);
+  };
+  const clearPreparedPluginCandidate = () => {
+    pluginPrepareGeneration.current += 1;
+    const previous = preparedPluginRef.current;
+    preparedPluginRef.current = null;
+    setPreparedPlugin(null);
+    if (previous) discardStagedPlugin(previous.stagingId);
+  };
+  // Independent marketplace rows may mutate concurrently. Keep a synchronous
+  // per-resource lock so one operation's completion cannot unlock another.
+  const busyActionKeysRef = useRef<Set<string>>(new Set());
+
+  const beginBusyAction = (key: string): (() => void) | null => {
+    if (busyActionKeysRef.current.has(key)) return null;
+    busyActionKeysRef.current.add(key);
+    setBusyActions(new Set(busyActionKeysRef.current));
+    return () => {
+      if (!busyActionKeysRef.current.delete(key)) return;
+      if (mountedRef.current) setBusyActions(new Set(busyActionKeysRef.current));
+    };
+  };
+  const isBusyAction = (key: string) => busyActions.has(key);
+  const mcpBusyKey = (targetBotId: string, serverId: string) =>
+    `mcp-server:${targetBotId}:${serverId}`;
+  // Update, downgrade and uninstall touch the same installed-plugin record.
+  // They must share one lock even when their UI entry points differ.
+  const pluginMutationKey = (pluginId: string) => `plugin-mutation:${pluginId}`;
 
   /** Text shown in the args editor: the draft, or the defaults. */
   const argsText = (server: McpMarketplaceServerLike): string =>
@@ -117,6 +199,11 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       .filter((line) => line.length > 0);
 
   const load = async (id: string) => {
+    const requestId = ++botLoadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      activeBotIdRef.current === id &&
+      botLoadGeneration.current === requestId;
     setLoading(true);
     setError('');
     try {
@@ -124,6 +211,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         window.openBot.listMcpMarketplace(),
         window.openBot.listMcpInstalled(id),
       ]);
+      if (!isCurrent()) return;
       setServers(available);
       setInstalled(installedList);
       // v0.89a: update check is best-effort (older preload mocks in
@@ -131,29 +219,34 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       if (typeof window.openBot.checkMcpUpdates === 'function') {
         try {
           const rows = await window.openBot.checkMcpUpdates(id);
-          setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+          if (isCurrent()) setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
         } catch {
           // No update info; the list still renders without badges.
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   /** v0.89a: load the installed-plugin list (plugin tab, bot-independent). */
   const loadPlugins = async () => {
+    const requestId = ++pluginLoadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && pluginLoadGeneration.current === requestId;
     if (typeof window.openBot.listPluginMarketplace !== 'function') return;
     try {
       const list = await window.openBot.listPluginMarketplace();
+      if (!isCurrent()) return;
       setPlugins(list);
       // v0.94a: refresh which rows can actually downgrade (the
-      // snapshot may have been removed since the last load).
-      await loadDowngradeInfos(list);
+      // snapshot may have been removed since the last load). Late
+      // downgrade-info responses must not overwrite a newer list.
+      await loadDowngradeInfos(list, isCurrent);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     }
   };
 
@@ -161,13 +254,17 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       records a previous version. Best-effort per plugin: one bad row
       never blocks the others, and a missing IPC (older preload mock)
       leaves the list-driven fallback in place. */
-  const loadDowngradeInfos = async (list: PluginMarketplaceViewLike[]) => {
+  const loadDowngradeInfos = async (
+    list: PluginMarketplaceViewLike[],
+    isCurrent: () => boolean,
+  ) => {
     if (typeof window.openBot.getPluginDowngradeInfo !== 'function') return;
     const rows = list.filter((p) => p.previousVersion != null);
     if (rows.length === 0) return;
     const settled = await Promise.allSettled(
       rows.map((p) => window.openBot.getPluginDowngradeInfo(p.id)),
     );
+    if (!isCurrent()) return;
     setDowngradeInfoById((prev) => {
       const next = { ...prev };
       settled.forEach((r, i) => {
@@ -190,17 +287,23 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
 
   /** v0.94a: load the trusted-keys store (public keys only). */
   const loadTrustedKeys = async () => {
+    const requestId = ++trustedKeysLoadGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && trustedKeysLoadGeneration.current === requestId;
     if (typeof window.openBot.listTrustedMarketplaceKeys !== 'function') return;
     setTrustedKeysLoading(true);
     setTrustedKeysError('');
     try {
-      setTrustedKeys(await window.openBot.listTrustedMarketplaceKeys());
+      const keys = await window.openBot.listTrustedMarketplaceKeys();
+      if (isCurrent()) setTrustedKeys(keys);
     } catch (e) {
-      setTrustedKeysError(
-        e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
-      );
+      if (isCurrent()) {
+        setTrustedKeysError(
+          e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
+        );
+      }
     } finally {
-      setTrustedKeysLoading(false);
+      if (isCurrent()) setTrustedKeysLoading(false);
     }
   };
 
@@ -212,12 +315,48 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!botId) {
-      setLoading(false);
-      return;
-    }
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      pluginPrepareGeneration.current += 1;
+      const stagedPlugin = preparedPluginRef.current;
+      preparedPluginRef.current = null;
+      if (stagedPlugin) discardStagedPlugin(stagedPlugin.stagingId);
+      botLoadGeneration.current += 1;
+      pluginLoadGeneration.current += 1;
+      trustedKeysLoadGeneration.current += 1;
+      remoteCatalogGeneration.current += 1;
+      for (const serverId of Object.keys(toolsRequestGeneration.current)) {
+        toolsRequestGeneration.current[serverId] += 1;
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    // Update request ownership only after this bot selection commits.
+    // A speculative concurrent render must not invalidate the still-visible bot.
+    activeBotIdRef.current = botId;
+    // Invalidate older bot requests and clear bot-specific state before paint,
+    // so a fast bot switch cannot flash or retain the prior bot's install list.
+    botLoadGeneration.current += 1;
+    setInstalled([]);
+    setUpdates({});
+    setNextSteps({});
+    setError('');
+    setNotice('');
+    setPendingConfirm(null);
+    // Keep the route in its loading state before paint while the newly
+    // selected bot's installed list is being fetched.
+    setLoading(Boolean(botId));
+    return () => {
+      botLoadGeneration.current += 1;
+    };
+  }, [botId]);
+
+  useEffect(() => {
+    if (!botId) return;
     void load(botId);
-    // Load once per selected bot.
+    // Load once per selected bot; load() uses a generation + bot identity guard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
 
@@ -269,23 +408,31 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
     // A previous probe result (cached in this view; the main process
     // also caches per session) is reused — no second probe.
     if (toolsById[server.id] || toolsLoadingId === server.id) return;
+    const requestId = (toolsRequestGeneration.current[server.id] ?? 0) + 1;
+    toolsRequestGeneration.current[server.id] = requestId;
+    const isCurrent = () =>
+      mountedRef.current && toolsRequestGeneration.current[server.id] === requestId;
     setToolsLoadingId(server.id);
     try {
       const result = await window.openBot.listMcpServerTools(server.id);
-      setToolsById((prev) => ({ ...prev, [server.id]: result }));
+      if (isCurrent()) setToolsById((prev) => ({ ...prev, [server.id]: result }));
     } catch (e) {
-      setToolsById((prev) => ({
-        ...prev,
-        [server.id]: {
-          serverId: server.id,
-          status: 'error',
-          tools: [],
-          truncated: false,
-          error: e instanceof Error ? e.message : t('mcp.loadError'),
-        },
-      }));
+      if (isCurrent()) {
+        setToolsById((prev) => ({
+          ...prev,
+          [server.id]: {
+            serverId: server.id,
+            status: 'error',
+            tools: [],
+            truncated: false,
+            error: e instanceof Error ? e.message : t('mcp.loadError'),
+          },
+        }));
+      }
     } finally {
-      setToolsLoadingId(null);
+      if (isCurrent()) {
+        setToolsLoadingId((current) => (current === server.id ? null : current));
+      }
     }
   };
 
@@ -306,8 +453,12 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   };
 
   const doInstall = async (server: McpMarketplaceServerLike) => {
-    if (!botId) return;
-    setBusyId(server.id);
+    const targetBotId = botId;
+    if (!targetBotId || activeBotIdRef.current !== targetBotId) return;
+    const isCurrentBot = () =>
+      mountedRef.current && activeBotIdRef.current === targetBotId;
+    const releaseBusyAction = beginBusyAction(mcpBusyKey(targetBotId, server.id));
+    if (!releaseBusyAction) return;
     setError('');
     setNotice('');
     try {
@@ -326,11 +477,12 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         edited.some((arg, i) => arg !== defaults[i]);
       const result = await window.openBot.installMcpServer(
         server.id,
-        botId,
+        targetBotId,
         changed ? edited : undefined,
         remoteEntryOf(server),
         server.version,
       );
+      if (!isCurrentBot()) return;
       setInstalled((prev) =>
         prev.some((c) => c.name === server.id) ? prev : [...prev, result.config],
       );
@@ -339,16 +491,16 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       // Refresh update info: the just-installed version is now current.
       if (typeof window.openBot.checkMcpUpdates === 'function') {
         try {
-          const rows = await window.openBot.checkMcpUpdates(botId);
-          setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+          const rows = await window.openBot.checkMcpUpdates(targetBotId);
+          if (isCurrentBot()) setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
         } catch {
           // Ignore — the install itself succeeded.
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrentBot()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setBusyId(null);
+      releaseBusyAction();
     }
   };
 
@@ -366,8 +518,12 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   };
 
   const doUpdate = async (server: McpMarketplaceServerLike, latestVersion: string) => {
-    if (!botId) return;
-    setBusyId(server.id);
+    const targetBotId = botId;
+    if (!targetBotId || activeBotIdRef.current !== targetBotId) return;
+    const isCurrentBot = () =>
+      mountedRef.current && activeBotIdRef.current === targetBotId;
+    const releaseBusyAction = beginBusyAction(mcpBusyKey(targetBotId, server.id));
+    if (!releaseBusyAction) return;
     setError('');
     setNotice('');
     try {
@@ -377,49 +533,48 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         latestVersion,
         server.source ?? 'local',
       );
-      const result = await window.openBot.updateMcpServer(server.id, botId, latestVersion);
+      const result = await window.openBot.updateMcpServer(server.id, targetBotId, latestVersion);
+      if (!isCurrentBot()) return;
       setNotice(t('mcp.updatedOk', { name: server.name, version: result.toVersion }));
-      const rows = await window.openBot.checkMcpUpdates(botId);
-      setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
+      const rows = await window.openBot.checkMcpUpdates(targetBotId);
+      if (isCurrentBot()) setUpdates(Object.fromEntries(rows.map((r) => [r.id, r])));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrentBot()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setBusyId(null);
+      releaseBusyAction();
     }
   };
 
   /** v0.89a: load a remote catalog (https, allowlisted host — enforced in main). */
   const loadRemoteCatalog = async () => {
     const url = remoteUrl.trim();
-    if (!url) return;
+    if (!url || !mountedRef.current) return;
+    const requestId = ++remoteCatalogGeneration.current;
+    const isCurrent = () =>
+      mountedRef.current && remoteCatalogGeneration.current === requestId;
     setRemoteLoading(true);
     setError('');
     setNotice('');
     try {
       const entries = await window.openBot.fetchRemoteMcpCatalog(url);
+      if (!isCurrent()) return;
       setRemoteServers(entries);
       setNotice(t('mcp.remoteCatalogLoaded', { count: String(entries.length) }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setRemoteLoading(false);
+      if (isCurrent()) setRemoteLoading(false);
     }
-  };
-
-  /** v0.89a: guess the plugin source kind from what the user typed. */
-  const pluginSourceOf = (input: string): { kind: string; url?: string; path?: string } => {
-    const trimmed = input.trim();
-    if (/^https?:\/\//i.test(trimmed)) {
-      return /\.git(\/)?$/i.test(trimmed) || trimmed.startsWith('git+')
-        ? { kind: 'git', url: trimmed }
-        : { kind: 'url', url: trimmed };
-    }
-    return { kind: 'local', path: trimmed };
   };
 
   /** v0.89a: stage a plugin (download/validate only — nothing installed yet). */
   const preparePlugin = async () => {
     if (!pluginSource.trim()) return;
+    const previous = preparedPluginRef.current;
+    preparedPluginRef.current = null;
+    setPreparedPlugin(null);
+    if (previous) discardStagedPlugin(previous.stagingId);
+    const requestId = ++pluginPrepareGeneration.current;
     setPluginBusy(true);
     setError('');
     setNotice('');
@@ -427,17 +582,30 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       const prepared = await window.openBot.preparePluginInstall(
         pluginSourceOf(pluginSource),
       );
-      setPreparedPlugin(prepared);
+      if (!mountedRef.current || pluginPrepareGeneration.current !== requestId) {
+        discardStagedPlugin(prepared.stagingId);
+        return;
+      }
+      setPreparedPluginCandidate(prepared);
     } catch (e) {
-      setPreparedPlugin(null);
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (mountedRef.current && pluginPrepareGeneration.current === requestId) {
+        setPreparedPluginCandidate(null);
+        setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      }
     } finally {
-      setPluginBusy(false);
+      if (mountedRef.current) setPluginBusy(false);
     }
   };
 
   /** v0.89a: install the staged plugin (approval first, like MCP). */
   const doInstallPlugin = async (prepared: PreparedPluginLike) => {
+    const releaseBusyAction = beginBusyAction(pluginMutationKey(prepared.id));
+    if (!releaseBusyAction) return;
+    // The staged id is now owned by this operation, not by the cancellable
+    // candidate card. Main-process install also discards it in its finally path.
+    if (preparedPluginRef.current?.stagingId === prepared.stagingId) {
+      setPreparedPluginCandidate(null);
+    }
     setPluginBusy(true);
     setError('');
     setNotice('');
@@ -449,25 +617,32 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         'marketplace',
       );
       await window.openBot.installPluginMarketplace(prepared.stagingId);
-      setPreparedPlugin(null);
+      if (!mountedRef.current) return;
       setPluginSource('');
       setNotice(t('plugin.installedOk', { name: prepared.name }));
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setPluginBusy(false);
+      // Also covers approval/IPC failures before the main install handler gets
+      // a chance to run its own staging cleanup. A second discard is harmless.
+      discardStagedPlugin(prepared.stagingId);
+      if (mountedRef.current) setPluginBusy(false);
+      releaseBusyAction();
     }
   };
 
   /** v0.89a: update an installed plugin from its recorded source. */
   const doUpdatePlugin = async (plugin: PluginMarketplaceViewLike) => {
     if (!plugin.source) return;
+    const releaseBusyAction = beginBusyAction(pluginMutationKey(plugin.id));
+    if (!releaseBusyAction) return;
     setPluginBusy(true);
     setError('');
     setNotice('');
+    let prepared: PreparedPluginLike | null = null;
     try {
-      const prepared = await window.openBot.preparePluginInstall(plugin.source);
+      prepared = await window.openBot.preparePluginInstall(plugin.source);
       await window.openBot.approveMarketplace(
         'plugin-update',
         prepared.id,
@@ -475,27 +650,36 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         'marketplace',
       );
       await window.openBot.updatePluginMarketplace(prepared.stagingId);
+      if (!mountedRef.current) return;
       setNotice(t('plugin.updatedOk', { name: prepared.name }));
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setPluginBusy(false);
+      // The main update IPC owns cleanup once invoked. If approval fails first,
+      // release the staged download here so it cannot linger until app exit.
+      if (prepared) discardStagedPlugin(prepared.stagingId);
+      if (mountedRef.current) setPluginBusy(false);
+      releaseBusyAction();
     }
   };
 
   const doUninstallPlugin = async (plugin: PluginMarketplaceViewLike) => {
+    const releaseBusyAction = beginBusyAction(pluginMutationKey(plugin.id));
+    if (!releaseBusyAction) return;
     setPluginBusy(true);
     setError('');
     setNotice('');
     try {
       await window.openBot.uninstallPluginMarketplace(plugin.id);
+      if (!mountedRef.current) return;
       setNotice(t('plugin.uninstalledOk', { name: plugin.name }));
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setPluginBusy(false);
+      if (mountedRef.current) setPluginBusy(false);
+      releaseBusyAction();
     }
   };
 
@@ -519,11 +703,13 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   };
 
   const doDowngrade = async (plugin: PluginMarketplaceViewLike) => {
-    setDowngradeBusyId(plugin.id);
+    const releaseBusyAction = beginBusyAction(pluginMutationKey(plugin.id));
+    if (!releaseBusyAction) return;
     setError('');
     setNotice('');
     try {
       const result = await window.openBot.downgradePluginMarketplace(plugin.id);
+      if (!mountedRef.current) return;
       setNotice(
         t('plugin.downgradedOk', {
           name: plugin.name,
@@ -535,9 +721,9 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       // info row (and the button) must be re-read, not just flipped.
       await loadPlugins();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setDowngradeBusyId(null);
+      releaseBusyAction();
     }
   };
 
@@ -567,6 +753,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         pem,
         newKeyLabel.trim() || undefined,
       );
+      if (!mountedRef.current) return;
       // Clear the PEM from the form as soon as it is stored — the key
       // lives in the trusted-keys store now, not in this view.
       setNewKeyPem('');
@@ -574,11 +761,13 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       setNotice(t('plugin.addKeyOk', { keyId: result.keyId.slice(0, 16) }));
       await loadTrustedKeys();
     } catch (e) {
-      setAddKeyError(
-        e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
-      );
+      if (mountedRef.current) {
+        setAddKeyError(
+          e instanceof Error ? e.message : t('plugin.trustedKeysLoadError'),
+        );
+      }
     } finally {
-      setAddKeyBusy(false);
+      if (mountedRef.current) setAddKeyBusy(false);
     }
   };
 
@@ -592,17 +781,19 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   };
 
   const doRemoveTrustedKey = async (key: TrustedMarketplaceKeyLike) => {
-    setRemoveKeyBusyId(key.keyId);
+    const releaseBusyAction = beginBusyAction(`trusted-key-remove:${key.keyId}`);
+    if (!releaseBusyAction) return;
     setError('');
     setNotice('');
     try {
       await window.openBot.removeTrustedMarketplaceKey(key.keyId);
+      if (!mountedRef.current) return;
       setNotice(t('plugin.removeKeyOk', { label: key.label ?? key.keyId }));
       await loadTrustedKeys();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (mountedRef.current) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setRemoveKeyBusyId(null);
+      releaseBusyAction();
     }
   };
 
@@ -617,12 +808,17 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   };
 
   const doUninstall = async (server: McpMarketplaceServerLike) => {
-    if (!botId) return;
-    setBusyId(server.id);
+    const targetBotId = botId;
+    if (!targetBotId || activeBotIdRef.current !== targetBotId) return;
+    const isCurrentBot = () =>
+      mountedRef.current && activeBotIdRef.current === targetBotId;
+    const releaseBusyAction = beginBusyAction(mcpBusyKey(targetBotId, server.id));
+    if (!releaseBusyAction) return;
     setError('');
     setNotice('');
     try {
-      await window.openBot.uninstallMcpServer(server.id, botId);
+      await window.openBot.uninstallMcpServer(server.id, targetBotId);
+      if (!isCurrentBot()) return;
       setInstalled((prev) => prev.filter((c) => c.name !== server.id));
       setNextSteps((prev) => {
         const next = { ...prev };
@@ -631,9 +827,9 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       });
       setNotice(t('mcp.uninstalledOk', { name: server.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('mcp.loadError'));
+      if (isCurrentBot()) setError(e instanceof Error ? e.message : t('mcp.loadError'));
     } finally {
-      setBusyId(null);
+      releaseBusyAction();
     }
   };
 
@@ -646,41 +842,54 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
   // pattern) so the renderer test can tell loading apart from empty.
   if (loading && botId) {
     return (
-      <div className="panel">
-        <button className="btn secondary" onClick={onBack}>{t('mcp.back')}</button>
-        <h2>{t('mcp.title')}</h2>
+      <main className="panel mcp-marketplace-view" data-testid="mcp-marketplace-view" aria-labelledby="mcp-marketplace-title">
+        <button className="btn secondary mcp-marketplace-back" onClick={onBack}>{t('mcp.back')}</button>
+        <h2
+          id="mcp-marketplace-title" className="mcp-marketplace-title"
+          style={{ fontSize: compactViewport ? '17px' : 'clamp(20px, 2vw, 28px)', letterSpacing: compactViewport ? '-0.02em' : '-0.025em' }}
+        >{t('mcp.title')}</h2>
         <p className="hint" data-testid="mcp-marketplace-loading">{t('mcp.loading')}</p>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('mcp.back')}</button>
-      <h2>{t('mcp.title')}</h2>
+    <main className="panel mcp-marketplace-view" data-testid="mcp-marketplace-view" aria-labelledby="mcp-marketplace-title">
+      <button className="btn secondary mcp-marketplace-back" onClick={onBack}>{t('mcp.back')}</button>
+      <h2
+          id="mcp-marketplace-title" className="mcp-marketplace-title"
+          style={{ fontSize: compactViewport ? '17px' : 'clamp(20px, 2vw, 28px)', letterSpacing: compactViewport ? '-0.02em' : '-0.025em' }}
+        >{t('mcp.title')}</h2>
       {/* v0.89a (Marketplace v2): MCP servers / Plugins tabs. */}
-      <div className="row" role="tablist" aria-label={t('mcp.title')}>
+      <div className="row mcp-marketplace-tabs" role="tablist" aria-label={t('mcp.title')}>
         <button
+          id="mcp-marketplace-tab-mcp"
           type="button"
           role="tab"
           aria-selected={tab === 'mcp'}
+          aria-controls="mcp-marketplace-panel-mcp"
+          tabIndex={tab === 'mcp' ? 0 : -1}
           className={tab === 'mcp' ? 'btn' : 'btn secondary'}
           onClick={() => setTab('mcp')}
+          onKeyDown={handleMarketplaceTabKeyDown}
         >
           {t('mcp.mcpTab')}
         </button>
         <button
+          id="mcp-marketplace-tab-plugins"
           type="button"
           role="tab"
           aria-selected={tab === 'plugins'}
+          aria-controls="mcp-marketplace-panel-plugins"
+          tabIndex={tab === 'plugins' ? 0 : -1}
           className={tab === 'plugins' ? 'btn' : 'btn secondary'}
           onClick={() => setTab('plugins')}
+          onKeyDown={handleMarketplaceTabKeyDown}
         >
           {t('mcp.pluginsTab')}
         </button>
       </div>
-      {botId && <p className="hint">{t('mcp.forBot', { name: botId })}</p>}
-      {!botId && tab === 'mcp' && <p className="empty">{t('mcp.selectBotFirst')}</p>}
+      {botId && botName?.trim() && <p className="hint">{t('mcp.forBot', { name: botName.trim() })}</p>}
       {/* v0.68c: a load/install/uninstall error shows a Retry button
           that reloads the list (same load() the view mounts with),
           instead of leaving a bare error line with no way forward. */}
@@ -699,7 +908,15 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       )}
       {notice && <p className="success">{notice}</p>}
 
-      {tab === 'mcp' && botId && (
+      <div
+        id="mcp-marketplace-panel-mcp"
+        className="mcp-marketplace-tabpanel"
+        role="tabpanel"
+        aria-labelledby="mcp-marketplace-tab-mcp"
+        tabIndex={0}
+        hidden={tab !== 'mcp'}
+      >
+      {botId ? (
         <>
       {/* v0.89a (Marketplace v2): remote catalog (https, allowlisted host). */}
       <h3>{t('mcp.remoteCatalogTitle')}</h3>
@@ -723,9 +940,10 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       </div>
       <p className="hint">{t('mcp.remoteCatalogHint')}</p>
 
-      <h3>{t('mcp.availableTitle')}</h3>
+      <h3 className="mcp-marketplace-section-title">{t('mcp.availableTitle')}</h3>
       <input
         type="search"
+        className="mcp-marketplace-search"
         data-testid="mcp-marketplace-search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -733,7 +951,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         aria-label={t('mcp.searchPlaceholder')}
         style={{ width: '100%', marginBottom: 8 }}
       />
-      <div className="row wrap" role="group" aria-label={t('mcp.filterByTag')}>
+      <div className="row wrap mcp-marketplace-filter-row" role="group" aria-label={t('mcp.filterByTag')}>
         <button
           type="button"
           className={selectedTag === MARKETPLACE_ALL_TAGS ? 'btn' : 'btn secondary'}
@@ -758,6 +976,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
       {allServers.length > 0 && filtered.length === 0 && (
         <p className="empty">{t('mcp.noResults')}</p>
       )}
+      <div className="mcp-marketplace-grid" data-testid="mcp-marketplace-catalog">
       {filtered.map((server) => {
         const installedNow = isInstalled(server);
         const steps = nextSteps[server.id] ?? [];
@@ -766,8 +985,8 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
         const probing = toolsLoadingId === server.id;
         const updateInfo = updateOf(server);
         return (
-          <div key={server.id} className="card">
-            <h3>
+          <div key={server.id} className="card mcp-marketplace-card" data-testid="mcp-marketplace-card">
+            <h3 className="mcp-marketplace-card__title">
               {server.name}{' '}
               <span className="badge">{server.transport}</span>{' '}
               {server.version && server.version !== '0.0.0' && (
@@ -780,7 +999,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                 </span>
               )}
             </h3>
-            <p>{server.description}</p>
+            <p className="mcp-marketplace-card__description">{server.description}</p>
             {server.changelog && (
               <p className="hint">{t('mcp.changelog', { text: server.changelog })}</p>
             )}
@@ -805,7 +1024,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               <p className="hint">🔑 {t('mcp.needsKey', { description: server.needsKey })}</p>
             )}
             {!installedNow && server.command && (
-              <div className="field" style={{ marginTop: 8 }}>
+              <div className="field mcp-marketplace-card__args">
                 <label htmlFor={`mcp-args-${server.id}`}>{t('mcp.argsLabel')}</label>
                 <textarea
                   id={`mcp-args-${server.id}`}
@@ -820,16 +1039,16 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                 <p className="hint">{t('mcp.argsHint')}</p>
               </div>
             )}
-            <div className="row wrap">
+            <div className="row wrap mcp-marketplace-card__tags">
               {server.tags.map((tag) => (
                 <span key={tag} className="badge">{tag}</span>
               ))}
             </div>
-            <div className="row" style={{ marginTop: 8 }}>
+            <div className="row mcp-marketplace-card__actions">
               {installedNow ? (
                 <button
                   className="btn secondary"
-                  disabled={busyId === server.id}
+                  disabled={isBusyAction(mcpBusyKey(botId ?? '', server.id))}
                   onClick={() => void uninstall(server)}
                 >
                   {t('mcp.uninstall')}
@@ -837,7 +1056,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               ) : (
                 <button
                   className="btn"
-                  disabled={busyId === server.id}
+                  disabled={isBusyAction(mcpBusyKey(botId ?? '', server.id))}
                   onClick={() => void install(server)}
                 >
                   {t('mcp.install')}
@@ -846,7 +1065,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               {installedNow && updateInfo?.updateAvailable && updateInfo.compatible && (
                 <button
                   className="btn"
-                  disabled={busyId === server.id}
+                  disabled={isBusyAction(mcpBusyKey(botId ?? '', server.id))}
                   onClick={() => void update(server)}
                 >
                   {t('mcp.update')}
@@ -866,7 +1085,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               </button>
             </div>
             {expanded && (
-              <div style={{ marginTop: 8 }}>
+              <div className="mcp-marketplace-card__tools">
                 <p className="hint">{t('mcp.toolsSource', { source: sourceOf(server) })}</p>
                 {probing && <p>{t('mcp.toolsLoading')}</p>}
                 {!probing && probe?.status === 'needs-key' && (
@@ -896,7 +1115,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                     {probe.tools.map((tool) => {
                       const { paramNames, required } = toolParamSummary(tool);
                       return (
-                        <div key={tool.name} className="card" style={{ marginTop: 8 }}>
+                        <div key={tool.name} className="card mcp-marketplace-tool">
                           <code>{tool.name}</code>
                           {tool.description && <p>{tool.description}</p>}
                           {paramNames.length === 0 ? (
@@ -917,7 +1136,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               </div>
             )}
             {steps.length > 0 && (
-              <div style={{ marginTop: 8 }}>
+              <div className="mcp-marketplace-card__next-steps">
                 <strong>{t('mcp.nextStepsTitle')}</strong>
                 <ol>
                   {steps.map((step, i) => (
@@ -930,15 +1149,27 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           </div>
         );
       })}
+      </div>
         </>
+      ) : (
+        <p className="empty">{t('mcp.selectBotFirst')}</p>
       )}
+      </div>
 
-      {tab === 'plugins' && (
+      <div
+        id="mcp-marketplace-panel-plugins"
+        className="mcp-marketplace-tabpanel"
+        role="tabpanel"
+        aria-labelledby="mcp-marketplace-tab-plugins"
+        tabIndex={0}
+        hidden={tab !== 'plugins'}
+      >
         <>
           <h3>{t('plugin.title')}</h3>
           <p className="hint">{t('plugin.sandboxHint')}</p>
           <input
             type="search"
+            className="mcp-marketplace-search"
             data-testid="plugin-marketplace-search"
             value={pluginQuery}
             onChange={(e) => setPluginQuery(e.target.value)}
@@ -953,7 +1184,11 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               data-testid="plugin-marketplace-source"
               type="text"
               value={pluginSource}
-              onChange={(e) => setPluginSource(e.target.value)}
+              onChange={(e) => {
+                clearPreparedPluginCandidate();
+                setPluginSource(e.target.value);
+              }}
+              disabled={pluginBusy}
               placeholder={t('plugin.sourcePlaceholder')}
               style={{ width: '100%' }}
             />
@@ -969,7 +1204,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
             </button>
           </div>
           {preparedPlugin && (
-            <div className="card" data-testid="plugin-marketplace-prepared">
+            <div className="card mcp-marketplace-card" data-testid="plugin-marketplace-prepared">
               <h3>{preparedPlugin.name} <span className="badge">v{preparedPlugin.version}</span></h3>
               <p>{preparedPlugin.description}</p>
               {preparedPlugin.author && (
@@ -979,14 +1214,15 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               <div className="row">
                 <button
                   className="btn"
-                  disabled={pluginBusy}
+                  disabled={pluginBusy || isBusyAction(pluginMutationKey(preparedPlugin.id))}
                   onClick={() => void doInstallPlugin(preparedPlugin)}
                 >
                   {t('plugin.install')}
                 </button>
                 <button
                   className="btn secondary"
-                  onClick={() => setPreparedPlugin(null)}
+                  disabled={pluginBusy}
+                    onClick={clearPreparedPluginCandidate}
                 >
                   {t('plugin.cancel')}
                 </button>
@@ -997,6 +1233,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           {plugins.length > 0 && filteredPlugins.length === 0 && (
             <p className="empty">{t('mcp.noResults')}</p>
           )}
+          <div className="mcp-marketplace-grid mcp-marketplace-plugin-grid" data-testid="mcp-marketplace-plugins">
           {filteredPlugins.map((plugin) => {
             // v0.94a: the downgrade target (null = no button) and the
             // info row that explains why when a previous version was
@@ -1004,7 +1241,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
             const downgradeTarget = downgradeTargetOf(plugin);
             const downgradeInfo = downgradeInfoById[plugin.id];
             return (
-            <div key={plugin.id} className="card">
+            <div key={plugin.id} className="card mcp-marketplace-card">
               <h3>
                 {plugin.name}{' '}
                 <span className="badge">v{plugin.version}</span>{' '}
@@ -1036,7 +1273,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                 {plugin.source && (
                   <button
                     className="btn"
-                    disabled={pluginBusy}
+                    disabled={pluginBusy || isBusyAction(pluginMutationKey(plugin.id))}
                     onClick={() => void doUpdatePlugin(plugin)}
                   >
                     {t('plugin.update')}
@@ -1046,17 +1283,17 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                   <button
                     className="btn secondary"
                     data-testid={`plugin-downgrade-${plugin.id}`}
-                    disabled={pluginBusy || downgradeBusyId === plugin.id}
+                    disabled={pluginBusy || isBusyAction(pluginMutationKey(plugin.id))}
                     onClick={() => void downgrade(plugin)}
                   >
-                    {downgradeBusyId === plugin.id
+                    {isBusyAction(pluginMutationKey(plugin.id))
                       ? t('mcp.loading')
                       : t('plugin.downgrade')}
                   </button>
                 )}
                 <button
                   className="btn secondary"
-                  disabled={pluginBusy}
+                  disabled={pluginBusy || isBusyAction(pluginMutationKey(plugin.id))}
                   onClick={() => void doUninstallPlugin(plugin)}
                 >
                   {t('plugin.uninstall')}
@@ -1065,12 +1302,13 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
             </div>
             );
           })}
+          </div>
           {/* v0.94a: trusted publisher keys (public keys only — the
               store never holds a private key, and this section never
               shows key material, only the derived keyId + label). */}
           <h3>{t('plugin.trustedKeysTitle')}</h3>
           <p className="hint">{t('plugin.trustedKeysHint')}</p>
-          <div data-testid="plugin-trusted-keys">
+          <div className="mcp-marketplace-keys-grid" data-testid="plugin-trusted-keys">
             {trustedKeysLoading && (
               <p className="hint" data-testid="plugin-trusted-keys-loading">
                 {t('plugin.trustedKeysLoading')}
@@ -1092,7 +1330,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
               <p className="empty">{t('plugin.trustedKeysEmpty')}</p>
             )}
             {trustedKeys.map((key) => (
-              <div key={key.keyId} className="card">
+              <div key={key.keyId} className="card mcp-marketplace-key-card">
                 <p>
                   <strong>{key.label ?? key.keyId}</strong>
                 </p>
@@ -1108,7 +1346,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
                   <button
                     className="btn secondary"
                     data-testid={`plugin-remove-key-${key.keyId}`}
-                    disabled={removeKeyBusyId === key.keyId}
+                    disabled={isBusyAction(`trusted-key-remove:${key.keyId}`)}
                     onClick={() => void removeTrustedKey(key)}
                   >
                     {t('plugin.removeKey')}
@@ -1154,7 +1392,7 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
             </button>
           </div>
         </>
-      )}
+      </div>
       {pendingConfirm && (
         <ConfirmModal
           title={pendingConfirm.title}
@@ -1168,6 +1406,6 @@ export default function McpMarketplaceView({ botId, onBack }: Props) {
           }}
         />
       )}
-    </div>
+    </main>
   );
 }

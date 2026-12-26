@@ -15,8 +15,9 @@ on:
 permissions:
   contents: read
 
+# Scope cancellation to the exact source SHA; old-head retries must not cancel new-head packaging.
 concurrency:
-  group: packaged-electron-runtime-smoke-${{ github.ref }}
+  group: packaged-electron-runtime-smoke-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 jobs:

@@ -26,6 +26,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -88,7 +89,7 @@ const REGISTRY = {
       args: ['-y', '@modelcontextprotocol/server-brave-search'],
       needsKey:
         'BRAVE_API_KEY — a Brave Search API key (get one at https://brave.com/search/api/); set it as the BRAVE_API_KEY environment variable for this server in .open-bot/mcp.json',
-      tags: ['web', 'search'],
+      tags: ['web', 'search', 'official'],
     },
   ],
 };
@@ -203,32 +204,6 @@ async function connectCdp() {
   throw new Error('React did not mount in the app window within 30s');
 }
 
-function waitForExit(proc, timeoutMs) {
-  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const onExit = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    const timer = setTimeout(() => {
-      proc.removeListener('exit', onExit);
-      resolve(false);
-    }, timeoutMs);
-    proc.once('exit', onExit);
-    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
-  });
-}
-
-function signalAppProcessTree(proc, signal) {
-  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return;
-  try {
-    if (process.platform === 'win32') process.kill(proc.pid, signal);
-    else process.kill(-proc.pid, signal);
-  } catch {
-    try { proc.kill(signal); } catch { /* process may already be gone */ }
-  }
-}
-
 async function launchApp() {
   fs.mkdirSync(cdpUserDataDir, { recursive: true });
   fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
@@ -243,8 +218,8 @@ async function launchApp() {
     '--user-data-dir=' + cdpUserDataDir,
   ], {
     cwd: APP_DIR,
-    detached: process.platform !== 'win32',
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+    detached: process.platform !== 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.once('error', (error) => {
@@ -266,11 +241,185 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
+  const pid = proc.pid;
   signalAppProcessTree(proc, 'SIGTERM');
-  if (!(await waitForExit(proc, 5_000))) {
+  let [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
     signalAppProcessTree(proc, 'SIGKILL');
-    await waitForExit(proc, 5_000);
+    [leaderExited, groupExited] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
   }
+  if (!leaderExited || !groupExited) {
+    throw new Error('Marketplace Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+      'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+      '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
+  }
+}
+
+async function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after ${JS_TIMEOUT_MS}ms`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function captureMarketplaceEvidence() {
+  if (process.env.MCP_MARKETPLACE_EVIDENCE !== '1') return;
+  const artifactsDir = path.join(REPO, 'artifacts', 'ui-acceptance', 'mcp-marketplace');
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  await cdpCall('Page.enable');
+
+  const capture = async ({ width, height, mobile, filename }) => {
+    await cdpCall('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile,
+    });
+    if (mobile) {
+      await waitFor(
+        `!!document.querySelector('[data-testid="sidebar"].collapsed')`,
+        5_000,
+        'responsive sidebar to collapse at the phone viewport',
+      );
+    } else {
+      await sleep(250);
+    }
+    const layout = await evalJs(`(() => {
+      const root = document.querySelector('[data-testid="mcp-marketplace-view"]');
+      const grid = document.querySelector('[data-testid="mcp-marketplace-catalog"]');
+      const sidebar = document.querySelector('[data-testid="sidebar"]');
+      const sidebarBounds = sidebar?.getBoundingClientRect();
+      const tabList = root?.querySelector('[role="tablist"]');
+      const tabButton = tabList?.querySelector('[role="tab"]');
+      const tabListBounds = tabList?.getBoundingClientRect();
+      const tabButtonBounds = tabButton?.getBoundingClientRect();
+      const bounds = root?.getBoundingClientRect();
+      const overflowNodes = root && bounds
+        ? [...root.querySelectorAll('*')].map((el) => {
+            const rect = el.getBoundingClientRect();
+            return {
+              tag: el.tagName,
+              className: typeof el.className === 'string' ? el.className : '',
+              left: Math.round(rect.left),
+              right: Math.round(rect.right),
+              width: Math.round(rect.width),
+              scrollWidth: el.scrollWidth,
+              clientWidth: el.clientWidth,
+            };
+          }).filter((el) => el.right > bounds.right + 1 || el.scrollWidth > el.clientWidth + 1).slice(0, 12)
+        : [];
+      return {
+        viewportWidth: window.innerWidth,
+        rootTag: root?.tagName ?? null,
+        mainCount: document.querySelectorAll('main').length,
+        sidebarWidth: Math.round(sidebarBounds?.width ?? 0),
+        sidebarHeight: Math.round(sidebarBounds?.height ?? 0),
+        sidebarCollapsed: sidebar?.classList.contains('collapsed') ?? false,
+        sidebarExpanded: sidebar?.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true',
+        rootWidth: root?.clientWidth ?? 0,
+        rootScrollWidth: root?.scrollWidth ?? 0,
+        catalogWidth: grid?.clientWidth ?? 0,
+        catalogScrollWidth: grid?.scrollWidth ?? 0,
+        serverCardCount: root?.querySelectorAll('[data-testid="mcp-marketplace-card"]').length ?? 0,
+        serverCardNames: [...(root?.querySelectorAll('[data-testid="mcp-marketplace-card"] h3') ?? [])]
+          .map((title) => title.firstChild?.textContent?.trim() ?? ''),
+        visibleTitle: root?.querySelector('h2')?.textContent.trim() ?? '',
+         titleWidth: root?.querySelector('h2')?.clientWidth ?? 0,
+         titleScrollWidth: root?.querySelector('h2')?.scrollWidth ?? 0,
+         titleFontSize: root?.querySelector('h2') ? getComputedStyle(root.querySelector('h2')).fontSize : 'missing',
+         tabLabelOverflow: [...(root?.querySelectorAll('[role="tab"]') ?? [])].some((tab) => tab.scrollWidth > tab.clientWidth + 1),
+        tabListHeight: Math.round(tabListBounds?.height ?? 0),
+        tabButtonHeight: Math.round(tabButtonBounds?.height ?? 0),
+        tabCount: root?.querySelectorAll('[role="tab"]').length ?? 0,
+        overflowNodes,
+      };
+    })()`);
+    assert.ok(layout.rootWidth > 0, 'marketplace root is present in the evidence capture');
+    assert.equal(layout.rootTag, 'MAIN', 'Marketplace is exposed as the primary main landmark');
+    assert.equal(layout.mainCount, 1, 'Marketplace exposes exactly one main landmark');
+    if (mobile) {
+      assert.ok(
+        layout.sidebarCollapsed && layout.sidebarHeight <= 72,
+        `phone Workbench sidebar collapses to its compact top rail: ${JSON.stringify(layout)}`,
+      );
+      assert.ok(
+        layout.rootWidth >= width - 32,
+        `phone Marketplace retains a near-full-width content area: ${JSON.stringify(layout)}`,
+      );
+    }
+    assert.equal(layout.serverCardCount, 2, 'the production catalogue capture shows the two official reference servers');
+    assert.deepEqual(layout.serverCardNames, ['Memory', 'Brave Search'], 'test-only Fake Tools fixture stays out of customer-facing screenshots');
+    assert.ok(layout.tabCount === 2, 'MCP and Plugins tabs remain available');
+    assert.ok(
+      layout.tabListHeight >= 44 && layout.tabButtonHeight >= 36,
+      `tab list and its hit targets retain usable height at ${width}px: ${JSON.stringify(layout)}`,
+    );
+     assert.ok(layout.titleWidth > 0 && layout.titleScrollWidth <= layout.titleWidth + 1, `route title fits without clipping or breaking a word at ${width}px: ${JSON.stringify(layout)}`);
+     assert.ok(width > 600 || Number.parseFloat(layout.titleFontSize) <= 18, `phone title uses the compact size: ${JSON.stringify(layout)}`);
+     assert.equal(layout.tabLabelOverflow, false, 'tab labels fit their own hit targets; the tab strip may scroll');
+    assert.ok(
+      layout.rootScrollWidth <= layout.rootWidth + 1,
+      `marketplace route does not overflow horizontally at ${width}px: ${JSON.stringify(layout)}`,
+    );
+    assert.ok(
+      layout.catalogScrollWidth <= layout.catalogWidth + 1,
+      `catalog grid does not overflow horizontally at ${width}px: ${JSON.stringify(layout)}`,
+    );
+    const image = await cdpCall('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(artifactsDir, filename), Buffer.from(image.data, 'base64'));
+    return { ...layout, file: filename, viewportHeight: height };
+  };
+
+  const desktop = await capture({
+    width: 1440,
+    height: 900,
+    mobile: false,
+    filename: 'mcp-marketplace-desktop-1440x900.png',
+  });
+  const mobile = await capture({
+    width: 390,
+    height: 844,
+    mobile: true,
+    filename: 'mcp-marketplace-mobile-390x844.png',
+  });
+  await cdpCall('Emulation.clearDeviceMetricsOverride');
+  const manifest = {
+    revision: process.env.MCP_MARKETPLACE_HEAD_SHA || null,
+    route: 'MCP Marketplace',
+    captures: { desktop, mobile },
+    assertions: {
+      serverCardsPresent: desktop.serverCardCount === 2 && mobile.serverCardCount === 2,
+      fixtureExcludedFromEvidence: !desktop.serverCardNames.includes('Fake Tools') && !mobile.serverCardNames.includes('Fake Tools'),
+      noHorizontalOverflow: desktop.rootScrollWidth <= desktop.rootWidth + 1
+        && desktop.catalogScrollWidth <= desktop.catalogWidth + 1
+        && mobile.rootScrollWidth <= mobile.rootWidth + 1
+        && mobile.catalogScrollWidth <= mobile.catalogWidth + 1,
+      phoneSidebarResponsive: mobile.sidebarCollapsed && mobile.sidebarHeight <= 72
+        && mobile.rootWidth >= mobile.viewportWidth - 32,
+      tabTargetsUsable: desktop.tabListHeight >= 44 && desktop.tabButtonHeight >= 36
+        && mobile.tabListHeight >= 44 && mobile.tabButtonHeight >= 36,
+    },
+  };
+  fs.writeFileSync(
+    path.join(artifactsDir, 'mcp-marketplace-evidence.json'),
+    JSON.stringify(manifest, null, 2),
+    'utf8',
+  );
 }
 
 async function waitFor(expression, timeoutMs, label) {
@@ -331,13 +480,23 @@ test('smoke: marketplace search + tag filter + View tools on a fake server', { s
     'chat to appear after sample-bot creation',
   );
 
-  // Open MCP marketplace from the nav menu.
-  assert.equal(await evalJs(`(() => { const details = document.querySelector('[data-testid="workspace-tools"]'); const summary = details?.querySelector('summary'); if (!details || !summary) return false; if (!details.open) summary.click(); return true; })()`), true, 'opening the native tools disclosure');
-  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'nav dropdown to open');
+  // Open MCP marketplace from the Workbench's native tools disclosure.
+  assert.equal(
+    await evalJs(`(() => {
+      const details = document.querySelector('[data-testid="workspace-tools"]');
+      const summary = details?.querySelector('summary');
+      if (!details || !summary) return false;
+      if (!details.open) summary.click();
+      return true;
+    })()`),
+    true,
+    'opening the Workbench tools disclosure',
+  );
+  await waitFor(`!!document.querySelector('[data-testid="workspace-nav-scroll"]')`, 10_000, 'tools navigation to be available');
   assert.equal(
     await evalJs(`(() => { const b = document.querySelector('[data-nav-key="mcp"]'); if (!b) return false; b.click(); return true; })()`),
     true,
-    'picking MCP marketplace in the menu',
+    'picking MCP marketplace in the Workbench tools menu',
   );
   await waitFor(`document.body.textContent.includes('Fake Tools')`, 15_000, 'fake server to list');
 
@@ -397,4 +556,57 @@ test('smoke: marketplace search + tag filter + View tools on a fake server', { s
     20_000,
     'needs-key state to appear for Brave Search',
   );
+  // The fake server has served its purpose: probe behavior is verified above.
+  // Capture a clean catalogue with official reference entries only; never leak
+  // runner-local paths from the test fixture into product screenshots.
+  assert.equal(
+    await evalJs(`(() => {
+      const card = [...document.querySelectorAll('.mcp-marketplace-card')]
+        .find((item) => item.textContent.includes('Brave Search'));
+      const button = [...(card?.querySelectorAll('button') ?? [])]
+        .find((item) => item.textContent.includes('tools'));
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`),
+    true,
+    'closing the needs-key inspector before visual capture',
+  );
+  await waitFor('!document.querySelector(".mcp-marketplace-card__tools")', 5_000,
+    'all probe inspectors to close before visual capture');
+  assert.equal(await clickButtonByText('official'), true, 'filter the screenshot to official reference servers');
+  await waitFor(`(() => {
+    const cards = [...document.querySelectorAll('[data-testid="mcp-marketplace-card"] h3')]
+      .map((title) => title.firstChild?.textContent?.trim() ?? '');
+    return cards.length === 2 && cards.includes('Memory') && cards.includes('Brave Search')
+      && !document.body.textContent.includes('Fake Tools');
+  })()`, 10_000, 'official Memory and Brave Search cards to become the clean capture set');
+  await captureMarketplaceEvidence();
+
+  const pressMarketplaceTabKey = async (tabId, key) => evalJs(`(() => {
+    const tab = document.getElementById(${JSON.stringify(tabId)});
+    if (!tab) return false;
+    tab.focus();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }));
+    return true;
+  })()`);
+  const selectedTabState = (tabId) => `(() => {
+    const tab = document.getElementById(${JSON.stringify(tabId)});
+    const panel = tab && document.getElementById(tab.getAttribute('aria-controls'));
+    const other = document.getElementById(${JSON.stringify('mcp-marketplace-tab-mcp')}) === tab
+      ? document.getElementById('mcp-marketplace-tab-plugins')
+      : document.getElementById('mcp-marketplace-tab-mcp');
+    return !!tab && document.activeElement === tab && tab.getAttribute('aria-selected') === 'true'
+      && tab.tabIndex === 0 && !!panel && panel.getAttribute('aria-labelledby') === tab.id
+      && !panel.hidden && !!other && other.tabIndex === -1 && other.getAttribute('aria-selected') === 'false';
+  })()`;
+
+  assert.equal(await pressMarketplaceTabKey('mcp-marketplace-tab-mcp', 'ArrowRight'), true, 'ArrowRight starts from the MCP tab');
+  await waitFor(selectedTabState('mcp-marketplace-tab-plugins'), 5_000, 'ArrowRight selects and focuses Plugins with its panel linked');
+  assert.equal(await pressMarketplaceTabKey('mcp-marketplace-tab-plugins', 'ArrowLeft'), true, 'ArrowLeft starts from Plugins');
+  await waitFor(selectedTabState('mcp-marketplace-tab-mcp'), 5_000, 'ArrowLeft returns focus and selection to MCP');
+  assert.equal(await pressMarketplaceTabKey('mcp-marketplace-tab-mcp', 'End'), true, 'End starts from MCP');
+  await waitFor(selectedTabState('mcp-marketplace-tab-plugins'), 5_000, 'End moves focus and selection to the final tab');
+  assert.equal(await pressMarketplaceTabKey('mcp-marketplace-tab-plugins', 'Home'), true, 'Home starts from Plugins');
+  await waitFor(selectedTabState('mcp-marketplace-tab-mcp'), 5_000, 'Home returns focus and selection to the first tab');
 });

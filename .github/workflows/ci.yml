@@ -8,10 +8,10 @@ name: CI
 permissions:
   contents: read
 
-# Supersede older code-validation runs only for the same workflow, event and ref.
-# PR metadata edits do not change source and must not cancel an active full-suite run.
+# Supersede only runs for the same workflow, event, ref AND source SHA.
+# A late retry from an older PR head must never cancel checks for a newer exact head.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 on:
@@ -82,9 +82,9 @@ jobs:
         run: bash .github/scripts/generate-office-test-fixtures.sh
 
       # Node's native shard selection splits test files, not estimated runtime.
-      # Some CLI end-to-end test files spawn the built CLI several times; under CI
-      # CPU contention they legitimately exceed Node's short default test budget.
-      # Bound each test at five minutes (also matching the CLI subprocess cap) while
+      # Some CLI end-to-end files spawn the built CLI several times; under CI CPU
+      # contention they can outlast a short default file/test timeout.
+      # Bound each test at five minutes (matching the CLI subprocess cap) while
       # retaining the 330-minute job cap and all full-suite/platform coverage.
       - name: Test (Linux, under xvfb, eight file shards)
         run: >-

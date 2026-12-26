@@ -1353,6 +1353,7 @@ export interface OpenBotApi {
     source: { kind: string; url?: string; path?: string },
     opts?: { allowUnsigned?: boolean },
   ) => Promise<unknown>;
+  discardPreparedPluginInstall: (stagingId: string) => Promise<boolean>;
   installPluginMarketplace: (stagingId: string, opts?: { allowUnsigned?: boolean }) => Promise<unknown>;
   updatePluginMarketplace: (stagingId: string, opts?: { allowUnsigned?: boolean }) => Promise<unknown>;
   uninstallPluginMarketplace: (id: string) => Promise<unknown>;
@@ -2639,6 +2640,8 @@ const openBot: OpenBotApi = {
   searchPluginMarketplace: (query) => ipcRenderer.invoke('plugin-marketplace:search', { query }),
   preparePluginInstall: (source, opts) =>
     ipcRenderer.invoke('plugin-marketplace:prepare', { source, allowUnsigned: opts?.allowUnsigned === true }),
+  discardPreparedPluginInstall: (stagingId) =>
+    ipcRenderer.invoke('plugin-marketplace:discard-prepared', { stagingId }),
   installPluginMarketplace: (stagingId, opts) =>
     ipcRenderer.invoke('plugin-marketplace:install', { stagingId, allowUnsigned: opts?.allowUnsigned === true }),
   updatePluginMarketplace: (stagingId, opts) =>

@@ -33,6 +33,31 @@ test('CDP helper treats missing or transiently locked files as retryable', async
   }
 });
 
+test('CDP helper recovers the assigned loopback endpoint from Electron stderr when ActivePort is absent or partial', async (t) => {
+  const dir = await withProfile(t);
+  const output = '[electron] DevTools listening on ws://127.0.0.1:43127/devtools/browser/test-id';
+  assert.equal(readDevToolsPort(dir, undefined, output), 43127, 'missing ActivePort can use the child-owned loopback endpoint');
+  await writeFile(path.join(dir, 'DevToolsActivePort'), '43127' + String.fromCharCode(10), 'utf8');
+  assert.equal(readDevToolsPort(dir, undefined, output), 43127, 'a partial ActivePort remains retryable while the child endpoint is live');
+
+  for (const invalidOutput of [
+    'DevTools listening on ws://localhost:43127/devtools/browser/test-id',
+    'DevTools listening on ws://0.0.0.0:43127/devtools/browser/test-id',
+    'DevTools listening on http://127.0.0.1:43127/devtools/browser/test-id',
+    'DevTools listening on ws://127.0.0.1:0/devtools/browser/test-id',
+    'DevTools listening on ws://127.0.0.1:65536/devtools/browser/test-id',
+  ]) {
+    assert.equal(readDevToolsPort(dir, () => { const error = Object.assign(new Error('missing'), { code: 'ENOENT' }); throw error; }, invalidOutput), null);
+  }
+});
+
+test('Connected Apps renderer smoke uses the child-owned loopback endpoint fallback without skipping page discovery', () => {
+  const source = readFileSync(path.join(repoRoot, 'tests/connected-apps-v067b-renderer.test.mjs'), 'utf8');
+  assert.ok(source.includes('readDevToolsPort(cdpUserDataDir, undefined, childStderr)'));
+  assert.ok(source.includes("target.type === 'page' && target.url.includes('harness.html')"));
+  assert.match(source, /typeof window[.]__mountConnectedApps === .*function/, 'smoke probes the Connected Apps mount function');
+});
+
 test('CDP helper retries partial files but fails closed on permanent IO errors and malformed contents', async (t) => {
   const dir = await withProfile(t);
   const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });

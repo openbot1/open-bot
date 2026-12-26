@@ -5498,6 +5498,21 @@ function registerIpc(): void {
     },
   );
 
+    // A user can reject a staged candidate or edit its source before approval.
+  // Release its temporary download/extraction tree instead of keeping it in the
+  // in-memory staging map until process exit.
+  registerMainWindowIpcHandler(
+    'plugin-marketplace:discard-prepared',
+    (_event: unknown, payload: { stagingId: unknown }) => {
+      const stagingId = requireString(payload?.stagingId, 'stagingId');
+      const prepared = pluginInstallStaging.get(stagingId);
+      if (!prepared) return false;
+      pluginInstallStaging.delete(stagingId);
+      discardPreparedPlugin(prepared);
+      return true;
+    },
+  );
+
   registerMainWindowIpcHandler(
     'plugin-marketplace:install',
     (_event: unknown, payload: { stagingId: string; allowUnsigned?: unknown }) => {

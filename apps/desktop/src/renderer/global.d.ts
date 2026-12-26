@@ -454,6 +454,7 @@ export interface OpenBotApi {
     url?: string;
     path?: string;
   }): Promise<PreparedPluginLike>;
+  discardPreparedPluginInstall(stagingId: string): Promise<boolean>;
   installPluginMarketplace(stagingId: string): Promise<unknown>;
   updatePluginMarketplace(stagingId: string): Promise<unknown>;
   uninstallPluginMarketplace(id: string): Promise<boolean>;
