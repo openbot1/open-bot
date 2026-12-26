@@ -624,7 +624,7 @@ export default function AgentTeamsV3View({ onBack }: Props) {
                       {pane.currentTaskTitle && <p className="teams-v3-pane-task">{pane.currentTaskTitle}</p>}
                       {pane.logLines.length > 0 ? (
                         <pre tabIndex={0} aria-label={pane.name + ' ' + t('teamsV3.panes') + ' log'}>
-                          {pane.logLines.slice(-5).map((line) => line.line).join('\n')}
+                          {pane.logLines.slice(-5).map((line) => String(redactRunReplayValue(line.line))).join('\n')}
                         </pre>
                       ) : (
                         <p className="teams-v3-pane-empty">{t('teamsV3.emptyPaneLog')}</p>

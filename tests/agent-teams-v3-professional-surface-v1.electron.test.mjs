@@ -201,6 +201,10 @@ test('Agent Teams v3 supports keyboard team switching and fits desktop and mobil
     '会话标识已隐藏',
   ].includes(sessionDisplay.value), 'background session identifier uses localized redaction copy: ' + String(sessionDisplay.value));
   assert.equal(sessionDisplay.rawIdVisible, false, 'raw background session identifier never appears in visible page text');
+  const paneLogDisplay = await evaluate('(() => { const pre=document.querySelector(".teams-v3-pane pre"); const text=pre?.textContent??""; const body=document.body.textContent??""; return { text, rawBearerVisible:body.includes("pane-secret-fixture-2026"), rawGitHubTokenVisible:body.includes("ghp_abcdefghijklmnopqrstuvwxyz123456") }; })()');
+  assert.ok(paneLogDisplay.text.includes('<redacted>'), 'pane log credential is replaced by the shared redaction marker');
+  assert.equal(paneLogDisplay.rawBearerVisible, false, 'raw bearer fixture secret never appears in the rendered document');
+  assert.equal(paneLogDisplay.rawGitHubTokenVisible, false, 'raw GitHub token fixture never appears in the rendered document');
   assert.equal(await evaluate('(() => { const tabs=[...document.querySelectorAll("[data-testid=teams-v3-team-tab]")]; const target=tabs[1]; if(!target)return false; target.click(); return true; })()'), true);
   await waitFor('document.querySelectorAll("[data-testid=teams-v3-team-tab]")[1]?.getAttribute("aria-selected")==="true"', 'select second team');
   assert.equal(await evaluate('document.querySelector("[data-testid=teams-v3-team-panel] h3")?.textContent'), 'Documentation review');

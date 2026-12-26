@@ -30,7 +30,7 @@ const first: TeamV3Dashboard = {
   ],
   paneGrid: { rows: 2, cols: 2 },
   panes: [
-    { teammateId: 'lead-1', name: 'Orchestrator', role: 'lead', status: 'working', row: 0, col: 0, currentTaskTitle: 'Coordinate the final review', logLines: [{ at: stamp, line: 'Reviewing exact-head CI and open gates.' }, { at: stamp + 60_000, line: 'Waiting for independent accessibility acceptance.' }], focused: true, updatedAt: stamp + 60_000 },
+    { teammateId: 'lead-1', name: 'Orchestrator', role: 'lead', status: 'working', row: 0, col: 0, currentTaskTitle: 'Coordinate the final review', logLines: [{ at: stamp, line: 'Reviewing exact-head CI and open gates.' }, { at: stamp + 60_000, line: 'Debug output: Authorization: Bearer pane-secret-fixture-2026 ghp_abcdefghijklmnopqrstuvwxyz123456' }], focused: true, updatedAt: stamp + 60_000 },
     { teammateId: 'worker-1', name: 'Build verifier', role: 'teammate', status: 'working', row: 0, col: 1, currentTaskTitle: 'Validate packaged Electron startup', logLines: [{ at: stamp, line: 'Linux package launch: passed.' }, { at: stamp + 60_000, line: 'Windows package launch: passed.' }], focused: false, updatedAt: stamp + 60_000 },
     { teammateId: 'worker-2', name: 'Accessibility reviewer', role: 'teammate', status: 'idle', row: 1, col: 0, currentTaskTitle: undefined, logLines: [], focused: false, updatedAt: stamp },
   ],
