@@ -68,10 +68,11 @@ function migrateLegacyFormerTeammateHistory(team: AgentTeamV109): AgentTeamV109 
   // Mailbox writes in the legacy service validated both participants against
   // the live roster. A missing participant in a pre-tombstone file therefore
   // represents a former teammate. Prefer the exact retained removal event;
-  // when that event has rolled out of the bounded 1,000-entry audit log, use
-  // the latest surviving mailbox timestamp as a conservative validation
-  // cutoff. This keeps valid legacy history readable without accepting any
-  // malformed message; the next ordinary save persists the tombstone.
+  // when that event has rolled out of the bounded 1,000-entry audit log,
+  // use the oldest surviving audit timestamp as a conservative upper bound.
+  // Every retained event follows the pruned removal event; any mailbox message
+  // later than the oldest retained event cannot be proven to predate removal.
+  // The next ordinary save persists the inferred tombstone.
   const latestMailboxAtById = new Map<string, number>();
   for (const message of team.messages as unknown[]) {
     if (!isRecord(message)
@@ -100,11 +101,19 @@ function migrateLegacyFormerTeammateHistory(team: AgentTeamV109): AgentTeamV109 
     } else if (team.events.length === MAX_TEAM_EVENTS) {
       // Only a full bounded audit log can explain a missing removal event:
       // TeamService truncates older entries once the retention limit is hit.
-      // With a shorter log, an unknown mailbox participant is still rejected.
-      // The legacy writer had already verified membership when each message
-      // was created, so the latest surviving mailbox timestamp is a safe
-      // conservative cutoff for a removal event that has since been pruned.
-      formerById.set(participantId, latestMailboxAt);
+      // The first retained timestamp bounds messages that can safely be
+      // migrated; using the mailbox's own latest timestamp would accept a
+      // forged post-removal message by construction.
+      const oldestRetainedEventAt = team.events.reduce<number | undefined>((oldest, event) => {
+        if (!isRecord(event)
+          || typeof event.at !== 'number'
+          || !Number.isFinite(event.at)
+          || event.at < 0) return oldest;
+        return oldest === undefined ? event.at : Math.min(oldest, event.at);
+      }, undefined);
+      if (oldestRetainedEventAt !== undefined) {
+        formerById.set(participantId, oldestRetainedEventAt);
+      }
     }
   }
 

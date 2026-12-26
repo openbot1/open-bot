@@ -786,27 +786,43 @@ test('store load: legacy removed-mailbox history migrates with or without a reta
 
   // The audit is bounded to 1,000 entries. Only at the cap can the removal
   // event legitimately have rolled off while the mailbox still retains
-  // messages. Infer the cutoff from the latest remaining mailbox timestamp.
-  const retainedEvents = shortAudit.events;
+  // messages. Model the retained window as events strictly after removal;
+  // infer a conservative cutoff from its oldest timestamp, not mailbox data.
+  const firstRetainedAt = removedAt + 10;
   const cappedAudit = {
     ...shortAudit,
-    events: [
-      ...retainedEvents,
-      ...Array.from({ length: 1000 - retainedEvents.length }, (_, index) => ({
-        at: removedAt,
-        type: 'message-sent',
-        message: 'retained audit entry ' + index,
-        teammateId: leadId,
-      })),
-    ],
+    events: Array.from({ length: 1000 }, (_, index) => ({
+      at: firstRetainedAt + index,
+      type: 'message-sent',
+      message: 'retained audit entry ' + index,
+      teammateId: leadId,
+    })),
   };
   assert.equal(cappedAudit.events.length, 1000);
   store.save([cappedAudit]);
   const withoutEventAfterPruning = store.load();
   assert.equal(withoutEventAfterPruning.loadError, undefined);
-  assert.deepEqual(withoutEventAfterPruning.teams[0].formerTeammates, [{ id: worker.id, removedAt: sentAt + 1 }]);
+  assert.deepEqual(withoutEventAfterPruning.teams[0].formerTeammates, [{ id: worker.id, removedAt: firstRetainedAt }]);
   assert.equal(withoutEventAfterPruning.teams[0].messages.length, 2);
   assert.equal(withoutEventAfterPruning.teams[0].messages[0].body, 'Legacy mailbox history from former worker');
+
+  // A forged message later than the retained audit window cannot be migrated
+  // as legacy history for a teammate whose removal event has been pruned.
+  const lateAfterPruning = {
+    ...cappedAudit,
+    messages: [
+      ...cappedAudit.messages,
+      {
+        ...cappedAudit.messages[0],
+        id: 'legacy-message-after-pruned-removal',
+        createdAt: firstRetainedAt + 1,
+      },
+    ],
+  };
+  store.save([lateAfterPruning]);
+  const rejectedLate = store.load();
+  assert.deepEqual(rejectedLate.teams, []);
+  assert.match(rejectedLate.loadError ?? '', /được gửi sau khi sender đã rời team/);
 
   // Malformed legacy mailbox entries remain fail-closed even when a tombstone
   // could otherwise be inferred from a full, retained audit log.
