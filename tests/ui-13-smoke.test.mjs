@@ -233,7 +233,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'persistent Enter / Shift+Enter guidance to render below the composer',
   );
   const shortcutHint = await evalJsStrict(`(() => {
-    const input = document.querySelector('.chat-input textarea');
+    const input = document.querySelector('[data-testid="chat-composer-textarea"]');
     const hint = document.querySelector('[data-testid="chat-send-shortcut-hint"]');
     return {
       visible: !!hint && hint.getClientRects().length > 0,
