@@ -109,3 +109,15 @@ test('MCP Marketplace renderer smoke uses an isolated Chromium-assigned CDP endp
   assert.equal(source.includes('CDP_PORT'), false);
   assert.equal(source.includes('process.pid % 300'), false);
 });
+
+test('packaged Electron verifier retries transient Windows profile cleanup locks', () => {
+  const source = readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
+  assert.match(source, /rmSync\(userDataDir, \{ recursive: true, force: true, maxRetries: 20, retryDelay: 250 \}\)/);
+});
+
+test('Windows packaged Electron cleanup terminates the entire process tree with bounded hidden taskkill', () => {
+  const source = readFileSync(new URL('../scripts/ci/verify-packaged-electron.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes("execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F']"));
+  assert.match(source, /timeout:\s*10_000/);
+  assert.match(source, /windowsHide:\s*true/);
+});

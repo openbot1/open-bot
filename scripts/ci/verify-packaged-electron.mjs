@@ -209,7 +209,11 @@ function signalPackagedApp(proc, signal) {
     // isolated profile open after the main process exits. Terminate the
     // complete process tree before removing the profile directory.
     try {
-      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 10_000,
+        windowsHide: true,
+      });
     } catch {
       try { proc.kill(signal); } catch { /* process tree may already be gone */ }
     }
