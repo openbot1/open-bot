@@ -1,3 +1,5 @@
+import { sanitizeRunLogString } from '@open-bot/core';
+
 export interface EvalV111ProfileSummary {
   id: string;
   label: string;
@@ -84,12 +86,14 @@ export function summarizeEvalV111ProfileCatalog(value: unknown): EvalV111Profile
 
     return {
       id: entry.id,
-      label: entry.label,
+      // Profile display fields are user-authored and may accidentally contain
+      // credentials. Redact before crossing the main/preload IPC boundary.
+      label: sanitizeRunLogString(entry.label, MAX_PROFILE_LABEL_LENGTH),
       kind: entry.kind,
-      description: entry.description,
-      provider: entry.provider,
-      model: entry.model,
-      tools,
+      description: sanitizeRunLogString(entry.description, MAX_PROFILE_DESCRIPTION_LENGTH),
+      provider: sanitizeRunLogString(entry.provider, MAX_PROFILE_PROVIDER_LENGTH),
+      model: sanitizeRunLogString(entry.model, MAX_PROFILE_MODEL_LENGTH),
+      tools: tools.map((tool) => sanitizeRunLogString(tool, MAX_PROFILE_TOOL_NAME_LENGTH)),
       turnBudget: entry.turnBudget,
       enabled: entry.enabled,
     };
