@@ -192,7 +192,14 @@ test.after(async () => {
 test('Agent Teams v3 supports keyboard team switching and fits desktop and mobile', { skip: !HAS_DISPLAY }, async () => {
   assert.ok(await evaluate('document.body.textContent.includes("Release readiness")'));
   const sessionDisplay = await evaluate('(() => { const code=document.querySelector(".teams-v3-session code"); return { value:code?.textContent??null, rawIdVisible:document.body.textContent?.includes("session-local-001")??false }; })()');
-  assert.equal(sessionDisplay.value, '<redacted>', 'background session identifier is redacted in the rendered DOM');
+  assert.ok([
+    'Session identifier redacted',
+    'Identificador de sesión oculto',
+    'Identifiant de session masqué',
+    'セッション識別子は非表示です',
+    'Đã ẩn mã định danh phiên',
+    '会话标识已隐藏',
+  ].includes(sessionDisplay.value), 'background session identifier uses localized redaction copy: ' + String(sessionDisplay.value));
   assert.equal(sessionDisplay.rawIdVisible, false, 'raw background session identifier never appears in visible page text');
   assert.equal(await evaluate('(() => { const tabs=[...document.querySelectorAll("[data-testid=teams-v3-team-tab]")]; const target=tabs[1]; if(!target)return false; target.click(); return true; })()'), true);
   await waitFor('document.querySelectorAll("[data-testid=teams-v3-team-tab]")[1]?.getAttribute("aria-selected")==="true"', 'select second team');
