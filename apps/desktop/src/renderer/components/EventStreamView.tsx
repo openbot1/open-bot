@@ -237,12 +237,13 @@ export default function EventStreamView({ onBack }: Props) {
         </section>
       )}
 
-      {loading && <p className="event-stream-feedback" role="status">{t('marketplace.loading')}</p>}
+      {loading && <p className="event-stream-feedback" role="status" aria-live="polite" aria-atomic="true">{t('marketplace.loading')}</p>}
       {error && <p className="event-stream-feedback event-stream-feedback--error" role="alert" data-testid="event-stream-error">{error}</p>}
 
+      <div className="event-stream-data" aria-busy={loading}>
       {!loading && !error && summary && (
         <section className="event-stream-overview" aria-label={t('eventStream.subtitle')} data-testid="event-stream-overview">
-          <div className="event-stream-metrics">
+          <div className="event-stream-metrics" role="status" aria-live="polite" aria-atomic="true">
             {metrics.map((metric) => (
               <article
                 key={metric.label}
@@ -367,6 +368,7 @@ export default function EventStreamView({ onBack }: Props) {
           </ol>
         </section>
       )}
+      </div>
     </main>
   );
 }
