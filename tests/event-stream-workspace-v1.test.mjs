@@ -300,6 +300,7 @@ test.after(async () => {
 test('Event Stream preserves filters and run selection, and fits real Electron desktop and phone viewports', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs('document.querySelectorAll("[data-testid=event-stream-run-chip]").length'), 3);
   assert.equal(await evalJs('document.querySelectorAll("[data-testid=event-stream-event]").length'), 13);
+  assert.equal(await evalJs('["run-stream-active-001", "run-stream-completed-002", "run-stream-paused-003"].some((id) => document.documentElement.innerHTML.includes(id))'), false, 'internal run identifiers must not appear in rendered DOM text or attributes');
   assert.equal(await evalJs('document.querySelector("[data-testid=event-stream-event]")?.getAttribute("data-event-type")'), 'run.completed', 'the newest event is presented first');
   assert.ok(await evalJs('document.querySelector("[data-testid=event-stream-view]")?.textContent.includes("Production workbench review")'));
   assert.ok(await evalJs('Array.from(document.querySelectorAll("[data-testid=event-stream-overview] .event-stream-metric__value")).some((value) => value.textContent.replace(/[^0-9]/g, "").includes("1210"))'), 'token count is rendered with locale-aware digit grouping');
@@ -309,8 +310,8 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
   assert.equal(await evalJs('(() => { const select = document.querySelector("[data-testid=event-stream-type-filter]"); select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'), true);
   await waitFor('document.querySelectorAll("[data-testid=event-stream-event]").length === 13', 8_000, 'all events after type filter reset');
 
-  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=event-stream-run-chip][data-run-id=run-stream-paused-003]"); if (!button) return false; button.click(); return true; })()'), true, 'run selection control is available');
-  await waitFor('document.querySelector("[data-testid=event-stream-run-chip][data-run-id=run-stream-paused-003]")?.getAttribute("aria-pressed") === "true" && document.querySelectorAll("[data-testid=event-stream-event]").length === 3 && [...document.querySelectorAll("[data-testid=event-stream-event]")].every((item) => item.getAttribute("data-run-id") === "run-stream-paused-003")', 8_000, 'single-run selection and pressed state');
+  assert.equal(await evalJs('(() => { const button = [...document.querySelectorAll("[data-testid=event-stream-run-chip]")].find((item) => item.textContent.includes("Paused deployment sequence")); if (!button) return false; button.click(); return true; })()'), true, 'run selection control is available');
+  await waitFor('(() => { const chip = [...document.querySelectorAll("[data-testid=event-stream-run-chip]")].find((item) => item.textContent.includes("Paused deployment sequence")); const cards = [...document.querySelectorAll("[data-testid=event-stream-event]")]; const text = cards.map((item) => item.textContent).join(" "); return chip?.getAttribute("aria-pressed") === "true" && cards.length === 3 && text.includes("Paused deployment sequence") && !text.includes("Production workbench review") && !text.includes("Completed release audit"); })()', 8_000, 'single-run selection and pressed state');
 
   assert.equal(await setInput('[data-testid="event-stream-search"]', 'Paused deployment sequence'), true);
   await waitFor('document.querySelectorAll("[data-testid=event-stream-event]").length === 1', 8_000, 'search filter');
@@ -318,8 +319,8 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
 
   assert.equal(await setInput('[data-testid="event-stream-search"]', ''), true);
   await waitFor('document.querySelectorAll("[data-testid=event-stream-event]").length === 3', 8_000, 'selected run after search reset');
-  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=event-stream-run-chip][data-run-id=run-stream-paused-003]"); if (!button) return false; button.click(); return true; })()'), true, 'selected run control remains available');
-  await waitFor('document.querySelector("[data-testid=event-stream-run-chip][data-run-id=run-stream-paused-003]")?.getAttribute("aria-pressed") === "false" && document.querySelectorAll("[data-testid=event-stream-event]").length === 13', 8_000, 'all event cards after clearing filters');
+  assert.equal(await evalJs('(() => { const button = [...document.querySelectorAll("[data-testid=event-stream-run-chip]")].find((item) => item.textContent.includes("Paused deployment sequence")); if (!button) return false; button.click(); return true; })()'), true, 'selected run control remains available');
+  await waitFor('(() => { const chip = [...document.querySelectorAll("[data-testid=event-stream-run-chip]")].find((item) => item.textContent.includes("Paused deployment sequence")); return chip?.getAttribute("aria-pressed") === "false" && document.querySelectorAll("[data-testid=event-stream-event]").length === 13; })()', 8_000, 'all event cards after clearing filters');
 
   await cdpCall('Page.enable');
   const desktop = await captureViewport({ width: 1440, height: 900, mobile: false, filename: 'event-stream-desktop-1440x900.png' });

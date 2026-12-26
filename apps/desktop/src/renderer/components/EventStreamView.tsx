@@ -222,11 +222,10 @@ export default function EventStreamView({ onBack }: Props) {
                   type="button"
                   className="event-stream-run-chip"
                   data-testid="event-stream-run-chip"
-                  data-run-id={run.runId}
                   aria-pressed={selected}
                   onClick={() => toggleRun(run.runId)}
                 >
-                  <span className="event-stream-run-chip__title">{run.title ?? run.runId.slice(0, 8)}</span>
+                  <span className="event-stream-run-chip__title">{run.title ?? t('eventStream.runs')}</span>
                   <span className="event-stream-run-chip__meta">
                     {runStatusLabel(t, run.status)} · {run.eventCount}
                   </span>
@@ -346,7 +345,6 @@ export default function EventStreamView({ onBack }: Props) {
                     className="event-stream-event"
                     data-testid="event-stream-event"
                     data-event-type={event.type}
-                    data-run-id={event.runId}
                     data-tone={tone}
                   >
                     <div className="event-stream-event__heading">
@@ -355,7 +353,6 @@ export default function EventStreamView({ onBack }: Props) {
                     </div>
                     <div className="event-stream-event__meta">
                       <span>#{event.seq}</span>
-                      <span>{event.runId.slice(0, 8)}</span>
                     </div>
                     <pre className="event-stream-event__payload">
                       <code>{eventPayloadPreview(redactRunReplayPayload(event.payload))}</code>

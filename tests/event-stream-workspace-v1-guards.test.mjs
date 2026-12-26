@@ -47,6 +47,8 @@ test('Existing read-only IPC contract, bounded result size and newest-first wind
   assert.ok(VIEW.includes('limit: 500'));
   assert.ok(VIEW.includes('events.slice(-100).reverse()'));
   assert.ok(VIEW.includes('redactRunReplayPayload(event.payload)'), 'event payloads receive the same renderer credential redaction as Run Replay');
+  assert.doesNotMatch(VIEW, /data-run-id=\{(?:run|event)\.runId\}/, 'internal run identifiers never enter DOM data attributes');
+  assert.doesNotMatch(VIEW, /run\.runId\.slice|event\.runId\.slice/, 'internal run identifiers are never shortened and displayed');
   assert.ok(VIEW.includes('eventPayloadPreview(redactRunReplayPayload(event.payload))'));
   assert.ok(VIEW.includes("t('eventStream.errorsShort')"), 'per-bucket errors remain visibly counted');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*color:\s*var\(--text\)/s, 'per-bucket error text uses the high-contrast foreground token');
