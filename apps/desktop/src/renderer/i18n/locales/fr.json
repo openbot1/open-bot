@@ -3030,6 +3030,7 @@
   "fleetConsole.saveQuota": "Enregistrer le quota",
   "fleetConsole.selectBot": "Bot",
   "fleetConsole.subtitle": "Bots, utilisateurs et quotas de cette flotte — tout en local.",
+  "fleetConsole.tabAudit": "Audit",
   "fleetConsole.tabBots": "Bots",
   "fleetConsole.tabOverview": "Vue d'ensemble",
   "fleetConsole.tabQuotas": "Quotas",

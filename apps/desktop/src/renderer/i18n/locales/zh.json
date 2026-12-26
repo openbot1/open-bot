@@ -3030,6 +3030,7 @@
   "fleetConsole.saveQuota": "保存配额",
   "fleetConsole.selectBot": "机器人",
   "fleetConsole.subtitle": "本舰队的机器人、用户与配额——全部本地运行。",
+  "fleetConsole.tabAudit": "审计",
   "fleetConsole.tabBots": "机器人",
   "fleetConsole.tabOverview": "总览",
   "fleetConsole.tabQuotas": "配额",
