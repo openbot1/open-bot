@@ -58,6 +58,11 @@ const pageExceptions = [];
 
 function evalJs(expression, timeoutMs = JS_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
+    const socket = ws;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      reject(new Error('CDP page websocket is not open'));
+      return;
+    }
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
@@ -70,20 +75,34 @@ function evalJs(expression, timeoutMs = JS_TIMEOUT_MS) {
       if (details) return reject(new Error(`evaluate threw: ${JSON.stringify(details).slice(0, 500)}`));
       resolve(m.result?.result?.value);
     });
-    ws.send(JSON.stringify({
-      id,
-      method: 'Runtime.evaluate',
-      params: { expression, awaitPromise: true, returnByValue: true },
-    }));
+    try {
+      socket.send(JSON.stringify({
+        id,
+        method: 'Runtime.evaluate',
+        params: { expression, awaitPromise: true, returnByValue: true },
+      }));
+    } catch (error) {
+      clearTimeout(timer);
+      pending.delete(id);
+      reject(error);
+    }
   });
 }
 
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
-    ws = new WebSocket(pageUrl);
-    ws.onopen = resolve;
-    ws.onerror = () => reject(new Error('CDP websocket failed to open'));
-    ws.onclose = () => {
+    const socket = new WebSocket(pageUrl);
+    ws = socket;
+    let opened = false;
+    socket.onopen = () => {
+      opened = true;
+      resolve();
+    };
+    socket.onerror = () => {
+      if (!opened) reject(new Error('CDP websocket failed to open'));
+    };
+    socket.onclose = () => {
+      if (ws === socket) ws = null;
       const childState = childExit ? JSON.stringify(childExit) : 'still-running';
       const stderrTail = childStderr.trim().slice(-2000) || '<empty>';
       for (const [id, handler] of pending) {
@@ -92,8 +111,9 @@ function attachWs(pageUrl) {
           childState + '; stderrTail=' + stderrTail } });
       }
       pending.clear();
+      if (!opened) reject(new Error('CDP page websocket closed before opening'));
     };
-    ws.onmessage = (ev) => {
+    socket.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.method === 'Runtime.exceptionThrown') {
         pageExceptions.push(JSON.stringify(m.params?.exceptionDetails ?? m).slice(0, 1000));
@@ -109,71 +129,81 @@ function attachWs(pageUrl) {
 
 async function connectCdp() {
   const deadline = Date.now() + CDP_DEADLINE_MS;
-  let pageUrl = null;
   let lastTargets = [];
   let lastFetchError = null;
+  let lastConnectionError = null;
+
+  // Chromium may publish a provisional page target and then close its first
+  // DevTools websocket while the renderer process is still starting. Keep
+  // rediscovering the current target and reconnecting until the real harness
+  // mount function responds; a timeout still fails the job.
   while (Date.now() < deadline) {
     if (childSpawnError || childExit) break;
-    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir, undefined, childStderr);
     if (port === null) {
       lastFetchError = 'DevToolsActivePort not published yet';
-    } else {
-      cdpPort = port;
+      await sleep(400);
+      continue;
+    }
+    cdpPort = port;
+
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      if (ws) {
+        const staleSocket = ws;
+        ws = null;
+        try { staleSocket.close(); } catch { /* already closed */ }
+      }
       try {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`);
         if (!response.ok) {
           lastFetchError = `HTTP ${response.status}`;
         } else {
-          const list = await response.json();
-          lastTargets = Array.isArray(list)
-            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+          const targets = await response.json();
+          lastTargets = Array.isArray(targets)
+            ? targets.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
             : [];
-          const main = Array.isArray(list)
-            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
+          const main = Array.isArray(targets)
+            ? targets.find((target) => target.type === 'page' && target.url.includes('harness.html'))
             : null;
-          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+          if (main) {
+            await attachWs(main.webSocketDebuggerUrl);
+            const socket = ws;
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+              throw new Error('CDP page websocket closed during initial attachment');
+            }
+            socket.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
+          }
         }
       } catch (error) {
-        lastFetchError = `${error.name}: ${error.message}`;
+        lastConnectionError = error instanceof Error ? error.message : String(error);
       }
     }
-    await sleep(500);
-  }
-  if (!pageUrl) {
-    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
-    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
-    throw new Error(
-      `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s; ` +
-      `port=${cdpPort ?? 'not-published'}; pid=${child?.pid ?? 'unknown'}; ` +
-      `spawnError=${childSpawnError ?? 'none'}; exit=${exit}; ` +
-      `lastFetchError=${lastFetchError ?? 'none'}; ` +
-      `targets=${JSON.stringify(lastTargets)}; stderrTail=${stderrTail}`,
-    );
-  }
-  await attachWs(pageUrl);
-  ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
-  // Keep ordinary interaction evaluations short, but allow the bundled
-  // renderer to finish a cold full-suite startup before declaring failure.
-  const mountDeadline = Date.now() + CDP_DEADLINE_MS;
-  let lastMountEvalTimeout = null;
-  while (Date.now() < mountDeadline) {
-    try {
-      const remainingMs = mountDeadline - Date.now();
-      const ok = await evalJs(
-        `typeof window.__mountConnectedApps === 'function'`,
-        Math.min(30_000, remainingMs),
-      );
-      if (ok) return;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.startsWith('CDP evaluate timed out after ')) throw error;
-      lastMountEvalTimeout = message;
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        const remainingMs = Math.max(1, deadline - Date.now());
+        const mounted = await evalJs(
+          'typeof window.__mountConnectedApps === \'function\'',
+          Math.min(5_000, remainingMs),
+        );
+        if (mounted === true) return;
+        if (mounted === false) lastConnectionError = 'harness mount function is not available yet';
+      } catch (error) {
+        lastConnectionError = error instanceof Error ? error.message : String(error);
+      }
     }
-    await sleep(500);
+    await sleep(400);
   }
+
+  const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+  const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
   throw new Error(
-    `harness did not expose __mountConnectedApps within ${CDP_DEADLINE_MS / 1000}s` +
-    (lastMountEvalTimeout ? `; last CDP timeout: ${lastMountEvalTimeout}` : ''),
+    `Connected Apps CDP did not establish a stable renderer session within ${CDP_DEADLINE_MS / 1000}s; ` +
+    `port=${cdpPort ?? 'not-published'}; pid=${child?.pid ?? 'unknown'}; ` +
+    `spawnError=${childSpawnError ?? 'none'}; exit=${exit}; ` +
+    `lastFetchError=${lastFetchError ?? 'none'}; ` +
+    `lastConnectionError=${lastConnectionError ?? 'none'}; ` +
+    `targets=${JSON.stringify(lastTargets)}; stderrTail=${stderrTail}`,
   );
 }
 

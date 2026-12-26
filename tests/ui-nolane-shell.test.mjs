@@ -123,7 +123,10 @@ test('App shell exposes a stable root and sends current route state to persisten
   assert.match(app, /activeView=\{view/);
   assert.match(app, /onOpenChat=\{\(\) => setView\('chat'\)\}/);
   assert.match(app, /collapsed=\{sidebarCollapsed\}/);
-  assert.match(app, /onToggleCollapse=\{\(\) => setSidebarCollapsed/);
+  // Manual sidebar choices must survive subsequent viewport/visualViewport resizes.
+  assert.match(app, /onToggleCollapse=\{\(\) => \{[\s\S]*?const next = !sidebarCollapsed;[\s\S]*?sidebarCollapsePreferenceRef\.current = next;[\s\S]*?setSidebarCollapsed\(next\);[\s\S]*?\}\}/);
+  assert.match(app, /if \(sidebarCollapsePreferenceRef\.current !== null\) return;/);
+  assert.match(app, /window\.visualViewport\?\.addEventListener\('resize', syncResponsiveSidebar\)/);
   assert.match(app, /data-testid="app-shell"/);
 });
 

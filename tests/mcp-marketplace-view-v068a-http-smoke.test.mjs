@@ -33,20 +33,27 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const FAKE_HTTP_SERVER = path.join(REPO, 'tests', 'mcp-marketplace-probe-fake-http-server.mjs');
-const CDP_PORT = 9900 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-mkt-v068a-smoke-xdg-'));
+const electronProfile = path.join(xdgDir, 'electron-profile');
+fs.mkdirSync(electronProfile, { recursive: true });
 let child = null;
 let ws = null;
+let cdpPort = null;
+let childError = null;
+let childExit = null;
+let stderr = '';
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
@@ -77,16 +84,14 @@ function startFakeHttp(mode) {
   });
 }
 
-function stopServer(proc) {
-  return new Promise((resolve) => {
-    if (proc.exitCode !== null) return resolve();
-    proc.once('exit', resolve);
-    proc.kill('SIGTERM');
-    setTimeout(() => {
-      if (proc.exitCode === null) proc.kill('SIGKILL');
-      resolve();
-    }, 3000).unref?.();
-  });
+async function stopServer(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  proc.kill('SIGTERM');
+  if (await waitForExit(proc, 3_000)) return;
+  try { proc.kill('SIGKILL'); } catch { /* process may have exited between checks */ }
+  if (!(await waitForExit(proc, 3_000))) {
+    throw new Error('Fake MCP HTTP server process did not exit after SIGTERM/SIGKILL; pid=' + (proc.pid ?? 'unknown'));
+  }
 }
 
 function registryJson(httpPort) {
@@ -126,15 +131,16 @@ function registryJson(httpPort) {
 }
 
 function seedRegistry(httpPort) {
-  for (const appDir of ['@open-bot/desktop', 'open-bot']) {
-    const dir = path.join(xdgDir, appDir, 'marketplace');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'mcp-servers.json'),
-      JSON.stringify(registryJson(httpPort), null, 2),
-      'utf8',
-    );
-  }
+  // --user-data-dir makes Electron's app.getPath('userData') resolve
+  // to electronProfile, not XDG_CONFIG_HOME. The Marketplace IPC reads
+  // its registry from userData/marketplace, so seed that exact location.
+  const dir = path.join(electronProfile, 'marketplace');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'mcp-servers.json'),
+    JSON.stringify(registryJson(httpPort), null, 2),
+    'utf8',
+  );
 }
 
 function evalJs(expression) {
@@ -179,26 +185,33 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
-  while (Date.now() < deadline) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+  let lastTargets = [];
+  let lastProbeError = null;
+  while (Date.now() < deadline && !pageUrl && !childError && !childExit) {
+    cdpPort = cdpPort ?? readDevToolsPort(electronProfile);
+    if (cdpPort !== null) {
+      try {
+        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list', { signal: AbortSignal.timeout(1_500) });
+        if (response.ok) {
+          const targets = await response.json();
+          lastTargets = Array.isArray(targets) ? targets.slice(0, 8).map((target) => ({ type: target.type, url: target.url })) : [];
+          const main = Array.isArray(targets) ? targets.find((target) => target.type === 'page' && target.url.includes('index.html')) : null;
+          if (main) pageUrl = main.webSocketDebuggerUrl;
+        } else lastProbeError = 'DevTools /json/list returned HTTP ' + response.status;
+      } catch (error) { lastProbeError = error instanceof Error ? error.message : String(error); }
     }
-    await sleep(500);
+    if (!pageUrl) await sleep(300);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  if (!pageUrl) throw new Error('Electron Marketplace smoke could not find the index.html CDP page; ' +
+    'port=' + (cdpPort ?? 'not assigned') + '; spawn=' + (childError ?? 'none') +
+    '; exit=' + JSON.stringify(childExit) + '; targets=' + JSON.stringify(lastTargets) +
+    '; lastProbe=' + (lastProbeError ?? 'none') + '; stderr=' + stderr.slice(-2_500));
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   await waitForMount();
 }
-
 async function waitForMount() {
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
@@ -210,26 +223,38 @@ async function waitForMount() {
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
-    cwd: APP_DIR,
+  fs.rmSync(path.join(electronProfile, 'DevToolsActivePort'), { force: true });
+  childError = null; childExit = null; stderr = ''; cdpPort = null;
+  child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + electronProfile], {
+    cwd: APP_DIR, detached: process.platform !== 'win32',
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.once('error', (error) => { childError = error.name + ': ' + error.message; });
+  child.once('exit', (code, signal) => { childExit = { code, signal }; });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-7_000); });
   await connectCdp();
 }
 
 async function quitApp() {
   if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
+  for (const [id, resolve] of pending) resolve({ error: { message: 'CDP session closed during Marketplace smoke teardown (' + id + ')' } });
   pending.clear();
   if (!child) return;
-  const proc = child;
-  child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  const proc = child; child = null; const pid = proc.pid;
+  signalAppProcessTree(proc, 'SIGTERM');
+  const [leaderExited, groupExited] = await Promise.all([waitForExit(proc, 5_000), waitForProcessGroupExit(pid, 5_000)]);
+  if (!leaderExited || !groupExited) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    const [leaderKilled, groupKilled] = await Promise.all([waitForExit(proc, 5_000), waitForProcessGroupExit(pid, 5_000)]);
+    if (!leaderKilled || !groupKilled) {
+      throw new Error('Marketplace Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+        'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+        '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
+    }
+  }
 }
-
 async function waitFor(expression, timeoutMs, label) {
   const deadline = Date.now() + timeoutMs;
   let last = null;
@@ -286,12 +311,14 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitApp();
-  while (fakeServers.length > 0) {
-    await stopServer(fakeServers.pop());
+  let teardownComplete = false;
+  try { await quitApp(); teardownComplete = true; }
+  finally {
+    while (fakeServers.length > 0) await stopServer(fakeServers.pop());
+    if (teardownComplete) fs.rmSync(xdgDir, { recursive: true, force: true });
+    else console.error('[Marketplace Electron] preserving temporary profile because process-tree teardown did not complete: ' + xdgDir);
   }
-  fs.rmSync(xdgDir, { recursive: true, force: true });
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
+  assert.equal(pageExceptions.length, 0, 'renderer threw: ' + pageExceptions.slice(0, 3).join(String.fromCharCode(10)));
 });
 
 test('smoke: HTTP probe live + cache invalidated after registry rewrite', { skip: !hasDisplay }, async () => {

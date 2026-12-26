@@ -28,30 +28,36 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from '../scripts/ci/read-devtools-active-port.mjs';
+import { processGroupExists, signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const APP_DIR = path.join(REPO, 'apps', 'desktop');
-const CDP_PORT = 9800 + (process.pid % 400);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-confirm-smoke-xdg-'));
+const cdpUserDataDir = path.join(xdgDir, 'electron-profile');
 let child = null;
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
+let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
 const pageExceptions = [];
 
-function evalJs(expression) {
+function evalJs(expression, timeoutMs = JS_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(`CDP evaluate timed out after ${JS_TIMEOUT_MS}ms: ${expression.slice(0, 120)}`));
-    }, JS_TIMEOUT_MS);
+      reject(new Error(`CDP evaluate timed out after ${timeoutMs}ms: ${expression.slice(0, 120)}`));
+    }, timeoutMs);
     pending.set(id, (m) => {
       clearTimeout(timer);
       if (m.error) return reject(new Error(`CDP ${m.error.message ?? JSON.stringify(m.error)}`));
@@ -161,6 +167,16 @@ function attachWs(pageUrl) {
     ws = new WebSocket(pageUrl);
     ws.onopen = resolve;
     ws.onerror = () => reject(new Error('CDP websocket failed to open'));
+    ws.onclose = () => {
+      const childState = childExit ? JSON.stringify(childExit) : 'still-running';
+      const stderrTail = childStderr.trim().slice(-2_000) || '<empty>';
+      for (const [id, handler] of pending) {
+        handler({ error: { message:
+          'CDP websocket closed before evaluation completed (' + id + '); child=' +
+          childState + '; stderrTail=' + stderrTail } });
+      }
+      pending.clear();
+    };
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.method === 'Runtime.exceptionThrown') {
@@ -176,40 +192,136 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let lastTargets = [];
+  let lastFetchError = null;
+
   while (Date.now() < deadline) {
+    if (childSpawnError || childExit) break;
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+      if (cdpPort === null) cdpPort = readDevToolsPort(cdpUserDataDir);
+      if (cdpPort === null) {
+        lastFetchError = 'DevToolsActivePort not published yet';
+      } else {
+        const response = await fetch('http://127.0.0.1:' + cdpPort + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
+          const list = await response.json();
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('index.html'))
+            : null;
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
+    } catch (error) {
+      if (error?.message?.includes('invalid DevToolsActivePort') || error?.message?.includes('invalid DevTools port')) {
+        throw error;
+      }
+      lastFetchError = error.name + ': ' + error.message;
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (index.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3_000) || '<empty>';
+    throw new Error(
+      'CDP page target (index.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
+
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
+  let lastMountError = null;
   while (Date.now() < mountDeadline) {
-    const n = await evalJs(`document.getElementById('root')?.children.length ?? 0`);
-    if (typeof n === 'number' && n > 0) return;
+    try {
+      const remainingMs = mountDeadline - Date.now();
+      const n = await evalJs(
+        "document.getElementById('root')?.children.length ?? 0",
+        Math.min(JS_TIMEOUT_MS, remainingMs),
+      );
+      if (typeof n === 'number' && n > 0) return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.startsWith('CDP evaluate timed out after ')) throw error;
+      lastMountError = message;
+    }
     await sleep(500);
   }
-  throw new Error('React did not mount in the app window within 30s');
+  throw new Error(
+    'React did not mount in the app window within 30s' +
+    (lastMountError ? '; last CDP timeout: ' + lastMountError : ''),
+  );
 }
 
 async function launchApp() {
-  child = spawn(ELECTRON, ['.', '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(cdpUserDataDir, { recursive: true });
+  fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
+  cdpPort = null;
+  child = spawn(ELECTRON, [
+    '.',
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + cdpUserDataDir,
+  ], {
     cwd: APP_DIR,
+    detached: process.platform !== 'win32',
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
+}
+
+async function quitApp() {
+  if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
+  for (const [id, handler] of pending) {
+    handler({ error: { message: 'CDP session closed during Confirm Modal teardown (' + id + ')' } });
+  }
+  pending.clear();
+  if (!child) return;
+  const proc = child;
+  child = null;
+  const pid = proc.pid;
+  signalAppProcessTree(proc, 'SIGTERM');
+  let [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    [leaderExited, groupExited] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+  }
+  if (!leaderExited || !groupExited) {
+    throw new Error('Confirm Modal Electron process tree did not exit after SIGTERM/SIGKILL; ' +
+      'pid=' + (pid ?? 'unknown') + '; leaderExitCode=' + proc.exitCode +
+      '; leaderSignal=' + proc.signalCode + '; groupStillExists=' + processGroupExists(pid));
+  }
 }
 
 async function captureScreenshot(fileName) {
@@ -217,17 +329,6 @@ async function captureScreenshot(fileName) {
   const dir = path.join(REPO, 'artifacts', 'ui-acceptance', 'automations-accessibility');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, fileName), Buffer.from(result.data, 'base64'));
-}
-
-async function quitApp() {
-  if (ws) { try { ws.close(); } catch { /* already closed */ } ws = null; }
-  pending.clear();
-  if (!child) return;
-  const proc = child;
-  child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
 }
 
 async function waitFor(expression, timeoutMs, label, intervalMs = 300) {
@@ -279,12 +380,30 @@ async function typeInto(selector, text) {
 
 test.before(async () => {
   if (!hasDisplay) return;
-  await launchApp();
+  try {
+    await launchApp();
+  } catch (error) {
+    console.error('[confirm-modal Automations Electron] launch failed: ' +
+      (error instanceof Error ? error.stack : String(error)));
+    throw error;
+  }
 });
 
 test.after(async () => {
-  await quitApp();
-  fs.rmSync(xdgDir, { recursive: true, force: true });
+  let teardownComplete = false;
+  try {
+    await quitApp();
+    teardownComplete = true;
+  } finally {
+    if (teardownComplete) {
+      fs.rmSync(xdgDir, { recursive: true, force: true });
+    } else {
+      console.error('[confirm-modal Automations Electron] preserving temporary profile because process-tree teardown did not complete: ' + xdgDir);
+    }
+  }
+  if (pageExceptions.length > 0) {
+    console.error('[confirm-modal Automations Electron] renderer exceptions: ' + pageExceptions.slice(0, 8).join('\n'));
+  }
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 

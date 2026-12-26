@@ -163,13 +163,26 @@ export default function App() {
   // and never re-opens after the user closes it while cards are pending.
   const [approvalTrayOpen, setApprovalTrayOpen] = useState(false);
   const prevPendingTotalRef = useRef(0);
-  // v0.79c (UI parity §7, responsive): collapsed sidebar (icon rail).
-  // Narrow windows (< 760px) start collapsed so the chat keeps usable
-  // width; the toggle in the sidebar flips it. No resize listener —
-  // auto-flipping on resize would fight the user's explicit choice.
+  // v0.79c (UI parity §7, responsive): narrow windows start with the
+  // sidebar collapsed. Track viewport changes until the user explicitly
+  // changes the preference; CDP/device resizes must match real window resizes.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 760,
   );
+  const sidebarCollapsePreferenceRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const syncResponsiveSidebar = () => {
+      if (sidebarCollapsePreferenceRef.current !== null) return;
+      setSidebarCollapsed(window.innerWidth < 760);
+    };
+    window.addEventListener('resize', syncResponsiveSidebar);
+    window.visualViewport?.addEventListener('resize', syncResponsiveSidebar);
+    syncResponsiveSidebar();
+    return () => {
+      window.removeEventListener('resize', syncResponsiveSidebar);
+      window.visualViewport?.removeEventListener('resize', syncResponsiveSidebar);
+    };
+  }, []);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
   // when its send() settles (or it is deleted); runs from automations /
@@ -1428,7 +1441,11 @@ export default function App() {
         runningBotIds={runningBotIds}
         pendingCounts={countPendingByBot(approvals, harnessPermissions, interrupts)}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={() => {
+          const next = !sidebarCollapsed;
+          sidebarCollapsePreferenceRef.current = next;
+          setSidebarCollapsed(next);
+        }}
       />
 
       {/* v0.28: A2A persist-failure banner — shown in every view, not
@@ -1496,7 +1513,7 @@ export default function App() {
           </div>
         ) : view === 'mcp' ? (
           <div className="main">
-            <McpMarketplaceView botId={selectedBotId} onBack={() => setView('chat')} />
+            <McpMarketplaceView botId={selectedBotId} botName={selectedBot?.name ?? null} onBack={() => setView('chat')} />
           </div>
         ) : view === 'mcp-apps' ? (
           <div className="main">
