@@ -23,6 +23,7 @@ import * as path from 'node:path';
 
 import { RunLogStore } from '../packages/core/dist/event-log/store.js';
 import { RunLogRecorder } from '../packages/core/dist/event-log/recorder.js';
+import { sanitizeRunLogString } from '../packages/core/dist/event-log/sanitize.js';
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-runlog-recorder-'));
@@ -34,6 +35,42 @@ function makeRecorder(runId = 'run-1') {
   const recorder = new RunLogRecorder({ runId, botId: 'bot-1', store, model: 'm', maxSteps: 5 });
   return { dir, store, recorder };
 }
+
+test('run-log sanitizer redacts common credentials, JWTs, URI userinfo and private keys', () => {
+  const secrets = [
+    'github_pat_' + 'g'.repeat(40),
+    'ghp_' + 'h'.repeat(36),
+    'glpat-' + 'l'.repeat(28),
+    'xoxb-' + 's'.repeat(16),
+    'sk_live_' + 't'.repeat(30),
+    'AIza' + 'a'.repeat(35),
+    'npm_' + 'n'.repeat(24),
+    'AKIA' + 'A'.repeat(16),
+    'ASIA' + 'B'.repeat(16),
+    'hf_' + 'f'.repeat(24),
+    'pypi-' + 'p'.repeat(24),
+    'dckr_pat_' + 'd'.repeat(24),
+    'SG.' + 's'.repeat(20) + '.' + 't'.repeat(20),
+    'eyJ' + 'a'.repeat(20) + '.' + 'b'.repeat(20) + '.' + 'c'.repeat(20),
+    'aws-secret-access-value',
+    'private-key-material',
+    'private-url-password',
+  ];
+  const source = [
+    ...secrets.slice(0, 13),
+    'Authorization: Bearer bearer-secret-value',
+    secrets[13],
+    'aws_secret_access_key=' + secrets[14],
+    '-----BEGIN RSA PRIVATE KEY-----\n' + secrets[15] + '\n-----END RSA PRIVATE KEY-----',
+    'https://alice:' + secrets[16] + '@example.test/repository',
+  ].join(' ');
+  const safe = sanitizeRunLogString(source);
+  for (const secret of [...secrets, 'bearer-secret-value', 'alice:private-url-password']) {
+    assert.equal(safe.includes(secret), false, 'run-log sanitizer leaked ' + secret);
+  }
+  assert.ok(safe.includes('<redacted>'));
+  assert.match(safe, /https:\/\/<redacted>@example\.test/);
+});
 
 test('recorder: vòng đời đầy đủ, meta đúng số liệu', () => {
   const { store, recorder } = makeRecorder();
