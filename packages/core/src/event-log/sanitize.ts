@@ -46,7 +46,9 @@ const TOKEN_COUNT_KEYS = new Set([
 ]);
 
 /** Dạng key provider đã biết (`sk-…`, `xai-…`, `sk-ant-…`). */
-const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b/g;
+const KNOWN_KEY_SHAPE_RE = /\b(?:sk-ant|sk|xai)-[A-Za-z0-9_-]{8,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b/g;
+/** Redact URI userinfo for any scheme before it reaches logs or IPC. */
+const URL_USERINFO_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi;
 /** `apiKey: <value>` / `token=<value>` / `password: <value>` trong text tự do. */
 const KEY_VALUE_SHAPE_RE =
   /\b(api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|passwd|token)\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi;
@@ -57,6 +59,7 @@ const KEY_VALUE_SHAPE_RE =
  */
 export function sanitizeRunLogString(value: string, limit = RUN_LOG_STRING_LIMIT): string {
   let out = redactBearer(value);
+  out = out.replace(URL_USERINFO_RE, (_match, scheme: string) => `${scheme}${REDACTED}@`);
   out = out.replace(KNOWN_KEY_SHAPE_RE, REDACTED);
   out = out.replace(KEY_VALUE_SHAPE_RE, (_m, key: string) => `${key}=${REDACTED}`);
   if (out.length > limit) {
