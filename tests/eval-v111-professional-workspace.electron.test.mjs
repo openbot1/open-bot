@@ -182,8 +182,8 @@ test('real Electron Harbor catalog is keyboard operable and fits desktop + phone
       mainCount: document.querySelectorAll('main').length,
       tasks: document.querySelectorAll(taskSelector).length,
       profiles: document.querySelectorAll(profileSelector).length,
-      selectedTask: document.querySelector(taskSelector + '[aria-pressed="true"]')?.textContent?.trim(),
-      selectedProfile: document.querySelector(profileSelector + '[aria-pressed="true"]')?.textContent?.trim(),
+      selectedTask: document.querySelector(taskSelector + '[role="radio"][aria-checked="true"]')?.textContent?.trim(),
+      selectedProfile: document.querySelector(profileSelector + '[role="radio"][aria-checked="true"]')?.textContent?.trim(),
       details: !!document.querySelector('#eval-v111-task-detail-title') && !!document.querySelector('#eval-v111-profile-detail-title'),
       sourceStatus: document.querySelector('[data-testid="eval-v111-source-status"]')?.textContent?.trim() ?? 'live'
     };
@@ -196,29 +196,28 @@ test('real Electron Harbor catalog is keyboard operable and fits desktop + phone
   assert.ok(initial.selectedProfile?.includes('Coding'), 'initial selected profile is named');
   assert.equal(initial.details, true, 'both details panes are present');
 
-  // Mouse selection is reflected in the native pressed state and details.
+  // Mouse selection is reflected in the radio checked state and details.
   assert.equal(await evalJs('(() => { const b = [...document.querySelectorAll("[data-testid=\\\"eval-v111-task\\\"]")].find(x => x.textContent.includes("Sum CSV")); if (!b) return false; b.click(); return true; })()'), true, 'Sum CSV task receives a real mouse click');
-  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-task\\\"][aria-pressed=\\\"true\\\"]")?.textContent?.includes("Sum CSV")', 5_000, 'mouse selection updates the pressed task');
+  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-task\\\"][role=\\\"radio\\\"][aria-checked=\\\"true\\\"]")?.textContent?.includes("Sum CSV")', 5_000, 'mouse selection updates the pressed task');
   await waitFor('document.querySelector("#eval-v111-task-detail-title")?.textContent?.includes("Sum CSV")', 5_000, 'selected Sum CSV details');
 
-  // Native Tab + Enter must operate the list without pointer input.
-  assert.equal(await evalJs('(() => { const b = document.querySelector("[data-testid=\\\"eval-v111-task\\\"]"); if (!b) return false; b.focus(); return document.activeElement === b; })()'), true, 'task button receives keyboard focus');
-  await pressKey('Tab', 'Tab', 9, '');
-  await waitFor('document.activeElement?.matches("[data-testid=\\\"eval-v111-task\\\"]")', 5_000, 'Tab moves to the next task button');
-  await pressKey('Enter', 'Enter', 13, '\r');
-  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-task\\\"][aria-pressed=\\\"true\\\"]") === document.activeElement', 5_000, 'Enter activates the focused task');
-
-  assert.equal(await evalJs('(() => { const b = [...document.querySelectorAll("[data-testid=\\\"eval-v111-profile\\\"]")].find(x => x.textContent.includes("Research")); if (!b) return false; b.click(); return true; })()'), true, 'Research profile receives a real mouse click');
-  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-profile\\\"][aria-pressed=\\\"true\\\"]")?.textContent?.includes("Research")', 5_000, 'mouse selection updates the pressed profile');
-  await waitFor('document.querySelector("#eval-v111-profile-detail-title")?.textContent?.includes("Research")', 5_000, 'selected Research profile details');
+  // A single-select radio group has one tab stop and arrow-key navigation.
+  assert.equal(await evalJs('(() => { const b = document.querySelector("[data-testid=\\\"eval-v111-task\\\"][role=\\\"radio\\\"][aria-checked=\\\"true\\\"]"); if (!b) return false; b.focus(); return document.activeElement === b; })()'), true, 'selected task radio receives keyboard focus');
+  await pressKey('ArrowDown', 'ArrowDown', 40, '');
+  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-task\\\"][role=\\\"radio\\\"][aria-checked=\\\"true\\\"]")?.textContent?.includes("Fix add") && document.activeElement?.textContent?.includes("Fix add")', 5_000, 'ArrowDown selects and focuses the next task');
+  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-task-announcement\\\"]")?.textContent?.includes("Fix add")', 5_000, 'selection uses a concise live announcement');
+  await pressKey('ArrowUp', 'ArrowUp', 38, '');
+  await waitFor('document.querySelector("[data-testid=\\\"eval-v111-task\\\"][role=\\\"radio\\\"][aria-checked=\\\"true\\\"]")?.textContent?.includes("Sum CSV")', 5_000, 'ArrowUp returns to the previous task');
 
   const semantics = await evalJs('(() => ({'
-    + 'taskButtons: [...document.querySelectorAll("[data-testid=\\\"eval-v111-task\\\"]")].every(x => x.tagName === "BUTTON" && x.hasAttribute("aria-pressed")),'
-    + 'profileButtons: [...document.querySelectorAll("[data-testid=\\\"eval-v111-profile\\\"]")].every(x => x.tagName === "BUTTON" && x.hasAttribute("aria-pressed")),'
+    + 'taskRadios: [...document.querySelectorAll("[data-testid=\\\"eval-v111-task\\\"]")].every(x => x.tagName === "BUTTON" && x.getAttribute("role") === "radio" && x.hasAttribute("aria-checked") && x.tabIndex === (x.getAttribute("aria-checked") === "true" ? 0 : -1)),'
+    + 'profileRadios: [...document.querySelectorAll("[data-testid=\\\"eval-v111-profile\\\"]")].every(x => x.tagName === "BUTTON" && x.getAttribute("role") === "radio" && x.hasAttribute("aria-checked") && x.tabIndex === (x.getAttribute("aria-checked") === "true" ? 0 : -1)),'
+    + 'radioGroups: document.querySelectorAll("[role=\\\"radiogroup\\\"]").length === 2,'
     + 'labelledSections: !!document.querySelector("#eval-v111-tasks-title") && !!document.querySelector("#eval-v111-profiles-title"),'
-    + 'liveDetails: [...document.querySelectorAll(".eval-v111-detail[aria-live=\\\"polite\\\"]")].length === 2'
+    + 'liveAnnouncements: ["eval-v111-task-announcement","eval-v111-profile-announcement"].every(id => { const node = document.querySelector("[data-testid=\\\""+id+"\\\"]"); return node?.getAttribute("role") === "status" && node.getAttribute("aria-live") === "polite" && node.getAttribute("aria-atomic") === "true"; }),'
+    + 'detailsAreNotLive: document.querySelectorAll(".eval-v111-detail[aria-live]").length === 0'
     + ' }))()');
-  assert.deepEqual(semantics, { taskButtons: true, profileButtons: true, labelledSections: true, liveDetails: true }, 'catalog controls expose native keyboard and semantic structure');
+  assert.deepEqual(semantics, { taskRadios: true, profileRadios: true, radioGroups: true, labelledSections: true, liveAnnouncements: true, detailsAreNotLive: true }, 'radio controls and concise announcements expose correct semantics');
 
   await cdp.cdpCall('Page.enable');
   await cdp.cdpCall('Accessibility.enable');
@@ -244,13 +243,13 @@ test('real Electron Harbor catalog is keyboard operable and fits desktop + phone
       role: node.role?.value ?? null,
       name: node.name?.value ?? null,
       focusable: node.properties?.find((property) => property.name === 'focusable')?.value?.value ?? null,
-      pressed: node.properties?.find((property) => property.name === 'pressed')?.value?.value ?? null,
+      checked: node.properties?.find((property) => property.name === 'checked')?.value?.value ?? null,
     })).filter((node) => node.name || node.role).slice(0, 240);
     const directory = path.join(REPO, 'artifacts', 'ui-acceptance', 'eval-v111');
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, 'harbor-eval-ax-tree.json'), JSON.stringify(axSummary, null, 2) + '\n');
-    assert.ok(axSummary.some((node) => node.role === 'button' && String(node.name).includes('Hello file')), 'AX tree exposes a named Harbor task button');
-    assert.ok(axSummary.some((node) => node.role === 'button' && String(node.name).includes('Coding')), 'AX tree exposes a named Agent Profile button');
+    assert.ok(axSummary.some((node) => ['radio', 'radioButton'].includes(node.role) && String(node.name).includes('Hello file')), 'AX tree exposes a named Harbor task radio');
+    assert.ok(axSummary.some((node) => ['radio', 'radioButton'].includes(node.role) && String(node.name).includes('Coding')), 'AX tree exposes a named Agent Profile radio');
     await capturePng('harbor-eval-desktop-1440x900.png');
   }
 

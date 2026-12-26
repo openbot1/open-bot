@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useT } from '../i18n/useT';
 import { validateProfileCatalog, validateTaskCatalog, type CatalogProfile, type CatalogTask } from './evalV111CatalogValidation';
 import './EvalV111View.css';
@@ -93,6 +93,41 @@ function formatTimeout(ms: number): string {
   return `${Math.round(ms / 1000)}s`;
 }
 
+function moveCatalogRadioSelection<T extends {id: string}>(
+  event: ReactKeyboardEvent<HTMLButtonElement>,
+  items: readonly T[],
+  selectedId: string,
+  select: (id: string) => void,
+): void {
+  if (items.length === 0) return;
+  const currentIndex = items.findIndex((item) => item.id === selectedId);
+  if (currentIndex < 0) return;
+  let nextIndex = currentIndex;
+  switch (event.key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      nextIndex = (currentIndex + 1) % items.length;
+      break;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      nextIndex = (currentIndex - 1 + items.length) % items.length;
+      break;
+    case 'Home':
+      nextIndex = 0;
+      break;
+    case 'End':
+      nextIndex = items.length - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  select(items[nextIndex]!.id);
+  const radios = event.currentTarget.closest('[role="radiogroup"]')
+    ?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+  radios?.[nextIndex]?.focus();
+}
+
 interface Props {
   onBack: () => void;
 }
@@ -156,6 +191,15 @@ export default function EvalV111View({ onBack }: Props) {
 
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? tasks[0];
   const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId) ?? profiles[0];
+  const kindLabels: Record<string, string> = {
+    coding: t('evalV111.kind.coding'),
+    data: t('evalV111.kind.data'),
+    general: t('evalV111.kind.general'),
+    research: t('evalV111.kind.research'),
+    review: t('evalV111.kind.review'),
+    writing: t('evalV111.kind.writing'),
+  };
+  const formatKindLabel = (kind: string) => kindLabels[kind] ?? t('evalV111.kindOther');
 
   return (
     <main className="view eval-v111-view" aria-labelledby="eval-v111-title" aria-busy={catalogSource === 'loading'}>
@@ -200,7 +244,7 @@ export default function EvalV111View({ onBack }: Props) {
           </div>
 
           <div className="eval-v111-browser">
-            <div className="eval-v111-picker" role="group" aria-label={t('evalV111.tasks')}>
+            <div className="eval-v111-picker" role="radiogroup" aria-label={t('evalV111.tasks')}>
               {tasks.length === 0 ? (
                 <p className="eval-v111-empty">{t('evalV111.noTasks')}</p>
               ) : (
@@ -209,22 +253,30 @@ export default function EvalV111View({ onBack }: Props) {
                     key={task.id}
                     type="button"
                     className={task.id === selectedTaskId ? 'eval-v111-item selected' : 'eval-v111-item'}
-                    aria-pressed={task.id === selectedTaskId}
+                    role="radio"
+                    aria-checked={task.id === selectedTaskId}
+                    tabIndex={task.id === selectedTaskId ? 0 : -1}
                     data-testid="eval-v111-task"
                     onClick={() => setSelectedTaskId(task.id)}
+                    onKeyDown={(event) => moveCatalogRadioSelection(event, tasks, selectedTaskId, setSelectedTaskId)}
                   >
                     <span className="eval-v111-item-copy">
                       <strong>{task.name}</strong>
                       <span>{task.description}</span>
                     </span>
-                    <span className="eval-v111-item-meta">{task.kind}</span>
+                    <span className="eval-v111-item-meta">{formatKindLabel(task.kind)}</span>
                   </button>
                 ))
               )}
             </div>
+            <p className="eval-v111-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="eval-v111-task-announcement">
+              {selectedTask
+                ? t('evalV111.selectedTask', { name: selectedTask.name })
+                : t('evalV111.noTasks')}
+            </p>
 
             {selectedTask ? (
-              <article className="eval-v111-detail" aria-labelledby="eval-v111-task-detail-title" aria-live="polite">
+              <article className="eval-v111-detail" aria-labelledby="eval-v111-task-detail-title">
                 <div className="eval-v111-detail-head">
                   <div>
                     <p className="eval-v111-eyebrow">{t('evalV111.taskTests')}</p>
@@ -262,7 +314,7 @@ export default function EvalV111View({ onBack }: Props) {
           </div>
 
           <div className="eval-v111-browser">
-            <div className="eval-v111-picker" role="group" aria-label={t('evalV111.profiles')}>
+            <div className="eval-v111-picker" role="radiogroup" aria-label={t('evalV111.profiles')}>
               {profiles.length === 0 ? (
                 <p className="eval-v111-empty">{t('evalV111.noProfiles')}</p>
               ) : (
@@ -271,9 +323,12 @@ export default function EvalV111View({ onBack }: Props) {
                     key={profile.id}
                     type="button"
                     className={profile.id === selectedProfileId ? 'eval-v111-item selected' : 'eval-v111-item'}
-                    aria-pressed={profile.id === selectedProfileId}
+                    role="radio"
+                    aria-checked={profile.id === selectedProfileId}
+                    tabIndex={profile.id === selectedProfileId ? 0 : -1}
                     data-testid="eval-v111-profile"
                     onClick={() => setSelectedProfileId(profile.id)}
+                    onKeyDown={(event) => moveCatalogRadioSelection(event, profiles, selectedProfileId, setSelectedProfileId)}
                   >
                     <span className="eval-v111-item-copy">
                       <strong>{profile.label}</strong>
@@ -286,9 +341,14 @@ export default function EvalV111View({ onBack }: Props) {
                 ))
               )}
             </div>
+            <p className="eval-v111-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="eval-v111-profile-announcement">
+              {selectedProfile
+                ? t('evalV111.selectedProfile', { name: selectedProfile.label })
+                : t('evalV111.noProfiles')}
+            </p>
 
             {selectedProfile ? (
-              <article className="eval-v111-detail" aria-labelledby="eval-v111-profile-detail-title" aria-live="polite">
+              <article className="eval-v111-detail" aria-labelledby="eval-v111-profile-detail-title">
                 <div className="eval-v111-detail-head">
                   <div>
                     <p className="eval-v111-eyebrow">{t('evalV111.profileKind')}</p>
@@ -309,7 +369,7 @@ export default function EvalV111View({ onBack }: Props) {
                   </div>
                   <div>
                     <span>{t('evalV111.profileKind')}</span>
-                    <strong>{selectedProfile.kind}</strong>
+                    <strong>{formatKindLabel(selectedProfile.kind)}</strong>
                   </div>
                 </div>
                 <div className="eval-v111-tools">

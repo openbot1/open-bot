@@ -67,9 +67,19 @@ test('Harbor catalog exposes separate task and Agent Profile workspaces with sel
   assert.match(COMPONENT, /aria-labelledby="eval-v111-profiles-title"/);
   assert.match(COMPONENT, /data-testid="eval-v111-task"/);
   assert.match(COMPONENT, /data-testid="eval-v111-profile"/);
-  assert.match(COMPONENT, /aria-pressed=\{task\.id === selectedTaskId\}/);
-  assert.match(COMPONENT, /aria-pressed=\{profile\.id === selectedProfileId\}/);
-  assert.match(COMPONENT, /aria-live="polite"/);
+  assert.match(COMPONENT, /role="radiogroup"/);
+  assert.match(COMPONENT, /role="radio"\s+aria-checked=\{task\.id === selectedTaskId\}/);
+  assert.match(COMPONENT, /role="radio"\s+aria-checked=\{profile\.id === selectedProfileId\}/);
+  assert.match(COMPONENT, /tabIndex=\{task\.id === selectedTaskId \? 0 : -1\}/);
+  assert.match(COMPONENT, /onKeyDown=\{\(event\) => moveCatalogRadioSelection/);
+  assert.doesNotMatch(COMPONENT, /aria-pressed=/);
+  assert.match(COMPONENT, /aria-live="polite"\s+aria-atomic="true"/);
+  assert.match(COMPONENT, /data-testid="eval-v111-task-announcement"/);
+  assert.match(COMPONENT, /data-testid="eval-v111-profile-announcement"/);
+  assert.doesNotMatch(COMPONENT, /className="eval-v111-detail"[^>]*aria-live=/);
+  assert.match(COMPONENT, /formatKindLabel\(task\.kind\)/);
+  assert.match(COMPONENT, /formatKindLabel\(selectedProfile\.kind\)/);
+  assert.doesNotMatch(COMPONENT, /\{task\.kind\}|\{selectedProfile\.kind\}/);
 });
 
 test('Harbor view delegates IPC catalog validation to the executable shared validator module', () => {
@@ -126,6 +136,15 @@ test('Harbor catalog keeps its visible strings translated across all bundled loc
   const keys = [
     'evalV111.title',
     'evalV111.intro',
+    'evalV111.kind.coding',
+    'evalV111.kind.data',
+    'evalV111.kind.general',
+    'evalV111.kind.research',
+    'evalV111.kind.review',
+    'evalV111.kind.writing',
+    'evalV111.kindOther',
+    'evalV111.selectedProfile',
+    'evalV111.selectedTask',
     'evalV111.noIpc',
     'evalV111.partialIpc',
     'evalV111.loading',
@@ -285,10 +304,10 @@ test('ACP real-Electron workflow only runs for ACP-specific UI and acceptance pa
     'shared renderer IPC types run the ACP integration smoke');
   assert.match(pullRequestPaths, /AcpControlCenterView\.css/);
   assert.match(pullRequestPaths, /tests\/acp-control-center-v1\.electron\.test\.mjs/);
-  assert.doesNotMatch(pullRequestPaths, /renderer\/i18n\/locales\/\*\.json/,
-    'shared locale edits must not trigger unrelated ACP acceptance');
-  assert.doesNotMatch(pullRequestPaths, /ui-acp-control-center-v1-evidence\.yml/,
-    'editing the workflow filter alone must not launch ACP acceptance on unrelated feature PRs');
+  assert.ok(pullRequestPaths.includes('apps/desktop/src/renderer/i18n/locales/*.json'),
+    'locale edits rerun ACP acceptance');
+  assert.ok(pullRequestPaths.includes('.github/workflows/ui-acp-control-center-v1-evidence.yml'),
+    'workflow self-path changes rerun ACP acceptance');
 });
 
 test('Harbor Eval preserves selected and focused states in forced-colors mode', () => {

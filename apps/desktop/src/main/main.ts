@@ -359,6 +359,7 @@ import {
 } from '@open-bot/core';
 import { AgentProfileStore, builtinHarborTasks, sanitizeRunLogString } from '@open-bot/core';
 import { summarizeEvalV111ProfileCatalog } from './evalV111CatalogSummary';
+import { readCredentialMigrationStatusSnapshot } from './vaultCredentialMigrationStatus';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
 import { TeamService, TeamsV109Store, validateStoredTeam } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
@@ -8577,10 +8578,11 @@ function registerIpc(): void {
     // Derive status and the returned count from one snapshot so a concurrent
     // migration cannot make the two fields disagree. A failed durable migration
     // requires attention; a status refresh must not downgrade that signal.
-    const pendingMigrationCount = pendingCredentialMigrationCount();
-    if (credentialMigrationStatus !== 'attention' || pendingMigrationCount === 0) {
-      credentialMigrationStatus = pendingMigrationCount > 0 ? 'deferred' : 'complete';
-    }
+    const migrationSnapshot = readCredentialMigrationStatusSnapshot(
+      credentialMigrationStatus,
+      pendingCredentialMigrationCount,
+    );
+    credentialMigrationStatus = migrationSnapshot.status;
     return {
       status: vaultStorageStatus,
       backend:
@@ -8593,8 +8595,8 @@ function registerIpc(): void {
       canWriteWithConsent: vaultStorageStatus === 'degraded',
       consentRequired: vaultStorageStatus === 'degraded',
       credentialMigration: {
-        status: credentialMigrationStatus,
-        pendingCount: pendingMigrationCount,
+        status: migrationSnapshot.status,
+        pendingCount: migrationSnapshot.pendingCount,
       },
       // Keep the dedicated webhook-key store independent: it can be in a
       // different state from vault.json and must not be hidden by it.
