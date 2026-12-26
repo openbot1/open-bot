@@ -143,7 +143,7 @@ test('desktop startup defers namespace migration outside the OS-backed state and
   assert.match(main, /else if \(vaultStorageStatus !== 'available' \|\| vault\.isNoStorage\(\)\) \{\s*credentialMigrationStatus = 'deferred';/);
   assert.match(
     main,
-    /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*pendingCredentialMigrationCount\(\),/,
+    /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*pendingMigrationCount,/,
   );
   assert.match(preload, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
   assert.match(globalTypes, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
@@ -259,7 +259,7 @@ test('NO_STORAGE legacy API keys remain visible as pending migration without exp
   assert.match(main, /typeof provider\.apiKey === 'string' && provider\.apiKey\.trim\(\)\.length > 0/);
   assert.match(main, /function pendingCredentialMigrationCount\(\): number/);
   assert.match(main, /return countLegacyApiKeysInSettings\(\) \+ auditCredentialNamespaces\(vault\)\.length/);
-  assert.match(main, /pendingCount: pendingCredentialMigrationCount\(\)/);
+  assert.match(main, /pendingCount: pendingMigrationCount/);
   assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\(\) > 0 \? 'deferred' : 'complete'/);
   assert.match(main, /const pendingMigrationCount = pendingCredentialMigrationCount\(\)/);
   assert.match(main, /if \(pendingMigrationCount === 0\)/);
