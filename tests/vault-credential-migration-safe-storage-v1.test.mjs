@@ -139,11 +139,15 @@ test('desktop startup defers namespace migration outside the OS-backed state and
     main,
     /if \(vaultStorageStatus === 'available' && !vault\.isNoStorage\(\)\) \{\s*try \{\s*migration = migrateCredentials\(vault\);/,
   );
-  assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\(\) > 0 \? 'deferred' : 'complete'/);
+  assert.match(
+    main,
+    /if \(credentialMigrationStatus !== 'attention' \|\| pendingMigrationCount === 0\) \{\s*credentialMigrationStatus = pendingMigrationCount > 0 \? 'deferred' : 'complete';\s*\}/,
+    'storage status refresh preserves attention only while legacy credentials still need recovery',
+  );
   assert.match(main, /else if \(vaultStorageStatus !== 'available' \|\| vault\.isNoStorage\(\)\) \{\s*credentialMigrationStatus = 'deferred';/);
   assert.match(
     main,
-    /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*pendingCredentialMigrationCount\(\),/,
+    /credentialMigration:\s*\{\s*status:\s*credentialMigrationStatus,\s*pendingCount:\s*pendingMigrationCount,/,
   );
   assert.match(preload, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
   assert.match(globalTypes, /credentialMigration: \{ status: 'complete' \| 'deferred' \| 'attention'; pendingCount: number \}/);
@@ -259,15 +263,44 @@ test('NO_STORAGE legacy API keys remain visible as pending migration without exp
   assert.match(main, /typeof provider\.apiKey === 'string' && provider\.apiKey\.trim\(\)\.length > 0/);
   assert.match(main, /function pendingCredentialMigrationCount\(\): number/);
   assert.match(main, /return countLegacyApiKeysInSettings\(\) \+ auditCredentialNamespaces\(vault\)\.length/);
-  assert.match(main, /pendingCount: pendingCredentialMigrationCount\(\)/);
-  assert.match(main, /credentialMigrationStatus = pendingCredentialMigrationCount\(\) > 0 \? 'deferred' : 'complete'/);
-  assert.match(main, /const pendingMigrationCount = pendingCredentialMigrationCount\(\)/);
-  assert.match(main, /if \(pendingMigrationCount === 0\)/);
+  const statusStart = main.indexOf("registerMainWindowIpcHandler('vault:get-storage-status'");
+  const statusEnd = main.indexOf("registerMainWindowIpcHandler('vault:list'", statusStart);
+  assert.ok(statusStart >= 0 && statusEnd > statusStart, 'Vault status handler must exist');
+  const statusHandler = main.slice(statusStart, statusEnd);
+  assert.equal(
+    (statusHandler.match(/pendingCredentialMigrationCount\(\)/g) ?? []).length,
+    1,
+    'status and count must share a single pending-migration snapshot',
+  );
+  assert.match(statusHandler, /const pendingMigrationCount = pendingCredentialMigrationCount\(\)/);
+  assert.match(
+    statusHandler,
+    /if \(credentialMigrationStatus !== 'attention' \|\| pendingMigrationCount === 0\) \{\s*credentialMigrationStatus = pendingMigrationCount > 0 \? 'deferred' : 'complete';\s*\}/,
+    'a status refresh may update complete/deferred but must preserve a migration failure requiring attention',
+  );
+  assert.match(statusHandler, /pendingCount: pendingMigrationCount/);
   // Migration metadata contains counts only, never legacy API-key values.
   assert.doesNotMatch(
     main.slice(main.indexOf('function pendingCredentialMigrationCount'), main.indexOf('function migrateApiKeysToVault')),
     /secret:/i,
   );
+});
+
+test('safe-storage status refresh preserves attention while credentials remain pending', () => {
+  const main = fs.readFileSync(path.join(process.cwd(), 'apps/desktop/src/main/main.ts'), 'utf8');
+  const statusStart = main.indexOf("registerMainWindowIpcHandler('vault:get-storage-status'");
+  const statusEnd = main.indexOf("registerMainWindowIpcHandler('vault:list'", statusStart);
+  assert.ok(statusStart >= 0 && statusEnd > statusStart, 'Vault status handler must exist');
+  const statusHandler = main.slice(statusStart, statusEnd);
+
+  assert.match(main, /credentialMigrationStatus = 'attention';/,
+    'startup must retain an explicit attention state when durable migration fails');
+  assert.match(
+    statusHandler,
+    /if \(credentialMigrationStatus !== 'attention' \|\| pendingMigrationCount === 0\) \{\s*credentialMigrationStatus = pendingMigrationCount > 0 \? 'deferred' : 'complete';\s*\}/,
+    'refresh must not downgrade a failed migration to ordinary deferral',
+  );
+  assert.match(statusHandler, /pendingCount: pendingMigrationCount/);
 });
 
 test('Vault migration warning translations are valid JSON and present in every supported locale', () => {

@@ -180,6 +180,15 @@ export interface OpenBotApi {
   createBot(config: Partial<BotConfigLike>): Promise<BotConfigLike>;
   updateBot(config: BotConfigLike): Promise<BotConfigLike>;
   deleteBot(botId: string): Promise<boolean>;
+  // v1.11: read-only Harbor task and effective Agent Profile catalogs.
+  listEvalV111Tasks(): Promise<Array<{
+    id: string; name: string; kind: string; description: string;
+    tests: Array<{ name: string; weight: number }>; timeoutMs: number;
+  }>>;
+  listEvalV111Profiles(): Promise<Array<{
+    id: string; label: string; kind: string; description: string;
+    provider: string; model: string; tools: string[]; turnBudget: number; enabled: boolean;
+  }>>;
   // v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
   'agent-teams-v3:dashboard'(): Promise<TeamV3Dashboard[]>;
   agentTeamsV3Dashboard(): Promise<TeamV3Dashboard[]>;
