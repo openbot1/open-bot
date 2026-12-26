@@ -947,6 +947,15 @@ export interface OpenBotApi {
   createBot: (config: Partial<BotConfig>) => Promise<BotConfig>;
   updateBot: (config: BotConfig) => Promise<BotConfig>;
   deleteBot: (botId: string) => Promise<boolean>;
+  // v1.11: read-only Harbor task and effective Agent Profile catalogs.
+  listEvalV111Tasks: () => Promise<Array<{
+    id: string; name: string; kind: string; description: string;
+    tests: Array<{ name: string; weight: number }>; timeoutMs: number;
+  }>>;
+  listEvalV111Profiles: () => Promise<Array<{
+    id: string; label: string; kind: string; description: string;
+    provider: string; model: string; tools: string[]; turnBudget: number; enabled: boolean;
+  }>>;
   // M4: đổi model giữa chừng (không mất thread) — xem IPC
   // 'bots:switch-model' trong main.ts.
   'bots:switch-model'(payload: { botId: string; providerId: string; model: string }): Promise<{
@@ -2452,6 +2461,8 @@ const openBot: OpenBotApi = {
   createBot: (config) => ipcRenderer.invoke('bots:create', config),
   updateBot: (config) => ipcRenderer.invoke('bots:update', config),
   deleteBot: (botId) => ipcRenderer.invoke('bots:delete', botId),
+  listEvalV111Tasks: () => ipcRenderer.invoke('evalV111:listTasks'),
+  listEvalV111Profiles: () => ipcRenderer.invoke('evalV111:listProfiles'),
   // M4: đổi model giữa chừng (không mất thread).
   'bots:switch-model': (payload) => ipcRenderer.invoke('bots:switch-model', payload),
   switchModel: (payload) => ipcRenderer.invoke('bots:switch-model', payload),

@@ -5,13 +5,14 @@ on:
     branches: ["**"]
     paths:
       - "apps/desktop/src/renderer/components/AcpControlCenterView.tsx"
+      - "apps/desktop/src/main/main.ts"
+      - "apps/desktop/src/main/preload.ts"
+      - "apps/desktop/src/renderer/global.d.ts"
       - "apps/desktop/src/renderer/components/AcpControlCenterView.css"
       - "apps/desktop/src/renderer/components/acpControlErrorRedaction.ts"
-      - "apps/desktop/src/renderer/i18n/locales/*.json"
       - "tests/acp-control-production-v1.test.mjs"
       - "tests/fixtures/acp-control-center-v1-harness.tsx"
       - "tests/acp-control-center-v1.electron.test.mjs"
-      - ".github/workflows/ui-acp-control-center-v1-evidence.yml"
 
 permissions:
   contents: read
