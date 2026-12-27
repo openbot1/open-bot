@@ -482,8 +482,8 @@ test('Event Stream mounts a persistent live region and marks only retained resul
     stringAttribute(node, 'role') === 'status'
   );
   assert.equal(statusRegions.length, 1, 'the persistent announcer is the only status role in Event Stream');
-  const visibleLoading = main.children.find((node) => hasClass(node, 'p', 'event-stream-feedback'));
-  assert.ok(visibleLoading, 'visual loading feedback remains available');
+  const visibleLoading = allNodes.find((node) => hasClass(node, 'p', 'event-stream-feedback'));
+  assert.ok(visibleLoading && containsNode(main, visibleLoading), 'visual loading feedback remains available inside main');
   assert.equal(stringAttribute(visibleLoading, 'aria-hidden'), 'true', 'visual feedback does not duplicate the live announcement');
   assert.ok(CSS.includes('.event-stream-announcement {') && CSS.includes('clip-path: inset(50%)'), 'the persistent announcer remains visually hidden but exposed to assistive technology');
   const busyMount = main.children.find((node) =>
