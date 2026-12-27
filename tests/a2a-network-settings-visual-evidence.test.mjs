@@ -104,6 +104,11 @@ async function stop() {
     });
   }
 }
+test.after(async () => {
+  await stop();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
 test('real Electron captures empty and saved A2A network settings states', async () => {
   fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ name: 'a2a-visual-harness', version: '1.0.0', main: 'main.js' }));
   fs.writeFileSync(path.join(tmp, 'main.js'), [
@@ -147,7 +152,4 @@ test('real Electron captures empty and saved A2A network settings states', async
   };
   fs.writeFileSync(path.join(OUTPUT, 'a2a-network-settings-evidence.json'), JSON.stringify(manifest, null, 2) + '\n');
   assert.equal(exceptions.length, 0, 'no renderer exceptions: ' + exceptions.join('; '));
-}).finally(async () => {
-  await stop();
-  fs.rmSync(tmp, { recursive: true, force: true });
 });
