@@ -168,8 +168,8 @@ function parseEventStreamStringList<T extends string>(
 }
 
 function parseEventStreamTimestamp(value: unknown): string | undefined | null {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value !== 'string' || value.length > MAX_EVENT_STREAM_TIMESTAMP_LENGTH
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_EVENT_STREAM_TIMESTAMP_LENGTH
     || !Number.isFinite(Date.parse(value))) return null;
   return value;
 }
