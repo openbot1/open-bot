@@ -344,6 +344,21 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // `speakingId` is the message currently being spoken; `ttsNotice`
   // explains a failure honestly (e.g. no engine on this machine).
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  // Copy feedback is scoped to the selected user turn; failures are surfaced.
+  const [userTurnCopyStatus, setUserTurnCopyStatus] = useState<{
+    messageId: string;
+    result: 'copied' | 'error';
+  } | null>(null);
+  const copyUserTurn = async (messageId: string, text: string) => {
+    // Clear first so repeating the same outcome still creates a live-region change.
+    setUserTurnCopyStatus(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setUserTurnCopyStatus({ messageId, result: 'copied' });
+    } catch {
+      setUserTurnCopyStatus({ messageId, result: 'error' });
+    }
+  };
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   // v0.83: which voice actually speaks — 'system' (main's engine)
   // or 'browser' (`speechSynthesis` fallback). Kept as a ref only
@@ -1649,6 +1664,17 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
   return (
     <main className="main chat-workbench-main" data-testid="chat-workbench">
+      <div
+        className="chat-copy-announcement"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="user-turn-copy-announcement"
+      >
+        {userTurnCopyStatus?.result === 'copied'
+          ? t('canvas.copied')
+          : userTurnCopyStatus?.result === 'error' ? t('canvas.copyError') : ''}
+      </div>
       <header className="chat-header workspace-chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
@@ -1827,6 +1853,28 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 (code blocks, tables, links); user/system text stays
                 plain so typed input is never reinterpreted. */}
             {m.role === 'assistant' ? <Markdown text={m.text} /> : m.text}
+            {m.role === 'user' && m.text && (
+              <div className="msg-actions">
+                <button
+                  type="button"
+                  className="msg-action msg-copy"
+                  data-testid={`copy-user-turn-${m.id}`}
+                  onClick={() => void copyUserTurn(m.id, m.text)}
+                  title={userTurnCopyStatus?.messageId === m.id && userTurnCopyStatus.result === 'error'
+                    ? t('canvas.copyError')
+                    : t('canvas.copy')}
+                  aria-label={userTurnCopyStatus?.messageId === m.id && userTurnCopyStatus.result === 'error'
+                    ? t('canvas.copyError')
+                    : userTurnCopyStatus?.messageId === m.id && userTurnCopyStatus.result === 'copied'
+                      ? t('canvas.copied')
+                      : t('canvas.copy')}
+                >
+                  {userTurnCopyStatus?.messageId === m.id
+                    ? userTurnCopyStatus.result === 'copied' ? t('canvas.copied') : t('canvas.copyError')
+                    : t('canvas.copy')}
+                </button>
+              </div>
+            )}
             {/* v0.60 (UI-8): per-turn token/usage footer — only on
                 assistant messages that carry a usage (attached by App
                 from the usage diff of that turn; history reloads have

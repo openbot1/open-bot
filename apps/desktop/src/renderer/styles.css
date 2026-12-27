@@ -124,6 +124,44 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .chat-body { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
 .msg.user { align-self: flex-end; background: var(--bubble-user); color: var(--bubble-user-text); }
+.msg.user .msg-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.msg.user .msg-action {
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bubble-user-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.msg.user .msg-action:hover,
+.msg.user .msg-action:focus-visible {
+  border-color: color-mix(in srgb, var(--bubble-user-text) 32%, transparent);
+  background: color-mix(in srgb, var(--bubble-user-text) 12%, transparent);
+  color: var(--bubble-user-text);
+}
+.msg.user .msg-action:focus-visible {
+  outline: 2px solid var(--bubble-user-text);
+  outline-offset: 2px;
+}
+.chat-copy-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 /* v0.63 (vision channel): image thumbnails inside a user bubble + the
    click-to-view-large overlay. */
 .msg-images { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
