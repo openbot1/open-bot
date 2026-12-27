@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { McpAppFullViewLike, McpAppViewLike } from '../types';
 import { useT } from '../i18n/useT';
+import { safeMcpAppsErrorMessage } from './mcpAppsErrorRedaction';
 import { MCP_APP_SANDBOX, SAMPLE_APP_HTML, buildRendererAppSrcdoc, formatAppBytes } from './mcpApps';
 import McpAppSecurityReview, { buildReviewFromApp } from './McpAppSecurityReview';
-import McpAppsPanelV11 from './McpAppsPanelV11';
 
 interface Props {
   onBack: () => void;
@@ -44,7 +44,7 @@ export default function McpAppsView({ onBack }: Props) {
     try {
       setApps(await window.openBot.listMcpApps());
     } catch (err) {
-      setError(t('mcpApps.openFailed', { message: (err as Error).message }));
+      setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
     } finally {
       setLoading(false);
     }
@@ -75,7 +75,7 @@ export default function McpAppsView({ onBack }: Props) {
         const full = await window.openBot.getMcpApp(selectedId);
         if (!cancelled) setSelected(full);
       } catch (err) {
-        if (!cancelled) setError(t('mcpApps.openFailed', { message: (err as Error).message }));
+        if (!cancelled) setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
       }
     })();
     return () => {
@@ -97,7 +97,7 @@ export default function McpAppsView({ onBack }: Props) {
       setSelectedId(opened.id);
       await refresh();
     } catch (err) {
-      setError(t('mcpApps.openFailed', { message: (err as Error).message }));
+      setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
     } finally {
       setBusy(false);
     }
@@ -113,7 +113,7 @@ export default function McpAppsView({ onBack }: Props) {
       if (approvedId === id) setApprovedId(null);
       await refresh();
     } catch (err) {
-      setError(t('mcpApps.closeFailed', { message: (err as Error).message }));
+      setError(t('mcpApps.closeFailed', { message: safeMcpAppsErrorMessage(err) }));
     } finally {
       setBusy(false);
     }
