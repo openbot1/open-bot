@@ -1,6 +1,6 @@
 {
   "allowScripts": {
-    "electron@38.8.6": true
+    "electron@45.8.1": true
   },
   "description": "Always-on, local-first AI agent desktop app — bring your own API key, any provider.",
   "devDependencies": {
