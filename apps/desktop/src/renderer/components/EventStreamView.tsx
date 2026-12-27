@@ -23,6 +23,7 @@ interface Props {
 
 const RUNS_PAGE_SIZE = 6;
 const MAX_SELECTED_RUNS = 20;
+const SEARCH_DEBOUNCE_MS = 250;
 
 const ALL_TYPES = [
   'run.started', 'run.prompt', 'model.response', 'tool.call', 'tool.result', 'file.change',
@@ -95,6 +96,7 @@ export default function EventStreamView({ onBack }: Props) {
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState('');
   const [text, setText] = useState('');
+  const [settledText, setSettledText] = useState('');
   const [events, setEvents] = useState<RunLogEventView[]>([]);
   const [summary, setSummary] = useState<EventStreamSummaryView | null>(null);
   const [buckets, setBuckets] = useState<EventStreamBucketView[]>([]);
@@ -121,6 +123,11 @@ export default function EventStreamView({ onBack }: Props) {
     };
   }, [loadRuns]);
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSettledText(text), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timeout);
+  }, [text]);
+
   const loadStream = useCallback(async () => {
     const requestId = ++streamRequestId.current;
     setLoading(true);
@@ -129,7 +136,7 @@ export default function EventStreamView({ onBack }: Props) {
       const result = await callOpenBot<EventStreamResult>('runlog:event-stream', 'readEventStream', {
         ...(selectedRunIds.length > 0 ? { runIds: selectedRunIds } : {}),
         ...(typeFilter ? { types: [typeFilter] } : {}),
-        ...(text.trim() ? { text: text.trim() } : {}),
+        ...(settledText.trim() ? { text: settledText.trim() } : {}),
         limit: 500,
       });
       if (requestId !== streamRequestId.current) return;
@@ -153,7 +160,7 @@ export default function EventStreamView({ onBack }: Props) {
     } finally {
       if (requestId === streamRequestId.current) setLoading(false);
     }
-  }, [selectedRunIds, typeFilter, text, t]);
+  }, [selectedRunIds, typeFilter, settledText, t]);
 
   useEffect(() => {
     void loadStream();
