@@ -62,3 +62,33 @@ export function sanitizeEventStreamBuckets(value: unknown): SafeEventStreamBucke
   }
   return safe;
 }
+
+export interface EventStreamAnnouncementSummary {
+  total: number;
+  runs: number;
+  errors: number;
+  toolCalls: number;
+  tokensUsed: number;
+}
+
+/** Keep a stable live region informed during loading and after a result settles. */
+export function eventStreamStatusAnnouncement(
+  loading: boolean,
+  summary: EventStreamAnnouncementSummary | null,
+  locale: string,
+  t: (key: string) => string,
+): string {
+  if (loading) return t('marketplace.loading');
+  if (!summary) return '';
+
+  const metrics = [
+    { label: 'eventStream.eventsLabel', value: summary.total },
+    { label: 'eventStream.runsLabel', value: summary.runs },
+    { label: 'eventStream.errorsLabel', value: summary.errors },
+    { label: 'eventStream.toolCallsLabel', value: summary.toolCalls },
+    { label: 'eventStream.tokensLabel', value: summary.tokensUsed },
+  ];
+  return metrics
+    .map(({ label, value }) => t(label) + ': ' + value.toLocaleString(locale))
+    .join('. ');
+}
