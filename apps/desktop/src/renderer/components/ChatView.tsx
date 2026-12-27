@@ -59,6 +59,7 @@ import {
 import { formatTokenCount, formatTurnCostUsd } from './turnUsage';
 import { botColor, botInitial } from './botColors';
 import { Icon } from './icons';
+import { ChatMessageLog, ChatStreamStatus } from './ChatMessageLog';
 
 export type ChatStatus = 'idle' | 'thinking' | 'tool';
 
@@ -1769,7 +1770,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
         </div>
       )}
       <div className="chat-body-wrap">
-      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll} role="log" aria-live="polite" aria-relevant="additions text" aria-label={t('workspace.chat')}>
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll}>
         {messages.length === 0 && (
           <div className="chat-empty-workbench" data-testid="chat-empty">
             <span className="chat-empty-eyebrow">{t('workspace.emptyStateEyebrow')}</span>
@@ -1797,6 +1798,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             </section>
           </div>
         )}
+        <ChatMessageLog ariaLabel={t('workspace.chat')}>
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
             {/* v0.63 (vision channel): user bubbles carry their images
@@ -1907,6 +1909,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </div>
         ))}
+        </ChatMessageLog>
         {toolEvents.map((ev) => (
           <details key={ev.id} className="tool-card" open={!ev.done}>
             <summary>
@@ -1928,15 +1931,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             )}
           </details>
         ))}
-        {status !== 'idle' && (
-          <div className="status-line" role="status" data-testid="stream-status">
-            <span className="spinner" aria-hidden="true" />
-            <span>{status === 'thinking' ? t('chat.thinking') : t('chat.toolWorking')}</span>
-            {runSeconds > 0 && (
-              <span aria-hidden="true">· {t('chat.elapsedSeconds', { seconds: String(runSeconds) })}</span>
-            )}
-          </div>
-        )}
+        <ChatStreamStatus
+          status={status}
+          runSeconds={runSeconds}
+          thinkingLabel={t('chat.thinking')}
+          toolWorkingLabel={t('chat.toolWorking')}
+          elapsedLabel={(seconds) => t('chat.elapsedSeconds', { seconds: String(seconds) })}
+        />
         {ttsNotice && <p className="hint" data-testid="tts-notice">{ttsNotice}</p>}
       </div>
 
