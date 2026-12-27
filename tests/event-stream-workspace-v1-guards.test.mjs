@@ -15,6 +15,7 @@ const PRESENTATION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/com
 const REDACTION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/runReplayRedaction.ts'), 'utf8');
 const EVAL_OPTION_PRESENTATION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/evalRunOptionPresentation.ts'), 'utf8');
 const WORKFLOW = readFileSync(path.join(REPO, '.github/workflows/ui-event-stream-evidence.yml'), 'utf8');
+const SURFACE_TEST = readFileSync(path.join(REPO, 'tests/event-stream-workspace-v1.test.mjs'), 'utf8');
 const CORE_STREAM = readFileSync(path.join(REPO, 'packages/core/src/observability/eventStream.ts'), 'utf8');
 const compiled = ts.transpileModule(PRESENTATION, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
@@ -395,6 +396,23 @@ test('Event Stream live announcement reports loading and localized settled metri
   );
 });
 
+test('Event Stream measures and captures the overview-to-result spacing for desktop, phone, event and empty states', () => {
+  assert.ok(SURFACE_TEST.includes('overviewToResultGapPx'), 'real Electron harness measures the rendered overview-to-result gap');
+  assert.ok(SURFACE_TEST.includes('getComputedStyle(data)'), 'measurement reads the browser-computed result wrapper style');
+  assert.ok(SURFACE_TEST.includes("expectedResult: 'events'"), 'the event-card layout is captured');
+  assert.ok(SURFACE_TEST.includes("expectedResult: 'empty'"), 'the empty-state layout is captured');
+  for (const file of [
+    'event-stream-desktop-1440x900.png',
+    'event-stream-phone-390x844.png',
+    'event-stream-empty-desktop-1440x900.png',
+    'event-stream-empty-phone-390x844.png',
+  ]) assert.ok(WORKFLOW.includes(file) || SURFACE_TEST.includes(file), 'spacing evidence capture is present: ' + file);
+  assert.match(WORKFLOW, /overviewToEventsSpacingDesktop/);
+  assert.match(WORKFLOW, /overviewToEventsSpacingPhone/);
+  assert.match(WORKFLOW, /overviewToEmptySpacingDesktop/);
+  assert.match(WORKFLOW, /overviewToEmptySpacingPhone/);
+});
+
 test('Event Stream mounts a persistent live region and marks only retained result content busy', () => {
   const source = ts.createSourceFile(
     'EventStreamView.tsx',
@@ -472,6 +490,16 @@ test('Event Stream mounts a persistent live region and marks only retained resul
   assert.ok(announcementExpression && hasIdentifier(announcementExpression.expression, 'statusAnnouncement'));
 
   const busyRegion = allNodes.find((node) => hasClass(node, 'div', 'event-stream-data'));
+  assert.match(
+    CSS,
+    /\\.event-stream-data\\s*\\{[^}]*display:\\s*flex;[^}]*flex-direction:\\s*column;[^}]*gap:\\s*18px;/s,
+    'the summary and empty/event result share an explicit 18px desktop column gap',
+  );
+  assert.match(
+    CSS,
+    /@media\\s*\\(max-width:\\s*600px\\)[\\s\\S]*?\\.event-stream-data\\s*\\{[^}]*gap:\\s*13px;/,
+    'the inner result gap follows the 13px phone layout token',
+  );
   assert.ok(busyRegion, 'result region exists');
   assert.equal(containsNode(busyRegion, announcement), false, 'the stable announcer is outside the busy result subtree');
   assert.equal(hasIdentifier(attributeExpression(busyRegion, 'aria-busy'), 'loading'), true);
