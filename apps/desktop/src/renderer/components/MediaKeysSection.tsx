@@ -21,6 +21,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { MediaKeyStatusView } from '../types';
+import { redactErrorMessage } from './settingsChildErrorRedaction';
 
 /** Media providers in render order (mirrors core MEDIA_PROVIDERS). */
 export const MEDIA_KEYS_META: Array<{ id: string; kinds: Array<'image' | 'video'> }> = [
@@ -96,7 +97,7 @@ export default function MediaKeysSection() {
         setError(t('settings.mediaKeys.saveError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'));
+      setError(redactErrorMessage(e, t('settings.mediaKeys.saveError')));
     } finally {
       setBusy(null);
     }
@@ -115,7 +116,7 @@ export default function MediaKeysSection() {
         setError(t('settings.mediaKeys.saveError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.mediaKeys.saveError'));
+      setError(redactErrorMessage(e, t('settings.mediaKeys.saveError')));
     } finally {
       setBusy(null);
     }
