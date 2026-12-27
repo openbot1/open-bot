@@ -268,6 +268,11 @@ export function isVoiceV7VadPreset(value: string): value is (typeof VOICE_V7_VAD
   return (VOICE_V7_VAD_PRESETS as readonly string[]).includes(value);
 }
 
+/** Whether changing the selected session must clear session-owned panel state. */
+export function shouldResetVoiceSessionPanel(previousId: string, nextId: string): boolean {
+  return previousId !== nextId;
+}
+
 /** True only while a poll still belongs to the selected session generation. */
 export function isCurrentVoiceSessionRequest(
   requestedId: string,

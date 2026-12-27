@@ -34,6 +34,7 @@ import {
   toVoiceV7VadView,
   voiceV7SessionRowSummary,
   isCurrentVoiceSessionRequest,
+  shouldResetVoiceSessionPanel,
   type TranscriptV7LineView,
   type VoiceSessionV7RowView,
   type VoiceV7VadView,
@@ -113,8 +114,17 @@ export default function VoiceSessionPanel({ onBack }: Props) {
   const selectedIdGenerationRef = useRef(0);
   const selectSession = useCallback((id: string) => {
     if (selectedIdRef.current !== id) {
+      const previousId = selectedIdRef.current;
       selectedIdRef.current = id;
       selectedIdGenerationRef.current += 1;
+      if (shouldResetVoiceSessionPanel(previousId, id)) {
+        // Never carry the previous session's live view into the new selection.
+        setTranscript([]);
+        setPhase('idle');
+        setVad(null);
+        setLastPartial('');
+        setError('');
+      }
     }
     setSelectedId(id);
   }, []);
@@ -148,17 +158,33 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     const id = selectedIdRef.current;
     if (id === '') return;
     const requestGeneration = selectedIdGenerationRef.current;
+    const isCurrent = () => isCurrentVoiceSessionRequest(
+      id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
+    );
     const api = voiceV7Api();
-    if (!api || typeof api.voiceV7Transcript !== 'function') return;
+    if (!api || typeof api.voiceV7Transcript !== 'function') {
+      if (isCurrent()) {
+        setTranscript([]);
+        setPhase('idle');
+      }
+      return;
+    }
     try {
       const res = await api.voiceV7Transcript({ id, limit: 100 });
-      if (!res.ok || !isCurrentVoiceSessionRequest(
-        id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
-      )) return;
+      if (!isCurrent()) return;
+      if (!res.ok) {
+        setTranscript([]);
+        setPhase('idle');
+        return;
+      }
       setTranscript(toTranscriptV7LineViews(res.lines));
-      if (typeof res.phase === 'string') setPhase(res.phase);
+      setPhase(typeof res.phase === 'string' ? res.phase : 'idle');
     } catch {
-      // Best-effort poll — the list poll reports real errors.
+      // A failed current-session poll must not leave stale transcript/phase visible.
+      if (isCurrent()) {
+        setTranscript([]);
+        setPhase('idle');
+      }
     }
   }, []);
 
@@ -166,15 +192,21 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     const id = selectedIdRef.current;
     if (id === '') return;
     const requestGeneration = selectedIdGenerationRef.current;
+    const isCurrent = () => isCurrentVoiceSessionRequest(
+      id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
+    );
     const api = voiceV7Api();
-    if (!api || typeof api.voiceV7Vad !== 'function') return;
+    if (!api || typeof api.voiceV7Vad !== 'function') {
+      if (isCurrent()) setVad(null);
+      return;
+    }
     try {
       const res = await api.voiceV7Vad({ id, action: 'status' });
-      if (res.ok && isCurrentVoiceSessionRequest(
-        id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
-      )) setVad(toVoiceV7VadView(res));
+      if (!isCurrent()) return;
+      setVad(res.ok ? toVoiceV7VadView(res) : null);
     } catch {
-      // Best-effort — the panel works without the VAD line.
+      // A failed current-session poll must not leave the previous session's VAD visible.
+      if (isCurrent()) setVad(null);
     }
   }, []);
 
@@ -341,19 +373,24 @@ export default function VoiceSessionPanel({ onBack }: Props) {
 
   const changeVadPreset = async (preset: string) => {
     const id = selectedIdRef.current;
+    const requestGeneration = selectedIdGenerationRef.current;
+    const isCurrent = () => isCurrentVoiceSessionRequest(
+      id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
+    );
     const api = voiceV7Api();
     if (id === '' || !isVoiceV7VadPreset(preset) || !api || typeof api.voiceV7Vad !== 'function') return;
-    setNewPreset(preset);
     setError('');
     try {
       const res = await api.voiceV7Vad({ id, action: 'config', preset });
+      if (!isCurrent()) return;
       if (!res.ok) setError(res.error ?? t('voice.v7.vadError'));
       else {
+        setNewPreset(preset);
         setVad(toVoiceV7VadView(res));
         setNotice(t('voice.v7.vadPresetSet', { preset }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.vadError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('voice.v7.vadError'));
     }
   };
 

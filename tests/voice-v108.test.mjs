@@ -91,6 +91,7 @@ import {
   openTranscriptV7Line,
   voiceV7SessionRowSummary,
   isCurrentVoiceSessionRequest,
+  shouldResetVoiceSessionPanel,
 } from '../apps/desktop/src/renderer/components/voiceSessionV7View.ts';
 import {
   diffLines,
@@ -1057,4 +1058,14 @@ test('v108 renderer: stale voice polls cannot overwrite a newly selected session
   assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-a', 4, 6), false);
   assert.equal(isCurrentVoiceSessionRequest('session-b', 'session-b', 7, 7), true);
   assert.equal(isCurrentVoiceSessionRequest('', '', 0, 0), false);
+  // The same generation guard is used by transcript, VAD status and VAD config.
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-b', 10, 11), false);
+  assert.equal(isCurrentVoiceSessionRequest('session-b', 'session-b', 11, 11), true);
+});
+
+test('v108 renderer fixture: session switches clear transcript, phase, VAD and partial state', () => {
+  assert.equal(shouldResetVoiceSessionPanel('session-a', 'session-b'), true);
+  assert.equal(shouldResetVoiceSessionPanel('session-b', ''), true);
+  assert.equal(shouldResetVoiceSessionPanel('', 'session-a'), true);
+  assert.equal(shouldResetVoiceSessionPanel('session-a', 'session-a'), false);
 });
