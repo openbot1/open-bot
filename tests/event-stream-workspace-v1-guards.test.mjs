@@ -132,7 +132,7 @@ test('Event Stream query parser rejects malformed and oversized IPC payloads by 
     { runIds: ['run-a', 7] }, { runIds: ['   '] }, { runIds: new Array(81).fill('run-a') },
     { runIds: new Array(1) }, { types: ['not.a.real.event'] },
     { types: new Array(129).fill('run.started') }, { text: 7 }, { text: 'x'.repeat(257) },
-    { fromAt: 'not-a-date' }, { toAt: ' '.repeat(1) }, { limit: '500' }, { limit: Number.POSITIVE_INFINITY },
+    { fromAt: 'not-a-date' }, { fromAt: '' }, { fromAt: null }, { toAt: null }, { toAt: ' '.repeat(1) }, { limit: '500' }, { limit: Number.POSITIVE_INFINITY },
   ]) assert.equal(parseEventStreamQuery(invalid), null, 'invalid IPC query is rejected: ' + String(JSON.stringify(invalid)));
 });
 
