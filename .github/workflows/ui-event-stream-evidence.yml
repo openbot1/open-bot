@@ -17,6 +17,7 @@ on:
       - "apps/desktop/src/main/main.ts"
       - "apps/desktop/src/main/preload.ts"
       - "apps/desktop/src/renderer/components/EvalHarnessView.tsx"
+      - "apps/desktop/src/renderer/components/evalRunOptionPresentation.ts"
       - "apps/desktop/src/renderer/components/runReplayRedaction.ts"
       - "packages/core/src/index.ts"
       - "packages/core/src/observability/eventStream.ts"
