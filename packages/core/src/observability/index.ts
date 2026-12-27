@@ -25,8 +25,10 @@ export type { DayBucket, ModelCost, SpanTimelineEntry, TraceAggregate, TraceQuer
 // v1.03 (Team T6): event-stream viewer + eval harness (read-only over
 // the event-sourced run log; see event-log/ for the log itself).
 export {
+  boundedUniqueStrings,
   bucketEventStream,
   filterRunEvents,
+  parseEventStreamQuery,
   listEventTypesPresent,
   summarizeEventStream,
   tailEvents,
@@ -34,6 +36,7 @@ export {
 export type {
   EventStreamBucket,
   EventStreamFilter,
+  ParsedEventStreamQuery,
   EventStreamRunMeta,
   EventStreamSummary,
 } from './eventStream';
