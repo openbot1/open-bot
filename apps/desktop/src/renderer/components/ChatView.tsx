@@ -350,6 +350,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     result: 'copied' | 'error';
   } | null>(null);
   const copyUserTurn = async (messageId: string, text: string) => {
+    // Clear first so repeating the same outcome still creates a live-region change.
+    setUserTurnCopyStatus(null);
     try {
       await navigator.clipboard.writeText(text);
       setUserTurnCopyStatus({ messageId, result: 'copied' });
@@ -1662,6 +1664,17 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   };
   return (
     <main className="main chat-workbench-main" data-testid="chat-workbench">
+      <div
+        className="chat-copy-announcement"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="user-turn-copy-announcement"
+      >
+        {userTurnCopyStatus?.result === 'copied'
+          ? t('canvas.copied')
+          : userTurnCopyStatus?.result === 'error' ? t('canvas.copyError') : ''}
+      </div>
       <header className="chat-header workspace-chat-header">
         {/* v0.62 (UI-13): avatar — same coloured initial as the sidebar. */}
         <span className="bot-avatar" style={{ background: botColor(bot.color) }} aria-hidden="true">
