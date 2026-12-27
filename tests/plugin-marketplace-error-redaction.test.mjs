@@ -18,3 +18,33 @@ test('plugin marketplace uses a localized fallback for empty or unsupported erro
   assert.equal(safePluginMarketplaceErrorMessage({ code: 'EIPC' }, 'Could not load plugins'), 'Could not load plugins');
   assert.equal(safePluginMarketplaceErrorMessage('   ', 'Could not load plugins'), 'Could not load plugins');
 });
+
+import { LatestMarketplaceRequest } from '../apps/desktop/src/renderer/components/pluginMarketplaceRequest.ts';
+
+test('marketplace request gate rejects an older response after a newer request starts', () => {
+  const gate = new LatestMarketplaceRequest();
+  gate.activate();
+  const older = gate.begin();
+  const newer = gate.begin();
+  assert.equal(gate.isCurrent(older), false);
+  assert.equal(gate.isCurrent(newer), true);
+});
+
+test('marketplace request gate rejects pending responses after view unmount', () => {
+  const gate = new LatestMarketplaceRequest();
+  gate.activate();
+  const pending = gate.begin();
+  gate.invalidate();
+  assert.equal(gate.isCurrent(pending), false);
+});
+
+test('marketplace request gate can be activated again after an effect restart', () => {
+  const gate = new LatestMarketplaceRequest();
+  gate.activate();
+  const beforeRestart = gate.begin();
+  gate.invalidate();
+  gate.activate();
+  const afterRestart = gate.begin();
+  assert.equal(gate.isCurrent(beforeRestart), false);
+  assert.equal(gate.isCurrent(afterRestart), true);
+});
