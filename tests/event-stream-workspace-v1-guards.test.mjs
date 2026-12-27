@@ -13,6 +13,7 @@ const CSS = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/E
 const EVAL_HARNESS = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/EvalHarnessView.tsx'), 'utf8');
 const PRESENTATION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/eventStreamPresentation.ts'), 'utf8');
 const REDACTION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/runReplayRedaction.ts'), 'utf8');
+const EVAL_OPTION_PRESENTATION = readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/evalRunOptionPresentation.ts'), 'utf8');
 const WORKFLOW = readFileSync(path.join(REPO, '.github/workflows/ui-event-stream-evidence.yml'), 'utf8');
 const CORE_STREAM = readFileSync(path.join(REPO, 'packages/core/src/observability/eventStream.ts'), 'utf8');
 const compiled = ts.transpileModule(PRESENTATION, {
@@ -29,7 +30,12 @@ const redactionCompiled = ts.transpileModule(REDACTION, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const redactionUrl = 'data:text/javascript;base64,' + Buffer.from(redactionCompiled).toString('base64');
-const { redactRunReplayPayload } = await import(redactionUrl);
+const { redactRunReplayPayload, redactRunReplayValue, REDACTED_RUN_REPLAY_VALUE } = await import(redactionUrl);
+const evalOptionCompiled = ts.transpileModule(EVAL_OPTION_PRESENTATION, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const evalOptionUrl = 'data:text/javascript;base64,' + Buffer.from(evalOptionCompiled).toString('base64');
+const { evalRunOptionTitle, evalRunOptionStatus } = await import(evalOptionUrl);
 
 test('Event Stream is a scoped, accessible production route', () => {
   assert.ok(VIEW.includes("import './EventStreamView.css'"));
@@ -85,12 +91,45 @@ test('Existing read-only IPC contract, bounded result size and newest-first wind
   assert.ok(VIEW.includes('runTitleLabel(t, run.title)'), 'redacted run titles use a localized display label');
   assert.match(VIEW, /type="search"\s+maxLength=\{256\}/, 'renderer search length is bounded to the main IPC contract');
   assert.ok(EVAL_HARNESS.includes("import { redactRunReplayValue } from './runReplayRedaction';"));
-  assert.ok(EVAL_HARNESS.includes('String(redactRunReplayValue(r.title))'), 'Eval Harness run title choices redact prompt-derived metadata');
-  assert.ok(EVAL_HARNESS.includes("t('runlog.untitledRun')"), 'untitled Eval Harness runs do not expose internal run IDs');
+  assert.ok(EVAL_HARNESS.includes("import { evalRunOptionStatus, evalRunOptionTitle } from './evalRunOptionPresentation';"));
+  assert.ok(EVAL_HARNESS.includes('evalRunOptionTitle(t, r.title, redactRunReplayValue)'), 'Eval Harness run title choices use the shared redaction helper');
+  assert.ok(EVAL_HARNESS.includes('evalRunOptionStatus(t, r.status)'), 'Eval Harness run status enums are localized before rendering');
   assert.ok(VIEW.includes("t('eventStream.errorsShort')"), 'per-bucket errors remain visibly counted');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*color:\s*var\(--text\)/s, 'per-bucket error text uses the high-contrast foreground token');
   assert.match(CSS, /\.event-stream-bucket__error-count\s*\{[^}]*text-decoration-color:\s*var\(--danger\)/s, 'danger remains a non-text decorative cue');
   assert.doesNotMatch(VIEW, /setError\(\(err as Error\)\.message/);
+});
+
+test('Eval Harness run options localize status and safely fall back for blank titles', () => {
+  const messages = {
+    'runlog.untitledRun': 'Untitled run',
+    'runlog.status.running': 'Running',
+    'runlog.status.paused': 'Paused',
+    'runlog.status.completed': 'Completed',
+    'runlog.status.failed': 'Failed',
+    'runlog.status.aborted': 'Aborted',
+    'runlog.status.forked': 'Forked',
+    'runlog.status.unknown': 'Unknown status',
+  };
+  const t = (key) => messages[key] ?? 'missing:' + key;
+
+  assert.equal(evalRunOptionTitle(t, undefined, redactRunReplayValue), 'Untitled run');
+  assert.equal(evalRunOptionTitle(t, ' \\t\\n ', redactRunReplayValue), 'Untitled run');
+  assert.equal(evalRunOptionTitle(t, '  Harbor acceptance  ', redactRunReplayValue), 'Harbor acceptance');
+  assert.equal(evalRunOptionTitle(t, 'Bearer secret-access-token', redactRunReplayValue), REDACTED_RUN_REPLAY_VALUE);
+  assert.equal(evalRunOptionTitle(t, 'A title', () => ' \\t '), 'Untitled run');
+
+  for (const [status, label] of [
+    ['running', 'Running'],
+    ['paused', 'Paused'],
+    ['completed', 'Completed'],
+    ['failed', 'Failed'],
+    ['aborted', 'Aborted'],
+    ['forked', 'Forked'],
+  ]) assert.equal(evalRunOptionStatus(t, status), label);
+  assert.equal(evalRunOptionStatus(t, 'future-status'), 'Unknown status');
+  assert.ok(EVAL_OPTION_PRESENTATION.includes("t('runlog.untitledRun')"));
+  assert.ok(EVAL_OPTION_PRESENTATION.includes("t('runlog.status.unknown')"));
 });
 
 test('Main-process Event Stream IPC validates the parsed request before coordinator access', () => {
@@ -142,6 +181,7 @@ test('Event Stream evidence workflow includes main, core and locale trigger path
     'apps/desktop/src/main/preload.ts',
     'apps/desktop/src/renderer/i18n/locales/*.json',
     'apps/desktop/src/renderer/components/runReplayRedaction.ts',
+    'apps/desktop/src/renderer/components/evalRunOptionPresentation.ts',
     'packages/core/src/observability/eventStream.ts',
     'packages/core/src/observability/index.ts',
     'packages/core/src/index.ts',
@@ -326,6 +366,9 @@ test('Every Event Stream label key exists in all six shipped locales', () => {
     'eventStream.status.running', 'eventStream.status.paused', 'eventStream.status.completed',
     'eventStream.unnamedRun',
     'eventStream.status.failed', 'eventStream.status.aborted', 'eventStream.status.forked',
+    'runlog.untitledRun', 'runlog.status.running', 'runlog.status.paused',
+    'runlog.status.completed', 'runlog.status.failed', 'runlog.status.aborted',
+    'runlog.status.forked', 'runlog.status.unknown',
     'marketplace.back', 'fleet.refresh', 'marketplace.loading',
   ];
   for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
