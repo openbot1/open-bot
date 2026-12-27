@@ -12,6 +12,7 @@ import type { SettingsShared } from './settings/settingsShared';
 import CrashReportsSection from './CrashReportsSection';
 import { shortId } from './shortId';
 import RiskSettingsSection from './RiskSettingsSection';
+import { redactDisplayValue } from './settingsChildErrorRedaction';
 
 interface Props {
   s: SettingsShared;
@@ -282,8 +283,8 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
                   : onePasswordStatus?.state === 'signed-in'
                     ? t('settings.onePasswordSignedIn', { accounts: onePasswordStatus.accounts.join(', ') })
                     : onePasswordStatus?.state === 'unavailable'
-                      ? `${t('settings.onePasswordUnavailable')}${onePasswordStatus.reason ? ` — ${onePasswordStatus.reason}` : ''}`
-                      : `${t('settings.onePasswordSignedOut')}${onePasswordStatus?.reason ? ` — ${onePasswordStatus.reason}` : ''}`}
+                      ? `${t('settings.onePasswordUnavailable')}${onePasswordStatus.reason ? ` — ${redactDisplayValue(onePasswordStatus.reason) as string}` : ''}`
+                      : `${t('settings.onePasswordSignedOut')}${onePasswordStatus?.reason ? ` — ${redactDisplayValue(onePasswordStatus.reason) as string}` : ''}`}
           </p>
           {onePasswordStatus?.cliVersion && (
             <p className="hint">{t('settings.onePasswordCliVersion', { version: onePasswordStatus.cliVersion })}</p>

@@ -15,7 +15,8 @@
  * 3. Recent hook runs — the execution log (newest first).
  */
 import { useState } from 'react';
-import type { HookCommandView, HookTestRunView, TestGateView } from '../types';
+import type { HookCommandView, HookLogView, HookTestRunView, TestGateView } from '../types';
+import { redactDisplayValue } from './settingsChildErrorRedaction';
 import type { SettingsShared } from './settings/settingsShared';
 
 /** All lifecycle events a command hook can attach to (see core hooks). */
@@ -153,7 +154,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
     setTestingName(view.name);
     try {
       const result = await testHookCommand(view, view.events[0]);
-      if (result) setTestRun({ name: view.name, result });
+      if (result) setTestRun({ name: view.name, result: redactDisplayValue(result) as HookTestRunView });
     } finally {
       setTestingName(null);
     }
@@ -215,7 +216,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
   // (e.g. an old test harness only builds the pre-v101 fields) — treat
   // a missing list as empty instead of crashing the Settings page.
   const hookCommandsSafe = hookCommands ?? [];
-  const hookLogSafe = hookLog ?? [];
+  const hookLogSafe = (hookLog ?? []).map((entry) => redactDisplayValue(entry) as HookLogView);
   /** Gate commands as one-per-line text (commands[] wins over command). */
   const gateCommandsText =
     gate.commands && gate.commands.length > 0
@@ -262,7 +263,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
       )}
       {hookCommandsError && (
         <>
-          <p className="error">{hookCommandsError}</p>
+          <p className="error">{redactDisplayValue(hookCommandsError) as string}</p>
           <button className="btn secondary" data-testid="hooks-command-retry" onClick={() => void reloadHookCommands()}>
             {t('settings.retry')}
           </button>
@@ -440,7 +441,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
             />
             {t('settings.hooksEnableLabel')}
           </label>
-          {formError && <p className="error">{formError}</p>}
+          {formError && <p className="error">{redactDisplayValue(formError) as string}</p>}
           <div className="row wrap">
             <button className="btn secondary" disabled={saving} onClick={() => void saveDraft()}>
               {t('settings.save')}
@@ -462,7 +463,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
       <h3>{t('settings.hooksTestGateTitle')}</h3>
       <p className="hint">{t('settings.hooksTestGateIntro')}</p>
       <p className="hint">{t('settings.hooksTestGateCommandsHint')}</p>
-      {testGateError && <p className="error">{testGateError}</p>}
+      {testGateError && <p className="error">{redactDisplayValue(testGateError) as string}</p>}
       {testGateSaved && <p className="success">{t('settings.hooksTestGateSaved')}</p>}
       <div className="field">
         <label htmlFor="hook-testgate-command">{t('settings.hooksTestGateCommandLabel')}</label>
@@ -510,7 +511,7 @@ export default function HookCommandSection({ s }: { s: SettingsShared }) {
       )}
       {hookLogError && (
         <>
-          <p className="error">{hookLogError}</p>
+          <p className="error">{redactDisplayValue(hookLogError) as string}</p>
           <button className="btn secondary" data-testid="hooks-log-retry" onClick={() => void reloadHookLog()}>
             {t('settings.retry')}
           </button>
