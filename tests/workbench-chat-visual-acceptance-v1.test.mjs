@@ -216,7 +216,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + 'contextName: context?.getAttribute("aria-label") || context?.getAttribute("title") || "",'
     + 'moreActionsName: document.querySelector("[data-testid=\\\"chat-session-more-toggle\\\"]")?.getAttribute("aria-label") ?? "",'
     + 'sessionToolbar: !!document.querySelector("[data-testid=\\\"chat-session-toolbar\\\"]"),'
-    + 'chatLogRole: chat?.querySelector(".chat-body")?.getAttribute("role") ?? "",'
+    + 'chatLogRole: chat?.querySelector(".chat-message-log")?.getAttribute("role") ?? "",'
     + 'agentCount: agents.length, agentNames: agents.map((a) => a.getAttribute("aria-label") || ""),'
     + 'starterPromptCount: document.querySelectorAll("[data-testid^=\\\"chat-starter-prompt-\\\"]").length,'
     + 'hasOldMenu: !!document.querySelector(".sidebar-nav-menu, .sidebar-nav-dropdown"),'
@@ -401,6 +401,21 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + '}))()');
   assert.equal(populatedChat.userMessageVisible, true, 'Chat screenshot must show the persisted acceptance message');
   assert.equal(populatedChat.emptyStateVisible, false, 'Chat screenshot must not be an empty-state capture');
+  const desktopMessageLayout = await evalJs('(() => {'
+    + 'const message = [...document.querySelectorAll(".msg.user")].find((node) => node.textContent.includes('
+    + JSON.stringify(seededChatText) + '));'
+    + 'const style = message ? getComputedStyle(message) : null;'
+    + 'const status = document.querySelector("[data-testid=\\\"stream-status\\\"]");'
+    + 'const statusStyle = status ? getComputedStyle(status) : null;'
+    + 'return { padding: style?.padding ?? "", radius: style?.borderRadius ?? "",'
+    + 'statusPosition: statusStyle?.position ?? "", statusWidth: statusStyle?.width ?? "",'
+    + 'statusHeight: statusStyle?.height ?? "" };'
+    + '})()');
+  assert.equal(desktopMessageLayout.padding, '11px 15px', 'desktop user message retains its intended bubble padding');
+  assert.equal(desktopMessageLayout.radius, '13px', 'desktop user message retains its rounded bubble shape');
+  assert.equal(desktopMessageLayout.statusPosition, 'absolute', 'idle status live region stays mounted out of normal flow');
+  assert.equal(desktopMessageLayout.statusWidth, '1px', 'empty status region is visually clipped without display:none');
+  assert.equal(desktopMessageLayout.statusHeight, '1px', 'empty status region adds no idle row height');
 
   // Exercise the real per-turn button and the persistent live region through
   // Chromium, replacing only the OS clipboard boundary with a deterministic spy.
@@ -711,6 +726,11 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     5_000, 'user-turn copy action remains mounted at phone width');
   assert.equal(await evalJs('document.documentElement.scrollWidth <= innerWidth'), true,
     'phone Chat with the copy action has no horizontal overflow');
+  const phoneMessageWidth = await evalJs('(() => {'
+    + 'const message = [...document.querySelectorAll(".msg.user")].at(-1);'
+    + 'return message ? getComputedStyle(message).maxWidth : "";'
+    + '})()');
+  assert.equal(phoneMessageWidth, '92%', 'phone user bubble keeps its 92% maximum width after log nesting');
   await capture('workbench-chat-user-turn-copy-phone-390x844.png');
   const collapseState = await evalJs('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded")');
   if (collapseState !== 'false') {
