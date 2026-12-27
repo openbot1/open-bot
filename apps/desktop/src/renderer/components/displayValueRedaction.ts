@@ -16,14 +16,14 @@ const SECRET_VALUE_RE = /(?:^|[^A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]
 
 // Assignment matching intentionally requires "=". A colon in normal prose
 // ("auth: required") is not a credential assignment.
-const SECRET_ASSIGNMENT_RE = /(?:^|[\s,{;&?#"'])["']?(?:x[-_](?:[a-z0-9]+[-_])*)?(?:api[_-]?(?:key|token)|apikey|access[_-]?(?:key|token)|auth[_-]?(?:token)?|refresh[_-]?token|token|secret|password|passwd|pwd|proxy[_-]?authorization|set[-_]?cookie|authorization|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|aws[_-]?access[_-]?key[_-]?id|aws[_-]?session[_-]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session(?:[-_]?(?:token|id))?|signature|sig|client[_-]?(?:id[_-]?)?secret|access[_-]?key|secret[_-]?key|gh[_-]?token|github[_-]?token|passphrase|credentials?|cookie)["']?\s*=\s*(?:"[^"\s&#}]+"|'[^'\s&#}]+ '|[^\s"',}&\]#]+)/i;
+const SECRET_ASSIGNMENT_RE = /(?:^|[\s,{;&?#"'])["']?(?:x[-_](?:[a-z0-9]+[-_])*)?(?:api[_-]?(?:key|token)|apikey|access[_-]?(?:key|token)|auth[_-]?(?:token)?|refresh[_-]?token|token|secret|password|passwd|pwd|proxy[_-]?authorization|set[-_]?cookie|authorization|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|aws[_-]?access[_-]?key[_-]?id|aws[_-]?session[_-]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session(?:[-_]?(?:token|id))?|signature|sig|client[_-]?(?:id[_-]?)?secret|access[_-]?key|secret[_-]?key|gh[_-]?token|github[_-]?token|passphrase|credentials?|cookie)["']?\s*=\s*(?:"[^"\s&#}]+"|[^\s"',}&\]#]+)/i;
 
 // "key" is sensitive only as a non-empty query parameter. Empty auth values
 // are not credentials; delimiters bound the value so prose after it survives.
 const SENSITIVE_QUERY_PARAMETER_RE = /(?:^|[?&#])(?:key|api[_-]?key|access[_-]?token|session[_-]?id|password|auth|session)=([^&#\s]+)/i;
 const DISCORD_WEBHOOK_RE = /https?:\/\/[^\s"'<>]*\/api\/webhooks?\/\d{5,}\/[^\s"'<>/?#]{8,}/i;
 const GENERIC_WEBHOOK_RE = /https?:\/\/[^\s"'<>]*\/webhooks?\/[^/\s?#]+\/[^/\s?#]{8,}/i;
-const SLACK_WEBHOOK_RE = /https?:\/\/hooks\.[^/\s]+\/services\/[A-Z0-9]{5,}\/[^/\s?#]+\/[A-Za-z0-9_-]{8,}/i;
+const SLACK_WEBHOOK_RE = /https?:\/\/hooks\.[^/\s]+\/services\/[A-Z0-9]{3,}\/[^/\s?#]+\/[A-Za-z0-9_-]{8,}/i;
 const URL_USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 const PRIVATE_KEY_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
 
