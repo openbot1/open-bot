@@ -85,7 +85,7 @@ async function connect() {
   await cdp('Page.enable');
   await waitFor('typeof window.__mountA2aNetworkSettings === "function"', 'production component mount');
   assert.equal(await evaluate('window.__mountA2aNetworkSettings()'), true);
-  await waitFor('document.querySelector("[role=status]") && !document.querySelector("[role=status]").textContent.trim()', 'empty live region');
+  await waitFor('document.querySelector("[role=status]") && !document.querySelector("[role=status]").textContent.trim() && document.querySelector("button.btn") && !document.querySelector("button.btn").disabled && !document.querySelector(".card")?.getAttribute("aria-busy")?.includes("true")', 'policy load complete and empty live region');
 }
 async function capture(filename) {
   const result = await cdp('Page.captureScreenshot', { format: 'png', fromSurface: true });
