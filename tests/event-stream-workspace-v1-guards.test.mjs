@@ -470,7 +470,14 @@ test('Event Stream mounts a persistent live region and marks only retained resul
 
   const busyRegion = allNodes.find((node) => hasClass(node, 'div', 'event-stream-data'));
   assert.ok(busyRegion, 'result region exists');
+  assert.equal(containsNode(busyRegion, announcement), false, 'the stable announcer is outside the busy result subtree');
   assert.equal(hasIdentifier(attributeExpression(busyRegion, 'aria-busy'), 'loading'), true);
+  const liveRegions = allNodes.filter((node) => ts.isJsxElement(node) && attribute(node, 'aria-live'));
+  assert.equal(liveRegions.length, 1, 'there is one persistent live region, not a conditionally mounted metrics region');
+  const visibleLoading = main.children.find((node) => hasClass(node, 'p', 'event-stream-feedback'));
+  assert.ok(visibleLoading, 'visual loading feedback remains available');
+  assert.equal(stringAttribute(visibleLoading, 'aria-hidden'), 'true', 'visual feedback does not duplicate the live announcement');
+  assert.ok(CSS.includes('.event-stream-announcement {') && CSS.includes('clip-path: inset(50%)'), 'the persistent announcer remains visually hidden but exposed to assistive technology');
   const busyMount = main.children.find((node) =>
     ts.isJsxExpression(node) && containsNode(node, busyRegion)
   );
