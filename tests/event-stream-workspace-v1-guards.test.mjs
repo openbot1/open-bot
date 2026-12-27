@@ -114,10 +114,10 @@ test('Eval Harness run options localize status and safely fall back for blank ti
   const t = (key) => messages[key] ?? 'missing:' + key;
 
   assert.equal(evalRunOptionTitle(t, undefined, redactRunReplayValue), 'Untitled run');
-  assert.equal(evalRunOptionTitle(t, ' \\t\\n ', redactRunReplayValue), 'Untitled run');
+  assert.equal(evalRunOptionTitle(t, ' ' + String.fromCharCode(9, 10) + ' ', redactRunReplayValue), 'Untitled run');
   assert.equal(evalRunOptionTitle(t, '  Harbor acceptance  ', redactRunReplayValue), 'Harbor acceptance');
   assert.equal(evalRunOptionTitle(t, 'Bearer secret-access-token', redactRunReplayValue), REDACTED_RUN_REPLAY_VALUE);
-  assert.equal(evalRunOptionTitle(t, 'A title', () => ' \\t '), 'Untitled run');
+  assert.equal(evalRunOptionTitle(t, 'A title', () => ' ' + String.fromCharCode(9) + ' '), 'Untitled run');
 
   for (const [status, label] of [
     ['running', 'Running'],
