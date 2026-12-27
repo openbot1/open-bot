@@ -477,9 +477,15 @@ test('Event Stream mounts a persistent live region and marks only retained resul
   assert.ok(busyMount && busyMount.expression, 'busy results mount only under a content condition');
   assert.equal(ts.isBinaryExpression(busyMount.expression), true);
   assert.equal(busyMount.expression.operatorToken.kind, ts.SyntaxKind.AmpersandAmpersandToken);
-  assert.equal(hasIdentifier(busyMount.expression, 'summary'), true);
-  assert.equal(hasIdentifier(busyMount.expression, 'error'), true);
-  assert.equal(hasIdentifier(busyMount.expression, 'loading'), false);
+  const busyVisibilityCondition = busyMount.expression.left;
+  assert.equal(hasIdentifier(busyVisibilityCondition, 'summary'), true);
+  assert.equal(hasIdentifier(busyVisibilityCondition, 'error'), true);
+  assert.equal(hasIdentifier(busyVisibilityCondition, 'loading'), false);
+  assert.equal(
+    allNodes.filter((node) => ts.isJsxAttribute(node) && node.name.getText(source) === 'aria-busy').length,
+    1,
+    'aria-busy is confined to the actual result container',
+  );
 
   const busyNodes = descendants(busyRegion);
   const overview = busyRegion.children.find((node) =>
