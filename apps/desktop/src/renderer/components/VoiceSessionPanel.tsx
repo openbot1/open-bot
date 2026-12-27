@@ -33,6 +33,7 @@ import {
   toVoiceSessionV7RowViews,
   toVoiceV7VadView,
   voiceV7SessionRowSummary,
+  isCurrentVoiceSessionRequest,
   type TranscriptV7LineView,
   type VoiceSessionV7RowView,
   type VoiceV7VadView,
@@ -109,7 +110,14 @@ export default function VoiceSessionPanel({ onBack }: Props) {
   const [showV11Panel, setShowV11Panel] = useState(false);
   const [lastPartial, setLastPartial] = useState('');
   const selectedIdRef = useRef('');
-  selectedIdRef.current = selectedId;
+  const selectedIdGenerationRef = useRef(0);
+  const selectSession = useCallback((id: string) => {
+    if (selectedIdRef.current !== id) {
+      selectedIdRef.current = id;
+      selectedIdGenerationRef.current += 1;
+    }
+    setSelectedId(id);
+  }, []);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
 
   const loadList = useCallback(async () => {
@@ -125,25 +133,26 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       setSessions(rows);
       setError('');
       if (selectedIdRef.current === '' && rows.length > 0) {
-        setSelectedId(rows[0]!.id);
+        selectSession(rows[0]!.id);
       } else if (selectedIdRef.current !== '' && !rows.some((r) => r.id === selectedIdRef.current)) {
-        setSelectedId(rows.length > 0 ? rows[0]!.id : '');
+        selectSession(rows.length > 0 ? rows[0]!.id : '');
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : t('voice.v7.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [t]);
-
-  const loadTranscript = useCallback(async () => {
+  }, [t, selectSession]); = useCallback(async () => {
     const id = selectedIdRef.current;
     if (id === '') return;
+    const requestGeneration = selectedIdGenerationRef.current;
     const api = voiceV7Api();
     if (!api || typeof api.voiceV7Transcript !== 'function') return;
     try {
       const res = await api.voiceV7Transcript({ id, limit: 100 });
-      if (!res.ok) return;
+      if (!res.ok || !isCurrentVoiceSessionRequest(
+        id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
+      )) return;
       setTranscript(toTranscriptV7LineViews(res.lines));
       if (typeof res.phase === 'string') setPhase(res.phase);
     } catch {
@@ -154,11 +163,14 @@ export default function VoiceSessionPanel({ onBack }: Props) {
   const loadVad = useCallback(async () => {
     const id = selectedIdRef.current;
     if (id === '') return;
+    const requestGeneration = selectedIdGenerationRef.current;
     const api = voiceV7Api();
     if (!api || typeof api.voiceV7Vad !== 'function') return;
     try {
       const res = await api.voiceV7Vad({ id, action: 'status' });
-      if (res.ok) setVad(toVoiceV7VadView(res));
+      if (res.ok && isCurrentVoiceSessionRequest(
+        id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
+      )) setVad(toVoiceV7VadView(res));
     } catch {
       // Best-effort — the panel works without the VAD line.
     }
@@ -213,7 +225,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         return;
       }
       setNotice(t('voice.v7.created', { id: res.sessionId ?? id }));
-      setSelectedId(res.sessionId ?? id);
+      selectSession(res.sessionId ?? id);
       await loadList();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('voice.v7.createError'));
@@ -258,7 +270,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       else {
         setNotice(t('voice.v7.deleted', { id }));
         if (selectedIdRef.current === id) {
-          setSelectedId('');
+          selectSession('');
           setTranscript([]);
         }
       }
@@ -410,7 +422,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
                 key={row.id}
                 row={row}
                 selected={row.id === selectedId}
-                onSelect={() => setSelectedId(row.id)}
+                onSelect={() => selectSession(row.id)}
                 onStop={() => void stop(row.id)}
                 onDelete={() => void remove(row.id)}
               />
@@ -427,7 +439,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
                 key={row.id}
                 row={row}
                 selected={row.id === selectedId}
-                onSelect={() => setSelectedId(row.id)}
+                onSelect={() => selectSession(row.id)}
                 onConnect={() => void connect(row.id)}
                 onDelete={() => void remove(row.id)}
               />

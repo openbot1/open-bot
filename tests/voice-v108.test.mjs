@@ -90,6 +90,7 @@ import {
   filterTranscriptV7Lines,
   openTranscriptV7Line,
   voiceV7SessionRowSummary,
+  isCurrentVoiceSessionRequest,
 } from '../apps/desktop/src/renderer/components/voiceSessionV7View.ts';
 import {
   diffLines,
@@ -1046,4 +1047,14 @@ test('v108 misc: session id pattern + voice v7 constants', () => {
   // pattern above is asserted here.
   assert.equal(typeof ROOT, 'string');
   assert.ok(ROOT.length > 0);
+});
+
+
+test('v108 renderer: stale voice polls cannot overwrite a newly selected session', () => {
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-a', 4, 4), true);
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-b', 4, 5), false);
+  // Switching away and back to the same ID must still invalidate the old request.
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-a', 4, 6), false);
+  assert.equal(isCurrentVoiceSessionRequest('session-b', 'session-b', 7, 7), true);
+  assert.equal(isCurrentVoiceSessionRequest('', '', 0, 0), false);
 });

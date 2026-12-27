@@ -267,3 +267,13 @@ export const VOICE_V7_VAD_PRESETS = ['quiet', 'office', 'noisy', 'very-noisy'] a
 export function isVoiceV7VadPreset(value: string): value is (typeof VOICE_V7_VAD_PRESETS)[number] {
   return (VOICE_V7_VAD_PRESETS as readonly string[]).includes(value);
 }
+
+/** True only while a poll still belongs to the selected session generation. */
+export function isCurrentVoiceSessionRequest(
+  requestedId: string,
+  selectedId: string,
+  requestedGeneration: number,
+  selectedGeneration: number,
+): boolean {
+  return requestedId !== '' && requestedId === selectedId && requestedGeneration === selectedGeneration;
+}
