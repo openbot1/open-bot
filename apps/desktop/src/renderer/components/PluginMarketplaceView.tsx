@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { useT } from '../i18n/useT';
 import { safePluginMarketplaceErrorMessage } from './pluginMarketplaceErrorRedaction';
+import { LatestMarketplaceRequest } from './pluginMarketplaceRequest';
 
 /**
  * Plugin marketplace — browse installed plugins and installable
@@ -63,16 +64,15 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const mountedRef = useRef(false);
-  const loadGenerationRef = useRef(0);
-  const reviewGenerationRef = useRef(0);
+  const loadRequestRef = useRef(new LatestMarketplaceRequest());
+  const reviewRequestRef = useRef(new LatestMarketplaceRequest());
   // v1.03 (Team T6): updates, dependency checks, install queue.
   const [updates, setUpdates] = useState<PluginUpdateInfoView[]>([]);
   const [depChecks, setDepChecks] = useState<PluginDependencyCheckView[]>([]);
   const [queue, setQueue] = useState<QueuedPluginInstallView[]>([]);
 
   const load = useCallback(async () => {
-    const generation = ++loadGenerationRef.current;
+    const request = loadRequestRef.current.begin();
     setLoading(true);
     setError(null);
     try {
@@ -88,7 +88,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         ),
         callOpenBot<QueuedPluginInstallView[]>('plugin-marketplace-v3:queue', 'listPluginInstallQueue'),
       ]);
-      if (!mountedRef.current || generation !== loadGenerationRef.current) return;
+      if (!loadRequestRef.current.isCurrent(request)) return;
       if (!catalog) {
         setError(t('pluginMarketplace.loadError'));
         return;
@@ -98,28 +98,28 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (deps) setDepChecks(deps);
       if (q) setQueue(q);
     } catch (err) {
-      if (mountedRef.current && generation === loadGenerationRef.current) {
+      if (loadRequestRef.current.isCurrent(request)) {
         setError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
       }
     } finally {
-      if (mountedRef.current && generation === loadGenerationRef.current) setLoading(false);
+      if (loadRequestRef.current.isCurrent(request)) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
-    mountedRef.current = true;
+    loadRequestRef.current.activate();
+    reviewRequestRef.current.activate();
     void load();
     return () => {
-      mountedRef.current = false;
-      loadGenerationRef.current += 1;
-      reviewGenerationRef.current += 1;
+      loadRequestRef.current.invalidate();
+      reviewRequestRef.current.invalidate();
     };
   }, [load]);
 
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
   async function handleSelect(entry: PluginCatalogEntryView) {
-    const generation = ++reviewGenerationRef.current;
+    const request = reviewRequestRef.current.begin();
     setSelectedId(entry.id);
     setActionError(null);
     setReviewError(null);
@@ -130,10 +130,10 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         'reviewPluginMarketplacePermissions',
         entry.permissions,
       );
-      if (!mountedRef.current || generation !== reviewGenerationRef.current) return;
+      if (!reviewRequestRef.current.isCurrent(request)) return;
       setReview(result);
     } catch (err) {
-      if (!mountedRef.current || generation !== reviewGenerationRef.current) return;
+      if (!reviewRequestRef.current.isCurrent(request)) return;
       setReview(null);
       setReviewError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
     }
@@ -152,11 +152,9 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (!result) throw new Error(t('pluginMarketplace.toggleError'));
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, enabled: result.enabled } : e)));
     } catch (err) {
-      if (mountedRef.current) {
-        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.toggleError')));
-      }
+      setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.toggleError')));
     } finally {
-      if (mountedRef.current) setBusyId(null);
+      setBusyId(null);
     }
   }
 
@@ -172,11 +170,9 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       setNotice(t('plugin.installedOk', { name: entry.name }));
       await load();
     } catch (err) {
-      if (mountedRef.current) {
-        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.installError')));
-      }
+      setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.installError')));
     } finally {
-      if (mountedRef.current) setBusyId(null);
+      setBusyId(null);
     }
   }
 
