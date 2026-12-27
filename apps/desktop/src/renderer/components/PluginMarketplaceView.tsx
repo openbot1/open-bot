@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PermissionReviewView,
   PluginCatalogEntryView,
@@ -7,6 +7,7 @@ import type {
   QueuedPluginInstallView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { safePluginMarketplaceErrorMessage } from './pluginMarketplaceErrorRedaction';
 
 /**
  * Plugin marketplace — browse installed plugins and installable
@@ -60,13 +61,18 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const reviewGenerationRef = useRef(0);
   // v1.03 (Team T6): updates, dependency checks, install queue.
   const [updates, setUpdates] = useState<PluginUpdateInfoView[]>([]);
   const [depChecks, setDepChecks] = useState<PluginDependencyCheckView[]>([]);
   const [queue, setQueue] = useState<QueuedPluginInstallView[]>([]);
 
   const load = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -82,6 +88,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         ),
         callOpenBot<QueuedPluginInstallView[]>('plugin-marketplace-v3:queue', 'listPluginInstallQueue'),
       ]);
+      if (!mountedRef.current || generation !== loadGenerationRef.current) return;
       if (!catalog) {
         setError(t('pluginMarketplace.loadError'));
         return;
@@ -91,30 +98,44 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (deps) setDepChecks(deps);
       if (q) setQueue(q);
     } catch (err) {
-      setError((err as Error).message || t('pluginMarketplace.loadError'));
+      if (mountedRef.current && generation === loadGenerationRef.current) {
+        setError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && generation === loadGenerationRef.current) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      reviewGenerationRef.current += 1;
+    };
   }, [load]);
 
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
   async function handleSelect(entry: PluginCatalogEntryView) {
+    const generation = ++reviewGenerationRef.current;
     setSelectedId(entry.id);
     setActionError(null);
+    setReviewError(null);
+    setReview(null);
     try {
       const result = await callOpenBot<{ reviews: PermissionReviewView[]; risk: string }>(
         'plugin-marketplace:review',
         'reviewPluginMarketplacePermissions',
         entry.permissions,
       );
+      if (!mountedRef.current || generation !== reviewGenerationRef.current) return;
       setReview(result);
-    } catch {
+    } catch (err) {
+      if (!mountedRef.current || generation !== reviewGenerationRef.current) return;
       setReview(null);
+      setReviewError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
     }
   }
 
@@ -131,9 +152,11 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (!result) throw new Error(t('pluginMarketplace.toggleError'));
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, enabled: result.enabled } : e)));
     } catch (err) {
-      setActionError((err as Error).message || t('pluginMarketplace.toggleError'));
+      if (mountedRef.current) {
+        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.toggleError')));
+      }
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   }
 
@@ -149,9 +172,11 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       setNotice(t('plugin.installedOk', { name: entry.name }));
       await load();
     } catch (err) {
-      setActionError((err as Error).message || t('pluginMarketplace.installError'));
+      if (mountedRef.current) {
+        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.installError')));
+      }
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   }
 
@@ -204,9 +229,10 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       </div>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {error && <p role="alert" style={{ color: '#c00' }}>{error}</p>}
+      {notice && <p role="status" aria-live="polite" style={{ color: '#080' }}>{notice}</p>}
+      {actionError && <p role="alert" style={{ color: '#c00' }}>{actionError}</p>}
+      {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
 
       {!loading && !error && updates.some((u) => u.updateAvailable) && (
         <div style={{ border: '1px solid #c80', borderRadius: 8, padding: 12, marginBottom: 12 }}>
@@ -242,7 +268,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
             .map((q) => (
               <div key={q.id} style={{ fontSize: 14, marginTop: 4 }}>
                 {q.pluginId} — {q.status}
-                {q.error ? ` (${q.error})` : ''}
+                {q.error ? ` (${safePluginMarketplaceErrorMessage(q.error, t('pluginMarketplace.loadError'))})` : ''}
               </div>
             ))}
         </div>
