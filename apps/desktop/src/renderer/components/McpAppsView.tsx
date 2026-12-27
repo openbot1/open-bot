@@ -4,6 +4,7 @@ import { useT } from '../i18n/useT';
 import { safeMcpAppsErrorMessage } from './mcpAppsErrorRedaction';
 import { MCP_APP_SANDBOX, SAMPLE_APP_HTML, buildRendererAppSrcdoc, formatAppBytes } from './mcpApps';
 import McpAppSecurityReview, { buildReviewFromApp } from './McpAppSecurityReview';
+import McpAppsPanelV11 from './McpAppsPanelV11';
 
 interface Props {
   onBack: () => void;
