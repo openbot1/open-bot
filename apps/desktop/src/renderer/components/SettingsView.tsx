@@ -20,6 +20,7 @@ import type {
 import './SettingsView.css';
 import { setLocale } from '../i18n';
 import { useLocale, useT } from '../i18n/useT';
+import { redactDisplayValue } from './displayValueRedaction';
 import { clearStoresForNoStorage } from '../store/persistedStore';
 import SettingsTabBar from './SettingsTabBar';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -133,6 +134,12 @@ export const WEBHOOK_EVENTS: Array<{ id: string; labelKey: string }> = [
   { id: 'approval.needed', labelKey: 'settings.apiEventApprovalNeeded' },
   { id: 'automation.notify', labelKey: 'settings.apiEventAutomationNotify' },
 ];
+
+function safeErrorMessage(value: unknown, fallback: string): string {
+  const message = value instanceof Error ? value.message : typeof value === 'string' ? value : fallback;
+  const safeMessage = redactDisplayValue(message);
+  return typeof safeMessage === 'string' ? safeMessage : fallback;
+}
 
 interface Props {
   onBack: () => void;
@@ -389,7 +396,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setSaved(true);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -398,7 +405,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       await callOpenBot<boolean>('auth:identity-delete', 'deleteProviderIdentity', { providerId });
       await loadAuth();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -416,10 +423,10 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setOAuthClientSecret('');
         await loadAuth();
       } else {
-        setOAuthMessage(res?.error ?? t('settings.oauthFailed'));
+        setOAuthMessage(safeErrorMessage(res?.error, t('settings.oauthFailed')));
       }
     } catch (e) {
-      setOAuthMessage(e instanceof Error ? e.message : t('settings.oauthFailed'));
+      setOAuthMessage(safeErrorMessage(e, t('settings.oauthFailed')));
     } finally {
       setOAuthBusy(false);
     }
@@ -445,10 +452,10 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setConnectorClientSecret((prev) => ({ ...prev, [connectorId]: '' }));
         await loadAuth();
       } else {
-        setConnectorMessage(res?.error ?? t('settings.oauthFailed'));
+        setConnectorMessage(safeErrorMessage(res?.error, t('settings.oauthFailed')));
       }
     } catch (e) {
-      setConnectorMessage(e instanceof Error ? e.message : t('settings.oauthFailed'));
+      setConnectorMessage(safeErrorMessage(e, t('settings.oauthFailed')));
     } finally {
       setConnectorBusy(null);
     }
@@ -471,14 +478,14 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
           latestTag: res.latestTag,
           htmlUrl: res.htmlUrl,
           checkFailed: res.checkFailed,
-          error: res.error,
+          error: res.error ? safeErrorMessage(res.error, t('settings.updateFailed')) : undefined,
         });
       } else {
         const legacy = await callOpenBot<{ available: boolean; currentVersion: string; latestVersion: string | null; latestTag: string | null; htmlUrl: string | null; checkFailed: boolean; error?: string }>('update:check', 'checkForUpdate');
-        if (legacy) setUpdateInfo(legacy);
+        if (legacy) setUpdateInfo({ ...legacy, error: legacy.error ? safeErrorMessage(legacy.error, t('settings.updateFailed')) : undefined });
       }
     } catch (e) {
-      setUpdateInfo({ available: false, currentVersion: '', latestVersion: null, latestTag: null, htmlUrl: null, checkFailed: true, error: e instanceof Error ? e.message : t('settings.updateFailed') });
+      setUpdateInfo({ available: false, currentVersion: '', latestVersion: null, latestTag: null, htmlUrl: null, checkFailed: true, error: safeErrorMessage(e, t('settings.updateFailed')) });
     } finally {
       setCheckingUpdate(false);
     }
@@ -537,7 +544,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       await callOpenBot<boolean>('update:open-download', 'openUpdateDownload', { url: updateInfo.htmlUrl });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -571,7 +578,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const res = await window.openBot.clearCache();
       if (res.ok) await loadPerf();
-      else setPerfError(res.error ?? t('perf.clearError'));
+      else setPerfError(safeErrorMessage(res.error, t('perf.clearError')));
     } catch {
       setPerfError(t('perf.clearError'));
     } finally {
@@ -638,7 +645,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         // v0.90d: the API is enabled but the server is not running
         // (e.g. port busy after 5 restart attempts) — surface the
         // startup error instead of staying silent.
-        setApiError(res.lastError ? t('settings.apiStartFailed', { error: res.lastError }) : '');
+        setApiError(res.lastError ? t('settings.apiStartFailed', { error: safeErrorMessage(res.lastError, t('settings.apiStartFailed')) }) : '');
         apiLoadedOnce.current = true;
       } else {
         setApiError(t('settings.apiLoadError'));
@@ -695,7 +702,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const res = await callOpenBot<OnePasswordBrokerStatusView>('onepassword:status', 'onePasswordStatus');
       if (res) {
-        setOnePasswordStatus(res);
+        setOnePasswordStatus(redactDisplayValue(res) as OnePasswordBrokerStatusView);
         setOnePasswordError('');
       } else {
         setOnePasswordError(t('settings.onePasswordLoadError'));
@@ -755,7 +762,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       );
       if (res) {
         setPlugins(res.plugins);
-        setPluginErrors(res.errors);
+        setPluginErrors(res.errors.map((item) => ({ ...item, error: safeErrorMessage(item.error, '') })));
         setPluginsError('');
         pluginsLoadedOnce.current = true;
       } else {
@@ -963,7 +970,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       setCustomAcpArgs('acp');
       setCustomStatusArgs('');
     } catch (e) {
-      setEnginesError(e instanceof Error ? e.message : t('settings.customCliSaveError'));
+      setEnginesError(safeErrorMessage(e, t('settings.customCliSaveError')));
     } finally {
       setCustomSaving(false);
     }
@@ -1027,7 +1034,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setCustomStatusArgs('');
       }
     } catch (e) {
-      setEnginesError(e instanceof Error ? e.message : t('settings.customCliSaveError'));
+      setEnginesError(safeErrorMessage(e, t('settings.customCliSaveError')));
     }
   };
 
@@ -1102,7 +1109,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       await loadHooks();
       return null;
     } catch (e) {
-      const message = e instanceof Error ? e.message : t('settings.hooksCommandSaveError');
+      const message = safeErrorMessage(e, t('settings.hooksCommandSaveError'));
       setHookCommandsError(message);
       return message;
     }
@@ -1154,13 +1161,14 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     event?: string,
   ): Promise<HookTestRunView | null> => {
     try {
-      return await callOpenBot<HookTestRunView>(
+      const result = await callOpenBot<HookTestRunView>(
         'hooks:commands-test',
         'testHookCommand',
         { entry, event },
       );
+      return result ? (redactDisplayValue(result) as HookTestRunView) : result;
     } catch (e) {
-      setHookCommandsError(e instanceof Error ? e.message : t('settings.hooksCommandSaveError'));
+      setHookCommandsError(safeErrorMessage(e, t('settings.hooksCommandSaveError')));
       return null;
     }
   };
@@ -1191,7 +1199,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       setTestGate(saved);
       setTestGateSaved(true);
     } catch (e) {
-      setTestGateError(e instanceof Error ? e.message : t('settings.hooksTestGateSaveError'));
+      setTestGateError(safeErrorMessage(e, t('settings.hooksTestGateSaveError')));
     }
   };
 
@@ -1205,7 +1213,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const list = await callOpenBot<HookLogView[]>('hooks:log-list', 'listHookLog', 100);
       if (list) {
-        setHookLog(list);
+        setHookLog(redactDisplayValue(list) as HookLogView[]);
         setHookLogError('');
         hookLogLoadedOnce.current = true;
       } else {
@@ -1262,7 +1270,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       if (res.appliedToRunning) {
         setPluginNotice(t('settings.pluginsAppliedRunning'));
       } else if (res.runningError) {
-        setPluginNotice(t('settings.pluginsAppliedRunningFailed', { message: res.runningError }));
+        setPluginNotice(t('settings.pluginsAppliedRunningFailed', { message: safeErrorMessage(res.runningError, t('settings.pluginsToggleError')) }));
       } else {
         setPluginNotice(t('settings.pluginsAppliedNewOnly'));
       }
@@ -1354,12 +1362,12 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         await loadOllama();
       } else {
         setOllamaMessage(
-          t('settings.modelsOllamaPullError', { message: res.error ?? t('settings.testFailed') }),
+          t('settings.modelsOllamaPullError', { message: safeErrorMessage(res.error, t('settings.testFailed')) }),
         );
       }
     } catch (e) {
       setOllamaMessage(
-        t('settings.modelsOllamaPullError', { message: e instanceof Error ? e.message : t('settings.testFailed') }),
+        t('settings.modelsOllamaPullError', { message: safeErrorMessage(e, t('settings.testFailed')) }),
       );
     } finally {
       setPulling(false);
@@ -1570,7 +1578,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       await window.openBot.setDream(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.dreamSaveError'));
+      setError(safeErrorMessage(e, t('settings.dreamSaveError')));
     }
   };
 
@@ -1596,7 +1604,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       setData((d) =>
         d ? { ...d, bots: d.bots.map((b) => (b.id === bot.id ? { ...b, smallModelGuard: prev } : b)) } : d,
       );
-      setError(e instanceof Error ? e.message : t('settings.smallModelGuardError'));
+      setError(safeErrorMessage(e, t('settings.smallModelGuardError')));
     }
   };
 
@@ -1621,7 +1629,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       setData((d) =>
         d ? { ...d, bots: d.bots.map((b) => (b.id === bot.id ? { ...b, repoMapEnabled: prev } : b)) } : d,
       );
-      setError(e instanceof Error ? e.message : t('settings.repoMapError'));
+      setError(safeErrorMessage(e, t('settings.repoMapError')));
     }
   };
 
@@ -1676,7 +1684,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setAaNote('');
       }
     } catch (e) {
-      setAutoApproveError(e instanceof Error ? e.message : t('settings.autoApproveSaveError'));
+      setAutoApproveError(safeErrorMessage(e, t('settings.autoApproveSaveError')));
     }
   };
 
@@ -1704,7 +1712,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       if (prev) {
         setAutoApproveRules((rules) => rules.map((r) => (r.id === id ? prev : r)));
       }
-      setAutoApproveError(e instanceof Error ? e.message : t('settings.autoApproveSaveError'));
+      setAutoApproveError(safeErrorMessage(e, t('settings.autoApproveSaveError')));
     }
   };
 
@@ -1716,7 +1724,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setAutoApproveRules((rules) => rules.filter((r) => r.id !== id));
       }
     } catch (e) {
-      setAutoApproveError(e instanceof Error ? e.message : t('settings.autoApproveSaveError'));
+      setAutoApproveError(safeErrorMessage(e, t('settings.autoApproveSaveError')));
       await loadAutoApproveRules();
     }
   };
@@ -1729,7 +1737,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       })) as { dailyUsd?: number; monthlyUsd?: number };
       setLimits(next ?? {});
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -1752,7 +1760,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       const res = await window.openBot.resetUsage(scope);
       setUsage(res.status as SpendStatusData);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -1770,7 +1778,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       await window.openBot.deleteVaultSecret(ns, key);
       setVaultSecrets(await window.openBot.listVaultSecrets());
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -1794,7 +1802,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       }
       setDraft(d);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : t('settings.loadError'));
+      setError(safeErrorMessage(e, t('settings.loadError')));
     }
   };
 
@@ -1970,7 +1978,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       const next = await window.openBot.setSettings({ locale: code });
       setData(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -1994,7 +2002,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       });
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.saveError'));
+      setError(safeErrorMessage(e, t('settings.saveError')));
     }
   };
 
@@ -2009,12 +2017,12 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         ...prev,
         [id]: res.ok
           ? t('settings.testSuccess')
-          : t('common.error', { message: res.error ?? t('settings.testFailed') }),
+          : t('common.error', { message: safeErrorMessage(res.error, t('settings.testFailed')) }),
       }));
     } catch (e) {
       setTestResult((prev) => ({
         ...prev,
-        [id]: t('common.error', { message: e instanceof Error ? e.message : t('settings.testError') }),
+        [id]: t('common.error', { message: safeErrorMessage(e, t('settings.testError')) }),
       }));
     } finally {
       setTesting(null);
