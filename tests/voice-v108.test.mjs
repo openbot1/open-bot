@@ -92,6 +92,7 @@ import {
   voiceV7SessionRowSummary,
   isCurrentVoiceSessionRequest,
   shouldResetVoiceSessionPanel,
+  emptyVoiceSessionPanelState,
 } from '../apps/desktop/src/renderer/components/voiceSessionV7View.ts';
 import {
   diffLines,
@@ -1068,4 +1069,10 @@ test('v108 renderer fixture: session switches clear transcript, phase, VAD and p
   assert.equal(shouldResetVoiceSessionPanel('session-b', ''), true);
   assert.equal(shouldResetVoiceSessionPanel('', 'session-a'), true);
   assert.equal(shouldResetVoiceSessionPanel('session-a', 'session-a'), false);
+  assert.deepEqual(emptyVoiceSessionPanelState(), {
+    transcript: [],
+    phase: 'idle',
+    vad: null,
+    lastPartial: '',
+  });
 });

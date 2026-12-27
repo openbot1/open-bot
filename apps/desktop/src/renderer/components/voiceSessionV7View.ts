@@ -273,6 +273,11 @@ export function shouldResetVoiceSessionPanel(previousId: string, nextId: string)
   return previousId !== nextId;
 }
 
+/** Empty session-owned view state applied synchronously on selection changes. */
+export function emptyVoiceSessionPanelState() {
+  return { transcript: [], phase: 'idle', vad: null, lastPartial: '' };
+}
+
 /** True only while a poll still belongs to the selected session generation. */
 export function isCurrentVoiceSessionRequest(
   requestedId: string,

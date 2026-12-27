@@ -119,10 +119,11 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       selectedIdGenerationRef.current += 1;
       if (shouldResetVoiceSessionPanel(previousId, id)) {
         // Never carry the previous session's live view into the new selection.
-        setTranscript([]);
-        setPhase('idle');
-        setVad(null);
-        setLastPartial('');
+        const emptyState = emptyVoiceSessionPanelState();
+        setTranscript(emptyState.transcript);
+        setPhase(emptyState.phase);
+        setVad(emptyState.vad);
+        setLastPartial(emptyState.lastPartial);
         setError('');
       }
     }
