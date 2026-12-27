@@ -1964,6 +1964,8 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             }}
             placeholder={t('chat.inputPlaceholder')}
             aria-label={t('chat.inputPlaceholder')}
+            data-testid="chat-composer-textarea"
+            aria-describedby="chat-send-shortcut-hint"
             disabled={status !== 'idle'}
           />
           {autocomplete && (
@@ -1985,6 +1987,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               {attachNotice}
             </div>
           )}
+          <p
+            id="chat-send-shortcut-hint"
+            className="chat-composer-shortcut-hint"
+            data-testid="chat-send-shortcut-hint"
+          >
+            {t('chat.sendShortcutHint')}
+          </p>
         </div>
         <input
           ref={fileInputRef}

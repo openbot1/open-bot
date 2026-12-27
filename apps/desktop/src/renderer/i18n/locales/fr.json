@@ -840,6 +840,7 @@
   "chat.removeAttachment": "Retirer la pièce jointe",
   "chat.runStopped": "Exécution arrêtée.",
   "chat.send": "Envoyer",
+  "chat.sendShortcutHint": "Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne",
   "chat.showContext": "Afficher le contexte",
   "chat.speak": "Écouter",
   "chat.speakTitle": "Lire cette réponse à voix haute",

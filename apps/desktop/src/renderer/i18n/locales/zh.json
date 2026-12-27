@@ -840,6 +840,7 @@
   "chat.removeAttachment": "移除附件",
   "chat.runStopped": "运行已停止。",
   "chat.send": "发送",
+  "chat.sendShortcutHint": "Enter 发送 · Shift+Enter 换行",
   "chat.showContext": "显示上下文",
   "chat.speak": "朗读",
   "chat.speakTitle": "朗读这条回答",
