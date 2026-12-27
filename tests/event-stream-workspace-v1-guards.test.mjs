@@ -20,7 +20,7 @@ const compiled = ts.transpileModule(PRESENTATION, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const helperUrl = 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
-const { eventPayloadPreview, eventTone, formatEventTimestamp, sanitizeEventStreamBuckets } = await import(helperUrl);
+const { eventPayloadPreview, eventStreamStatusAnnouncement, eventTone, formatEventTimestamp, sanitizeEventStreamBuckets } = await import(helperUrl);
 const coreCompiled = ts.transpileModule(CORE_STREAM, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -381,4 +381,128 @@ test('Every Event Stream label key exists in all six shipped locales', () => {
       assert.ok(messages[key].trim().length > 0, locale + ' has an empty ' + key);
     }
   }
+});
+
+test('Event Stream live announcement reports loading and localized settled metrics without run identifiers', () => {
+  const translate = (key) => key;
+  assert.equal(eventStreamStatusAnnouncement(true, null, 'en', translate), 'marketplace.loading');
+  assert.equal(eventStreamStatusAnnouncement(false, null, 'en', translate), '');
+  assert.equal(
+    eventStreamStatusAnnouncement(false, {
+      total: 12, runs: 3, errors: 2, toolCalls: 4, tokensUsed: 9000,
+    }, 'en', translate),
+    'eventStream.eventsLabel: 12. eventStream.runsLabel: 3. eventStream.errorsLabel: 2. eventStream.toolCallsLabel: 4. eventStream.tokensLabel: 9,000',
+  );
+});
+
+test('Event Stream mounts a persistent live region and marks only retained result content busy', () => {
+  const source = ts.createSourceFile(
+    'EventStreamView.tsx',
+    VIEW,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  assert.equal(source.parseDiagnostics.length, 0, 'Event Stream JSX parses without diagnostics');
+
+  function descendants(root) {
+    const nodes = [];
+    const visit = (node) => {
+      nodes.push(node);
+      ts.forEachChild(node, visit);
+    };
+    visit(root);
+    return nodes;
+  }
+  function tagName(node) {
+    if (ts.isJsxElement(node)) return node.openingElement.tagName.getText(source);
+    if (ts.isJsxSelfClosingElement(node)) return node.tagName.getText(source);
+    return '';
+  }
+  function attributes(node) {
+    if (ts.isJsxElement(node)) return node.openingElement.attributes.properties;
+    if (ts.isJsxSelfClosingElement(node)) return node.attributes.properties;
+    return [];
+  }
+  function attribute(node, name) {
+    return attributes(node).find((item) =>
+      ts.isJsxAttribute(item) && item.name.getText(source) === name
+    );
+  }
+  function stringAttribute(node, name) {
+    const item = attribute(node, name);
+    return item && item.initializer && ts.isStringLiteral(item.initializer)
+      ? item.initializer.text
+      : undefined;
+  }
+  function attributeExpression(node, name) {
+    const item = attribute(node, name);
+    return item && item.initializer && ts.isJsxExpression(item.initializer)
+      ? item.initializer.expression
+      : undefined;
+  }
+  function hasIdentifier(node, name) {
+    return Boolean(node) && descendants(node).some((child) =>
+      ts.isIdentifier(child) && child.text === name
+    );
+  }
+  function hasClass(node, tag, className) {
+    return ts.isJsxElement(node) && tagName(node) === tag &&
+      stringAttribute(node, 'className') === className;
+  }
+  function containsNode(root, target) {
+    return descendants(root).includes(target);
+  }
+
+  const allNodes = descendants(source);
+  const main = allNodes.find((node) => hasClass(node, 'main', 'event-stream-view'));
+  assert.ok(main, 'Event Stream main landmark exists');
+
+  const announcement = main.children.find((node) =>
+    hasClass(node, 'p', 'event-stream-announcement')
+  );
+  assert.ok(announcement, 'live region is a direct, unconditional child of main');
+  assert.equal(stringAttribute(announcement, 'role'), 'status');
+  assert.equal(stringAttribute(announcement, 'aria-live'), 'polite');
+  assert.equal(stringAttribute(announcement, 'aria-atomic'), 'true');
+  const announcementExpression = announcement.children.find(ts.isJsxExpression);
+  assert.ok(announcementExpression && hasIdentifier(announcementExpression.expression, 'statusAnnouncement'));
+
+  const busyRegion = allNodes.find((node) => hasClass(node, 'div', 'event-stream-data'));
+  assert.ok(busyRegion, 'result region exists');
+  assert.equal(hasIdentifier(attributeExpression(busyRegion, 'aria-busy'), 'loading'), true);
+  const busyMount = main.children.find((node) =>
+    ts.isJsxExpression(node) && containsNode(node, busyRegion)
+  );
+  assert.ok(busyMount && busyMount.expression, 'busy results mount only under a content condition');
+  assert.equal(ts.isBinaryExpression(busyMount.expression), true);
+  assert.equal(busyMount.expression.operatorToken.kind, ts.SyntaxKind.AmpersandAmpersandToken);
+  assert.equal(hasIdentifier(busyMount.expression, 'summary'), true);
+  assert.equal(hasIdentifier(busyMount.expression, 'error'), true);
+  assert.equal(hasIdentifier(busyMount.expression, 'loading'), false);
+
+  const busyNodes = descendants(busyRegion);
+  const overview = busyRegion.children.find((node) =>
+    hasClass(node, 'section', 'event-stream-overview')
+  );
+  const emptyState = busyNodes.find((node) => hasClass(node, 'div', 'event-stream-empty'));
+  const eventsSection = busyNodes.find((node) => hasClass(node, 'section', 'event-stream-events'));
+  assert.ok(overview, 'settled summary stays inside the busy result region');
+  assert.ok(emptyState, 'empty results stay inside the busy result region');
+  assert.ok(eventsSection, 'event list stays inside the busy result region');
+
+  for (const resultNode of [emptyState, eventsSection]) {
+    const condition = busyRegion.children.find((node) =>
+      ts.isJsxExpression(node) && containsNode(node, resultNode)
+    );
+    assert.ok(condition && condition.expression, 'result content has an explicit visibility condition');
+    assert.equal(hasIdentifier(condition.expression, 'loading'), false,
+      'previous result content remains mounted while a refresh is busy');
+  }
+
+  const errorAlert = main.children.find((node) =>
+    ts.isJsxElement(node) && stringAttribute(node, 'role') === 'alert'
+  );
+  assert.ok(errorAlert, 'error alert remains independently exposed');
+  assert.equal(containsNode(busyRegion, errorAlert), false, 'error alert stays outside aria-busy');
 });
