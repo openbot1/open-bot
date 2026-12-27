@@ -455,7 +455,10 @@ test('Event Stream mounts a persistent live region and marks only retained resul
   }
 
   const allNodes = descendants(source);
-  const main = allNodes.find((node) => hasClass(node, 'main', 'event-stream-view'));
+  const main = allNodes.find((node) =>
+    ts.isJsxElement(node) && tagName(node) === 'main' &&
+    (stringAttribute(node, 'className') || '').split(/\\s+/).includes('event-stream-view')
+  );
   assert.ok(main, 'Event Stream main landmark exists');
 
   const announcement = main.children.find((node) =>
