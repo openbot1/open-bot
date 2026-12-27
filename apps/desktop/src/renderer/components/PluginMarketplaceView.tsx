@@ -111,12 +111,15 @@ export default function PluginMarketplaceView({ onBack }: Props) {
     loadRequestRef.current.activate();
     reviewRequestRef.current.activate();
     actionRequestRef.current.activate();
-    void load();
     return () => {
       loadRequestRef.current.invalidate();
       reviewRequestRef.current.invalidate();
       actionRequestRef.current.invalidate();
     };
+  }, []);
+
+  useEffect(() => {
+    void load();
   }, [load]);
 
   const selected = entries.find((e) => e.id === selectedId) ?? null;
@@ -134,6 +137,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         entry.permissions,
       );
       if (!reviewRequestRef.current.isCurrent(request)) return;
+      if (!result) throw new Error(t('pluginMarketplace.loadError'));
       setReview(result);
     } catch (err) {
       if (!reviewRequestRef.current.isCurrent(request)) return;
