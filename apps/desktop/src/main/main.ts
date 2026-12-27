@@ -300,6 +300,7 @@ import {
   getBuiltinMemoryEvalDataset,
   InMemoryMockRetriever,
   addEvalCase,
+  parseEventStreamQuery,
   bucketEventStream,
   buildFleetBotOverview,
   buildFleetOverview,
@@ -11923,33 +11924,35 @@ function registerIpc(): void {
     return orchestrator.listTasks();
   });
 
-  // v1.03 (Team T6): event stream — cross-run filter/summary/timeline
-  // over the run log (reads via the coordinator's runlog store, same
-  // sanitised events the replay view already shows).
+  // v1.03 (Team T6): event stream — parse untrusted IPC payloads before
+  // coordinator access, then read only the bounded, validated run window.
   registerMainWindowIpcHandler('runlog:event-stream', async (_event: unknown, payload: unknown) => {
-    const rec = (payload ?? {}) as Record<string, unknown>;
-    const runIds = Array.isArray(rec.runIds)
-      ? rec.runIds.filter((r): r is string => typeof r === 'string')
-      : undefined;
+    const emptyResult = () => ({ events: [], summary: summarizeEventStream([]), buckets: [] });
+    const query = parseEventStreamQuery(payload);
+    if (!query) return emptyResult();
+
     const metas = await getCoordinator().listRunLogs();
-    const ids = runIds && runIds.length > 0 ? runIds : metas.map((m) => m.runId).slice(0, 20);
+    const knownRunIds = new Set(metas.map((meta) => meta.runId));
+    const ids = query.hasRunFilter
+      ? query.runIds.filter((runId) => knownRunIds.has(runId))
+      : metas.map((meta) => meta.runId).slice(0, 20);
+    if (ids.length === 0 || query.limit === 0) return emptyResult();
+
     const events: import('@open-bot/core').AnyRunEvent[] = [];
     for (const runId of ids) {
-      const read = await getCoordinator().readRunLog(runId, {
-        ...(typeof rec.limit === 'number' ? { limit: rec.limit } : {}),
-      });
+      const read = await getCoordinator().readRunLog(runId, { limit: query.limit });
       events.push(...(read.events as unknown as import('@open-bot/core').AnyRunEvent[]));
     }
     const filtered = filterRunEvents(
       events,
       {
-        ...(Array.isArray(rec.types) ? { types: rec.types as never } : {}),
-        ...(typeof rec.fromAt === 'string' ? { fromAt: rec.fromAt } : {}),
-        ...(typeof rec.toAt === 'string' ? { toAt: rec.toAt } : {}),
-        ...(typeof rec.text === 'string' ? { text: rec.text } : {}),
-        ...(typeof rec.limit === 'number' ? { limit: rec.limit } : {}),
+        ...(query.types ? { types: query.types } : {}),
+        ...(query.fromAt !== undefined ? { fromAt: query.fromAt } : {}),
+        ...(query.toAt !== undefined ? { toAt: query.toAt } : {}),
+        ...(query.text !== undefined ? { text: query.text } : {}),
+        limit: query.limit,
       },
-      metas.map((m) => ({ runId: m.runId, botId: m.botId })),
+      metas.map((meta) => ({ runId: meta.runId, botId: meta.botId })),
     );
     return {
       events: filtered,
@@ -11957,7 +11960,6 @@ function registerIpc(): void {
       buckets: bucketEventStream(filtered),
     };
   });
-
   // v0.15 (L5 audit): kèm số secret tạm để UI hỏi xác nhận trước
   // khi tắt NO_STORAGE (khi còn secret tạm thì tắt sẽ flush chúng).
   registerMainWindowIpcHandler('vault:get-nostorage', () => ({

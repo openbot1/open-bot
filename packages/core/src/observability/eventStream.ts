@@ -90,6 +90,128 @@ function eventText(event: AnyRunEvent): string {
 }
 
 /**
+ * Read a bounded number of distinct strings from an untrusted renderer payload.
+ * The scan budget is deliberately proportional to the output cap, so a crafted
+ * IPC array cannot make the main process walk an arbitrarily large input.
+ */
+export function boundedUniqueStrings(value: unknown, maxItems: number, maxLength: number): string[] {
+  if (
+    !Array.isArray(value) ||
+    !Number.isSafeInteger(maxItems) ||
+    maxItems <= 0 ||
+    !Number.isSafeInteger(maxLength) ||
+    maxLength <= 0
+  ) return [];
+
+  const scanLimit = Math.min(value.length, maxItems * 4);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (let index = 0; index < scanLimit && result.length < maxItems; index += 1) {
+    const candidate: unknown = value[index];
+    if (
+      typeof candidate !== 'string' ||
+      candidate.length === 0 ||
+      candidate.length > maxLength ||
+      seen.has(candidate)
+    ) continue;
+    seen.add(candidate);
+    result.push(candidate);
+  }
+  return result;
+}
+
+
+export interface ParsedEventStreamQuery {
+  runIds: string[];
+  hasRunFilter: boolean;
+  types?: RunEventType[];
+  fromAt?: string;
+  toAt?: string;
+  text?: string;
+  limit: number;
+}
+
+const MAX_EVENT_STREAM_RUNS = 20;
+const MAX_EVENT_STREAM_TYPES = 32;
+const MAX_EVENT_STREAM_EVENTS = 500;
+const MAX_EVENT_STREAM_TEXT_LENGTH = 256;
+const MAX_EVENT_STREAM_TIMESTAMP_LENGTH = 40;
+const EVENT_STREAM_TYPE_SET = new Set<RunEventType>([
+  'run.started', 'run.prompt', 'model.response', 'tool.call', 'tool.result',
+  'file.change', 'compile.error', 'run.paused', 'run.resumed', 'run.forked',
+  'run.completed', 'run.failed', 'run.aborted', 'approval.request',
+  'approval.decision', 'checkpoint.saved', 'event.redacted', 'run.compacted',
+  'stuck.detected', 'reasoning.block', 'stuck.recovered',
+]);
+
+function parseEventStreamStringList<T extends string>(
+  value: unknown,
+  maxItems: number,
+  maxLength: number,
+  allowed?: ReadonlySet<T>,
+): T[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > maxItems * 4) return null;
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(value, index)) return null;
+    const candidate: unknown = value[index];
+    if (typeof candidate !== 'string' || candidate.trim().length === 0 || candidate.length > maxLength) return null;
+    if (allowed && !allowed.has(candidate as T)) return null;
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    result.push(candidate as T);
+    if (result.length > maxItems) return null;
+  }
+  return result;
+}
+
+function parseEventStreamTimestamp(value: unknown): string | undefined | null {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || value.length > MAX_EVENT_STREAM_TIMESTAMP_LENGTH
+    || !Number.isFinite(Date.parse(value))) return null;
+  return value;
+}
+
+/** Parse untrusted renderer IPC input before doing any coordinator or run-log work. */
+export function parseEventStreamQuery(value: unknown): ParsedEventStreamQuery | null {
+  if (value === undefined || value === null) {
+    return { runIds: [], hasRunFilter: false, limit: MAX_EVENT_STREAM_EVENTS };
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) return null;
+  let prototype: object | null;
+  try { prototype = Object.getPrototypeOf(value); } catch { return null; }
+  if (prototype !== Object.prototype && prototype !== null) return null;
+
+  const record = value as Record<string, unknown>;
+  if (record.runIds !== undefined && !Array.isArray(record.runIds)) return null;
+  if (record.types !== undefined && !Array.isArray(record.types)) return null;
+  if (record.text !== undefined && (typeof record.text !== 'string' || record.text.length > MAX_EVENT_STREAM_TEXT_LENGTH)) return null;
+
+  const runIds = parseEventStreamStringList(record.runIds, MAX_EVENT_STREAM_RUNS, 128);
+  if (!runIds) return null;
+  const types = parseEventStreamStringList(record.types, MAX_EVENT_STREAM_TYPES, 64, EVENT_STREAM_TYPE_SET);
+  if (!types) return null;
+
+  const fromAt = parseEventStreamTimestamp(record.fromAt);
+  const toAt = parseEventStreamTimestamp(record.toAt);
+  if (fromAt === null || toAt === null) return null;
+  if (record.limit !== undefined && (typeof record.limit !== 'number' || !Number.isFinite(record.limit))) return null;
+  const requestedLimit = record.limit === undefined ? MAX_EVENT_STREAM_EVENTS : Math.floor(record.limit as number);
+
+  return {
+    runIds,
+    hasRunFilter: Array.isArray(record.runIds) && record.runIds.length > 0,
+    ...(types.length > 0 ? { types } : {}),
+    ...(fromAt !== undefined ? { fromAt } : {}),
+    ...(toAt !== undefined ? { toAt } : {}),
+    ...(typeof record.text === 'string' ? { text: record.text } : {}),
+    limit: Math.min(MAX_EVENT_STREAM_EVENTS, Math.max(0, requestedLimit)),
+  };
+}
+
+/**
  * Filter events. `runMeta` (from `runlog:list`) enables the botIds
  * filter; without it, botIds is ignored (never guessed from events —
  * only `run.started` carries a botId, and not every stream includes it).
@@ -107,7 +229,18 @@ export function filterRunEvents(
   const toAt = filter.toAt ? Date.parse(filter.toAt) : NaN;
   const text = filter.text?.trim().toLowerCase() ?? '';
   const words = text.length > 0 ? text.split(/\s+/) : [];
-  const sorted = [...events].sort((a, b) => a.seq - b.seq || a.at.localeCompare(b.at));
+  // Sequence numbers are local to each run, not globally comparable after
+  // merging streams. Sort by event timestamp so cross-run timelines and the
+  // newest-N window reflect actual chronology.
+  const sorted = [...events].sort((a, b) => {
+    const leftAt = Date.parse(a.at);
+    const rightAt = Date.parse(b.at);
+    const leftValid = Number.isFinite(leftAt);
+    const rightValid = Number.isFinite(rightAt);
+    if (leftValid && rightValid && leftAt !== rightAt) return leftAt - rightAt;
+    if (leftValid !== rightValid) return leftValid ? -1 : 1;
+    return a.at.localeCompare(b.at) || a.seq - b.seq;
+  });
   let out = sorted.filter((event) => {
     if (runIds && !runIds.has(event.runId)) return false;
     if (types && !types.has(event.type)) return false;
