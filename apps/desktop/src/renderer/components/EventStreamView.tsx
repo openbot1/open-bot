@@ -176,6 +176,7 @@ export default function EventStreamView({ onBack }: Props) {
     (run) => selectedRunIds.includes(run.runId) && !recentRunIds.has(run.runId),
   );
   const visibleRuns = [...recentRuns, ...selectedRunsOutsidePage];
+  const runTitlesById = new Map(runs.map((run) => [run.runId, runTitleLabel(t, run.title)]));
   const maxBucket = buckets.reduce((maximum, bucket) => Math.max(maximum, bucket.count), 0);
   const metrics = summary
     ? [
@@ -412,6 +413,9 @@ export default function EventStreamView({ onBack }: Props) {
                       <time dateTime={event.at}>{formatEventTimestamp(locale, event.at)}</time>
                     </div>
                     <div className="event-stream-event__meta">
+                      <span className="event-stream-event__run-title" data-testid="event-stream-event-run-title">
+                        {runTitlesById.get(event.runId) ?? t('eventStream.unnamedRun')}
+                      </span>
                       <span>#{event.seq}</span>
                     </div>
                     <pre className="event-stream-event__payload">
