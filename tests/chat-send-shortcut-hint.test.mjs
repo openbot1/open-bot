@@ -8,6 +8,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHAT = readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/components/ChatView.tsx'), 'utf8');
 const CSS = readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/styles.css'), 'utf8');
 const LOCALES = ['en', 'es', 'fr', 'ja', 'vi', 'zh'];
+// Use the platform's localized key names rather than assuming English labels.
 const SHORTCUT_COPY = {
   en: ['Enter', 'Shift+Enter'],
   es: ['Enter', 'Mayús+Enter'],
