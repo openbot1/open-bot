@@ -366,6 +366,11 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+.event-stream-event__run-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .event-stream-event__payload {
   max-height: 90px;
   margin: 10px 0 0;
