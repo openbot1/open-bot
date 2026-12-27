@@ -312,130 +312,130 @@ export default function EventStreamView({ onBack }: Props) {
       {summary && !error && (
         <div className="event-stream-data" aria-busy={loading}>
           <section className="event-stream-overview" aria-label={t('eventStream.subtitle')} data-testid="event-stream-overview">
-          <div className="event-stream-metrics">
-            {metrics.map((metric) => (
-              <article
-                key={metric.label}
-                className="event-stream-metric"
-                data-tone={metric.tone ?? 'neutral'}
-              >
-                <span className="event-stream-metric__value">{metric.value.toLocaleString(locale)}</span>
-                <span className="event-stream-metric__label">{metric.label}</span>
-              </article>
-            ))}
-          </div>
-
-          {Object.keys(summary.byType).length > 0 && (
-            <div className="event-stream-type-summary">
-              {Object.entries(summary.byType)
-                .sort((left, right) => right[1] - left[1])
-                .slice(0, 8)
-                .map(([type, count]) => (
-                  <span className="event-stream-type-summary__item" key={type}>
-                    <span className="event-stream-type-summary__name">{eventTypeLabel(t, type)}</span>
-                    <strong>{count.toLocaleString(locale)}</strong>
-                  </span>
-                ))}
+            <div className="event-stream-metrics">
+              {metrics.map((metric) => (
+                <article
+                  key={metric.label}
+                  className="event-stream-metric"
+                  data-tone={metric.tone ?? 'neutral'}
+                >
+                  <span className="event-stream-metric__value">{metric.value.toLocaleString(locale)}</span>
+                  <span className="event-stream-metric__label">{metric.label}</span>
+                </article>
+              ))}
             </div>
-          )}
-
-          {buckets.length > 0 && (
-            <section className="event-stream-activity" aria-labelledby="event-stream-activity-title">
-              <div className="event-stream-section-heading">
-                <h3 id="event-stream-activity-title">{t('eventStream.activityLabel')}</h3>
-                <span className="event-stream-section-heading__hint">
-                  {summary.firstAt && summary.lastAt
-                    ? formatEventTimestamp(locale, summary.firstAt) + ' — ' + formatEventTimestamp(locale, summary.lastAt)
-                    : ''}
-                </span>
-              </div>
-              <ul className="event-stream-buckets">
-                {buckets.map((bucket) => (
-                  <li className="event-stream-bucket" key={bucket.at}>
-                    <time dateTime={new Date(bucket.at).toISOString()}>
-                      {formatEventTimestamp(locale, bucket.at)}
-                    </time>
-                    <div
-                      className="event-stream-bucket__track"
-                      role="img"
-                      aria-label={
-                        formatEventTimestamp(locale, bucket.at) + ', ' +
-                        t('eventStream.total', { count: String(bucket.count) }) + ', ' +
-                        t('eventStream.errors', { count: String(bucket.errors) })
-                      }
-                    >
-                      <span
-                        className="event-stream-bucket__fill"
-                        aria-hidden="true"
-                        style={{ width: (maxBucket > 0 ? Math.round((bucket.count / maxBucket) * 100) : 0) + '%' }}
-                      />
-                      {bucket.errors > 0 && (
-                        <span
-                          className="event-stream-bucket__errors"
-                          aria-hidden="true"
-                          style={{ width: (bucket.errors / Math.max(bucket.count, 1) * 100) + '%' }}
-                        />
-                      )}
-                    </div>
-                    <span className="event-stream-bucket__counts">
-                      {bucket.count.toLocaleString(locale)}
-                      {bucket.errors > 0 && (
-                        <span className="event-stream-bucket__error-count">
-                          {bucket.errors.toLocaleString(locale)} {t('eventStream.errorsShort')}
-                        </span>
-                      )}
+  
+            {Object.keys(summary.byType).length > 0 && (
+              <div className="event-stream-type-summary">
+                {Object.entries(summary.byType)
+                  .sort((left, right) => right[1] - left[1])
+                  .slice(0, 8)
+                  .map(([type, count]) => (
+                    <span className="event-stream-type-summary__item" key={type}>
+                      <span className="event-stream-type-summary__name">{eventTypeLabel(t, type)}</span>
+                      <strong>{count.toLocaleString(locale)}</strong>
                     </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+                  ))}
+              </div>
+            )}
+  
+            {buckets.length > 0 && (
+              <section className="event-stream-activity" aria-labelledby="event-stream-activity-title">
+                <div className="event-stream-section-heading">
+                  <h3 id="event-stream-activity-title">{t('eventStream.activityLabel')}</h3>
+                  <span className="event-stream-section-heading__hint">
+                    {summary.firstAt && summary.lastAt
+                      ? formatEventTimestamp(locale, summary.firstAt) + ' — ' + formatEventTimestamp(locale, summary.lastAt)
+                      : ''}
+                  </span>
+                </div>
+                <ul className="event-stream-buckets">
+                  {buckets.map((bucket) => (
+                    <li className="event-stream-bucket" key={bucket.at}>
+                      <time dateTime={new Date(bucket.at).toISOString()}>
+                        {formatEventTimestamp(locale, bucket.at)}
+                      </time>
+                      <div
+                        className="event-stream-bucket__track"
+                        role="img"
+                        aria-label={
+                          formatEventTimestamp(locale, bucket.at) + ', ' +
+                          t('eventStream.total', { count: String(bucket.count) }) + ', ' +
+                          t('eventStream.errors', { count: String(bucket.errors) })
+                        }
+                      >
+                        <span
+                          className="event-stream-bucket__fill"
+                          aria-hidden="true"
+                          style={{ width: (maxBucket > 0 ? Math.round((bucket.count / maxBucket) * 100) : 0) + '%' }}
+                        />
+                        {bucket.errors > 0 && (
+                          <span
+                            className="event-stream-bucket__errors"
+                            aria-hidden="true"
+                            style={{ width: (bucket.errors / Math.max(bucket.count, 1) * 100) + '%' }}
+                          />
+                        )}
+                      </div>
+                      <span className="event-stream-bucket__counts">
+                        {bucket.count.toLocaleString(locale)}
+                        {bucket.errors > 0 && (
+                          <span className="event-stream-bucket__error-count">
+                            {bucket.errors.toLocaleString(locale)} {t('eventStream.errorsShort')}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </section>
 
           {events.length === 0 && (
-        <div className="event-stream-empty" data-testid="event-stream-empty">
-          <h3>{t('eventStream.noEvents')}</h3>
-        </div>
-      )}
+            <div className="event-stream-empty" data-testid="event-stream-empty">
+              <h3>{t('eventStream.noEvents')}</h3>
+            </div>
+          )}
 
           {events.length > 0 && (
-        <section className="event-stream-events" aria-labelledby="event-stream-events-title">
-          <div className="event-stream-section-heading">
-            <h3 id="event-stream-events-title">{t('eventStream.eventsLabel')}</h3>
-            <span className="event-stream-section-heading__hint">
-              {t('eventStream.total', { count: String(events.length) })}
-            </span>
-          </div>
-          <ol className="event-stream-event-list" data-testid="event-stream-event-list">
-            {events.slice(-100).reverse().map((event) => {
-              const tone = eventTone(event.type);
-              return (
-                <li key={event.runId + ':' + event.seq}>
-                  <article
-                    className="event-stream-event"
-                    data-testid="event-stream-event"
-                    data-event-type={event.type}
-                    data-tone={tone}
-                  >
-                    <div className="event-stream-event__heading">
-                      <span className="event-stream-event__type" data-tone={tone}>{eventTypeLabel(t, event.type)}</span>
-                      <time dateTime={event.at}>{formatEventTimestamp(locale, event.at)}</time>
-                    </div>
-                    <div className="event-stream-event__meta">
-                      <span className="event-stream-event__run-title" data-testid="event-stream-event-run-title">
-                        {runTitlesById.get(event.runId) ?? t('eventStream.unnamedRun')}
-                      </span>
-                      <span>#{event.seq}</span>
-                    </div>
-                    <pre className="event-stream-event__payload">
-                      <code>{eventPayloadPreview(redactRunReplayPayload(event.payload))}</code>
-                    </pre>
-                  </article>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+            <section className="event-stream-events" aria-labelledby="event-stream-events-title">
+              <div className="event-stream-section-heading">
+                <h3 id="event-stream-events-title">{t('eventStream.eventsLabel')}</h3>
+                <span className="event-stream-section-heading__hint">
+                  {t('eventStream.total', { count: String(events.length) })}
+                </span>
+              </div>
+              <ol className="event-stream-event-list" data-testid="event-stream-event-list">
+                {events.slice(-100).reverse().map((event) => {
+                  const tone = eventTone(event.type);
+                  return (
+                    <li key={event.runId + ':' + event.seq}>
+                      <article
+                        className="event-stream-event"
+                        data-testid="event-stream-event"
+                        data-event-type={event.type}
+                        data-tone={tone}
+                      >
+                        <div className="event-stream-event__heading">
+                          <span className="event-stream-event__type" data-tone={tone}>{eventTypeLabel(t, event.type)}</span>
+                          <time dateTime={event.at}>{formatEventTimestamp(locale, event.at)}</time>
+                        </div>
+                        <div className="event-stream-event__meta">
+                          <span className="event-stream-event__run-title" data-testid="event-stream-event-run-title">
+                            {runTitlesById.get(event.runId) ?? t('eventStream.unnamedRun')}
+                          </span>
+                          <span>#{event.seq}</span>
+                        </div>
+                        <pre className="event-stream-event__payload">
+                          <code>{eventPayloadPreview(redactRunReplayPayload(event.payload))}</code>
+                        </pre>
+                      </article>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
           )}
         </div>
       )}
