@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import { resolveVoiceStatusPanelData } from './voiceStatusPanelV26Model';
 import type {
   VoiceV26DegradedPolicy,
   VoiceV26ResumeContext,
@@ -100,13 +100,13 @@ export default function VoiceStatusPanelV26({
   onResume?: (resume: VoiceV26ResumeContext) => void;
 }) {
   const t = useT();
-  const [snapshot] = useState<VoiceV26StatusSnapshot>(
-    () => snapshotProp ?? uiResourceProp?.snapshot ?? demoVoiceV26StatusSnapshot(),
+  // Host snapshots are live props: derive them on every render rather than
+  // freezing the first IPC/resource value in component state.
+  const { snapshot, resource, isDemo } = resolveVoiceStatusPanelData(
+    snapshotProp,
+    uiResourceProp,
+    demoVoiceV26StatusSnapshot(),
   );
-  const [resource] = useState<VoiceV26UiResource | null>(
-    () => uiResourceProp ?? null,
-  );
-  const isDemo = !snapshotProp && !uiResourceProp;
   const tone = stateTone(snapshot.state);
   const level = snapshot.level;
   const degradedPolicy = degradedPolicyProp ?? null;
