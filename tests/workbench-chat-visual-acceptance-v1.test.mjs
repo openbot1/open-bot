@@ -425,7 +425,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + JSON.stringify(seededChatText) + ')); const button = message?.querySelector("[data-testid^=\\\"copy-user-turn-\\\"]"); if (!button) return false; button.click(); return true; })()'),
     true, 'activate copy on the actual persisted user message');
   await waitFor('document.querySelector("[data-testid=\\\"user-turn-copy-announcement\\\"]")?.textContent.trim() === '
-    + JSON.stringify('Copied.'), 5_000, 'successful copy feedback reaches the live region');
+    + JSON.stringify('Đã sao chép.'), 5_000, 'successful copy feedback reaches the live region');
   assert.deepEqual(await evalJs('window.__chatCopyWrites'), [seededChatText],
     'the clipboard receives the exact user-turn text');
   const copyAx = await cdp.cdpCall('Accessibility.getFullAXTree');
@@ -439,13 +439,13 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     + JSON.stringify(seededChatText) + ')); const button = message?.querySelector("[data-testid^=\\\"copy-user-turn-\\\"]"); if (!button) return false; button.click(); return true; })()'),
     true, 'exercise clipboard rejection on the same real button');
   await waitFor('document.querySelector("[data-testid=\\\"user-turn-copy-announcement\\\"]")?.textContent.trim() === '
-    + JSON.stringify('Could not copy.'), 5_000, 'clipboard failure is announced without claiming success');
+    + JSON.stringify('Không sao chép được.'), 5_000, 'clipboard failure is announced without claiming success');
   await evalJs('Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });');
   assert.equal(await evalJs('(() => { const message = [...document.querySelectorAll(".msg.user")].find((node) => node.textContent.includes('
     + JSON.stringify(seededChatText) + ')); const button = message?.querySelector("[data-testid^=\\\"copy-user-turn-\\\"]"); if (!button) return false; button.click(); return true; })()'),
     true, 'restore a successful clipboard result before screenshot capture');
   await waitFor('document.querySelector("[data-testid=\\\"user-turn-copy-announcement\\\"]")?.textContent.trim() === '
-    + JSON.stringify('Copied.'), 5_000, 'success announcement returns after a prior failure');
+    + JSON.stringify('Đã sao chép.'), 5_000, 'success announcement returns after a prior failure');
   await capture('workbench-chat-user-turn-copy-desktop-1440x900.png');
 
   const focusedNewThread = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"thread-new\\\"]"); if (!button || button.disabled) return false; button.focus(); return document.activeElement === button; })()');
