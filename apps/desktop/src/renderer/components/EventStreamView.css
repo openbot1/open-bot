@@ -12,6 +12,13 @@
   color: var(--text);
 }
 
+.event-stream-data {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
 .event-stream-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -405,6 +412,7 @@
 }
 @media (max-width: 600px) {
   .event-stream-view { gap: 13px; padding: 14px; }
+  .event-stream-data { gap: 13px; }
   .event-stream-header {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
