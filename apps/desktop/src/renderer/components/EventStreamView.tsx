@@ -284,7 +284,7 @@ export default function EventStreamView({ onBack }: Props) {
             })}
           </div>
           <div className="event-stream-run-pagination">
-            <span className="event-stream-section-heading__hint" role="status">
+            <span className="event-stream-section-heading__hint">
               {t('eventStream.runRange', { shown: String(visibleRuns.length), total: String(runs.length) })}
             </span>
             <div className="event-stream-run-pagination__actions">
