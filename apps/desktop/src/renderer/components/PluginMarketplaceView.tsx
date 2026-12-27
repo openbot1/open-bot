@@ -66,6 +66,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const loadRequestRef = useRef(new LatestMarketplaceRequest());
   const reviewRequestRef = useRef(new LatestMarketplaceRequest());
+  const actionRequestRef = useRef(new LatestMarketplaceRequest());
   // v1.03 (Team T6): updates, dependency checks, install queue.
   const [updates, setUpdates] = useState<PluginUpdateInfoView[]>([]);
   const [depChecks, setDepChecks] = useState<PluginDependencyCheckView[]>([]);
@@ -109,10 +110,12 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   useEffect(() => {
     loadRequestRef.current.activate();
     reviewRequestRef.current.activate();
+    actionRequestRef.current.activate();
     void load();
     return () => {
       loadRequestRef.current.invalidate();
       reviewRequestRef.current.invalidate();
+      actionRequestRef.current.invalidate();
     };
   }, [load]);
 
@@ -140,6 +143,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   }
 
   async function handleToggle(entry: PluginCatalogEntryView) {
+    const request = actionRequestRef.current.begin();
     setActionError(null);
     setNotice(null);
     setBusyId(entry.id);
@@ -150,15 +154,19 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         { id: entry.id, enabled: !(entry.enabled ?? false) },
       );
       if (!result) throw new Error(t('pluginMarketplace.toggleError'));
+      if (!actionRequestRef.current.isCurrent(request)) return;
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, enabled: result.enabled } : e)));
     } catch (err) {
-      setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.toggleError')));
+      if (actionRequestRef.current.isCurrent(request)) {
+        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.toggleError')));
+      }
     } finally {
-      setBusyId(null);
+      if (actionRequestRef.current.isCurrent(request)) setBusyId(null);
     }
   }
 
   async function handleInstall(entry: PluginCatalogEntryView) {
+    const request = actionRequestRef.current.begin();
     setActionError(null);
     setNotice(null);
     setBusyId(entry.id);
@@ -167,12 +175,15 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         id: entry.id,
       });
       if (!result) throw new Error(t('pluginMarketplace.installError'));
+      if (!actionRequestRef.current.isCurrent(request)) return;
       setNotice(t('plugin.installedOk', { name: entry.name }));
       await load();
     } catch (err) {
-      setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.installError')));
+      if (actionRequestRef.current.isCurrent(request)) {
+        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.installError')));
+      }
     } finally {
-      setBusyId(null);
+      if (actionRequestRef.current.isCurrent(request)) setBusyId(null);
     }
   }
 
@@ -319,7 +330,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               {entry.source === 'installed' ? (
                 <button
                   className="btn secondary"
-                  disabled={busyId === entry.id}
+                  disabled={busyId !== null}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleToggle(entry);
@@ -330,7 +341,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               ) : (
                 <button
                   className="btn"
-                  disabled={busyId === entry.id || !entry.hasEntry}
+                  disabled={busyId !== null || !entry.hasEntry}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleInstall(entry);
