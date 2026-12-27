@@ -43,7 +43,15 @@ test('credential fixtures redact query parameters after ?, &, and # delimiters',
     'provider error #access_token=INLINE_ACCESS_TOKEN',
     'https://svc.test/path?key=INLINE_QUERY_KEY',
     'https://svc.test/path?mode=ok&key=INLINE_QUERY_KEY',
-    'provider error &key=INLINE_QUERY_KEY',\n    'provider error api_key: INLINE_API_KEY',\n    'provider error password: INLINE_PASSWORD',\n    'provider error X-API-Key: INLINE_HEADER_KEY',\n    'provider error Authorization: INLINE_AUTH_HEADER',\n    '{ \\"api_key\\": \\"INLINE_JSON_API_KEY\\" }',\n    "provider error 'api_key': 'INLINE SINGLE QUOTED KEY'",\n    'provider error password="INLINE PASSWORD WITH SPACES"',\n    "provider error 'password': 'INLINE PASSWORD WITH SPACES'",
+    'provider error &key=INLINE_QUERY_KEY',
+    'provider error api_key: INLINE_API_KEY',
+    'provider error password: INLINE_PASSWORD',
+    'provider error X-API-Key: INLINE_HEADER_KEY',
+    'provider error Authorization: INLINE_AUTH_HEADER',
+    '{ "api_key": "INLINE_JSON_API_KEY" }',
+    "provider error 'api_key': 'INLINE SINGLE QUOTED KEY'",
+    'provider error password="INLINE PASSWORD WITH SPACES"',
+    "provider error 'password': 'INLINE PASSWORD WITH SPACES'",
   ];
   for (const fixture of fixtures) assert.equal(redactDisplayValue(fixture), REDACTED_DISPLAY_VALUE, fixture);
 });
@@ -56,7 +64,9 @@ test('ordinary authentication and webhook setup messages remain readable', () =>
     'https://svc.test/path?mode=ok&auth=#next',
     'POST /webhook/setup failed',
     'https://svc.test/webhook/setup',
-    'auth: required',\n    'Basic authentication failed',\n    'Bearer token authentication failed',
+    'auth: required',
+    'Basic authentication failed',
+    'Bearer token authentication failed',
   ];
   for (const fixture of fixtures) assert.equal(redactDisplayValue(fixture), fixture, fixture);
 });
@@ -71,7 +81,11 @@ test('credential fixtures redact bare assignments, provider tokens, webhook URLs
     'request failed Bearer: INLINE_BEARER_TOKEN',
     'request failed Basic: SU5MSU5FX0JBU0lDX1BBU1M=',
     'request failed Bearer INLINE_BEARER_TOKEN',
-    'request failed Basic SU5MSU5FX0JBU0lDX1BBU1M=',\n    'request failed Bearer abc123',\n    'request failed Basic c2hvcnQ=',\n    'request failed Bearer=abc123',\n    'request failed Basic=YWJjZA==',
+    'request failed Basic SU5MSU5FX0JBU0lDX1BBU1M=',
+    'request failed Bearer abc123',
+    'request failed Basic c2hvcnQ=',
+    'request failed Bearer=abc123',
+    'request failed Basic=YWJjZA==',
   ];
   for (const fixture of fixtures) assert.equal(redactDisplayValue(fixture), REDACTED_DISPLAY_VALUE, fixture);
 });
