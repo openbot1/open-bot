@@ -35,6 +35,10 @@ test('returned OAuth, update, API, plugin, model and perf errors are sanitized b
   assert.ok(source.includes("error: res.error ? safeErrorMessage(res.error, t('settings.updateFailed')) : undefined"));
   assert.ok(source.includes("error: legacy.error ? safeErrorMessage(legacy.error, t('settings.updateFailed')) : undefined"));
   assert.ok(source.includes("safeErrorMessage(res.lastError, t('settings.apiStartFailed'))"));
+  assert.ok(source.includes("setOnePasswordStatus(redactDisplayValue(res) as OnePasswordBrokerStatusView)"));
+  assert.ok(source.includes("setHookLog(redactDisplayValue(list) as HookLogView[])"));
+  assert.ok(source.includes("redactDisplayValue(result) as HookTestRunView"));
+  assert.ok(source.includes("safeErrorMessage(res.runningError, t('settings.pluginsToggleError'))"));
   assert.ok(source.includes("setPluginErrors(res.errors.map((item) => ({ ...item, error: safeErrorMessage(item.error, '') })))"));
   assert.ok(source.includes("safeErrorMessage(res.error, t('perf.clearError'))"));
   assert.equal((source.match(/safeErrorMessage\(res\.error, t\('settings\.testFailed'\)\)/g) ?? []).length, 2);
@@ -54,6 +58,9 @@ test('credential-like messages are redacted while ordinary settings feedback rem
     'X-GitHub-Token: INLINE_GITHUB_TOKEN',
     'Proxy-Authorization: Basic INLINE_PROXY_SECRET',
     'Set-Cookie: session=INLINE_COOKIE; Path=/',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.SIGNATURE_VALUE_123456789',
+    'session_id=INLINE_SESSION_IDENTIFIER',
+    'https://service.example/callback?key=INLINE_QUERY_KEY',
     'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_KEY\\n-----END PRIVATE KEY-----',
   ];
   for (const message of messages) {
