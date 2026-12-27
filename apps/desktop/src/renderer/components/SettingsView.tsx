@@ -2016,7 +2016,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         ...prev,
         [id]: res.ok
           ? t('settings.testSuccess')
-          : t('common.error', { message: res.error ?? t('settings.testFailed') }),
+          : t('common.error', { message: safeErrorMessage(res.error, t('settings.testFailed')) }),
       }));
     } catch (e) {
       setTestResult((prev) => ({
