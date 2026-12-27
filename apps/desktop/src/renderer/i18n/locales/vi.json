@@ -840,6 +840,7 @@
   "chat.removeAttachment": "Gỡ đính kèm",
   "chat.runStopped": "Đã dừng lượt chạy.",
   "chat.send": "Gửi",
+  "chat.sendShortcutHint": "Enter để gửi · Shift+Enter để xuống dòng",
   "chat.showContext": "Hiện ngữ cảnh",
   "chat.speak": "Nghe",
   "chat.speakTitle": "Đọc câu trả lời này thành giọng nói",
