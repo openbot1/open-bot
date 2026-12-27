@@ -501,11 +501,32 @@ export default function RunReplayView({ onBack }: Props) {
     });
   };
 
+  const eventStatusAnnouncement = error
+    ? ''
+    : runsLoading || loading || loadingMore
+      ? t('runlog.loading')
+      : [
+          notice,
+          selectedRun
+            ? events.length === 0
+              ? t('runlog.empty')
+              : t('runlog.count', { count: String(events.length), total: String(total) })
+            : runs.length === 0
+              ? t('runlog.noRuns')
+              : '',
+          verification === null
+            ? ''
+            : verification.ok
+              ? t('runlog.verifyOk', { count: String(verification.eventCount) })
+              : t('runlog.verifyBad', { seq: String(verification.firstBadSeq ?? 0) }),
+        ].filter(Boolean).join('. ');
+
   return (
     <div
       className="panel run-replay-workspace"
       data-testid="run-replay-workspace"
     >
+      <p className="run-replay-announcement" role="status" aria-live="polite" aria-atomic="true">{eventStatusAnnouncement}</p>
       <header className="run-replay-header">
         <button className="btn secondary run-replay-back" onClick={onBack}>{t('runlog.back')}</button>
         <div className="run-replay-heading">
@@ -524,7 +545,6 @@ export default function RunReplayView({ onBack }: Props) {
             className="run-replay-verification"
             data-valid={verification.ok}
             data-testid="runlog-verify"
-            role="status"
           >
             {verification.ok
               ? t('runlog.verifyOk', { count: String(verification.eventCount) })
@@ -533,12 +553,12 @@ export default function RunReplayView({ onBack }: Props) {
         )}
       </div>
       {error && <p className="error run-replay-error" role="alert" aria-live="assertive">{error}</p>}
-      {notice && <p className="run-replay-notice" role="status" aria-live="polite">{notice}</p>}
+      {notice && <p className="run-replay-notice" aria-hidden="true">{notice}</p>}
 
       <div className="run-replay-layout">
         <aside className="run-replay-sidebar" aria-label={t('runlog.runs')} aria-busy={runsLoading}>
           <h3 className="run-replay-section-title">{t('runlog.runs')}</h3>
-          {runsLoading && <p className="run-replay-loading" role="status">{t('runlog.loading')}</p>}
+          {runsLoading && <p className="run-replay-loading" aria-hidden="true">{t('runlog.loading')}</p>}
           {!runsLoading && runs.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.noRuns')}</p>}
           <ul className="task-list run-replay-run-list">
             {runs.map((run) => (
@@ -659,7 +679,7 @@ export default function RunReplayView({ onBack }: Props) {
                 </section>
               )}
 
-              {loading && <p className="run-replay-loading" role="status" aria-live="polite">{t('runlog.loading')}</p>}
+              {loading && <p className="run-replay-loading" aria-hidden="true">{t('runlog.loading')}</p>}
               {!loading && events.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.empty')}</p>}
               {events.length > 0 && (
                 <section className="run-replay-timeline" aria-label={t('runlog.title')} aria-busy={loading || loadingMore}>
@@ -669,7 +689,7 @@ export default function RunReplayView({ onBack }: Props) {
                     </span>
                   </div>
                   <div className="run-replay-event-scroll">
-                    <ol className="run-replay-event-list">
+                    <ol className="run-replay-event-list" id="run-replay-event-list">
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
@@ -724,6 +744,7 @@ export default function RunReplayView({ onBack }: Props) {
                     <div className="run-replay-load-more">
                       <button
                         className="btn secondary"
+                        aria-controls="run-replay-event-list"
                         onClick={() => void loadPage(selectedRun.runId, pageOffset, true)}
                         disabled={loadingMore}
                       >

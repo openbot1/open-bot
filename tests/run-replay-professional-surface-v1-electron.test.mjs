@@ -328,20 +328,21 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
 }, async () => {
   await waitFor('document.querySelectorAll(".run-replay-event").length >= 6', 15_000, 'initial event list');
   await waitFor(
-    'document.querySelector("[data-testid=runlog-verify][role=status]")?.textContent.includes("7")',
+    'document.querySelector(".run-replay-announcement[role=status]")?.textContent.includes("7") && document.querySelector("[data-testid=runlog-verify]")?.textContent.includes("7")',
     10_000,
     'run hash verification result',
   );
   const initial = await evalJs(
     '(() => ({'
     + 'selected: document.querySelector(".run-replay-run-choice[aria-pressed=true]")?.textContent ?? "",'
-    + 'verified: document.querySelector("[data-testid=runlog-verify][role=status]")?.textContent ?? "",'
+    + 'verified: document.querySelector(".run-replay-announcement[role=status]")?.textContent ?? "",verificationDetail: document.querySelector("[data-testid=runlog-verify]")?.textContent ?? "",'
     + 'payloadButton: !!document.querySelector(".run-replay-event-actions button[aria-expanded=false]"),'
     + 'payloadLabel: document.querySelector(".run-replay-event-actions button[aria-expanded=false]")?.getAttribute("aria-label") ?? ""'
     + '}))()',
   );
   assert.ok(initial.selected.includes('Production workbench review'), 'first run is selected');
-  assert.ok(initial.verified.includes('7'), 'hash verification status is announced');
+  assert.ok(initial.verified.includes('7'), 'hash verification result reaches the persistent status announcer');
+  assert.ok(initial.verificationDetail.includes('7'), 'visible verification result remains available');
   const rawIdentifiersVisible = await evalJs(`(() => {
     const visible = document.body.innerText;
     return ['run-replay-selected-001', 'run-replay-completed-002', 'run-replay-paused-003', 'bot-workbench', 'bot-research', 'bot-automation']
@@ -452,7 +453,7 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
   assert.equal(selectedAlternate, true, 'run selector handler updates the selected state');
   await waitFor(
     'document.querySelectorAll(".run-replay-event").length >= 3'
-    + ' && document.querySelector("[data-testid=runlog-verify][role=status]")?.textContent.includes("4")',
+    + ' && document.querySelector(".run-replay-announcement[role=status]")?.textContent.includes("4") && document.querySelector("[data-testid=runlog-verify]")?.textContent.includes("4")',
     10_000,
     'paused run events and verification to finish loading',
   );

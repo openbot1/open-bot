@@ -82,9 +82,11 @@ test('run selection is a native button with an announced selected state', () => 
 });
 
 test('verification, errors and operation notices are announced accessibly', () => {
-  assert.match(view, /data-testid="runlog-verify"[\s\S]*?role="status"/);
+  assert.match(view, /className="run-replay-announcement" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(view, /const eventStatusAnnouncement = error[\s\S]*?notice[\s\S]*?t\('runlog\.verifyOk'[\s\S]*?t\('runlog\.verifyBad'/);
+  assert.match(view, /data-testid="runlog-verify"/);
   assert.match(view, /className="error run-replay-error" role="alert" aria-live="assertive"/);
-  assert.match(view, /className="run-replay-notice" role="status" aria-live="polite"/);
+  assert.match(view, /className="run-replay-notice" aria-hidden="true"/);
   assert.match(view, /aria-busy=\{runsLoading\}/);
   assert.match(view, /aria-busy=\{loading \|\| loadingMore\}/);
 });
