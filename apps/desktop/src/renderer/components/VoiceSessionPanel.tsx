@@ -35,6 +35,7 @@ import {
   voiceV7SessionRowSummary,
   isCurrentVoiceSessionRequest,
   shouldResetVoiceSessionPanel,
+  emptyVoiceSessionPanelState,
   type TranscriptV7LineView,
   type VoiceSessionV7RowView,
   type VoiceV7VadView,
@@ -344,11 +345,16 @@ export default function VoiceSessionPanel({ onBack }: Props) {
 
   const bargeIn = async (action: 'interrupt' | 'duck' | 'resume') => {
     const id = selectedIdRef.current;
+    const requestGeneration = selectedIdGenerationRef.current;
+    const isCurrent = () => isCurrentVoiceSessionRequest(
+      id, selectedIdRef.current, requestGeneration, selectedIdGenerationRef.current,
+    );
     const api = voiceV7Api();
     if (id === '' || !api || typeof api.voiceV7BargeIn !== 'function') return;
     setError('');
     try {
       const res = await api.voiceV7BargeIn({ id, action });
+      if (!isCurrent()) return;
       if (!res.ok) {
         setError(res.error ?? t('voice.v7.bargeInError'));
         return;
@@ -366,9 +372,9 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         }
       }
       await loadTranscript();
-      await loadList();
+      if (isCurrent()) await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.bargeInError'));
+      if (isCurrent()) setError(e instanceof Error ? e.message : t('voice.v7.bargeInError'));
     }
   };
 

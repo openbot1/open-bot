@@ -1064,6 +1064,20 @@ test('v108 renderer: stale voice polls cannot overwrite a newly selected session
   assert.equal(isCurrentVoiceSessionRequest('session-b', 'session-b', 11, 11), true);
 });
 
+test('v108 renderer fixture: stale barge-in responses cannot publish partial text', () => {
+  const request = { id: 'session-a', generation: 20, partialText: 'old session partial' };
+  const selected = { id: 'session-b', generation: 21 };
+  const mayPublishPartial = isCurrentVoiceSessionRequest(
+    request.id, selected.id, request.generation, selected.generation,
+  );
+  assert.equal(mayPublishPartial, false);
+  assert.equal(
+    isCurrentVoiceSessionRequest('session-b', 'session-b', 21, 21),
+    true,
+    'the active session can still publish its own barge-in result',
+  );
+});
+
 test('v108 renderer fixture: session switches clear transcript, phase, VAD and partial state', () => {
   assert.equal(shouldResetVoiceSessionPanel('session-a', 'session-b'), true);
   assert.equal(shouldResetVoiceSessionPanel('session-b', ''), true);
