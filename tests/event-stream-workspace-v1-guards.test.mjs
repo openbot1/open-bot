@@ -521,9 +521,9 @@ test('Event Stream mounts a persistent live region and marks only retained resul
       'previous result content remains mounted while a refresh is busy');
   }
 
-  const errorAlert = main.children.find((node) =>
+  const errorAlert = allNodes.find((node) =>
     ts.isJsxElement(node) && stringAttribute(node, 'role') === 'alert'
   );
-  assert.ok(errorAlert, 'error alert remains independently exposed');
+  assert.ok(errorAlert && containsNode(main, errorAlert), 'error alert remains independently exposed inside main');
   assert.equal(containsNode(busyRegion, errorAlert), false, 'error alert stays outside aria-busy');
 });
