@@ -7,7 +7,7 @@ import type {
 } from '../types';
 import { useLocale, useT } from '../i18n/useT';
 import { REDACTED_RUN_REPLAY_VALUE, redactRunReplayPayload, redactRunReplayValue } from './runReplayRedaction';
-import { eventPayloadPreview, eventTone, formatEventTimestamp, sanitizeEventStreamBuckets } from './eventStreamPresentation';
+import { eventPayloadPreview, eventStreamStatusAnnouncement, eventTone, formatEventTimestamp, sanitizeEventStreamBuckets } from './eventStreamPresentation';
 import './EventStreamView.css';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
@@ -194,6 +194,7 @@ export default function EventStreamView({ onBack }: Props) {
         { label: t('eventStream.tokensLabel'), value: summary.tokensUsed, tone: 'neutral' },
       ]
     : [];
+  const statusAnnouncement = eventStreamStatusAnnouncement(loading, error ? null : summary, locale, t);
 
   return (
     <main className="panel event-stream-view" data-testid="event-stream-view" aria-labelledby="event-stream-title">
@@ -304,11 +305,13 @@ export default function EventStreamView({ onBack }: Props) {
         </section>
       )}
 
-      {loading && <p className="event-stream-feedback" role="status">{t('marketplace.loading')}</p>}
+      <p className="event-stream-announcement" role="status" aria-live="polite" aria-atomic="true">{statusAnnouncement}</p>
+      {loading && <p className="event-stream-feedback" aria-hidden="true">{t('marketplace.loading')}</p>}
       {error && <p className="event-stream-feedback event-stream-feedback--error" role="alert" data-testid="event-stream-error">{error}</p>}
 
-      {!loading && !error && summary && (
-        <section className="event-stream-overview" aria-label={t('eventStream.subtitle')} data-testid="event-stream-overview">
+      {summary && !error && (
+        <div className="event-stream-data" aria-busy={loading}>
+          <section className="event-stream-overview" aria-label={t('eventStream.subtitle')} data-testid="event-stream-overview">
           <div className="event-stream-metrics">
             {metrics.map((metric) => (
               <article
@@ -387,16 +390,15 @@ export default function EventStreamView({ onBack }: Props) {
               </ul>
             </section>
           )}
-        </section>
-      )}
+          </section>
 
-      {!loading && !error && events.length === 0 && (
+          {events.length === 0 && (
         <div className="event-stream-empty" data-testid="event-stream-empty">
           <h3>{t('eventStream.noEvents')}</h3>
         </div>
       )}
 
-      {!loading && !error && events.length > 0 && (
+          {events.length > 0 && (
         <section className="event-stream-events" aria-labelledby="event-stream-events-title">
           <div className="event-stream-section-heading">
             <h3 id="event-stream-events-title">{t('eventStream.eventsLabel')}</h3>
@@ -434,6 +436,8 @@ export default function EventStreamView({ onBack }: Props) {
             })}
           </ol>
         </section>
+          )}
+        </div>
       )}
     </main>
   );
