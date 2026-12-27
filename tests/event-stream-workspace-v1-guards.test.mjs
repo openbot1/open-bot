@@ -160,6 +160,9 @@ test('Core Event Stream query sorts cross-run events by timestamp and bounds str
 });
 
 test('Run and stream loaders discard stale responses and invalidate on cleanup', () => {
+  assert.match(VIEW, /const SEARCH_DEBOUNCE_MS = 250/);
+  assert.match(VIEW, /window\.setTimeout\(\(\) => setSettledText\(text\), SEARCH_DEBOUNCE_MS\)/);
+  assert.match(VIEW, /\[selectedRunIds, typeFilter, settledText, t\]/);
   assert.match(VIEW, /const runsRequestId = useRef\(0\)/);
   assert.match(VIEW, /const streamRequestId = useRef\(0\)/);
   assert.match(VIEW, /const requestId = \+\+runsRequestId\.current/);
