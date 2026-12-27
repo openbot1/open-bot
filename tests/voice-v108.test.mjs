@@ -90,6 +90,9 @@ import {
   filterTranscriptV7Lines,
   openTranscriptV7Line,
   voiceV7SessionRowSummary,
+  isCurrentVoiceSessionRequest,
+  shouldResetVoiceSessionPanel,
+  emptyVoiceSessionPanelState,
 } from '../apps/desktop/src/renderer/components/voiceSessionV7View.ts';
 import {
   diffLines,
@@ -1046,4 +1049,44 @@ test('v108 misc: session id pattern + voice v7 constants', () => {
   // pattern above is asserted here.
   assert.equal(typeof ROOT, 'string');
   assert.ok(ROOT.length > 0);
+});
+
+
+test('v108 renderer: stale voice polls cannot overwrite a newly selected session', () => {
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-a', 4, 4), true);
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-b', 4, 5), false);
+  // Switching away and back to the same ID must still invalidate the old request.
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-a', 4, 6), false);
+  assert.equal(isCurrentVoiceSessionRequest('session-b', 'session-b', 7, 7), true);
+  assert.equal(isCurrentVoiceSessionRequest('', '', 0, 0), false);
+  // The same generation guard is used by transcript, VAD status and VAD config.
+  assert.equal(isCurrentVoiceSessionRequest('session-a', 'session-b', 10, 11), false);
+  assert.equal(isCurrentVoiceSessionRequest('session-b', 'session-b', 11, 11), true);
+});
+
+test('v108 renderer fixture: stale barge-in responses cannot publish partial text', () => {
+  const request = { id: 'session-a', generation: 20, partialText: 'old session partial' };
+  const selected = { id: 'session-b', generation: 21 };
+  const mayPublishPartial = isCurrentVoiceSessionRequest(
+    request.id, selected.id, request.generation, selected.generation,
+  );
+  assert.equal(mayPublishPartial, false);
+  assert.equal(
+    isCurrentVoiceSessionRequest('session-b', 'session-b', 21, 21),
+    true,
+    'the active session can still publish its own barge-in result',
+  );
+});
+
+test('v108 renderer fixture: session switches clear transcript, phase, VAD and partial state', () => {
+  assert.equal(shouldResetVoiceSessionPanel('session-a', 'session-b'), true);
+  assert.equal(shouldResetVoiceSessionPanel('session-b', ''), true);
+  assert.equal(shouldResetVoiceSessionPanel('', 'session-a'), true);
+  assert.equal(shouldResetVoiceSessionPanel('session-a', 'session-a'), false);
+  assert.deepEqual(emptyVoiceSessionPanelState(), {
+    transcript: [],
+    phase: 'idle',
+    vad: null,
+    lastPartial: '',
+  });
 });
