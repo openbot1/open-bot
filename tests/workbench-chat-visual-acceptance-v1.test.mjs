@@ -706,7 +706,7 @@ test('real Electron Chat workbench is operable, accessible and composed at deskt
     width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
   });
   await sleep(500);
-  await evalJs('(() => { const body = document.querySelector(".chat-body"); const message = document.querySelector(".msg.user:last-of-type"); if (!body || !message) return false; message.scrollIntoView({ block: "end" }); return true; })()');
+  await evalJs('(() => { const body = document.querySelector(".chat-body"); const message = [...document.querySelectorAll(".msg.user")].at(-1); if (!body || !message) return false; message.scrollIntoView({ block: "end" }); return true; })()');
   await waitFor('!!document.querySelector(".msg.user [data-testid^=\\\"copy-user-turn-\\\"]")',
     5_000, 'user-turn copy action remains mounted at phone width');
   assert.equal(await evalJs('document.documentElement.scrollWidth <= innerWidth'), true,
