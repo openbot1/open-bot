@@ -35,9 +35,10 @@ test('Chat mounts one persistent polite atomic status region for copy feedback',
   const { nodes } = parse();
   const regions = nodes.filter((node) =>
     (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) &&
-    literalAttribute(node, 'role') === 'status',
+    literalAttribute(node, 'data-testid') === 'user-turn-copy-announcement',
   );
-  assert.equal(regions.length, 1, 'one persistent status region is mounted');
+  assert.equal(regions.length, 1, 'one persistent copy announcement region is mounted');
+  assert.equal(literalAttribute(regions[0], 'role'), 'status');
   assert.equal(literalAttribute(regions[0], 'aria-live'), 'polite');
   assert.equal(literalAttribute(regions[0], 'aria-atomic'), 'true');
   assert.equal(literalAttribute(regions[0], 'data-testid'), 'user-turn-copy-announcement');
