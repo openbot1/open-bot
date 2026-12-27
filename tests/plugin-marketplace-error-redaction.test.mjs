@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { safePluginMarketplaceErrorMessage } from '../apps/desktop/src/renderer/components/pluginMarketplaceErrorRedaction.ts';
+import { LatestMarketplaceRequest } from '../apps/desktop/src/renderer/components/pluginMarketplaceRequest.ts';
 
 test('plugin marketplace keeps ordinary IPC diagnostics readable', () => {
   assert.equal(safePluginMarketplaceErrorMessage(new Error('Plugin catalog is unavailable'), 'Could not load plugins'), 'Plugin catalog is unavailable');
@@ -19,7 +20,6 @@ test('plugin marketplace uses a localized fallback for empty or unsupported erro
   assert.equal(safePluginMarketplaceErrorMessage('   ', 'Could not load plugins'), 'Could not load plugins');
 });
 
-import { LatestMarketplaceRequest } from '../apps/desktop/src/renderer/components/pluginMarketplaceRequest.ts';
 
 test('marketplace request gate rejects an older response after a newer request starts', () => {
   const gate = new LatestMarketplaceRequest();
