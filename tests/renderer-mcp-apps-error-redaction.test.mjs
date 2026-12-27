@@ -41,8 +41,24 @@ test('credential fixtures redact query parameters after ?, &, and # delimiters',
     'https://svc.test/path?mode=ok&password=INLINE_PASSWORD',
     'provider error &api_key=INLINE_API_KEY',
     'provider error #access_token=INLINE_ACCESS_TOKEN',
+    'https://svc.test/path?key=INLINE_QUERY_KEY',
+    'https://svc.test/path?mode=ok&key=INLINE_QUERY_KEY',
+    'provider error &key=INLINE_QUERY_KEY',
   ];
   for (const fixture of fixtures) assert.equal(redactDisplayValue(fixture), REDACTED_DISPLAY_VALUE, fixture);
+});
+
+test('ordinary authentication and webhook setup messages remain readable', () => {
+  const fixtures = [
+    'Basic authentication failed',
+    'Bearer token authentication failed',
+    'https://svc.test/path?auth=',
+    'https://svc.test/path?mode=ok&auth=#next',
+    'POST /webhook/setup failed',
+    'https://svc.test/webhook/setup',
+    'auth: required',
+  ];
+  for (const fixture of fixtures) assert.equal(redactDisplayValue(fixture), fixture, fixture);
 });
 
 test('credential fixtures redact bare assignments, provider tokens, webhook URLs and auth schemes', () => {
