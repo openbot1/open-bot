@@ -17,6 +17,7 @@ const EVENT_STREAM_LOCALES = ['en', 'es', 'fr', 'ja', 'vi', 'zh'].map((locale) =
 ));
 const LOCALIZED_EVENT_STREAM_LABELS = Object.freeze({
   unnamedRun: new Set(EVENT_STREAM_LOCALES.map((locale) => locale['eventStream.unnamedRun'])),
+  hiddenRunTitle: new Set(EVENT_STREAM_LOCALES.map((locale) => locale['eventStream.hiddenRunTitle'])),
   unknownStatus: new Set(EVENT_STREAM_LOCALES.map((locale) => locale['eventStream.status.unknown'])),
   running: new Set(EVENT_STREAM_LOCALES.map((locale) => locale['eventStream.status.running'])),
   runCompleted: new Set(EVENT_STREAM_LOCALES.map((locale) => locale['eventStream.eventType.runCompleted'])),
@@ -353,6 +354,11 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
   assert.ok(await evalJs('document.querySelector("[data-testid=event-stream-run-chip] .event-stream-run-chip__title")?.textContent.trim().length > 4'), 'sensitive title is described with a localized label');
   assert.equal(await evalJs('document.documentElement.innerHTML.includes("ghp_abcdefghijklmnopqrstuvwxyz123456")'), false, 'raw GitHub-token run title never enters the rendered DOM');
   assert.ok(await evalJs('document.querySelector("[data-testid=event-stream-view]")?.textContent.includes("Production workbench review")'));
+  const eventRunTitles = JSON.parse(await evalJs('JSON.stringify([...new Set([...document.querySelectorAll("[data-testid=event-stream-event-run-title]")].map((label) => label.textContent.trim()))])'));
+  assert.ok(eventRunTitles.includes("Completed release audit"), 'cross-run cards identify the completed source run by its human-readable title');
+  assert.ok(eventRunTitles.includes("Paused deployment sequence"), 'cross-run cards identify the paused source run by its human-readable title');
+  assert.ok([...LOCALIZED_EVENT_STREAM_LABELS.hiddenRunTitle].some((label) => eventRunTitles.includes(label)), 'sensitive source-run titles use the localized redacted label');
+  assert.equal(await evalJs('[...document.querySelectorAll("[data-testid=event-stream-event]")].every((card) => card.querySelector("[data-testid=event-stream-event-run-title]")?.textContent.trim().length > 0)'), true, 'each event card has a safe run attribution, including missing metadata fallbacks');
   assert.ok(await evalJs('Array.from(document.querySelectorAll("[data-testid=event-stream-overview] .event-stream-metric__value")).some((value) => value.textContent.replace(/[^0-9]/g, "").includes("1210"))'), 'token count is rendered with locale-aware digit grouping');
 
   assert.equal(await evalJs('(() => { const select = document.querySelector("[data-testid=event-stream-type-filter]"); if (!select) return false; select.value = "tool.call"; select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'), true, 'type filter is interactive');
