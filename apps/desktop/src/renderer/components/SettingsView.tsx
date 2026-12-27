@@ -702,7 +702,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const res = await callOpenBot<OnePasswordBrokerStatusView>('onepassword:status', 'onePasswordStatus');
       if (res) {
-        setOnePasswordStatus(res);
+        setOnePasswordStatus(redactDisplayValue(res) as OnePasswordBrokerStatusView);
         setOnePasswordError('');
       } else {
         setOnePasswordError(t('settings.onePasswordLoadError'));
@@ -1161,11 +1161,12 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     event?: string,
   ): Promise<HookTestRunView | null> => {
     try {
-      return await callOpenBot<HookTestRunView>(
+      const result = await callOpenBot<HookTestRunView>(
         'hooks:commands-test',
         'testHookCommand',
         { entry, event },
       );
+      return result ? (redactDisplayValue(result) as HookTestRunView) : result;
     } catch (e) {
       setHookCommandsError(safeErrorMessage(e, t('settings.hooksCommandSaveError')));
       return null;
@@ -1212,7 +1213,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     try {
       const list = await callOpenBot<HookLogView[]>('hooks:log-list', 'listHookLog', 100);
       if (list) {
-        setHookLog(list);
+        setHookLog(redactDisplayValue(list) as HookLogView[]);
         setHookLogError('');
         hookLogLoadedOnce.current = true;
       } else {
@@ -1269,7 +1270,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       if (res.appliedToRunning) {
         setPluginNotice(t('settings.pluginsAppliedRunning'));
       } else if (res.runningError) {
-        setPluginNotice(t('settings.pluginsAppliedRunningFailed', { message: res.runningError }));
+        setPluginNotice(t('settings.pluginsAppliedRunningFailed', { message: safeErrorMessage(res.runningError, t('settings.pluginsToggleError')) }));
       } else {
         setPluginNotice(t('settings.pluginsAppliedNewOnly'));
       }
