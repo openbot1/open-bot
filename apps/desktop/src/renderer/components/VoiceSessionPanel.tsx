@@ -142,7 +142,9 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [t, selectSession]); = useCallback(async () => {
+  }, [t, selectSession]);
+
+  const loadTranscript = useCallback(async () => {
     const id = selectedIdRef.current;
     if (id === '') return;
     const requestGeneration = selectedIdGenerationRef.current;
