@@ -276,21 +276,49 @@ async function setInput(selector, value) {
   return evalJs(expression);
 }
 
-async function captureViewport({ width, height, mobile, filename }) {
+async function captureViewport({ width, height, mobile, filename, expectedResult }) {
   await cdpCall('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   await sleep(250);
-  const metrics = await evalJs('(() => { const root = document.querySelector("[data-testid=event-stream-view]"); return {' +
-    ' viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, rootTag: root?.tagName ?? null,' +
-    ' mainCount: document.querySelectorAll("main").length, rootWidth: root?.clientWidth ?? 0,' +
-    ' rootScrollWidth: root?.scrollWidth ?? 0, bodyScrollWidth: document.body.scrollWidth,' +
-    ' eventCount: root?.querySelectorAll("[data-testid=event-stream-event]").length ?? 0,' +
-    ' title: root?.querySelector("h2")?.textContent.trim() ?? "" }; })()');
+  const metrics = await evalJs('(() => {'
+    + ' const root = document.querySelector("[data-testid=event-stream-view]");'
+    + ' const data = root?.querySelector(".event-stream-data");'
+    + ' const overview = data?.querySelector(":scope > .event-stream-overview");'
+    + ' const empty = data?.querySelector(":scope > .event-stream-empty");'
+    + ' const events = data?.querySelector(":scope > .event-stream-events");'
+    + ' const next = empty || events;'
+    + ' const dataStyle = data ? getComputedStyle(data) : null;'
+    + ' const overviewRect = overview?.getBoundingClientRect();'
+    + ' const nextRect = next?.getBoundingClientRect();'
+    + ' return {'
+    + ' viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, rootTag: root?.tagName ?? null,'
+    + ' mainCount: document.querySelectorAll("main").length, rootWidth: root?.clientWidth ?? 0,'
+    + ' rootScrollWidth: root?.scrollWidth ?? 0, bodyScrollWidth: document.body.scrollWidth,'
+    + ' eventCount: root?.querySelectorAll("[data-testid=event-stream-event]").length ?? 0,'
+    + ' resultKind: empty ? "empty" : events ? "events" : null,'
+    + ' dataDisplay: dataStyle?.display ?? null, dataFlexDirection: dataStyle?.flexDirection ?? null,'
+    + ' dataRowGapPx: dataStyle ? Number.parseFloat(dataStyle.rowGap) : null,'
+    + ' overviewToResultGapPx: overviewRect && nextRect ? Math.round((nextRect.top - overviewRect.bottom) * 100) / 100 : null,'
+    + ' title: root?.querySelector("h2")?.textContent.trim() ?? ""'
+    + ' }; })()');
   assert.ok(metrics.rootWidth > 0, 'Event Stream root exists');
   assert.equal(metrics.viewportWidth, width);
   assert.equal(metrics.viewportHeight, height);
   assert.equal(metrics.rootTag, 'MAIN', 'route has a primary main landmark');
   assert.equal(metrics.mainCount, 1, 'route has one main landmark');
-  assert.equal(metrics.eventCount, 13, 'all 13 fixture events render');
+  assert.equal(metrics.resultKind, expectedResult, 'overview is followed by the expected empty or event result');
+  assert.equal(metrics.dataDisplay, 'flex', 'result wrapper creates an explicit flex formatting context');
+  assert.equal(metrics.dataFlexDirection, 'column', 'overview and result stack vertically');
+  const expectedGap = width <= 600 ? 13 : 18;
+  assert.equal(metrics.dataRowGapPx, expectedGap, 'computed inner result gap matches the responsive route spacing token');
+  assert.ok(
+    metrics.overviewToResultGapPx !== null && Math.abs(metrics.overviewToResultGapPx - expectedGap) < 0.5,
+    'measured overview-to-' + expectedResult + ' gap is ' + expectedGap + 'px: ' + JSON.stringify(metrics),
+  );
+  if (expectedResult === 'events') {
+    assert.equal(metrics.eventCount, 13, 'all 13 fixture events render');
+  } else {
+    assert.equal(metrics.eventCount, 0, 'empty state has no event cards');
+  }
   assert.ok(metrics.rootScrollWidth <= metrics.rootWidth + 1, 'route content has no horizontal overflow: ' + JSON.stringify(metrics));
   assert.ok(metrics.bodyScrollWidth <= width + 1, 'document has no horizontal overflow: ' + JSON.stringify(metrics));
 
@@ -407,8 +435,30 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
 
 
   await cdpCall('Page.enable');
-  const desktop = await captureViewport({ width: 1440, height: 900, mobile: false, filename: 'event-stream-desktop-1440x900.png' });
-  const phone = await captureViewport({ width: 390, height: 844, mobile: true, filename: 'event-stream-phone-390x844.png' });
+  const desktop = await captureViewport({
+    width: 1440, height: 900, mobile: false,
+    filename: 'event-stream-desktop-1440x900.png', expectedResult: 'events',
+  });
+  const phone = await captureViewport({
+    width: 390, height: 844, mobile: true,
+    filename: 'event-stream-phone-390x844.png', expectedResult: 'events',
+  });
+
+  assert.equal(await setInput('[data-testid="event-stream-search"]', '__event_stream_empty_layout_probe__'), true);
+  await waitFor(
+    'document.querySelectorAll("[data-testid=event-stream-event]").length === 0'
+      + ' && !!document.querySelector("[data-testid=event-stream-empty]")',
+    8_000,
+    'empty result state for spacing measurement',
+  );
+  const emptyDesktop = await captureViewport({
+    width: 1440, height: 900, mobile: false,
+    filename: 'event-stream-empty-desktop-1440x900.png', expectedResult: 'empty',
+  });
+  const emptyPhone = await captureViewport({
+    width: 390, height: 844, mobile: true,
+    filename: 'event-stream-empty-phone-390x844.png', expectedResult: 'empty',
+  });
   await cdpCall('Emulation.clearDeviceMetricsOverride');
 
   if (process.env.EVENT_STREAM_EVIDENCE === '1') {
@@ -418,7 +468,17 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
       JSON.stringify({
         revision: process.env.EVENT_STREAM_HEAD_SHA || null,
         view: 'Event Stream',
-        captures: { desktop, phone },
+        captures: { desktop, phone, emptyDesktop, emptyPhone },
+        layoutSpacing: {
+          desktopGapPx: desktop.overviewToResultGapPx,
+          phoneGapPx: phone.overviewToResultGapPx,
+          emptyDesktopGapPx: emptyDesktop.overviewToResultGapPx,
+          emptyPhoneGapPx: emptyPhone.overviewToResultGapPx,
+          computedDesktopRowGapPx: desktop.dataRowGapPx,
+          computedPhoneRowGapPx: phone.dataRowGapPx,
+          computedEmptyDesktopRowGapPx: emptyDesktop.dataRowGapPx,
+          computedEmptyPhoneRowGapPx: emptyPhone.dataRowGapPx,
+        },
         accessibility: {
           chromiumAccessibilityTree: 'captured',
           nodeCount: accessibilityTree.length,
@@ -440,8 +500,19 @@ test('Event Stream preserves filters and run selection, and fits real Electron d
           namedRunControls: namedButtonCount >= 4,
           noHorizontalOverflow: desktop.rootScrollWidth <= desktop.rootWidth + 1
             && phone.rootScrollWidth <= phone.rootWidth + 1
+            && emptyDesktop.rootScrollWidth <= emptyDesktop.rootWidth + 1
+            && emptyPhone.rootScrollWidth <= emptyPhone.rootWidth + 1
             && desktop.bodyScrollWidth <= 1440 + 1
-            && phone.bodyScrollWidth <= 390 + 1,
+            && phone.bodyScrollWidth <= 390 + 1
+            && emptyDesktop.bodyScrollWidth <= 1440 + 1
+            && emptyPhone.bodyScrollWidth <= 390 + 1,
+          resultWrapperUsesColumnFlex: [desktop, phone, emptyDesktop, emptyPhone].every(
+            (capture) => capture.dataDisplay === 'flex' && capture.dataFlexDirection === 'column',
+          ),
+          overviewToEventsSpacingDesktop: desktop.dataRowGapPx === 18 && Math.abs(desktop.overviewToResultGapPx - 18) < 0.5,
+          overviewToEventsSpacingPhone: phone.dataRowGapPx === 13 && Math.abs(phone.overviewToResultGapPx - 13) < 0.5,
+          overviewToEmptySpacingDesktop: emptyDesktop.dataRowGapPx === 18 && Math.abs(emptyDesktop.overviewToResultGapPx - 18) < 0.5,
+          overviewToEmptySpacingPhone: emptyPhone.dataRowGapPx === 13 && Math.abs(emptyPhone.overviewToResultGapPx - 13) < 0.5,
         },
       }, null, 2),
       'utf8',
