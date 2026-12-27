@@ -151,6 +151,17 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   outline: 2px solid var(--bubble-user-text);
   outline-offset: 2px;
 }
+.chat-copy-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 /* v0.63 (vision channel): image thumbnails inside a user bubble + the
    click-to-view-large overlay. */
 .msg-images { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
