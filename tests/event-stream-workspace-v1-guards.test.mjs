@@ -492,12 +492,12 @@ test('Event Stream mounts a persistent live region and marks only retained resul
   const busyRegion = allNodes.find((node) => hasClass(node, 'div', 'event-stream-data'));
   assert.match(
     CSS,
-    /\\.event-stream-data\\s*\\{[^}]*display:\\s*flex;[^}]*flex-direction:\\s*column;[^}]*gap:\\s*18px;/s,
+    /\.event-stream-data\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*gap:\s*18px;/s,
     'the summary and empty/event result share an explicit 18px desktop column gap',
   );
   assert.match(
     CSS,
-    /@media\\s*\\(max-width:\\s*600px\\)[\\s\\S]*?\\.event-stream-data\\s*\\{[^}]*gap:\\s*13px;/,
+    /@media\s*\(max-width:\s*600px\)[\s\S]*?\.event-stream-data\s*\{[^}]*gap:\s*13px;/,
     'the inner result gap follows the 13px phone layout token',
   );
   assert.ok(busyRegion, 'result region exists');
