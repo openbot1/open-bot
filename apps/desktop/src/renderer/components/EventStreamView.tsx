@@ -324,7 +324,7 @@ export default function EventStreamView({ onBack }: Props) {
                 </article>
               ))}
             </div>
-  
+
             {Object.keys(summary.byType).length > 0 && (
               <div className="event-stream-type-summary">
                 {Object.entries(summary.byType)
@@ -338,7 +338,7 @@ export default function EventStreamView({ onBack }: Props) {
                   ))}
               </div>
             )}
-  
+
             {buckets.length > 0 && (
               <section className="event-stream-activity" aria-labelledby="event-stream-activity-title">
                 <div className="event-stream-section-heading">
