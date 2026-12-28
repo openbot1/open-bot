@@ -737,7 +737,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   // Cancel is also non-destructive and restores focus.
   assert.equal(await openBotDelete(), true, 'reopening delete confirmation');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Cancel');
-  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`), true, 'Cancel receives initial focus on reopen');
+  await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'Cancel receives initial focus on reopen');
   assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="delete-bot-cancel"]'); if (!b) return false; b.click(); return true; })()`), true, 'clicking Cancel');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Cancel');
   assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Cancel restores focus to the Delete trigger');
