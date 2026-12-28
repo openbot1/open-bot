@@ -527,10 +527,16 @@ test('Run Replay exposes independent verification and replay failures without le
   );
   const collapsedReplayError = await evalJs('(() => ({' +
     'text: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.textContent.trim() ?? "",' +
-    'role: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.getAttribute("role") ?? ""' +
+    'role: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.getAttribute("role") ?? "",' +
+    'targetExists: !!document.querySelector("#run-replay-summary"),' +
+    'targetHidden: document.querySelector("#run-replay-summary")?.hidden ?? false,' +
+    'expanded: document.querySelector("button[aria-controls=run-replay-summary]")?.getAttribute("aria-expanded") ?? ""' +
   '}))()');
   assert.equal(collapsedReplayError.text, '<redacted>', 'replay errors are visible before expanding the disclosure');
   assert.equal(collapsedReplayError.role, 'alert', 'collapsed replay failure is announced as an alert');
+  assert.equal(collapsedReplayError.targetExists, true, 'aria-controls has a real target while collapsed');
+  assert.equal(collapsedReplayError.targetHidden, true, 'the persistent replay target is visually collapsed');
+  assert.equal(collapsedReplayError.expanded, 'false', 'the collapsed toggle exposes its state');
   await activateElement('button[aria-controls="run-replay-summary"]');
   await waitFor(
     '!!document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")',
