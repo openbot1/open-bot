@@ -276,7 +276,7 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes('data-testid="delete-bot-cancel"'), 'Cancel receives initial focus');
   assert.ok(focusLifecycle.includes("window.addEventListener('keydown', onKey);"), 'the Tab trap runs after target handlers can prevent the event');
   assert.ok(focusLifecycle.includes("window.removeEventListener('keydown', onKey);"), 'the Tab listener is cleaned up');
-  assert.ok(sidebarSrc.includes('onClick={() => onDelete(bot)}'), 'opening the modal leaves the exact Delete trigger visible for focus restoration');
+  assert.ok(sidebarSrc.includes('onClick={(event) => onDelete(bot, event.currentTarget)}'), 'the exact Delete button is passed to the owner for focus restoration');
   assert.ok(sidebarSrc.includes('data-testid="workspace-new-agent"'), 'the stable New agent action is the fallback focus target');
   assert.ok(appSrc.includes("t('app.deleteBotTitle')"), 'modal uses the i18n title');
   assert.ok(appSrc.includes("t('app.deleteBotConfirm'"), 'modal reuses the existing confirm body text');

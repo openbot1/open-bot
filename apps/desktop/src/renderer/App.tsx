@@ -533,6 +533,10 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', onKey);
       const opener = deleteBotOpenerRef.current;
+      // Re-open the invoking disclosure if a nested state update closed it,
+      // then validate and restore focus to the same Delete button.
+      const openerDetails = opener?.closest('details');
+      if (openerDetails && !openerDetails.open) openerDetails.open = true;
       // Keep the opener ref across React StrictMode's effect cleanup/replay.
       // The next delete action overwrites it; deleted triggers use the stable
       // workbench "New agent" action as the logical next focus target.
@@ -1230,10 +1234,10 @@ export default function App() {
 
   /** v0.62 (UI-13): delete starts at the in-app confirm modal (the old
       `window.confirm` is gone) — confirmDeleteBot does the real work. */
-  const deleteBot = (bot: BotConfigLike) => {
-    deleteBotOpenerRef.current = document.activeElement instanceof HTMLElement
+  const deleteBot = (bot: BotConfigLike, opener?: HTMLElement) => {
+    deleteBotOpenerRef.current = opener ?? (document.activeElement instanceof HTMLElement
       ? document.activeElement
-      : null;
+      : null);
     setDeleteBotTarget(bot);
   };
 
