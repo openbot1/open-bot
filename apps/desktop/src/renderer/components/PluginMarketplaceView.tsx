@@ -247,7 +247,6 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       {error && <p role="alert" style={{ color: '#c00' }}>{error}</p>}
       {notice && <p role="status" aria-live="polite" style={{ color: '#080' }}>{notice}</p>}
       {actionError && <p role="alert" data-testid="plugin-marketplace-action-error" style={{ color: '#c00' }}>{actionError}</p>}
-      {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
 
       {!loading && !error && updates.some((u) => u.updateAvailable) && (
         <div style={{ border: '1px solid #c80', borderRadius: 8, padding: 12, marginBottom: 12 }}>
@@ -378,29 +377,32 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       {selected && (
         <div id="plugin-marketplace-permission-review" role="region" aria-label={`${t('pluginMarketplace.permissions')}: ${selected.name}`} style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
           {reviewLoading && <p role="status" aria-live="polite" data-testid="plugin-marketplace-review-loading">{t('marketplace.loading')}</p>}
-          {review && <>
-          <strong>
-            {t('pluginMarketplace.permissionReview')} {selected.name}
-          </strong>{' '}
-          <span
-            style={{
-              fontSize: 13,
-              color: review.risk === 'high' ? '#c00' : review.risk === 'medium' ? '#c80' : '#080',
-            }}
-          >
-            ({riskLabel(t, review.risk)})
-          </span>
-          {review.reviews.length === 0 && <p style={{ marginBottom: 0 }}>—</p>}
-          {review.reviews.map((r) => (
-            <div key={r.permission} style={{ marginTop: 6, fontSize: 14 }}>
-              <strong>{permLabel(t, r.permission)}</strong> ·{' '}
-              <span style={{ color: r.risk === 'high' ? '#c00' : r.risk === 'medium' ? '#c80' : '#080' }}>
-                {riskLabel(t, r.risk)}
+          {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
+          {review && (
+            <>
+              <strong>
+                {t('pluginMarketplace.permissionReview')} {selected.name}
+              </strong>{' '}
+              <span
+                style={{
+                  fontSize: 13,
+                  color: review.risk === 'high' ? '#c00' : review.risk === 'medium' ? '#c80' : '#080',
+                }}
+              >
+                ({riskLabel(t, review.risk)})
               </span>
-              <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
-            </div>
-          ))}
-          </>}
+              {review.reviews.length === 0 && <p style={{ marginBottom: 0 }}>—</p>}
+              {review.reviews.map((r) => (
+                <div key={r.permission} style={{ marginTop: 6, fontSize: 14 }}>
+                  <strong>{permLabel(t, r.permission)}</strong> ·{' '}
+                  <span style={{ color: r.risk === 'high' ? '#c00' : r.risk === 'medium' ? '#c80' : '#080' }}>
+                    {riskLabel(t, r.risk)}
+                  </span>
+                  <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
+                </div>
+              ))}
+            </>
+          )}
         </div>
       )}
     </div>
