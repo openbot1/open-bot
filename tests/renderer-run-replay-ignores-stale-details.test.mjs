@@ -99,7 +99,7 @@ test('verification and replay reads surface independent, redacted failure states
   const start = source.indexOf('  const loadRunDetails = useCallback(');
   const end = source.indexOf('  // Invalidate page, verification and replay reads', start);
   const helper = source.slice(start, end);
-  assert.equal((helper.match(/if \(gen !== loadGenRef\\.current\\) return;/g) ?? []).length, 2);
+  assert.equal(helper.split('if (gen !== loadGenRef.current) return;').length - 1, 2);
   assert.ok(helper.includes("setVerificationError(t('runlog.unavailable'))"));
   assert.ok(helper.includes("setReplayError(t('runlog.unavailable'))"));
   assert.equal((helper.match(/redactRunReplayValue\(err instanceof Error \? err\.message : t\('runlog\.loadError'\)\)/g) ?? []).length, 2);
