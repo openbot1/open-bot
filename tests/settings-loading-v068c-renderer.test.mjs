@@ -337,6 +337,8 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   await mountTab('security', 'auth-error');
   await waitFor(hasTestId('auth-retry'), 10_000, 'auth retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được thông tin đăng nhập.')), true, 'auth load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="auth-load-error"]')?.getAttribute('role')`), 'alert', 'auth load error must be exposed as an alert');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="auth-load-error"]')?.getAttribute('aria-atomic')`), 'true', 'auth load error alert must be atomic');
   assert.equal(await evalJs(clickTestId('auth-retry')), true, 'clicking auth retry');
   await waitFor(bodyHas('Test User'), 10_000, 'identity to appear after retry');
   assert.equal(await evalJs(bodyHas('Không tải được thông tin đăng nhập.')), false, 'error text gone after a successful retry');
@@ -350,6 +352,8 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   await mountTab('security', 'vault-error');
   await waitFor(hasTestId('vault-retry'), 10_000, 'vault retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách secret trong Vault.')), true, 'vault load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="vault-load-error"]')?.getAttribute('role')`), 'alert', 'vault load error must be exposed as an alert');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="vault-load-error"]')?.getAttribute('aria-atomic')`), 'true', 'vault load error alert must be atomic');
   assert.equal(await evalJs(clickTestId('vault-retry')), true, 'clicking vault retry');
   await waitFor(bodyHas('key-1'), 10_000, 'vault secret to appear after retry');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách secret trong Vault.')), false, 'error text gone after a successful retry');
@@ -364,6 +368,9 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   // "Signed out"), and the Check button is enabled as the retry.
   await mountTab('security', 'onepassword-error');
   await waitFor(bodyHas('Không tải được trạng thái 1Password.'), 10_000, '1Password load error to show');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-load-error"]')?.getAttribute('role')`), 'alert', '1Password load error must be exposed as an alert');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-load-error"]')?.getAttribute('aria-atomic')`), 'true', '1Password load error alert must be atomic');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-status"]')?.getAttribute('aria-hidden')`), 'true', 'duplicate 1Password error copy must be hidden from the accessibility tree');
   assert.equal(await evalJs(bodyHas('Chưa đăng nhập 1Password.')), false, 'status line must not read "Signed out" when the load failed');
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-check"]').disabled`), false, 'Check button must be enabled when the status failed to load');
   // v0.73: with no status loaded the enable checkbox must NOT
@@ -373,6 +380,7 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-enable"]').disabled`), true, 'enable checkbox must be disabled while the status is unknown');
   assert.equal(await evalJs(clickTestId('onepassword-check')), true, 'clicking Check as retry');
   await waitFor(bodyHas('Chưa đăng nhập 1Password.'), 10_000, 'signed-out status to appear after retry');
+  assert.notEqual(await evalJs(`document.querySelector('[data-testid="onepassword-status"]')?.getAttribute('aria-hidden')`), 'true', 'loaded 1Password status must remain accessible');
   // v0.73: once loaded (enabled:true) the checkbox is enabled + checked.
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-enable"]').disabled`), false, 'enable checkbox must be enabled once the status loaded');
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-enable"]').checked`), true, 'enable checkbox must reflect the loaded enabled state');

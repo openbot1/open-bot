@@ -281,8 +281,8 @@ test('security tab: auth + vault loading, error + retry, gated empty', () => {
   assert.ok(SECURITY.includes('data-testid="vault-retry"'), 'vault error must carry a retry button');
   // The tab renders the error strings from shared state (the keys live
   // in the loaders in SettingsView, asserted above).
-  assert.ok(SECURITY.includes('<p className="error">{authError}</p>'), 'auth error must render');
-  assert.ok(SECURITY.includes('<p className="error">{vaultError}</p>'), 'vault error must render');
+  assert.ok(SECURITY.includes('<p className="error" role="alert" aria-atomic="true" data-testid="auth-load-error">{authError}</p>'), 'auth load errors must be announced as atomic alerts');
+  assert.ok(SECURITY.includes('<p className="error" role="alert" aria-atomic="true" data-testid="vault-load-error">{vaultError}</p>'), 'vault load errors must be announced as atomic alerts');
   assert.ok(SECURITY.includes('!authLoading && !authError && identities.filter((i) => i.identity).length === 0'), '"no identity" must wait for a finished auth load');
   assert.ok(SECURITY.includes('!vaultLoading && !vaultError && Object.keys(vaultSecrets).length === 0'), 'vault empty must wait for a finished load');
   assert.ok(SECURITY.includes("t('settings.oauthNoProviders')"), 'empty OAuth provider list must explain itself');
@@ -296,6 +296,8 @@ test('security tab: 1Password load failure reads as an error and the Check butto
   // The button is disabled while checking or while a loaded broker is
   // disabled — but NOT merely because the status is null (that is the
   // failed-load case, where Check is the retry).
+  assert.ok(SECURITY.includes('{onePasswordError && <p className="error" role="alert" aria-atomic="true" data-testid="onepassword-load-error">{onePasswordError}</p>}'), '1Password load errors must be announced as atomic alerts');
+  assert.ok(SECURITY.includes('<p data-testid="onepassword-status" aria-hidden={Boolean(onePasswordError && !onePasswordStatus)}>'), 'the duplicate 1Password error status copy must be hidden from the accessibility tree');
   assert.ok(SECURITY.includes('disabled={onePasswordChecking || (onePasswordStatus !== null && !onePasswordStatus.enabled)}'), 'Check must stay enabled when the status failed to load');
   assert.ok(!SECURITY.includes('disabled={onePasswordChecking || !onePasswordStatus?.enabled}'), 'old disabled rule must be gone');
 });
