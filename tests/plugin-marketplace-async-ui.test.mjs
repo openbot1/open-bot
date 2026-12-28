@@ -199,9 +199,12 @@ test('real Electron marketplace keeps permission review current, keyboard reacha
   }, 'permission review is exposed as a named, keyboard-operable button');
 
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-a')), true, 'selecting Plugin A');
+  assert.equal(await evalJs('!!document.querySelector("#plugin-marketplace-permission-review")'), true, 'the aria-controls region exists while review is pending');
+  assert.equal(await evalJs('!!document.querySelector("[data-testid=plugin-marketplace-review-loading]")'), true, 'pending review is announced');
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-b')), true, 'selecting Plugin B before A resolves');
   assert.equal(await evalJs("window.__resolvePluginReview('network', 'NETWORK_REVIEW_CURRENT')"), true, 'resolving B first');
   await waitFor("document.body.textContent.includes('NETWORK_REVIEW_CURRENT')", 10000, 'Plugin B review');
+  await waitFor('!document.querySelector("[data-testid=plugin-marketplace-review-loading]")', 10000, 'review loading announcement to clear');
   assert.equal(await evalJs("window.__resolvePluginReview('fs', 'FILESYSTEM_REVIEW_STALE')"), true, 'resolving stale A later');
   await sleep(300);
   assert.equal(await evalJs("document.body.textContent.includes('NETWORK_REVIEW_CURRENT')"), true, 'current review remains visible');
