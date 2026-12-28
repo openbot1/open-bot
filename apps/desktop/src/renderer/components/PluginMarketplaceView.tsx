@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PermissionReviewView,
   PluginCatalogEntryView,
@@ -7,6 +7,8 @@ import type {
   QueuedPluginInstallView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { safePluginMarketplaceErrorMessage } from './pluginMarketplaceErrorRedaction';
+import { LatestMarketplaceRequest } from './pluginMarketplaceRequest';
 
 /**
  * Plugin marketplace — browse installed plugins and installable
@@ -60,13 +62,19 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const loadRequestRef = useRef(new LatestMarketplaceRequest());
+  const reviewRequestRef = useRef(new LatestMarketplaceRequest());
+  const actionRequestRef = useRef(new LatestMarketplaceRequest());
   // v1.03 (Team T6): updates, dependency checks, install queue.
   const [updates, setUpdates] = useState<PluginUpdateInfoView[]>([]);
   const [depChecks, setDepChecks] = useState<PluginDependencyCheckView[]>([]);
   const [queue, setQueue] = useState<QueuedPluginInstallView[]>([]);
 
   const load = useCallback(async () => {
+    const request = loadRequestRef.current.begin();
     setLoading(true);
     setError(null);
     try {
@@ -82,6 +90,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         ),
         callOpenBot<QueuedPluginInstallView[]>('plugin-marketplace-v3:queue', 'listPluginInstallQueue'),
       ]);
+      if (!loadRequestRef.current.isCurrent(request)) return;
       if (!catalog) {
         setError(t('pluginMarketplace.loadError'));
         return;
@@ -91,11 +100,24 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (deps) setDepChecks(deps);
       if (q) setQueue(q);
     } catch (err) {
-      setError((err as Error).message || t('pluginMarketplace.loadError'));
+      if (loadRequestRef.current.isCurrent(request)) {
+        setError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
+      }
     } finally {
-      setLoading(false);
+      if (loadRequestRef.current.isCurrent(request)) setLoading(false);
     }
   }, [t]);
+
+  useEffect(() => {
+    loadRequestRef.current.activate();
+    reviewRequestRef.current.activate();
+    actionRequestRef.current.activate();
+    return () => {
+      loadRequestRef.current.invalidate();
+      reviewRequestRef.current.invalidate();
+      actionRequestRef.current.invalidate();
+    };
+  }, []);
 
   useEffect(() => {
     void load();
@@ -104,21 +126,32 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
   async function handleSelect(entry: PluginCatalogEntryView) {
+    const request = reviewRequestRef.current.begin();
     setSelectedId(entry.id);
     setActionError(null);
+    setReviewError(null);
+    setReview(null);
+    setReviewLoading(true);
     try {
       const result = await callOpenBot<{ reviews: PermissionReviewView[]; risk: string }>(
         'plugin-marketplace:review',
         'reviewPluginMarketplacePermissions',
         entry.permissions,
       );
+      if (!reviewRequestRef.current.isCurrent(request)) return;
+      if (!result) throw new Error(t('pluginMarketplace.loadError'));
       setReview(result);
-    } catch {
+      setReviewLoading(false);
+    } catch (err) {
+      if (!reviewRequestRef.current.isCurrent(request)) return;
       setReview(null);
+      setReviewError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
+      setReviewLoading(false);
     }
   }
 
   async function handleToggle(entry: PluginCatalogEntryView) {
+    const request = actionRequestRef.current.begin();
     setActionError(null);
     setNotice(null);
     setBusyId(entry.id);
@@ -129,15 +162,19 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         { id: entry.id, enabled: !(entry.enabled ?? false) },
       );
       if (!result) throw new Error(t('pluginMarketplace.toggleError'));
+      if (!actionRequestRef.current.isCurrent(request)) return;
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, enabled: result.enabled } : e)));
     } catch (err) {
-      setActionError((err as Error).message || t('pluginMarketplace.toggleError'));
+      if (actionRequestRef.current.isCurrent(request)) {
+        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.toggleError')));
+      }
     } finally {
-      setBusyId(null);
+      if (actionRequestRef.current.isCurrent(request)) setBusyId(null);
     }
   }
 
   async function handleInstall(entry: PluginCatalogEntryView) {
+    const request = actionRequestRef.current.begin();
     setActionError(null);
     setNotice(null);
     setBusyId(entry.id);
@@ -146,12 +183,15 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         id: entry.id,
       });
       if (!result) throw new Error(t('pluginMarketplace.installError'));
+      if (!actionRequestRef.current.isCurrent(request)) return;
       setNotice(t('plugin.installedOk', { name: entry.name }));
       await load();
     } catch (err) {
-      setActionError((err as Error).message || t('pluginMarketplace.installError'));
+      if (actionRequestRef.current.isCurrent(request)) {
+        setActionError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.installError')));
+      }
     } finally {
-      setBusyId(null);
+      if (actionRequestRef.current.isCurrent(request)) setBusyId(null);
     }
   }
 
@@ -204,9 +244,26 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       </div>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {error && <p role="alert" style={{ color: '#c00' }}>{error}</p>}
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="plugin-marketplace-notice-status"
+        style={{ color: '#080', margin: notice ? '1em 0' : 0 }}
+      >
+        {notice ?? ''}
+      </p>
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="plugin-marketplace-review-loading"
+        style={{ margin: selected && reviewLoading ? '1em 0' : 0 }}
+      >
+        {selected && reviewLoading ? t('marketplace.loading') : ''}
+      </p>
+      {actionError && <p role="alert" data-testid="plugin-marketplace-action-error" style={{ color: '#c00' }}>{actionError}</p>}
 
       {!loading && !error && updates.some((u) => u.updateAvailable) && (
         <div style={{ border: '1px solid #c80', borderRadius: 8, padding: 12, marginBottom: 12 }}>
@@ -242,7 +299,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
             .map((q) => (
               <div key={q.id} style={{ fontSize: 14, marginTop: 4 }}>
                 {q.pluginId} — {q.status}
-                {q.error ? ` (${q.error})` : ''}
+                {q.error ? ` (${safePluginMarketplaceErrorMessage(q.error, t('pluginMarketplace.loadError'))})` : ''}
               </div>
             ))}
         </div>
@@ -254,13 +311,11 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         filtered.map((entry) => (
           <div
             key={entry.id}
-            onClick={() => void handleSelect(entry)}
             style={{
               border: selectedId === entry.id ? '2px solid #888' : '1px solid #ddd',
               borderRadius: 8,
               padding: 12,
               marginBottom: 10,
-              cursor: 'pointer',
             }}
           >
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
@@ -293,11 +348,24 @@ export default function PluginMarketplaceView({ onBack }: Props) {
                 ? '—'
                 : entry.permissions.map((p) => permLabel(t, p)).join(', ')}
             </div>
-            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <button
+                className="btn secondary"
+                type="button"
+                data-testid={`plugin-marketplace-review-${entry.id}`}
+                aria-expanded={selectedId === entry.id}
+                aria-controls="plugin-marketplace-permission-review"
+                aria-label={`${t('pluginMarketplace.permissions')}: ${entry.name}`}
+                onClick={() => void handleSelect(entry)}
+              >
+                {t('pluginMarketplace.permissions')}
+              </button>
               {entry.source === 'installed' ? (
                 <button
                   className="btn secondary"
-                  disabled={busyId === entry.id}
+                  type="button"
+                  data-testid={`plugin-marketplace-toggle-${entry.id}`}
+                  disabled={busyId !== null}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleToggle(entry);
@@ -308,7 +376,9 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               ) : (
                 <button
                   className="btn"
-                  disabled={busyId === entry.id || !entry.hasEntry}
+                  type="button"
+                  data-testid={`plugin-marketplace-install-${entry.id}`}
+                  disabled={busyId !== null || !entry.hasEntry}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleInstall(entry);
@@ -321,31 +391,50 @@ export default function PluginMarketplaceView({ onBack }: Props) {
           </div>
         ))}
 
-      {selected && review && (
-        <div style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
-          <strong>
-            {t('pluginMarketplace.permissionReview')} {selected.name}
-          </strong>{' '}
-          <span
-            style={{
-              fontSize: 13,
-              color: review.risk === 'high' ? '#c00' : review.risk === 'medium' ? '#c80' : '#080',
-            }}
-          >
-            ({riskLabel(t, review.risk)})
-          </span>
-          {review.reviews.length === 0 && <p style={{ marginBottom: 0 }}>—</p>}
-          {review.reviews.map((r) => (
-            <div key={r.permission} style={{ marginTop: 6, fontSize: 14 }}>
-              <strong>{permLabel(t, r.permission)}</strong> ·{' '}
-              <span style={{ color: r.risk === 'high' ? '#c00' : r.risk === 'medium' ? '#c80' : '#080' }}>
-                {riskLabel(t, r.risk)}
-              </span>
-              <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      <div
+        id="plugin-marketplace-permission-review"
+        role="region"
+        aria-label={
+          selected
+            ? `${t('pluginMarketplace.permissions')}: ${selected.name}`
+            : t('pluginMarketplace.permissionReview')
+        }
+        aria-busy={Boolean(selected && reviewLoading)}
+        hidden={!selected}
+        style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}
+      >
+        {selected && (
+          <>
+
+            {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
+            {review && (
+              <>
+                <strong>
+                  {t('pluginMarketplace.permissionReview')} {selected.name}
+                </strong>{' '}
+                <span
+                  style={{
+                    fontSize: 13,
+                    color: review.risk === 'high' ? '#c00' : review.risk === 'medium' ? '#c80' : '#080',
+                  }}
+                >
+                  ({riskLabel(t, review.risk)})
+                </span>
+                {review.reviews.length === 0 && <p style={{ marginBottom: 0 }}>—</p>}
+                {review.reviews.map((r) => (
+                  <div key={r.permission} style={{ marginTop: 6, fontSize: 14 }}>
+                    <strong>{permLabel(t, r.permission)}</strong> ·{' '}
+                    <span style={{ color: r.risk === 'high' ? '#c00' : r.risk === 'medium' ? '#c80' : '#080' }}>
+                      {riskLabel(t, r.risk)}
+                    </span>
+                    <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
+                  </div>
+                ))}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
