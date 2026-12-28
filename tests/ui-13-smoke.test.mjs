@@ -738,7 +738,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   assert.equal(await openBotDelete(), true, 'reopening delete confirmation');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Cancel');
   assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`), true, 'Cancel receives initial focus on reopen');
-  assert.equal(await clickTestId('delete-bot-cancel'), true, 'clicking Cancel');
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="delete-bot-cancel"]'); if (!b) return false; b.click(); return true; })()`), true, 'clicking Cancel');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Cancel');
   assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Cancel restores focus to the Delete trigger');
 
@@ -748,7 +748,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open for disabled-opener fallback');
   assert.equal(await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = true; return button.disabled; })()`), true, 'disabling the still-connected opener');
   assert.equal(await dispatchKey(null, 'Escape'), true, 'closing confirmation after opener is disabled');
-  await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]') && document.activeElement?.dataset.testid === 'workspace-new-agent'`, 10_000, 'focus fallback to Sidebar Create Bot');
+  await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]') && document.activeElement?.dataset.testid === 'workspace-new-agent'`, 10_000, 'focus fallback to the stable workbench New agent action');
   assert.equal(await evalJsStrict(`(() => { const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu')); const button = row?.querySelector('button[title="Xoá bot"]'); if (!button) return false; button.disabled = false; return true; })()`), true, 'restoring the Delete opener for the confirm scenario');
 
   // Confirm remains the only destructive path.
