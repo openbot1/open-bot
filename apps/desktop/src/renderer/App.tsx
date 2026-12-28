@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';
 import type { VisionAttachment } from './components/composer';
@@ -487,7 +487,7 @@ export default function App() {
 
   // v1.14: the root delete-bot alertdialog owns keyboard focus while open.
   // Escape is intentionally left to the existing topmost-layer handler below.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!deleteBotTarget) return undefined;
     const dialog = deleteBotDialogRef.current;
     const cancelButton = dialog?.querySelector<HTMLButtonElement>('[data-testid="delete-bot-cancel"]');
