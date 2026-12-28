@@ -220,6 +220,8 @@
   opacity: 1;
 }
 .run-replay-summary {
+  /* Keep aria-controls stable while the replay disclosure is collapsed. */
+  
   display: grid;
   gap: 7px;
   min-width: 0;
@@ -228,6 +230,7 @@
   border-radius: 14px;
   background: var(--surface-muted);
 }
+.run-replay-summary[hidden] { display: none; }
 .run-replay-summary-prompt,
 .run-replay-summary-stats,
 .run-replay-summary-digest {
