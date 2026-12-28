@@ -113,6 +113,8 @@ interface Props {
    * even across re-renders. Appended to whatever the user already typed.
    */
   externalInsert?: { text: string; nonce: number } | null;
+  /** Called after a palette insertion is consumed so a remount cannot replay stale text. */
+  onExternalInsertApplied?: (nonce: number) => void;
 }
 
 /** Chunked ArrayBuffer -> base64 (avoids spreading huge arrays into btoa). */
@@ -931,7 +933,14 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     // initialised by then. The nonce guard above is what prevents
     // double-applies, so onInputChange stays out of the deps.
     onInputChange(`${inputRef.current ?? ''}${externalInsert.text}`);
-    requestAnimationFrame(() => textareaRef.current?.focus());
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      // A deferred composer focus must not steal focus from a modal or
+      // another control that became active after the palette selection.
+      if (document.activeElement && document.activeElement !== document.body && document.activeElement !== textarea) return;
+      textarea?.focus();
+    });
+    onExternalInsertApplied?.(externalInsert.nonce);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalInsert, bot?.id]);
 
