@@ -291,13 +291,11 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         filtered.map((entry) => (
           <div
             key={entry.id}
-            onClick={() => void handleSelect(entry)}
             style={{
               border: selectedId === entry.id ? '2px solid #888' : '1px solid #ddd',
               borderRadius: 8,
               padding: 12,
               marginBottom: 10,
-              cursor: 'pointer',
             }}
           >
             <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
@@ -330,10 +328,23 @@ export default function PluginMarketplaceView({ onBack }: Props) {
                 ? '—'
                 : entry.permissions.map((p) => permLabel(t, p)).join(', ')}
             </div>
-            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <button
+                className="btn secondary"
+                type="button"
+                data-testid={`plugin-marketplace-review-${entry.id}`}
+                aria-pressed={selectedId === entry.id}
+                aria-controls="plugin-marketplace-permission-review"
+                aria-label={`${t('pluginMarketplace.permissionReview')}: ${entry.name}`}
+                onClick={() => void handleSelect(entry)}
+              >
+                {t('pluginMarketplace.permissions')}
+              </button>
               {entry.source === 'installed' ? (
                 <button
                   className="btn secondary"
+                  type="button"
+                  data-testid={`plugin-marketplace-toggle-${entry.id}`}
                   disabled={busyId !== null}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -345,6 +356,8 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               ) : (
                 <button
                   className="btn"
+                  type="button"
+                  data-testid={`plugin-marketplace-install-${entry.id}`}
                   disabled={busyId !== null || !entry.hasEntry}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -359,7 +372,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         ))}
 
       {selected && review && (
-        <div style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
+        <div id="plugin-marketplace-permission-review" role="region" aria-label={`${t('pluginMarketplace.permissionReview')}: ${selected.name}`} style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
           <strong>
             {t('pluginMarketplace.permissionReview')} {selected.name}
           </strong>{' '}
