@@ -725,6 +725,29 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     return document.activeElement?.dataset.testid === 'delete-bot-confirm';
   })()`), true, 'Shift+Tab from Cancel wraps to Confirm using the production focus candidate rules');
+  // The global Cmd/Ctrl+K layer can be opened above this confirmation. The
+  // topmost Command Palette owns Tab; the underlying delete-dialog trap must
+  // not steal focus while the palette is active.
+  assert.equal(await dispatchKey(null, 'k', { ctrlKey: true }), true, 'opening the Command Palette above the delete modal');
+  await waitFor(`!!document.querySelector('[data-testid="command-palette"]')`, 10_000, 'Command Palette to open above delete modal');
+  await waitFor(`document.activeElement?.dataset.testid === 'command-palette-input'`, 10_000, 'focus to enter the topmost Command Palette');
+  assert.equal(await evalJsStrict(`(() => {
+    const input = document.querySelector('[data-testid="command-palette-input"]');
+    if (!input) return false;
+    input.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event.defaultPrevented &&
+      document.activeElement === input &&
+      !!document.querySelector('[data-testid="delete-bot-modal"]');
+  })()`), true, 'topmost palette consumes Tab without the underlying delete-modal trap moving focus');
+  assert.equal(await dispatchKey('[data-testid="command-palette-input]', 'Escape'), true, 'Escape closes the topmost Command Palette');
+  await waitFor(
+    `!document.querySelector('[data-testid="command-palette"]') && !!document.querySelector('[data-testid="delete-bot-modal"]') && document.activeElement?.dataset.testid === 'delete-bot-confirm'`,
+    10_000,
+    'closing the palette restores focus to the previous delete-dialog control without closing the underlying modal',
+  );
+
   assert.equal(await dispatchKey(null, 'Escape'), true, 'pressing Esc with the modal open');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Esc');
   assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Escape restores focus to the exact Delete trigger');
