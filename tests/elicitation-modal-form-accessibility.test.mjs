@@ -42,7 +42,7 @@ test('MCP Elicitation fields render with programmatic labels, descriptions and n
           { name: 'days', title: 'Trip length', description: 'Number of days', type: 'integer', required: true, default: 3 },
           { name: 'style', title: 'Travel style', description: 'Choose one style', type: 'string', required: false, enum: ['leisure', 'work'] },
           { name: 'updates', title: 'Email updates', description: 'Receive status updates', type: 'boolean', required: false },
-          { name: 'permissions', title: 'Requested access', description: 'Choose the minimum access', type: 'string-array', required: false, enum: ['read', 'write'] },
+          { name: 'permissions', title: 'Requested access', description: 'Choose the minimum access', type: 'string-array', required: true, enum: ['read', 'write'] },
         ],
       },
       onRespond: () => {},
@@ -74,6 +74,8 @@ test('MCP Elicitation fields render with programmatic labels, descriptions and n
     const group = attributes(groupTag);
     assert.ok(group['aria-labelledby'] && ids.has(group['aria-labelledby']));
     assert.ok(group['aria-describedby'] && ids.has(group['aria-describedby']));
+    assert.equal(Object.hasOwn(group, 'aria-required'), false, 'required state must not be placed on a generic group role');
+    assert.ok(html.includes('Requested access *'), 'required multi-select status remains visible in its group label');
     assert.match(html, /<label[^>]*>\s*<input[^>]*type="checkbox"/);
   } finally {
     await server.close();
