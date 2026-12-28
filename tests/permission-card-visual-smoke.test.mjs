@@ -8,7 +8,8 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { dirname, fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 
 const REPO = path.resolve(dirname(fileURLToPath(import.meta.url)), '..');
