@@ -380,6 +380,7 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-enable"]').disabled`), true, 'enable checkbox must be disabled while the status is unknown');
   assert.equal(await evalJs(clickTestId('onepassword-check')), true, 'clicking Check as retry');
   await waitFor(bodyHas('Chưa đăng nhập 1Password.'), 10_000, 'signed-out status to appear after retry');
+  assert.notEqual(await evalJs(`document.querySelector('[data-testid="onepassword-status"]')?.getAttribute('aria-hidden')`), 'true', 'loaded 1Password status must remain accessible');
   // v0.73: once loaded (enabled:true) the checkbox is enabled + checked.
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-enable"]').disabled`), false, 'enable checkbox must be enabled once the status loaded');
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-enable"]').checked`), true, 'enable checkbox must reflect the loaded enabled state');
