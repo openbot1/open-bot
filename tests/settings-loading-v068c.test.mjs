@@ -297,6 +297,7 @@ test('security tab: 1Password load failure reads as an error and the Check butto
   // disabled — but NOT merely because the status is null (that is the
   // failed-load case, where Check is the retry).
   assert.ok(SECURITY.includes('{onePasswordError && <p className="error" role="alert" aria-atomic="true" data-testid="onepassword-load-error">{onePasswordError}</p>}'), '1Password load errors must be announced as atomic alerts');
+  assert.ok(SECURITY.includes('<p data-testid="onepassword-status" aria-hidden={Boolean(onePasswordError && !onePasswordStatus)}>'), 'the duplicate 1Password error status copy must be hidden from the accessibility tree');
   assert.ok(SECURITY.includes('disabled={onePasswordChecking || (onePasswordStatus !== null && !onePasswordStatus.enabled)}'), 'Check must stay enabled when the status failed to load');
   assert.ok(!SECURITY.includes('disabled={onePasswordChecking || !onePasswordStatus?.enabled}'), 'old disabled rule must be gone');
 });
