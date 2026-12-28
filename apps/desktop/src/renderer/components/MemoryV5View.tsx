@@ -21,6 +21,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   MemoryV5BiTemporalRowView,
@@ -70,7 +71,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       setContradictions(res.contradictionGroups);
       setRuns(res.recentConsolidationRuns);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v5.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v5.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       setNotice(`${t('memory.v5.consolidatedOk')} ${res.healthSummary}`);
       await loadHealth(activeBot.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v5.consolidateError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v5.consolidateError'))));
     } finally {
       setConsolidating(false);
     }
@@ -110,7 +111,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       });
       setBiTemporalRows(rows);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v5.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v5.loadError'))));
     } finally {
       setQuerying(false);
     }

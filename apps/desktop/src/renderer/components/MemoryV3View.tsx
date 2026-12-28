@@ -20,6 +20,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import type {
   BotConfigLike,
   MemoryV3BlockVersionView,
@@ -68,7 +69,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       const list = await window.openBot.listMemoryV3Conflicts({ botId: id, action: 'list' });
       setConflicts(Array.isArray(list) ? list : [list]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v3.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -102,7 +103,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
         setNotice(t('memory.v3.resolvedOk'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.resolveError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v3.resolveError'))));
     }
   };
 
@@ -122,7 +123,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       setContradictions(found);
       if (found.length === 0) setNotice(t('memory.v3.noContradictions'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v3.loadError'))));
     } finally {
       setSearching(false);
     }
@@ -141,7 +142,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       setVersions(Array.isArray(list) ? list : []);
       if (Array.isArray(list) && list.length === 0) setNotice(t('memory.v3.noVersions'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v3.loadError'))));
     }
   };
 
@@ -159,7 +160,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memory.v3.restoredOk'));
       await loadHistory();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.restoreError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('memory.v3.restoreError'))));
     }
   };
 
