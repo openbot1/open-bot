@@ -299,6 +299,21 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
   await waitFor(bodyHas('Launch v1'), 10_000, 'plan row to appear');
   assert.ok(await evalJs(bodyHas('Research')), 'first step renders');
   assert.ok(await evalJs(bodyHas('0/3')), 'progress starts at 0/3');
+  const initialProgressSemantics = await evalJs(`(() => {
+    const bar = document.querySelector('[data-testid="plan-detail"] [role="progressbar"]');
+    const labelId = bar?.getAttribute('aria-labelledby');
+    const label = labelId ? document.getElementById(labelId) : null;
+    return {
+      role: bar?.getAttribute('role') ?? null,
+      labelId,
+      valueNow: bar?.getAttribute('aria-valuenow') ?? null,
+      labelText: label?.textContent?.trim() ?? '',
+    };
+  })()`);
+  assert.equal(initialProgressSemantics.role, 'progressbar');
+  assert.equal(initialProgressSemantics.labelId, 'plan-progress-summary');
+  assert.equal(initialProgressSemantics.valueNow, '0');
+  assert.ok(initialProgressSemantics.labelText.includes('0/3'), 'visible progress summary names the bar');
   // Dispatch the first step to Bot A.
   assert.equal(await evalJs(setSelectValue('[data-testid="plan-dispatch-bot"]', 'bot-a')), 'ok', 'choosing Bot A');
   assert.equal(
@@ -314,6 +329,19 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
     'clicking complete on the running step',
   );
   await waitFor(bodyHas('1/3'), 10_000, 'progress moves to 1/3');
+  const updatedProgressSemantics = await evalJs(`(() => {
+    const bar = document.querySelector('[data-testid="plan-detail"] [role="progressbar"]');
+    const labelId = bar?.getAttribute('aria-labelledby');
+    const label = labelId ? document.getElementById(labelId) : null;
+    return {
+      labelId,
+      valueNow: bar?.getAttribute('aria-valuenow') ?? null,
+      labelText: label?.textContent?.trim() ?? '',
+    };
+  })()`);
+  assert.equal(updatedProgressSemantics.labelId, 'plan-progress-summary');
+  assert.notEqual(updatedProgressSemantics.valueNow, '0', 'progressbar value updates after completion');
+  assert.ok(updatedProgressSemantics.labelText.includes('1/3'), 'accessible name tracks the visible updated summary');
   assert.ok(await evalJs(bodyHas('xong')), 'completed step shows the done status');
 });
 
