@@ -335,7 +335,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
                 data-testid={`plugin-marketplace-review-${entry.id}`}
                 aria-pressed={selectedId === entry.id}
                 aria-controls="plugin-marketplace-permission-review"
-                aria-label={`${t('pluginMarketplace.permissionReview')}: ${entry.name}`}
+                aria-label={`${t('pluginMarketplace.permissions')}: ${entry.name}`}
                 onClick={() => void handleSelect(entry)}
               >
                 {t('pluginMarketplace.permissions')}
@@ -372,7 +372,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
         ))}
 
       {selected && review && (
-        <div id="plugin-marketplace-permission-review" role="region" aria-label={`${t('pluginMarketplace.permissionReview')}: ${selected.name}`} style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
+        <div id="plugin-marketplace-permission-review" role="region" aria-label={`${t('pluginMarketplace.permissions')}: ${selected.name}`} style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
           <strong>
             {t('pluginMarketplace.permissionReview')} {selected.name}
           </strong>{' '}
