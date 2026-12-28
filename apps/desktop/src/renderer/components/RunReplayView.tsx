@@ -701,14 +701,14 @@ export default function RunReplayView({ onBack }: Props) {
                 </div>
               </div>
 
-              {showReplay && (
-                <section
-                  className="run-replay-summary"
-                  id="run-replay-summary"
-                  aria-labelledby="run-replay-summary-title"
-                  aria-busy={replayLoading}
-                  data-testid="run-replay-summary"
-                >
+              <section
+                className="run-replay-summary"
+                id="run-replay-summary"
+                aria-labelledby="run-replay-summary-title"
+                aria-busy={replayLoading}
+                data-testid="run-replay-summary"
+                hidden={!showReplay}
+              >
                   <h3 className="run-replay-section-title" id="run-replay-summary-title">{t('runlog.replayTitle')}</h3>
                   {replayLoading && (
                     <p className="run-replay-loading" data-testid="runlog-replay-loading">
@@ -745,8 +745,7 @@ export default function RunReplayView({ onBack }: Props) {
                       )}
                     </>
                   )}
-                </section>
-              )}
+              </section>
 
               {loading && <p className="run-replay-loading" aria-hidden="true">{t('runlog.loading')}</p>}
               {!loading && events.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.empty')}</p>}
