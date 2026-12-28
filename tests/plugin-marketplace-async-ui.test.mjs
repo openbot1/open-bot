@@ -213,6 +213,12 @@ test('real Electron marketplace keeps permission review current, keyboard reacha
   assert.equal(await evalJs('document.querySelector("[data-testid=plugin-marketplace-action-error]").textContent.trim()'), '<redacted>', 'credential-bearing IPC error is redacted');
   assert.equal(await evalJs("document.body.textContent.includes('sk-live-test-value')"), false, 'raw credential does not reach the renderer');
 
+  assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-a')), true, 'requesting a permission review again');
+  assert.equal(await evalJs("window.__rejectPluginReview('fs', 'provider rejected auth_token: fake-value')"), true, 'rejecting the permission review with a credential-bearing error');
+  await waitFor('!!document.querySelector("[data-testid=plugin-marketplace-review-error]")', 10000, 'permission-review error alert');
+  assert.equal(await evalJs('document.querySelector("[data-testid=plugin-marketplace-review-error]").textContent.trim()'), '<redacted>', 'permission-review failure is redacted and surfaced');
+  assert.equal(await evalJs("document.body.textContent.includes('fake-value')"), false, 'permission-review credential does not reach the renderer');
+
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-a')), true, 'starting another review before unmount');
   await evalJs('window.__unmountPluginMarketplace()');
   assert.equal(await evalJs("window.__resolvePluginReview('fs', 'AFTER_UNMOUNT')"), true, 'resolving after unmount');
