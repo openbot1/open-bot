@@ -674,7 +674,7 @@ export default function RunReplayView({ onBack }: Props) {
                 <button
                   className="btn secondary"
                   onClick={() => setShowReplay((v) => !v)}
-                  aria-pressed={showReplay}
+                  aria-expanded={showReplay}
                   aria-controls="run-replay-summary"
                 >
                   {t('runlog.showReplay')}
