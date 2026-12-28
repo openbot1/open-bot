@@ -186,20 +186,24 @@ test('real Electron marketplace keeps permission review current, keyboard reacha
     'const button = document.querySelector("[data-testid=plugin-marketplace-review-plugin-a]");' +
     'return button && {' +
     'tag: button.tagName,' +
-    'pressed: button.getAttribute("aria-pressed"),' +
+    'expanded: button.getAttribute("aria-expanded"),' +
     'label: button.getAttribute("aria-label"),' +
-    'controls: button.getAttribute("aria-controls")' +
+    'controls: button.getAttribute("aria-controls"),' +
+    'regionExists: !!document.querySelector("#plugin-marketplace-permission-review"),' +
+    'regionHidden: document.querySelector("#plugin-marketplace-permission-review")?.hidden ?? false' +
     '};' +
   '})()');
   assert.deepEqual(accessibleButton, {
     tag: 'BUTTON',
-    pressed: 'false',
+    expanded: 'false',
     label: 'Quyền: Plugin A',
     controls: 'plugin-marketplace-permission-review',
-  }, 'permission review is exposed as a named, keyboard-operable button');
+    regionExists: true,
+    regionHidden: true,
+  }, 'permission review is a named disclosure with a persistent, collapsed target');
 
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-a')), true, 'selecting Plugin A');
-  assert.equal(await evalJs('!!document.querySelector("#plugin-marketplace-permission-review")'), true, 'the aria-controls region exists while review is pending');
+  assert.equal(await evalJs('document.querySelector("#plugin-marketplace-permission-review")?.hidden === false'), true, 'the persistent aria-controls region expands while review is pending');
   assert.equal(await evalJs('!!document.querySelector("[data-testid=plugin-marketplace-review-loading]")'), true, 'pending review is announced');
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-b')), true, 'selecting Plugin B before A resolves');
   assert.equal(await evalJs("window.__resolvePluginReview('network', 'NETWORK_REVIEW_CURRENT')"), true, 'resolving B first');
