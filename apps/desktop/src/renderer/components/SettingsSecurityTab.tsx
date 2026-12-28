@@ -49,7 +49,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {authError && (
             <>
-              <p className="error">{authError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="auth-load-error">{authError}</p>
               <button className="btn secondary" data-testid="auth-retry" onClick={() => void reloadAuth()}>
                 {t('settings.retry')}
               </button>
@@ -213,7 +213,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {vaultError && (
             <>
-              <p className="error">{vaultError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="vault-load-error">{vaultError}</p>
               <button className="btn secondary" data-testid="vault-retry" onClick={() => void reloadVault()}>
                 {t('settings.retry')}
               </button>
@@ -246,7 +246,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {noStorageError && (
             <>
-              <p className="error">{noStorageError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="nostorage-load-error">{noStorageError}</p>
               <button className="btn secondary" data-testid="nostorage-retry" onClick={() => void reloadNoStorage()}>
                 {t('settings.retry')}
               </button>
