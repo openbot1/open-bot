@@ -63,6 +63,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const loadRequestRef = useRef(new LatestMarketplaceRequest());
   const reviewRequestRef = useRef(new LatestMarketplaceRequest());
@@ -130,6 +131,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
     setActionError(null);
     setReviewError(null);
     setReview(null);
+    setReviewLoading(true);
     try {
       const result = await callOpenBot<{ reviews: PermissionReviewView[]; risk: string }>(
         'plugin-marketplace:review',
@@ -139,10 +141,12 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       if (!reviewRequestRef.current.isCurrent(request)) return;
       if (!result) throw new Error(t('pluginMarketplace.loadError'));
       setReview(result);
+      setReviewLoading(false);
     } catch (err) {
       if (!reviewRequestRef.current.isCurrent(request)) return;
       setReview(null);
       setReviewError(safePluginMarketplaceErrorMessage(err, t('pluginMarketplace.loadError')));
+      setReviewLoading(false);
     }
   }
 
@@ -371,8 +375,10 @@ export default function PluginMarketplaceView({ onBack }: Props) {
           </div>
         ))}
 
-      {selected && review && (
+      {selected && (
         <div id="plugin-marketplace-permission-review" role="region" aria-label={`${t('pluginMarketplace.permissions')}: ${selected.name}`} style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
+          {reviewLoading && <p role="status" aria-live="polite" data-testid="plugin-marketplace-review-loading">{t('marketplace.loading')}</p>}
+          {review && <>
           <strong>
             {t('pluginMarketplace.permissionReview')} {selected.name}
           </strong>{' '}
@@ -394,6 +400,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
               <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
             </div>
           ))}
+          </>}
         </div>
       )}
     </div>
