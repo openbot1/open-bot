@@ -25,7 +25,7 @@ test('verify and replay IPC results only update the currently selected generatio
   assert.ok(start >= 0 && end > start);
   const helper = source.slice(start, end);
   // Each of the two reads has a success guard and a rejection guard.
-  assert.equal((helper.match(/if \\(gen !== loadGenRef\\.current\\) return;/g) ?? []).length, 4);
+  assert.equal((helper.match(/if \(gen !== loadGenRef\.current\) return;/g) ?? []).length, 4);
   assert.match(helper, /if \(v !== null\) setVerification\(v\);/);
   assert.match(helper, /if \(r !== null\) setReplay\(r\);/);
 });
@@ -114,6 +114,7 @@ test('replay disclosure keeps its aria-controls target mounted while collapsed',
   assert.ok(toggleStart >= 0 && summaryStart > toggleStart);
   const toggleEnd = source.indexOf('</button>', toggleStart);
   const toggle = source.slice(toggleStart, toggleEnd);
+  const summary = source.slice(summaryStart, summaryStart + 420);
   assert.ok(toggle.includes('aria-controls="run-replay-summary"'));
   assert.ok(summary.includes('hidden={!showReplay}'));
 });
