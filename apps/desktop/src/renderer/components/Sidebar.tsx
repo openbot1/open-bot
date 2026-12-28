@@ -432,7 +432,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                     <button type="button" title={t('botMgmt.hide')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onToggleHide(bot.id); }}>
                       <Icon name="eyeOff" size={14} />{t('botMgmt.hide')}
                     </button>
-                    <button type="button" className="danger" title={t('sidebar.deleteBot')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onDelete(bot); }}>
+                    <button type="button" className="danger" title={t('sidebar.deleteBot')} onClick={() => onDelete(bot)}>
                       <Icon name="trash" size={14} />{t('sidebar.deleteBot')}
                     </button>
                   </div>
