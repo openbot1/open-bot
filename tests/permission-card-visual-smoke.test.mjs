@@ -185,7 +185,22 @@ app.whenReady().then(() => {
     child.stderr.on('data', (chunk) => { stderr = (stderr + chunk.toString()).slice(-3000); });
     await connectCdp();
 
-    assert.equal(await evaluate(`document.querySelectorAll('.approval[role="alert"]').length`), 2);
+    // A DevTools page target can appear before loadFile has parsed the full
+    // document. Wait for the static SSR cards to be present before asserting
+    // semantics or capturing screenshots.
+    const renderDeadline = Date.now() + 10_000;
+    let permissionCardsReady = false;
+    while (!permissionCardsReady && Date.now() < renderDeadline) {
+      permissionCardsReady = await evaluate(
+        `document.readyState === 'complete' && document.querySelectorAll('.approval[role="alert"]').length === 2`,
+      );
+      if (!permissionCardsReady) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(
+      permissionCardsReady,
+      true,
+      'Electron page must finish loading both PermissionCard alert regions before screenshot capture',
+    );
     assert.equal(await evaluate(`document.body.textContent.includes('Research Bot') && document.body.textContent.includes('Codex') && document.body.textContent.includes('filesystem.write') && document.body.textContent.includes('Automation Bot') && document.body.textContent.includes('shell.exec')`), true);
     assert.equal(await evaluate(`document.querySelectorAll('.approval .btn.ok').length === 1 && document.querySelectorAll('.approval .btn.danger').length === 2`), true);
 
