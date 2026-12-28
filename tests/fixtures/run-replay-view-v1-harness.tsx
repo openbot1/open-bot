@@ -132,6 +132,8 @@ const target = window as unknown as {
     deferFork: boolean;
     pendingForkRunId: string | null;
     resolveFork: (() => void) | null;
+    failVerification: boolean;
+    failReplay: boolean;
   };
 };
 target.__runReplayBack = false;
@@ -142,6 +144,8 @@ const runReplayControl = {
   deferFork: false,
   pendingForkRunId: null as string | null,
   resolveFork: null as (() => void) | null,
+  failVerification: false,
+  failReplay: false,
 };
 target.__runReplayControl = runReplayControl;
 target.openBot = {
@@ -156,11 +160,21 @@ target.openBot = {
     const limit = input.query?.limit ?? 100;
     return { events: filtered.slice(offset, offset + limit), total: filtered.length, corruptLines: 0 };
   },
-  'runlog:verify': async (input: { runId: string }) => ({
-    runId: input.runId, ok: true,
-    eventCount: (eventMap[input.runId as keyof typeof eventMap] ?? []).length,
-  }),
-  'runlog:replay': async (input: { runId: string }) => replayState(input.runId),
+  'runlog:verify': async (input: { runId: string }) => {
+    if (runReplayControl.failVerification) {
+      throw new Error('verification rejected api_key=sk-live-run-replay-fixture-secret');
+    }
+    return {
+      runId: input.runId, ok: true,
+      eventCount: (eventMap[input.runId as keyof typeof eventMap] ?? []).length,
+    };
+  },
+  'runlog:replay': async (input: { runId: string }) => {
+    if (runReplayControl.failReplay) {
+      throw new Error('replay rejected auth_token: fake-run-replay-token');
+    }
+    return replayState(input.runId);
+  },
   'runlog:pause': async (input: { runId: string }) => {
     if (runReplayControl.deferPause) {
       runReplayControl.pendingPauseRunId = input.runId;

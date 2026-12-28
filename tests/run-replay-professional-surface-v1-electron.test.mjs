@@ -508,3 +508,60 @@ test('Run Replay supports focusable run selection, filtering and payload disclos
     }, null, 2) + '\n', 'utf8');
   }
 });
+
+test('Run Replay exposes independent verification and replay failures without leaking credentials', {
+  skip: !hasDisplay,
+}, async () => {
+  await evalJs('window.__runReplayControl.failVerification = true; window.__runReplayControl.failReplay = true; true');
+  await activateElement('.run-replay-run-choice', 'Production workbench review');
+
+  await waitFor(
+    '!!document.querySelector("[data-testid=runlog-verification-error]")',
+    10_000,
+    'verification error feedback',
+  );
+  await waitFor(
+    '!!document.querySelector("[data-testid=runlog-replay-error-collapsed]")',
+    10_000,
+    'collapsed replay error feedback',
+  );
+  const collapsedReplayError = await evalJs('(() => ({' +
+    'text: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.textContent.trim() ?? "",' +
+    'role: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.getAttribute("role") ?? "",' +
+    'targetExists: !!document.querySelector("#run-replay-summary"),' +
+    'targetHidden: document.querySelector("#run-replay-summary")?.hidden ?? false,' +
+    'expanded: document.querySelector("button[aria-controls=run-replay-summary]")?.getAttribute("aria-expanded") ?? ""' +
+  '}))()');
+  assert.equal(collapsedReplayError.text, '<redacted>', 'replay errors are visible before expanding the disclosure');
+  assert.equal(collapsedReplayError.role, 'alert', 'collapsed replay failure is announced as an alert');
+  assert.equal(collapsedReplayError.targetExists, true, 'aria-controls has a real target while collapsed');
+  assert.equal(collapsedReplayError.targetHidden, true, 'the persistent replay target is visually collapsed');
+  assert.equal(collapsedReplayError.expanded, 'false', 'the collapsed toggle exposes its state');
+  await activateElement('button[aria-controls="run-replay-summary"]');
+  await waitFor(
+    '!!document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")',
+    10_000,
+    'replay error feedback',
+  );
+
+  const feedback = await evalJs('(() => ({' +
+    'verification: document.querySelector("[data-testid=runlog-verification-error]")?.textContent.trim() ?? "",' +
+    'replay: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.textContent.trim() ?? "",' +
+    'summaryHidden: document.querySelector("#run-replay-summary")?.hidden ?? true,' +
+    'replayExpanded: document.querySelector("button[aria-controls=run-replay-summary]")?.getAttribute("aria-expanded") ?? "",' +
+    'collapsedReplayErrorPresent: !!document.querySelector("[data-testid=runlog-replay-error-collapsed]"),' +
+    'verificationRole: document.querySelector("[data-testid=runlog-verification-error]")?.getAttribute("role") ?? "",' +
+    'replayRole: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.getAttribute("role") ?? "",' +
+    'announcement: document.querySelector(".run-replay-announcement")?.textContent ?? ""' +
+  '}))()');
+
+  assert.equal(feedback.verification, '<redacted>', 'verification error is redacted');
+  assert.equal(feedback.replay, '<redacted>', 'replay error is redacted');
+  assert.equal(feedback.summaryHidden, false, 'the expanded replay region is visible when it reports an error');
+  assert.equal(feedback.replayExpanded, 'true', 'the replay disclosure exposes its expanded state');
+  assert.equal(feedback.collapsedReplayErrorPresent, false, 'expanded panel takes over from collapsed replay feedback');
+  assert.equal(feedback.announcement.includes('<redacted>'), false, 'alert details are not duplicated into the polite live region');
+  assert.equal(feedback.verificationRole, 'alert', 'verification error is announced');
+  assert.equal(feedback.replayRole, 'alert', 'replay error is announced');
+  assert.equal(await evalJs("document.body.innerText.includes('sk-live-run-replay-fixture-secret') || document.body.innerText.includes('fake-run-replay-token')"), false, 'raw credentials are not rendered');
+});

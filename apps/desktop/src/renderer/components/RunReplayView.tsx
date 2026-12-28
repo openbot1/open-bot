@@ -239,7 +239,11 @@ export default function RunReplayView({ onBack }: Props) {
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<string>>(() => new Set(ALL_TYPES));
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [verification, setVerification] = useState<RunLogVerificationView | null>(null);
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [verificationError, setVerificationError] = useState('');
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
+  const [replayLoading, setReplayLoading] = useState(false);
+  const [replayError, setReplayError] = useState('');
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
   const runsLoadGenRef = useRef(0);
@@ -333,23 +337,55 @@ export default function RunReplayView({ onBack }: Props) {
     [activeTypes, t],
   );
 
-  // Verification and replay share the same generation as the selected event page.
-  // Refresh uses this helper too, so invalidating stale responses never leaves their
-  // cleared detail panels permanently empty.
+  // Verification and replay share the selected-event generation, but keep
+  // independent progress/error states so one failed detail read does not hide
+  // the other result or leave an empty panel that looks like "no data".
   const loadRunDetails = useCallback((runId: string, gen: number): void => {
+    setVerification(null);
+    setVerificationLoading(true);
+    setVerificationError('');
+    setReplay(null);
+    setReplayLoading(true);
+    setReplayError('');
+
     void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId })
-      .then((v) => {
+      .then((value) => {
         if (gen !== loadGenRef.current) return;
-        if (v !== null) setVerification(v);
+        if (value === null) {
+          setVerificationError(t('runlog.unavailable'));
+          return;
+        }
+        setVerification(value);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (gen !== loadGenRef.current) return;
+        setVerificationError(
+          String(redactRunReplayValue(err instanceof Error ? err.message : t('runlog.loadError'))),
+        );
+      })
+      .finally(() => {
+        if (gen === loadGenRef.current) setVerificationLoading(false);
+      });
+
     void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId })
-      .then((r) => {
+      .then((value) => {
         if (gen !== loadGenRef.current) return;
-        if (r !== null) setReplay(r);
+        if (value === null) {
+          setReplayError(t('runlog.unavailable'));
+          return;
+        }
+        setReplay(value);
       })
-      .catch(() => undefined);
-  }, []);
+      .catch((err: unknown) => {
+        if (gen !== loadGenRef.current) return;
+        setReplayError(
+          String(redactRunReplayValue(err instanceof Error ? err.message : t('runlog.loadError'))),
+        );
+      })
+      .finally(() => {
+        if (gen === loadGenRef.current) setReplayLoading(false);
+      });
+  }, [t]);
 
   // Invalidate page, verification and replay reads during commit, before the
   // next passive effect can start requests for the newly rendered selection.
@@ -503,7 +539,7 @@ export default function RunReplayView({ onBack }: Props) {
 
   const eventStatusAnnouncement = error
     ? ''
-    : runsLoading || loading || loadingMore
+    : runsLoading || loading || loadingMore || verificationLoading || replayLoading
       ? t('runlog.loading')
       : [
           notice,
@@ -540,6 +576,16 @@ export default function RunReplayView({ onBack }: Props) {
         <button className="btn secondary" onClick={refreshAll} disabled={runsLoading}>
           {t('runlog.refresh')}
         </button>
+        {verificationLoading && (
+          <span className="run-replay-verification" data-testid="runlog-verify-loading">
+            {t('runlog.loading')}
+          </span>
+        )}
+        {verificationError && (
+          <span className="run-replay-verification run-replay-verification--error" role="alert" data-testid="runlog-verification-error">
+            {verificationError}
+          </span>
+        )}
         {verification !== null && (
           <span
             className="run-replay-verification"
@@ -626,10 +672,21 @@ export default function RunReplayView({ onBack }: Props) {
                 <button
                   className="btn secondary"
                   onClick={() => setShowReplay((v) => !v)}
-                  aria-pressed={showReplay}
+                  aria-expanded={showReplay}
+                  aria-controls="run-replay-summary"
                 >
                   {t('runlog.showReplay')}
                 </button>
+                {!showReplay && replayLoading && (
+                  <span className="run-replay-verification" data-testid="runlog-replay-loading-collapsed">
+                    {t('runlog.loading')}
+                  </span>
+                )}
+                {!showReplay && replayError && (
+                  <span className="run-replay-verification run-replay-verification--error" role="alert" data-testid="runlog-replay-error-collapsed">
+                    {replayError}
+                  </span>
+                )}
               </div>
 
               <div className="run-replay-filter-section">
@@ -652,32 +709,51 @@ export default function RunReplayView({ onBack }: Props) {
                 </div>
               </div>
 
-              {showReplay && replay && (
-                <section className="run-replay-summary" aria-labelledby="run-replay-summary-title">
+              <section
+                className="run-replay-summary"
+                id="run-replay-summary"
+                aria-labelledby="run-replay-summary-title"
+                aria-busy={replayLoading}
+                data-testid="run-replay-summary"
+                hidden={!showReplay}
+              >
                   <h3 className="run-replay-section-title" id="run-replay-summary-title">{t('runlog.replayTitle')}</h3>
-                  <p className="run-replay-summary-prompt">
-                    {t('runlog.replayPrompt', { prompt: safeDisplayString(replay.prompt) || '—' })}
-                  </p>
-                  <p className="run-replay-summary-stats">
-                    {t('runlog.replayStats', {
-                      steps: String(replay.steps),
-                      tools: String(replay.toolCalls.length),
-                      tokens: String(replay.tokensUsed),
-                      errors: String(replay.errors.length),
-                    })}
-                  </p>
-                  <p className="run-replay-summary-digest">
-                    {t('runlog.replayDigest', { digest: replay.digest.slice(0, 16) })}
-                  </p>
-                  {replay.errors.length > 0 && (
-                    <ul className="run-replay-summary-errors">
-                      {replay.errors.map((e, i) => (
-                        <li key={i}>{safeDisplayString(e)}</li>
-                      ))}
-                    </ul>
+                  {replayLoading && (
+                    <p className="run-replay-loading" aria-hidden="true" data-testid="runlog-replay-loading">
+                      {t('runlog.loading')}
+                    </p>
                   )}
-                </section>
-              )}
+                  {replayError && (
+                    <p className="error run-replay-error" role="alert" data-testid="runlog-replay-error">
+                      {replayError}
+                    </p>
+                  )}
+                  {replay && (
+                    <>
+                      <p className="run-replay-summary-prompt">
+                        {t('runlog.replayPrompt', { prompt: safeDisplayString(replay.prompt) || '—' })}
+                      </p>
+                      <p className="run-replay-summary-stats">
+                        {t('runlog.replayStats', {
+                          steps: String(replay.steps),
+                          tools: String(replay.toolCalls.length),
+                          tokens: String(replay.tokensUsed),
+                          errors: String(replay.errors.length),
+                        })}
+                      </p>
+                      <p className="run-replay-summary-digest">
+                        {t('runlog.replayDigest', { digest: replay.digest.slice(0, 16) })}
+                      </p>
+                      {replay.errors.length > 0 && (
+                        <ul className="run-replay-summary-errors">
+                          {replay.errors.map((e, i) => (
+                            <li key={i}>{safeDisplayString(e)}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+              </section>
 
               {loading && <p className="run-replay-loading" aria-hidden="true">{t('runlog.loading')}</p>}
               {!loading && events.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.empty')}</p>}
