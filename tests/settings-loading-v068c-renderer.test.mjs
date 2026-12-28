@@ -337,6 +337,8 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   await mountTab('security', 'auth-error');
   await waitFor(hasTestId('auth-retry'), 10_000, 'auth retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được thông tin đăng nhập.')), true, 'auth load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="auth-load-error"]')?.getAttribute('role')`), 'alert', 'auth load error must be exposed as an alert');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="auth-load-error"]')?.getAttribute('aria-atomic')`), 'true', 'auth load error alert must be atomic');
   assert.equal(await evalJs(clickTestId('auth-retry')), true, 'clicking auth retry');
   await waitFor(bodyHas('Test User'), 10_000, 'identity to appear after retry');
   assert.equal(await evalJs(bodyHas('Không tải được thông tin đăng nhập.')), false, 'error text gone after a successful retry');
@@ -350,6 +352,8 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   await mountTab('security', 'vault-error');
   await waitFor(hasTestId('vault-retry'), 10_000, 'vault retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách secret trong Vault.')), true, 'vault load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="vault-load-error"]')?.getAttribute('role')`), 'alert', 'vault load error must be exposed as an alert');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="vault-load-error"]')?.getAttribute('aria-atomic')`), 'true', 'vault load error alert must be atomic');
   assert.equal(await evalJs(clickTestId('vault-retry')), true, 'clicking vault retry');
   await waitFor(bodyHas('key-1'), 10_000, 'vault secret to appear after retry');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách secret trong Vault.')), false, 'error text gone after a successful retry');
