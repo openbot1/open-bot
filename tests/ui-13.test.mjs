@@ -309,6 +309,7 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(chatSrc.includes('externalInsert'), 'ChatView must accept the insert prop');
   assert.ok(chatSrc.includes('appliedInsertNonceRef'), 'ChatView must apply each insert exactly once');
   assert.ok(chatSrc.includes('onExternalInsertApplied?.(externalInsert.nonce)'), 'ChatView clears a consumed palette insertion so remounts cannot replay it');
+  assert.match(chatSrc, /export default function ChatView\\([^)]*onExternalInsertApplied/, 'ChatView consumes the App callback as a declared prop');
   assert.ok(chatSrc.includes('document.activeElement !== document.body && document.activeElement !== textarea'), 'deferred composer focus must not steal focus from a dialog or another active control');
   assert.ok(appSrc.includes('onExternalInsertApplied={(nonce) =>'), 'App retires the exact composer insertion after ChatView consumes it');
   // Regression guard (UI-13 smoke found it): a hook after the
