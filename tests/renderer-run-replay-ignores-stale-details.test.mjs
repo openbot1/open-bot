@@ -26,8 +26,8 @@ test('verify and replay IPC results only update the currently selected generatio
   const helper = source.slice(start, end);
   // Each of the two reads has a success guard and a rejection guard.
   assert.equal((helper.match(/if \(gen !== loadGenRef\.current\) return;/g) ?? []).length, 4);
-  assert.match(helper, /setVerification\\(value\\);/);
-  assert.match(helper, /setReplay\\(value\\);/);
+  assert.match(helper, /setVerification\(value\);/);
+  assert.match(helper, /setReplay\(value\);/);
   assert.ok(helper.includes("setVerificationError(t('runlog.unavailable'))"));
   assert.ok(helper.includes("setReplayError(t('runlog.unavailable'))"));
 });
