@@ -719,7 +719,7 @@ export default function RunReplayView({ onBack }: Props) {
               >
                   <h3 className="run-replay-section-title" id="run-replay-summary-title">{t('runlog.replayTitle')}</h3>
                   {replayLoading && (
-                    <p className="run-replay-loading" data-testid="runlog-replay-loading">
+                    <p className="run-replay-loading" aria-hidden="true" data-testid="runlog-replay-loading">
                       {t('runlog.loading')}
                     </p>
                   )}
