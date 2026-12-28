@@ -741,7 +741,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       document.activeElement === input &&
       !!document.querySelector('[data-testid="delete-bot-modal"]');
   })()`), true, 'topmost palette consumes Tab without the underlying delete-modal trap moving focus');
-  assert.equal(await dispatchKey('[data-testid="command-palette-input]', 'Escape'), true, 'Escape closes the topmost Command Palette');
+  assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Escape'), true, 'Escape closes the topmost Command Palette');
   await waitFor(
     `!document.querySelector('[data-testid="command-palette"]') && !!document.querySelector('[data-testid="delete-bot-modal"]') && document.activeElement?.dataset.testid === 'delete-bot-confirm'`,
     10_000,
