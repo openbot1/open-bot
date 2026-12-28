@@ -273,7 +273,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
               in the status line (the error only showed above it), and
               the Check button was disabled while the status was null,
               so the load could not be retried from here at all. */}
-          <p data-testid="onepassword-status">
+          <p data-testid="onepassword-status" aria-hidden={Boolean(onePasswordError && !onePasswordStatus)}>
             {!onePasswordStatus && !onePasswordError
               ? t('settings.onePasswordChecking')
               : !onePasswordStatus
