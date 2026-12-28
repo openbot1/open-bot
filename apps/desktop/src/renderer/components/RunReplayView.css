@@ -67,6 +67,7 @@
 }
 .run-replay-verification[data-valid="true"] { border-inline-start: 3px solid var(--ok, var(--signal)); }
 .run-replay-verification[data-valid="false"] { border-inline-start: 3px solid var(--danger, var(--text)); }
+.run-replay-verification--error { border-color: var(--danger, var(--text)); color: var(--danger, var(--text)); }
 .run-replay-notice { border-inline-start: 3px solid var(--signal); }
 .run-replay-error { overflow-wrap: anywhere; }
 .run-replay-layout {
