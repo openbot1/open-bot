@@ -336,7 +336,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
                 className="btn secondary"
                 type="button"
                 data-testid={`plugin-marketplace-review-${entry.id}`}
-                aria-pressed={selectedId === entry.id}
+                aria-expanded={selectedId === entry.id}
                 aria-controls="plugin-marketplace-permission-review"
                 aria-label={`${t('pluginMarketplace.permissions')}: ${entry.name}`}
                 onClick={() => void handleSelect(entry)}
@@ -374,37 +374,50 @@ export default function PluginMarketplaceView({ onBack }: Props) {
           </div>
         ))}
 
-      {selected && (
-        <div id="plugin-marketplace-permission-review" role="region" aria-label={`${t('pluginMarketplace.permissions')}: ${selected.name}`} style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}>
-          {reviewLoading && <p role="status" aria-live="polite" data-testid="plugin-marketplace-review-loading">{t('marketplace.loading')}</p>}
-          {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
-          {review && (
-            <>
-              <strong>
-                {t('pluginMarketplace.permissionReview')} {selected.name}
-              </strong>{' '}
-              <span
-                style={{
-                  fontSize: 13,
-                  color: review.risk === 'high' ? '#c00' : review.risk === 'medium' ? '#c80' : '#080',
-                }}
-              >
-                ({riskLabel(t, review.risk)})
-              </span>
-              {review.reviews.length === 0 && <p style={{ marginBottom: 0 }}>—</p>}
-              {review.reviews.map((r) => (
-                <div key={r.permission} style={{ marginTop: 6, fontSize: 14 }}>
-                  <strong>{permLabel(t, r.permission)}</strong> ·{' '}
-                  <span style={{ color: r.risk === 'high' ? '#c00' : r.risk === 'medium' ? '#c80' : '#080' }}>
-                    {riskLabel(t, r.risk)}
-                  </span>
-                  <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-      )}
+      <div
+        id="plugin-marketplace-permission-review"
+        role="region"
+        aria-label={
+          selected
+            ? `${t('pluginMarketplace.permissions')}: ${selected.name}`
+            : t('pluginMarketplace.permissionReview')
+        }
+        aria-busy={Boolean(selected && reviewLoading)}
+        hidden={!selected}
+        style={{ border: '1px solid #aaa', borderRadius: 8, padding: 12, marginTop: 4 }}
+      >
+        {selected && (
+          <>
+            {reviewLoading && <p role="status" aria-live="polite" data-testid="plugin-marketplace-review-loading">{t('marketplace.loading')}</p>}
+            {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
+            {review && (
+              <>
+                <strong>
+                  {t('pluginMarketplace.permissionReview')} {selected.name}
+                </strong>{' '}
+                <span
+                  style={{
+                    fontSize: 13,
+                    color: review.risk === 'high' ? '#c00' : review.risk === 'medium' ? '#c80' : '#080',
+                  }}
+                >
+                  ({riskLabel(t, review.risk)})
+                </span>
+                {review.reviews.length === 0 && <p style={{ marginBottom: 0 }}>—</p>}
+                {review.reviews.map((r) => (
+                  <div key={r.permission} style={{ marginTop: 6, fontSize: 14 }}>
+                    <strong>{permLabel(t, r.permission)}</strong> ·{' '}
+                    <span style={{ color: r.risk === 'high' ? '#c00' : r.risk === 'medium' ? '#c80' : '#080' }}>
+                      {riskLabel(t, r.risk)}
+                    </span>
+                    <div style={{ color: '#555', fontSize: 13 }}>{r.summary}</div>
+                  </div>
+                ))}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
