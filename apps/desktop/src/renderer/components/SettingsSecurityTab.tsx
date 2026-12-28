@@ -268,7 +268,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
         <section data-section="onePassword" className="card" data-testid="onepassword-section">
           <h3>{t('settings.onePasswordTitle')}</h3>
           <p className="hint">{t('settings.onePasswordIntro')}</p>
-          {onePasswordError && <p className="error">{onePasswordError}</p>}
+          {onePasswordError && <p className="error" role="alert" aria-atomic="true" data-testid="onepassword-load-error">{onePasswordError}</p>}
           {/* v0.68c: a failed status load used to read "Signed out"
               in the status line (the error only showed above it), and
               the Check button was disabled while the status was null,
