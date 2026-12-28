@@ -62,3 +62,32 @@ test('plugin marketplace redacts URL userinfo and private-key blocks', () => {
     '<redacted>',
   );
 });
+
+
+test('plugin marketplace redacts snake_case, camelCase, session, cookie, and bare key assignments', () => {
+  const cases = [
+    ['provider rejected client_secret=live-client-secret-value', 'client_secret assignment'],
+    ['request failed access_token=live-access-token-value', 'access_token assignment'],
+    ['provider returned secretKey=live-secret-key-value', 'secretKey assignment'],
+    ['provider returned clientSecret=live-client-secret-value', 'clientSecret assignment'],
+    ['response included cookie=live-session-cookie-value', 'cookie assignment'],
+    ['state lookup failed session=/private/session/path', 'session assignment'],
+    ['state lookup failed sessionId=live-session-id-value', 'sessionId assignment'],
+    ['unscoped diagnostic key=live-api-key-value', 'bare key assignment'],
+    ['unscoped diagnostic key = "live-api-key-value"', 'bare key assignment with whitespace and quotes'],
+    ['JSON response {"secretKey": "live-json-secret-value"}', 'quoted JSON key and value'],
+  ];
+
+  for (const [message, label] of cases) {
+    assert.equal(
+      safePluginMarketplaceErrorMessage(message, 'Could not load plugins'),
+      '<redacted>',
+      label,
+    );
+  }
+});
+
+test('plugin marketplace still preserves prose mentioning session or key without assignments', () => {
+  const message = 'The session is unavailable; press the key to retry.';
+  assert.equal(safePluginMarketplaceErrorMessage(message, 'Could not load plugins'), message);
+});
