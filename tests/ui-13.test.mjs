@@ -323,6 +323,11 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(paletteSrc.includes('role="listbox"'), 'palette results expose a listbox');
   assert.ok(paletteSrc.includes('aria-activedescendant'), 'active option is announced from the focused query');
   assert.ok(paletteSrc.includes('previousFocusRef'), 'closing palette restores prior focus');
+  assert.match(
+    paletteSrc,
+    /useLayoutEffect\(\(\) => \{\s*const activeElement = document\.activeElement;[\s\S]*?return \(\) => \{\s*const previous = previousFocusRef\.current;[\s\S]*?previous\.focus\(\);[\s\S]*?\};\s*\}, \[\]\);/
+    'palette captures and restores nested-overlay focus synchronously before paint',
+  );
   assert.ok(cssSrc.includes('.command-palette-backdrop'), 'palette has a dedicated visual surface');
   assert.ok(chatSrc.includes('data-testid="chat-starter-prompts"'), 'empty Chat offers optional starter prompts');
   for (const key of ['workspace.starterPrompts', 'workspace.starterPromptPlan', 'workspace.starterPromptReview', 'workspace.starterPromptSummarize']) {
