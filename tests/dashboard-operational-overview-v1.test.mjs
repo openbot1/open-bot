@@ -102,3 +102,19 @@ test('Dashboard uses application theme tokens and Paper-readable loading text', 
   assert.ok(loadingRule, 'loading state has a scoped style rule');
   assert.match(loadingRule[1], /color:\s*var\(--text\)/);
 });
+
+
+test('Dashboard metric regions have accurate localized accessible names in all shipped locales', () => {
+  assert.match(COMPONENT, /data-testid="dashboard-primary-metrics"[^>]*aria-label=\{t\('dashboard\.primaryMetrics'\)\}/);
+  assert.match(COMPONENT, /data-testid="dashboard-resource-rail"[^>]*aria-label=\{t\('dashboard\.resources'\)\}/);
+  for (const locale of ['en', 'es', 'fr', 'ja', 'vi', 'zh']) {
+    const messages = JSON.parse(readFileSync(
+      path.join(ROOT, 'apps/desktop/src/renderer/i18n/locales', locale + '.json'),
+      'utf8',
+    ));
+    assert.equal(typeof messages['dashboard.primaryMetrics'], 'string', locale + ' primary metrics label');
+    assert.equal(typeof messages['dashboard.resources'], 'string', locale + ' resources label');
+    assert.ok(messages['dashboard.primaryMetrics'].trim().length > 0, locale + ' primary metrics label is non-empty');
+    assert.ok(messages['dashboard.resources'].trim().length > 0, locale + ' resources label is non-empty');
+  }
+});

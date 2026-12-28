@@ -1773,6 +1773,8 @@
   "dashboard.noToolCallsToday": "今日のツール呼び出しはまだありません。",
   "dashboard.openEventLog": "イベントログを開く",
   "dashboard.perBotToday": "今日のボット別",
+  "dashboard.primaryMetrics": "主要指標",
+  "dashboard.resources": "リソース",
   "dashboard.routerDecisions": "ルーターの判断",
   "dashboard.routerDecisionsToday": "今日 {count} 件",
   "dashboard.runsColumn": "実行",

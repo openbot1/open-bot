@@ -168,7 +168,7 @@ export default function DashboardView({
 
       {!loading && stats && (
         <>
-          <section className="dashboard-primary-metrics" data-testid="dashboard-primary-metrics" aria-label={t('dashboard.title')}>
+          <section className="dashboard-primary-metrics" data-testid="dashboard-primary-metrics" aria-label={t('dashboard.primaryMetrics')}>
             {primaryMetrics.map((metric, index) => (
               <div
                 key={metric.id}
@@ -184,7 +184,7 @@ export default function DashboardView({
             ))}
           </section>
 
-          <section className="dashboard-resource-rail" data-testid="dashboard-resource-rail" aria-label={t('dashboard.memoryBlocks')}>
+          <section className="dashboard-resource-rail" data-testid="dashboard-resource-rail" aria-label={t('dashboard.resources')}>
             {resources.map((resource) => {
               const content = (
                 <>
