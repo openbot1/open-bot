@@ -543,8 +543,6 @@ export default function RunReplayView({ onBack }: Props) {
       ? t('runlog.loading')
       : [
           notice,
-          verificationError,
-          replayError,
           selectedRun
             ? events.length === 0
               ? t('runlog.empty')
@@ -679,6 +677,16 @@ export default function RunReplayView({ onBack }: Props) {
                 >
                   {t('runlog.showReplay')}
                 </button>
+                {!showReplay && replayLoading && (
+                  <span className="run-replay-verification" data-testid="runlog-replay-loading-collapsed">
+                    {t('runlog.loading')}
+                  </span>
+                )}
+                {!showReplay && replayError && (
+                  <span className="run-replay-verification run-replay-verification--error" role="alert" data-testid="runlog-replay-error-collapsed">
+                    {replayError}
+                  </span>
+                )}
               </div>
 
               <div className="run-replay-filter-section">
