@@ -245,7 +245,24 @@ export default function PluginMarketplaceView({ onBack }: Props) {
 
       {loading && <p>{t('marketplace.loading')}</p>}
       {error && <p role="alert" style={{ color: '#c00' }}>{error}</p>}
-      {notice && <p role="status" aria-live="polite" style={{ color: '#080' }}>{notice}</p>}
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="plugin-marketplace-notice-status"
+        style={{ color: '#080', margin: notice ? '1em 0' : 0 }}
+      >
+        {notice ?? ''}
+      </p>
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="plugin-marketplace-review-loading"
+        style={{ margin: selected && reviewLoading ? '1em 0' : 0 }}
+      >
+        {selected && reviewLoading ? t('marketplace.loading') : ''}
+      </p>
       {actionError && <p role="alert" data-testid="plugin-marketplace-action-error" style={{ color: '#c00' }}>{actionError}</p>}
 
       {!loading && !error && updates.some((u) => u.updateAvailable) && (
@@ -388,7 +405,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       >
         {selected && (
           <>
-            {reviewLoading && <p role="status" aria-live="polite" data-testid="plugin-marketplace-review-loading">{t('marketplace.loading')}</p>}
+
             {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
             {review && (
               <>
