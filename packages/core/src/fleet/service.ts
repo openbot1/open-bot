@@ -511,9 +511,11 @@ export class FleetServiceManager {
             'powershell.exe',
             ['-NoProfile', '-NonInteractive', '-Command',
               '$p = Get-CimInstance Win32_Process -Filter "ProcessId = ' + pid + '"; if ($p) { [Console]::Write($p.CommandLine) }'],
-            // PowerShell/CIM cold start measured 2.47s on Windows CI; retain exact
-            // worker-path + workspace-argument validation without a false timeout.
-            { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] },
+            // Windows hosted runners can exceed the earlier 5s allowance under
+            // concurrent build/test load. Keep identity verification bounded, but
+            // allow 10s before failing closed; the worker path and workspace
+            // argument must still match exactly before any signal is sent.
+            { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] },
           )
         : execFileSync(
             'ps',
