@@ -281,8 +281,8 @@ test('security tab: auth + vault loading, error + retry, gated empty', () => {
   assert.ok(SECURITY.includes('data-testid="vault-retry"'), 'vault error must carry a retry button');
   // The tab renders the error strings from shared state (the keys live
   // in the loaders in SettingsView, asserted above).
-  assert.ok(SECURITY.includes('<p className="error">{authError}</p>'), 'auth error must render');
-  assert.ok(SECURITY.includes('<p className="error">{vaultError}</p>'), 'vault error must render');
+  assert.ok(SECURITY.includes('<p className="error" role="alert" aria-atomic="true" data-testid="auth-load-error">{authError}</p>'), 'auth load errors must be announced as atomic alerts');
+  assert.ok(SECURITY.includes('<p className="error" role="alert" aria-atomic="true" data-testid="vault-load-error">{vaultError}</p>'), 'vault load errors must be announced as atomic alerts');
   assert.ok(SECURITY.includes('!authLoading && !authError && identities.filter((i) => i.identity).length === 0'), '"no identity" must wait for a finished auth load');
   assert.ok(SECURITY.includes('!vaultLoading && !vaultError && Object.keys(vaultSecrets).length === 0'), 'vault empty must wait for a finished load');
   assert.ok(SECURITY.includes("t('settings.oauthNoProviders')"), 'empty OAuth provider list must explain itself');
