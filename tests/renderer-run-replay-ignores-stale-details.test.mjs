@@ -116,5 +116,12 @@ test('replay disclosure keeps its aria-controls target mounted while collapsed',
   const toggle = source.slice(toggleStart, toggleEnd);
   const summary = source.slice(summaryStart, summaryStart + 420);
   assert.ok(toggle.includes('aria-controls="run-replay-summary"'));
+  assert.ok(toggle.includes('aria-expanded={showReplay}'));
   assert.ok(summary.includes('hidden={!showReplay}'));
+  assert.ok(source.includes('!showReplay && replayError'));
+  assert.ok(source.includes('data-testid="runlog-replay-error-collapsed"'));
+  const announcementStart = source.indexOf('const eventStatusAnnouncement =');
+  const announcementEnd = source.indexOf('return (', announcementStart);
+  const announcement = source.slice(announcementStart, announcementEnd);
+  assert.doesNotMatch(announcement, /verificationError|replayError/);
 });
