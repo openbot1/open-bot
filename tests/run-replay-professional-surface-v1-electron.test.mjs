@@ -544,7 +544,7 @@ test('Run Replay exposes independent verification and replay failures without le
     'summaryHidden: document.querySelector("#run-replay-summary")?.hidden ?? true,' +
     'replayExpanded: document.querySelector("button[aria-controls=run-replay-summary]")?.getAttribute("aria-expanded") ?? "",' +
     'collapsedReplayErrorPresent: !!document.querySelector("[data-testid=runlog-replay-error-collapsed]"),' +
-    'verificationRole: document.querySelector("[data-testid=runlog-verification-error]")?.getAttribute("role") ?? "", +
+    'verificationRole: document.querySelector("[data-testid=runlog-verification-error]")?.getAttribute("role") ?? "",' +
     'replayRole: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.getAttribute("role") ?? "",' +
     'announcement: document.querySelector(".run-replay-announcement")?.textContent ?? ""' +
   '}))()');
