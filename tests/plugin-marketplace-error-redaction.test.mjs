@@ -48,3 +48,17 @@ test('marketplace request gate can be activated again after an effect restart', 
   assert.equal(gate.isCurrent(beforeRestart), false);
   assert.equal(gate.isCurrent(afterRestart), true);
 });
+
+test('plugin marketplace redacts query credentials with optional whitespace around the value', () => {
+  for (const message of ['request https://local.test/path?key =X', 'request https://local.test/path?key= X']) {
+    assert.equal(safePluginMarketplaceErrorMessage(message, 'Could not load plugins'), '<redacted>');
+  }
+});
+
+test('plugin marketplace redacts URL userinfo and private-key blocks', () => {
+  assert.equal(safePluginMarketplaceErrorMessage('fetch https://user:pass@example.test/plugin', 'Could not load plugins'), '<redacted>');
+  assert.equal(
+    safePluginMarketplaceErrorMessage('-----BEGIN PRIVATE KEY-----\\nZmFrZQ==\\n-----END PRIVATE KEY-----', 'Could not load plugins'),
+    '<redacted>',
+  );
+});
