@@ -520,6 +520,17 @@ test('Run Replay exposes independent verification and replay failures without le
     10_000,
     'verification error feedback',
   );
+  await waitFor(
+    '!!document.querySelector("[data-testid=runlog-replay-error-collapsed]")',
+    10_000,
+    'collapsed replay error feedback',
+  );
+  const collapsedReplayError = await evalJs('(() => ({' +
+    'text: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.textContent.trim() ?? "",' +
+    'role: document.querySelector("[data-testid=runlog-replay-error-collapsed]")?.getAttribute("role") ?? ""' +
+  '}))()');
+  assert.equal(collapsedReplayError.text, '<redacted>', 'replay errors are visible before expanding the disclosure');
+  assert.equal(collapsedReplayError.role, 'alert', 'collapsed replay failure is announced as an alert');
   await activateElement('button[aria-controls="run-replay-summary"]');
   await waitFor(
     '!!document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")',
@@ -532,6 +543,7 @@ test('Run Replay exposes independent verification and replay failures without le
     'replay: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.textContent.trim() ?? "",' +
     'summaryHidden: document.querySelector("#run-replay-summary")?.hidden ?? true,' +
     'replayExpanded: document.querySelector("button[aria-controls=run-replay-summary]")?.getAttribute("aria-expanded") ?? "",' +
+    'collapsedReplayErrorPresent: !!document.querySelector("[data-testid=runlog-replay-error-collapsed]"),' +
     'verificationRole: document.querySelector("[data-testid=runlog-verification-error]")?.getAttribute("role") ?? "", +
     'replayRole: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.getAttribute("role") ?? "",' +
     'announcement: document.querySelector(".run-replay-announcement")?.textContent ?? ""' +
@@ -541,6 +553,8 @@ test('Run Replay exposes independent verification and replay failures without le
   assert.equal(feedback.replay, '<redacted>', 'replay error is redacted');
   assert.equal(feedback.summaryHidden, false, 'the expanded replay region is visible when it reports an error');
   assert.equal(feedback.replayExpanded, 'true', 'the replay disclosure exposes its expanded state');
+  assert.equal(feedback.collapsedReplayErrorPresent, false, 'expanded panel takes over from collapsed replay feedback');
+  assert.equal(feedback.announcement.includes('<redacted>'), false, 'alert details are not duplicated into the polite live region');
   assert.equal(feedback.verificationRole, 'alert', 'verification error is announced');
   assert.equal(feedback.replayRole, 'alert', 'replay error is announced');
   assert.equal(await evalJs("document.body.innerText.includes('sk-live-run-replay-fixture-secret') || document.body.innerText.includes('fake-run-replay-token')"), false, 'raw credentials are not rendered');
