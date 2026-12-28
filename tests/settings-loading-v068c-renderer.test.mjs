@@ -370,6 +370,7 @@ test('renderer: auth loading / error + retry, vault loading / empty / error + re
   await waitFor(bodyHas('Không tải được trạng thái 1Password.'), 10_000, '1Password load error to show');
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-load-error"]')?.getAttribute('role')`), 'alert', '1Password load error must be exposed as an alert');
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-load-error"]')?.getAttribute('aria-atomic')`), 'true', '1Password load error alert must be atomic');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-status"]')?.getAttribute('aria-hidden')`), 'true', 'duplicate 1Password error copy must be hidden from the accessibility tree');
   assert.equal(await evalJs(bodyHas('Chưa đăng nhập 1Password.')), false, 'status line must not read "Signed out" when the load failed');
   assert.equal(await evalJs(`document.querySelector('[data-testid="onepassword-check"]').disabled`), false, 'Check button must be enabled when the status failed to load');
   // v0.73: with no status loaded the enable checkbox must NOT
