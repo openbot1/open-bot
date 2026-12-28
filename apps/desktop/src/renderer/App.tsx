@@ -2048,7 +2048,7 @@ export default function App() {
             <h2 id={deleteBotTitleId}>{t('app.deleteBotTitle')}</h2>
             <p id={deleteBotDescriptionId}>{t('app.deleteBotConfirm', { name: deleteBotTarget.name })}</p>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" data-testid="delete-bot-cancel" onClick={() => setDeleteBotTarget(null)}>
+              <button className="btn secondary" autoFocus data-testid="delete-bot-cancel" onClick={() => setDeleteBotTarget(null)}>
                 {t('botForm.cancel')}
               </button>
               <button
