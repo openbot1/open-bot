@@ -531,7 +531,8 @@ test('Run Replay exposes independent verification and replay failures without le
     'verification: document.querySelector("[data-testid=runlog-verification-error]")?.textContent.trim() ?? "",' +
     'replay: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.textContent.trim() ?? "",' +
     'summaryHidden: document.querySelector("#run-replay-summary")?.hidden ?? true,' +
-    'verificationRole: document.querySelector("[data-testid=runlog-verification-error]")?.getAttribute("role") ?? "",' +
+    'replayExpanded: document.querySelector("button[aria-controls=run-replay-summary]")?.getAttribute("aria-expanded") ?? "",' +
+    'verificationRole: document.querySelector("[data-testid=runlog-verification-error]")?.getAttribute("role") ?? "", +
     'replayRole: document.querySelector("#run-replay-summary [data-testid=runlog-replay-error]")?.getAttribute("role") ?? "",' +
     'announcement: document.querySelector(".run-replay-announcement")?.textContent ?? ""' +
   '}))()');
@@ -539,6 +540,7 @@ test('Run Replay exposes independent verification and replay failures without le
   assert.equal(feedback.verification, '<redacted>', 'verification error is redacted');
   assert.equal(feedback.replay, '<redacted>', 'replay error is redacted');
   assert.equal(feedback.summaryHidden, false, 'the expanded replay region is visible when it reports an error');
+  assert.equal(feedback.replayExpanded, 'true', 'the replay disclosure exposes its expanded state');
   assert.equal(feedback.verificationRole, 'alert', 'verification error is announced');
   assert.equal(feedback.replayRole, 'alert', 'replay error is announced');
   assert.equal(await evalJs("document.body.innerText.includes('sk-live-run-replay-fixture-secret') || document.body.innerText.includes('fake-run-replay-token')"), false, 'raw credentials are not rendered');
