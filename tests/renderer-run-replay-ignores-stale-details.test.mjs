@@ -24,7 +24,8 @@ test('verify and replay IPC results only update the currently selected generatio
   const end = source.indexOf('  // Invalidate page, verification and replay reads', start);
   assert.ok(start >= 0 && end > start);
   const helper = source.slice(start, end);
-  assert.equal((helper.match(/if \(gen !== loadGenRef\.current\) return;/g) ?? []).length, 2);
+  // Each of the two reads has a success guard and a rejection guard.
+  assert.equal((helper.match(/if \\(gen !== loadGenRef\\.current\\) return;/g) ?? []).length, 4);
   assert.match(helper, /if \(v !== null\) setVerification\(v\);/);
   assert.match(helper, /if \(r !== null\) setReplay\(r\);/);
 });
@@ -99,7 +100,7 @@ test('verification and replay reads surface independent, redacted failure states
   const start = source.indexOf('  const loadRunDetails = useCallback(');
   const end = source.indexOf('  // Invalidate page, verification and replay reads', start);
   const helper = source.slice(start, end);
-  assert.equal(helper.split('if (gen !== loadGenRef.current) return;').length - 1, 2);
+  assert.equal(helper.split('if (gen !== loadGenRef.current) return;').length - 1, 4);
   assert.ok(helper.includes("setVerificationError(t('runlog.unavailable'))"));
   assert.ok(helper.includes("setReplayError(t('runlog.unavailable'))"));
   assert.equal((helper.match(/redactRunReplayValue\(err instanceof Error \? err\.message : t\('runlog\.loadError'\)\)/g) ?? []).length, 2);
@@ -111,8 +112,8 @@ test('replay disclosure keeps its aria-controls target mounted while collapsed',
   const toggleStart = source.indexOf('onClick={() => setShowReplay((v) => !v)}');
   const summaryStart = source.indexOf('id="run-replay-summary"');
   assert.ok(toggleStart >= 0 && summaryStart > toggleStart);
-  const toggle = source.slice(toggleStart, source.indexOf('>', toggleStart));
-  const summary = source.slice(summaryStart, summaryStart + 420);
+  const toggleEnd = source.indexOf('</button>', toggleStart);
+  const toggle = source.slice(toggleStart, toggleEnd);
   assert.ok(toggle.includes('aria-controls="run-replay-summary"'));
   assert.ok(summary.includes('hidden={!showReplay}'));
 });
