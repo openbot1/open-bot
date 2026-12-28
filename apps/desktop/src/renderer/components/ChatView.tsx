@@ -175,7 +175,7 @@ function runVoiceCleanup(action: () => unknown): void {
   }
 }
 
-export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert }: Props) {
+export default function ChatView({ bot, messages, status, toolEvents, onSend, onStop, onVoiceError, sourceLabel, onSwitchModel, externalInsert, onExternalInsertApplied }: Props) {
   const t = useT();
   // Async voice work belongs to the bot and mounted ChatView that started it.
   const activeBotIdRef = useRef<string | null>(bot?.id ?? null);
