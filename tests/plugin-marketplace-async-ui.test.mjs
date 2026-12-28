@@ -204,6 +204,7 @@ test('real Electron marketplace keeps permission review current, keyboard reacha
 
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-a')), true, 'selecting Plugin A');
   assert.equal(await evalJs('document.querySelector("#plugin-marketplace-permission-review")?.hidden === false'), true, 'the persistent aria-controls region expands while review is pending');
+  assert.equal(await evalJs('document.querySelector("[data-testid=plugin-marketplace-review-plugin-a]")?.getAttribute("aria-expanded") === "true"'), true, 'the permission review toggle exposes its expanded state');
   assert.equal(await evalJs('!!document.querySelector("[data-testid=plugin-marketplace-review-loading]")'), true, 'pending review is announced');
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-b')), true, 'selecting Plugin B before A resolves');
   assert.equal(await evalJs("window.__resolvePluginReview('network', 'NETWORK_REVIEW_CURRENT')"), true, 'resolving B first');
