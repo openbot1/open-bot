@@ -201,7 +201,6 @@ export default function ElicitationModal({ request, onRespond }: Props) {
                       role="group"
                       aria-labelledby={labelId}
                       aria-describedby={ariaDescribedBy}
-                      aria-required={field.required}
                       aria-invalid={isInvalid ? true : undefined}
                     >
                       {field.enum.map((opt, optionIndex) => {
