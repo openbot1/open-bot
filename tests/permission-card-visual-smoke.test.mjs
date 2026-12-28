@@ -94,7 +94,11 @@ async function captureScreenshot(width, height, mobile, filename, outputDir) {
   fs.writeFileSync(path.join(outputDir, filename), Buffer.from(screenshot.data, 'base64'));
 }
 
-test('PermissionCard renders inspectable desktop and mobile screenshots from real Electron', { skip: !hasDisplay }, async () => {
+test('PermissionCard renders inspectable desktop and mobile screenshots from real Electron', {
+  // Standard CI can provide DISPLAY for unrelated Electron tests; only the dedicated
+  // evidence workflow supplies the exact head that this test must stamp into its manifest.
+  skip: !hasDisplay || !process.env.OPENBOT_EVIDENCE_HEAD_SHA,
+}, async () => {
   const revision = process.env.OPENBOT_EVIDENCE_HEAD_SHA;
   assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'evidence must identify the exact PR head');
   const server = await createServer({
