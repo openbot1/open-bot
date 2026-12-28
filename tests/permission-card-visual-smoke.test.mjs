@@ -157,8 +157,6 @@ test('PermissionCard renders inspectable desktop and mobile screenshots from rea
 </main>
 </body>
 </html>`, 'utf8');
-    await server.close();
-
     fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
       name: 'open-bot-permission-card-visual-evidence',
       version: '0.0.0',
