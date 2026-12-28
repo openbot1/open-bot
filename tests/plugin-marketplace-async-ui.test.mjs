@@ -182,6 +182,19 @@ test('real Electron marketplace keeps permission review current, keyboard reacha
   assert.equal(await evalJs('window.__mountPluginMarketplace()'), true, 'mounting the real component');
   await waitFor('!!document.querySelector("[data-testid=plugin-marketplace-review-plugin-a]")', 10000, 'catalog to load');
 
+  const persistentLiveRegions = await evalJs('(() => {' +
+    'const notice = document.querySelector("[data-testid=plugin-marketplace-notice-status]");' +
+    'const review = document.querySelector("[data-testid=plugin-marketplace-review-loading]");' +
+    'return {' +
+    'notice: notice && {role: notice.getAttribute("role"), live: notice.getAttribute("aria-live"), atomic: notice.getAttribute("aria-atomic"), text: notice.textContent.trim()},' +
+    'review: review && {role: review.getAttribute("role"), live: review.getAttribute("aria-live"), atomic: review.getAttribute("aria-atomic"), text: review.textContent.trim()}' +
+    '};' +
+  '})()');
+  assert.deepEqual(persistentLiveRegions, {
+    notice: { role: 'status', live: 'polite', atomic: 'true', text: '' },
+    review: { role: 'status', live: 'polite', atomic: 'true', text: '' },
+  }, 'both polite live-region containers are mounted and empty before either message is needed');
+
   const accessibleButton = await evalJs('(() => {' +
     'const button = document.querySelector("[data-testid=plugin-marketplace-review-plugin-a]");' +
     'return button && {' +
@@ -205,15 +218,19 @@ test('real Electron marketplace keeps permission review current, keyboard reacha
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-a')), true, 'selecting Plugin A');
   assert.equal(await evalJs('document.querySelector("#plugin-marketplace-permission-review")?.hidden === false'), true, 'the persistent aria-controls region expands while review is pending');
   assert.equal(await evalJs('document.querySelector("[data-testid=plugin-marketplace-review-plugin-a]")?.getAttribute("aria-expanded") === "true"'), true, 'the permission review toggle exposes its expanded state');
-  assert.equal(await evalJs('!!document.querySelector("[data-testid=plugin-marketplace-review-loading]")'), true, 'pending review is announced');
+  assert.equal(await evalJs('document.querySelector("[data-testid=plugin-marketplace-review-loading]")?.textContent.trim().length > 0'), true, 'the persistent review live region announces the pending state');
   assert.equal(await evalJs(clickTestId('plugin-marketplace-review-plugin-b')), true, 'selecting Plugin B before A resolves');
   assert.equal(await evalJs("window.__resolvePluginReview('network', 'NETWORK_REVIEW_CURRENT')"), true, 'resolving B first');
   await waitFor("document.body.textContent.includes('NETWORK_REVIEW_CURRENT')", 10000, 'Plugin B review');
-  await waitFor('!document.querySelector("[data-testid=plugin-marketplace-review-loading]")', 10000, 'review loading announcement to clear');
+  await waitFor('document.querySelector("[data-testid=plugin-marketplace-review-loading]")?.textContent.trim() === ""', 10000, 'review loading announcement to clear without unmounting its live region');
   assert.equal(await evalJs("window.__resolvePluginReview('fs', 'FILESYSTEM_REVIEW_STALE')"), true, 'resolving stale A later');
   await sleep(300);
   assert.equal(await evalJs("document.body.textContent.includes('NETWORK_REVIEW_CURRENT')"), true, 'current review remains visible');
   assert.equal(await evalJs("document.body.textContent.includes('FILESYSTEM_REVIEW_STALE')"), false, 'stale review is discarded');
+
+  assert.equal(await evalJs(clickTestId('plugin-marketplace-install-plugin-b')), true, 'installing the template fixture');
+  await waitFor('document.querySelector("[data-testid=plugin-marketplace-notice-status]")?.textContent.trim().length > 0', 10000, 'installation notice to populate its already-mounted live region');
+  assert.equal(await evalJs('document.querySelector("[data-testid=plugin-marketplace-notice-status]")?.getAttribute("aria-live") === "polite"'), true, 'installation notice keeps its polite live-region semantics');
 
   await evalJs("window.__setPluginToggleError('provider rejected api_key=sk-live-test-value')");
   assert.equal(await evalJs(clickTestId('plugin-marketplace-toggle-plugin-a')), true, 'toggling installed plugin');
