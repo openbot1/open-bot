@@ -242,7 +242,7 @@ export default function PluginMarketplaceView({ onBack }: Props) {
       {loading && <p>{t('marketplace.loading')}</p>}
       {error && <p role="alert" style={{ color: '#c00' }}>{error}</p>}
       {notice && <p role="status" aria-live="polite" style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p role="alert" style={{ color: '#c00' }}>{actionError}</p>}
+      {actionError && <p role="alert" data-testid="plugin-marketplace-action-error" style={{ color: '#c00' }}>{actionError}</p>}
       {reviewError && <p role="alert" data-testid="plugin-marketplace-review-error" style={{ color: '#c00' }}>{reviewError}</p>}
 
       {!loading && !error && updates.some((u) => u.updateAvailable) && (
