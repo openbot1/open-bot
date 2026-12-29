@@ -821,6 +821,8 @@
   "chat.attachmentTruncated": "(Đã cắt bớt: chỉ lấy {taken} đầu — file gốc {total}.)",
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
+  "chat.copiedOutput": "Đã sao chép",
+  "chat.copyOutput": "Sao chép đầu ra",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
   "chat.elapsedSeconds": "{seconds} giây",
