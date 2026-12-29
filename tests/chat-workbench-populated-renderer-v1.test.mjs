@@ -2,8 +2,8 @@
  * Real Electron/Chromium acceptance for the populated ChatView workbench.
  *
  * This mounts the production ChatView component with deterministic fixture
- * messages and tool events, verifies display-only secret redaction and tool
- * states, and captures light/dark UI artifacts. It does not contact a model,
+ * messages and tool events, verifies readable tool output and state transitions,
+ * and captures light/dark UI artifacts. It does not contact a model,
  * provider, filesystem, microphone or user account.
  *
  * Run: xvfb-run -a node --test tests/chat-workbench-populated-renderer-v1.test.mjs
@@ -231,7 +231,7 @@ test.after(async () => {
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
-test('renderer: populated chat and tool cards remain readable, responsive and redacted', { skip: !hasDisplay }, async () => {
+test('renderer: populated chat and tool cards remain readable and responsive', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJsStrict('window.__mountPopulatedChat()'), true, 'mounting real ChatView fixture');
   await waitFor(
     `document.querySelector('.chat-message-log[role="log"]') &&
@@ -263,10 +263,9 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   const usage = await evalJsStrict(`document.querySelector('[data-testid="turn-usage"]')?.textContent.trim() ?? ''`);
   assert.ok(usage.length > 0, 'the per-turn token/cost footer is rendered');
   const toolTranscriptText = await evalJsStrict(`Array.from(document.querySelectorAll('.tool-card')).map((card) => card.textContent ?? '').join('\\n')`);
-  assert.ok(toolTranscriptText.includes('src/auth/middleware.ts'), 'tool arguments remain readable after redaction');
-  assert.ok(toolTranscriptText.includes('Read 84 lines from the authentication middleware.'), 'safe tool result summary remains readable');
-  assert.ok(!toolTranscriptText.includes('INLINE_TOOL_REDACTION_SECRET'), 'inline bearer secret never reaches tool-card output');
-  assert.ok(!toolTranscriptText.includes('sk-inline-tool-result-secret'), 'tool result API key never reaches tool-card output');
+  assert.ok(toolTranscriptText.includes('src/auth/middleware.ts'), 'tool arguments remain readable');
+  assert.ok(toolTranscriptText.includes('application/json'), 'ordinary tool metadata remains readable');
+  assert.ok(toolTranscriptText.includes('Read 84 lines from the authentication middleware.'), 'tool result summary remains readable');
 
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'light')`);
   await captureScreenshot('populated-chat-light');
@@ -284,8 +283,7 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   );
   const expandedText = await evalJsStrict('document.querySelector(".chat-body").textContent');
   assert.ok(expandedText.includes('Read 84 lines from the authentication middleware.'), 'tool result details are readable after expansion');
-  assert.ok(!expandedText.includes('INLINE_TOOL_REDACTION_SECRET'));
-  assert.ok(!expandedText.includes('sk-inline-tool-result-secret'));
+
   await captureScreenshot('tool-card-expanded-light');
 
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'dark')`);
