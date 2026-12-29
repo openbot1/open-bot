@@ -217,7 +217,7 @@ export default function A2aClientView({ onBack }: Props) {
             <p style={{ margin: '4px 0', color: 'var(--text-dim)', fontSize: 12 }}>
               {t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString() })}
             </p>
-            <button className="btn secondary" onClick={() => setSelectedUrl(agent.baseUrl)}>
+            <button className="btn secondary" data-testid="a2a-open-trial" onClick={() => setSelectedUrl(agent.baseUrl)}>
               {t('a2a.sendTitle')}
             </button>{' '}
             <button
@@ -266,6 +266,7 @@ export default function A2aClientView({ onBack }: Props) {
           <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.messageLabel')}</label>
           <input
             type="text"
+            data-testid="a2a-trial-message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder={t('a2a.messagePlaceholder')}
@@ -274,7 +275,7 @@ export default function A2aClientView({ onBack }: Props) {
               if (e.key === 'Enter') void sendTest();
             }}
           />
-          <button className="btn" onClick={() => void sendTest()} disabled={sending || !message.trim()}>
+          <button className="btn" data-testid="a2a-send-trial" onClick={() => void sendTest()} disabled={sending || !message.trim()}>
             {sending ? t('a2a.sending') : t('a2a.sendButton')}
           </button>
           {result && (
