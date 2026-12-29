@@ -111,7 +111,12 @@ function Block({ block }: { block: MdBlock }) {
       return (
         <div className="md-code">
           <div className="md-code-head">{block.lang || 'code'}</div>
-          <pre>
+          <pre
+            data-testid="code-block-scroll-region"
+            role="region"
+            aria-label={t('chat.codeBlockRegion')}
+            tabIndex={0}
+          >
             <code>
               {spans.map((span, i) =>
                 span.cls ? (
