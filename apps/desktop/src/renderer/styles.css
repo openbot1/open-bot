@@ -2333,3 +2333,16 @@ progress::-moz-progress-bar { background: var(--accent); }
     max-height: calc(100% - max(172px, env(safe-area-inset-bottom) + 156px));
   }
 }
+
+/* Keep the live region mounted and accessible without changing the visual layout. */
+.connected-apps-live-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
