@@ -822,6 +822,7 @@
   "chat.autoApprove": "approbation auto des outils",
   "chat.closeImagePreview": "Fermer l'aperçu de l'image",
   "chat.copiedOutput": "Copié",
+  "chat.copyFailed": "Impossible de copier la sortie.",
   "chat.copyOutput": "Copier la sortie",
   "chat.defaultModel": "modèle par défaut",
   "chat.dropFilesHere": "Déposez les fichiers ici pour les joindre",
