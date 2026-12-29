@@ -18,14 +18,14 @@ const SECRET_ASSIGNMENT_RE = /(?:^|[\s,{;?&"'])["']?(?:[A-Za-z_][A-Za-z0-9._-]*[
 const URL_USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 const JWT_VALUE_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/;
 
-const PRIVATE_KEY_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
+const PRIVATE_KEY_MARKER_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
 
 function containsCredential(value: string): boolean {
   return SECRET_VALUE_RE.test(value)
     || JWT_VALUE_RE.test(value)
     || SECRET_ASSIGNMENT_RE.test(value)
     || URL_USERINFO_RE.test(value)
-    || PRIVATE_KEY_BLOCK_RE.test(value);
+    || PRIVATE_KEY_MARKER_RE.test(value);
 }
 
 /** Return a safe, non-mutating copy for UI display; never use for tool execution. */
