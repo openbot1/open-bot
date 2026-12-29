@@ -39,6 +39,7 @@ const en = JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf-8'));
 
 const HOOK = readFileSync(join(components, 'settings/useConnectedApps.ts'), 'utf-8');
 const VIEW = readFileSync(join(components, 'ConnectedAppsView.tsx'), 'utf-8');
+const FIXTURE = readFileSync(join(repo, 'tests/fixtures/connected-apps-v067b-harness.tsx'), 'utf-8');
 const CONNECTIONS_TAB = readFileSync(join(components, 'SettingsConnectionsTab.tsx'), 'utf-8');
 
 const NEW_KEYS = [
@@ -117,6 +118,10 @@ test('hook: IPC channels, auth logic and degrade-on-missing-method are unchanged
 test('view: apps section renders loading, empty and error + retry (each with a test id)', () => {
   assert.ok(VIEW.includes('appsLoading'), 'view must read appsLoading from the hook');
   assert.ok(VIEW.includes('data-testid="apps-loading"'), 'apps loading line must carry data-testid="apps-loading"');
+  assert.ok(VIEW.includes('data-testid="apps-loading-announcement" role="status" aria-live="polite" aria-atomic="true"'), 'a persistent Apps live region is mounted before its message');
+  assert.ok(VIEW.includes("setAppsLiveStatus(appsLoading && connectedApps.length === 0 ? t('settings.appsLoading') : '')"), 'Apps loading announcement is updated after mount');
+  assert.ok(VIEW.includes('data-testid="apps-loading" aria-hidden="true"'), 'visible Apps loading text is not announced twice');
+  assert.ok(VIEW.includes('data-testid="apps-load-error" role="alert">{appsError}</p>'), 'apps load failures must be announced as alerts');
   assert.ok(VIEW.includes("t('settings.appsLoading')"), 'apps loading line must use settings.appsLoading');
   assert.ok(VIEW.includes('data-testid="apps-empty"'), 'apps empty state must carry data-testid="apps-empty"');
   assert.ok(VIEW.includes("t('settings.appsEmpty')"), 'apps empty state must use settings.appsEmpty');
@@ -134,6 +139,10 @@ test('view: apps section renders loading, empty and error + retry (each with a t
 test('view: Composio section renders loading, empty and error + retry when state is null', () => {
   assert.ok(VIEW.includes('composioLoading'), 'view must read composioLoading from the hook');
   assert.ok(VIEW.includes('data-testid="composio-loading"'), 'Composio loading line must carry data-testid="composio-loading"');
+  assert.ok(VIEW.includes('data-testid="composio-loading-announcement" role="status" aria-live="polite" aria-atomic="true"'), 'a persistent Composio live region is mounted before its message');
+  assert.ok(VIEW.includes("setComposioLiveStatus(composioLoading && !composioState ? t('settings.composioLoading') : '')"), 'Composio loading announcement is updated after mount');
+  assert.ok(VIEW.includes('data-testid="composio-loading" aria-hidden="true"'), 'visible Composio loading text is not announced twice');
+  assert.ok(VIEW.includes('data-testid="composio-load-error" role="alert">{composioError}</p>'), 'Composio load failures must be announced as alerts');
   assert.ok(VIEW.includes("t('settings.composioLoading')"), 'Composio loading line must use settings.composioLoading');
   assert.ok(VIEW.includes('data-testid="composio-empty"'), 'Composio empty state must carry data-testid="composio-empty"');
   assert.ok(VIEW.includes("t('settings.composioEmpty')"), 'Composio empty state must use settings.composioEmpty');
@@ -146,9 +155,19 @@ test('view: Composio section renders loading, empty and error + retry when state
   assert.ok(VIEW.includes('<ComposioAppsSection'), 'view must still mount ComposioAppsSection when state is present');
 });
 
+test('renderer fixture can settle first-load promises without remounting the component', () => {
+  assert.ok(FIXTURE.includes("scenario === 'apps-delayed-load'"), 'Apps fixture exposes a deferred first load');
+  assert.ok(FIXTURE.includes('resolveAppsDeferred'), 'Apps fixture retains the pending resolver');
+  assert.ok(FIXTURE.includes('win.__resolveAppsLoad'), 'Apps fixture can settle Apps without remounting');
+  assert.ok(FIXTURE.includes("scenario === 'composio-delayed-load'"), 'Composio fixture exposes a deferred first load');
+  assert.ok(FIXTURE.includes('resolveComposioDeferred'), 'Composio fixture retains the pending resolver');
+  assert.ok(FIXTURE.includes('win.__resolveComposioLoad'), 'Composio fixture can settle Composio without remounting');
+});
+
 test('view: exactly one data-section marker per section (settings-ui4 counts them)', () => {
   assert.equal((VIEW.match(/data-section="apps"/g) ?? []).length, 1, 'exactly one literal data-section="apps"');
   assert.equal((VIEW.match(/data-section="composio"/g) ?? []).length, 1, 'exactly one literal data-section="composio"');
+  assert.ok(VIEW.includes('aria-label={t(\'settings.appsTitle\')}'), 'apps section must expose a named region');
 });
 
 test('hook: token apps save a PAT via apps:set-token and clear the draft on success', () => {
