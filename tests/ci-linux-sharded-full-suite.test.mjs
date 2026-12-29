@@ -99,6 +99,10 @@ function createAptRestoreHarness(options = {}) {
     sourceTwo,
     unrelated,
     moveLog,
+    env: {
+      APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
+      APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
+    },
     run() {
       return spawnSync('bash', [aptSetupScript], {
         cwd: repoRoot,
