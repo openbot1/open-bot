@@ -8,6 +8,14 @@ on:
       - "tests/vision-renderer-composer.test.mjs"
       - "tests/vision-renderer-smoke.test.mjs"
       - ".github/workflows/chat-image-preview-visual-evidence.yml"
+  push:
+    branches:
+      - ui/vision-image-preview-focus-boundary-20261217
+    paths:
+      - "apps/desktop/src/renderer/components/ChatView.tsx"
+      - "tests/vision-renderer-composer.test.mjs"
+      - "tests/vision-renderer-smoke.test.mjs"
+      - ".github/workflows/chat-image-preview-visual-evidence.yml"
 
 permissions:
   contents: read
