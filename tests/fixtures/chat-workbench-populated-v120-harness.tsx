@@ -53,14 +53,14 @@ const TOOL_EVENTS: ToolEvent[] = [
       name: 'read_file',
       args: {
         path: 'src/auth/middleware.ts',
-        headers: { Authorization: 'Bearer INLINE_TOOL_REDACTION_SECRET' },
+        headers: { 'content-type': 'application/json' },
       },
     },
     done: true,
     result: {
       ok: true,
       summary: 'Read 84 lines from the authentication middleware.',
-      apiKey: 'sk-inline-tool-result-secret',
+      recordCount: 84,
     },
   },
   {
