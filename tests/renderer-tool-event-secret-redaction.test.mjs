@@ -120,6 +120,21 @@ test('tool-event display redacts bare and camelCase key assignments', () => {
   );
 });
 
+test('tool-event display fails closed on partial PEM private-key markers', () => {
+  const partialPem = '-----BEGIN PRIVATE KEY-----\\nPARTIAL_PRIVATE_KEY_MATERIAL';
+  const partialRsaPem = '-----BEGIN RSA PRIVATE KEY-----\\nPARTIAL_RSA_PRIVATE_KEY_MATERIAL';
+  assert.equal(
+    redactToolEventValue({ command: partialPem }).command,
+    REDACTED_TOOL_EVENT_VALUE,
+    'a truncated PEM with no END marker must still be redacted',
+  );
+  assert.equal(
+    redactToolEventValue('log fragment: ' + partialRsaPem),
+    REDACTED_TOOL_EVENT_VALUE,
+    'partial RSA private-key fragments must fail closed in free-form text',
+  );
+});
+
 test('tool-event result display preserves ordinary text and non-secret data', () => {
   const result = {
     status: 'success',
