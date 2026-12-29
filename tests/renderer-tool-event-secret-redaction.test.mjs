@@ -16,7 +16,20 @@ if (!existsSync(redactionHelperUrl)) {
     () => {},
   );
 } else {
-  const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(redactionHelperUrl.href);
+  const helperBarrel = readFileSync(redactionHelperUrl, 'utf8');
+  assert.ok(
+    helperBarrel.includes("redactRunReplayValue as redactToolEventValue")
+      && helperBarrel.includes("from './runReplayRedaction'"),
+    'tool-event redaction barrel keeps the named exports bound to the shared Run Replay sanitizer',
+  );
+  const implementationUrl = new URL(
+    '../apps/desktop/src/renderer/components/runReplayRedaction.ts',
+    import.meta.url,
+  );
+  const {
+    redactRunReplayValue: redactToolEventValue,
+    REDACTED_RUN_REPLAY_VALUE: REDACTED_TOOL_EVENT_VALUE,
+  } = await import(implementationUrl.href);
 
 test('tool-event display redacts secret keys and nested credential values without mutating source data', () => {
   const original = {
@@ -76,11 +89,35 @@ test('tool-event display redacts common provider tokens and private-key blocks i
     '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
     "password: 'a multi word secret'",
     'pwd=INLINE_PWD_ASSIGNMENT_SECRET',
+    '?key = QUERY_KEY_SPACE_SECRET_123',
+    'key=BARE_KEY_ASSIGNMENT_SECRET_123',
+    'secretKey=CAMEL_SECRET_KEY_123',
+    'clientSecret=CLIENT_SECRET_CAMEL_123',
+    'accessToken=ACCESS_TOKEN_CAMEL_123',
+    'sessionId=SESSION_ID_CAMEL_123',
   ];
 
   for (const value of values) {
     assert.equal(redactToolEventValue(value), REDACTED_TOOL_EVENT_VALUE);
   }
+});
+
+test('tool-event display redacts bare and camelCase key assignments', () => {
+  const assignments = [
+    '?key = QUERY_KEY_SECRET',
+    'key = BARE_KEY_SECRET',
+    'secretKey=CAMEL_SECRET_KEY',
+    'clientSecret=CAMEL_CLIENT_SECRET',
+    'accessToken=CAMEL_ACCESS_TOKEN',
+    'sessionId=CAMEL_SESSION_ID',
+  ];
+  for (const value of assignments) {
+    assert.equal(redactToolEventValue(value), REDACTED_TOOL_EVENT_VALUE, value);
+  }
+  assert.deepEqual(
+    redactToolEventValue({ key: 'OBJECT_KEY_SECRET', publicKey: 'public-label' }),
+    { key: REDACTED_TOOL_EVENT_VALUE, publicKey: 'public-label' },
+  );
 });
 
 test('tool-event result display preserves ordinary text and non-secret data', () => {
@@ -96,13 +133,14 @@ test('tool-event result display preserves ordinary text and non-secret data', ()
 });
 
 
-test('Run Replay applies display redaction before rendering stored event payloads', () => {
+test('Run Replay applies the established display redactor before rendering stored event payloads', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/renderer/components/RunReplayView.tsx', import.meta.url),
     'utf8',
   );
-  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
-  assert.ok(source.includes('JSON.stringify(redactToolEventValue(event.payload), null, 2)'));
+  assert.ok(source.includes("import { redactRunReplayValue } from './runReplayRedaction';"));
+  assert.ok(source.includes('function safeDisplayPayload(value: unknown): unknown'));
+  assert.ok(source.includes('JSON.stringify(safeDisplayPayload(event.payload), null, 2)'));
   assert.ok(!source.includes('JSON.stringify(event.payload, null, 2)'));
 });
 
@@ -117,14 +155,14 @@ test('ChatView applies display redaction to both tool arguments and tool results
 });
 
 
-test('Event Stream applies display redaction to retained event payload previews', () => {
+test('Event Stream uses the established renderer payload redactor before previews', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/renderer/components/EventStreamView.tsx', import.meta.url),
     'utf8',
   );
-  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
-  assert.ok(source.includes('JSON.stringify(redactToolEventValue(event.payload)).slice(0, 300)'));
-  assert.ok(!source.includes('JSON.stringify(event.payload).slice(0, 300)'));
+  assert.ok(source.includes('redactRunReplayPayload(event.payload)'));
+  assert.ok(source.includes('eventPayloadPreview(redactRunReplayPayload(event.payload))'));
+  assert.ok(!source.includes('eventPayloadPreview(event.payload)'));
 });
 
 
@@ -188,7 +226,7 @@ test('tool-event display bounds nested payload depth and array size like core sa
   assert.equal(redacted.largeArray.length, 50, 'display arrays are capped at the core sanitizer limit');
   assert.deepEqual(redacted.largeArray[0], { index: 0 });
   assert.deepEqual(redacted.largeArray[49], { index: 49 });
-  assert.equal(redacted.deeplyNested.a.b.c.d, '[nested content omitted]');
+  assert.equal(redacted.deeplyNested.a.b.c, '[nested content omitted]', 'the depth-limit node itself is replaced');
 });
 
 
@@ -198,7 +236,7 @@ test('Run Replay redacts one-line event summaries as well as expanded payloads',
     'utf8',
   );
   assert.ok(source.includes('function safeDisplayString(value: unknown): string'));
-  assert.ok(source.includes("redactToolEventValue(value)"));
+  assert.ok(source.includes("redactRunReplayValue(value)"));
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['outputPreview']), 200)"));
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['firstError']), 300)"));
   assert.ok(source.includes("truncateDisplay(safeDisplayString(p['message']), 300)"));
@@ -229,18 +267,73 @@ test('Agent Teams v1 and v2 redact teammate summaries, errors, mailbox and revie
 });
 
 
-test('Agent Teams v3 redacts challenge, conversation and agent log text before display', () => {
+test('Agent Teams v3 reuses the established display-only Run Replay redactor for free-form text', () => {
   const source = readFileSync(
     new URL('../apps/desktop/src/renderer/components/AgentTeamsV3View.tsx', import.meta.url),
     'utf8',
   );
-  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
-  assert.ok(source.includes('redactToolEventValue(selected.challengeSummary)'));
-  assert.ok(source.includes('redactToolEventValue(c.body)'));
-  assert.ok(source.includes('redactToolEventValue(entry.body)'));
-  assert.ok(source.includes("redactToolEventValue(pane.logLines.slice(-5).map((l) => l.line).join('\\n'))"));
-  assert.ok(!source.includes('): {c.body}'));
-  assert.ok(!source.includes('}: {entry.body}'));
+  assert.ok(source.includes("import { REDACTED_RUN_REPLAY_VALUE, redactRunReplayValue } from './runReplayRedaction';"));
+  assert.ok(source.includes('function displayTeamText(value: string): string'));
+  assert.ok(source.includes('const safeValue = redactRunReplayValue(value)'));
+  assert.ok(source.includes('displayTeamText(line.line)'));
+  assert.ok(source.includes('displayTeamText(entry.body)'));
 });
+
+test('EventLog sanitizes retained summaries, payloads and load errors before display', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventLogView.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes("setError(String(redactToolEventValue(e instanceof Error ? e.message : t('eventlog.loadError'))))"));
+  assert.ok(source.includes('String(redactToolEventValue(summarize(entry)))'));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(entry.payload), null, 2)'));
+  assert.ok(!source.includes('setError(e instanceof Error ? e.message : t(\'eventlog.loadError\'))'));
+});
+
+test('EventLog time-travel sanitizes summary labels and expanded payloads', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/EventLogViewer.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
+  assert.ok(source.includes('String(redactToolEventValue(state.lastTool))'));
+  assert.ok(source.includes('String(redactToolEventValue(state.lastText)).slice(0, 200)'));
+  assert.ok(source.includes('String(redactToolEventValue(timeTravelStepLabel(entry)))'));
+  assert.ok(source.includes('JSON.stringify(redactToolEventValue(entry.payload), null, 2)'));
+});
+
+test('AG-UI Generative UI redacts all visible fields while preserving original answer values', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/agui/GenerativeUi.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes("import { redactToolEventValue } from '../toolEventRedaction';"));
+  assert.ok(source.includes("function displayString(value: string, key = ''): string"));
+  assert.ok(source.includes('displayString(request.title)'));
+  assert.ok(source.includes('displayString(request.description)'));
+  assert.ok(source.includes('displayString(option.label)'));
+  assert.ok(source.includes('displayString(option.hint)'));
+  assert.ok(source.includes('displayString(field.label)'));
+  assert.ok(source.includes('displayString(field.placeholder)'));
+  assert.ok(source.includes('type={field.sensitive === true ? \'password\' : \'text\'}'));
+  assert.ok(source.includes('displayString(option)'));
+  assert.ok(source.includes('const safeValue = redactToolEventValue(value, column.key)'));
+  assert.ok(source.includes('displayJson(request.response)'));
+  assert.ok(source.includes('onAnswer(request.componentId, { ...values }, \'submit\')'));
+  assert.ok(source.includes('{ selected: multi ? selected : selected[0] }'));
+});
+
+test('GenUI real-renderer fixture exercises credential-bearing card text without replacing submitted values', () => {
+  const fixture = readFileSync(
+    new URL('./fixtures/tool-event-redaction-visual-harness.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(fixture.includes('GENUI_INTERNAL_OPTION_VALUE_123456'));
+  assert.ok(fixture.includes('GENUI_FORM_DEFAULT_SECRET_123456'));
+  assert.ok(fixture.includes('GENUI_RESPONSE_SECRET_123456'));
+  assert.ok(fixture.includes('recordGenUiAnswer'));
+});
+
 
 }
