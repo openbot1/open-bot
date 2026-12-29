@@ -23,6 +23,15 @@ test('task-result copy status is polite and is scoped to the matching task and t
   assert.ok(view.includes('data-testid="a2a-copy-task-result-status"'));
 });
 
+test('starting a new A2A send invalidates in-flight copy feedback', () => {
+  const sendStart = view.indexOf('const sendTest = async');
+  const sendEnd = view.indexOf('const copyTaskResult = async', sendStart);
+  assert.ok(sendStart >= 0 && sendEnd > sendStart, 'send and copy handlers exist');
+  const sendHandler = view.slice(sendStart, sendEnd);
+  assert.ok(sendHandler.includes('taskResultCopyRequestRef.current += 1;'));
+  assert.ok(sendHandler.includes('setTaskResultCopyState(null);'));
+});
+
 test('clipboard helper has a selection fallback and restores the prior keyboard focus', () => {
   assert.ok(clipboard.includes('navigator.clipboard?.writeText'));
   assert.ok(clipboard.includes("document.execCommand('copy')"));
