@@ -5,6 +5,7 @@ on:
     branches: ["**"]
     paths:
       - "apps/desktop/src/renderer/components/AskUserCard.tsx"
+      - "apps/desktop/src/renderer/styles.css"
       - "tests/ask-user-card-accessibility.test.mjs"
       - "tests/fixtures/ask-user-card-visual-harness.tsx"
       - "tests/ask-user-card-visual-smoke.test.mjs"
