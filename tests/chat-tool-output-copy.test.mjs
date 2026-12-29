@@ -41,7 +41,9 @@ test('tool output copy labels are localized in every supported desktop locale', 
     const messages = JSON.parse(read('apps/desktop/src/renderer/i18n/locales/' + locale + '.json'));
     assert.equal(typeof messages['chat.copyOutput'], 'string', locale + ' copy label');
     assert.equal(typeof messages['chat.copiedOutput'], 'string', locale + ' success label');
+    assert.equal(typeof messages['chat.copyFailed'], 'string', locale + ' failure label');
     assert.ok(messages['chat.copyOutput'].length > 0);
     assert.ok(messages['chat.copiedOutput'].length > 0);
+    assert.ok(messages['chat.copyFailed'].length > 0);
   }
 });
