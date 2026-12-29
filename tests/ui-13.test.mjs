@@ -308,6 +308,10 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(appSrc.includes('externalInsert={composerInsert}'), 'App must pass palette inserts to ChatView');
   assert.ok(chatSrc.includes('externalInsert'), 'ChatView must accept the insert prop');
   assert.ok(chatSrc.includes('appliedInsertNonceRef'), 'ChatView must apply each insert exactly once');
+  assert.ok(chatSrc.includes('onExternalInsertApplied?.(externalInsert.nonce)'), 'ChatView clears a consumed palette insertion so remounts cannot replay it');
+  assert.ok(chatSrc.includes('externalInsert, onExternalInsertApplied }: Props'), 'ChatView consumes the App callback as a declared prop');
+  assert.ok(chatSrc.includes('document.activeElement !== document.body && document.activeElement !== textarea'), 'deferred composer focus must not steal focus from a dialog or another active control');
+  assert.ok(appSrc.includes('onExternalInsertApplied={(nonce) =>'), 'App retires the exact composer insertion after ChatView consumes it');
   // Regression guard (UI-13 smoke found it): a hook after the
   // `if (!bot)` early return changes the hook count between the
   // bot=null render (bots loading) and the bot-selected render, and
@@ -323,6 +327,11 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(paletteSrc.includes('role="listbox"'), 'palette results expose a listbox');
   assert.ok(paletteSrc.includes('aria-activedescendant'), 'active option is announced from the focused query');
   assert.ok(paletteSrc.includes('previousFocusRef'), 'closing palette restores prior focus');
+  assert.match(
+    paletteSrc,
+    /useLayoutEffect\(\(\) => \{\s*const activeElement = document\.activeElement;[\s\S]*?return \(\) => \{\s*const previous = previousFocusRef\.current;[\s\S]*?previous\.focus\(\);[\s\S]*?\};\s*\}, \[\]\);/,
+    'palette captures and restores nested-overlay focus synchronously before paint',
+  );
   assert.ok(cssSrc.includes('.command-palette-backdrop'), 'palette has a dedicated visual surface');
   assert.ok(chatSrc.includes('data-testid="chat-starter-prompts"'), 'empty Chat offers optional starter prompts');
   for (const key of ['workspace.starterPrompts', 'workspace.starterPromptPlan', 'workspace.starterPromptReview', 'workspace.starterPromptSummarize']) {

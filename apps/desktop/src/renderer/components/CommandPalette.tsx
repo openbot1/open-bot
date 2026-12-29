@@ -28,7 +28,7 @@
  * it loads itself for the selected bot (missing IPC = no rows, like
  * ChatView).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -118,7 +118,10 @@ export default function CommandPalette({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  // Capture the prior layer's focused control before paint and restore it
+  // synchronously on unmount. This matters when the palette is stacked over
+  // another modal: passive cleanup can race the underlying modal's focus trap.
+  useLayoutEffect(() => {
     const activeElement = document.activeElement;
     previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null;
     inputRef.current?.focus();

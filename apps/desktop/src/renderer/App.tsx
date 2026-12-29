@@ -1858,6 +1858,9 @@ export default function App() {
                 onStop={() => void stopCurrentRun()}
                 onVoiceError={(message) => setLoadError(message)}
                 externalInsert={composerInsert}
+                onExternalInsertApplied={(nonce) => {
+                  setComposerInsert((current) => current?.nonce === nonce ? null : current);
+                }}
                 sourceLabel={
                   selectedBot
                     ? railSourceLabel(rail?.entries.find((e) => e.providerId === selectedBot.providerId))

@@ -89,6 +89,32 @@ function evalJs(expression, timeoutMs = JS_TIMEOUT_MS) {
   });
 }
 
+async function cdpCall(method, params = {}) {
+  const socket = ws;
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    throw new Error('CDP page websocket is not open');
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, 15_000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    try {
+      socket.send(JSON.stringify({ id, method, params }));
+    } catch (error) {
+      clearTimeout(timer);
+      pending.delete(id);
+      reject(error);
+    }
+  });
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(pageUrl);
@@ -207,6 +233,49 @@ async function connectCdp() {
   );
 }
 
+const connectedAppsEvidenceStates = [];
+
+async function captureConnectedAppsEvidence(state, prefix) {
+  if (process.env.OPENBOT_CONNECTED_APPS_EVIDENCE !== '1') return;
+  const revision = process.env.OPENBOT_EVIDENCE_HEAD_SHA;
+  assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'screenshot evidence is bound to the exact PR head');
+
+  const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'connected-apps');
+  fs.mkdirSync(output, { recursive: true });
+  const screenshots = [];
+  const capture = async (width, height, mobile, filename) => {
+    await cdpCall('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile,
+    });
+    const result = await cdpCall('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: false,
+    });
+    assert.ok(result.data, 'Chromium returned screenshot bytes');
+    fs.writeFileSync(path.join(output, filename), Buffer.from(result.data, 'base64'));
+    screenshots.push(filename);
+  };
+
+  try {
+    await cdpCall('Page.enable');
+    await capture(1440, 900, false, `${prefix}-desktop-1440x900.png`);
+    await capture(390, 844, true, `${prefix}-mobile-390x844.png`);
+  } finally {
+    await cdpCall('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  }
+
+  connectedAppsEvidenceStates.push({
+    state,
+    screenshots,
+    viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+  });
+  fs.writeFileSync(path.join(output, 'connected-apps-evidence.json'), JSON.stringify({
+    revision,
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    component: 'ConnectedAppsView',
+    states: connectedAppsEvidenceStates,
+  }, null, 2) + '\n');
+}
+
 async function launchHarness() {
   // Minimal Electron app: a window that loads the harness page. The
   // bundle (React + the real ConnectedAppsView) runs in the renderer;
@@ -227,9 +296,12 @@ app.whenReady().then(() => {
   harnessWindow.loadFile(path.join(__dirname, 'harness.html'));
 });
 `, 'utf8');
+  const productionStyles = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connected apps v0.67b harness</title>
+<style>${productionStyles}</style>
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -363,6 +435,11 @@ test('renderer: apps loading / loaded / empty / error + retry', { skip: !hasDisp
   // Loading: apps:list never settles, Composio loads fine.
   await mountScenario('apps-loading');
   await waitFor(hasTestId('apps-loading'), 20_000, 'apps loading line to appear');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="apps-loading-announcement"]')?.getAttribute('role')`), 'status', 'Apps persistent region has status role');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="apps-loading-announcement"]')?.getAttribute('aria-live')`), 'polite', 'Apps persistent region is polite');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="apps-loading-announcement"]')?.textContent.trim().length > 0`), true, 'Apps live region receives text after it mounts');
+  await captureConnectedAppsEvidence('AppsLoading', 'connected-apps-apps-loading');
+  assert.equal(await evalJs(`!!document.querySelector('[data-section="apps"]')?.getAttribute('aria-label')`), true, 'apps content is a named region');
   assert.equal(await evalJs(hasTestId('apps-empty')), false, 'no empty state while loading');
   assert.equal(await evalJs(bodyHas('Composio (tích hợp thêm, opt-in)')), true, 'Composio section loads independently');
 
@@ -371,6 +448,8 @@ test('renderer: apps loading / loaded / empty / error + retry', { skip: !hasDisp
   await waitFor(bodyHas('Local Notes'), 20_000, 'first sample app to list');
   assert.equal(await evalJs(bodyHas('Local Files')), true, 'second sample app lists too');
   assert.equal(await evalJs(hasTestId('apps-loading')), false, 'no loading line once loaded');
+  assert.equal(await evalJs(hasTestId('apps-loading-announcement')), true, 'Apps live region remains mounted after loading');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="apps-loading-announcement"]')?.textContent.trim()`), '', 'Apps live region clears after loading settles');
   assert.equal(await evalJs(hasTestId('apps-empty')), false, 'no empty state when apps exist');
 
   // Empty: the list answered with no apps.
@@ -384,6 +463,7 @@ test('renderer: apps loading / loaded / empty / error + retry', { skip: !hasDisp
   await mountScenario('apps-error');
   await waitFor(hasTestId('apps-retry'), 20_000, 'apps retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được danh sách app.')), true, 'apps load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="apps-load-error"]')?.getAttribute('role')`), 'alert', 'apps load errors are announced assertively');
   assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="apps-retry"]'); if (!b || b.disabled) return false; b.click(); return true; })()`), true, 'clicking apps retry');
   await waitFor(bodyHas('Local Notes'), 20_000, 'apps to list after retry');
   assert.equal(await evalJs(hasTestId('apps-retry')), false, 'retry button gone after a successful retry');
@@ -398,12 +478,18 @@ test('renderer: Composio loading / empty / error + retry', { skip: !hasDisplay }
   // Loading: get-state never settles, apps load fine.
   await mountScenario('composio-loading');
   await waitFor(hasTestId('composio-loading'), 20_000, 'Composio loading line to appear');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="composio-loading-announcement"]')?.getAttribute('role')`), 'status', 'Composio persistent region has status role');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="composio-loading-announcement"]')?.getAttribute('aria-live')`), 'polite', 'Composio persistent region is polite');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="composio-loading-announcement"]')?.textContent.trim().length > 0`), true, 'Composio live region receives text after it mounts');
+  await captureConnectedAppsEvidence('ComposioLoading', 'connected-apps-composio-loading');
   assert.equal(await evalJs(hasTestId('composio-empty')), false, 'no empty state while loading');
   assert.equal(await evalJs(bodyHas('Local Notes')), true, 'apps list loads independently');
 
   // Empty: get-state answered null (method not exposed).
   await mountScenario('composio-empty');
   await waitFor(hasTestId('composio-empty'), 20_000, 'Composio empty state to appear');
+  assert.equal(await evalJs(hasTestId('composio-loading-announcement')), true, 'Composio live region remains mounted after loading');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="composio-loading-announcement"]')?.textContent.trim()`), '', 'Composio live region clears after loading settles');
   assert.equal(await evalJs(bodyHas('Chưa có trạng thái Composio.')), true, 'empty line text');
   assert.equal(await evalJs(bodyHas('Composio chưa gửi trạng thái về')), true, 'empty hint text');
   assert.equal(await evalJs(hasTestId('composio-loading')), false, 'no loading line once the empty answer arrived');
@@ -412,11 +498,32 @@ test('renderer: Composio loading / empty / error + retry', { skip: !hasDisplay }
   await mountScenario('composio-error');
   await waitFor(hasTestId('composio-retry'), 20_000, 'Composio retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được trạng thái Composio.')), true, 'Composio load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="composio-load-error"]')?.getAttribute('role')`), 'alert', 'Composio load errors are announced assertively');
   assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="composio-retry"]'); if (!b || b.disabled) return false; b.click(); return true; })()`), true, 'clicking Composio retry');
   await waitFor(bodyHas('Composio (tích hợp thêm, opt-in)'), 20_000, 'Composio section to appear after retry');
   assert.equal(await evalJs(hasTestId('composio-retry')), false, 'retry button gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Không tải được trạng thái Composio.')), false, 'error text gone after a successful retry');
   assert.equal(await evalJs(bodyHas('Chưa có Composio API key')), true, 'loaded section shows the key-missing line');
+});
+
+test('renderer: Apps polite live region stays mounted across the same-instance load transition', { skip: !hasDisplay }, async () => {
+  await mountScenario('apps-delayed-load');
+  const region = '[data-testid="apps-loading-announcement"]';
+  await waitFor(`document.querySelector(${JSON.stringify(region)})?.textContent.trim().length > 0`, 20_000, 'Apps live region to receive its loading message');
+  assert.equal(await evalJs(`window.__appsLiveRegion = document.querySelector(${JSON.stringify(region)}); !!window.__appsLiveRegion`), true, 'capture the initial live-region DOM node');
+  assert.equal(await evalJs('window.__resolveAppsLoad()'), true, 'resolve the pending Apps IPC without remounting');
+  await waitFor(`document.body.textContent.includes('Local Notes') && document.querySelector(${JSON.stringify(region)})?.textContent.trim() === ''`, 20_000, 'Apps list to appear and its same-instance announcement to clear');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(region)}) === window.__appsLiveRegion`), true, 'the exact same Apps live-region node remains mounted');
+});
+
+test('renderer: Composio polite live region stays mounted across the same-instance load transition', { skip: !hasDisplay }, async () => {
+  await mountScenario('composio-delayed-load');
+  const region = '[data-testid="composio-loading-announcement"]';
+  await waitFor(`document.querySelector(${JSON.stringify(region)})?.textContent.trim().length > 0`, 20_000, 'Composio live region to receive its loading message');
+  assert.equal(await evalJs(`window.__composioLiveRegion = document.querySelector(${JSON.stringify(region)}); !!window.__composioLiveRegion`), true, 'capture the initial live-region DOM node');
+  assert.equal(await evalJs('window.__resolveComposioLoad()'), true, 'resolve the pending Composio IPC without remounting');
+  await waitFor(`document.body.textContent.includes('Composio (tích hợp thêm, opt-in)') && document.querySelector(${JSON.stringify(region)})?.textContent.trim() === ''`, 20_000, 'Composio section to appear and its same-instance announcement to clear');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(region)}) === window.__composioLiveRegion`), true, 'the exact same Composio live-region node remains mounted');
 });
 
 test('renderer: GitHub PAT flow — paste token, save, connected, disconnect', { skip: !hasDisplay }, async () => {
