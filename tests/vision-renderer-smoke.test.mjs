@@ -325,7 +325,7 @@ async function attachPngViaUi() {
             : 'files-not-set';
       } catch (error) {
         window.__visionAttachmentState =
-          `error:${error?.name ?? 'Error'}:${error?.message ?? String(error)}`;
+          'error:' + (error?.name ?? 'Error') + ':' + (error?.message ?? String(error));
       } finally {
         URL.revokeObjectURL(sourceUrl);
       }
