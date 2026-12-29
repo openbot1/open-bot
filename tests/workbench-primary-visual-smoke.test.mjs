@@ -683,6 +683,133 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     routeEvidence.push({ route: route.key, viewport: '390x844' });
   }
 
+  // Model Picker: verify the actual dialog from both entry points, then
+  // exercise its keyboard focus trap and opener restoration in Electron.
+  await setViewport(1440, 900, false);
+  const pickerRailCollapsed = await evalJs('document.querySelector("[data-testid=\\\"sidebar\\\"]")?.classList.contains("collapsed")');
+  if (pickerRailCollapsed) {
+    assert.equal(await clickTestId('sidebar-collapse-toggle'), true, 'expand the desktop navigation before opening Model Picker');
+    await waitFor('document.querySelector("[data-testid=\\\"sidebar-collapse-toggle\\\"]")?.getAttribute("aria-expanded") === "true"',
+      3_000, 'desktop navigation to expand before Model Picker');
+  }
+  await openPrimaryRoute({ key: 'chat', selector: '[data-testid="chat-workbench"]', expectsMain: true });
+
+  const chatPickerOpener = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"chat-model-picker-open\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
+  assert.equal(chatPickerOpener, true, 'Chat header Model Picker opener is present and focusable');
+  assert.equal(await clickTestId('chat-model-picker-open'), true, 'open Model Picker from the Chat header');
+  await waitFor('!!document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")',
+    5_000, 'Chat-launched Model Picker dialog to mount');
+  await waitFor('document.activeElement === document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")',
+    5_000, 'Model Picker to receive initial focus after conditional mount');
+  await waitFor('!!document.querySelector("[data-testid=\\\"model-picker-redetect\\\"]")',
+    5_000, 'Model Picker controls to mount after provider-rail loading');
+
+  const pickerDesktop = await evalJs('(() => {'
+    + 'const dialog = document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]");'
+    + 'const rect = dialog?.getBoundingClientRect();'
+    + 'const focusable = [...(dialog?.querySelectorAll("a[href]:not([tabindex=\\\"-1\\\"]), button:not([disabled]), input:not([disabled]):not([type=\\\"hidden\\\"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\\\"-1\\\"])") ?? [])]'
+    + '.filter((element) => element.tabIndex >= 0 && !element.matches(":disabled, [hidden], [aria-disabled=\\\"true\\\"]") && element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible");'
+    + 'return { role: dialog?.getAttribute("role") ?? null, modal: dialog?.getAttribute("aria-modal") ?? null,'
+    + 'label: dialog?.getAttribute("aria-labelledby") ?? null, title: dialog?.querySelector("h2")?.textContent.trim() ?? "",'
+    + 'left: rect?.left ?? -1, right: rect?.right ?? -1, top: rect?.top ?? -1, bottom: rect?.bottom ?? -1,'
+    + 'width: rect?.width ?? 0, height: rect?.height ?? 0, focusableCount: focusable.length,'
+    + 'first: focusable[0]?.getAttribute("data-testid") ?? focusable[0]?.tagName ?? null,'
+    + 'last: focusable.at(-1)?.getAttribute("data-testid") ?? focusable.at(-1)?.tagName ?? null };'
+    + '})()');
+  assert.equal(pickerDesktop.role, 'dialog', 'Model Picker exposes a dialog role');
+  assert.equal(pickerDesktop.modal, 'true', 'Model Picker exposes aria-modal=true');
+  assert.ok(pickerDesktop.label, 'Model Picker dialog has an accessible title reference');
+  assert.ok(pickerDesktop.title.length > 0, 'Model Picker renders its visible title');
+  assert.ok(pickerDesktop.focusableCount >= 2, 'Model Picker contains keyboard-reachable controls: ' + JSON.stringify(pickerDesktop));
+  assert.ok(pickerDesktop.left >= 0 && pickerDesktop.right <= 1441 && pickerDesktop.top >= 0 && pickerDesktop.bottom <= 901,
+    'desktop Model Picker stays inside 1440x900 viewport: ' + JSON.stringify(pickerDesktop));
+  assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")'),
+    true, 'initial focus remains on the Model Picker dialog');
+
+  const pickerTab = async (shift = false) => {
+    const modifiers = shift ? 8 : 0;
+    await cdp.cdpCall('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'Tab', code: 'Tab', modifiers,
+      windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9,
+    });
+    await cdp.cdpCall('Input.dispatchKeyEvent', {
+      type: 'keyUp', key: 'Tab', code: 'Tab', modifiers,
+      windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9,
+    });
+  };
+  const pickerFocusQuery = '(() => {'
+    + 'const dialog = document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]");'
+    + 'const items = [...(dialog?.querySelectorAll("a[href]:not([tabindex=\\\"-1\\\"]), button:not([disabled]), input:not([disabled]):not([type=\\\"hidden\\\"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\\\"-1\\\"])") ?? [])]'
+    + '.filter((element) => element.tabIndex >= 0 && !element.matches(":disabled, [hidden], [aria-disabled=\\\"true\\\"]") && element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible");'
+    + 'return { first: items[0] ?? null, last: items.at(-1) ?? null }; })()';
+  await pickerTab(false);
+  await waitFor('(() => { const items = ' + pickerFocusQuery + '; return document.activeElement === items.first; })()',
+    3_000, 'Tab from the dialog to wrap to its first focusable control');
+  await pickerTab(true);
+  await waitFor('(() => { const items = ' + pickerFocusQuery + '; return document.activeElement === items.last; })()',
+    3_000, 'Shift+Tab from the first control to wrap to the last focusable control');
+  await pickerTab(false);
+  await waitFor('(() => { const items = ' + pickerFocusQuery + '; return document.activeElement === items.first; })()',
+    3_000, 'Tab from the last control to wrap to the first focusable control');
+
+  await evalJs('document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")?.focus()');
+  await capture('model-picker-chat-desktop-1440x900.png');
+  await setViewport(390, 844, true);
+  const pickerMobile = await evalJs('(() => {'
+    + 'const dialog = document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]");'
+    + 'const rect = dialog?.getBoundingClientRect();'
+    + 'return { visible: !!dialog && rect.width > 0 && rect.height > 0,'
+    + 'left: rect?.left ?? -1, right: rect?.right ?? -1, top: rect?.top ?? -1, bottom: rect?.bottom ?? -1,'
+    + 'pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,'
+    + 'cancelVisible: !!document.querySelector("[data-testid=\\\"model-picker-cancel\\\"]") && document.querySelector("[data-testid=\\\"model-picker-cancel\\\"]").getClientRects().length > 0 };'
+    + '})()');
+  assert.equal(pickerMobile.visible, true, 'Model Picker remains visible on 390x844');
+  assert.ok(pickerMobile.left >= 0 && pickerMobile.right <= 391 && pickerMobile.top >= 0 && pickerMobile.bottom <= 845,
+    'mobile Model Picker remains within viewport bounds: ' + JSON.stringify(pickerMobile));
+  assert.equal(pickerMobile.pageOverflow, false, 'mobile Model Picker does not create page-level horizontal overflow');
+  assert.equal(pickerMobile.cancelVisible, true, 'mobile Model Picker keeps Cancel reachable');
+  await evalJs('document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")?.focus()');
+  await capture('model-picker-chat-mobile-390x844.png');
+
+  assert.equal(await clickTestId('model-picker-cancel'), true, 'close Chat-launched Model Picker with Cancel');
+  await waitFor('!document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")',
+    5_000, 'Chat-launched Model Picker to unmount after Cancel');
+  await waitFor('document.activeElement === document.querySelector("[data-testid=\\\"chat-model-picker-open\\\"]")',
+    5_000, 'focus to return to the exact Chat header opener after Cancel');
+
+  await setViewport(1440, 900, false);
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2,
+    windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75,
+  });
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 2,
+    windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75,
+  });
+  await waitFor('!!document.querySelector("[data-testid=\\\"command-palette\\\"]")'
+    + ' && document.activeElement === document.querySelector("[data-testid=\\\"command-palette-input\\\"]")',
+    5_000, 'Ctrl+K Command Palette to open with its input focused');
+  const paletteActionFocus = await evalJs('(() => { const button = document.querySelector("[data-testid=\\\"command-palette-switch-model\\\"]"); if (!button) return false; button.focus(); return document.activeElement === button; })()');
+  assert.equal(paletteActionFocus, true, 'Command Palette switch-model action is rendered and focusable');
+  assert.equal(await clickTestId('command-palette-switch-model'), true, 'launch Model Picker from Command Palette');
+  await waitFor('!document.querySelector("[data-testid=\\\"command-palette\\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")',
+    5_000, 'Command Palette action to replace the palette with Model Picker');
+  await waitFor('document.activeElement === document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")',
+    5_000, 'Command Palette-launched Model Picker to receive initial focus');
+  await capture('model-picker-palette-desktop-1440x900.png');
+  assert.equal(await clickTestId('model-picker-cancel'), true, 'close Command Palette-launched Model Picker');
+  await waitFor('!document.querySelector("[data-testid=\\\"model-picker-dialog\\\"]")',
+    5_000, 'Command Palette-launched Model Picker to unmount');
+  await waitFor('document.activeElement === document.querySelector("[data-testid=\\\"workspace-new-agent\\\"]")',
+    5_000, 'focus to use the stable workbench fallback when the palette opener is unmounted');
+
+  const modelPickerEvidence = [
+    { entryPoint: 'Chat header', viewport: '1440x900', initialFocus: true, tabCycle: true, restoredOpener: true },
+    { entryPoint: 'Chat header', viewport: '390x844', contained: true, noHorizontalOverflow: true },
+    { entryPoint: 'Command Palette', viewport: '1440x900', initialFocus: true, restoredFallback: true },
+  ];
+
   const manifest = {
     runtime: 'real Electron / Chromium DevTools Protocol',
     fixture: 'fresh isolated user-data profile with onboarding sample agent',
@@ -699,6 +826,7 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
     ],
     primaryRouteEvidence: routeEvidence,
     memoryGroupEvidence,
+    modelPickerEvidence,
     screenshots: [
       'primary-memory-core-desktop-1440x900.png',
       'primary-memory-structure-desktop-1440x900.png',
@@ -714,6 +842,9 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
       'workbench-mobile-collapsed-390x844.png',
       'workbench-mobile-drawer-open-390x844.png',
       'workbench-mobile-inspector-390x844.png',
+      'model-picker-chat-desktop-1440x900.png',
+      'model-picker-chat-mobile-390x844.png',
+      'model-picker-palette-desktop-1440x900.png',
     ],
   };
   const directory = path.join(REPO, 'artifacts', 'ui-acceptance', 'workbench-main');
