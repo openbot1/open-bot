@@ -822,6 +822,7 @@
   "chat.autoApprove": "auto-approve tools",
   "chat.closeImagePreview": "Close image preview",
   "chat.copiedOutput": "Copied",
+  "chat.copyFailed": "Could not copy output.",
   "chat.copyOutput": "Copy output",
   "chat.defaultModel": "default model",
   "chat.dropFilesHere": "Drop files here to attach",
