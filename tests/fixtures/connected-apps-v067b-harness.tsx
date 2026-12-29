@@ -38,7 +38,9 @@ export type HarnessScenario =
   | 'apps-loaded'
   | 'apps-empty'
   | 'apps-error'
+  | 'apps-delayed-load'
   | 'composio-loading'
+  | 'composio-delayed-load'
   | 'composio-empty'
   | 'composio-error'
   | 'github-token';
@@ -112,13 +114,29 @@ let root: Root | null = null;
 let appsCalls = 0;
 let composioCalls = 0;
 let githubConnected = false;
+let resolveAppsDeferred: ((apps: ConnectedAppView[] | null) => void) | null = null;
+let resolveComposioDeferred: ((state: ComposioStateView | null) => void) | null = null;
 
 function installMock(scenario: HarnessScenario): void {
   appsCalls = 0;
   composioCalls = 0;
   githubConnected = false;
+  resolveAppsDeferred = null;
+  resolveComposioDeferred = null;
   const win = window as unknown as Record<string, unknown>;
   win.__githubTokenCalls = [];
+  win.__resolveAppsLoad = () => {
+    if (!resolveAppsDeferred) return false;
+    resolveAppsDeferred(SAMPLE_APPS);
+    resolveAppsDeferred = null;
+    return true;
+  };
+  win.__resolveComposioLoad = () => {
+    if (!resolveComposioDeferred) return false;
+    resolveComposioDeferred(SAMPLE_COMPOSIO);
+    resolveComposioDeferred = null;
+    return true;
+  };
   win.__githubDisconnectCalls = [];
   const listApps = (): Promise<ConnectedAppView[] | null> => {
     appsCalls += 1;
@@ -126,6 +144,7 @@ function installMock(scenario: HarnessScenario): void {
       return Promise.resolve([githubApp(githubConnected ? 'connected' : 'not_connected')]);
     }
     if (scenario === 'apps-loading') return neverSettles();
+    if (scenario === 'apps-delayed-load') return new Promise<ConnectedAppView[] | null>((resolve) => { resolveAppsDeferred = resolve; });
     if (scenario === 'apps-error' && appsCalls === 1) return Promise.reject(new Error('list failed'));
     if (scenario === 'apps-empty') return Promise.resolve([]);
     return Promise.resolve(SAMPLE_APPS);
@@ -146,6 +165,7 @@ function installMock(scenario: HarnessScenario): void {
   const getComposioState = (): Promise<ComposioStateView | null> => {
     composioCalls += 1;
     if (scenario === 'composio-loading') return neverSettles();
+    if (scenario === 'composio-delayed-load') return new Promise<ComposioStateView | null>((resolve) => { resolveComposioDeferred = resolve; });
     if (scenario === 'composio-error' && composioCalls === 1) return Promise.reject(new Error('state failed'));
     if (scenario === 'composio-empty') return Promise.resolve(null);
     return Promise.resolve(SAMPLE_COMPOSIO);
