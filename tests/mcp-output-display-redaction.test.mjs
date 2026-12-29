@@ -36,6 +36,8 @@ test('MCP App host redacts iframe notification/error text but leaves tool replie
   assert.ok(source.includes('onNotify?.(String(redactToolEventValue(message)), level)'));
   assert.ok(source.includes("setAppError(String(redactToolEventValue(typeof rec['message'] === 'string' ? rec['message'] : t('mcpAppsTasks.appError'))))"));
   assert.ok(source.includes("onNotify?.(String(redactToolEventValue(typeof payload['message'] === 'string' ? payload['message'] : '')), 'info')"));
+  assert.ok(source.includes("reply(null, { code: -32603, message: String(redactToolEventValue(err instanceof Error ? err.message : err)) });"));
+  assert.equal(source.split(".catch((err: unknown) => replyLegacy(null, String(redactToolEventValue(err instanceof Error ? err.message : err))));").length - 1, 2);
   assert.ok(source.includes("content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }]"));
 });
 
