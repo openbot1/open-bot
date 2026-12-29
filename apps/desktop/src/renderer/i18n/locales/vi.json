@@ -822,6 +822,7 @@
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
   "chat.copiedOutput": "Đã sao chép",
+  "chat.copyFailed": "Không thể sao chép đầu ra.",
   "chat.copyOutput": "Sao chép đầu ra",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
