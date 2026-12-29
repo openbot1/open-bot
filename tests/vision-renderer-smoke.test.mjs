@@ -540,11 +540,32 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     15_000,
     'optimistic user bubble thumbnail without waiting for provider inference',
   );
-  await waitFor(
-    `(() => { const img = document.querySelector('.msg.user img.msg-image-thumb'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; })()`,
-    15_000,
-    'the attached image thumbnail to decode into real pixels',
-  );
+  try {
+    await waitFor(
+      `() => { const img = document.querySelector('.msg.user img.msg-image-thumb'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; }`,
+      15_000,
+      'the attached image thumbnail to decode into real pixels',
+    );
+  } catch (error) {
+    const imageDiagnostic = await evalJs(`(async () => {
+      const img = document.querySelector('.msg.user img.msg-image-thumb');
+      if (!img) return { present: false };
+      let decode;
+      try { await img.decode(); decode = { ok: true }; }
+      catch (e) { decode = { ok: false, error: String(e) }; }
+      const src = img.currentSrc || img.src || '';
+      const base64 = src.includes(',') ? src.slice(src.indexOf(',') + 1) : '';
+      let byteHeader = [];
+      try { byteHeader = Array.from(atob(base64.slice(0, 16)), (c) => c.charCodeAt(0)); } catch (e) { byteHeader = [String(e)]; }
+      return {
+        present: true, complete: img.complete, naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight, decode, srcPrefix: src.slice(0, 48),
+        srcLength: src.length, base64Length: base64.length, byteHeader,
+        alt: img.alt,
+      };
+    })()`);
+    throw new Error(`Image thumbnail failed to decode: ${error instanceof Error ? error.message : String(error)}; diagnostic=${JSON.stringify(imageDiagnostic)}`);
+  }
   // The modal's fallback is the Composer textarea. Make sure it can receive
   // focus before testing that path: if the local provider is still pending,
   // stop the test-only turn rather than waiting for model inference.
