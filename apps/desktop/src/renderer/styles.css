@@ -2333,3 +2333,10 @@ progress::-moz-progress-bar { background: var(--accent); }
     max-height: calc(100% - max(172px, env(safe-area-inset-bottom) + 156px));
   }
 }
+
+/* Give the AskUser free-text answer its own line on narrow screens so the
+ * Send/Skip actions cannot compress the input to a few visible characters. */
+@media (max-width: 560px) {
+  .approval .ask-user-response-row { flex-wrap: wrap; }
+  .approval .ask-user-response-field { flex: 1 1 100%; min-width: 0; }
+}
