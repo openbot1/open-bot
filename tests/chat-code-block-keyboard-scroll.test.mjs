@@ -11,7 +11,10 @@ test('fenced code scroll regions are keyboard reachable and named for assistive 
   const source = read('apps/desktop/src/renderer/components/Markdown.tsx');
   assert.match(source, /data-testid="code-block-scroll-region"/);
   assert.match(source, /role="region"/);
-  assert.match(source, /aria-label={t\('chat\.codeBlockRegion'\)}/);
+  assert.match(source, /import \\{ useT \\} from '\\.\\.\\/i18n\\/useT';/);
+  assert.match(source, /const codeBlockLabel = t\\('chat\\.codeBlockRegion'\\);/);
+  assert.match(source, /aria-label={codeBlockLabel}/);
+  assert.match(source, /codeBlockLabel={codeBlockLabel}/);
   assert.match(source, /tabIndex={0}/);
   const css = read('apps/desktop/src/renderer/styles.css');
   assert.match(css, /\.md-code pre \{[^}]*overflow-x: auto/);
