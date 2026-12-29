@@ -132,11 +132,11 @@ bwrap_probe_output="$(
     --chdir "$bwrap_probe_root/workspace" \
     --unshare-pid \
     --die-with-parent \
-    -- /bin/sh -c 'printf "bwrap-userns-ok\\n"; pwd'
+    -- /bin/sh -c 'echo bwrap-userns-ok; pwd'
 )"
-printf '%s\\n' "$bwrap_probe_output"
+echo "$bwrap_probe_output"
 grep -Fxq "bwrap-userns-ok" <<<"$bwrap_probe_output"
-test "$(printf '%s\\n' "$bwrap_probe_output" | tail -n 1)" = "$bwrap_probe_root/workspace"
+test "$(echo "$bwrap_probe_output" | tail -n 1)" = "$bwrap_probe_root/workspace"
 rm -rf "$bwrap_probe_root"
 
 command -v xdotool
