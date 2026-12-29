@@ -109,6 +109,12 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(generate.includes('Pillow==13.0.0'));
   assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(setup.includes('bubblewrap'));
+  assert.ok(setup.includes('apparmor-profiles apparmor-utils'));
+  assert.ok(setup.includes('bwrap-userns-restrict'));
+  assert.match(setup, /sudo apparmor_parser -r/);
+  assert.match(setup, /bwrap \\\n[\\s\\S]*--unshare-pid/);
+  assert.match(setup, /AppArmor unprivileged user namespace restriction/);
+  assert.doesNotMatch(setup, /kernel\\.apparmor_restrict_unprivileged_userns=0/);
   assert.match(setup, /command -v bwrap/);
   assert.ok(setup.includes('packages.microsoft.com'));
   assert.ok(setup.includes("-print | sort"), 'selected Microsoft source order is deterministic');

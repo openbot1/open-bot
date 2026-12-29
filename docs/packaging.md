@@ -36,9 +36,10 @@ main `dist/main/main.js` (`tsc -p tsconfig.main.json`), renderer
 ## CI
 
 Workflow `.github/workflows/ci.yml` chạy build + typecheck + full suite Linux trên runner cố định
-`ubuntu-24.04` (8 file shards, Node 24, cache npm, `xvfb-run -a`), cộng job
-`platform` riêng trên matrix `ubuntu-latest` / `windows-latest` / `macos-latest`
-để chạy `tests/platform.test.mjs` trên cả 3 OS. Chỉ trigger trên push/PR.
+`ubuntu-24.04` (8 file shards, Node 24, cache npm, `xvfb-run -a`). Linux setup nạp
+AppArmor profile `bwrap-userns-restrict` dành riêng cho Bubblewrap và chạy preflight namespace
+thật; giới hạn user-namespace toàn cục không bị tắt. Job `platform` riêng vẫn dùng matrix
+`ubuntu-latest` / `windows-latest` / `macos-latest` để chạy `tests/platform.test.mjs`.
 
 ## Lưu ý
 

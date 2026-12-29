@@ -94,7 +94,7 @@ node --test tests/platform.test.mjs
 
 Workflow thực tế: `.github/workflows/ci.yml`.
 
-- Job `build-test`: full suite Linux chạy trên runner cố định `ubuntu-24.04`, chia thành tám file shards; cài dependencies, build, typecheck, cài system tools và tạo office fixtures trước khi chạy `xvfb-run -a npm test`.
+- Job `build-test`: full suite Linux chạy trên runner cố định `ubuntu-24.04`, chia thành tám file shards; cài dependencies, build, typecheck và tạo office fixtures. Trước full suite, CI nạp AppArmor profile `bwrap-userns-restrict` dành riêng cho Bubblewrap, giữ nguyên giới hạn user-namespace toàn cục, rồi chạy smoke thật với đúng mount/PID namespace shape của BotBoxManager. Không pass preflight thì fail CI, không chạy test dựa trên bwrap không hoạt động.
 - Job `platform`: ma trận `ubuntu-latest`, `windows-latest`, `macos-latest`; chạy `npm ci`, `npm run build`, rồi `node --test tests/platform.test.mjs` trên từng OS.
 - Workflow declaration chỉ mô tả các bước sẽ chạy. Chỉ kết luận CI xanh sau khi mở Actions/checks của **đúng PR head SHA** và xác nhận mọi job bắt buộc pass; không suy diễn từ cấu hình YAML hoặc run của commit khác.
 
