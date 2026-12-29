@@ -66,6 +66,7 @@ jobs:
           if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('Chat image preview screenshots do not match the PR head');
           if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Chat image preview evidence is not from Electron');
           if (evidence.viewports.length !== 2) throw new Error('Chat image preview evidence is missing a viewport');
+          if (evidence.imagePixels?.width !== 640 || evidence.imagePixels?.height !== 400) throw new Error('Chat preview image fixture must render all 640×400 pixels');
           console.log('Verified Chat image preview evidence revision:', evidence.headSha);
           NODE
       - name: Upload desktop/mobile screenshots and manifest
