@@ -8,6 +8,8 @@ on:
       - "apps/desktop/src/renderer/components/AutomationsView.css"
       - "tests/confirm-modal-automations-smoke.test.mjs"
       - "tests/automations-workspace-accessibility-v1.test.mjs"
+      - "tests/fixtures/automations-load-announcement-harness.tsx"
+      - "tests/automations-load-announcement-visual-smoke.test.mjs"
       - ".github/workflows/ui-automations-accessibility-evidence.yml"
 
 permissions:
@@ -45,8 +47,15 @@ jobs:
           A11Y_EVIDENCE: "1"
           A11Y_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: xvfb-run -a node --test tests/confirm-modal-automations-smoke.test.mjs
+      - name: Capture initial Automations loading state in real Electron
+        env:
+          AUTOMATIONS_LOAD_EVIDENCE: "1"
+          AUTOMATIONS_LOAD_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/automations-load-announcement-visual-smoke.test.mjs
       - name: Verify keyboard and accessibility evidence files
         if: always()
+        env:
+          AUTOMATIONS_LOAD_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           test -s artifacts/ui-acceptance/automations-accessibility/automations-keyboard-evidence.json
@@ -56,6 +65,18 @@ jobs:
           test -s artifacts/ui-acceptance/automations-accessibility/automations-ax-after-home.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-live-run-dom.json
           test -s artifacts/ui-acceptance/automations-accessibility/automations-live-run-desktop.png
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-load-evidence.json
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-load-desktop-1440x900.png
+          test -s artifacts/ui-acceptance/automations-accessibility/automations-load-mobile-390x844.png
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/automations-accessibility/automations-load-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.AUTOMATIONS_LOAD_EXPECTED_HEAD) throw new Error('Automations loading screenshots do not match the PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Automations loading evidence is not from Electron');
+          if (evidence.state !== 'initial loading while listAutomations IPC is held pending') throw new Error('Automations evidence was not captured during initial loading');
+          console.log('Verified Automations loading evidence revision:', evidence.headSha);
+          NODE
       - name: Upload real keyboard and accessibility-tree evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
