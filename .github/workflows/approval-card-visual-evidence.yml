@@ -1,0 +1,72 @@
+name: Approval Card real Electron visual evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/ApprovalCard.tsx"
+      - "tests/approval-card-accessibility.test.mjs"
+      - "tests/fixtures/approval-card-visual-harness.tsx"
+      - "tests/approval-card-visual-smoke.test.mjs"
+      - ".github/workflows/approval-card-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: approval-card-visual-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  approval-card:
+    name: capture ApprovalCard summaries and JSON editor at desktop and phone viewports
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Exercise ApprovalCard and capture both UI states
+        env:
+          APPROVAL_CARD_VISUAL_EVIDENCE: "1"
+          APPROVAL_CARD_VISUAL_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/approval-card-visual-smoke.test.mjs
+      - name: Verify exact-head desktop, phone and manifest evidence
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test -s artifacts/ui-acceptance/approval-card/approval-card-collapsed-desktop-1440x900.png
+          test -s artifacts/ui-acceptance/approval-card/approval-card-collapsed-mobile-390x844.png
+          test -s artifacts/ui-acceptance/approval-card/approval-card-json-editor-desktop-1440x900.png
+          test -s artifacts/ui-acceptance/approval-card/approval-card-json-editor-mobile-390x844.png
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/approval-card/approval-card-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('ApprovalCard screenshots do not match the PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('ApprovalCard evidence is not from Electron');
+          const states = new Set(evidence.states.map((item) => item.state));
+          if (!states.has('CollapsedSummary') || !states.has('ExpandedJsonEditor')) throw new Error('Both ApprovalCard states must be captured');
+          if (evidence.states.some((item) => item.screenshots.length !== 2)) throw new Error('Each ApprovalCard state needs desktop and phone screenshots');
+          console.log('Verified ApprovalCard visual evidence revision:', evidence.headSha);
+          NODE
+      - name: Upload ApprovalCard screenshots and manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: approval-card-real-electron-visual-evidence
+          path: artifacts/ui-acceptance/approval-card/*
+          if-no-files-found: error
+          retention-days: 14
