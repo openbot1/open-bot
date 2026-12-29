@@ -54,10 +54,10 @@ const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const CDP_PORT = 9600 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
-// Fully opaque 640×400 PNG with high-contrast shapes so Electron screenshot
-// evidence proves the preview renders actual pixels, not only an <img> element.
+// Known-good fully opaque 160×100 PNG. The real Electron smoke scales it
+// through Chromium Canvas to 640×400 before attaching it via the Composer.
 const PNG_B64 =
-  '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';
+  'iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABrElEQVR42u3dMUoDQRSAYSP2CtYiAbv0Np7Axht4AMHjCB7AG9jkBGnsPYF1ILlB+uAKknkzb2a/v1UzYz7fbAK6Lm7vlmcat3NPAWABFmABFmABFmDAGqWLvz98dX3pOUrebrs3wY5oARZgARZgAVah98FT3T/c9P6df21+TLAAa8gjWr/29ria+tDr+hvwaKhTn1YTG3A47dQX1mEGXJW2PrMXWW10gx7NBGfECB1lE5xl1IIeH3AK3bhVAGfRDVoLcCLdiBUBDx7gXONbfF3A6XTLrg7YEW18e94DYBNsfHveCWATLMAC7ALcZj+ATbAAC7AAC7AACzDgOdfqr8SC9gPYBAuwALsMt9kJYBNsiHveA2ATbIh7Xh1wRuOC6wJ2RBvinlcEnMu4+FqAExlHrAI4i3HQ47uN0r8Niv/idOiPjglu7BF9MJjgZqPsXpXDMrvbbK8ntvtFuzzXzouswQMMWICVNi+yjvv8eM+2pafnFxMswIDlGjx+p1zwTLAAK8MRPZN/vmuCBViABViABRiwZvY+eLfde45MsAALsAALsAADFmABVoYOnPJ1mBdd8GEAAAAASUVORK5CYII=';
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -280,18 +280,36 @@ async function sendViaUi(text) {
 
 /** Attach the tiny PNG through the hidden file input (same `change` event the attach button feeds). */
 async function attachPngViaUi() {
-  const res = await evalJs(`(() => {
+  const res = await evalJs(`(async () => {
     const input = document.querySelector('.chat-input input[type="file"]');
     if (!input) return 'no-input';
     const bytes = Uint8Array.from(atob(${JSON.stringify(PNG_B64)}), (c) => c.charCodeAt(0));
-    const file = new File([bytes], 'test.png', { type: 'image/png' });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    input.files = dt.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    return 'attached';
+    const source = new Blob([bytes], { type: 'image/png' });
+    const sourceUrl = URL.createObjectURL(source);
+    try {
+      const image = new Image();
+      image.src = sourceUrl;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 400;
+      const context = canvas.getContext('2d');
+      if (!context) return 'no-canvas';
+      context.imageSmoothingEnabled = false;
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const scaled = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!scaled) return 'encode-failed';
+      const file = new File([scaled], 'test.png', { type: 'image/png' });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'attached';
+    } finally {
+      URL.revokeObjectURL(sourceUrl);
+    }
   })()`);
-  assert.equal(res, 'attached', 'hidden file input must exist for the attach flow');
+  assert.equal(res, 'attached', 'hidden file input must exist and accept the real PNG attachment');
 }
 
 /** Read the latest saved user message for the bot from BotMemory (retries on SQLITE_BUSY). */
@@ -579,14 +597,14 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     return {
       background: sample(600, 380),
       square: sample(200, 200),
-      circle: sample(456, 190),
+      circle: sample(456, 188),
     };
   })()`);
   assert.deepEqual(previewPixels, {
-    background: [25, 33, 29, 255],
-    square: [109, 130, 89, 255],
-    circle: [201, 132, 96, 255],
-  }, `the image must decode the full 640×400 PNG pixel payload: ${JSON.stringify(previewPixels)}`);
+    background: [31, 36, 33, 255],
+    square: [101, 114, 77, 255],
+    circle: [195, 128, 91, 255],
+  }, `the image must decode and preserve the scaled 640×400 PNG pixels: ${JSON.stringify(previewPixels)}`);
   // The modal's fallback is the Composer textarea. Make sure it can receive
   // focus before testing that path: if the local provider is still pending,
   // stop the test-only turn rather than waiting for model inference.
