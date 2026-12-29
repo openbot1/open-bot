@@ -353,6 +353,30 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     messageId: string;
     result: 'copied' | 'error';
   } | null>(null);
+  const [toolOutputCopyStatus, setToolOutputCopyStatus] = useState<{
+    toolId: string;
+    section: 'arguments' | 'result';
+    result: 'copied' | 'error';
+  } | null>(null);
+  const toolOutputCopySequenceRef = useRef(0);
+  const copyToolOutput = async (
+    toolId: string,
+    section: 'arguments' | 'result',
+    text: string,
+  ) => {
+    const requestId = ++toolOutputCopySequenceRef.current;
+    setToolOutputCopyStatus(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      if (requestId === toolOutputCopySequenceRef.current) {
+        setToolOutputCopyStatus({ toolId, section, result: 'copied' });
+      }
+    } catch {
+      if (requestId === toolOutputCopySequenceRef.current) {
+        setToolOutputCopyStatus({ toolId, section, result: 'error' });
+      }
+    }
+  };
   const copyUserTurn = async (messageId: string, text: string) => {
     // Clear first so repeating the same outcome still creates a live-region change.
     setUserTurnCopyStatus(null);
@@ -1920,30 +1944,92 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           </div>
         ))}
         </ChatMessageLog>
-        {toolEvents.map((ev) => (
-          <details key={ev.id} className="tool-card" open={!ev.done}>
-            <summary>
-              <Icon name="tools" size={13} /> {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
-            </summary>
-            <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
-            {(() => {
-              const thumb = screenshotThumbnail(ev);
-              return thumb ? (
-                <img
-                  src={`data:image/jpeg;base64,${thumb}`}
-                  alt="Screenshot"
-                  style={{ maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 6 }}
-                />
-              ) : null;
-            })()}
-            {ev.done && ev.result !== undefined && (
-              <pre className="result">{t('chat.toolResult')} {(() => {
-                const safeResult = redactToolEventValue(ev.result);
-                return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
-              })()}</pre>
-            )}
-          </details>
-        ))}
+        {toolEvents.map((ev) => {
+          const safeArguments = JSON.stringify(
+            redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call),
+            null,
+            2,
+          ) ?? '{}';
+          const argumentsCopyState =
+            toolOutputCopyStatus?.toolId === ev.id && toolOutputCopyStatus.section === 'arguments'
+              ? toolOutputCopyStatus.result
+              : null;
+          const argumentCopyLabel = argumentsCopyState === 'copied'
+            ? t('chat.copiedOutput')
+            : argumentsCopyState === 'error'
+              ? t('chat.copyFailed')
+              : t('chat.copyOutput');
+          const safeResult = ev.result === undefined ? undefined : redactToolEventValue(ev.result);
+          const safeResultText = safeResult === undefined
+            ? undefined
+            : typeof safeResult === 'string'
+              ? safeResult
+              : JSON.stringify(safeResult, null, 2) ?? String(safeResult);
+          const resultCopyState =
+            toolOutputCopyStatus?.toolId === ev.id && toolOutputCopyStatus.section === 'result'
+              ? toolOutputCopyStatus.result
+              : null;
+          const resultCopyLabel = resultCopyState === 'copied'
+            ? t('chat.copiedOutput')
+            : resultCopyState === 'error'
+              ? t('chat.copyFailed')
+              : t('chat.copyOutput');
+          return (
+            <details key={ev.id} className="tool-card" open={!ev.done}>
+              <summary>
+                <Icon name="tools" size={13} /> {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
+              </summary>
+              <section className="tool-card-output" aria-label={t('chat.toolArguments')}>
+                <div className="tool-card-output-heading-row">
+                  <h4 className="tool-card-output-heading">{t('chat.toolArguments')}</h4>
+                  <span className="tool-card-live-status" role="status" aria-live="polite" aria-atomic="true">
+                    {argumentsCopyState ? argumentCopyLabel : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="tool-card-copy"
+                    data-testid={'copy-tool-arguments-' + ev.id}
+                    aria-label={argumentCopyLabel}
+                    onClick={() => void copyToolOutput(ev.id, 'arguments', safeArguments)}
+                  >
+                    {argumentCopyLabel}
+                  </button>
+                </div>
+                <pre>{safeArguments}</pre>
+              </section>
+              {(() => {
+                const thumb = screenshotThumbnail(ev);
+                return thumb ? (
+                  <img
+                    src={`data:image/jpeg;base64,${thumb}`}
+                    alt="Screenshot"
+                    style={{ maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 6 }}
+                  />
+                ) : null;
+              })()}
+              {ev.done && safeResultText !== undefined && (
+                <section className="tool-card-output tool-card-result" aria-label={t('chat.toolResult')}>
+                  <div className="tool-card-output-heading-row">
+                    <h4 className="tool-card-output-heading">{t('chat.toolResult')}</h4>
+                    <span className="tool-card-live-status" role="status" aria-live="polite" aria-atomic="true">
+                      {resultCopyState ? resultCopyLabel : ''}
+                    </span>
+                    <button
+                      type="button"
+                      className="tool-card-copy"
+                      data-testid={'copy-tool-result-' + ev.id}
+                      aria-label={resultCopyLabel}
+                      onClick={() => void copyToolOutput(ev.id, 'result', safeResultText)}
+                    >
+                      {resultCopyLabel}
+                    </button>
+                  </div>
+                  <pre className="result">{safeResultText}</pre>
+                </section>
+              )}
+            </details>
+          );
+        })}
         <ChatStreamStatus
           status={status}
           runSeconds={runSeconds}
