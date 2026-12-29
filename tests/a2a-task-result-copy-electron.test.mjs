@@ -313,7 +313,7 @@ test.after(async () => {
 test('A2A task-result copy preserves exact text, fallback focus and responsive layout in real Electron', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs('window.__mountA2aTaskResultCopy()'), true);
   await waitFor('document.querySelector("[data-testid=a2a-open-trial]") !== null', 10_000, 'trusted A2A agent');
-  await waitFor('document.querySelector(".a2a-network-settings__check input") !== null', 10_000, 'A2A network policy controls');
+  await waitFor('document.querySelector(".main fieldset input[type=checkbox]") !== null', 10_000, 'A2A network policy controls');
   assert.equal(await click('[data-testid="a2a-open-trial"]'), true);
   assert.equal(await setInputValue('[data-testid="a2a-trial-message"]', 'Summarize this test paragraph.'), true);
   assert.equal(await click('[data-testid="a2a-send-trial"]'), true);
