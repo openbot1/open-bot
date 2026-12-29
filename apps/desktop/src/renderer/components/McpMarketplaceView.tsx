@@ -1106,7 +1106,7 @@ export default function McpMarketplaceView({ botId, botName, onBack }: Props) {
                     of looking like a server with no tools. */}
                 {!probing && probe?.status === 'ok' && (probe.warnings ?? []).map((w) => (
                   <p key={`${w.method}-${w.code}`} className="hint" data-testid="marketplace-probe-warning">
-                    {w.message}
+                    {String(redactToolEventValue(w.message))}
                   </p>
                 ))}
                 {!probing && probe?.status === 'ok' && probe.tools.length > 0 && (
