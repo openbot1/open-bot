@@ -821,6 +821,7 @@
   "chat.attachmentTruncated": "(Truncado: solo se incluyeron los primeros {taken}; el archivo original tenía {total}.)",
   "chat.autoApprove": "aprobación automática de herramientas",
   "chat.closeImagePreview": "Cerrar la vista previa de la imagen",
+  "chat.codeBlockRegion": "Bloque de código desplazable",
   "chat.defaultModel": "modelo predeterminado",
   "chat.dropFilesHere": "Suelta aquí los archivos para adjuntarlos",
   "chat.elapsedSeconds": "{seconds} s",
