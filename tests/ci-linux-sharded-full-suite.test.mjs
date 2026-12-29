@@ -21,8 +21,10 @@ function createAptRestoreHarness(options = {}) {
   const sourceDir = join(root, 'sources.list.d');
   const binDir = join(root, 'bin');
   const moveLog = join(root, 'sudo-mv.log');
+  const apparmorDir = join(root, 'apparmor.d');
   mkdirSync(sourceDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
+  mkdirSync(apparmorDir, { recursive: true });
 
   const sourceOne = join(sourceDir, 'microsoft-one.list');
   const sourceTwo = join(sourceDir, 'microsoft-two.list');
@@ -43,6 +45,12 @@ function createAptRestoreHarness(options = {}) {
     '  fi',
     '  exec /bin/mv "$2" "$3"',
     'fi',
+    'if [[ "$1" == "install" ]]; then',
+    '  args=("$@")',
+    '  last_index=$((${#args[@]} - 1))',
+    '  args[$last_index]="$APPARMOR_TEST_PROFILE_TARGET"',
+    '  exec /usr/bin/install "${args[@]:1}"',
+    'fi',
     'if [[ "$1" == "apt-get" ]]; then exit "$APT_GET_EXIT_CODE"; fi',
     'echo "unexpected sudo command: $*" >&2',
     'exit 99',
@@ -50,9 +58,32 @@ function createAptRestoreHarness(options = {}) {
   writeFileSync(sudoPath, sudoScript);
   chmodSync(sudoPath, 0o755);
 
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
+  const parserShim = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    '[[ "$1" == "-r" && -s "$2" ]] || exit 91',
+    'printf "%s\\n" "$2" >> "$APPARMOR_PARSER_CALLS"',
+  ].join('\n');
+  const bwrapShim = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'workspace=""',
+    'while (($#)); do',
+    '  case "$1" in',
+    '    --chdir) workspace="$2"; shift 2 ;;',
+    '    *) shift ;;',
+    '  esac',
+    'done',
+    '[[ -n "$workspace" && -d "$workspace" ]] || exit 92',
+    'printf "bwrap-userns-ok\\n%s\\n" "$workspace"',
+  ].join('\n');
+  for (const [command, contents] of [
+    ['apparmor_parser', parserShim],
+    ['bwrap', bwrapShim],
+    ...['xdotool', 'import', 'ffmpeg'].map(command => [command, '#!/bin/sh\nexit 0\n']),
+  ]) {
     const shim = join(binDir, command);
-    writeFileSync(shim, '#!/bin/sh\nexit 0\n');
+    writeFileSync(shim, contents + '\n');
     chmodSync(shim, 0o755);
   }
 
@@ -74,6 +105,8 @@ function createAptRestoreHarness(options = {}) {
           SUDO_MV_LOG: moveLog,
           FAIL_RESTORE_PATH: options.failRestore ? sourceTwo : '',
           APT_GET_EXIT_CODE: String(options.aptExitCode ?? 0),
+          APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
+          APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
         },
       });
     },
@@ -160,6 +193,8 @@ test('APT cleanup restores every source after one restore fails and keeps the ba
     const result = harness.run();
     const output = (result.stdout || '') + '\n' + (result.stderr || '');
     assert.equal(result.status, 1, output);
+    assert.equal(existsSync(harness.env.APPARMOR_TEST_PROFILE_TARGET), true, 'profile install stays in isolated test dir');
+    assert.equal(readFileSync(harness.env.APPARMOR_PARSER_CALLS, 'utf8').trim(), harness.env.APPARMOR_TEST_PROFILE_TARGET);
     assert.equal(existsSync(harness.sourceOne), true, 'the later restore must still run');
     assert.equal(existsSync(harness.sourceTwo), false, 'the failed source must remain in its backup');
     assert.equal(existsSync(harness.unrelated), true, 'unrelated sources must remain untouched');
