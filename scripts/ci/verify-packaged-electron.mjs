@@ -162,8 +162,8 @@ function evaluate(expression) {
     const id = nextId++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('Timed out waiting for packaged renderer evaluation'));
-    }, 5_000);
+      reject(new Error('Timed out waiting for packaged renderer evaluation: ' + expression.slice(0, 120)));
+    }, 10_000);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({
       id,
