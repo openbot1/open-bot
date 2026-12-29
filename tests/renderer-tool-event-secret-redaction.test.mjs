@@ -164,7 +164,9 @@ test('ChatView applies display redaction to both tool arguments and tool results
     new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
     'utf8',
   );
-  assert.ok(source.includes('JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)'));
+  assert.ok(source.includes('const safeArguments = JSON.stringify('));
+  assert.ok(source.includes('redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call)'));
+  assert.ok(source.includes("?? '{}';"));
   assert.ok(source.includes('const safeResult = redactToolEventValue(ev.result)'));
   assert.ok(source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)"));
 });
