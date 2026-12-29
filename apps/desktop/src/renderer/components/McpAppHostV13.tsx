@@ -363,7 +363,7 @@ export default function McpAppHostV13({
               });
             })
             .catch((err: unknown) => {
-              reply(null, { code: -32603, message: (err as Error).message });
+              reply(null, { code: -32603, message: String(redactToolEventValue(err instanceof Error ? err.message : err)) });
             });
           return;
         }
@@ -434,7 +434,7 @@ export default function McpAppHostV13({
             void Promise.resolve()
               .then(() => onGetData?.() ?? {})
               .then((data) => replyLegacy(data))
-              .catch((err: unknown) => replyLegacy(null, (err as Error).message));
+              .catch((err: unknown) => replyLegacy(null, String(redactToolEventValue(err instanceof Error ? err.message : err))));
             return;
           }
           if (action === 'link-open') {
@@ -456,7 +456,7 @@ export default function McpAppHostV13({
             void Promise.resolve()
               .then(() => onToolsCall?.(toolName, args) ?? null)
               .then((result) => replyLegacy(result))
-              .catch((err: unknown) => replyLegacy(null, (err as Error).message));
+              .catch((err: unknown) => replyLegacy(null, String(redactToolEventValue(err instanceof Error ? err.message : err))));
             return;
           }
         }
