@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   maskApprovalArgs,
+  maskApprovalSummary,
   REDACTED_SECRET_VALUE,
   restoreRedactedApprovalArgs,
 } from '../apps/desktop/src/renderer/components/approvalArgs.ts';
@@ -62,7 +63,7 @@ test('explicit secret replacement and removal are respected', () => {
 });
 
 test('ApprovalCard only initializes the editor from redacted args and restores placeholders on submit', () => {
-  assert.ok(cardSource.includes("import { maskApprovalArgs, restoreRedactedApprovalArgs } from './approvalArgs'"));
+  assert.ok(cardSource.includes("import { maskApprovalArgs, maskApprovalSummary, restoreRedactedApprovalArgs } from './approvalArgs'"));
   assert.ok(cardSource.includes('const editorInitialArgs = JSON.stringify(maskApprovalArgs(callArgs), null, 2)'));
   assert.ok(cardSource.includes('useState(editorInitialArgs)'));
   assert.ok(cardSource.includes('argsText !== editorInitialArgs'));
@@ -115,38 +116,155 @@ test('editing a shape-redacted free-form field never silently restores a changed
 });
 
 
-test('named key, cookie and session assignments are redacted in ordinary text fields', () => {
+test('free-form credential assignments in ordinary fields are hidden and restored only when unchanged', () => {
   const original = {
-    description: 'client_secret=CLIENT_SECRET_INLINE',
-    query: 'https://example.test/?key=QUERY_KEY_VALUE',
-    diagnostic: 'error="api_key=API_KEY_INLINE"; session=/sessionId=SESSION_INLINE',
-    cookie: 'COOKIE_PROPERTY_VALUE',
-    sessionId: 'SESSION_PROPERTY_VALUE',
-    key: 'BARE_KEY_PROPERTY_VALUE',
-    cloud: {
-      aws_access_key_id: 'AWS_ACCESS_ID_VALUE',
-      aws_secret_access_key: 'AWS_SECRET_VALUE',
-      aws_session_token: 'AWS_SESSION_VALUE',
-    },
-    visible: 'The key is visible in this ordinary sentence.',
+    command: 'curl https://example.test --header "api_key=INLINE_API_SECRET"',
+    prompt: "connect with password: 'TWO WORD PASSWORD'",
+    note: 'Authorization: Bearer INLINE_BEARER_SECRET',
+    pem: '-----BEGIN PRIVATE KEY-----\nPRIVATE_MATERIAL\n-----END PRIVATE KEY-----',
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  const serialized = JSON.stringify(redacted);
+  for (const secret of ['INLINE_API_SECRET', 'TWO WORD PASSWORD', 'INLINE_BEARER_SECRET', 'PRIVATE_MATERIAL']) {
+    assert.ok(!serialized.includes(secret), 'credential leaked from an ordinary field: ' + secret);
+  }
+  assert.deepEqual(redacted, {
+    command: REDACTED_SECRET_VALUE,
+    prompt: REDACTED_SECRET_VALUE,
+    note: REDACTED_SECRET_VALUE,
+    pem: REDACTED_SECRET_VALUE,
+    visible: 'ordinary public text',
+  });
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('approval summaries from core are sanitized again, including truncated JSON text', () => {
+  const coordinatorSummary = JSON.stringify({
+    command: 'curl --header "api_key=SUMMARY_API_SECRET"',
+    detail: 'ordinary',
+  });
+  const safe = maskApprovalSummary(coordinatorSummary);
+  assert.ok(!safe.includes('SUMMARY_API_SECRET'));
+  assert.ok(safe.includes(REDACTED_SECRET_VALUE));
+  assert.ok(!maskApprovalSummary('{"command":"password=TRUNCATED_SECRET').includes('TRUNCATED_SECRET'));
+  assert.equal(maskApprovalSummary('{"path":"notes/todo.md"}'), '{"path":"notes/todo.md"}');
+});
+
+test('explicit free-form credential replacement is not restored from the original value', () => {
+  const original = { command: 'curl --header api_key=OLD_INLINE_SECRET' };
+  const edited = { command: 'curl --header api_key=NEW_INLINE_SECRET' };
+  assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
+});
+
+
+test('common provider credential fingerprints are redacted inside ordinary fields', () => {
+  const secrets = {
+    githubClassic: 'ghp_' + '123456789012345678901234567890123456',
+    githubFineGrained: 'github_pat_' + '11AA22BB33CC44DD55EE66FF77GG88HH99II00JJ11',
+    gitlab: 'glpat-' + '123456789012345678901234',
+    slack: 'xoxb-' + '123456789012-123456789012-abcdefghijklmnop',
+    stripe: 'sk_' + 'live_' + '1234567890abcdefghijklmn',
+    google: 'AIza' + 'SyD-12345678901234567890123456789012',
+    npm: 'npm_' + '123456789012345678901234567890',
+    sendgrid: 'SG.' + 'A'.repeat(20) + '.' + 'B'.repeat(20),
+    awsAccessKeyId: 'AKIA' + 'ABCDEFGHIJKLMNOP',
+    awsSessionKeyId: 'ASIA' + 'QRSTUVWXYZABCDEF',
+    huggingFace: 'hf_' + 'H'.repeat(32),
+    pypi: 'pypi-' + 'P'.repeat(48),
+    dockerPat: 'dckr_pat_' + 'D'.repeat(40),
+  };
+  const original = {
+    ...secrets,
+    command: 'AWS_SECRET_ACCESS_KEY=' + 'AWS_SECRET_MATERIAL_123456',
+    visible: 'ordinary public text',
+  };
+  const redacted = maskApprovalArgs(original);
+  for (const [name, secret] of Object.entries(secrets)) {
+    assert.equal(redacted[name], REDACTED_SECRET_VALUE, name + ' must be redacted');
+    assert.ok(!JSON.stringify(redacted).includes(secret), name + ' credential leaked');
+  }
+  assert.equal(redacted.command, REDACTED_SECRET_VALUE, 'AWS secret assignment in free text is redacted');
+  assert.equal(redacted.visible, 'ordinary public text');
+  assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
+});
+
+test('truncated approval summaries also hide recognized provider credentials', () => {
+  const token = 'gh' + 'p_' + '123456789012345678901234567890123456';
+  const truncated = '{"command":"' + token;
+  const safe = maskApprovalSummary(truncated);
+  assert.equal(safe, REDACTED_SECRET_VALUE);
+  assert.ok(!safe.includes(token));
+});
+
+test('partial PEM private-key material is redacted even when a truncated summary has no END marker', () => {
+  const partialPem = '-----BEGIN PRIVATE KEY-----\\nPARTIAL_PRIVATE_KEY_MATERIAL';
+  assert.equal(maskApprovalArgs({ command: partialPem }).command, REDACTED_SECRET_VALUE);
+  const truncatedSummary = '{"command":"' + partialPem;
+  assert.equal(maskApprovalSummary(truncatedSummary), REDACTED_SECRET_VALUE);
+  assert.ok(!maskApprovalSummary(truncatedSummary).includes('PARTIAL_PRIVATE_KEY_MATERIAL'));
+});
+
+test('URL user-info credentials are redacted in raw args and valid or truncated summaries', () => {
+  const credentialUrl = 'https://registry-user:URL_PASSWORD_SECRET_123@registry.example.test/v2/';
+  assert.equal(maskApprovalArgs({ command: credentialUrl }).command, REDACTED_SECRET_VALUE);
+  const validSummary = JSON.stringify({ command: credentialUrl });
+  assert.equal(maskApprovalSummary(validSummary), JSON.stringify({ command: REDACTED_SECRET_VALUE }));
+  const truncatedSummary = '{"command":"' + credentialUrl;
+  assert.equal(maskApprovalSummary(truncatedSummary), REDACTED_SECRET_VALUE);
+  assert.ok(!maskApprovalSummary(truncatedSummary).includes('URL_PASSWORD_SECRET_123'));
+});
+
+
+test('session, cookie, bare-key and query credential forms are redacted at the renderer boundary', () => {
+  const original = {
+    session: 'SESSION_FIELD_SECRET_123',
+    sessionId: 'SESSION_ID_FIELD_SECRET_123',
+    cookie: 'COOKIE_FIELD_SECRET_123',
+    key: 'BARE_KEY_FIELD_SECRET_123',
+    clientSecret: 'CLIENT_SECRET_FIELD_123',
+    command: 'curl https://example.test/path?key =QUERY_KEY_SECRET_123',
+    message: 'cookie=INLINE_COOKIE_SECRET_123; sessionId=INLINE_SESSION_SECRET_123',
+    event: 'auth-token:COLON_AUTH_SECRET_123 aws_session_token:COLON_AWS_SESSION_SECRET_123 access_key_id:COLON_ACCESS_ID_SECRET_123 signing_key=INLINE_SIGNING_KEY_SECRET_123',
+    error: 'error="api_key=ERROR_API_SECRET_123" and secretKey=INLINE_SECRET_KEY_123',
+    visible: 'The session overview is ready; the cookie banner is closed.',
   };
   const redacted = maskApprovalArgs(original);
   const serialized = JSON.stringify(redacted);
   for (const secret of [
-    'CLIENT_SECRET_INLINE', 'QUERY_KEY_VALUE', 'API_KEY_INLINE', 'SESSION_INLINE',
-    'COOKIE_PROPERTY_VALUE', 'SESSION_PROPERTY_VALUE', 'BARE_KEY_PROPERTY_VALUE',
-    'AWS_ACCESS_ID_VALUE', 'AWS_SECRET_VALUE', 'AWS_SESSION_VALUE',
+    'SESSION_FIELD_SECRET_123',
+    'SESSION_ID_FIELD_SECRET_123',
+    'COOKIE_FIELD_SECRET_123',
+    'BARE_KEY_FIELD_SECRET_123',
+    'CLIENT_SECRET_FIELD_123',
+    'QUERY_KEY_SECRET_123',
+    'INLINE_COOKIE_SECRET_123',
+    'INLINE_SESSION_SECRET_123',
+    'COLON_AUTH_SECRET_123',
+    'COLON_AWS_SESSION_SECRET_123',
+    'COLON_ACCESS_ID_SECRET_123',
+    'INLINE_SIGNING_KEY_SECRET_123',
+    'ERROR_API_SECRET_123',
+    'INLINE_SECRET_KEY_123',
   ]) {
-    assert.ok(!serialized.includes(secret), 'credential leaked from approval editor: ' + secret);
+    assert.ok(!serialized.includes(secret), 'credential leaked: ' + secret);
   }
+  assert.equal(redacted.session, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.sessionId, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.cookie, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.key, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.clientSecret, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.command, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.message, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.event, REDACTED_SECRET_VALUE);
+  assert.equal(redacted.error, REDACTED_SECRET_VALUE);
   assert.equal(redacted.visible, original.visible, 'ordinary prose remains readable');
   assert.deepEqual(restoreRedactedApprovalArgs(redacted, original), original);
 });
 
-test('replacing an inline named credential never silently restores the old secret', () => {
-  const original = { diagnostic: 'client_secret=OLD_INLINE_SECRET' };
-  const edited = { diagnostic: 'client_secret=NEW_INLINE_SECRET' };
-  assert.deepEqual(restoreRedactedApprovalArgs(edited, original), edited);
+test('truncated approval summary fails closed on session and bare-key assignments', () => {
+  assert.equal(maskApprovalSummary('{"command":"curl ?key=TRUNCATED_KEY_SECRET_123'), REDACTED_SECRET_VALUE);
+  assert.equal(maskApprovalSummary('{"message":"sessionId:TRUNCATED_SESSION_SECRET_123'), REDACTED_SECRET_VALUE);
 });
 
 
