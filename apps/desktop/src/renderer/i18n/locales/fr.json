@@ -1773,6 +1773,8 @@
   "dashboard.noToolCallsToday": "Aucun appel d’outil aujourd’hui pour l’instant.",
   "dashboard.openEventLog": "Ouvrir le journal d’événements",
   "dashboard.perBotToday": "Par bot aujourd’hui",
+  "dashboard.primaryMetrics": "Indicateurs principaux",
+  "dashboard.resources": "Ressources",
   "dashboard.routerDecisions": "Décisions du routeur",
   "dashboard.routerDecisionsToday": "{count} aujourd’hui",
   "dashboard.runsColumn": "Exécutions",
