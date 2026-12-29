@@ -67,18 +67,17 @@ function InlineNodes({ nodes }: { nodes: MdInline[] }) {
   );
 }
 
-function BlockNodes({ blocks }: { blocks: MdBlock[] }) {
+function BlockNodes({ blocks, codeBlockLabel }: { blocks: MdBlock[]; codeBlockLabel: string }) {
   return (
     <>
       {blocks.map((block, i) => (
-        <Block key={i} block={block} />
+        <Block key={i} block={block} codeBlockLabel={codeBlockLabel} />
       ))}
     </>
   );
 }
 
-function Block({ block }: { block: MdBlock }) {
-  const t = useT();
+function Block({ block, codeBlockLabel }: { block: MdBlock; codeBlockLabel: string }) {
   switch (block.kind) {
     case 'heading': {
       const cls = block.depth === 1 ? 'md-h1' : block.depth === 2 ? 'md-h2' : 'md-h3';
@@ -116,7 +115,7 @@ function Block({ block }: { block: MdBlock }) {
           <pre
             data-testid="code-block-scroll-region"
             role="region"
-            aria-label={t('chat.codeBlockRegion')}
+            aria-label={codeBlockLabel}
             tabIndex={0}
           >
             <code>
@@ -140,7 +139,7 @@ function Block({ block }: { block: MdBlock }) {
           {itemBlocks.length === 1 && itemBlocks[0].kind === 'paragraph' ? (
             <InlineNodes nodes={itemBlocks[0].children} />
           ) : (
-            <BlockNodes blocks={itemBlocks} />
+            <BlockNodes blocks={itemBlocks} codeBlockLabel={codeBlockLabel} />
           )}
         </li>
       ));
@@ -182,7 +181,7 @@ function Block({ block }: { block: MdBlock }) {
     case 'blockquote':
       return (
         <blockquote className="md-quote">
-          <BlockNodes blocks={block.children} />
+          <BlockNodes blocks={block.children} codeBlockLabel={codeBlockLabel} />
         </blockquote>
       );
     case 'hr':
@@ -193,11 +192,13 @@ function Block({ block }: { block: MdBlock }) {
 }
 
 export default function Markdown({ text }: { text: string }) {
+  const t = useT();
+  const codeBlockLabel = t('chat.codeBlockRegion');
   const blocks = useMemo(() => parseMarkdown(text), [text]);
   if (blocks.length === 0) return null;
   return (
     <div className="md">
-      <BlockNodes blocks={blocks} />
+      <BlockNodes blocks={blocks} codeBlockLabel={codeBlockLabel} />
     </div>
   );
 }
