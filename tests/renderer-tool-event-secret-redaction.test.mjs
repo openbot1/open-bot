@@ -170,7 +170,12 @@ test('ChatView applies display redaction to both tool arguments and tool results
     source.includes('const safeArguments = JSON.stringify('),
     'tool arguments are rendered only from redacted data, whether inline or shared with a copy action',
   );
-  assert.ok(source.includes('const safeResult = redactToolEventValue(ev.result)'));
+  assert.ok(source.includes('redactToolEventValue(ev.result)'));
+  assert.ok(
+    source.includes('const safeResult = redactToolEventValue(ev.result)') ||
+    source.includes('const safeResult = ev.result === undefined ? undefined : redactToolEventValue(ev.result)'),
+    'tool results are redacted before display in either inline or shared-copy form',
+  );
   assert.ok(source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)"));
 });
 
