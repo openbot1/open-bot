@@ -35,10 +35,10 @@ main `dist/main/main.js` (`tsc -p tsconfig.main.json`), renderer
 
 ## CI
 
-Workflow `.github/workflows/ci.yml` chạy build + typecheck + test trên cả
-3 OS (matrix `ubuntu-latest` / `windows-latest` / `macos-latest`, Node 24,
-cache npm, test Linux dưới `xvfb-run -a`), cộng job riêng chạy
-`tests/platform.test.mjs` trên cả 3 OS. Chỉ trigger trên push/PR.
+Workflow `.github/workflows/ci.yml` chạy build + typecheck + full suite Linux trên runner cố định
+`ubuntu-24.04` (8 file shards, Node 24, cache npm, `xvfb-run -a`), cộng job
+`platform` riêng trên matrix `ubuntu-latest` / `windows-latest` / `macos-latest`
+để chạy `tests/platform.test.mjs` trên cả 3 OS. Chỉ trigger trên push/PR.
 
 ## Lưu ý
 
