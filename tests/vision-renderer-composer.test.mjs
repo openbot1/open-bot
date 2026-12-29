@@ -262,6 +262,7 @@ test('vision renderer: ChatView renders thumbnails + preview modal and never log
   assert.match(view, /data-testid="image-preview-close"/);
   assert.match(view, /ref=\{imagePreviewDialogRef\}/);
   assert.match(view, /ref=\{imagePreviewFocusFallbackRef\}/);
+  assert.match(view, /data-testid="chat-workbench"/);
   assert.match(view, /tabIndex=\{-1\}/);
   assert.match(view, /event\.defaultPrevented/);
   assert.match(view, /element\.tabIndex >= 0/);
