@@ -25,6 +25,7 @@ test('MCP App bridge log and notification display redact iframe-provided values'
   assert.ok(source.includes("import { redactToolEventValue } from './toolEventRedaction';"));
   assert.ok(source.includes('JSON.stringify(redactToolEventValue(payload)).slice(0, 200)'));
   assert.ok(source.includes('onNotify?.(String(redactToolEventValue(message)))'));
+  assert.ok(source.includes('String(redactToolEventValue(w.message))'));
   assert.ok(!source.includes('JSON.stringify(payload).slice(0, 200)'));
   assert.ok(!source.includes('onNotify?.(message)'));
 });
