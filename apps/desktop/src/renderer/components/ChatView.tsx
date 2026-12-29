@@ -2312,6 +2312,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               <button
                 ref={imagePreviewCloseButtonRef}
                 type="button"
+                data-testid="image-preview-close"
                 className="btn secondary"
                 onClick={closeImagePreview}
               >
