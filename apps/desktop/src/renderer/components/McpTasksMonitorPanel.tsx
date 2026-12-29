@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { McpTaskStatusView, McpTaskViewLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import {
   filterMcpTasks,
   formatMcpElapsed,
@@ -38,7 +39,8 @@ const STATUSES: McpTaskStatusView[] = ['working', 'input_required', 'completed',
 
 function formatResult(result: unknown): string {
   if (result === undefined) return '';
-  const text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  const safeResult = redactToolEventValue(result);
+  const text = typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
   return text.length > 2000 ? `${text.slice(0, 2000)}\n[…]` : text;
 }
 
@@ -94,7 +96,7 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
       await window.openBot.cancelMcpTask(task.workspaceDir, task.key);
       await refresh();
     } catch (err) {
-      setError(t('mcpMonitor.cancelFailed', { message: (err as Error).message }));
+      setError(t('mcpMonitor.cancelFailed', { message: String(redactToolEventValue((err as Error).message)) }));
     } finally {
       setBusyKey(null);
     }
@@ -224,7 +226,7 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
                 )}
                 {task.error !== undefined && task.error !== '' && (
                   <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
-                    {t('mcpMonitor.error', { message: task.error })}
+                    {t('mcpMonitor.error', { message: String(redactToolEventValue(task.error)) })}
                   </p>
                 )}
                 <div className="row" style={{ marginTop: 8 }}>
