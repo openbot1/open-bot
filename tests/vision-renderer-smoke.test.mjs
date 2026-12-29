@@ -262,15 +262,15 @@ async function waitForChatReady(botId, timeoutMs = 60_000) {
 
 /** Type into the React-controlled textarea and click Send, like a user. */
 async function sendViaUi(text) {
-  await evalJs(`(() => {
+  return evalJs(`(() => {
     const ta = document.querySelector('.chat-input textarea');
     if (!ta) return false;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
     setter.call(ta, ${JSON.stringify(text)});
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    const sendBtn = [...document.querySelectorAll('.chat-input button')].find(
-      (b) => b.textContent.trim() === 'Gửi' || b.textContent.trim() === 'Send',
-    );
+    // The production Send control is intentionally icon-only; its visible
+    // affordance is the send icon and its accessible name is aria-label.
+    const sendBtn = document.querySelector('.chat-input button.composer-send');
     if (!sendBtn || sendBtn.disabled) return false;
     sendBtn.click();
     return true;
@@ -533,7 +533,7 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     15_000,
     'composer chip for the test PNG',
   );
-  await sendViaUi('Kiểm tra focus của ảnh đính kèm.');
+  assert.equal(await sendViaUi('Kiểm tra focus của ảnh đính kèm.'), true, 'clicking the real icon-only Composer Send button');
   await waitFor(
     `!!document.querySelector('.msg.user img.msg-image-thumb')`,
     15_000,
