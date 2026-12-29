@@ -10,6 +10,7 @@ test('MCP Marketplace IPC and probe errors are redacted before entering UI error
   assert.equal(source.split("String(redactToolEventValue(e instanceof Error ? e.message : t('mcp.loadError')))").length - 1, 13);
   assert.equal(source.split("String(redactToolEventValue(e instanceof Error ? e.message : t('plugin.trustedKeysLoadError')))").length - 1, 2);
   assert.ok(source.includes("String(redactToolEventValue(probe.error ?? ''))"));
+  assert.ok(source.includes('String(redactToolEventValue(w.message))'));
   assert.ok(!source.includes("setError(e instanceof Error ? e.message"));
 });
 
