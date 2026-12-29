@@ -822,6 +822,7 @@
   "chat.autoApprove": "自动批准工具",
   "chat.closeImagePreview": "关闭图片预览",
   "chat.copiedOutput": "已复制",
+  "chat.copyFailed": "无法复制输出。",
   "chat.copyOutput": "复制输出",
   "chat.defaultModel": "默认模型",
   "chat.dropFilesHere": "将文件拖到此处以附加",
