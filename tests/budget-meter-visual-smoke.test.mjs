@@ -202,7 +202,9 @@ async function capture(state, width, height, mobile, fileName) {
 }
 
 test('BudgetMeter renders over-budget and indeterminate ARIA states in real Electron at desktop and phone sizes', {
-  skip: !hasDisplay,
+  // The shared Standard CI runs under xvfb too. Capture revision-bound
+  // screenshots only in the dedicated workflow that supplies the exact PR SHA.
+  skip: !hasDisplay || !process.env.BUDGET_METER_EVIDENCE_HEAD_SHA,
 }, async () => {
   const revision = process.env.BUDGET_METER_EVIDENCE_HEAD_SHA;
   assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'evidence must be bound to the exact pull-request head');
