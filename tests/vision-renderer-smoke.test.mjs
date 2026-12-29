@@ -542,7 +542,7 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
   );
   try {
     await waitFor(
-      `() => { const img = document.querySelector('.msg.user img.msg-image-thumb'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; }`,
+      `(() => { const img = document.querySelector('.msg.user img.msg-image-thumb'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; })()`,
       15_000,
       'the attached image thumbnail to decode into real pixels',
     );
@@ -600,6 +600,11 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     `!!document.querySelector('.image-preview-overlay img.image-preview-img')`,
     15_000,
     'image preview dialog to open',
+  );
+  await waitFor(
+    `(() => { const img = document.querySelector('.image-preview-overlay img.image-preview-img'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; })()`,
+    15_000,
+    'the enlarged preview image to decode into real pixels',
   );
   await waitFor(
     `(() => { const img = document.querySelector('.image-preview-overlay img.image-preview-img'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; })()`,
