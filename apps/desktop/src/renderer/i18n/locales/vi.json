@@ -1773,6 +1773,8 @@
   "dashboard.noToolCallsToday": "Chưa có lượt gọi tool nào hôm nay.",
   "dashboard.openEventLog": "Mở nhật ký sự kiện",
   "dashboard.perBotToday": "Theo từng bot hôm nay",
+  "dashboard.primaryMetrics": "Chỉ số chính",
+  "dashboard.resources": "Tài nguyên",
   "dashboard.routerDecisions": "Quyết định router",
   "dashboard.routerDecisionsToday": "{count} hôm nay",
   "dashboard.runsColumn": "Lượt chạy",
