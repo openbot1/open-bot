@@ -280,38 +280,71 @@ async function sendViaUi(text) {
 
 /** Attach the tiny PNG through the hidden file input (same `change` event the attach button feeds). */
 async function attachPngViaUi() {
-  const res = await evalJs(`(async () => {
+  // Do not return an awaited Promise from Runtime.evaluate: Chromium can
+  // expose the Promise wrapper as an empty RemoteObject under CI load.
+  // Start the browser-side async work, then poll an explicit state flag via
+  // synchronous CDP evaluations so the harness reports the real failure.
+  const started = await evalJs(`(() => {
+    window.__visionAttachmentState = 'pending';
     const input = document.querySelector('.chat-input input[type="file"]');
-    if (!input) return 'no-input';
+    if (!input) {
+      window.__visionAttachmentState = 'no-input';
+      return true;
+    }
     const bytes = Uint8Array.from(atob(${JSON.stringify(PNG_B64)}), (c) => c.charCodeAt(0));
     const source = new Blob([bytes], { type: 'image/png' });
     const sourceUrl = URL.createObjectURL(source);
-    try {
-      const image = new Image();
-      image.src = sourceUrl;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 400;
-      const context = canvas.getContext('2d');
-      if (!context) return 'no-canvas';
-      context.imageSmoothingEnabled = false;
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const scaled = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!scaled) return 'encode-failed';
-      const file = new File([scaled], 'test.png', { type: 'image/png' });
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      input.files = dt.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      return 'attached';
-    } finally {
-      URL.revokeObjectURL(sourceUrl);
-    }
+    void (async () => {
+      try {
+        const image = new Image();
+        image.src = sourceUrl;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 400;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          window.__visionAttachmentState = 'no-canvas';
+          return;
+        }
+        context.imageSmoothingEnabled = false;
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const scaled = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!scaled) {
+          window.__visionAttachmentState = 'encode-failed';
+          return;
+        }
+        const file = new File([scaled], 'test.png', { type: 'image/png' });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        window.__visionAttachmentState =
+          input.files?.length === 1 && input.files[0]?.name === 'test.png'
+            ? 'attached'
+            : 'files-not-set';
+      } catch (error) {
+        window.__visionAttachmentState =
+          `error:${error?.name ?? 'Error'}:${error?.message ?? String(error)}`;
+      } finally {
+        URL.revokeObjectURL(sourceUrl);
+      }
+    })();
+    return true;
   })()`);
-  assert.equal(res, 'attached', 'hidden file input must exist and accept the real PNG attachment');
+  assert.equal(started, true, 'browser-side PNG attachment preparation must start');
+  await waitFor(
+    `window.__visionAttachmentState && window.__visionAttachmentState !== 'pending'`,
+    15_000,
+    'test PNG attachment preparation',
+  );
+  const result = await evalJs('window.__visionAttachmentState');
+  assert.equal(
+    result,
+    'attached',
+    `hidden file input must exist and accept the real PNG attachment (state: ${String(result)})`,
+  );
 }
-
 /** Read the latest saved user message for the bot from BotMemory (retries on SQLITE_BUSY). */
 function readSavedUserMessage(botId) {
   const dbPath = path.join(wsDir, '.open-bot', 'memory.db');
