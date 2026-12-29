@@ -1,0 +1,78 @@
+name: Chat image preview real Electron visual evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/ChatView.tsx"
+      - "tests/vision-renderer-composer.test.mjs"
+      - "tests/vision-renderer-smoke.test.mjs"
+      - ".github/workflows/chat-image-preview-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chat-image-preview-visual-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chat-image-preview:
+    name: capture Chat image preview at desktop and phone sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e289664e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Electron runtime binary
+        run: node node_modules/electron/install.js
+      - name: Verify synchronized versions and build workspace
+        run: |
+          npm run version:check
+          npm run build
+      - name: Install Linux display and packaging test dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+      - name: Exercise image preview focus and capture exact-head screenshots
+        env:
+          VISION_PREVIEW_EVIDENCE: "1"
+          VISION_PREVIEW_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/vision-renderer-smoke.test.mjs
+      - name: Verify exact-head desktop, phone and manifest evidence
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test -s artifacts/ui-acceptance/chat-image-preview/chat-image-preview-desktop-1440x900.png
+          test -s artifacts/ui-acceptance/chat-image-preview/chat-image-preview-mobile-390x844.png
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/chat-image-preview/chat-image-preview-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('Chat image preview screenshots do not match the PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Chat image preview evidence is not from Electron');
+          if (evidence.viewports.length !== 2) throw new Error('Chat image preview evidence is missing a viewport');
+          console.log('Verified Chat image preview evidence revision:', evidence.headSha);
+          NODE
+      - name: Upload desktop/mobile screenshots and manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-image-preview-real-electron-evidence
+          path: artifacts/ui-acceptance/chat-image-preview/*
+          if-no-files-found: error
+          retention-days: 14

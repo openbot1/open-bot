@@ -278,8 +278,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
   // (data URL built from the bubble's own base64 — never logged).
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const imagePreviewOwnerBotIdRef = useRef<string | null>(null);
+  const imagePreviewDialogRef = useRef<HTMLDivElement | null>(null);
   const imagePreviewCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const imagePreviewTriggerRef = useRef<HTMLElement | null>(null);
+  const imagePreviewFocusFallbackRef = useRef<HTMLElement | null>(null);
   const closeImagePreview = () => {
     imagePreviewOwnerBotIdRef.current = null;
     setPreviewImage(null);
@@ -302,7 +304,38 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     const previewOwnerBotId = imagePreviewOwnerBotIdRef.current;
     imagePreviewCloseButtonRef.current?.focus();
 
-    const handlePreviewKeyDown = (event: KeyboardEvent) => {
+    const canRestoreFocus = (element: HTMLElement | null): element is HTMLElement =>
+      Boolean(
+        element &&
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+
+    const getFocusable = (): HTMLElement[] => {
+      const dialog = imagePreviewDialogRef.current;
+      if (!dialog) return [];
+      const selector = [
+        'a[href]', 'area[href]', 'button:not([disabled])',
+        'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])',
+        'textarea:not([disabled])', '[contenteditable="true"]',
+        '[tabindex]:not([tabindex="-1"])',
+      ].join(', ');
+      return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const handlePreviewKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeImagePreview();
@@ -310,23 +343,21 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
       }
       if (event.key !== 'Tab') return;
 
-      const dialog = document.querySelector('[data-testid="image-preview-dialog"]');
-      const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      ).filter((element) => !element.hasAttribute('hidden') && element.getAttribute('aria-hidden') !== 'true');
+      const dialog = imagePreviewDialogRef.current;
+      if (!dialog) return;
+      const focusable = getFocusable();
       if (focusable.length === 0) {
         event.preventDefault();
+        dialog.focus();
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const focusIsInside = Boolean(dialog?.contains(document.activeElement));
-      if (event.shiftKey && (document.activeElement === first || !focusIsInside)) {
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !focusIsInside)) {
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
         event.preventDefault();
         first.focus();
       }
@@ -335,7 +366,22 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     document.addEventListener('keydown', handlePreviewKeyDown);
     return () => {
       document.removeEventListener('keydown', handlePreviewKeyDown);
-      if (previousFocus?.isConnected && activeBotIdRef.current === previewOwnerBotId) previousFocus.focus();
+      if (activeBotIdRef.current === previewOwnerBotId && canRestoreFocus(previousFocus)) {
+        previousFocus.focus();
+        if (document.activeElement === previousFocus) {
+          imagePreviewTriggerRef.current = null;
+          return;
+        }
+      }
+      const composer = textareaRef.current;
+      if (canRestoreFocus(composer)) {
+        composer.focus();
+        if (document.activeElement === composer) {
+          imagePreviewTriggerRef.current = null;
+          return;
+        }
+      }
+      imagePreviewFocusFallbackRef.current?.focus();
       imagePreviewTriggerRef.current = null;
     };
   }, [previewImage]);
@@ -1673,7 +1719,12 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
     }
   };
   return (
-    <main className="main chat-workbench-main" data-testid="chat-workbench">
+    <main
+      className="main chat-workbench-main"
+      ref={imagePreviewFocusFallbackRef}
+      tabIndex={-1}
+      data-testid="chat-workbench"
+    >
       <div
         className="chat-copy-announcement"
         role="status"
@@ -1838,11 +1889,9 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                       key={`${att.name ?? 'image'}-${i}`}
                       type="button"
                       className="msg-image-thumb-btn"
-                      onClick={() => {
+                      onClick={(event) => {
                         imagePreviewOwnerBotIdRef.current = bot.id;
-                        imagePreviewTriggerRef.current = document.activeElement instanceof HTMLElement
-                          ? document.activeElement
-                          : null;
+                        imagePreviewTriggerRef.current = event.currentTarget;
                         setPreviewImage({
                           src: `data:${att.mimeType};base64,${att.data}`,
                           name: att.name ?? t('chat.attachedImageFallback'),
@@ -2248,11 +2297,13 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           large. Click the backdrop or the button to close. */}
       {previewImage && (
         <div
+          ref={imagePreviewDialogRef}
           className="image-preview-overlay"
           role="dialog"
           aria-modal="true"
           aria-labelledby="image-preview-title"
           data-testid="image-preview-dialog"
+          tabIndex={-1}
           onClick={closeImagePreview}
         >
           <div className="image-preview-box" onClick={(e) => e.stopPropagation()}>
