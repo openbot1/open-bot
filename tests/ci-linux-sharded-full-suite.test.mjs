@@ -55,7 +55,7 @@ function createAptRestoreHarness(options = {}) {
     '  args=("$@")',
     '  last_index=$((${#args[@]} - 1))',
     '  args[$last_index]="$APPARMOR_TEST_PROFILE_TARGET"',
-    '  exec "${args[@]:1}"',
+    '  exec "${args[0]}" "${args[@]:1}"',
     'fi',
     'if [[ "$1" == "apt-get" ]]; then exit "$APT_GET_EXIT_CODE"; fi',
     'echo "unexpected sudo command: $*" >&2',
