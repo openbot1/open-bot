@@ -1773,6 +1773,8 @@
   "dashboard.noToolCallsToday": "今天还没有工具调用。",
   "dashboard.openEventLog": "打开事件日志",
   "dashboard.perBotToday": "今日各机器人",
+  "dashboard.primaryMetrics": "主要指标",
+  "dashboard.resources": "资源",
   "dashboard.routerDecisions": "路由决策",
   "dashboard.routerDecisionsToday": "今日 {count}",
   "dashboard.runsColumn": "运行",
