@@ -821,6 +821,8 @@
   "chat.attachmentTruncated": "(Truncated: only the first {taken} were included — original file {total}.)",
   "chat.autoApprove": "auto-approve tools",
   "chat.closeImagePreview": "Close image preview",
+  "chat.copiedOutput": "Copied",
+  "chat.copyOutput": "Copy output",
   "chat.defaultModel": "default model",
   "chat.dropFilesHere": "Drop files here to attach",
   "chat.elapsedSeconds": "{seconds}s",
