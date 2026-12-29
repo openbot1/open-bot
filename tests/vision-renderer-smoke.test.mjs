@@ -318,11 +318,18 @@ async function attachPngViaUi() {
         const dt = new DataTransfer();
         dt.items.add(file);
         input.files = dt.files;
+        // React's onChange handler intentionally clears input.value after
+        // addFiles() reads the selection. Assert the browser accepted the
+        // FileList before dispatching change; checking after dispatch would
+        // observe that deliberate reset and report a false failure.
+        const accepted =
+          input.files?.length === 1 && input.files[0]?.name === 'test.png';
+        if (!accepted) {
+          window.__visionAttachmentState = 'files-not-set';
+          return;
+        }
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        window.__visionAttachmentState =
-          input.files?.length === 1 && input.files[0]?.name === 'test.png'
-            ? 'attached'
-            : 'files-not-set';
+        window.__visionAttachmentState = 'attached';
       } catch (error) {
         window.__visionAttachmentState =
           'error:' + (error?.name ?? 'Error') + ':' + (error?.message ?? String(error));
