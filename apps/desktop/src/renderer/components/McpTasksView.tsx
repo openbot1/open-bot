@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { McpTaskStatusView, McpTaskViewLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   onBack: () => void;
@@ -40,7 +41,8 @@ function formatElapsed(task: McpTaskViewLike, now: number): string {
 
 function formatResult(result: unknown): string {
   if (result === undefined) return '';
-  const text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  const safeResult = redactToolEventValue(result);
+  const text = typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
   return text.length > 2000 ? `${text.slice(0, 2000)}\n[…]` : text;
 }
 
@@ -66,7 +68,7 @@ export default function McpTasksView({ onBack }: Props) {
     try {
       setTasks(await window.openBot.listMcpTasks());
     } catch (err) {
-      setError(t('mcpTasks.cancelFailed', { message: (err as Error).message }));
+      setError(t('mcpTasks.cancelFailed', { message: String(redactToolEventValue((err as Error).message)) }));
     } finally {
       setLoading(false);
     }
@@ -173,7 +175,7 @@ export default function McpTasksView({ onBack }: Props) {
               </p>
               {task.error !== undefined && task.error !== '' && (
                 <p style={{ margin: '6px 0 0', color: 'var(--text-dim)' }}>
-                  {t('mcpTasks.error', { message: task.error })}
+                  {t('mcpTasks.error', { message: String(redactToolEventValue(task.error)) })}
                 </p>
               )}
               {task.status === 'completed' && task.result !== undefined && (
