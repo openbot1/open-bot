@@ -822,6 +822,7 @@
   "chat.autoApprove": "ツールを自動承認",
   "chat.closeImagePreview": "画像プレビューを閉じる",
   "chat.copiedOutput": "コピーしました",
+  "chat.copyFailed": "出力をコピーできませんでした。",
   "chat.copyOutput": "出力をコピー",
   "chat.defaultModel": "既定モデル",
   "chat.dropFilesHere": "ここにファイルをドロップして添付",
