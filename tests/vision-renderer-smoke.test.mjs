@@ -54,9 +54,10 @@ const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const CDP_PORT = 9600 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
-// 1x1 red PNG (70 bytes decoded), base64 without any `data:` prefix.
+// Fully opaque 160×100 PNG with high-contrast shapes so Electron screenshot
+// evidence proves the preview renders actual pixels, not only an <img> element.
 const PNG_B64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  'iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABrElEQVR42u3dMUoDQRSAYSP2CtYiAbv0Np7Axht4AMHjCB7AG9jkBGnsPYF1ILlB+uAKknkzb2a/v1UzYz7fbAK6Lm7vlmcat3NPAWABFmABFmABFmDAGqWLvz98dX3pOUrebrs3wY5oARZgARZgAVah98FT3T/c9P6df21+TLAAa8gjWr/29ria+tDr+hvwaKhTn1YTG3A47dQX1mEGXJW2PrMXWW10gx7NBGfECB1lE5xl1IIeH3AK3bhVAGfRDVoLcCLdiBUBDx7gXONbfF3A6XTLrg7YEW18e94DYBNsfHveCWATLMAC7ALcZj+ATbAAC7AAC7AACzDgOdfqr8SC9gPYBAuwALsMt9kJYBNsiHveA2ATbIh7Xh1wRuOC6wJ2RBvinlcEnMu4+FqAExlHrAI4i3HQ47uN0r8Niv/idOiPjglu7BF9MJjgZqPsXpXDMrvbbK8ntvtFuzzXzouswQMMWICVNi+yjvv8eM+2pafnFxMswIDlGjx+p1zwTLAAK8MRPZN/vmuCBViABViABRiwZvY+eLfde45MsAALsAALsAADFmABVoYOnPJ1mBdd8GEAAAAASUVORK5CYII=';
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -539,6 +540,11 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     15_000,
     'optimistic user bubble thumbnail without waiting for provider inference',
   );
+  await waitFor(
+    `(() => { const img = document.querySelector('.msg.user img.msg-image-thumb'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; })()`,
+    15_000,
+    'the attached image thumbnail to decode into real pixels',
+  );
   // The modal's fallback is the Composer textarea. Make sure it can receive
   // focus before testing that path: if the local provider is still pending,
   // stop the test-only turn rather than waiting for model inference.
@@ -573,6 +579,11 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     `!!document.querySelector('.image-preview-overlay img.image-preview-img')`,
     15_000,
     'image preview dialog to open',
+  );
+  await waitFor(
+    `(() => { const img = document.querySelector('.image-preview-overlay img.image-preview-img'); return !!img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100; })()`,
+    15_000,
+    'the enlarged preview image to decode into real pixels',
   );
   assert.equal(await evalJs(`(() => {
     const dialog = document.querySelector('.image-preview-overlay');
