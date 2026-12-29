@@ -291,13 +291,13 @@ async function attachPngViaUi() {
       window.__visionAttachmentState = 'no-input';
       return true;
     }
-    const bytes = Uint8Array.from(atob(${JSON.stringify(PNG_B64)}), (c) => c.charCodeAt(0));
-    const source = new Blob([bytes], { type: 'image/png' });
-    const sourceUrl = URL.createObjectURL(source);
+    // Use the CSP-approved data:image source directly. Do not route this
+    // fixture through blob: because the production renderer intentionally
+    // keeps blob: out of img-src, script-src and worker-src.
     void (async () => {
       try {
         const image = new Image();
-        image.src = sourceUrl;
+        image.src = 'data:image/png;base64,' + ${JSON.stringify(PNG_B64)};
         await image.decode();
         const canvas = document.createElement('canvas');
         canvas.width = 640;
@@ -326,8 +326,6 @@ async function attachPngViaUi() {
       } catch (error) {
         window.__visionAttachmentState =
           'error:' + (error?.name ?? 'Error') + ':' + (error?.message ?? String(error));
-      } finally {
-        URL.revokeObjectURL(sourceUrl);
       }
     })();
     return true;
