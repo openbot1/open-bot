@@ -662,7 +662,7 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
   })()`), true, 'making both the thumbnail opener and Composer unavailable');
   await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await waitFor(
-    `!document.querySelector('.image-preview-overlay') && document.activeElement?.dataset.testid === 'chat-preview-focus-fallback'`,
+    `!document.querySelector('.image-preview-overlay') && document.activeElement?.dataset.testid === 'chat-workbench'`,
     15_000,
     'unavailable thumbnail and Composer fall back to the persistent ChatView container',
   );
