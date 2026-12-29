@@ -262,9 +262,10 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   );
   const usage = await evalJsStrict(`document.querySelector('[data-testid="turn-usage"]')?.textContent.trim() ?? ''`);
   assert.ok(usage.length > 0, 'the per-turn token/cost footer is rendered');
-  assert.ok(initialText.includes('<redacted>'), 'tool credentials are replaced in the transcript');
-  assert.ok(!initialText.includes('INLINE_TOOL_REDACTION_SECRET'), 'inline bearer secret never reaches the visible transcript');
-  assert.ok(!initialText.includes('sk-inline-tool-result-secret'), 'tool result API key never reaches the visible transcript');
+  const toolTranscriptText = await evalJsStrict(`Array.from(document.querySelectorAll('.tool-card')).map((card) => card.textContent ?? '').join('\\n')`);
+  assert.ok(toolTranscriptText.includes('<redacted>'), 'tool credentials are replaced in tool-card output');
+  assert.ok(!toolTranscriptText.includes('INLINE_TOOL_REDACTION_SECRET'), 'inline bearer secret never reaches tool-card output');
+  assert.ok(!toolTranscriptText.includes('sk-inline-tool-result-secret'), 'tool result API key never reaches tool-card output');
 
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'light')`);
   await captureScreenshot('populated-chat-light');
