@@ -15,6 +15,7 @@
  * the filter restores the full feed.
  */
 import { useMemo, useState } from 'react';
+import { redactToolEventValue } from '../toolEventRedaction';
 import type { AgUiFeedItem } from './aguiFeed';
 import { summarizeAgUiFeed } from './aguiFeed';
 import GenerativeUi, { type GenerativeUiRequestView } from './GenerativeUi';
@@ -104,23 +105,23 @@ function FeedRow({ item, onAnswerComponent }: { item: AgUiFeedItem; onAnswerComp
   return (
     <li>
       <div>
-        <strong>{item.title}</strong>
+        <strong>{String(redactToolEventValue(item.title))}</strong>
         {item.kind === 'run' ? <span> · {runStatusLabel(t, item.runStatus)}</span> : null}
         {item.kind === 'tool' ? <span> · {toolStatusLabel(t, item.toolStatus)}</span> : null}
         {item.kind === 'activity' && item.progress !== undefined ? (
           <span> · {Math.round(item.progress * 100)}%</span>
         ) : null}
       </div>
-      {item.detail ? <p>{item.detail}</p> : null}
-      {item.kind === 'text' && item.text ? <p>{item.text}</p> : null}
+      {item.detail ? <p>{String(redactToolEventValue(item.detail))}</p> : null}
+      {item.kind === 'text' && item.text ? <p>{String(redactToolEventValue(item.text))}</p> : null}
       {item.kind === 'tool' && item.argKeys && item.argKeys.length > 0 ? (
         <p>
           {t('agui.feed.args')}: {item.argKeys.join(', ')}
         </p>
       ) : null}
-      {item.kind === 'tool' && item.outputPreview ? <p>{item.outputPreview}</p> : null}
+      {item.kind === 'tool' && item.outputPreview ? <p>{String(redactToolEventValue(item.outputPreview))}</p> : null}
       {item.kind === 'state' && item.state ? (
-        <pre>{JSON.stringify(item.state, null, 2)}</pre>
+        <pre>{JSON.stringify(redactToolEventValue(item.state), null, 2)}</pre>
       ) : null}
       <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleTimeString()}</time>
     </li>
