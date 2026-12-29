@@ -821,6 +821,8 @@
   "chat.attachmentTruncated": "（已截断：仅包含前 {taken} 个——原文件共 {total} 个。）",
   "chat.autoApprove": "自动批准工具",
   "chat.closeImagePreview": "关闭图片预览",
+  "chat.copiedOutput": "已复制",
+  "chat.copyOutput": "复制输出",
   "chat.defaultModel": "默认模型",
   "chat.dropFilesHere": "将文件拖到此处以附加",
   "chat.elapsedSeconds": "{seconds} 秒",
