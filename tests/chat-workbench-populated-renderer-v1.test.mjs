@@ -263,7 +263,8 @@ test('renderer: populated chat and tool cards remain readable, responsive and re
   const usage = await evalJsStrict(`document.querySelector('[data-testid="turn-usage"]')?.textContent.trim() ?? ''`);
   assert.ok(usage.length > 0, 'the per-turn token/cost footer is rendered');
   const toolTranscriptText = await evalJsStrict(`Array.from(document.querySelectorAll('.tool-card')).map((card) => card.textContent ?? '').join('\\n')`);
-  assert.ok(toolTranscriptText.includes('<redacted>'), 'tool credentials are replaced in tool-card output');
+  assert.ok(toolTranscriptText.includes('src/auth/middleware.ts'), 'tool arguments remain readable after redaction');
+  assert.ok(toolTranscriptText.includes('Read 84 lines from the authentication middleware.'), 'safe tool result summary remains readable');
   assert.ok(!toolTranscriptText.includes('INLINE_TOOL_REDACTION_SECRET'), 'inline bearer secret never reaches tool-card output');
   assert.ok(!toolTranscriptText.includes('sk-inline-tool-result-secret'), 'tool result API key never reaches tool-card output');
 
