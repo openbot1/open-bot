@@ -277,8 +277,11 @@ test('vision renderer: ChatView renders thumbnails + preview modal and never log
   assert.match(view, /event\.key !== 'Tab'/);
   assert.match(view, /focusable\.length === 0/);
   assert.match(view, /document\.addEventListener\('keydown', handlePreviewKeyDown\)/);
-  assert.match(view, /previousFocus\?\.isConnected/);
+  assert.match(view, /activeBotIdRef\.current === previewOwnerBotId && canRestoreFocus\(previousFocus\)/);
   assert.match(view, /previousFocus\.focus\(\)/);
+  assert.match(view, /element\.isConnected/);
+  assert.match(view, /element\.getClientRects\(\)\.length > 0/);
+  assert.match(view, /getComputedStyle\(element\)\.visibility === 'visible'/);
   assert.match(view, /onSend\(text, vision\.length > 0 \? vision : undefined\)/);
   assert.match(view, /data:\$\{att\.mimeType\};base64,\$\{att\.data\}/);
   assert.doesNotMatch(view, /console\.log\(/);
