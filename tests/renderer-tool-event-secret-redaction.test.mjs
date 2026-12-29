@@ -176,7 +176,11 @@ test('ChatView applies display redaction to both tool arguments and tool results
     source.includes('const safeResult = ev.result === undefined ? undefined : redactToolEventValue(ev.result)'),
     'tool results are redacted before display in either inline or shared-copy form',
   );
-  assert.ok(source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)"));
+  assert.ok(
+    source.includes("typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2)") ||
+    (source.includes('const safeResultText = safeResult === undefined') && source.includes('JSON.stringify(safeResult, null, 2)')) ,
+    'tool result display serializes only the already-redacted value, inline or shared with a copy control',
+  );
 });
 
 
