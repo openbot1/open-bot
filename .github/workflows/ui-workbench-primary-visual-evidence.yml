@@ -7,6 +7,7 @@ on:
       - "apps/desktop/src/renderer/App.tsx"
       - "apps/desktop/src/renderer/components/Sidebar.tsx"
       - "apps/desktop/src/renderer/components/ChatView.tsx"
+      - "apps/desktop/src/renderer/components/CommandPalette.tsx"
       - "apps/desktop/src/renderer/components/PlanView.tsx"
       - "apps/desktop/src/renderer/components/PlanView.css"
       - "apps/desktop/src/renderer/components/AutomationsView.tsx"
@@ -125,7 +126,10 @@ jobs:
             "primary-computers-mobile-390x844.png"
             "primary-automations-mobile-390x844.png"
             "primary-memory-mobile-390x844.png"
-            "primary-settings-mobile-390x844.png"
+            "primary-settings-mobile-390x844.png",
+            "model-picker-chat-desktop-1440x900.png",
+            "model-picker-chat-mobile-390x844.png",
+            "model-picker-palette-desktop-1440x900.png"
             "workbench-main.json"
           )
           for file in "${files[@]}"; do
@@ -141,7 +145,7 @@ jobs:
           const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
           const actual = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           if (manifest.revision !== actual) throw new Error(`workbench evidence revision mismatch: manifest=${manifest.revision ?? 'missing'} checkout=${actual}`);
-          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' || manifest.primaryRouteEvidence?.length !== 14 || manifest.memoryGroupEvidence?.length !== 8) throw new Error('workbench manifest is missing the real-Electron seven-route and four-area Memory desktop/phone matrix');
+          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol' || manifest.primaryRouteEvidence?.length !== 14 || manifest.memoryGroupEvidence?.length !== 8 || manifest.modelPickerEvidence?.length !== 3) throw new Error('workbench manifest is missing the real-Electron seven-route, four-area Memory and Model Picker focus/viewport evidence matrix');
           console.log('Verified exact-head workbench evidence:', actual);
           NODE
       - name: Upload full-screen workbench evidence
