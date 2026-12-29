@@ -1949,7 +1949,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call),
             null,
             2,
-          );
+          ) ?? '{}';
           const argumentsCopyState =
             toolOutputCopyStatus?.toolId === ev.id && toolOutputCopyStatus.section === 'arguments'
               ? toolOutputCopyStatus.result
@@ -1982,7 +1982,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               <section className="tool-card-output" aria-label={t('chat.toolArguments')}>
                 <div className="tool-card-output-heading-row">
                   <h4 className="tool-card-output-heading">{t('chat.toolArguments')}</h4>
-                  <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+                  <span className="tool-card-live-status" role="status" aria-live="polite" aria-atomic="true">
                     {argumentsCopyState ? argumentCopyLabel : ''}
                   </span>
                   <button
@@ -2011,7 +2011,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                 <section className="tool-card-output tool-card-result" aria-label={t('chat.toolResult')}>
                   <div className="tool-card-output-heading-row">
                     <h4 className="tool-card-output-heading">{t('chat.toolResult')}</h4>
-                    <span className="chat-sr-only" role="status" aria-live="polite" aria-atomic="true">
+                    <span className="tool-card-live-status" role="status" aria-live="polite" aria-atomic="true">
                       {resultCopyState ? resultCopyLabel : ''}
                     </span>
                     <button
