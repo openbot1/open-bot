@@ -581,6 +581,20 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
       document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent === 'test.png';
   })()`), true, 'preview dialog exposes modal semantics and image name');
   assert.equal(await evalJs(`document.activeElement?.dataset.testid`), 'image-preview-close', 'initial focus moves to Close');
+  // A child control that already handled Tab retains keyboard ownership.
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('.image-preview-overlay');
+    const close = dialog?.querySelector('[data-testid="image-preview-close"]');
+    if (!dialog || !close) return false;
+    close.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') event.preventDefault();
+    }, { once: true });
+    close.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    const dispatched = close.dispatchEvent(event);
+    return !dispatched && event.defaultPrevented && dialog.isConnected && document.activeElement === close;
+  })()`), true, 'a nested keyboard owner can consume Tab before the image preview boundary');
+
   if (process.env.VISION_PREVIEW_EVIDENCE === '1') {
     const revision = process.env.VISION_PREVIEW_EVIDENCE_HEAD_SHA;
     assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'visual evidence must identify the exact PR head');
