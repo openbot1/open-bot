@@ -100,7 +100,7 @@ export default function McpTasksView({ onBack }: Props) {
       await window.openBot.cancelMcpTask(task.workspaceDir, task.key);
       await refresh();
     } catch (err) {
-      setError(t('mcpTasks.cancelFailed', { message: (err as Error).message }));
+      setError(t('mcpTasks.cancelFailed', { message: String(redactToolEventValue((err as Error).message)) }));
     } finally {
       setBusyKey(null);
     }
