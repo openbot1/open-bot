@@ -135,6 +135,7 @@ async function launchHarness() {
     '<meta charset="utf-8">',
     '<title>A2A task result copy acceptance</title>',
     '<link rel="stylesheet" href="./styles.css">',
+    '<link rel="stylesheet" href="./bundle.css">',
     '<div id="root"></div>',
     '<script src="./bundle.js"></script>',
   ].join('\n'), 'utf8');
@@ -297,6 +298,7 @@ test.after(async () => {
     }
     if (screenshots.length > 0) {
       const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
+      if (process.env.A2A_COPY_EVIDENCE_HEAD_SHA) assert.equal(revision, process.env.A2A_COPY_EVIDENCE_HEAD_SHA, 'manifest is bound to the exact workflow head');
       fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
       fs.writeFileSync(path.join(ARTIFACT_DIR, 'manifest.json'), JSON.stringify({
         revision,
