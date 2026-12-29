@@ -14,6 +14,7 @@ test('MCP Tasks results and errors are redacted before display in both task view
     assert.ok(source.includes('const safeResult = redactToolEventValue(result);'));
     assert.ok(source.includes('JSON.stringify(safeResult, null, 2)'));
     assert.ok(source.includes('String(redactToolEventValue(task.error))'));
+    assert.ok(source.includes('String(redactToolEventValue((err as Error).message))'));
     assert.ok(!source.includes('JSON.stringify(result, null, 2)'));
     assert.ok(!source.includes("{ message: task.error }"));
   }
