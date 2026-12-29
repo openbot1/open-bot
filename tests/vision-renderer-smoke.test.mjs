@@ -629,14 +629,14 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     }, null, 2) + '\n');
   }
   assert.equal(await evalJs(`(() => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     return document.activeElement?.dataset.testid;
   })()`), 'image-preview-close', 'Tab stays inside the one-control dialog');
   assert.equal(await evalJs(`(() => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     return document.activeElement?.dataset.testid;
   })()`), 'image-preview-close', 'Shift+Tab stays inside the one-control dialog');
-  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await evalJs(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await waitFor(
     `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
     15_000,
@@ -660,7 +660,7 @@ test('smoke vision preview focus: modal accessibility does not depend on Ollama 
     composer.disabled = true;
     return opener.disabled && composer.disabled;
   })()`), true, 'making both the thumbnail opener and Composer unavailable');
-  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await evalJs(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await waitFor(
     `!document.querySelector('.image-preview-overlay') && document.activeElement?.dataset.testid === 'chat-workbench'`,
     15_000,
