@@ -35,7 +35,7 @@ test('Linux CI preserves system tools and generates deterministic two-page PDF f
   assert.match(install, /bwrap-userns-ok/);
   assert.match(install, /--unshare-pid/);
   assert.match(install, /AppArmor unprivileged user namespace restriction/);
-  assert.doesNotMatch(install, /kernel\\.apparmor_restrict_unprivileged_userns=0/);
+  assert.doesNotMatch(install, /kernel\.apparmor_restrict_unprivileged_userns=0/);
   assert.doesNotMatch(install, /sudo apt-get update/);
   assert.doesNotMatch(install, /sudo apt-get install/);
   assert.match(install, /trap restore_apt_sources EXIT/);
