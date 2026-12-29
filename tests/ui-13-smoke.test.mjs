@@ -665,18 +665,25 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   );
   assert.equal(await dispatchKey('[data-testid="command-palette-input"]', 'Enter'), true, 'Enter on the bot row');
   await waitFor(`!!document.querySelector('.chat-input textarea')`, 15_000, 'chat to show again');
-  const openBotDelete = () => evalJsStrict(`(() => {
-    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
-    const details = row?.querySelector('details.workspace-agent-actions');
-    const menu = details?.querySelector('summary[data-testid="bot-actions"]');
-    if (!row || !details || !menu) return false;
-    if (!details.open) menu.click();
-    const button = row.querySelector('button[title="Xoá bot"]');
-    if (!button) return false;
-    button.focus();
-    button.click();
-    return true;
-  })()`);
+  const openBotDelete = async () => {
+    assert.equal(
+      await cdp.ensureFocus(),
+      true,
+      'the Electron workbench has OS focus before opening delete confirmation',
+    );
+    return evalJsStrict(`(() => {
+      const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+      const details = row?.querySelector('details.workspace-agent-actions');
+      const menu = details?.querySelector('summary[data-testid="bot-actions"]');
+      if (!row || !details || !menu) return false;
+      if (!details.open) menu.click();
+      const button = row.querySelector('button[title="Xoá bot"]');
+      if (!button) return false;
+      button.focus();
+      button.click();
+      return true;
+    })()`);
+  };
   assert.equal(await openBotDelete(), true, 'clicking the bot delete button');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open');
   const modalText = await evalJsStrict(`document.querySelector('[data-testid="delete-bot-modal"]')?.textContent ?? ''`);
