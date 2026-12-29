@@ -178,7 +178,7 @@ export default function McpAppsViewer({ app, onClose, onNotify, onToolCall, onGe
           <ul>
             {app.warnings.map((w) => (
               <li key={w.code}>
-                <code>{w.code}</code>: {w.message}
+                <code>{w.code}</code>: {String(redactToolEventValue(w.message))}
               </li>
             ))}
           </ul>
