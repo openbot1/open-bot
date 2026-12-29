@@ -33,7 +33,16 @@ test('approval cards render unique alert context and a controlled JSON editor di
     const makeApproval = (callId, overrides = {}) => ({
       botId: 'bot-a',
       callId,
-      call: { id: callId, name: 'read_file', args: { path: '/tmp/report.txt' } },
+      call: {
+        id: callId,
+        name: 'read_file',
+        args: {
+          path: '/tmp/report.txt',
+          api_key: 'SSR_SECRET_API_KEY',
+          nested: { sessionId: 'SSR_SECRET_SESSION_ID' },
+          diagnostic: 'client_secret=SSR_SECRET_INLINE',
+        },
+      },
       ...overrides,
     });
     const html = renderToStaticMarkup(React.createElement(
@@ -93,6 +102,10 @@ test('approval cards render unique alert context and a controlled JSON editor di
 
     assert.match(html, /The agent needs to inspect a report\./);
     assert.match(html, /Reads a local document/);
+    for (const secret of ['SSR_SECRET_API_KEY', 'SSR_SECRET_SESSION_ID', 'SSR_SECRET_INLINE']) {
+      assert.ok(!html.includes(secret), 'approval markup leaked raw secret: ' + secret);
+    }
+    assert.ok(html.includes('&lt;redacted&gt;'), 'hidden JSON editor contains redaction placeholders');
   } finally {
     await server.close();
   }
@@ -110,6 +123,6 @@ test('JSON validation remains associated with the editor and approval payloads a
   assert.ok(source.includes('onRespond(approval.callId, true)'));
   assert.ok(source.includes('onRespond(approval.callId, true, undefined, true)'));
   assert.ok(source.includes('onRespond(approval.callId, false)'));
-  assert.ok(source.includes('onRespond(approval.callId, true, parsed as Record<string, unknown>)'));
+  assert.ok(source.includes('onRespond(approval.callId, true, restoreRedactedApprovalArgs(parsed, callArgs) as Record<string, unknown>)'));
   assert.ok(source.includes("throw new Error('args must be a JSON object')"));
 });
