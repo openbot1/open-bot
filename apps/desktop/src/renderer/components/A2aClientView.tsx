@@ -7,11 +7,13 @@
  * card before saving). The bot's `a2a_send` tool can only call agents
  * on this list — the bot cannot add unknown agents by itself.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } from '../types';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import A2aNetworkSettings from './A2aNetworkSettings';
+import { copyTextToClipboard } from './clipboard';
+import './A2aClientView.css';
 
 interface Props {
   onBack: () => void;
@@ -35,6 +37,8 @@ export default function A2aClientView({ onBack }: Props) {
   // v0.97: Agent Card verification results, keyed by agent baseUrl.
   const [verifyResults, setVerifyResults] = useState<Record<string, A2aCardVerificationView>>({});
   const [verifyingUrl, setVerifyingUrl] = useState<string | null>(null);
+  const [taskResultCopyState, setTaskResultCopyState] = useState<{ taskId: string; text: string; result: 'copied' | 'failed' } | null>(null);
+  const taskResultCopyRequestRef = useRef(0);
 
   const load = async () => {
     setLoading(true);
@@ -89,6 +93,8 @@ export default function A2aClientView({ onBack }: Props) {
       if (selectedUrl === agent.baseUrl) {
         setSelectedUrl(null);
         setResult(null);
+        taskResultCopyRequestRef.current += 1;
+        setTaskResultCopyState(null);
       }
       setNotice(t('a2a.removedOk', { name: agent.name }));
     } catch (e) {
@@ -102,6 +108,8 @@ export default function A2aClientView({ onBack }: Props) {
     setError('');
     setNotice('');
     setResult(null);
+    taskResultCopyRequestRef.current += 1;
+    setTaskResultCopyState(null);
     try {
       setResult(await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim()));
     } catch (e) {
@@ -110,6 +118,25 @@ export default function A2aClientView({ onBack }: Props) {
       setSending(false);
     }
   };
+
+  const copyTaskResult = async (taskId: string, text: string) => {
+    const requestId = ++taskResultCopyRequestRef.current;
+    setTaskResultCopyState(null);
+    try {
+      const copied = await copyTextToClipboard(text);
+      if (requestId !== taskResultCopyRequestRef.current) return;
+      setTaskResultCopyState({ taskId, text, result: copied ? 'copied' : 'failed' });
+    } catch {
+      if (requestId !== taskResultCopyRequestRef.current) return;
+      setTaskResultCopyState({ taskId, text, result: 'failed' });
+    }
+  };
+
+  const displayedTaskResult = result ? result.text || t('a2a.emptyResult') : '';
+  const taskResultCopyStatus =
+    result && taskResultCopyState?.taskId === result.taskId && taskResultCopyState.text === displayedTaskResult
+      ? t(taskResultCopyState.result === 'copied' ? 'a2a.copiedResult' : 'a2a.copyFailed')
+      : '';
 
   // v0.97: verify an agent's card (protocol version + Ed25519
   // signature) without trusting it. The result stays on the card so
@@ -251,13 +278,33 @@ export default function A2aClientView({ onBack }: Props) {
             {sending ? t('a2a.sending') : t('a2a.sendButton')}
           </button>
           {result && (
-            <div style={{ marginTop: 12 }}>
-              <p>
-                <strong>{t('a2a.resultState', { state: result.state })}</strong>
-                {' '}({result.taskId})
-              </p>
-              <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{result.text || t('a2a.emptyResult')}</pre>
-            </div>
+            <section className="a2a-task-result" data-testid="a2a-task-result">
+              <div className="a2a-task-result__header">
+                <p>
+                  <strong>{t('a2a.resultState', { state: result.state })}</strong>
+                  {' '}<span>({result.taskId})</span>
+                </p>
+                <button
+                  type="button"
+                  className="btn secondary a2a-task-result__copy"
+                  data-testid="a2a-copy-task-result"
+                  aria-label={t('a2a.copyResult')}
+                  onClick={() => void copyTaskResult(result.taskId, displayedTaskResult)}
+                >
+                  {t('a2a.copyResult')}
+                </button>
+              </div>
+              <span
+                className="a2a-task-result__status"
+                data-testid="a2a-copy-task-result-status"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                {taskResultCopyStatus}
+              </span>
+              <pre className="a2a-task-result__content">{displayedTaskResult}</pre>
+            </section>
           )}
         </div>
       )}
