@@ -2352,3 +2352,10 @@ progress::-moz-progress-bar { background: var(--accent); }
   .approval .ask-user-response-row { flex-wrap: wrap; }
   .approval .ask-user-response-field { flex: 1 1 100%; min-width: 0; }
 }
+
+
+/* Budget meter motion follows the user's operating-system accessibility preference. */
+.budget-meter-segment { transition: width 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+  .budget-meter-segment { transition: none; }
+}
