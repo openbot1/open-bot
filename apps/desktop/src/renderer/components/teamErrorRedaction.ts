@@ -1,4 +1,5 @@
-import { redactDisplayValue } from './displayValueRedaction';
+import { REDACTED_DISPLAY_VALUE, redactDisplayValue } from './displayValueRedaction';
+export { REDACTED_DISPLAY_VALUE, redactDisplayValue };
 
 /** Normalize Team workspace failures at the display boundary only. */
 export function safeTeamErrorMessage(error: unknown, fallback: string): string {

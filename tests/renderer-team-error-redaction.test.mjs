@@ -1,11 +1,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import {
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+
+const helperBuild = await build({
+  entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/teamErrorRedaction.ts', import.meta.url))],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const helperUrl = `data:text/javascript;base64,${Buffer.from(helperBuild.outputFiles[0].contents).toString('base64')}`;
+const {
   REDACTED_DISPLAY_VALUE,
   redactDisplayValue,
-} from '../apps/desktop/src/renderer/components/displayValueRedaction.ts';
-import { safeTeamErrorMessage } from '../apps/desktop/src/renderer/components/teamErrorRedaction.ts';
+  safeTeamErrorMessage,
+} = await import(helperUrl);
 
 const source = readFileSync(
   new URL('../apps/desktop/src/renderer/components/TeamView.tsx', import.meta.url),
