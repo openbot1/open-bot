@@ -247,7 +247,7 @@ function FormCard({
                 <option value="">{t('agui.genui.selectOption')}</option>
                 {(field.options ?? []).map((option) => (
                   <option key={option} value={option}>
-                    {displayString(option)}
+                    {displayString(option, field.name)}
                   </option>
                 ))}
               </select>
