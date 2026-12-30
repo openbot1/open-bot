@@ -1,0 +1,86 @@
+name: A2A task-result copy real Electron acceptance
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/A2aClientView.tsx"
+      - "apps/desktop/src/renderer/components/A2aClientView.css"
+      - "apps/desktop/src/renderer/components/clipboard.ts"
+      - "apps/desktop/src/renderer/i18n/locales/*.json"
+      - "tests/fixtures/a2a-task-result-copy-harness.tsx"
+      - "tests/a2a-task-result-copy-electron.test.mjs"
+      - ".github/workflows/a2a-task-result-copy-electron.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a2a-task-result-copy-electron-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  a2a-task-result-copy:
+    name: exact-head task-result copy and focus in real Electron
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup Node.js 24.24.0
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Build production renderer
+        run: |
+          npm run version:check
+          npm run build
+      - name: Capture A2A task-result copy states in real Electron
+        env:
+          A2A_COPY_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/a2a-task-result-copy-electron.test.mjs
+      - name: Verify exact-head desktop and phone evidence
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          dir="artifacts/ui-acceptance/a2a-task-result-copy"
+          test -s "$dir/a2a-task-result-copy-desktop-1280x850.png"
+          test -s "$dir/a2a-task-result-copy-mobile-390x844.png"
+          test -s "$dir/manifest.json"
+          node - "$dir/manifest.json" "$EXPECTED_HEAD" <<'NODE'
+          const fs = require('node:fs');
+          const [file, expected] = process.argv.slice(2);
+          const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (manifest.revision !== expected) throw new Error('A2A task-result screenshot revision mismatch');
+          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('A2A task-result evidence was not captured in real Electron');
+          if (manifest.screenshots?.length !== 2) throw new Error('desktop/mobile screenshot matrix is incomplete');
+          for (const key of ['clipboardSuccess', 'selectionFallbackSuccess', 'clipboardFailureAnnouncement', 'staleCompletionIgnored', 'focusRestoredAfterFallback']) {
+            if (manifest.interactions?.[key] !== true) throw new Error('A2A copy interaction not proven: ' + key);
+          }
+          console.log('Verified exact-head A2A task-result evidence:', expected);
+          NODE
+      - name: Upload A2A task-result screenshots and manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a2a-task-result-copy-real-electron-evidence
+          path: artifacts/ui-acceptance/a2a-task-result-copy/*
+          if-no-files-found: error
+          retention-days: 14
