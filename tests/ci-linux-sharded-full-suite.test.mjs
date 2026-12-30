@@ -25,6 +25,8 @@ function createAptRestoreHarness(options = {}) {
   mkdirSync(sourceDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(apparmorDir, { recursive: true });
+  const apparmorProfileSource = join(root, 'bwrap-userns-restrict-source');
+  writeFileSync(apparmorProfileSource, '# isolated package-provided bwrap profile\\n');
 
   const sourceOne = join(sourceDir, 'microsoft-one.list');
   const sourceTwo = join(sourceDir, 'microsoft-two.list');
@@ -102,6 +104,8 @@ function createAptRestoreHarness(options = {}) {
     env: {
       APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
       APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
+      OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE: apparmorProfileSource,
+      OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
     },
     run() {
       return spawnSync('bash', [aptSetupScript], {
@@ -117,6 +121,8 @@ function createAptRestoreHarness(options = {}) {
           APT_GET_EXIT_CODE: String(options.aptExitCode ?? 0),
           APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
           APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
+          OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE: apparmorProfileSource,
+          OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
         },
       });
     },
@@ -153,7 +159,9 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(setup.includes('bubblewrap'));
   assert.ok(setup.includes('apparmor-profiles apparmor-utils'));
-  assert.ok(setup.includes('bwrap-userns-restrict'));
+  assert.ok(setup.includes('/usr/share/apparmor/extra-profiles/bwrap-userns-restrict'), 'Ubuntu 24.04 extra-profile location remains supported');
+  assert.ok(setup.includes('/etc/apparmor.d/bwrap-userns-restrict'), 'newer Ubuntu package-installed profile location is supported');
+  assert.match(setup, /if \[\[ "\$bwrap_profile_source" != "\$BWRAP_PROFILE_TARGET" \]\]/, 'an in-place package profile must not be copied onto itself');
   assert.match(setup, /sudo apparmor_parser -r/);
   assert.ok(setup.includes('--unshare-pid'));
   assert.ok(setup.includes('bwrap-userns-ok'));

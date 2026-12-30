@@ -98,17 +98,32 @@ run_apt() {
 run_apt update
 run_apt install --yes --no-install-recommends apparmor-profiles apparmor-utils bubblewrap xdotool imagemagick ffmpeg
 
-# Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor.
-# Load the dedicated restrictive profile for bubblewrap; do not disable the
-# kernel-wide AppArmor userns restriction or grant arbitrary processes userns.
-readonly BWRAP_PROFILE_SOURCE="/usr/share/apparmor/extra-profiles/bwrap-userns-restrict"
-readonly BWRAP_PROFILE_TARGET="/etc/apparmor.d/bwrap-userns-restrict"
-if [[ ! -s "$BWRAP_PROFILE_SOURCE" ]]; then
-  echo "ERROR: AppArmor's bwrap-userns-restrict profile is unavailable at $BWRAP_PROFILE_SOURCE." >&2
+# Ubuntu 24.04 ships this profile as an extra; newer Ubuntu releases
+# install the package-provided profile directly under /etc/apparmor.d.
+# Load only the restrictive Bubblewrap profile; never disable the kernel-wide
+# unprivileged-userns restriction or grant arbitrary processes user namespaces.
+readonly BWRAP_PROFILE_TARGET="${OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET:-/etc/apparmor.d/bwrap-userns-restrict}"
+bwrap_profile_source="${OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE:-}"
+if [[ -z "$bwrap_profile_source" ]]; then
+  for candidate in \
+    /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+    "$BWRAP_PROFILE_TARGET"; do
+    if [[ -s "$candidate" ]]; then
+      bwrap_profile_source="$candidate"
+      break
+    fi
+  done
+fi
+
+if [[ -z "$bwrap_profile_source" || ! -s "$bwrap_profile_source" ]]; then
+  echo "ERROR: AppArmor's bwrap-userns-restrict profile is unavailable in supported Ubuntu package locations." >&2
   exit 1
 fi
+
 command -v apparmor_parser
-sudo install -m 0644 "$BWRAP_PROFILE_SOURCE" "$BWRAP_PROFILE_TARGET"
+if [[ "$bwrap_profile_source" != "$BWRAP_PROFILE_TARGET" ]]; then
+  sudo install -m 0644 "$bwrap_profile_source" "$BWRAP_PROFILE_TARGET"
+fi
 sudo apparmor_parser -r "$BWRAP_PROFILE_TARGET"
 
 apparmor_userns_restrict="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)"
