@@ -283,7 +283,7 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   assert.ok(toolTranscriptText.includes('Read 84 lines from the authentication middleware.'), 'tool result summary remains readable');
 
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'light')`);
-  await captureScreenshot('populated-chat-light');
+  if (process.env.UI_VISUAL_EVIDENCE === '1') await captureScreenshot('populated-chat-light');
 
   assert.equal(await evalJsStrict(`(() => {
     const card = Array.from(document.querySelectorAll('.tool-card')).find((item) => !item.open);
@@ -347,11 +347,11 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   const liveStatus = await evalJsStrict(`document.querySelector('.tool-card-result .tool-card-live-status')?.textContent`);
   assert.equal(liveStatus, 'Không thể sao chép đầu ra.', 'copy failure uses the localized polite live status');
 
-  await captureScreenshot('tool-card-expanded-light');
+  if (process.env.UI_VISUAL_EVIDENCE === '1') await captureScreenshot('tool-card-expanded-light');
 
   await evalJsStrict(`document.documentElement.setAttribute('data-theme', 'dark')`);
   assert.equal(await evalJsStrict(`document.documentElement.getAttribute('data-theme')`), 'dark');
-  await captureScreenshot('populated-chat-dark');
+  if (process.env.UI_VISUAL_EVIDENCE === '1') await captureScreenshot('populated-chat-dark');
 
   await cdpCall('Emulation.setDeviceMetricsOverride', {
     width: 390,
@@ -370,7 +370,7 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   assert.equal(mobileGeometry.documentWidth > mobileGeometry.clientWidth, false, 'the populated chat must not overflow horizontally on mobile');
   assert.ok(mobileGeometry.composerWidth > 0 && mobileGeometry.toolCardWidth > 0);
   // Fenced-code scroll/AX behavior is owned by #552's focused keyboard gate.
-  await captureScreenshot('populated-chat-mobile-dark');
+  if (process.env.UI_VISUAL_EVIDENCE === '1') await captureScreenshot('populated-chat-mobile-dark');
   await cdpCall('Emulation.clearDeviceMetricsOverride', {}, 5_000);
 
   const geometry = await evalJsStrict(`(() => {
