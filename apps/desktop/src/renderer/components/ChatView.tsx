@@ -29,6 +29,7 @@ import {
   type BrowserTtsVoice,
 } from '../voice/ttsBrowser';
 import Markdown from './Markdown';
+import { redactToolEventValue } from './toolEventRedaction';
 import ComposerAutocomplete from './ComposerAutocomplete';
 import {
   ATTACHMENT_MAX_FILE_BYTES,
@@ -1973,7 +1974,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             <summary>
               <Icon name="tools" size={13} /> {toolLabel(ev.call)} {ev.done ? (ev.stopped ? t('chat.toolStopped') : t('chat.toolDone')) : t('chat.toolRunning')}
             </summary>
-            <pre>{JSON.stringify(ev.call.args ?? ev.call.arguments ?? ev.call, null, 2)}</pre>
+            <pre>{JSON.stringify(redactToolEventValue(ev.call.args ?? ev.call.arguments ?? ev.call), null, 2)}</pre>
             {(() => {
               const thumb = screenshotThumbnail(ev);
               return thumb ? (
@@ -1985,7 +1986,10 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               ) : null;
             })()}
             {ev.done && ev.result !== undefined && (
-              <pre className="result">{t('chat.toolResult')} {typeof ev.result === 'string' ? ev.result : JSON.stringify(ev.result, null, 2)}</pre>
+              <pre className="result">{t('chat.toolResult')} {(() => {
+                const safeResult = redactToolEventValue(ev.result);
+                return typeof safeResult === 'string' ? safeResult : JSON.stringify(safeResult, null, 2);
+              })()}</pre>
             )}
           </details>
         ))}
