@@ -64,7 +64,7 @@ jobs:
           const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
           if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('Redaction screenshots do not match the PR head');
           if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Redaction evidence is not from Electron');
-          if (evidence.scenarios.length !== 7) throw new Error('Redaction evidence is missing one or more renderer surfaces');
+          if (evidence.scenarios.length !== 8) throw new Error('Redaction evidence is missing one or more renderer surfaces');
           if (evidence.screenshots.length !== 6) throw new Error('Redaction evidence is missing one or more desktop/mobile screenshots');
           console.log('Verified tool/event redaction evidence revision:', evidence.headSha);
           NODE
