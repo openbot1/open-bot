@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import { useT } from '../i18n/useT';
 import Markdown from './Markdown';
+import { redactDisplayValue } from './displayValueRedaction';
 
 interface Props {
   bots: BotConfigLike[];
@@ -129,7 +130,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       setSummaries(await window.openBot.listCanvases(id));
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('canvas.loadError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -155,7 +156,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       setViewing(await window.openBot.getCanvas(effectiveBotId, id));
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('canvas.readError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.readError'))));
       setViewing(null);
     } finally {
       setViewLoading(false);
@@ -179,7 +180,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       await window.openBot.openCanvasInEditor(effectiveBotId, viewing.id);
       setNotice('');
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('canvas.openInEditorError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.openInEditorError'))));
     }
   };
 
@@ -192,7 +193,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
       setNotice(t('canvas.deleted'));
       await load(effectiveBotId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('canvas.deleteError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.deleteError'))));
     }
   };
 
@@ -225,7 +226,15 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
         </label>
       )}
       {loading && <p data-testid="canvas-loading">{t('canvas.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      <div
+        className={error ? 'error' : undefined}
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        data-testid="canvas-error"
+      >
+        {error}
+      </div>
       {notice && <p>{notice}</p>}
 
       {!loading && !error && effectiveBotId && summaries.length === 0 && !viewing && (
