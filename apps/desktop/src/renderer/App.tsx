@@ -676,6 +676,13 @@ export default function App() {
           opener.focus();
           if (document.activeElement === opener) return;
         }
+        if (opener?.dataset.testid === 'chat-model-picker-open') {
+          const currentModelTrigger = document.querySelector<HTMLElement>('[data-testid="chat-model-picker-open"]');
+          if (currentModelTrigger && canRestoreFocus(currentModelTrigger)) {
+            currentModelTrigger.focus();
+            if (document.activeElement === currentModelTrigger) return;
+          }
+        }
         document.querySelector<HTMLElement>('[data-testid="workspace-new-agent"]')?.focus();
       });
     };
