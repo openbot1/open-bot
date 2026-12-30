@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const packagedWorkflow = readFileSync(new URL('../.github/workflows/packaged-electron-runtime-smoke.yml', import.meta.url), 'utf8');
 const setup = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
 const fixtureGenerator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
@@ -247,6 +248,14 @@ test('APT cleanup restores sources but preserves the apt-get exit status', { ski
   } finally {
     harness.cleanup();
   }
+});
+
+test('packaged Electron smoke reruns when Linux dependency setup changes', () => {
+  assert.match(
+    packagedWorkflow.split('jobs:')[0],
+    /- "\\.github\\/scripts\\/install-linux-test-deps\\.sh"/,
+    'the packaged-runtime matrix must rerun when its Linux dependency installer changes',
+  );
 });
 
 test('platform smoke tests remain enabled on Ubuntu, Windows and macOS', () => {
