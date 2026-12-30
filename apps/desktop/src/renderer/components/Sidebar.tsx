@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useModalFocus } from './useModalFocus';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -10,6 +11,46 @@ import {
   type BotMetaMap,
 } from './botManager';
 
+interface ThreadDeleteDialogProps {
+  thread: ThreadView;
+  opener: HTMLElement | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function ThreadDeleteDialog({ thread, opener, onCancel, onConfirm }: ThreadDeleteDialogProps) {
+  const t = useT();
+  const titleId = useId();
+  const messageId = useId();
+  const { dialogRef, focusFallbackOnClose } = useModalFocus({
+    fallbackTestId: 'thread-new',
+    initialFocusTestId: 'thread-delete-cancel',
+    opener,
+    onEscape: onCancel,
+  });
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div ref={dialogRef} className="modal" role="alertdialog" aria-modal="true"
+        aria-labelledby={titleId} aria-describedby={messageId}
+        data-testid="thread-delete-dialog" tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}>
+        <h2 id={titleId}>{t('thread.deleteTitle')}</h2>
+        <p id={messageId}>{t('thread.deleteConfirm', { title: thread.title })}</p>
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+          <button type="button" className="btn secondary" data-testid="thread-delete-cancel" onClick={onCancel}>
+            {t('botForm.cancel')}
+          </button>
+          <button type="button" className="btn danger" data-testid="thread-delete-confirm"
+            onClick={() => { focusFallbackOnClose(); onConfirm(); }}>
+            {t('thread.delete')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
 interface Props {
   activeView: string;
   onOpenChat: () => void;
@@ -17,7 +58,7 @@ interface Props {
   selectedBotId: string | null;
   onSelect: (botId: string) => void;
   onCreate: () => void;
-  onEdit: (bot: BotConfigLike) => void;
+  onEdit: (bot: BotConfigLike, opener: HTMLElement) => void;
   onDelete: (bot: BotConfigLike, opener: HTMLElement) => void;
   onClone: (bot: BotConfigLike) => void;
   onOpenSettings: () => void;
@@ -126,63 +167,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ThreadView | null>(null);
-  const newThreadButtonRef = useRef<HTMLButtonElement | null>(null);
-  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
-  const deleteDialogWasOpenRef = useRef(false);
-  useEffect(() => {
-    if (!deleteTarget) {
-      if (deleteDialogWasOpenRef.current) {
-        if (deleteTriggerRef.current?.isConnected) {
-          deleteTriggerRef.current.focus();
-        } else {
-          newThreadButtonRef.current?.focus();
-        }
-        deleteTriggerRef.current = null;
-        deleteDialogWasOpenRef.current = false;
-      }
-      return undefined;
-    }
-
-    deleteDialogWasOpenRef.current = true;
-    const dialog = deleteDialogRef.current;
-    const getFocusable = () => Array.from(
-      dialog?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ) ?? [],
-    ).filter((element) => element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true');
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setDeleteTarget(null);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-
-      const focusable = getFocusable();
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog?.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && (active === first || !dialog?.contains(active))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (active === last || !dialog?.contains(active))) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    getFocusable()[0]?.focus();
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [deleteTarget]);
+  const deleteThreadOpenerRef = useRef<HTMLElement | null>(null);
   const [toolFilter, setToolFilter] = useState('');
   const navItems = [
     { key: 'dashboard', icon: 'dashboard' as IconName, label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
@@ -420,7 +405,12 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                     <button type="button" title={botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onTogglePin(bot.id); }}>
                       <Icon name="pin" size={14} />{botMeta[bot.id]?.pinned ? t('botMgmt.unpin') : t('botMgmt.pin')}
                     </button>
-                    <button type="button" title={t('sidebar.editBot')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onEdit(bot); }}>
+                    <button type="button" title={t('sidebar.editBot')} onClick={(event) => {
+                      const opener = event.currentTarget;
+                      const disclosure = opener.closest<HTMLDetailsElement>('details.workspace-agent-actions');
+                      if (disclosure) disclosure.open = false;
+                      onEdit(bot, opener);
+                    }}>
                       <Icon name="pencil" size={14} />{t('sidebar.editBot')}
                     </button>
                     <button type="button" title={t('sidebar.cloneBot')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onClone(bot); }}>
@@ -432,7 +422,12 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                     <button type="button" title={t('botMgmt.hide')} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onToggleHide(bot.id); }}>
                       <Icon name="eyeOff" size={14} />{t('botMgmt.hide')}
                     </button>
-                    <button type="button" className="danger" title={t('sidebar.deleteBot')} data-testid="bot-delete-trigger" onClick={(event) => onDelete(bot, event.currentTarget)}>
+                    <button type="button" className="danger" title={t('sidebar.deleteBot')} data-testid="bot-delete-trigger" onClick={(event) => {
+                      const opener = event.currentTarget;
+                      const disclosure = opener.closest<HTMLDetailsElement>('details.workspace-agent-actions');
+                      if (disclosure) disclosure.open = false;
+                      onDelete(bot, opener);
+                    }}>
                       <Icon name="trash" size={14} />{t('sidebar.deleteBot')}
                     </button>
                   </div>
@@ -459,7 +454,6 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           <div className="workspace-section-heading">
             <h2 id="workspace-conversations-heading">{t('workspace.conversations')}</h2>
             <button
-              ref={newThreadButtonRef}
               className="icon-btn-quiet"
               onClick={onCreateThread}
               aria-label={t('thread.new')}
@@ -553,8 +547,13 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
                       className="icon-btn-quiet"
                       title={t('thread.delete')}
                       aria-label={t('thread.delete')}
+                      type="button"
+                      data-testid="thread-delete"
                       onClick={(event) => {
-                        deleteTriggerRef.current = event.currentTarget;
+                        const opener = event.currentTarget;
+                        opener.closest('aside')?.querySelectorAll<HTMLDetailsElement>('details.workspace-agent-actions[open]')
+                          .forEach((disclosure) => { disclosure.open = false; });
+                        deleteThreadOpenerRef.current = opener;
                         setDeleteTarget(thread);
                       }}
                     >
@@ -622,32 +621,16 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
       </footer>
 
       {deleteTarget && (
-        <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
-          <div
-            className="modal"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="workspace-thread-delete-heading"
-            aria-describedby="workspace-thread-delete-description"
-            data-testid="thread-delete-dialog"
-            ref={deleteDialogRef}
-            tabIndex={-1}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 id="workspace-thread-delete-heading">{t('thread.deleteTitle')}</h2>
-            <p id="workspace-thread-delete-description">{t('thread.deleteConfirm', { title: deleteTarget.title })}</p>
-            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" autoFocus onClick={() => setDeleteTarget(null)}>{t('botForm.cancel')}</button>
-              <button className="btn danger" onClick={() => {
-                // The triggering row is removed after deletion; return focus
-                // to the persistent new-thread action when the dialog closes.
-                deleteTriggerRef.current = null;
-                onDeleteThread(deleteTarget.id);
-                setDeleteTarget(null);
-              }}>{t('thread.delete')}</button>
-            </div>
-          </div>
-        </div>
+        <ThreadDeleteDialog
+          thread={deleteTarget}
+          opener={deleteThreadOpenerRef.current}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            const threadId = deleteTarget.id;
+            setDeleteTarget(null);
+            onDeleteThread(threadId);
+          }}
+        />
       )}
     </aside>
   );

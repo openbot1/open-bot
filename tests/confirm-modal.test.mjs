@@ -115,14 +115,24 @@ test('ConfirmModal: in-app modal on the delete-bot pattern, no native dialog', (
   assert.match(modalSrc, /t\('botForm\.cancel'\)/, 'Cancel label comes from i18n');
   assert.match(modalSrc, /onClick=\{onCancel\}/, 'backdrop click cancels');
   assert.match(modalSrc, /e\.stopPropagation\(\)/, 'click inside the modal does not cancel');
-  assert.match(modalSrc, /addEventListener\('keydown', onKey, true\)/, 'Esc listener (capture)');
-  assert.match(modalSrc, /if \(e\.key !== 'Escape'\) return;/, 'only Esc cancels');
+  assert.match(modalSrc, /useModalFocus\(/, 'shared modal hook owns focus and Escape handling');
+  assert.match(modalSrc, /initialFocusTestId: 'confirm-modal-cancel'/, 'safe Cancel receives initial focus');
+  assert.match(modalSrc, /aria-modal="true"/, 'confirmation is modal');
+  assert.match(modalSrc, /aria-labelledby=\{titleId\}/, 'visible title names the alertdialog');
+  assert.match(modalSrc, /aria-describedby=\{messageId\}/, 'visible message describes the alertdialog');
+  assert.match(modalSrc, /autoFocus data-testid="confirm-modal-cancel"/, 'Cancel is the initial safe action');
+  assert.doesNotMatch(modalSrc, /addEventListener\('keydown', onKey, true\)/, 'no competing capture-phase Escape listener');
   assert.ok(!modalSrc.includes('window.confirm('), 'ConfirmModal itself never calls window.confirm');
   assert.ok(!vietnamese.test(modalSrc), 'no hard-coded Vietnamese in ConfirmModal');
   assert.match(modalSrc, /export interface PendingConfirm/, 'shared pending-confirm state type');
   assert.match(modalSrc, /onConfirm: \(\) => void/, 'pending confirm carries the action');
   assert.match(modalSrc, /onCancel\?: \(\) => void/, 'pending confirm may carry a cancel action (L5 dialog 2 = save)');
   assert.match(modalSrc, /danger\?: boolean/, 'pending confirm may override the danger styling');
+  assert.match(modalSrc, /focusFallbackOnConfirm\?: boolean/, 'destructive confirm may select stable fallback focus');
+  assert.match(modalSrc, /fallbackTestId\?: string/, 'the caller may select a view-local fallback');
+  assert.match(modalSrc, /fallbackTestId = 'workspace-new-agent'/, 'other views retain the stable workspace fallback');
+  assert.ok(modalSrc.includes('fallbackTestId,\n    initialFocusTestId:'), 'the selected fallback is passed to the shared focus hook');
+  assert.match(modalSrc, /if \(focusFallbackOnConfirm\) focusFallbackOnClose\(\)/, 'fallback is selected before the destructive callback removes its opener');
 });
 
 test('ConfirmModal: confirm button is danger-styled by default', () => {
