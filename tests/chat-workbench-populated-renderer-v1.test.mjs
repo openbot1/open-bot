@@ -369,46 +369,8 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   assert.equal(mobileGeometry.viewportWidth, 390, 'the harness should exercise the 390px mobile CSS viewport');
   assert.equal(mobileGeometry.documentWidth > mobileGeometry.clientWidth, false, 'the populated chat must not overflow horizontally on mobile');
   assert.ok(mobileGeometry.composerWidth > 0 && mobileGeometry.toolCardWidth > 0);
-  const codeRegion = await evalJsStrict(`(() => {
-    const region = document.querySelector('[data-testid="code-block-scroll-region"]');
-    if (!region) return null;
-    region.focus();
-    return {
-      focused: document.activeElement === region,
-      tabIndex: region.tabIndex,
-      role: region.getAttribute('role'),
-      label: region.getAttribute('aria-label'),
-      overflowX: getComputedStyle(region).overflowX,
-      hasHorizontalOverflow: region.scrollWidth > region.clientWidth
-    };
-  })()`);
-  assert.ok(codeRegion, 'fenced code exposes a named scroll region');
-  assert.equal(codeRegion.focused, true, 'code region receives keyboard focus');
-  assert.equal(codeRegion.tabIndex, 0, 'code region is in the sequential tab order');
-  assert.equal(codeRegion.role, 'region', 'code region is exposed to assistive technology');
-  assert.ok(codeRegion.label?.trim(), 'code region has a localized accessible name');
-  assert.equal(codeRegion.overflowX, 'auto', 'code region keeps its horizontal scroll behavior');
-  assert.equal(codeRegion.hasHorizontalOverflow, true, 'long code remains horizontally scrollable on mobile');
+  // Fenced-code scroll/AX behavior is owned by #552's focused keyboard gate.
   await captureScreenshot('populated-chat-mobile-dark');
-  await cdpCall('Input.dispatchKeyEvent', {
-    type: 'keyDown',
-    key: 'ArrowRight',
-    code: 'ArrowRight',
-    windowsVirtualKeyCode: 39,
-    nativeVirtualKeyCode: 39,
-  }, 5_000);
-  await cdpCall('Input.dispatchKeyEvent', {
-    type: 'keyUp',
-    key: 'ArrowRight',
-    code: 'ArrowRight',
-    windowsVirtualKeyCode: 39,
-    nativeVirtualKeyCode: 39,
-  }, 5_000);
-  await waitFor(
-    `document.querySelector('[data-testid="code-block-scroll-region"]')?.scrollLeft > 0`,
-    2_000,
-    'ArrowRight scrolls the focused fenced-code region',
-  );
   await cdpCall('Emulation.clearDeviceMetricsOverride', {}, 5_000);
 
   const geometry = await evalJsStrict(`(() => {
