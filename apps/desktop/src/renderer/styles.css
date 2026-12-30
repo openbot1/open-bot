@@ -2426,3 +2426,14 @@ progress::-moz-progress-bar { background: var(--accent); }
     outline-color: Highlight;
   }
 }
+
+
+@media (forced-colors: active) {
+  .tool-card-copy {
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+  .tool-card-copy:focus-visible {
+    outline-color: Highlight;
+  }
+}
