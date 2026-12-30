@@ -405,7 +405,7 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
   await waitFor(`document.querySelectorAll('[data-testid="agui-genui-component"]')[1]?.querySelector('select')?.value === 'GENUI_SELECT_OPTION_SECRET_654321'`,
     5_000, 'React state to retain the selected original opaque value');
 
-  const optionSelected = await evalJs(``(() => {
+  const optionSelected = await evalJs(`(() => {
     const card = document.querySelectorAll('[data-testid="agui-genui-component"]')[0];
     const firstOption = card?.querySelector('button');
     if (!firstOption?.textContent.includes('Production')) return false;
