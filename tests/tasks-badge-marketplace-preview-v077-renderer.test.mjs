@@ -534,3 +534,36 @@ test('renderer: marketplace published preview restores focus and has an unavaila
   await evalJs(`window.__previewOpener.disabled = false`);
   assert.equal(await evalJs(`window.__installedBot`), null, 'nothing installed from a closed preview');
 });
+
+
+test('renderer: published install announces success through the same persistently mounted status live region', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMarketplace()`), true, 'mounting marketplace');
+  await waitFor(bodyHas('Bot đã chia sẻ'), 10_000, 'published list to load');
+  assert.equal(
+    await evalJs(`(() => {
+      const status = document.querySelector('[data-testid="agent-marketplace-status"]');
+      if (!status || status.getAttribute('role') !== 'status' || status.getAttribute('aria-live') !== 'polite') return false;
+      if (status.textContent.trim() !== '') return false;
+      window.__marketplaceStatusBeforeInstall = status;
+      return true;
+    })()`),
+    true,
+    'an empty polite status live region is already mounted before an operation',
+  );
+  assert.equal(await evalJs(clickButton('Cài đặt')), true, 'installing the published Marketplace entry');
+  await waitFor(
+    `document.querySelector('[data-testid="agent-marketplace-status"]')?.textContent.includes('Đã cài bot')`,
+    10_000,
+    'successful installation notice to be announced',
+  );
+  assert.equal(
+    await evalJs(`document.querySelector('[data-testid="agent-marketplace-status"]') === window.__marketplaceStatusBeforeInstall`),
+    true,
+    'the same status node remains mounted across the catalogue refresh and notice update',
+  );
+  assert.equal(
+    await evalJs(`(() => { const n = document.querySelector('[data-testid="agent-marketplace-status"]'); return n?.getAttribute('role') === 'status' && n?.getAttribute('aria-live') === 'polite'; })()`),
+    true,
+    'the updated message remains in the polite status live region',
+  );
+});
