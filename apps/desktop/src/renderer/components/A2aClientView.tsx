@@ -38,7 +38,9 @@ export default function A2aClientView({ onBack }: Props) {
   const [verifyResults, setVerifyResults] = useState<Record<string, A2aCardVerificationView>>({});
   const [verifyingUrl, setVerifyingUrl] = useState<string | null>(null);
   const [taskResultCopyState, setTaskResultCopyState] = useState<{ taskId: string; text: string; result: 'copied' | 'failed' } | null>(null);
-  const taskResultCopyRequestRef = useRef(0);
+  const taskResultRequestRef = useRef(0);
+  const selectedUrlRef = useRef(selectedUrl);
+  selectedUrlRef.current = selectedUrl;
 
   const load = async () => {
     setLoading(true);
@@ -56,6 +58,10 @@ export default function A2aClientView({ onBack }: Props) {
     void load();
     // Load once when the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => () => {
+    taskResultRequestRef.current += 1;
   }, []);
 
   const trust = async () => {
@@ -86,14 +92,21 @@ export default function A2aClientView({ onBack }: Props) {
   };
 
   const doRemove = async (agent: TrustedA2aAgentView) => {
+    const removesSelectedAgent = selectedUrlRef.current === agent.baseUrl;
+    if (removesSelectedAgent) {
+      taskResultRequestRef.current += 1;
+      setSending(false);
+      setResult(null);
+      setTaskResultCopyState(null);
+    }
     setError('');
     setNotice('');
     try {
       setAgents(await window.openBot.removeTrustedA2aAgent(agent.baseUrl));
-      if (selectedUrl === agent.baseUrl) {
+      if (selectedUrlRef.current === agent.baseUrl) {
+        selectedUrlRef.current = null;
         setSelectedUrl(null);
         setResult(null);
-        taskResultCopyRequestRef.current += 1;
         setTaskResultCopyState(null);
       }
       setNotice(t('a2a.removedOk', { name: agent.name }));
@@ -104,30 +117,42 @@ export default function A2aClientView({ onBack }: Props) {
 
   const sendTest = async () => {
     if (!selectedUrl || !message.trim() || sending) return;
+    const requestId = ++taskResultRequestRef.current;
     setSending(true);
     setError('');
     setNotice('');
     setResult(null);
-    taskResultCopyRequestRef.current += 1;
     setTaskResultCopyState(null);
     try {
-      setResult(await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim()));
+      const nextResult = await window.openBot.sendToTrustedA2aAgent(selectedUrl, message.trim());
+      if (requestId !== taskResultRequestRef.current) return;
+      setResult(nextResult);
     } catch (e) {
+      if (requestId !== taskResultRequestRef.current) return;
       setError(e instanceof Error ? e.message : t('a2a.loadError'));
     } finally {
-      setSending(false);
+      if (requestId === taskResultRequestRef.current) setSending(false);
     }
   };
 
+  const openTrial = (baseUrl: string): void => {
+    taskResultRequestRef.current += 1;
+    selectedUrlRef.current = baseUrl;
+    setSending(false);
+    setResult(null);
+    setTaskResultCopyState(null);
+    setSelectedUrl(baseUrl);
+  };
+
   const copyTaskResult = async (taskId: string, text: string) => {
-    const requestId = ++taskResultCopyRequestRef.current;
+    const requestId = ++taskResultRequestRef.current;
     setTaskResultCopyState(null);
     try {
       const copied = await copyTextToClipboard(text);
-      if (requestId !== taskResultCopyRequestRef.current) return;
+      if (requestId !== taskResultRequestRef.current) return;
       setTaskResultCopyState({ taskId, text, result: copied ? 'copied' : 'failed' });
     } catch {
-      if (requestId !== taskResultCopyRequestRef.current) return;
+      if (requestId !== taskResultRequestRef.current) return;
       setTaskResultCopyState({ taskId, text, result: 'failed' });
     }
   };
@@ -217,7 +242,7 @@ export default function A2aClientView({ onBack }: Props) {
             <p style={{ margin: '4px 0', color: 'var(--text-dim)', fontSize: 12 }}>
               {t('a2a.trustedAt', { date: new Date(agent.trustedAt).toLocaleString() })}
             </p>
-            <button className="btn secondary" data-testid="a2a-open-trial" onClick={() => setSelectedUrl(agent.baseUrl)}>
+            <button className="btn secondary" data-testid="a2a-open-trial" data-agent-url={agent.baseUrl} onClick={() => openTrial(agent.baseUrl)}>
               {t('a2a.sendTitle')}
             </button>{' '}
             <button

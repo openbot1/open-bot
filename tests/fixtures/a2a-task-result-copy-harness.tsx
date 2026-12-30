@@ -16,6 +16,13 @@ const sampleAgent = {
   trustedAt: '2026-12-18T10:00:00.000Z',
 };
 
+const secondaryAgent = {
+  ...sampleAgent,
+  baseUrl: 'http://127.0.0.1:9002/',
+  url: 'http://127.0.0.1:9002/',
+  name: 'Secondary research peer',
+};
+
 function mountA2aTaskResultCopy(): boolean {
   setLocale('en');
   const target = document.getElementById('root');
@@ -30,7 +37,7 @@ function mountA2aTaskResultCopy(): boolean {
   const api = {
     listTrustedA2aAgents: async () => {
       calls.push({ method: 'listTrustedA2aAgents' });
-      return [sampleAgent];
+      return [sampleAgent, secondaryAgent];
     },
     addTrustedA2aAgent: async (baseUrl: string, token?: string) => {
       calls.push({ method: 'addTrustedA2aAgent', baseUrl, token: token ?? null });
@@ -61,7 +68,7 @@ function mountA2aTaskResultCopy(): boolean {
     sendToTrustedA2aAgent: async (baseUrl: string, message: string) => {
       const taskNumber = nextTaskNumber++;
       calls.push({ method: 'sendToTrustedA2aAgent', baseUrl, message, taskNumber });
-      return {
+      const taskResult = {
         taskId: 'task-copy-evidence-' + taskNumber,
         state: 'completed',
         text: taskNumber === 1
@@ -69,6 +76,13 @@ function mountA2aTaskResultCopy(): boolean {
           : 'Updated A2A task result.',
         artifacts: [],
       };
+      if (message === 'deferred A2A trial') {
+        return new Promise<typeof taskResult>((resolve) => {
+          (window as unknown as { __resolveDeferredA2aSend?: () => void }).__resolveDeferredA2aSend =
+            () => resolve(taskResult);
+        });
+      }
+      return taskResult;
     },
     getA2aNetworkPolicy: async () => ({
       allowExternal: false,

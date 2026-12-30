@@ -15,21 +15,40 @@ test('A2A copy action receives exactly the text rendered in the task-result pane
 });
 
 test('task-result copy status is polite and is scoped to the matching task and text', () => {
-  assert.ok(view.includes('taskResultCopyRequestRef = useRef(0)'));
-  assert.ok(view.includes('if (requestId !== taskResultCopyRequestRef.current) return'));
+  assert.ok(view.includes('taskResultRequestRef = useRef(0)'));
+  assert.ok(view.includes('if (requestId !== taskResultRequestRef.current) return'));
   assert.ok(view.includes('taskResultCopyState?.taskId === result.taskId'));
   assert.ok(view.includes('taskResultCopyState.text === displayedTaskResult'));
   assert.match(view, /role="status"\s+aria-live="polite"\s+aria-atomic="true"/);
   assert.ok(view.includes('data-testid="a2a-copy-task-result-status"'));
 });
 
-test('starting a new A2A send invalidates in-flight copy feedback', () => {
+test('starting a new A2A send invalidates in-flight copy feedback and ignores stale send responses', () => {
   const sendStart = view.indexOf('const sendTest = async');
-  const sendEnd = view.indexOf('const copyTaskResult = async', sendStart);
-  assert.ok(sendStart >= 0 && sendEnd > sendStart, 'send and copy handlers exist');
+  const sendEnd = view.indexOf('const openTrial =', sendStart);
+  assert.ok(sendStart >= 0 && sendEnd > sendStart, 'send handler exists');
   const sendHandler = view.slice(sendStart, sendEnd);
-  assert.ok(sendHandler.includes('taskResultCopyRequestRef.current += 1;'));
+  assert.ok(sendHandler.includes('const requestId = ++taskResultRequestRef.current;'));
+  assert.ok(sendHandler.includes('if (requestId !== taskResultRequestRef.current) return;'));
+  assert.ok(sendHandler.includes('if (requestId === taskResultRequestRef.current) setSending(false);'));
   assert.ok(sendHandler.includes('setTaskResultCopyState(null);'));
+});
+
+test('switching A2A trial agents clears the old result and invalidates pending copy/send completions', () => {
+  const start = view.indexOf('const openTrial =');
+  const end = view.indexOf('const copyTaskResult =', start);
+  assert.ok(start >= 0 && end > start, 'trial selector lifecycle exists');
+  const handler = view.slice(start, end);
+  assert.ok(handler.includes('taskResultRequestRef.current += 1;'));
+  assert.ok(handler.includes('selectedUrlRef.current = baseUrl;'));
+  assert.ok(handler.includes('setSending(false);'));
+  assert.ok(handler.includes('setResult(null);'));
+  assert.ok(handler.includes('setTaskResultCopyState(null);'));
+  assert.ok(view.includes('data-agent-url={agent.baseUrl} onClick={() => openTrial(agent.baseUrl)}'));
+});
+
+test('unmount invalidates pending clipboard/send completion state updates', () => {
+  assert.ok(view.includes('useEffect(() => () => {\n    taskResultRequestRef.current += 1;\n  }, []);'));
 });
 
 test('clipboard helper has a selection fallback and restores the prior keyboard focus', () => {

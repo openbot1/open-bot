@@ -34,6 +34,8 @@ const interactions = {
   selectionFallbackSuccess: false,
   clipboardFailureAnnouncement: false,
   staleCompletionIgnored: false,
+  staleAgentSwitchIgnored: false,
+  staleSendCompletionIgnored: false,
   focusRestoredAfterFallback: false,
 };
 
@@ -373,4 +375,28 @@ test('A2A task-result copy preserves exact text, fallback focus and responsive l
   const staleStatus = await evalJs('document.querySelector("[data-testid=a2a-copy-task-result-status]")?.textContent?.trim() ?? ""');
   assert.equal(staleStatus, '', 'stale clipboard completion cannot announce success for a replaced result');
   interactions.staleCompletionIgnored = true;
+
+  // Switching agents must invalidate a pending clipboard completion and remove
+  // the old result before another peer's trial is shown.
+  await evalJs('window.__pendingClipboardResolve = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => new Promise((resolve) => { window.__pendingClipboardResolve = resolve; }) } }); document.execCommand = () => false;');
+  await evalJs('document.querySelector("[data-testid=a2a-copy-task-result]")?.click()');
+  await waitFor('typeof window.__pendingClipboardResolve === "function"', 2_000, 'clipboard completion before agent switch');
+  assert.equal(await click('[data-testid="a2a-open-trial"][data-agent-url="http://127.0.0.1:9002/"]'), true);
+  await waitFor('document.querySelector("[data-testid=a2a-task-result]") === null', 2_000, 'old agent result cleared');
+  await evalJs('window.__pendingClipboardResolve()');
+  await sleep(200);
+  assert.equal(await evalJs('document.querySelector("[data-testid=a2a-copy-task-result-status]") === null'), true, 'old copy completion cannot announce under another agent');
+  interactions.staleAgentSwitchIgnored = true;
+
+  // A slow send from one peer must not populate the trial panel after the user
+  // selects another peer while the request is still pending.
+  assert.equal(await setInputValue('[data-testid="a2a-trial-message"]', 'deferred A2A trial'), true);
+  assert.equal(await click('[data-testid="a2a-send-trial"]'), true);
+  await waitFor('typeof window.__resolveDeferredA2aSend === "function"', 2_000, 'deferred A2A send');
+  assert.equal(await click('[data-testid="a2a-open-trial"][data-agent-url="http://127.0.0.1:9001/"]'), true);
+  assert.equal(await evalJs('document.querySelector("[data-testid=a2a-send-trial]")?.disabled'), false, 'changing agent releases the old sending state');
+  await evalJs('window.__resolveDeferredA2aSend()');
+  await sleep(200);
+  assert.equal(await evalJs('document.querySelector("[data-testid=a2a-task-result]") === null'), true, 'stale send response cannot populate a different agent trial');
+  interactions.staleSendCompletionIgnored = true;
 });
