@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useT } from '../i18n/useT';
 import { highlightCode, parseMarkdown, type MdBlock, type MdInline } from './markdownParser';
 
 /**
@@ -77,6 +78,7 @@ function BlockNodes({ blocks }: { blocks: MdBlock[] }) {
 }
 
 function Block({ block }: { block: MdBlock }) {
+  const t = useT();
   switch (block.kind) {
     case 'heading': {
       const cls = block.depth === 1 ? 'md-h1' : block.depth === 2 ? 'md-h2' : 'md-h3';
@@ -111,7 +113,12 @@ function Block({ block }: { block: MdBlock }) {
       return (
         <div className="md-code">
           <div className="md-code-head">{block.lang || 'code'}</div>
-          <pre>
+          <pre
+            data-testid="code-block-scroll-region"
+            role="region"
+            aria-label={t('chat.codeBlockRegion')}
+            tabIndex={0}
+          >
             <code>
               {spans.map((span, i) =>
                 span.cls ? (
