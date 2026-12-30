@@ -417,7 +417,7 @@ export default function CommandPalette({
               <div key={group.id} role="group" aria-label={group.title}>
                 <div className="palette-group" aria-hidden="true">{group.title}</div>
                 {rows.map(({ item, index }) => (
-                  <button key={item.key} id={`command-palette-option-${index}`} type="button"
+                  <button key={item.key} id={`command-palette-option-${index}`} data-testid={item.key === 'action:switch-model' ? 'command-palette-switch-model' : undefined} type="button"
                     role="option" tabIndex={-1} aria-selected={index === active}
                     className={`palette-item${index === active ? ' active' : ''}`}
                     onMouseDown={(event) => event.preventDefault()}
