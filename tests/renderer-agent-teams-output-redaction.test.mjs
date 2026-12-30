@@ -37,6 +37,8 @@ test('AG-UI Activity Feed sanitizes displayed text and structured state', () => 
   assert.ok(feed.includes('String(redactToolEventValue(item.detail))'));
   assert.ok(feed.includes('String(redactToolEventValue(item.text))'));
   assert.ok(feed.includes('String(redactToolEventValue(item.outputPreview))'));
+  assert.ok(feed.includes("item.argKeys.map((key) => String(redactToolEventValue(key, key))).join(', ')"));
+  assert.ok(!feed.includes("item.argKeys.join(', ')"), 'argument keys must not bypass display redaction');
   assert.ok(feed.includes('JSON.stringify(redactToolEventValue(item.state), null, 2)'));
   assert.ok(!feed.includes('<p>{item.outputPreview}</p>'));
   assert.ok(feed.includes('item.title,') && feed.includes('item.outputPreview ??'));

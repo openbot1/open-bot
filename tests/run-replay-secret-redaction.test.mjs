@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import ts from 'typescript';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 
 const source = readFileSync(
   new URL('../apps/desktop/src/renderer/components/RunReplayView.tsx', import.meta.url),
@@ -11,10 +12,15 @@ const helperSource = readFileSync(
   new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url),
   'utf8',
 );
-const compiled = ts.transpileModule(helperSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const helperUrl = 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
+const helperBundle = await build({
+  entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url))],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const helperUrl = 'data:text/javascript;base64,' + Buffer.from(helperBundle.outputFiles[0].contents).toString('base64');
 const { redactRunReplayValue, REDACTED_RUN_REPLAY_VALUE } = await import(helperUrl);
 
 test('Run Replay redacts structured credentials without mutating persisted event data', () => {

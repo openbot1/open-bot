@@ -496,4 +496,29 @@
 @media (prefers-reduced-motion: reduce) {
   .automation-live-run-row__indicator { animation: none; }
 }
+/* Keep the polite loading announcer in the accessibility tree without changing layout. */
+.automation-status-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
+
+/* Persistent polite status region for Automations load transitions. */
+.automation-status-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

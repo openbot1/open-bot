@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const packagedWorkflow = readFileSync(new URL('../.github/workflows/packaged-electron-runtime-smoke.yml', import.meta.url), 'utf8');
 const setup = readFileSync(new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url), 'utf8');
 const generate = readFileSync(new URL('../.github/scripts/generate-office-test-fixtures.sh', import.meta.url), 'utf8');
 const fixtureGenerator = readFileSync(new URL('../tests/fixtures/gen-office-v087.py', import.meta.url), 'utf8');
@@ -21,8 +22,12 @@ function createAptRestoreHarness(options = {}) {
   const sourceDir = join(root, 'sources.list.d');
   const binDir = join(root, 'bin');
   const moveLog = join(root, 'sudo-mv.log');
+  const apparmorDir = join(root, 'apparmor.d');
   mkdirSync(sourceDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
+  mkdirSync(apparmorDir, { recursive: true });
+  const apparmorProfileSource = join(root, 'bwrap-userns-restrict-source');
+  writeFileSync(apparmorProfileSource, '# isolated package-provided bwrap profile\\n');
 
   const sourceOne = join(sourceDir, 'microsoft-one.list');
   const sourceTwo = join(sourceDir, 'microsoft-two.list');
@@ -43,6 +48,18 @@ function createAptRestoreHarness(options = {}) {
     '  fi',
     '  exec /bin/mv "$2" "$3"',
     'fi',
+    'if [[ "$1" == "install" ]]; then',
+    '  args=("$@")',
+    '  last_index=$((${#args[@]} - 1))',
+    '  args[$last_index]="$APPARMOR_TEST_PROFILE_TARGET"',
+    '  exec /usr/bin/install "${args[@]:1}"',
+    'fi',
+    'if [[ "$1" == "apparmor_parser" ]]; then',
+    '  args=("$@")',
+    '  last_index=$((${#args[@]} - 1))',
+    '  args[$last_index]="$APPARMOR_TEST_PROFILE_TARGET"',
+    '  exec "${args[0]}" "${args[@]:1}"',
+    'fi',
     'if [[ "$1" == "apt-get" ]]; then exit "$APT_GET_EXIT_CODE"; fi',
     'echo "unexpected sudo command: $*" >&2',
     'exit 99',
@@ -50,9 +67,32 @@ function createAptRestoreHarness(options = {}) {
   writeFileSync(sudoPath, sudoScript);
   chmodSync(sudoPath, 0o755);
 
-  for (const command of ['xdotool', 'import', 'ffmpeg', 'bwrap']) {
+  const parserShim = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    '[[ "$1" == "-r" && -s "$2" ]] || exit 91',
+    'printf "%s\\n" "$2" >> "$APPARMOR_PARSER_CALLS"',
+  ].join('\n');
+  const bwrapShim = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'workspace=""',
+    'while (($#)); do',
+    '  case "$1" in',
+    '    --chdir) workspace="$2"; shift 2 ;;',
+    '    *) shift ;;',
+    '  esac',
+    'done',
+    '[[ -n "$workspace" && -d "$workspace" ]] || exit 92',
+    'printf "bwrap-userns-ok\\n%s\\n" "$workspace"',
+  ].join('\n');
+  for (const [command, contents] of [
+    ['apparmor_parser', parserShim],
+    ['bwrap', bwrapShim],
+    ...['xdotool', 'import', 'ffmpeg'].map(command => [command, '#!/bin/sh\nexit 0\n']),
+  ]) {
     const shim = join(binDir, command);
-    writeFileSync(shim, '#!/bin/sh\nexit 0\n');
+    writeFileSync(shim, contents + '\n');
     chmodSync(shim, 0o755);
   }
 
@@ -62,6 +102,12 @@ function createAptRestoreHarness(options = {}) {
     sourceTwo,
     unrelated,
     moveLog,
+    env: {
+      APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
+      APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
+      OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE: apparmorProfileSource,
+      OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
+    },
     run() {
       return spawnSync('bash', [aptSetupScript], {
         cwd: repoRoot,
@@ -74,6 +120,10 @@ function createAptRestoreHarness(options = {}) {
           SUDO_MV_LOG: moveLog,
           FAIL_RESTORE_PATH: options.failRestore ? sourceTwo : '',
           APT_GET_EXIT_CODE: String(options.aptExitCode ?? 0),
+          APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
+          APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
+          OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE: apparmorProfileSource,
+          OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
         },
       });
     },
@@ -84,7 +134,8 @@ function createAptRestoreHarness(options = {}) {
 }
 
 test('authoritative full suite uses eight Linux-only file shards with a 330-minute cap', () => {
-  assert.match(fullSuite, /runs-on: ubuntu-latest/);
+  assert.match(fullSuite, /runs-on: ubuntu-24\.04/);
+  assert.match(fullSuite, /name: build \+ typecheck \+ test \(ubuntu-24\.04, shard \$\{\{ matrix\.shard \}\}\/8\)/);
   assert.match(fullSuite, /shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
   assert.match(fullSuite, /timeout-minutes: 330/);
   assert.match(fullSuite, /fail-fast: false/);
@@ -108,6 +159,15 @@ test('Linux full-suite command keeps spec output and adds file-level progress di
   assert.ok(generate.includes('Pillow==13.0.0'));
   assert.ok(generate.includes('reportlab==5.2.0'));
   assert.ok(setup.includes('bubblewrap'));
+  assert.ok(setup.includes('apparmor-profiles apparmor-utils'));
+  assert.ok(setup.includes('/usr/share/apparmor/extra-profiles/bwrap-userns-restrict'), 'Ubuntu 24.04 extra-profile location remains supported');
+  assert.ok(setup.includes('/etc/apparmor.d/bwrap-userns-restrict'), 'newer Ubuntu package-installed profile location is supported');
+  assert.match(setup, /if \[\[ "\$bwrap_profile_source" != "\$BWRAP_PROFILE_TARGET" \]\]/, 'an in-place package profile must not be copied onto itself');
+  assert.match(setup, /sudo apparmor_parser -r/);
+  assert.ok(setup.includes('--unshare-pid'));
+  assert.ok(setup.includes('bwrap-userns-ok'));
+  assert.match(setup, /AppArmor unprivileged user namespace restriction/);
+  assert.doesNotMatch(setup, /kernel\.apparmor_restrict_unprivileged_userns=0/);
   assert.match(setup, /command -v bwrap/);
   assert.ok(setup.includes('packages.microsoft.com'));
   assert.ok(setup.includes("-print | sort"), 'selected Microsoft source order is deterministic');
@@ -152,6 +212,8 @@ test('APT cleanup restores every source after one restore fails and keeps the ba
     const result = harness.run();
     const output = (result.stdout || '') + '\n' + (result.stderr || '');
     assert.equal(result.status, 1, output);
+    assert.equal(existsSync(harness.env.APPARMOR_TEST_PROFILE_TARGET), true, 'profile install stays in isolated test dir');
+    assert.equal(readFileSync(harness.env.APPARMOR_PARSER_CALLS, 'utf8').trim(), harness.env.APPARMOR_TEST_PROFILE_TARGET);
     assert.equal(existsSync(harness.sourceOne), true, 'the later restore must still run');
     assert.equal(existsSync(harness.sourceTwo), false, 'the failed source must remain in its backup');
     assert.equal(existsSync(harness.unrelated), true, 'unrelated sources must remain untouched');
@@ -186,6 +248,14 @@ test('APT cleanup restores sources but preserves the apt-get exit status', { ski
   } finally {
     harness.cleanup();
   }
+});
+
+test('packaged Electron smoke reruns when Linux dependency setup changes', () => {
+  const triggerPaths = packagedWorkflow.slice(0, packagedWorkflow.indexOf('jobs:'));
+  assert.ok(
+    triggerPaths.includes('      - ".github/scripts/install-linux-test-deps.sh"'),
+    'the packaged-runtime matrix must rerun when its Linux dependency installer changes',
+  );
 });
 
 test('platform smoke tests remain enabled on Ubuntu, Windows and macOS', () => {

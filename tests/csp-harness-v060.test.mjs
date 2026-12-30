@@ -5,8 +5,9 @@
  * `worker-src 'self'` tường minh (trước đây không có directive này nên
  * worker rơi về fallback `script-src 'self'` — cùng mức cho phép, nhưng
  * để mặc định thì một lần nới `script-src` sau này sẽ vô tình nới cả
- * worker). KHÔNG blob:/data: — AudioWorklet vẫn theo `script-src`
- * (đã sửa v0.55: worklet load từ file asset `?url`, không blob).
+ * worker). `img-src 'self' data:` chỉ mở data URI cho ảnh đính kèm;
+ * AudioWorklet vẫn theo `script-src 'self'` (file asset `?url`), còn
+ * script/worker không nhận data: và mọi directive vẫn từ chối blob:.
  * `worker-src blob:` là cách sửa SAI đã bác ở v0.55 (không cứu được
  * AudioWorklet), `script-src blob:` thì nới lỏng chung — cả hai đều
  * không được xuất hiện.
@@ -42,17 +43,20 @@ function read(file) {
 // (a) CSP worker-src
 // ---------------------------------------------------------------------------
 
-test('csp-v060: meta CSP có worker-src self tường minh, không blob:/data:', () => {
+test('csp-v060: CSP cho data:image ở img-src nhưng giữ script/worker self-only', () => {
   const html = read(INDEX_HTML);
   const m = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   assert.ok(m, 'index.html phải có meta CSP');
   const csp = m[1];
   assert.match(csp, /(?:^|;\s*)worker-src 'self'(?:;|$)/, `CSP phải có worker-src 'self' — nhận ${csp}`);
-  assert.match(csp, /script-src 'self'/, 'script-src vẫn là self (AudioWorklet theo directive này)');
+  assert.match(csp, /script-src 'self'/, 'script-src vẫn self-only (AudioWorklet dùng file asset)');
+  assert.match(csp, /img-src 'self' data:/, 'inline attachment previews may load as data images');
+  assert.match(csp, /worker-src 'self'/, 'workers remain self-only');
   assert.ok(!csp.includes('blob:'), `CSP không được chứa blob: — nhận ${csp}`);
-  assert.ok(!csp.includes('data:'), `CSP không được chứa data: — nhận ${csp}`);
-  assert.ok(!/worker-src[^;]*blob:/.test(csp), 'worker-src không được chứa blob:');
-  assert.ok(!/script-src[^;]*blob:/.test(csp), 'script-src không được chứa blob: (không nới lỏng chung)');
+  assert.ok(!/script-src[^;]*data:/.test(csp), 'script-src must not allow data:');
+  assert.ok(!/worker-src[^;]*data:/.test(csp), 'worker-src must not allow data:');
+  assert.ok(!/script-src[^;]*blob:/.test(csp), 'script-src must not allow blob:');
+  assert.ok(!/worker-src[^;]*blob:/.test(csp), 'worker-src must not allow blob:');
 });
 
 // ---------------------------------------------------------------------------
