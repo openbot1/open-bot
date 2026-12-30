@@ -11,8 +11,8 @@
  * lỏng chung; `worker-src blob:` thì không cứu được worklet).
  *
  * Test này khóa 3 điểm ở mức source (không cần chạy app):
- *  1. CSP meta không cho blob:/data: trong script-src (và không có
- *     worker-src blob: trá hình).
+ *  1. CSP meta chỉ cho data: ở img-src để render image attachments;
+ *     script-src/worker-src self-only, không blob:.
  *  2. ChatView không còn tạo blob URL cho worklet, mà import file
  *     bằng `?url`.
  *  3. Vite không inline asset nhỏ thành data: URL (data: cũng bị
@@ -36,15 +36,17 @@ function read(file) {
   return fs.readFileSync(file, 'utf8');
 }
 
-test('csp-worklet: meta CSP giữ script-src self, không blob:/data:/worker-src', () => {
+test('csp-worklet: data image allowed only in img-src; script and worker stay self-only', () => {
   const html = read(INDEX_HTML);
   const m = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   assert.ok(m, 'index.html phải có meta CSP');
   const csp = m[1];
-  assert.match(csp, /script-src 'self'/, 'script-src vẫn là self');
-  assert.ok(!csp.includes('blob:'), `CSP không được chứa blob: — nhận ${csp}`);
-  assert.ok(!csp.includes('data:'), `CSP không được chứa data: — nhận ${csp}`);
-  assert.ok(!/worker-src[^;]*blob:/.test(csp), 'worker-src (nếu có) không được chứa blob:');
+  assert.match(csp, /script-src 'self'/, 'script-src stays self-only');
+  assert.match(csp, /img-src 'self' data:/, 'only image data URLs are permitted for inline attachments');
+  assert.match(csp, /worker-src 'self'/, 'worker-src stays self-only');
+  assert.ok(!csp.includes('blob:'), `CSP must not contain blob: — received ${csp}`);
+  assert.ok(!/script-src[^;]*data:/.test(csp), 'script-src must not permit data:');
+  assert.ok(!/worker-src[^;]*data:/.test(csp), 'worker-src must not permit data:');
 });
 
 test('csp-worklet: ChatView load worklet từ file (?url), không tạo blob URL', () => {

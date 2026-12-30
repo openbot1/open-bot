@@ -24,6 +24,9 @@
       emit (`?url`, xem ChatView) — cùng origin `'self'` nên CSP
       này đủ, không cần nới gì thêm.
       v0.60: thêm `worker-src 'self'` tường minh (không blob:/data:).
+      v0.121: khai báo `img-src 'self' data:` tường minh để ảnh đính kèm
+      (data:image/*;base64) được preview trong Chat. `data:` chỉ mở cho
+      ảnh; script-src và worker-src vẫn chỉ là 'self', blob: vẫn bị chặn.
       Trước đây không có directive này nên dedicated/shared worker
       rơi về `script-src 'self'` theo fallback — cùng mức cho phép,
       nhưng để mặc định fallback thì một lần nới `script-src` sau
@@ -34,7 +37,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; worker-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
     <title>Open Bot</title>
   </head>
