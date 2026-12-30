@@ -369,7 +369,7 @@ test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener',
     return document.activeElement === items[items.length - 1];
   })()`);
   assert.equal(reverseWrap, true, 'Shift+Tab from the first visible control wraps to the last');
-  await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await evalJs("document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
   assert.equal(await evalJs("!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape closes the modal');
   assert.equal(await evalJs("document.activeElement?.id === 'template-modal-opener'"), true, 'focus returns to the opener');
 });
@@ -399,7 +399,7 @@ test('renderer: nested delete confirmation owns Escape and restores focus to Del
     return document.activeElement === items[items.length - 1];
   })()`);
   assert.equal(nestedReverseWrap, true, 'Shift+Tab wraps inside the nested alertdialog');
-  await evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await evalJs("document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
   await waitFor("!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to close');
   assert.equal(await evalJs("!!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape must leave the parent template dialog open');
   assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-delete'"), true, 'focus returns to the delete trigger');
@@ -429,14 +429,14 @@ test('renderer: nested confirmation falls back to the parent when Delete becomes
   await waitFor(`!!document.querySelector('[role="alertdialog"]')`, 10000, 'nested confirmation to appear');
   await waitFor(`document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'`, 10000, 'focus to enter nested confirmation');
   assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="template-delete"]'); if (!b) return false; b.disabled = true; return true; })()`), true, 'disable the still-connected Delete opener');
-  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await evalJs(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await waitFor(`!document.querySelector('[role="alertdialog"]') && document.activeElement?.dataset.testid === 'template-plugin-modal'`, 10000, 'focus to fall back to the parent template dialog');
 });
 
 test('renderer: disabled outer opener falls back to the persistent app shell', { skip: !hasDisplay }, async () => {
   await mountModal('loaded');
   await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"]')`, 10000, 'template modal to open');
-  assert.equal(await evalJs(`(() => { const opener = document.getElementById('template-modal-opener'); if (!opener) return false; opener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disable the launch control and close the modal');
+  assert.equal(await evalJs(`(() => { const opener = document.getElementById('template-modal-opener'); if (!opener) return false; opener.disabled = true; document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disable the launch control and close the modal');
   await waitFor(`!document.querySelector('[data-testid="template-plugin-modal"]') && document.activeElement?.classList.contains('app-body')`, 10000, 'focus to move to the persistent app shell');
 });
 
