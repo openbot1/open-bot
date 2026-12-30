@@ -298,6 +298,8 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   );
   const expandedText = await evalJsStrict('document.querySelector(".chat-body").textContent');
   assert.ok(expandedText.includes('Read 84 lines from the authentication middleware.'), 'tool result details are readable after expansion');
+  assert.equal(expandedText.includes('CHAT_COPY_ARGUMENT_SECRET_DO_NOT_LEAK'), false, 'raw argument credential is absent from the rendered tool card');
+  assert.equal(expandedText.includes('CHAT_COPY_RESULT_SECRET_DO_NOT_LEAK'), false, 'raw result credential is absent from the rendered tool card');
 
   const clipboardInstalled = await evalJsStrict(`(() => {
     window.__clipboardWrites = [];
@@ -320,6 +322,8 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   await evalJsStrict(`document.querySelector('${copyArgumentsButton}').click()`);
   await waitFor('window.__clipboardWrites.length === 1', 5_000, 'redacted tool arguments copied to clipboard');
   const copiedArguments = await evalJsStrict('window.__clipboardWrites[0]');
+  const visibleArguments = await evalJsStrict(`document.querySelector('.tool-card-output:not(.tool-card-result) pre')?.textContent ?? ''`);
+  assert.equal(copiedArguments, visibleArguments, 'clipboard receives the exact safe text shown in the arguments panel');
   assert.ok(copiedArguments.includes('<redacted>'), 'copied arguments retain the visible redaction marker');
   assert.ok(copiedArguments.includes('src/auth/middleware.ts'), 'ordinary argument values remain copyable');
   assert.equal(copiedArguments.includes('CHAT_COPY_ARGUMENT_SECRET_DO_NOT_LEAK'), false, 'raw credential-shaped argument never reaches clipboard');
@@ -330,6 +334,8 @@ test('renderer: populated chat and tool cards remain readable and responsive', {
   await evalJsStrict(`document.querySelector('${copyResultButton}').click()`);
   await waitFor('window.__clipboardWrites.length === 2', 5_000, 'redacted tool result copied to clipboard');
   const copiedResult = await evalJsStrict('window.__clipboardWrites[1]');
+  const visibleResult = await evalJsStrict(`document.querySelector('.tool-card-result pre')?.textContent ?? ''`);
+  assert.equal(copiedResult, visibleResult, 'clipboard receives the exact safe text shown in the result panel');
   assert.ok(copiedResult.includes('<redacted>'), 'copied result retains the visible redaction marker');
   assert.ok(copiedResult.includes('Read 84 lines from the authentication middleware.'), 'ordinary result text remains copyable');
   assert.equal(copiedResult.includes('CHAT_COPY_RESULT_SECRET_DO_NOT_LEAK'), false, 'raw credential-shaped result never reaches clipboard');

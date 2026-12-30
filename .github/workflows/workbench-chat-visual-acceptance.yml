@@ -67,7 +67,7 @@ jobs:
         env:
           UI_VISUAL_EVIDENCE: "1"
           UI_POPULATED_CHAT_EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: xvfb-run -a node --test tests/workbench-chat-visual-acceptance-v1.test.mjs tests/chat-workbench-populated-renderer-v1.test.mjs
+        run: xvfb-run -a node --test --test-concurrency=1 tests/workbench-chat-visual-acceptance-v1.test.mjs tests/chat-workbench-populated-renderer-v1.test.mjs
       - name: Verify every desktop and phone capture plus manifest
         if: always()
         env:
