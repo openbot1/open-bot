@@ -9,6 +9,8 @@ on:
       - "apps/desktop/src/renderer/components/Sidebar.tsx"
       - "apps/desktop/src/renderer/styles.css"
       - "tests/workbench-chat-visual-acceptance-v1.test.mjs"
+      - "tests/chat-workbench-populated-renderer-v1.test.mjs"
+      - "tests/fixtures/chat-workbench-populated-v120-harness.tsx"
       - ".github/workflows/workbench-chat-visual-acceptance.yml"
 
 permissions:
@@ -61,12 +63,15 @@ jobs:
           command -v xvfb-run
           command -v Xvfb
           xvfb-run -a sh -c 'test -n "$DISPLAY"'
-      - name: Exercise primary workbench and capture full-screen Chat evidence
+      - name: Exercise populated ChatView, redacted copy actions, and full-screen Chat evidence
         env:
           UI_VISUAL_EVIDENCE: "1"
-        run: xvfb-run -a node --test tests/workbench-chat-visual-acceptance-v1.test.mjs
+          UI_POPULATED_CHAT_EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/workbench-chat-visual-acceptance-v1.test.mjs tests/chat-workbench-populated-renderer-v1.test.mjs
       - name: Verify every desktop and phone capture plus manifest
         if: always()
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           directory="artifacts/ui-acceptance/workbench-chat"
@@ -80,6 +85,11 @@ jobs:
             "workbench-chat-mobile-collapsed-390x844.png" \
             "workbench-chat-mobile-expanded-390x844.png" \
             "workbench-chat-mobile-inspector-390x844.png" \
+            "populated-chat-light.png" \
+            "tool-card-expanded-light.png" \
+            "populated-chat-dark.png" \
+            "populated-chat-mobile-dark.png" \
+            "chat-workbench-populated-manifest.json" \
             "workbench-chat-accessibility-tree.json" \
             "workbench-chat-manifest.json"
           do
@@ -88,6 +98,15 @@ jobs:
               exit 1
             }
           done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const manifest = JSON.parse(fs.readFileSync('artifacts/ui-acceptance/workbench-chat/chat-workbench-populated-manifest.json', 'utf8'));
+          if (manifest.headSha !== process.env.EXPECTED_HEAD) throw new Error('Populated Chat evidence does not match exact PR head');
+          if (manifest.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Populated Chat evidence is not real Electron');
+          const required = ['populated-chat-light.png', 'tool-card-expanded-light.png', 'populated-chat-dark.png', 'populated-chat-mobile-dark.png'];
+          for (const image of required) if (!manifest.screenshots.some((entry) => entry.filename === image)) throw new Error('Missing populated Chat screenshot: ' + image);
+          console.log('Verified populated Chat exact-head clipboard evidence:', manifest.headSha);
+          NODE
       - name: Upload full-screen Chat screenshots and interaction manifest
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
