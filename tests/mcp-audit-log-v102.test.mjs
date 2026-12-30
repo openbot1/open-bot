@@ -11,6 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as crypto from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
@@ -19,6 +20,7 @@ import {
   auditMcpCall,
   redactMcpSecrets,
   summarizeMcpResult,
+  MCP_AUDIT_LOG_VERSION,
   MCP_AUDIT_REDACTED,
 } from '../packages/core/dist/mcp/auditLog.js';
 
@@ -90,6 +92,134 @@ test('record + query: filters by method/tool/outcome/caller/time/text, newest fi
   assert.deepEqual([...seqs].sort((a, b) => a - b), [1, 2, 3, 4]);
 });
 
+test('record: errorMessage credentials are redacted before audit storage and file export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'G'.repeat(36);
+  const errorMessage =
+    'Request failed: Authorization: Bearer AUDIT_BEARER_SECRET api_key="AUDIT_API_KEY_SECRET" token='
+    + providerToken;
+  const entry = record(log, { outcome: 'error', errorMessage });
+
+  assert.ok(entry.errorMessage.includes(MCP_AUDIT_REDACTED));
+  for (const secret of ['AUDIT_BEARER_SECRET', 'AUDIT_API_KEY_SECRET', providerToken]) {
+    assert.ok(!entry.errorMessage.includes(secret), 'credential leaked in audit errorMessage: ' + secret);
+    assert.ok(!log.exportJsonLines().includes(secret), 'credential leaked in audit export: ' + secret);
+  }
+});
+
+
+test('record: free-form args use shared credential sanitization before storage and export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'A'.repeat(36);
+  const sessionToken = 'OPAQUE_AWS_SESSION_TOKEN_MATERIAL';
+  const args = {
+    command: `curl --header "AWS_SESSION_TOKEN=${sessionToken}" && echo ${providerToken}`,
+    signature: 'INLINE_SIGNATURE_SECRET',
+    sig: 'INLINE_SIG_SECRET',
+    design: 'visible design metadata',
+    visible: 'ordinary argument',
+  };
+
+  const entry = record(log, { outcome: 'ok', args });
+  const serializedArgs = JSON.stringify(entry.args);
+  const exported = log.exportJsonLines();
+
+  for (const secret of [sessionToken, providerToken, 'INLINE_SIGNATURE_SECRET', 'INLINE_SIG_SECRET']) {
+    assert.ok(!serializedArgs.includes(secret), 'credential leaked in audit args: ' + secret);
+    assert.ok(!exported.includes(secret), 'credential leaked in audit export: ' + secret);
+  }
+  assert.ok(serializedArgs.includes(MCP_AUDIT_REDACTED));
+  assert.equal(entry.args.signature, MCP_AUDIT_REDACTED);
+  assert.equal(entry.args.sig, MCP_AUDIT_REDACTED);
+  assert.equal(entry.args.design, 'visible design metadata');
+  assert.equal(entry.args.visible, 'ordinary argument');
+});
+
+
+test('record: resource URI credentials are redacted before audit storage and file export', () => {
+  const log = new McpAuditLog();
+  const sessionToken = 'URI_AWS_SESSION_TOKEN_SECRET';
+  const resourceUri = `https://mcp.example/resource?AWS_SESSION_TOKEN=${sessionToken}&view=summary`;
+
+  const entry = record(log, { outcome: 'ok', resourceUri });
+  assert.ok(entry.resourceUri.includes(MCP_AUDIT_REDACTED));
+  assert.ok(!entry.resourceUri.includes(sessionToken));
+  assert.ok(!log.exportJsonLines().includes(sessionToken));
+  assert.ok(entry.resourceUri.includes('view=summary'));
+});
+
+
+test('record: MCP session IDs are stored as stable SHA-256 fingerprints, not raw IDs', () => {
+  const log = new McpAuditLog();
+  const sessionId = 'OPAQUE_MCP_SESSION_IDENTIFIER_SECRET';
+
+  const first = record(log, { sessionId });
+  const second = record(log, { sessionId });
+
+  assert.match(first.sessionId, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(MCP_AUDIT_LOG_VERSION, 2);
+  assert.equal(first.version, MCP_AUDIT_LOG_VERSION, 'new fingerprint semantics are explicitly versioned');
+  assert.equal(first.sessionId, second.sessionId, 'the fingerprint keeps same-session audit correlation');
+  assert.ok(!log.exportJsonLines().includes(sessionId), 'raw session identifier must not reach audit export');
+});
+
+
+test('record: free-form audit metadata is sanitized without losing ordinary identifiers', () => {
+  const log = new McpAuditLog();
+  const secrets = [
+    'SERVER_METADATA_SECRET',
+    'TOOL_METADATA_SECRET',
+    'PROMPT_METADATA_SECRET',
+    'CALLER_METADATA_SECRET',
+    'REQUEST_METADATA_SECRET',
+  ];
+  const entry = record(log, {
+    server: `mcp-server GITHUB_TOKEN=${secrets[0]}`,
+    method: 'tools/call',
+    tool: `read TOKEN=${secrets[1]}`,
+    promptName: `summarize API_KEY=${secrets[2]}`,
+    caller: `desktop CLIENT_SECRET=${secrets[3]}`,
+    requestId: `request TOKEN=${secrets[4]}`,
+  });
+  const exported = log.exportJsonLines();
+  for (const secret of secrets) {
+    assert.ok(!JSON.stringify(entry).includes(secret), 'credential leaked in audit metadata: ' + secret);
+    assert.ok(!exported.includes(secret), 'credential leaked in audit export metadata: ' + secret);
+  }
+  assert.ok(entry.server.includes('mcp-server'));
+  assert.equal(entry.method, 'tools/call');
+  assert.ok(entry.tool.includes('read'));
+  assert.ok(entry.promptName.includes('summarize'));
+  assert.ok(entry.caller.includes('desktop'));
+  assert.ok(entry.requestId.includes('request'));
+  const numeric = record(log, { requestId: 42 });
+  assert.equal(numeric.requestId, 42, 'numeric request IDs retain their type and value');
+});
+
+test('audit result summaries redact provider credentials before storage and export', () => {
+  const log = new McpAuditLog();
+  const providerToken = 'ghp_' + 'R'.repeat(36);
+  const rawSummary =
+    'Provider output Authorization: Bearer SUMMARY_BEARER_SECRET api_key="SUMMARY_API_KEY_SECRET" token='
+    + providerToken;
+
+  const stored = record(log, { outcome: 'error', resultSummary: rawSummary });
+  for (const secret of ['SUMMARY_BEARER_SECRET', 'SUMMARY_API_KEY_SECRET', providerToken]) {
+    assert.ok(!stored.resultSummary.includes(secret), 'credential leaked in resultSummary: ' + secret);
+    assert.ok(!log.exportJsonLines().includes(secret), 'credential leaked in exported audit: ' + secret);
+  }
+  assert.ok(stored.resultSummary.includes(MCP_AUDIT_REDACTED));
+
+  const generated = summarizeMcpResult({
+    content: [{ type: 'text', text: rawSummary }],
+  });
+  for (const secret of ['SUMMARY_BEARER_SECRET', 'SUMMARY_API_KEY_SECRET', providerToken]) {
+    assert.ok(!generated.includes(secret), 'credential leaked in generated summary: ' + secret);
+  }
+  assert.ok(generated.includes(MCP_AUDIT_REDACTED));
+  assert.ok(summarizeMcpResult('ordinary result text').includes('ordinary result text'));
+});
+
 test('summarize: counts by outcome/method/server/tool + durations', () => {
   const log = new McpAuditLog();
   record(log, { tool: 'echo', durationMs: 10 });
@@ -133,6 +263,63 @@ test('hash chain: verifies clean, detects tampering after reload from file', () 
   assert.equal(verification.ok, false);
   assert.equal(verification.firstBadSeq, 2);
   assert.match(verification.reason ?? '', /hash mismatch/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('file store preserves legacy v1 hash rows while new v2 entries fingerprint session IDs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-audit-v1-legacy-'));
+  const file = path.join(dir, 'audit.jsonl');
+  const rawLegacySessionId = 'RAW_LEGACY_SESSION_ID_MUST_NOT_BE_SHARED';
+
+  // Construct a valid v1 row using the exact canonical field order used by
+  // the pre-v2 audit writer. The fixture intentionally contains a raw legacy
+  // session identifier to prove loading does not silently rewrite evidence.
+  const legacyContent = {
+    version: 1,
+    id: '1-legacy-v1-entry',
+    seq: 1,
+    at: '2026-12-01T00:00:00.000Z',
+    direction: 'client',
+    server: 'legacy-server',
+    method: 'tools/call',
+    tool: 'legacy-tool',
+    resourceUri: null,
+    promptName: null,
+    caller: 'desktop',
+    sessionId: rawLegacySessionId,
+    requestId: null,
+    args: null,
+    resultSummary: 'legacy result',
+    outcome: 'ok',
+    errorCode: null,
+    errorMessage: null,
+    durationMs: 12,
+    prevHash: 'GENESIS',
+  };
+  const legacyEntry = {
+    ...legacyContent,
+    hash: crypto.createHash('sha256').update(JSON.stringify(legacyContent), 'utf8').digest('hex'),
+  };
+  fs.writeFileSync(file, `${JSON.stringify(legacyEntry)}\n`, 'utf8');
+
+  const log = new FileMcpAuditLog(file);
+  assert.equal(log.loadedEntries, 1);
+  assert.equal(log.verifyChain().ok, true, 'the untouched legacy v1 row retains its original hash');
+
+  const rawNewSessionId = 'NEW_SESSION_ID_SHOULD_BE_FINGERPRINTED';
+  const appended = record(log, { sessionId: rawNewSessionId });
+  assert.equal(appended.version, 2);
+  assert.match(appended.sessionId ?? '', /^sha256:[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(appended).includes(rawNewSessionId));
+  assert.equal(log.verifyChain().ok, true, 'the mixed v1 -> v2 chain remains verifiable');
+
+  const rows = fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(rows[0], legacyEntry, 'legacy v1 evidence must remain byte-semantically unchanged');
+  assert.equal(rows[1].version, 2);
+  assert.match(rows[1].sessionId, /^sha256:[a-f0-9]{64}$/);
+  assert.ok(log.exportJsonLines().includes(rawLegacySessionId), 'mixed export retains raw legacy evidence and is not safe to share by default');
+  assert.ok(!log.exportJsonLines().includes(rawNewSessionId), 'new v2 session IDs are never stored raw');
+
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

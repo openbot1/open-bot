@@ -251,6 +251,7 @@ test('M5 ndjson redact: secret key/Bearer/chuỗi dài/tool args value không l�
   assert.equal(payload.nested.password, '<redacted>');
   assert.equal(payload.inputTokens, 60);
   assert.equal(payload.outputTokens, 18);
+  assert.match(payload.text, /Authorization: Bearer <redacted>/);
   assert.match(payload.text, /Bearer <redacted>/);
   assert.doesNotMatch(payload.text, /sk-fake-1234567890/);
   assert.doesNotMatch(payload.text, /tok-fake-abcdef/);
@@ -266,6 +267,73 @@ test('M5 ndjson redact: secret key/Bearer/chuỗi dài/tool args value không l�
   const long = sanitizeHarnessPayload('text', { delta: 'x'.repeat(5000) });
   assert.ok(long.delta.length <= 2010);
   assert.match(long.delta, /cắt ngắn/);
+});
+
+test('M5 ndjson redacts common provider tokens, access-key fields and PEM private keys', () => {
+  const credentials = {
+    github: 'ghp_' + 'G'.repeat(36),
+    stripe: 'sk_live_' + 'S'.repeat(24),
+    githubFineGrained: 'github_pat_' + 'F'.repeat(30),
+    gitlab: 'glpat-' + 'L'.repeat(24),
+    slack: 'xoxb-' + '1'.repeat(12) + '-' + 'S'.repeat(20),
+    slackApp: 'xapp-' + '2'.repeat(12) + '-' + 'A'.repeat(20),
+    npm: 'npm_' + 'N'.repeat(30),
+    pypi: 'pypi-' + 'P'.repeat(30),
+    docker: 'dckr_pat_' + 'D'.repeat(30),
+    huggingFace: 'hf_' + 'H'.repeat(30),
+    awsAccessKey: 'AKIA' + 'ABCDEFGHIJKLMNOP',
+    awsSessionKey: 'ASIA' + 'QRSTUVWXYZABCDEF',
+    google: 'AIza' + 'Z'.repeat(35),
+    sendgrid: 'SG.' + 'S'.repeat(20) + '.' + 'T'.repeat(20),
+  };
+  const pem = '-----BEGIN RSA PRIVATE KEY-----\\nPRIVATE_KEY_MATERIAL\\n-----END RSA PRIVATE KEY-----';
+  const presignedUrl = 'https://alice:URL_PASSWORD_SECRET@mcp.example/resource?X-Amz-Credential=AWS_PRESIGNED_CREDENTIAL_SECRET&X-Amz-Signature=AWS_PRESIGNED_SIGNATURE_SECRET&view=summary';
+  const payload = sanitizeHarnessPayload('result', {
+    text: [
+      credentials.github,
+      credentials.stripe,
+      credentials.githubFineGrained,
+      credentials.gitlab,
+      credentials.slack,
+      credentials.slackApp,
+      credentials.npm,
+      credentials.pypi,
+      credentials.docker,
+      credentials.huggingFace,
+      credentials.awsAccessKey,
+      credentials.awsSessionKey,
+      credentials.google,
+      credentials.sendgrid,
+      pem,
+      'api_key="INLINE_API_KEY_SECRET"',
+      'apiToken=INLINE_API_TOKEN_SECRET',
+      'pwd=INLINE_PWD_SECRET',
+      'AWS_SESSION_TOKEN=AWS_SESSION_TOKEN_SECRET_MATERIAL',
+      'X-Amz-Security-Token: AWS_HEADER_SESSION_TOKEN_SECRET',
+      presignedUrl,
+      "password='two word password'",
+    ].join('\\n'),
+    awsAccessKeyId: credentials.awsAccessKey,
+    accessKeyId: credentials.awsSessionKey,
+    nested: { clientSecret: 'INLINE_CLIENT_SECRET', refreshToken: 'INLINE_REFRESH_TOKEN', visible: 'safe value' },
+    inputTokens: 20,
+    pwd: 'STRUCTURED_PWD_SECRET',
+    presignedUrl,
+  });
+
+  assert.equal(payload.awsAccessKeyId, '<redacted>');
+  assert.equal(payload.accessKeyId, '<redacted>');
+  assert.equal(payload.nested.clientSecret, '<redacted>');
+  assert.equal(payload.nested.refreshToken, '<redacted>');
+  assert.equal(payload.nested.visible, 'safe value');
+  assert.equal(payload.inputTokens, 20);
+  assert.equal(payload.pwd, '<redacted>');
+  for (const secret of [...Object.values(credentials), 'PRIVATE_KEY_MATERIAL', 'INLINE_API_KEY_SECRET', 'INLINE_API_TOKEN_SECRET', 'INLINE_PWD_SECRET', 'STRUCTURED_PWD_SECRET', 'AWS_SESSION_TOKEN_SECRET_MATERIAL', 'AWS_HEADER_SESSION_TOKEN_SECRET', 'URL_PASSWORD_SECRET', 'AWS_PRESIGNED_CREDENTIAL_SECRET', 'AWS_PRESIGNED_SIGNATURE_SECRET', 'two word password']) {
+    assert.ok(!payload.text.includes(secret), 'credential leaked into harness log: ' + secret);
+  }
+  assert.match(payload.text, /<redacted>/);
+  assert.match(payload.presignedUrl, /https:\/\/<redacted>@mcp\.example/);
+  assert.match(payload.presignedUrl, /view=summary/, 'benign URL query parameters remain visible');
 });
 
 test('M5 ndjson xoay file: vượt maxFileBytes thì xoay, file cũ vẫn đọc được', () => {
