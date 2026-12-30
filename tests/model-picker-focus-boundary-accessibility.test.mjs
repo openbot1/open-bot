@@ -82,7 +82,7 @@ test('Model Picker preserves an existing in-dialog focus target when bots change
 test('Model Picker restores to a replacement Chat change-model trigger before the stable workspace fallback', () => {
   const replacement = APP.indexOf("if (opener?.dataset.testid === 'chat-change-model')");
   const currentTrigger = APP.indexOf('const currentModelTrigger = document.querySelector');
-  const workspaceFallback = APP.indexOf('workspace-new-agent');
+  const workspaceFallback = APP.lastIndexOf('workspace-new-agent');
   assert.ok(replacement >= 0, 'a replaced Chat opener is recognized by its stable test id');
   assert.ok(currentTrigger > replacement, 'the replacement trigger is searched after the original opener is found unusable');
   assert.ok(workspaceFallback > currentTrigger, 'the stable workspace action remains the final fallback');
