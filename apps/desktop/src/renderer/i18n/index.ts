@@ -68,11 +68,13 @@ export function getLocale(): string {
 
 export function setLocale(code: string): string {
   const next = normalizeLocale(code);
-  if (next === currentLocale) return currentLocale;
-  currentLocale = next;
+  // Keep the document language synchronized even when the selected locale
+  // is unchanged (for example, the default locale loaded on first boot).
   if (typeof document !== 'undefined') {
     document.documentElement.lang = next;
   }
+  if (next === currentLocale) return currentLocale;
+  currentLocale = next;
   for (const listener of listeners) listener();
   return currentLocale;
 }

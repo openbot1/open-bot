@@ -182,6 +182,59 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .tool-card summary { cursor: pointer; padding: 8px 12px; font-size: 13px; }
 .tool-card pre { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); font-size: 12px; overflow-x: auto; background: var(--bg-chat); }
 .tool-card .result { color: var(--ok); }
+.tool-card-output { min-width: 0; border-top: 1px solid var(--border); }
+.tool-card-live-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.tool-card-output-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px 0;
+}
+.tool-card-output-heading {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .09em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.tool-card-output pre { border-top: 0; }
+.tool-card-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.tool-card-copy:hover {
+  border-color: var(--accent);
+  background: var(--bg-panel);
+  color: var(--text);
+}
+.tool-card-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .chat-input { display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); }
 .chat-input textarea { flex: 1; resize: none; min-height: 44px; }
 .btn { background: var(--accent); color: var(--accent-text); border: none; border-radius: 8px; padding: 8px 16px; }
