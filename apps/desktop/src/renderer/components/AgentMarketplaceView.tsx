@@ -35,6 +35,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   const previewDialogRef = useRef<HTMLDivElement | null>(null);
   const previewCloseRef = useRef<HTMLButtonElement | null>(null);
   const previewOpenerRef = useRef<HTMLElement | null>(null);
+  const hasLoadedRef = useRef(false);
 
   // Treat the preview as a keyboard-contained modal and return focus to its opener.
   useLayoutEffect(() => {
@@ -107,7 +108,9 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   }, [preview]);
 
   const load = async () => {
-    setLoading(true);
+    // Keep the loaded view mounted during refreshes so live regions stay
+    // in the DOM when operation feedback is updated.
+    if (!hasLoadedRef.current) setLoading(true);
     setError('');
     try {
       const [tpls, pubs] = await Promise.all([
@@ -120,6 +123,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     } catch (e) {
       setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   };

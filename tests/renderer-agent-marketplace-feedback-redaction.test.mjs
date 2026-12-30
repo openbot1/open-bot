@@ -44,7 +44,11 @@ test('Agent Marketplace error and success feedback are announced with stable liv
   assert.ok(statusMarkup.includes('aria-live="polite"'));
   assert.ok(statusMarkup.includes('{notice}'));
   assert.ok(!source.includes('{notice && ('),
-    'the live region must not be mounted conditionally with its message');});
+    'the live region must not be mounted conditionally with its message');
+  assert.ok(source.includes('const hasLoadedRef = useRef(false);'));
+  assert.ok(source.includes('if (!hasLoadedRef.current) setLoading(true);'));
+  assert.ok(source.includes('hasLoadedRef.current = true;'),
+    'refreshes must not unmount the status region after initial load');});
 
 test('canonical display redaction removes credential-like diagnostics and keeps ordinary errors readable', () => {
   const credentialMessages = [
