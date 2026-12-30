@@ -4,39 +4,31 @@
  * Run logs remain unchanged. This helper only protects Run Replay's renderer
  * summaries, errors and expanded payloads from displaying credentials.
  */
-export const REDACTED_RUN_REPLAY_VALUE = '<redacted>';
+import { REDACTED_DISPLAY_VALUE, redactDisplayValue } from './displayValueRedaction';
 
-const SECRET_KEY_RE = /token|secret|password|passwd|pwd|api[-_]?key|access[-_]?key|auth|credential|bearer|session|private|passphrase|cookie|signature|^sig$|^key$/i;
-const TOKEN_COUNT_KEYS = new Set(['inputTokens', 'outputTokens']);
+export const REDACTED_RUN_REPLAY_VALUE = REDACTED_DISPLAY_VALUE;
+
 const ARRAY_LIMIT = 50;
 const DEPTH_LIMIT = 4;
 
-const SECRET_VALUE_RE = /Bearer\s+[^\s"'<>]+|sk-[A-Za-z0-9_-]{4,}|xai-[A-Za-z0-9_-]{4,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/i;
-
-const SECRET_ASSIGNMENT_RE = /(?:^|[\s,{;?&"'])["']?(?:[A-Za-z_][A-Za-z0-9._-]*[_-])?(?:api[_-]?(?:key|token)|apikey|access[_-]?(?:key|token)|auth[_-]?token|refresh[_-]?token|token|secret|password|passwd|pwd|authorization|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|aws[_-]?access[_-]?key[_-]?id|aws[_-]?session[_-]?token|x[-_]amz[-_](?:security[-_]token|credential|signature)|session[-_]?token|signature|sig|client[_-]?(?:id[_-]?)?secret|access[_-]?key|secret[_-]?key|gh[_-]?token|github[_-]?token|passphrase|credentials?|cookie|secret[_-]?key|client[_-]?secret|session[_-]?(?:id|token)|key)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s"',}\]]+)/i;
-
-const URL_USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
-const JWT_VALUE_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/;
-
+// Keep Run Replay's fail-closed handling for truncated PEM material while
+// sharing the same boundary-aware key, token, assignment, URL and webhook
+// matchers used by the rest of the desktop renderer.
 const PRIVATE_KEY_MARKER_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
 
-function containsCredential(value: string): boolean {
-  return SECRET_VALUE_RE.test(value)
-    || JWT_VALUE_RE.test(value)
-    || SECRET_ASSIGNMENT_RE.test(value)
-    || URL_USERINFO_RE.test(value)
-    || PRIVATE_KEY_MARKER_RE.test(value);
-}
-
-/** Return a safe, non-mutating copy for UI display; never use for tool execution. */
+/** Return a safe, non-mutating value for display. Never use for execution or persistence. */
 export function redactRunReplayValue(value: unknown, key = '', depth = 0): unknown {
-  if (key && !TOKEN_COUNT_KEYS.has(key) && SECRET_KEY_RE.test(key)) return REDACTED_RUN_REPLAY_VALUE;
+  if (key && redactDisplayValue('', key, depth) === REDACTED_DISPLAY_VALUE) {
+    return REDACTED_RUN_REPLAY_VALUE;
+  }
 
   if (typeof value === 'string') {
-    return containsCredential(value) ? REDACTED_RUN_REPLAY_VALUE : value;
+    return PRIVATE_KEY_MARKER_RE.test(value)
+      ? REDACTED_RUN_REPLAY_VALUE
+      : redactDisplayValue(value, key, depth);
   }
   if (value === null || value === undefined || typeof value === 'number' || typeof value === 'boolean') {
-    return value;
+    return redactDisplayValue(value, key, depth);
   }
   if (depth >= DEPTH_LIMIT) return '[nested content omitted]';
 
