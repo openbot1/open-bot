@@ -28,6 +28,7 @@
  * (also run tests/i18n.test.mjs — the new keys must exist in vi+en.)
  */
 import test from 'node:test';
+import { redactDisplayValue, REDACTED_DISPLAY_VALUE } from '../apps/desktop/src/renderer/components/displayValueRedaction.ts';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -468,4 +469,31 @@ test('UI-10 fix: no silent default bot; bots:create/delete broadcast the change'
   const broadcasts = (mainSrc.match(/sendToRenderer\('bots:changed'/g) ?? []).length;
   assert.ok(broadcasts >= 3, `bots:changed must be sent on create, delete and agent-created (found ${broadcasts})`);
   assert.ok(mainSrc.includes("sendToRenderer('bots:changed', { botId: bot.id })"), 'bots:create must broadcast the new bot id');
+});
+
+const appErrorBannerSrc = read(path.join(renderer, 'components/AppErrorBanner.tsx'));
+
+test('global AppErrorBanner redacts credential-bearing error text for display only', () => {
+  assert.ok(appErrorBannerSrc.includes("import { redactDisplayValue } from './displayValueRedaction';"));
+  assert.ok(appErrorBannerSrc.includes('const displayMessage = String(redactDisplayValue(message));'));
+  assert.ok(appErrorBannerSrc.includes('<strong>{displayMessage}</strong>'));
+  assert.ok(!appErrorBannerSrc.includes('<strong>{message}</strong>'));
+
+  const messages = [
+    'OAuth failed: Bearer INLINE_OAUTH_SECRET',
+    'Provider returned api_key=INLINE_PROVIDER_KEY',
+    'Identity callback failed at https://alice:INLINE_PASSWORD@identity.example/callback',
+    'AWS access key AKIAABCDEFGHIJKLMNOP',
+    'Header error: X-API-Key: INLINE_HEADER_KEY',
+    'Proxy error: Authorization: Basic INLINE_BASIC_AUTH_SECRET',
+    'Request failed at https://api.example/action?session_id=INLINE_SESSION_SECRET',
+    'Webhook error: https://hooks.slack.com/services/T12345678/B12345678/abcdef0123456789',
+    '-----BEGIN PRIVATE KEY-----\\nINLINE_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactDisplayValue(message), REDACTED_DISPLAY_VALUE, message);
+  }
+
+  const ordinary = 'The conversation could not be loaded. Please try again.';
+  assert.equal(redactDisplayValue(ordinary), ordinary, 'ordinary diagnostics remain readable');
 });
