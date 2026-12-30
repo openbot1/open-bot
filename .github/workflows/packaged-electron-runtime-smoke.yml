@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "scripts/ci/verify-packaged-electron.mjs"
+      - ".github/scripts/install-linux-test-deps.sh"
       - ".github/workflows/packaged-electron-runtime-smoke.yml"
 
 permissions:
