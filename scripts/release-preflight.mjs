@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isAppleApiKeyCredential } from './release-credential-paths.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const platform = process.argv[2];
@@ -51,6 +52,9 @@ if (platform === 'mac') {
   const required = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length) throw new Error(`Missing macOS release credentials: ${missing.join(', ')}`);
+  if (!isAppleApiKeyCredential(process.env.APPLE_API_KEY)) {
+    throw new Error('APPLE_API_KEY must be an existing regular .p8 file path or one-line Base64-encoded .p8 contents.');
+  }
 } else if (platform === 'win') {
   if (process.platform !== 'win32') throw new Error('Windows signing must run on a Windows host.');
   const cert = process.env.WIN_CSC_LINK || process.env.CSC_LINK;
