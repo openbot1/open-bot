@@ -21,3 +21,13 @@ test('recent hook log reason and error are redacted before display', () => {
   assert.ok(source.includes('String(redactToolEventValue(r.reason))'));
   assert.ok(source.includes('String(redactToolEventValue(r.error))'));
 });
+
+
+test('generic Settings IPC errors keep their existing redaction boundary', () => {
+  assert.ok(source.includes("import { redactDisplayValue } from './settingsChildErrorRedaction';"));
+  assert.ok(source.includes('redactDisplayValue(hookCommandsError) as string'));
+  assert.ok(source.includes('redactDisplayValue(formError) as string'));
+  assert.ok(source.includes('redactDisplayValue(testGateError) as string'));
+  assert.ok(source.includes('redactDisplayValue(hookLogError) as string'));
+  assert.ok(source.includes('(hookLog ?? []).map((entry) => redactDisplayValue(entry) as HookLogView)'));
+});
