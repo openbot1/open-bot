@@ -21,6 +21,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
   BotConfigLike,
   VerbatimConsolidateView,
@@ -93,7 +94,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       setRows(list.records);
       setTotal(list.total);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.loadError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.loadError')));
     } finally {
       setLoading(false);
     }
@@ -130,7 +131,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       setSearchResult(result);
       setRows(result.hits);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.searchError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.searchError')));
     } finally {
       setSearching(false);
     }
@@ -157,7 +158,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       setRows((prev) => [...prev, ...list.records]);
       setTotal(list.total);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.loadError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.loadError')));
     } finally {
       setLoadingMore(false);
     }
@@ -176,7 +177,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       }
       setConfirmDeleteId('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.deleteError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.deleteError')));
     }
   };
 
@@ -194,7 +195,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       URL.revokeObjectURL(url);
       setNotice(t('verbatim.exported'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.exportError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.exportError')));
     }
   };
 
@@ -213,7 +214,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       );
       void load(activeBot.id, wing, room);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.backfillError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.backfillError')));
     }
   };
 
@@ -230,7 +231,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       });
       setConsolidate(report);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.consolidateError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.consolidateError')));
     } finally {
       setConsolidating(false);
     }
@@ -249,7 +250,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       setConfirmDedup(false);
       void load(activeBot.id, wing, room);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('verbatim.dedupError'));
+      setError(redactMemoryErrorMessage(e, t('verbatim.dedupError')));
     }
   };
 
@@ -420,7 +421,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
 
       {loading && <p className="hint">{t('verbatim.loading')}</p>}
       {error && (
-        <p className="error" role="alert">
+        <p className="error" role="alert" aria-live="assertive" aria-atomic="true">
           {error}
         </p>
       )}
