@@ -73,6 +73,51 @@ function evalJs(expression) {
   });
 }
 
+
+async function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function captureMarketplacePreviewEvidence() {
+  if (process.env.OPENBOT_MARKETPLACE_EVIDENCE !== '1') return;
+  const revision = process.env.OPENBOT_EVIDENCE_HEAD_SHA;
+  assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'screenshot evidence is bound to the exact PR head');
+  const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'marketplace-preview');
+  fs.mkdirSync(output, { recursive: true });
+  const capture = async (width, height, mobile, filename) => {
+    await cdpCall('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile,
+    });
+    const result = await cdpCall('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: false,
+    });
+    assert.ok(result.data, 'Chromium returned screenshot bytes');
+    fs.writeFileSync(path.join(output, filename), Buffer.from(result.data, 'base64'));
+  };
+  await capture(1440, 900, false, 'marketplace-desktop-1440x900.png');
+  await capture(390, 844, true, 'marketplace-mobile-390x844.png');
+  await cdpCall('Emulation.clearDeviceMetricsOverride');
+  fs.writeFileSync(path.join(output, 'marketplace-evidence.json'), JSON.stringify({
+    revision,
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    state: 'MarketplacePreview',
+    screenshots: ['marketplace-desktop-1440x900.png', 'marketplace-mobile-390x844.png'],
+    viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+  }, null, 2) + '\n');
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -161,9 +206,12 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'harness.html'));
 });
 `, 'utf8');
+  const productionStyles = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BadgePreview v0.77 harness</title>
+<style>${productionStyles}</style>
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -327,5 +375,162 @@ test('renderer: marketplace preview of a published entry shows author/installs, 
   assert.equal(await evalJs(bodyHas('alice')), true, 'author shown in preview');
   assert.equal(await evalJs(clickButton('Đóng')), true, 'closing preview');
   await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'preview closed');
+  assert.equal(await evalJs(`window.__installedBot`), null, 'nothing installed from a closed preview');
+});
+
+test('renderer: marketplace preview shows a named modal, contains keyboard focus and supports install', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMarketplace()`), true, 'mounting marketplace');
+  await waitFor(bodyHas('Mẫu code'), 10_000, 'templates to load');
+  assert.equal(
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === 'Xem trước')[0];
+      if (!b) return false;
+      window.__previewOpener = b;
+      b.focus();
+      b.click();
+      return true;
+    })()`),
+    true,
+    'opening template preview from a focused trigger',
+  );
+  await waitFor(bodyHas('Bạn là trợ lý viết code.'), 10_000, 'system prompt in preview');
+  assert.equal(
+    await evalJs(`(() => {
+      const dialog = document.querySelector('[data-testid="marketplace-preview"]');
+      const labelId = dialog?.getAttribute('aria-labelledby');
+      return dialog?.getAttribute('aria-modal') === 'true'
+        && !!labelId
+        && document.getElementById(labelId)?.textContent === 'Mẫu code';
+    })()`),
+    true,
+    'preview exposes a named modal dialog',
+  );
+  assert.equal(
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
+    'marketplace-preview-close',
+    'initial focus moves to Close',
+  );
+  await captureMarketplacePreviewEvidence();
+  assert.equal(
+    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    'marketplace-preview-action',
+    'Tab advances to the primary action',
+  );
+  assert.equal(
+    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    'marketplace-preview-close',
+    'Tab wraps to Close',
+  );
+  assert.equal(
+    await evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })); return document.activeElement?.getAttribute('data-testid'); })()`),
+    'marketplace-preview-action',
+    'Shift+Tab wraps to the primary action',
+  );
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="marketplace-preview"]');
+    const close = dialog?.querySelector('[data-testid="marketplace-preview-close"]');
+    if (!dialog || !close) return false;
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') event.preventDefault();
+    }, { once: true });
+    close.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    const dispatched = close.dispatchEvent(event);
+    return !dispatched && event.defaultPrevented && document.activeElement === close;
+  })()`), true, 'a nested keyboard owner can consume Tab before the marketplace preview trap');
+
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="marketplace-preview"]');
+    const close = dialog?.querySelector('[data-testid="marketplace-preview-close"]');
+    if (!dialog || !close) return false;
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') event.preventDefault();
+    }, { once: true });
+    close.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const dispatched = close.dispatchEvent(event);
+    return !dispatched && event.defaultPrevented &&
+      document.querySelector('[data-testid="marketplace-preview"]') === dialog &&
+      document.activeElement === close;
+  })()`), true, 'a nested owner can consume Escape without closing the marketplace preview');
+
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="marketplace-preview"]');
+    const close = dialog?.querySelector('[data-testid="marketplace-preview-close"]');
+    if (!dialog || !close) return false;
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') event.stopPropagation();
+    }, { once: true });
+    close.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const dispatched = close.dispatchEvent(event);
+    return dispatched && !event.defaultPrevented &&
+      document.querySelector('[data-testid="marketplace-preview"]') === dialog &&
+      document.activeElement === close;
+  })()`), true, 'a nested owner can stop Escape propagation without closing the marketplace preview');
+
+  await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'preview closed with Escape');
+  assert.equal(
+    await evalJs(`document.activeElement === window.__previewOpener`),
+    true,
+    'Escape restores focus to the exact Preview trigger',
+  );
+  assert.equal(await evalJs(clickNthButton('Xem trước', 0)), true, 'reopening template preview');
+  await waitFor(bodyHas('Bạn là trợ lý viết code.'), 10_000, 'system prompt in reopened preview');
+  assert.equal(
+    await evalJs(`(() => { const b = document.querySelector('[data-testid="marketplace-preview-action"]'); if (!b) return false; b.click(); return true; })()`),
+    true,
+    'installing from preview',
+  );
+  const installed = await waitFor(`window.__installedBot`, 10_000, 'bot installed from preview');
+  assert.equal(installed.name, 'Mẫu code');
+  assert.equal(
+    await evalJs(`!!document.querySelector('[data-testid="marketplace-preview"]')`),
+    false,
+    'preview closes after install',
+  );
+});
+
+test('renderer: marketplace published preview restores focus and has an unavailable-opener fallback', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMarketplace()`), true, 'mounting marketplace');
+  await waitFor(bodyHas('Bot đã chia sẻ'), 10_000, 'published list to load');
+  assert.equal(
+    await evalJs(`(() => {
+      const bs = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === 'Xem trước');
+      const b = bs[1];
+      if (!b) return false;
+      window.__previewOpener = b;
+      b.focus();
+      b.click();
+      return true;
+    })()`),
+    true,
+    'opening published preview from a focused trigger',
+  );
+  await waitFor(bodyHas('Bạn là bot chia sẻ.'), 10_000, 'published system prompt in preview');
+  assert.equal(await evalJs(bodyHas('alice')), true, 'author shown in preview');
+  assert.equal(
+    await evalJs(`document.activeElement?.getAttribute('data-testid')`),
+    'marketplace-preview-close',
+    'published preview moves focus to Close',
+  );
+  assert.equal(await evalJs(clickButton('Đóng')), true, 'closing preview');
+  await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'preview closed');
+  assert.equal(
+    await evalJs(`document.activeElement === window.__previewOpener`),
+    true,
+    'Close restores focus to the published Preview trigger',
+  );
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__previewOpener;
+    if (!opener || opener.disabled) return false;
+    opener.click();
+    return true;
+  })()`), true, 'reopening the published preview');
+  await waitFor(`!!document.querySelector('[data-testid="marketplace-preview"]')`, 10_000, 'published preview to reopen');
+  assert.equal(await evalJs(`(() => { window.__previewOpener.disabled = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disabling opener before closing with Escape');
+  await waitFor(`!document.querySelector('[data-testid="marketplace-preview"]') && document.activeElement?.dataset.testid === 'marketplace-view-back'`, 10_000, 'focus to fall back to persistent Marketplace Back action');
+  await evalJs(`window.__previewOpener.disabled = false`);
   assert.equal(await evalJs(`window.__installedBot`), null, 'nothing installed from a closed preview');
 });

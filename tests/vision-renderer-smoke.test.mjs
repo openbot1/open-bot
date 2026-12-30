@@ -54,9 +54,10 @@ const APP_DIR = path.join(REPO, 'apps', 'desktop');
 const CDP_PORT = 9600 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
-// 1x1 red PNG (70 bytes decoded), base64 without any `data:` prefix.
+// Known-good fully opaque 160×100 PNG. The real Electron smoke scales it
+// through Chromium Canvas to 640×400 before attaching it via the Composer.
 const PNG_B64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  'iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABrElEQVR42u3dMUoDQRSAYSP2CtYiAbv0Np7Axht4AMHjCB7AG9jkBGnsPYF1ILlB+uAKknkzb2a/v1UzYz7fbAK6Lm7vlmcat3NPAWABFmABFmABFmDAGqWLvz98dX3pOUrebrs3wY5oARZgARZgAVah98FT3T/c9P6df21+TLAAa8gjWr/29ria+tDr+hvwaKhTn1YTG3A47dQX1mEGXJW2PrMXWW10gx7NBGfECB1lE5xl1IIeH3AK3bhVAGfRDVoLcCLdiBUBDx7gXONbfF3A6XTLrg7YEW18e94DYBNsfHveCWATLMAC7ALcZj+ATbAAC7AAC7AACzDgOdfqr8SC9gPYBAuwALsMt9kJYBNsiHveA2ATbIh7Xh1wRuOC6wJ2RBvinlcEnMu4+FqAExlHrAI4i3HQ47uN0r8Niv/idOiPjglu7BF9MJjgZqPsXpXDMrvbbK8ntvtFuzzXzouswQMMWICVNi+yjvv8eM+2pafnFxMswIDlGjx+p1zwTLAAK8MRPZN/vmuCBViABViABRiwZvY+eLfde45MsAALsAALsAADFmABVoYOnPJ1mBdd8GEAAAAASUVORK5CYII=';
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -262,15 +263,15 @@ async function waitForChatReady(botId, timeoutMs = 60_000) {
 
 /** Type into the React-controlled textarea and click Send, like a user. */
 async function sendViaUi(text) {
-  await evalJs(`(() => {
+  return evalJs(`(() => {
     const ta = document.querySelector('.chat-input textarea');
     if (!ta) return false;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
     setter.call(ta, ${JSON.stringify(text)});
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    const sendBtn = [...document.querySelectorAll('.chat-input button')].find(
-      (b) => b.textContent.trim() === 'Gửi' || b.textContent.trim() === 'Send',
-    );
+    // The production Send control is intentionally icon-only; its visible
+    // affordance is the send icon and its accessible name is aria-label.
+    const sendBtn = document.querySelector('.chat-input button.composer-send');
     if (!sendBtn || sendBtn.disabled) return false;
     sendBtn.click();
     return true;
@@ -279,20 +280,76 @@ async function sendViaUi(text) {
 
 /** Attach the tiny PNG through the hidden file input (same `change` event the attach button feeds). */
 async function attachPngViaUi() {
-  const res = await evalJs(`(() => {
+  // Do not return an awaited Promise from Runtime.evaluate: Chromium can
+  // expose the Promise wrapper as an empty RemoteObject under CI load.
+  // Start the browser-side async work, then poll an explicit state flag via
+  // synchronous CDP evaluations so the harness reports the real failure.
+  const started = await evalJs(`(() => {
+    window.__visionAttachmentState = 'pending';
     const input = document.querySelector('.chat-input input[type="file"]');
-    if (!input) return 'no-input';
-    const bytes = Uint8Array.from(atob(${JSON.stringify(PNG_B64)}), (c) => c.charCodeAt(0));
-    const file = new File([bytes], 'test.png', { type: 'image/png' });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    input.files = dt.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    return 'attached';
+    if (!input) {
+      window.__visionAttachmentState = 'no-input';
+      return true;
+    }
+    // Use the CSP-approved data:image source directly. Do not route this
+    // fixture through blob: because the production renderer intentionally
+    // keeps blob: out of img-src, script-src and worker-src.
+    void (async () => {
+      try {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + ${JSON.stringify(PNG_B64)};
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 400;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          window.__visionAttachmentState = 'no-canvas';
+          return;
+        }
+        context.imageSmoothingEnabled = false;
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const scaled = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!scaled) {
+          window.__visionAttachmentState = 'encode-failed';
+          return;
+        }
+        const file = new File([scaled], 'test.png', { type: 'image/png' });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        // React's onChange handler intentionally clears input.value after
+        // addFiles() reads the selection. Assert the browser accepted the
+        // FileList before dispatching change; checking after dispatch would
+        // observe that deliberate reset and report a false failure.
+        const accepted =
+          input.files?.length === 1 && input.files[0]?.name === 'test.png';
+        if (!accepted) {
+          window.__visionAttachmentState = 'files-not-set';
+          return;
+        }
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        window.__visionAttachmentState = 'attached';
+      } catch (error) {
+        window.__visionAttachmentState =
+          'error:' + (error?.name ?? 'Error') + ':' + (error?.message ?? String(error));
+      }
+    })();
+    return true;
   })()`);
-  assert.equal(res, 'attached', 'hidden file input must exist for the attach flow');
+  assert.equal(started, true, 'browser-side PNG attachment preparation must start');
+  await waitFor(
+    `window.__visionAttachmentState && window.__visionAttachmentState !== 'pending'`,
+    15_000,
+    'test PNG attachment preparation',
+  );
+  const result = await evalJs('window.__visionAttachmentState');
+  assert.equal(
+    result,
+    'attached',
+    `hidden file input must exist and accept the real PNG attachment (state: ${String(result)})`,
+  );
 }
-
 /** Read the latest saved user message for the bot from BotMemory (retries on SQLITE_BUSY). */
 function readSavedUserMessage(botId) {
   const dbPath = path.join(wsDir, '.open-bot', 'memory.db');
@@ -345,7 +402,7 @@ function readSavedAttachments(messageId) {
 }
 
 test.before(async () => {
-  if (!hasDisplay || !ollamaOk) return;
+  if (!hasDisplay) return;
   await launchApp();
 });
 
@@ -507,5 +564,237 @@ test('smoke vision renderer: attached PNG reaches the loop and the text-only mod
   const previewAfterReload = await evalJs(`document.querySelector('.image-preview-overlay img.image-preview-img')?.src?.slice(0, 30) ?? null`);
   assert.equal(previewAfterReload, 'data:image/png;base64,iVBORw0K', 'preview after reload shows the same attached PNG');
 
+  assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
+});
+
+test('smoke vision preview focus: modal accessibility does not depend on Ollama availability', { skip: !hasDisplay }, async () => {
+  const botId = await evalJs(`(async () => {
+    const bot = await window.openBot.createBot({
+      name: 'SmokeVisionFocus',
+      providerId: 'ollama',
+      model: 'qwen2.5:0.5b',
+      systemPrompt: 'Test preview focus only.',
+      workspaceDir: ${JSON.stringify(wsDir)},
+      autoApprove: true,
+      smallModelGuard: false,
+    });
+    return bot.id;
+  })()`);
+  assert.ok(typeof botId === 'string' && botId.length > 0, 'createBot must return a bot id');
+  await waitFor(`!!document.querySelector('.chat-input textarea')`, 30_000, 'chat input for preview-focus bot');
+  await waitForChatReady(botId);
+
+  await attachPngViaUi();
+  await waitFor(
+    `[...document.querySelectorAll('.composer-chip')].some((chip) => chip.textContent.includes('test.png'))`,
+    15_000,
+    'composer chip for the test PNG',
+  );
+  assert.equal(await sendViaUi('Kiểm tra focus của ảnh đính kèm.'), true, 'clicking the real icon-only Composer Send button');
+  await waitFor(
+    `!!document.querySelector('.msg.user img.msg-image-thumb')`,
+    15_000,
+    'optimistic user bubble thumbnail without waiting for provider inference',
+  );
+  try {
+    await waitFor(
+      `(() => { const img = document.querySelector('.msg.user img.msg-image-thumb'); return !!img && img.complete && img.naturalWidth === 640 && img.naturalHeight === 400; })()`,
+      15_000,
+      'the attached image thumbnail to decode into real pixels',
+    );
+  } catch (error) {
+    const imageDiagnostic = await evalJs(`(async () => {
+      const img = document.querySelector('.msg.user img.msg-image-thumb');
+      if (!img) return { present: false };
+      let decode;
+      try { await img.decode(); decode = { ok: true }; }
+      catch (e) { decode = { ok: false, error: String(e) }; }
+      const src = img.currentSrc || img.src || '';
+      const base64 = src.includes(',') ? src.slice(src.indexOf(',') + 1) : '';
+      let byteHeader = [];
+      try { byteHeader = Array.from(atob(base64.slice(0, 16)), (c) => c.charCodeAt(0)); } catch (e) { byteHeader = [String(e)]; }
+      return {
+        present: true, complete: img.complete, naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight, decode, srcPrefix: src.slice(0, 48),
+        srcLength: src.length, base64Length: base64.length, byteHeader,
+        alt: img.alt,
+      };
+    })()`);
+    throw new Error(`Image thumbnail failed to decode: ${error instanceof Error ? error.message : String(error)}; diagnostic=${JSON.stringify(imageDiagnostic)}`);
+  }
+  const previewPixels = await evalJs(`(() => {
+    const img = document.querySelector('.msg.user img.msg-image-thumb');
+    if (!img || !img.complete || img.naturalWidth !== 640 || img.naturalHeight !== 400) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.drawImage(img, 0, 0);
+    const sample = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
+    return {
+      background: sample(600, 380),
+      square: sample(200, 200),
+      circle: sample(456, 188),
+    };
+  })()`);
+  assert.deepEqual(previewPixels, {
+    background: [31, 36, 33, 255],
+    square: [101, 114, 77, 255],
+    circle: [195, 128, 91, 255],
+  }, `the image must decode and preserve the scaled 640×400 PNG pixels: ${JSON.stringify(previewPixels)}`);
+  // The modal's fallback is the Composer textarea. Make sure it can receive
+  // focus before testing that path: if the local provider is still pending,
+  // stop the test-only turn rather than waiting for model inference.
+  await waitFor(
+    `!document.querySelector('.chat-input textarea')?.disabled || !!document.querySelector('[data-testid="stop-run-button"]')`,
+    15_000,
+    'Composer idle or a Stop control for the test-only pending turn',
+  );
+  const stoppedTestTurn = await evalJs(`(() => {
+    const button = document.querySelector('[data-testid="stop-run-button"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`);
+  if (stoppedTestTurn) {
+    await waitFor(
+      `!document.querySelector('.chat-input textarea')?.disabled`,
+      15_000,
+      'test-only chat turn to stop and re-enable Composer before focus fallback checks',
+    );
+  }
+
+  assert.equal(await evalJs(`(() => {
+    const opener = document.querySelector('.msg.user .msg-image-thumb-btn');
+    if (!opener) return false;
+    window.__visionPreviewFocusOpener = opener;
+    opener.focus();
+    opener.click();
+    return true;
+  })()`), true, 'opening the preview from the optimistic user bubble');
+  await waitFor(
+    `!!document.querySelector('.image-preview-overlay img.image-preview-img')`,
+    15_000,
+    'image preview dialog to open',
+  );
+  await waitFor(
+    `(() => { const img = document.querySelector('.image-preview-overlay img.image-preview-img'); return !!img && img.complete && img.naturalWidth === 640 && img.naturalHeight === 400; })()`,
+    15_000,
+    'the enlarged preview image to decode into real pixels',
+  );
+  await waitFor(
+    `(() => { const img = document.querySelector('.image-preview-overlay img.image-preview-img'); return !!img && img.complete && img.naturalWidth === 640 && img.naturalHeight === 400; })()`,
+    15_000,
+    'the enlarged preview image to decode into real pixels',
+  );
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('.image-preview-overlay');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent === 'test.png';
+  })()`), true, 'preview dialog exposes modal semantics and image name');
+  assert.equal(await evalJs(`document.activeElement?.dataset.testid`), 'image-preview-close', 'initial focus moves to Close');
+  // A child control that already handled Tab retains keyboard ownership.
+  assert.equal(await evalJs(`(() => {
+    const dialog = document.querySelector('.image-preview-overlay');
+    const close = dialog?.querySelector('[data-testid="image-preview-close"]');
+    if (!dialog || !close) return false;
+    close.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') event.preventDefault();
+    }, { once: true });
+    close.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    const dispatched = close.dispatchEvent(event);
+    return !dispatched && event.defaultPrevented && dialog.isConnected && document.activeElement === close;
+  })()`), true, 'a nested keyboard owner can consume Tab before the image preview boundary');
+
+  if (process.env.VISION_PREVIEW_EVIDENCE === '1') {
+    const revision = process.env.VISION_PREVIEW_EVIDENCE_HEAD_SHA;
+    assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'visual evidence must identify the exact PR head');
+    const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'chat-image-preview');
+    fs.mkdirSync(output, { recursive: true });
+    await cdpCall('Page.enable');
+    const capture = async (width, height, mobile, filename) => {
+      await cdpCall('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile,
+      });
+      await sleep(200);
+      const screenshot = await cdpCall('Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: false,
+      });
+      assert.ok(screenshot?.data, 'Electron Chromium must return screenshot bytes');
+      fs.writeFileSync(path.join(output, filename), Buffer.from(screenshot.data, 'base64'));
+    };
+    try {
+      await capture(1440, 900, false, 'chat-image-preview-desktop-1440x900.png');
+      await capture(390, 844, true, 'chat-image-preview-mobile-390x844.png');
+    } finally {
+      await cdpCall('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    }
+    fs.writeFileSync(path.join(output, 'chat-image-preview-evidence.json'), JSON.stringify({
+      headSha: revision,
+      runtime: 'real Electron / Chromium DevTools Protocol',
+      imagePixels: { width: 640, height: 400 },
+      component: 'ChatView image preview',
+      state: 'modal open, initial focus on Close; keyboard focus trap test follows',
+      screenshots: ['chat-image-preview-desktop-1440x900.png', 'chat-image-preview-mobile-390x844.png'],
+      viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+    }, null, 2) + '\n');
+  }
+  assert.equal(await evalJs(`(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Tab stays inside the one-control dialog');
+  assert.equal(await evalJs(`(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement?.dataset.testid;
+  })()`), 'image-preview-close', 'Shift+Tab stays inside the one-control dialog');
+  await evalJs(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
+    15_000,
+    'Escape closes preview and restores focus to the exact thumbnail opener',
+  );
+
+  // A disabled thumbnail opener and disabled Composer must fall back to
+  // the persistent ChatView container, not leave focus on <body>.
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__visionPreviewFocusOpener;
+    if (!opener?.isConnected || opener.disabled) return false;
+    opener.click();
+    return true;
+  })()`), true, 'reopening preview for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen');
+  assert.equal(await evalJs(`(() => {
+    const opener = window.__visionPreviewFocusOpener;
+    const composer = document.querySelector('.chat-input textarea');
+    if (!opener || !composer) return false;
+    opener.disabled = true;
+    composer.disabled = true;
+    return opener.disabled && composer.disabled;
+  })()`), true, 'making both the thumbnail opener and Composer unavailable');
+  await evalJs(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement?.dataset.testid === 'chat-workbench'`,
+    15_000,
+    'unavailable thumbnail and Composer fall back to the persistent ChatView container',
+  );
+  await evalJs(`(() => {
+    if (window.__visionPreviewFocusOpener) window.__visionPreviewFocusOpener.disabled = false;
+    const composer = document.querySelector('.chat-input textarea');
+    if (composer) composer.disabled = false;
+  })()`);
+
+  // Explicit Close remains a working pointer action.
+  await evalJs(`window.__visionPreviewFocusOpener.click()`);
+  await waitFor(`!!document.querySelector('.image-preview-overlay')`, 15_000, 'preview to reopen for Close');
+  await evalJs(`document.querySelector('[data-testid="image-preview-close"]')?.click()`);
+  await waitFor(
+    `!document.querySelector('.image-preview-overlay') && document.activeElement === window.__visionPreviewFocusOpener`,
+    15_000,
+    'Close button restores focus to the thumbnail opener',
+  );
   assert.deepEqual(pageExceptions, [], `no uncaught renderer exceptions (saw: ${pageExceptions.join(' | ')})`);
 });

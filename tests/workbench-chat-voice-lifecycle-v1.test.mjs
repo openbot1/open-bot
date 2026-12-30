@@ -53,7 +53,10 @@ test('image preview closes before paint when ChatView switches to another bot', 
   assert.ok(CHAT.includes('imagePreviewTriggerRef.current = null;'));
   assert.ok(CHAT.includes('const previewOwnerBotId = imagePreviewOwnerBotIdRef.current;'));
   assert.ok(CHAT.includes('activeBotIdRef.current === previewOwnerBotId'));
-  assert.ok(CHAT.includes('if (previousFocus?.isConnected && activeBotIdRef.current === previewOwnerBotId) previousFocus.focus();'));
+  assert.ok(CHAT.includes('if (activeBotIdRef.current === previewOwnerBotId && canRestoreFocus(previousFocus)) {'));
+  assert.ok(CHAT.includes('previousFocus.focus();'));
+  assert.ok(CHAT.includes('element.isConnected &&'));
+  assert.ok(CHAT.includes("getComputedStyle(element).visibility === 'visible'"));
   assert.ok(CHAT.includes('setPreviewImage(null);'));
   assert.ok(CHAT.includes('const closeImagePreview = () => {'));
   assert.ok(CHAT.includes('imagePreviewOwnerBotIdRef.current = null;'));
