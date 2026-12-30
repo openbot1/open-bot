@@ -377,11 +377,31 @@ test('AG-UI Generative UI redacts all visible fields while preserving original a
   assert.ok(source.includes('displayString(field.label)'));
   assert.ok(source.includes('displayString(field.placeholder)'));
   assert.ok(source.includes('type={field.sensitive === true ? \'password\' : \'text\'}'));
-  assert.ok(source.includes('displayString(option)'));
+  assert.ok(source.includes('displayString(option, field.name)'));
   assert.ok(source.includes('const safeValue = redactToolEventValue(value, column.key)'));
   assert.ok(source.includes('displayJson(request.response)'));
   assert.ok(source.includes('onAnswer(request.componentId, { ...values }, \'submit\')'));
   assert.ok(source.includes('{ selected: multi ? selected : selected[0] }'));
+});
+
+test('AG-UI sensitive select options mask labels but preserve original answer values', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/agui/GenerativeUi.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes('<option key={option} value={option}>'));
+  assert.ok(source.includes('{displayString(option, field.name)}'));
+  assert.ok(source.includes("onAnswer(request.componentId, { ...values }, 'submit')"));
+  assert.equal(
+    redactToolEventValue('opaque-vault-credential-value-without-known-prefix', 'apiKey'),
+    REDACTED_TOOL_EVENT_VALUE,
+    'sensitive field names redact option labels even without a recognizable token shape',
+  );
+  assert.equal(
+    redactToolEventValue('Production', 'environment'),
+    'Production',
+    'ordinary select option labels remain readable',
+  );
 });
 
 test('GenUI real-renderer fixture exercises credential-bearing card text without replacing submitted values', () => {
