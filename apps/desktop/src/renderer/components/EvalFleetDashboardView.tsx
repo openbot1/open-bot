@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetPolicyV4, FleetStatusView, FleetTaskV4, RegressionAlert } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactErrorMessage } from './settingsChildErrorRedaction';
 
 /**
  * Eval + fleet dashboard (v1.05, Team T6) — one screen for two things:
@@ -204,7 +205,7 @@ export default function EvalFleetDashboardView({ onBack }: Props) {
         await load();
       }
     } catch (err) {
-      setError((err as Error).message);
+      setError(redactErrorMessage(err, t('common.error', { message: t('evalFleet.ipcUnavailable') })));
     } finally {
       setRunning(false);
     }
@@ -221,7 +222,7 @@ export default function EvalFleetDashboardView({ onBack }: Props) {
         setComparison(result);
       }
     } catch (err) {
-      setError((err as Error).message);
+      setError(redactErrorMessage(err, t('common.error', { message: t('evalFleet.ipcUnavailable') })));
     } finally {
       setComparing(false);
     }

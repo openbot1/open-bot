@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import ts from 'typescript';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 
 const componentPaths = [
   '../apps/desktop/src/renderer/components/MediaKeysSection.tsx',
@@ -9,16 +10,23 @@ const componentPaths = [
   '../apps/desktop/src/renderer/components/ProfileSection.tsx',
   '../apps/desktop/src/renderer/components/HookCommandSection.tsx',
   '../apps/desktop/src/renderer/components/SettingsSecurityTab.tsx',
+  '../apps/desktop/src/renderer/components/MemoryV10View.tsx',
+  '../apps/desktop/src/renderer/components/EvalFleetDashboardView.tsx',
 ];
 const sources = componentPaths.map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
 const helperSource = readFileSync(
   new URL('../apps/desktop/src/renderer/components/settingsChildErrorRedaction.ts', import.meta.url),
   'utf8',
 );
-const compiledHelper = ts.transpileModule(helperSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const helperUrl = `data:text/javascript;base64,${Buffer.from(compiledHelper).toString('base64')}`;
+const helperBundle = await build({
+  entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/settingsChildErrorRedaction.ts', import.meta.url))],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const helperUrl = `data:text/javascript;base64,${Buffer.from(helperBundle.outputFiles[0].contents).toString('base64')}`;
 const { redactErrorMessage, redactDisplayValue, REDACTED_DISPLAY_VALUE } = await import(helperUrl);
 
 test('Media keys, risk settings and profile exception messages use display redaction', () => {
@@ -31,6 +39,44 @@ test('Media keys, risk settings and profile exception messages use display redac
     assert.doesNotMatch(source, /e instanceof Error \? e\.message/);
     assert.doesNotMatch(source, /return err instanceof Error \? err\.message/);
   }
+});
+
+test('Memory V10 and Eval Fleet IPC exception messages are redacted before entering UI error state', () => {
+  const memory = sources[5];
+  const evalFleet = sources[6];
+
+  assert.ok(memory.includes("import { redactErrorMessage } from './settingsChildErrorRedaction';"));
+  assert.equal(
+    memory.split("setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));").length - 1,
+    5,
+  );
+  assert.doesNotMatch(memory, /setError\(\(err as Error\)\.message\)/);
+
+  assert.ok(evalFleet.includes("import { redactErrorMessage } from './settingsChildErrorRedaction';"));
+  assert.equal(
+    evalFleet.split("setError(redactErrorMessage(err, t('common.error', { message: t('evalFleet.ipcUnavailable') })));").length - 1,
+    2,
+  );
+  assert.doesNotMatch(evalFleet, /setError\(\(err as Error\)\.message\)/);
+});
+
+test('Memory V10 and Eval Fleet exception feedback masks credentials and retains ordinary errors', () => {
+  assert.equal(
+    redactErrorMessage(new Error('Memory storage failed: api_key=INLINE_MEMORY_V10_KEY'), 'Memory failed.'),
+    REDACTED_DISPLAY_VALUE,
+  );
+  assert.equal(
+    redactErrorMessage(new Error('Eval provider failed: Bearer INLINE_EVAL_FLEET_TOKEN'), 'Eval failed.'),
+    REDACTED_DISPLAY_VALUE,
+  );
+  assert.equal(
+    redactErrorMessage(new Error('Workspace is not available.'), 'Memory failed.'),
+    'Workspace is not available.',
+  );
+  assert.equal(
+    redactErrorMessage({ message: 'unknown exception with token=INLINE_TOKEN' }, 'Localized fallback.'),
+    'Localized fallback.',
+  );
 });
 
 test('child-surface error redaction hides credential material but preserves ordinary localized errors', () => {
@@ -54,6 +100,22 @@ test('child-surface error redaction hides credential material but preserves ordi
   }
   assert.equal(redactDisplayValue({ author: 'Local User', token: 'INLINE_TOKEN' }).author, 'Local User');
   assert.equal(redactDisplayValue({ author: 'Local User', token: 'INLINE_TOKEN' }).token, REDACTED_DISPLAY_VALUE);
+  assert.equal(redactErrorMessage(new Error('auth: required'), 'Try again.'), 'auth: required');
+  assert.equal(redactErrorMessage(new Error('author: Ada Lovelace'), 'Try again.'), 'author: Ada Lovelace');
+  assert.equal(
+    redactErrorMessage(
+      new Error('Slack integration failed: https://hooks.slack.com/services/T00000000/B00000000/abcdefghijklmnopqrstuv'),
+      'Try again.',
+    ),
+    REDACTED_DISPLAY_VALUE,
+  );
+  assert.equal(
+    redactErrorMessage(
+      new Error('Discord integration failed: https://discord.com/api/webhooks/123456789012345/abcdefghijklmnopqrstuvwx'),
+      'Try again.',
+    ),
+    REDACTED_DISPLAY_VALUE,
+  );
 });
 
 
