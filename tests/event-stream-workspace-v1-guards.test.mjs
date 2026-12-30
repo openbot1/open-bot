@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import ts from 'typescript';
+import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,10 +28,15 @@ const coreCompiled = ts.transpileModule(CORE_STREAM, {
 }).outputText;
 const coreUrl = 'data:text/javascript;base64,' + Buffer.from(coreCompiled).toString('base64');
 const { parseEventStreamQuery } = await import(coreUrl);
-const redactionCompiled = ts.transpileModule(REDACTION, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const redactionUrl = 'data:text/javascript;base64,' + Buffer.from(redactionCompiled).toString('base64');
+const redactionBundle = await build({
+  entryPoints: [path.join(REPO, 'apps/desktop/src/renderer/components/runReplayRedaction.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const redactionUrl = 'data:text/javascript;base64,' + Buffer.from(redactionBundle.outputFiles[0].contents).toString('base64');
 const { redactRunReplayPayload, redactRunReplayValue, REDACTED_RUN_REPLAY_VALUE } = await import(redactionUrl);
 const evalOptionCompiled = ts.transpileModule(EVAL_OPTION_PRESENTATION, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
