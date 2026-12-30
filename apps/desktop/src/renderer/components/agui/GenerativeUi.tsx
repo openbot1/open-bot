@@ -23,6 +23,7 @@
  * disable, so a component can never be answered twice from the UI.
  */
 import { useState } from 'react';
+import { redactToolEventValue } from '../toolEventRedaction';
 import { useT } from '../../i18n/useT';
 
 export interface GenerativeUiRequestView {
@@ -43,6 +44,16 @@ interface GenerativeUiProps {
 
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+/** Sanitize only what the human sees; callers keep their original values for answers. */
+function displayString(value: string, key = ''): string {
+  return String(redactToolEventValue(value, key));
+}
+
+function displayJson(value: unknown): string {
+  const safe = redactToolEventValue(value);
+  return typeof safe === 'string' ? safe : (JSON.stringify(safe) ?? '');
 }
 
 function asStringList(value: unknown): string[] {
@@ -75,6 +86,7 @@ interface FieldView {
   placeholder?: string;
   options?: string[];
   defaultValue?: string | boolean;
+  sensitive?: boolean;
   required?: boolean;
 }
 
@@ -94,6 +106,8 @@ function asFieldList(value: unknown): FieldView[] {
     if (typeof record['defaultValue'] === 'string' || typeof record['defaultValue'] === 'boolean') {
       field.defaultValue = record['defaultValue'];
     }
+    field.sensitive = redactToolEventValue('', name) !== '' ||
+      (typeof field.defaultValue === 'string' && redactToolEventValue(field.defaultValue, name) !== field.defaultValue);
     if (record['required'] === true) field.required = true;
     out.push(field);
   }
@@ -110,21 +124,21 @@ function ConfirmCard({
   const dismissLabel = asString(request.props['dismissLabel']) ?? t('agui.genui.dismiss');
   return (
     <div>
-      {summary ? <p>{summary}</p> : null}
+      {summary ? <p>{displayString(summary)}</p> : null}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <button
           type="button"
           disabled={request.answered === true}
           onClick={() => onAnswer(request.componentId, { confirmed: true }, 'confirm')}
         >
-          {confirmLabel}
+          {displayString(confirmLabel)}
         </button>
         <button
           type="button"
           disabled={request.answered === true}
           onClick={() => onAnswer(request.componentId, { confirmed: false }, 'dismiss')}
         >
-          {dismissLabel}
+          {displayString(dismissLabel)}
         </button>
       </div>
     </div>
@@ -171,8 +185,8 @@ function OptionsCard({
               onClick={() => toggle(option.value)}
               style={{ textAlign: 'left', fontWeight: active ? 700 : 400 }}
             >
-              {option.label}
-              {option.hint ? <span> — {option.hint}</span> : null}
+              {displayString(option.label)}
+              {option.hint ? <span> — {displayString(option.hint)}</span> : null}
             </button>
           );
         })}
@@ -221,7 +235,7 @@ function FormCard({
         {fields.map((field) => (
           <label key={field.name} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span>
-              {field.label}
+              {displayString(field.label)}
               {field.required === true ? ' *' : ''}
             </span>
             {field.type === 'select' ? (
@@ -233,7 +247,7 @@ function FormCard({
                 <option value="">{t('agui.genui.selectOption')}</option>
                 {(field.options ?? []).map((option) => (
                   <option key={option} value={option}>
-                    {option}
+                    {displayString(option)}
                   </option>
                 ))}
               </select>
@@ -246,9 +260,9 @@ function FormCard({
               />
             ) : (
               <input
-                type="text"
+                type={field.sensitive === true ? 'password' : 'text'}
                 disabled={request.answered === true}
-                placeholder={field.placeholder}
+                placeholder={field.placeholder ? displayString(field.placeholder) : undefined}
                 value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
                 onChange={(event) => setValues((prev) => ({ ...prev, [field.name]: event.target.value }))}
               />
@@ -258,7 +272,7 @@ function FormCard({
       </div>
       {error ? <p role="alert">{error}</p> : null}
       <button type="button" disabled={request.answered === true} onClick={submit}>
-        {submitLabel}
+        {displayString(submitLabel)}
       </button>
     </div>
   );
@@ -285,7 +299,7 @@ function TableCard({ request }: GenerativeUiProps): React.ReactElement {
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key}>{column.label}</th>
+              <th key={column.key}>{displayString(column.label)}</th>
             ))}
           </tr>
         </thead>
@@ -294,10 +308,11 @@ function TableCard({ request }: GenerativeUiProps): React.ReactElement {
             <tr key={index}>
               {columns.map((column) => {
                 const value = row[column.key];
+                const safeValue = redactToolEventValue(value, column.key);
                 return (
                   <td key={column.key}>
-                    {typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-                      ? String(value)
+                    {typeof safeValue === 'string' || typeof safeValue === 'number' || typeof safeValue === 'boolean'
+                      ? String(safeValue)
                       : ''}
                   </td>
                 );
@@ -316,7 +331,7 @@ function ProgressCard({ request }: GenerativeUiProps): React.ReactElement {
   const label = asString(request.props['label']);
   return (
     <div>
-      {label ? <p>{label}</p> : null}
+      {label ? <p>{displayString(label)}</p> : null}
       <div role="progressbar" aria-valuenow={Math.round(clamped * 100)} aria-valuemin={0} aria-valuemax={100}>
         <div style={{ width: `${Math.round(clamped * 100)}%` }} />
       </div>
@@ -329,8 +344,8 @@ function MessageCard({ request }: GenerativeUiProps): React.ReactElement {
   const body = asString(request.props['body']) ?? '';
   const tone = asString(request.props['tone']) ?? 'info';
   return (
-    <div data-tone={tone}>
-      <p>{body}</p>
+    <div data-tone={displayString(tone)}>
+      <p>{displayString(body)}</p>
     </div>
   );
 }
@@ -338,13 +353,13 @@ function MessageCard({ request }: GenerativeUiProps): React.ReactElement {
 export default function GenerativeUi({ request, onAnswer }: GenerativeUiProps): React.ReactElement {
   const t = useT();
   return (
-    <section aria-label={request.title}>
+    <section data-testid="agui-genui-component" aria-label={displayString(request.title)}>
       <header>
-        <strong>{request.title}</strong>
+        <strong>{displayString(request.title)}</strong>
         {request.blocking === true ? <span> · {t('agui.genui.blocking')}</span> : null}
         {request.answered === true ? <span> · {t('agui.genui.answered')}</span> : null}
       </header>
-      {request.description ? <p>{request.description}</p> : null}
+      {request.description ? <p>{displayString(request.description)}</p> : null}
       {request.kind === 'confirm' ? (
         <ConfirmCard request={request} onAnswer={onAnswer} />
       ) : request.kind === 'options' ? (
@@ -360,7 +375,7 @@ export default function GenerativeUi({ request, onAnswer }: GenerativeUiProps): 
       )}
       {request.answered === true && request.response ? (
         <p>
-          {t('agui.genui.answered')}: {JSON.stringify(request.response)}
+          {t('agui.genui.answered')}: {displayJson(request.response)}
         </p>
       ) : null}
     </section>
