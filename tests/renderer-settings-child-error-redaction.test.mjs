@@ -9,6 +9,8 @@ const componentPaths = [
   '../apps/desktop/src/renderer/components/ProfileSection.tsx',
   '../apps/desktop/src/renderer/components/HookCommandSection.tsx',
   '../apps/desktop/src/renderer/components/SettingsSecurityTab.tsx',
+  '../apps/desktop/src/renderer/components/MemoryV10View.tsx',
+  '../apps/desktop/src/renderer/components/EvalFleetDashboardView.tsx',
 ];
 const sources = componentPaths.map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
 const helperSource = readFileSync(
@@ -31,6 +33,44 @@ test('Media keys, risk settings and profile exception messages use display redac
     assert.doesNotMatch(source, /e instanceof Error \? e\.message/);
     assert.doesNotMatch(source, /return err instanceof Error \? err\.message/);
   }
+});
+
+test('Memory V10 and Eval Fleet IPC exception messages are redacted before entering UI error state', () => {
+  const memory = sources[5];
+  const evalFleet = sources[6];
+
+  assert.ok(memory.includes("import { redactErrorMessage } from './settingsChildErrorRedaction';"));
+  assert.equal(
+    memory.split("setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));").length - 1,
+    5,
+  );
+  assert.doesNotMatch(memory, /setError\(\(err as Error\)\.message\)/);
+
+  assert.ok(evalFleet.includes("import { redactErrorMessage } from './settingsChildErrorRedaction';"));
+  assert.equal(
+    evalFleet.split("setError(redactErrorMessage(err, t('common.error', { message: t('evalFleet.ipcUnavailable') })));").length - 1,
+    2,
+  );
+  assert.doesNotMatch(evalFleet, /setError\(\(err as Error\)\.message\)/);
+});
+
+test('Memory V10 and Eval Fleet exception feedback masks credentials and retains ordinary errors', () => {
+  assert.equal(
+    redactErrorMessage(new Error('Memory storage failed: api_key=INLINE_MEMORY_V10_KEY'), 'Memory failed.'),
+    REDACTED_DISPLAY_VALUE,
+  );
+  assert.equal(
+    redactErrorMessage(new Error('Eval provider failed: Bearer INLINE_EVAL_FLEET_TOKEN'), 'Eval failed.'),
+    REDACTED_DISPLAY_VALUE,
+  );
+  assert.equal(
+    redactErrorMessage(new Error('Workspace is not available.'), 'Memory failed.'),
+    'Workspace is not available.',
+  );
+  assert.equal(
+    redactErrorMessage({ message: 'unknown exception with token=INLINE_TOKEN' }, 'Localized fallback.'),
+    'Localized fallback.',
+  );
 });
 
 test('child-surface error redaction hides credential material but preserves ordinary localized errors', () => {
