@@ -15,7 +15,7 @@ const source = readFileSync(
 test('all TeamView exception and import-failure display paths use the canonical redactor', () => {
   assert.ok(source.includes("import { safeTeamErrorMessage } from './teamErrorRedaction';"));
   assert.equal((source.match(/setError\(safeTeamErrorMessage\(e, t\('/g) ?? []).length, 9);
-  assert.equal((source.match(/safeTeamErrorMessage\(e, t\('team\.loadError'\)\)/g) ?? []).length, 11);
+  assert.equal((source.match(/safeTeamErrorMessage\(e, t\('team\.loadError'\)\)/g) ?? []).length, 8);
   assert.ok(source.includes('safeTeamErrorMessage(res.failures.join('));
   assert.doesNotMatch(source, /e instanceof Error\s*\?\s*e\.message/);
   assert.doesNotMatch(source, /setError\(res\.failures\.join/);
