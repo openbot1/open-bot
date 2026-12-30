@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
 import { readDevToolsPort } from './cdp-active-port.mjs';
 import { createCdpHarness, isEvalBusy } from './cdp-wait.mjs';
+import { signalAppProcessTree, waitForExit, waitForProcessGroupExit } from './process-tree.mjs';
 import test from 'node:test';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -172,6 +173,17 @@ async function pressTab(shift = false) {
   });
 }
 
+async function pressArrowRight() {
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight',
+    windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39,
+  });
+  await cdp.cdpCall('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight',
+    windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39,
+  });
+}
+
 async function capture(name) {
   if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
   const screenshot = await cdp.cdpCall('Page.captureScreenshot', {
@@ -192,15 +204,26 @@ async function quitElectron() {
   cdp?.clearPending();
   cdp = null;
   if (!child) return;
+
   const proc = child;
   child = null;
-  if (proc.exitCode !== null || proc.signalCode !== null) return;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  const stopped = await Promise.race([exited.then(() => true), sleep(5_000).then(() => false)]);
-  if (!stopped && proc.exitCode === null && proc.signalCode === null) {
-    proc.kill('SIGKILL');
-    await Promise.race([exited, sleep(2_000)]);
+  const pid = proc.pid;
+  if (!pid) return;
+
+  signalAppProcessTree(proc, 'SIGTERM');
+  const [leaderExited, groupExited] = await Promise.all([
+    waitForExit(proc, 5_000),
+    waitForProcessGroupExit(pid, 5_000),
+  ]);
+  if (!leaderExited || !groupExited) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    const [leaderKilled, groupKilled] = await Promise.all([
+      waitForExit(proc, 5_000),
+      waitForProcessGroupExit(pid, 5_000),
+    ]);
+    if (!leaderKilled || !groupKilled) {
+      throw new Error('Electron process tree did not exit; pid=' + pid);
+    }
   }
 }
 
@@ -209,9 +232,16 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await quitElectron();
-  fs.rmSync(profileRoot, { recursive: true, force: true });
+  let cleanupError = null;
+  try {
+    await quitElectron();
+  } catch (error) {
+    cleanupError = error;
+  } finally {
+    fs.rmSync(profileRoot, { recursive: true, force: true });
+  }
   assert.equal(pageExceptions.length, 0, 'Electron renderer exceptions: ' + pageExceptions.slice(0, 5).join('\n'));
+  if (cleanupError) throw cleanupError;
 });
 
 test('real Electron code block is keyboard-scrollable and exposed as a named region', { skip: !hasDisplay }, async () => {
@@ -242,6 +272,11 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
   assert.equal(focused.outlineStyle, 'solid', 'code region has a visible focus ring');
   assert.equal(focused.outlineWidth, '2px');
   assert.equal(focused.outlineOffset, '-3px', 'the inset code ring wins the app-wide [tabindex] focus cascade');
+  const horizontalScrollBefore = await evalJs('document.activeElement.scrollLeft');
+  await pressArrowRight();
+  await waitFor('document.activeElement?.scrollLeft > 0', 3_000, 'ArrowRight to scroll the focused code region horizontally');
+  const horizontalScrollAfter = await evalJs('document.activeElement.scrollLeft');
+  assert.ok(horizontalScrollAfter > horizontalScrollBefore, 'ArrowRight moves the real code region horizontally');
   await capture('code-block-keyboard-desktop-1440x900.png');
 
   const ax = await cdp.cdpCall('Accessibility.getFullAXTree');
@@ -278,8 +313,8 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
     runtime: 'real Electron / Chromium DevTools Protocol',
     locale: 'vi',
     accessibleName: initial.label,
-    keyboard: ['Tab enters the named code region', 'Shift+Tab returns to the previous control', 'Tab re-enters the code region'],
-    horizontalOverflow: { scrollWidth: initial.scrollWidth, clientWidth: initial.clientWidth },
+    keyboard: ['Tab enters the named code region', 'ArrowRight scrolls the focused code region', 'Shift+Tab returns to the previous control', 'Tab re-enters the code region'],
+    horizontalOverflow: { scrollWidth: initial.scrollWidth, clientWidth: initial.clientWidth, scrollLeftBefore: horizontalScrollBefore, scrollLeftAfter: horizontalScrollAfter },
     focusRing: focused,
     accessibilityRole: axRegion.role.value,
     accessibilityName: axRegion.name.value,
