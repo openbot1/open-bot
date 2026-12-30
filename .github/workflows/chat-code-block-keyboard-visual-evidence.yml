@@ -1,0 +1,97 @@
+name: Chat code-block keyboard and screen-reader evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/Markdown.tsx"
+      - "apps/desktop/src/renderer/components/markdownParser.ts"
+      - "apps/desktop/src/renderer/i18n/**"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/fixtures/chat-code-block-keyboard-harness.tsx"
+      - "tests/chat-code-block-keyboard-visual-smoke.test.mjs"
+      - ".github/workflows/chat-code-block-keyboard-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chat-code-block-keyboard-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  keyboard-and-accessibility:
+    name: real Electron code-block keyboard, AX tree and forced-colors evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify checkout is the exact pull request head
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          expected="${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $expected"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Electron runtime binary
+        run: node node_modules/electron/install.js
+      - name: Install Linux Electron and display dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+      - name: Exercise actual Markdown component with keyboard and Chromium accessibility tree
+        env:
+          UI_VISUAL_EVIDENCE: "1"
+          CHAT_CODE_BLOCK_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/chat-code-block-keyboard-visual-smoke.test.mjs
+      - name: Verify exact-head screenshots and accessibility manifest
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          directory="artifacts/ui-acceptance/chat-code-block"
+          for file in \
+            "code-block-keyboard-desktop-1440x900.png" \
+            "code-block-keyboard-phone-390x844.png" \
+            "chat-code-block-evidence.json"
+          do
+            test -s "$directory/$file" || {
+              echo "::error::Missing real-Electron code-block evidence: $file"
+              exit 1
+            }
+          done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/chat-code-block/chat-code-block-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('Code-block evidence does not match the PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Evidence was not captured in Electron');
+          if (evidence.accessibilityRole !== 'region' || !evidence.accessibilityName) throw new Error('The named code region is missing from the Chromium AX tree');
+          if (evidence.viewports.length !== 2) throw new Error('Desktop and phone viewports are both required');
+          if (evidence.forcedColors?.active !== true) throw new Error('Forced-colors focus evidence is missing');
+          console.log('Verified exact-head code-block keyboard evidence:', evidence.headSha);
+          NODE
+      - name: Upload code-block screenshots and accessibility evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-code-block-keyboard-accessibility-evidence
+          path: artifacts/ui-acceptance/chat-code-block/*
+          if-no-files-found: error
+          retention-days: 14
