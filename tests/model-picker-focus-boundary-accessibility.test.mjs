@@ -7,6 +7,11 @@ const APP = readFileSync(
   'utf8',
 );
 
+const CHAT = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/ChatView.tsx', import.meta.url),
+  'utf8',
+);
+
 test('Model Picker is a named modal and receives synchronous initial focus after its conditional mount', () => {
   assert.ok(APP.includes('const modelPickerDialogRef = useRef<HTMLDivElement | null>(null)'));
   assert.ok(APP.includes('const modelPickerTitleId = useId()'));
@@ -77,4 +82,18 @@ test('Model Picker preserves an existing in-dialog focus target when bots change
     /if \(!modelPickerDialogRef\.current\?\.contains\(document\.activeElement\)\) \{\s*focusDialog\(\);\s*\}/,
     'bot-list refreshes only focus the dialog when focus is outside it',
   );
+});
+
+test('Model Picker restores to the current Chat Model Picker trigger before the stable workspace fallback', () => {
+  const replacement = APP.indexOf("if (opener?.dataset.testid === 'chat-model-picker-open')");
+  const currentTrigger = APP.indexOf('const currentModelTrigger = document.querySelector');
+  const workspaceFallback = APP.lastIndexOf('workspace-new-agent');
+  assert.ok(CHAT.includes('data-testid="chat-model-picker-open"'), 'ChatView exposes the same stable test id as the captured opener');
+  assert.ok(replacement >= 0, 'a replaced Chat opener is recognized by its stable test id');
+  assert.ok(APP.includes("document.querySelector<HTMLElement>('[data-testid=\"chat-model-picker-open\"]')"), 'App searches for the same actual Chat trigger id');
+  assert.ok(currentTrigger > replacement, 'the replacement trigger is searched after the original opener is found unusable');
+  assert.ok(workspaceFallback > currentTrigger, 'the stable workspace action remains the final fallback');
+  assert.ok(APP.includes('if (currentModelTrigger && canRestoreFocus(currentModelTrigger))'));
+  assert.ok(APP.includes('currentModelTrigger.focus()'));
+  assert.ok(APP.includes('document.activeElement === currentModelTrigger'));
 });
