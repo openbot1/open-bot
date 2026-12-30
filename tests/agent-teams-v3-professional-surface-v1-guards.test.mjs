@@ -1,7 +1,8 @@
 import test from 'node:test';
-import ts from 'typescript';
+import { build } from 'esbuild';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const source = readFileSync(new URL('../apps/desktop/src/renderer/components/AgentTeamsV3View.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../apps/desktop/src/renderer/components/AgentTeamsV3View.css', import.meta.url), 'utf8');
@@ -11,8 +12,15 @@ const mainSource = readFileSync(new URL('../apps/desktop/src/main/main.ts', impo
 const preloadSource = readFileSync(new URL('../apps/desktop/src/main/preload.ts', import.meta.url), 'utf8');
 const globalDtsSource = readFileSync(new URL('../apps/desktop/src/renderer/global.d.ts', import.meta.url), 'utf8');
 const redactionHelperSource = readFileSync(new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url), 'utf8');
-const redactionHelperCompiled = ts.transpileModule(redactionHelperSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const redactionHelperUrl = 'data:text/javascript;base64,' + Buffer.from(redactionHelperCompiled).toString('base64');
+const redactionHelperBundle = await build({
+  entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url))],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const redactionHelperUrl = 'data:text/javascript;base64,' + Buffer.from(redactionHelperBundle.outputFiles[0].contents).toString('base64');
 const { redactRunReplayValue, REDACTED_RUN_REPLAY_VALUE } = await import(redactionHelperUrl);
 
 test('Agent Teams v3 dashboard is wired through sender-guarded main IPC and typed preload', () => {
