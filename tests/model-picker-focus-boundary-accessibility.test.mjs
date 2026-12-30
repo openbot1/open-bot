@@ -90,6 +90,7 @@ test('Model Picker restores to the current Chat Model Picker trigger before the 
   const workspaceFallback = APP.lastIndexOf('workspace-new-agent');
   assert.ok(CHAT.includes('data-testid="chat-model-picker-open"'), 'ChatView exposes the same stable test id as the captured opener');
   assert.ok(replacement >= 0, 'a replaced Chat opener is recognized by its stable test id');
+  assert.ok(APP.includes("document.querySelector<HTMLElement>('[data-testid=\"chat-model-picker-open\"]')"), 'App searches for the same actual Chat trigger id');
   assert.ok(currentTrigger > replacement, 'the replacement trigger is searched after the original opener is found unusable');
   assert.ok(workspaceFallback > currentTrigger, 'the stable workspace action remains the final fallback');
   assert.ok(APP.includes('if (currentModelTrigger && canRestoreFocus(currentModelTrigger))'));
