@@ -1803,7 +1803,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               </span>
             )}
             {onSwitchModel && (
-              <button className="btn secondary chat-model-switch" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
+              <button className="btn secondary chat-model-switch" data-testid="chat-model-picker-open" onClick={onSwitchModel}>{t('modelPicker.changeModel')}</button>
             )}
           </div>
         )}

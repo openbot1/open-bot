@@ -153,6 +153,10 @@ export default function App() {
   // header source line. The rail is reloaded when the selected bot
   // changes and when main pushes a new engines snapshot.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const modelPickerOpenRef = useRef(modelPickerOpen);
+  const modelPickerDialogRef = useRef<HTMLDivElement | null>(null);
+  const modelPickerOpenerRef = useRef<HTMLElement | null>(null);
+  const modelPickerTitleId = useId();
   const [rail, setRail] = useState<ProviderRailView | null>(null);
   // v0.28: A2A task persist status — warning banner when saving fails
   // after all retries. `dismissed` only hides the banner for this
@@ -592,6 +596,90 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [paletteOpen, deleteBotTarget, formOpen, modelPickerOpen]);
+
+  // Keep keyboard focus inside the Model Picker while it is open, and return
+  // to the invoking control only when that control is still usable.
+  useLayoutEffect(() => {
+    if (!modelPickerOpen) return undefined;
+    if (!selectedBot) {
+      setModelPickerOpen(false);
+      return undefined;
+    }
+    // useLayoutEffect runs after the conditional dialog has committed; focus it
+    // synchronously so a later animation frame cannot steal focus after Tab.
+    const focusDialog = (): void => {
+      modelPickerDialogRef.current?.focus();
+    };
+    // Bot inventory refreshes can re-run this effect while the picker remains
+    // open. Keep the user's current control focused; only establish dialog
+    // focus on first mount or when focus has escaped the dialog.
+    if (!modelPickerDialogRef.current?.contains(document.activeElement)) {
+      focusDialog();
+    }
+
+    const getFocusable = (): HTMLElement[] => {
+      const dialog = modelPickerDialogRef.current;
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const dialog = modelPickerDialogRef.current;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      // Dependency changes can refresh this effect while the dialog stays open.
+      if (modelPickerOpenRef.current) return;
+      // Wait for React to remove the focused dialog node before restoring focus.
+      queueMicrotask(() => {
+        const opener = modelPickerOpenerRef.current;
+        const canRestoreFocus = (element: HTMLElement): boolean =>
+          element.isConnected &&
+          element !== document.body &&
+          element !== document.documentElement &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+        if (opener && canRestoreFocus(opener)) {
+          opener.focus();
+          if (document.activeElement === opener) return;
+        }
+        document.querySelector<HTMLElement>('[data-testid="workspace-new-agent"]')?.focus();
+      });
+    };
+  }, [modelPickerOpen, selectedBotId, bots]);
 
   // Load bots on first render.
   useEffect(() => {
@@ -1443,9 +1531,18 @@ export default function App() {
   };
 
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
+  modelPickerOpenRef.current = modelPickerOpen && selectedBot !== null;
+
 
   // v0.60 (UI-10): first-run screen — chat view, bot list loaded, no bot
   // yet, onboarding never finished or dismissed.
+  const openModelPicker = (): void => {
+    modelPickerOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    setModelPickerOpen(true);
+  };
+
   const showOnboarding =
     view === 'chat' && botsLoaded && shouldShowOnboarding(bots.length, onboardingDone);
 
@@ -1872,7 +1969,7 @@ export default function App() {
                     ? railSourceLabel(rail?.entries.find((e) => e.providerId === selectedBot.providerId))
                     : null
                 }
-                onSwitchModel={() => setModelPickerOpen(true)}
+                onSwitchModel={openModelPicker}
               />
               {/* v0.60 (UI-9): approval / permission / interrupt cards
                   no longer pile up under this chat — they live in the
@@ -2036,7 +2133,7 @@ export default function App() {
             setPaletteOpen(false);
           }}
           onOpenModelPicker={() => {
-            setModelPickerOpen(true);
+            openModelPicker();
             setPaletteOpen(false);
           }}
           onRunAutomation={(automationId) => {
@@ -2079,8 +2176,17 @@ export default function App() {
       {formOpen && <BotForm initial={formBot} opener={formOpener} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); setFormOpener(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setFormOpener(null); setView('settings'); }} />}
       {modelPickerOpen && selectedBot && (
         <div className="modal-backdrop" onClick={() => setModelPickerOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t('modelPicker.title')}</h2>
+          <div
+            ref={modelPickerDialogRef}
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={modelPickerTitleId}
+            data-testid="model-picker-dialog"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id={modelPickerTitleId}>{t('modelPicker.title')}</h2>
             <ModelPicker
               value={{ providerId: selectedBot.providerId, model: selectedBot.model }}
               onSelect={(sel) => void switchBotModel(sel.providerId, sel.model)}
@@ -2092,7 +2198,7 @@ export default function App() {
               disabledProviders={selectedBot.disabledProviders}
             />
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
+              <button type="button" className="btn secondary" data-testid="model-picker-cancel" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
             </div>
           </div>
         </div>
