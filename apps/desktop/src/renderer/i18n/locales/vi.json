@@ -824,6 +824,7 @@
   "chat.attachmentTruncated": "(Đã cắt bớt: chỉ lấy {taken} đầu — file gốc {total}.)",
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
+  "chat.codeBlockRegion": "Khối mã có thể cuộn",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
   "chat.elapsedSeconds": "{seconds} giây",
