@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const redactionHelperUrl = new URL(
@@ -22,14 +24,19 @@ if (!existsSync(redactionHelperUrl)) {
       && helperBarrel.includes("from './runReplayRedaction'"),
     'tool-event redaction barrel keeps the named exports bound to the shared Run Replay sanitizer',
   );
-  const implementationUrl = new URL(
-    '../apps/desktop/src/renderer/components/runReplayRedaction.ts',
-    import.meta.url,
-  );
+  const implementationBundle = await build({
+    entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url))],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node24',
+    write: false,
+  });
+  const implementationUrl = 'data:text/javascript;base64,' + Buffer.from(implementationBundle.outputFiles[0].contents).toString('base64');
   const {
     redactRunReplayValue: redactToolEventValue,
     REDACTED_RUN_REPLAY_VALUE: REDACTED_TOOL_EVENT_VALUE,
-  } = await import(implementationUrl.href);
+  } = await import(implementationUrl);
 
 test('tool-event display redacts secret keys and nested credential values without mutating source data', () => {
   const original = {
@@ -118,6 +125,30 @@ test('tool-event display redacts bare and camelCase key assignments', () => {
     redactToolEventValue({ key: 'OBJECT_KEY_SECRET', publicKey: 'public-label' }),
     { key: REDACTED_TOOL_EVENT_VALUE, publicKey: 'public-label' },
   );
+});
+
+test('tool-event display preserves ordinary author metadata and auth prose', () => {
+  const readable = {
+    author: 'Ada Lovelace',
+    authorName: 'Ada Lovelace',
+    message: 'auth: required',
+    note: 'The author can inspect this local run.',
+  };
+
+  assert.deepEqual(redactToolEventValue(readable), readable);
+  assert.equal(redactToolEventValue('auth: required'), 'auth: required');
+  assert.equal(redactToolEventValue('publicKey=public-label'), 'publicKey=public-label');
+});
+
+test('tool-event display redacts Slack and Discord webhook URLs', () => {
+  const webhookValues = [
+    'Slack incoming webhook: https://hooks.slack.com/services/T00000000/B00000000/abcdefghijklmnopqrstuv',
+    'Discord webhook: https://discord.com/api/webhooks/123456789012345/abcdefghijklmnopqrstuvwx',
+  ];
+
+  for (const value of webhookValues) {
+    assert.equal(redactToolEventValue(value), REDACTED_TOOL_EVENT_VALUE, value);
+  }
 });
 
 test('tool-event display fails closed on partial PEM private-key markers', () => {
@@ -346,11 +377,31 @@ test('AG-UI Generative UI redacts all visible fields while preserving original a
   assert.ok(source.includes('displayString(field.label)'));
   assert.ok(source.includes('displayString(field.placeholder)'));
   assert.ok(source.includes('type={field.sensitive === true ? \'password\' : \'text\'}'));
-  assert.ok(source.includes('displayString(option)'));
+  assert.ok(source.includes('displayString(option, field.name)'));
   assert.ok(source.includes('const safeValue = redactToolEventValue(value, column.key)'));
   assert.ok(source.includes('displayJson(request.response)'));
   assert.ok(source.includes('onAnswer(request.componentId, { ...values }, \'submit\')'));
   assert.ok(source.includes('{ selected: multi ? selected : selected[0] }'));
+});
+
+test('AG-UI sensitive select options mask labels but preserve original answer values', () => {
+  const source = readFileSync(
+    new URL('../apps/desktop/src/renderer/components/agui/GenerativeUi.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes('<option key={option} value={option}>'));
+  assert.ok(source.includes('{displayString(option, field.name)}'));
+  assert.ok(source.includes("onAnswer(request.componentId, { ...values }, 'submit')"));
+  assert.equal(
+    redactToolEventValue('opaque-vault-credential-value-without-known-prefix', 'apiKey'),
+    REDACTED_TOOL_EVENT_VALUE,
+    'sensitive field names redact option labels even without a recognizable token shape',
+  );
+  assert.equal(
+    redactToolEventValue('Production', 'environment'),
+    'Production',
+    'ordinary select option labels remain readable',
+  );
 });
 
 test('GenUI real-renderer fixture exercises credential-bearing card text without replacing submitted values', () => {

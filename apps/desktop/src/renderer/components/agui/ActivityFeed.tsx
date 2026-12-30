@@ -116,7 +116,7 @@ function FeedRow({ item, onAnswerComponent }: { item: AgUiFeedItem; onAnswerComp
       {item.kind === 'text' && item.text ? <p>{String(redactToolEventValue(item.text))}</p> : null}
       {item.kind === 'tool' && item.argKeys && item.argKeys.length > 0 ? (
         <p>
-          {t('agui.feed.args')}: {item.argKeys.join(', ')}
+          {t('agui.feed.args')}: {item.argKeys.map((key) => String(redactToolEventValue(key, key))).join(', ')}
         </p>
       ) : null}
       {item.kind === 'tool' && item.outputPreview ? <p>{String(redactToolEventValue(item.outputPreview))}</p> : null}

@@ -17,7 +17,7 @@ test('Linux CI preserves system tools and generates deterministic two-page PDF f
   assert.match(workflow, /uses: actions\/setup-python@v5/);
   assert.match(workflow, /python-version: "3\.12"/);
   assert.match(workflow, /run: bash \.github\/scripts\/generate-office-test-fixtures\.sh/);
-  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg/);
+  assert.match(install, /run_apt install --yes --no-install-recommends apparmor-profiles apparmor-utils bubblewrap xdotool imagemagick ffmpeg/);
   assert.doesNotMatch(install, /libreoffice|soffice/);
   assert.match(install, /readonly APT_COMMAND_TIMEOUT_SECONDS=600/);
   assert.match(install, /readonly APT_MAX_ATTEMPTS=2/);
@@ -29,7 +29,13 @@ test('Linux CI preserves system tools and generates deterministic two-page PDF f
   assert.match(install, /Acquire::https::Timeout=30/);
   assert.match(install, /DPkg::Lock::Timeout=120/);
   assert.match(install, /run_apt update/);
-  assert.match(install, /run_apt install --yes --no-install-recommends bubblewrap/);
+  assert.match(install, /run_apt install --yes --no-install-recommends apparmor-profiles apparmor-utils bubblewrap/);
+  assert.match(install, /bwrap-userns-restrict/);
+  assert.match(install, /sudo apparmor_parser -r/);
+  assert.match(install, /bwrap-userns-ok/);
+  assert.match(install, /--unshare-pid/);
+  assert.match(install, /AppArmor unprivileged user namespace restriction/);
+  assert.doesNotMatch(install, /kernel\.apparmor_restrict_unprivileged_userns=0/);
   assert.doesNotMatch(install, /sudo apt-get update/);
   assert.doesNotMatch(install, /sudo apt-get install/);
   assert.match(install, /trap restore_apt_sources EXIT/);

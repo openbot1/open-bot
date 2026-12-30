@@ -91,11 +91,13 @@ function durationText(startedAt: string, finishedAt?: string): string {
 
 export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Props) {
   const t = useT();
+  const loadingText = t('skills.loading');
   const locale = useLocale();
   const [automations, setAutomations] = useState<AutomationLike[]>([]);
   const [runs, setRuns] = useState<Record<string, AutomationRunLike[]>>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadAnnouncement, setLoadAnnouncement] = useState('');
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   // Run-history tab: flat list of all stored runs, newest first.
   const [tab, setTab] = useState<'list' | 'history'>('list');
@@ -271,6 +273,13 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
   useEffect(() => {
     void load();
   }, []);
+
+  // The live region mounts empty. Populate it only after the first paint so
+  // assistive technology observes a text mutation rather than a filled node
+  // arriving in the accessibility tree.
+  useEffect(() => {
+    setLoadAnnouncement(loading ? loadingText : '');
+  }, [loading, loadingText]);
 
   // v0.83b: load the curated Composio trigger defs the first time the
   // kind is picked (one IPC call; the list is static).
@@ -994,7 +1003,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       )}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert">{error}</p>
           {/* v0.71 (audit): the automations load had a loading line and
               an error but no retry — leaving the view was the only way
               to reload. */}
@@ -1003,7 +1012,16 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           </button>
         </>
       )}
-      {loading && <p>{t('skills.loading')}</p>}
+      <div
+        className="automation-status-announcer"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="automations-load-announcer"
+      >
+        {loadAnnouncement}
+      </div>
+      {loading && <p aria-hidden="true">{t('skills.loading')}</p>}
 
       {bots.length > 0 && (
         <div className="field">
@@ -1704,6 +1722,8 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           title={pendingConfirm.title}
           message={pendingConfirm.message}
           confirmLabel={pendingConfirm.confirmLabel}
+          fallbackTestId="automations-tab-list"
+          focusFallbackOnConfirm
           onCancel={() => setPendingConfirm(null)}
           onConfirm={() => {
             const c = pendingConfirm;

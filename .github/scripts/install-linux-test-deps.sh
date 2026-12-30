@@ -96,7 +96,63 @@ run_apt() {
 }
 
 run_apt update
-run_apt install --yes --no-install-recommends bubblewrap xdotool imagemagick ffmpeg
+run_apt install --yes --no-install-recommends apparmor-profiles apparmor-utils bubblewrap xdotool imagemagick ffmpeg
+
+# Ubuntu 24.04 ships this profile as an extra; newer Ubuntu releases
+# install the package-provided profile directly under /etc/apparmor.d.
+# Load only the restrictive Bubblewrap profile; never disable the kernel-wide
+# unprivileged-userns restriction or grant arbitrary processes user namespaces.
+readonly BWRAP_PROFILE_TARGET="${OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET:-/etc/apparmor.d/bwrap-userns-restrict}"
+bwrap_profile_source="${OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE:-}"
+if [[ -z "$bwrap_profile_source" ]]; then
+  for candidate in \
+    /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+    "$BWRAP_PROFILE_TARGET"; do
+    if [[ -s "$candidate" ]]; then
+      bwrap_profile_source="$candidate"
+      break
+    fi
+  done
+fi
+
+if [[ -z "$bwrap_profile_source" || ! -s "$bwrap_profile_source" ]]; then
+  echo "ERROR: AppArmor's bwrap-userns-restrict profile is unavailable in supported Ubuntu package locations." >&2
+  exit 1
+fi
+
+command -v apparmor_parser
+if [[ "$bwrap_profile_source" != "$BWRAP_PROFILE_TARGET" ]]; then
+  sudo install -m 0644 "$bwrap_profile_source" "$BWRAP_PROFILE_TARGET"
+fi
+sudo apparmor_parser -r "$BWRAP_PROFILE_TARGET"
+
+apparmor_userns_restrict="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)"
+echo "AppArmor unprivileged user namespace restriction: $apparmor_userns_restrict (left unchanged)."
+
+# A binary --version probe is not enough: execute a harmless command using
+# the same mount/PID namespace shape as BotBoxManager before running tests.
+bwrap_probe_root="$(mktemp -d)"
+mkdir -p "$bwrap_probe_root/workspace" "$bwrap_probe_root/tmp"
+bwrap_probe_output="$(
+  bwrap \
+    --ro-bind /usr /usr \
+    --ro-bind /bin /bin \
+    --ro-bind /lib /lib \
+    --ro-bind /lib64 /lib64 \
+    --ro-bind /etc /etc \
+    --dev /dev \
+    --tmpfs /tmp \
+    --bind "$bwrap_probe_root/workspace" "$bwrap_probe_root/workspace" \
+    --bind "$bwrap_probe_root/tmp" "$bwrap_probe_root/tmp" \
+    --chdir "$bwrap_probe_root/workspace" \
+    --unshare-pid \
+    --die-with-parent \
+    -- /bin/sh -c 'echo bwrap-userns-ok; pwd'
+)"
+echo "$bwrap_probe_output"
+grep -Fxq "bwrap-userns-ok" <<<"$bwrap_probe_output"
+test "$(echo "$bwrap_probe_output" | tail -n 1)" = "$bwrap_probe_root/workspace"
+rm -rf "$bwrap_probe_root"
 
 command -v xdotool
 command -v import

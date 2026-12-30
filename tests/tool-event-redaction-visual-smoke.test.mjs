@@ -270,6 +270,7 @@ async function captureScreenshots() {
       'structured state payload',
       'GenUI option labels and hints with original submitted value preserved',
       'GenUI form placeholder/default masked while original answer value is preserved',
+      'GenUI sensitive select option labels masked while selected original value is preserved',
       'GenUI table cells and answered response payload',
     ],
     screenshots: [
@@ -330,6 +331,7 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
   for (const secret of [
     'BEARER_RENDERER_LEAK_SECRET',
     'API_KEY_RENDERER_LEAK_SECRET',
+    'ARG_KEY_RENDERER_LEAK_SECRET',
     'CLIENT_SECRET_RENDERER_LEAK',
     'SESSION_ID_RENDERER_LEAK',
     'STATE_SESSION_RENDERER_LEAK',
@@ -343,6 +345,8 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
     'GENUI_RESPONSE_SECRET_123456',
     'GENUI_INTERNAL_OPTION_VALUE_123456',
     'GENUI_FORM_DEFAULT_SECRET_123456',
+    'GENUI_SELECT_OPTION_SECRET_123456',
+    'GENUI_SELECT_OPTION_SECRET_654321',
   ]) {
     assert.equal(text.includes(secret), false, `renderer must not display ${secret}`);
   }
@@ -350,6 +354,7 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
   const normalizedText = text.toLowerCase();
   assert.ok(normalizedText.includes('ordinary prose remains visible'), 'non-secret prose remains readable');
   assert.ok(normalizedText.includes('response status 200'), 'non-secret tool output remains readable');
+  assert.ok(text.includes('region'), 'non-secret tool argument names remain readable');
   assert.ok(text.includes('eu-west'), 'non-secret structured state remains readable');
   assert.ok(text.includes('Production'), 'non-secret option labels remain readable');
   assert.ok(text.includes('Access token'), 'non-secret form labels remain readable');
@@ -366,6 +371,41 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
     value: 'GENUI_FORM_DEFAULT_SECRET_123456',
     placeholder: '<redacted>',
   }, 'secret defaults remain available to the answer flow but are masked in the visible input');
+
+  const selectSnapshot = await evalJs(`(() => {
+    const card = document.querySelectorAll('[data-testid="agui-genui-component"]')[1];
+    const select = card?.querySelector('select');
+    if (!select) return null;
+    return {
+      selectedValue: select.value,
+      options: [...select.options]
+        .filter((option) => option.value !== '')
+        .map((option) => ({ label: option.textContent, value: option.value })),
+    };
+  })()`);
+  assert.deepEqual(selectSnapshot, {
+    selectedValue: 'GENUI_SELECT_OPTION_SECRET_123456',
+    options: [
+      { label: '<redacted>', value: 'GENUI_SELECT_OPTION_SECRET_123456' },
+      { label: '<redacted>', value: 'GENUI_SELECT_OPTION_SECRET_654321' },
+    ],
+  }, 'the real select masks field-sensitive labels but preserves each opaque option value');
+
+  const selectChange = await evalJs(`(() => {
+    const card = document.querySelectorAll('[data-testid="agui-genui-component"]')[1];
+    const select = card?.querySelector('select');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+    if (!select || !setter) return null;
+    setter.call(select, 'GENUI_SELECT_OPTION_SECRET_654321');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return { value: select.value, selectedIndex: select.selectedIndex };
+  })()`);
+  assert.deepEqual(selectChange, {
+    value: 'GENUI_SELECT_OPTION_SECRET_654321',
+    selectedIndex: 2,
+  }, 'the user can choose an opaque value while its visible option label stays redacted');
+  await waitFor(`document.querySelectorAll('[data-testid="agui-genui-component"]')[1]?.querySelector('select')?.value === 'GENUI_SELECT_OPTION_SECRET_654321'`,
+    5_000, 'React state to retain the selected original opaque value');
 
   const optionSelected = await evalJs(`(() => {
     const card = document.querySelectorAll('[data-testid="agui-genui-component"]')[0];
@@ -394,7 +434,10 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
   })()`);
   assert.deepEqual(formAnswer, {
     componentId: 'redaction-form',
-    response: { api_token: 'GENUI_FORM_DEFAULT_SECRET_123456' },
+    response: {
+      api_token: 'GENUI_FORM_DEFAULT_SECRET_123456',
+      api_key: 'GENUI_SELECT_OPTION_SECRET_654321',
+    },
     action: 'submit',
   }, 'the form submits the original value while the renderer masks it');
 
