@@ -251,9 +251,9 @@ test('APT cleanup restores sources but preserves the apt-get exit status', { ski
 });
 
 test('packaged Electron smoke reruns when Linux dependency setup changes', () => {
-  assert.match(
-    packagedWorkflow.split('jobs:')[0],
-    /- "\\.github\\/scripts\\/install-linux-test-deps\\.sh"/,
+  const triggerPaths = packagedWorkflow.slice(0, packagedWorkflow.indexOf('jobs:'));
+  assert.ok(
+    triggerPaths.includes('      - ".github/scripts/install-linux-test-deps.sh"'),
     'the packaged-runtime matrix must rerun when its Linux dependency installer changes',
   );
 });
