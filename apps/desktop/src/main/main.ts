@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertTrustedMainWindowIpcSender, isTrustedMainWindowIpcSender } from './ipcSenderGuard';
+import { collectKnownVaultSecrets, sanitizeToolEventPayload, VAULT_SECRET_DISCOVERY_INCOMPLETE } from './toolEventSanitization';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AutomationScheduler,
@@ -213,6 +214,7 @@ import {
   partsToText,
   planComputers,
   PROVIDERS,
+  REDACTED,
   TEAM_BUNDLE_MAX_BYTES,
   publishAgent,
   redactBearer,
@@ -300,6 +302,7 @@ import {
   getBuiltinMemoryEvalDataset,
   InMemoryMockRetriever,
   addEvalCase,
+  parseEventStreamQuery,
   bucketEventStream,
   buildFleetBotOverview,
   buildFleetOverview,
@@ -357,10 +360,15 @@ import {
   // v0.94c: nhịp kiểm tra digest project tới hạn (15 phút).
   PROJECT_UPDATES_CHECK_MS,
 } from '@open-bot/core';
+import { AgentProfileStore, builtinHarborTasks, sanitizeRunLogString } from '@open-bot/core';
+import { summarizeEvalV111ProfileCatalog } from './evalV111CatalogSummary';
+import { readCredentialMigrationStatusSnapshot } from './vaultCredentialMigrationStatus';
 // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (IPC `agent-teams-v109:*`).
-import { TeamService, TeamsV109Store } from '@open-bot/core';
+import { TeamService, TeamsV109Store, validateStoredTeam } from '@open-bot/core';
 // v1.10 (Đội T3): Agent Teams v2 — dashboard (IPC `agent-teams-v2:dashboard`).
 import { TeamServiceV2 } from '@open-bot/core';
+// v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
+import { TeamServiceV3 } from '@open-bot/core';
 // v0.95d4 (Đội D4): user profile + long-term memory (local-first) cho IPC.
 import { loadLocalProfile, LongTermMemory, OllamaEmbeddings, updateLocalProfile } from '@open-bot/core';
 // v1.05 (Đội T3): model refresh + per-bot computer v2 status.
@@ -596,6 +604,7 @@ import {
   ToolCallHistoryStore,
   uninstallMarketplacePlugin,
   getMemoryV10Manager,
+  getBrowserProcessEgressBoundaryStatus,
   validatePluginMarketplaceEntry,
 } from '@open-bot/tools';
 import type { PluginMarketplaceEntry, PreparedPlugin } from '@open-bot/tools';
@@ -971,6 +980,7 @@ let vault: Vault;
 /** Encryptor OS-backed — sibling secret stores use their own safe opener/migration. */
 let vaultEncryptor: Encryptor | undefined;
 let vaultStorageStatus: 'available' | 'degraded' | 'unavailable' = 'unavailable';
+let credentialMigrationStatus: 'complete' | 'deferred' | 'attention' = 'complete';
 let usageTracker: UsageTracker;
 
 function initVaultAndUsage(userDataDir: string): void {
@@ -1199,30 +1209,61 @@ function getOnePasswordBroker(): OnePasswordBroker {
  * BAO GIỜ chứa API key nữa. Idempotent: chạy lại không làm gì vì apiKey
  * đã rỗng.
  */
+/**
+ * Count legacy provider API keys without copying or logging their values.
+ * settings.json is a second migration source beside Vault namespace audit
+ * findings and must remain visible when NO_STORAGE defers destination writes.
+ */
+function countLegacyApiKeysInSettings(): number {
+  return Object.values(settings.providers).filter(
+    (provider) => typeof provider.apiKey === 'string' && provider.apiKey.trim().length > 0,
+  ).length;
+}
+
+function pendingCredentialMigrationCount(): number {
+  return countLegacyApiKeysInSettings() + auditCredentialNamespaces(vault).length;
+}
+
 function migrateApiKeysToVault(): void {
-  // Never clear legacy plaintext settings while any existing Vault entry is
-  // unreadable; the old value may be the only recoverable copy.
-  if (vaultStorageStatus === 'unavailable') {
-    console.error('[open-bot] Deferred legacy API-key migration because Vault cannot decrypt every existing entry; settings.json values were preserved.');
+  // NO_STORAGE keeps Vault changes in memory only. Never clear the durable
+  // settings.json source unless the destination credential can survive restart.
+  if (vault.isNoStorage()) {
+    console.error('[open-bot] Deferred legacy API-key migration because NO_STORAGE is enabled; settings.json values were preserved.');
+    return;
+  }
+  // Never migrate or delete a plaintext source unless OS-backed encryption
+  // is currently available. Degraded LocalEncryptor mode is not startup consent.
+  if (vaultStorageStatus !== 'available') {
+    console.error('[open-bot] Deferred legacy API-key migration because OS-backed Vault storage is unavailable; settings.json values were preserved.');
     return;
   }
   let moved = false;
   for (const [id, p] of Object.entries(settings.providers)) {
     const key = p.apiKey?.trim();
     if (!key) continue;
-    if (!vault.hasSecret('provider', id)) {
-      try {
-        // Legacy plaintext migration is not treated as user consent to the
-        // weaker LocalEncryptor fallback. Keep the source value intact if
-        // persistence is refused so no credential is silently discarded.
-        vault.setSecret('provider', id, key);
-      } catch (err) {
-        console.error(
-          '[open-bot] Deferred legacy API-key migration; Vault requires OS storage or an explicit user-approved save:',
-          (err as Error).message,
-        );
+    try {
+      // A live entry may be session-only: hasSecret() includes the in-memory
+      // session store. Verify an existing value before overwriting, then always
+      // issue a durable Vault write before clearing the settings.json source.
+      // A mismatch is a conflict; keep both copies for explicit operator review.
+      const existing = vault.getSecret('provider', id);
+      if (existing !== null && existing !== key) {
+        console.error('[open-bot] Deferred legacy API-key migration because the active Vault value conflicts with settings.json; source was preserved.');
         continue;
       }
+      const durableExisting = vault.getDurableSecret('provider', id);
+      if (durableExisting !== null && durableExisting !== key) {
+        console.error('[open-bot] Deferred legacy API-key migration because the durable Vault value conflicts with settings.json; source was preserved.');
+        continue;
+      }
+      if (durableExisting === null) {
+        vault.setSecret('provider', id, key);
+      }
+    } catch {
+      // Covers corrupt/unreadable destination entries, Vault write refusal,
+      // quota exhaustion and durable-store failures without logging a secret.
+      console.error('[open-bot] Deferred legacy API-key migration because the destination could not be verified and durably stored; settings.json value was preserved.');
+      continue;
     }
     p.apiKey = '';
     moved = true;
@@ -1301,21 +1342,53 @@ function defaultModelFor(providerId: string): string {
 }
 
 /**
- * Tất cả API key provider đang lưu — dùng để redact lỗi trả về renderer.
- * Chỉ gọi khi cần redact (mỗi lần gọi đọc Vault); không cache key ở ngoài.
+ * Credential namespaces whose values may appear in live tool/approval/error
+ * payloads. Keep this explicit list in sync with Vault-backed auth, OAuth,
+ * webhook and signing-key stores; it also discovers session-only values.
  */
-function knownProviderKeys(): string[] {
-  const keys: string[] = [];
-  for (const id of vault.listSecrets('provider')) {
-    const value = vault.getSecret('provider', id);
-    if (value) keys.push(value);
-  }
-  return keys;
+const KNOWN_SECRET_NAMESPACES = [
+  'acp',
+  'a2a',
+  'api',
+  'automation-webhook-keys',
+  'connector',
+  'composio',
+  'composio-oauth-refresh',
+  'composio-trigger-keys',
+  'gateway',
+  'github',
+  'media',
+  'media-keys',
+  'mcp',
+  'mcp-oauth',
+  'mcp-oauth-client',
+  'oauth-client',
+  'oauth',
+  'oauth-refresh',
+  'plugin',
+  'provider',
+  'service-account',
+  'session',
+  'slack-inbound-keys',
+  'webhook',
+  'x',
+] as const;
+
+/**
+ * Collect known values only from the repository's credential namespaces.
+ * Do not enumerate arbitrary Vault namespaces (the store can contain up to
+ * 1,000 entries) or cache plaintext credentials across events. listSecrets()
+ * also includes session-only entries in each known namespace.
+ */
+function knownVaultSecrets(): string[] {
+  return collectKnownVaultSecrets(vault, KNOWN_SECRET_NAMESPACES);
 }
 
-/** Redact lỗi trước khi trả về renderer / log: Bearer… + key provider đã biết. */
+/** Redact errors before returning them to the renderer or log. */
 function redactErrorText(text: string): string {
-  return redactBearer(redactSecrets(text, knownProviderKeys()));
+  const knownSecrets = knownVaultSecrets();
+  if (knownSecrets.includes(VAULT_SECRET_DISCOVERY_INCOMPLETE)) return REDACTED;
+  return redactBearer(redactSecrets(text, knownSecrets));
 }
 
 // ---------------------------------------------------------------------------
@@ -2919,19 +2992,23 @@ function forwardVoiceSessionEvent(event: VoiceSessionEvent): void {
         surfaceIds: event.surfaceIds,
       });
       break;
-    case 'toolcall':
+    case 'toolcall': {
+      const knownSecrets = knownVaultSecrets();
       send('voice:toolcall', {
         botId: event.botId,
-        call: event.call,
-        outcome: event.outcome,
+        call: sanitizeToolEventPayload(event.call, knownSecrets),
+        outcome: event.outcome === undefined
+          ? undefined
+          : sanitizeToolEventPayload(event.outcome, knownSecrets),
         surface: event.surface,
         surfaceIds: event.surfaceIds,
       });
       break;
+    }
     case 'error':
       send('voice:error', {
         botId: event.botId,
-        message: event.message,
+        message: sanitizeToolEventPayload(event.message, knownVaultSecrets()),
         surface: event.surface,
         surfaceIds: event.surfaceIds,
       });
@@ -3048,10 +3125,14 @@ function forwardRealtimeSessionEvent(botId: string, event: RealtimeSessionEvent)
       send('voice:audio', { botId, audioBase64: event.audioBase64 });
       break;
     case 'toolcall':
-      send('voice:toolcall', { botId, call: event.call, outcome: undefined });
+      send('voice:toolcall', {
+        botId,
+        call: sanitizeToolEventPayload(event.call, knownVaultSecrets()),
+        outcome: undefined,
+      });
       break;
     case 'error':
-      send('voice:error', { botId, message: event.message });
+      send('voice:error', { botId, message: sanitizeToolEventPayload(event.message, knownVaultSecrets()) });
       break;
     case 'state':
     case 'interrupted':
@@ -3295,13 +3376,17 @@ function routeCoordinatorEvent(event: AgentEvent): void {
   const botId = event.botId;
   switch (event.kind) {
     case 'delta':
-      sendToRenderer('chat:delta', { botId, delta: event.payload });
+      // Delta is a high-frequency stream: apply deterministic credential-pattern
+      // redaction only here, avoiding a full Vault decrypt scan per token.
+      sendToRenderer('chat:delta', { botId, delta: sanitizeToolEventPayload(event.payload) });
       break;
     case 'toolcall':
-      sendToRenderer('chat:toolcall', { botId, call: event.payload });
+      // Live renderer IPC is separate from sanitized harness/run logs.
+      // Redact credential-shaped values before leaving the main process.
+      sendToRenderer('chat:toolcall', { botId, call: sanitizeToolEventPayload(event.payload, knownVaultSecrets()) });
       break;
     case 'toolresult':
-      sendToRenderer('chat:toolresult', { botId, result: event.payload });
+      sendToRenderer('chat:toolresult', { botId, result: sanitizeToolEventPayload(event.payload, knownVaultSecrets()) });
       break;
     case 'approval-needed': {
       const payload = event.payload as {
@@ -3311,15 +3396,26 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         argsSummary?: string;
         risk?: unknown;
       };
+      const knownSecrets = knownVaultSecrets();
+      const safeCall = sanitizeToolEventPayload(payload.call, knownSecrets);
+      const safeReason = payload.reason === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.reason, knownSecrets);
+      const safeArgsSummary = payload.argsSummary === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.argsSummary, knownSecrets);
+      const safeRisk = payload.risk === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.risk, knownSecrets);
       sendToRenderer('chat:approval-needed', {
         botId,
         callId: payload.callId,
-        call: payload.call,
-        ...(payload.reason !== undefined ? { reason: payload.reason } : {}),
-        ...(payload.argsSummary !== undefined ? { argsSummary: payload.argsSummary } : {}),
+        call: safeCall,
+        ...(safeReason !== undefined ? { reason: safeReason } : {}),
+        ...(safeArgsSummary !== undefined ? { argsSummary: safeArgsSummary } : {}),
         // v1.01 (Đội T3, risk budget): risk loop đã chấm — renderer hiện
         // badge risk trên thẻ duyệt.
-        ...(payload.risk !== undefined ? { risk: payload.risk } : {}),
+        ...(safeRisk !== undefined ? { risk: safeRisk } : {}),
       });
       // v0.87c: OS notification — bot cần duyệt (dedupe theo callId:
       // cùng 1 lần duyệt chỉ báo 1 lần trong cửa sổ 10s).
@@ -3330,7 +3426,7 @@ function routeCoordinatorEvent(event: AgentEvent): void {
       void getWebhookDispatcher().dispatch({
         kind: 'approval.needed',
         at: new Date().toISOString(),
-        data: { botId, callId: payload.callId, call: payload.call },
+        data: { botId, callId: payload.callId, call: safeCall },
       }).catch(() => undefined);
       break;
     }
@@ -3347,12 +3443,16 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         detail?: string;
         allowable: boolean;
       };
+      const knownSecrets = knownVaultSecrets();
+      const safeDetail = payload.detail === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.detail, knownSecrets);
       sendToRenderer('chat:harness-permission-needed', {
         requestId: payload.requestId,
         botId: payload.botId,
         engine: payload.engine,
         method: payload.method,
-        ...(payload.detail !== undefined ? { detail: payload.detail } : {}),
+        ...(safeDetail !== undefined ? { detail: safeDetail } : {}),
         allowable: payload.allowable,
       });
       break;
@@ -3363,11 +3463,14 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question: string;
         options?: string[];
       };
+      const knownSecrets = knownVaultSecrets();
       sendToRenderer('chat:ask-user', {
         botId,
         requestId: payload.requestId,
-        question: payload.question,
-        options: payload.options,
+        question: sanitizeToolEventPayload(payload.question, knownSecrets),
+        options: payload.options === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.options, knownSecrets),
       });
       break;
     }
@@ -3383,14 +3486,22 @@ function routeCoordinatorEvent(event: AgentEvent): void {
         question?: string;
         toolCall?: unknown;
       };
+      const knownSecrets = knownVaultSecrets();
+      const safeReason = sanitizeToolEventPayload(payload.reason, knownSecrets);
+      const safeQuestion = payload.question === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.question, knownSecrets);
+      const safeToolCall = payload.toolCall === undefined
+        ? undefined
+        : sanitizeToolEventPayload(payload.toolCall, knownSecrets);
       sendToRenderer('chat:interrupt-needed', {
         botId,
         requestId: payload.requestId,
         runId: payload.runId,
         stepIndex: payload.stepIndex,
-        reason: payload.reason,
-        ...(payload.question !== undefined ? { question: payload.question } : {}),
-        ...(payload.toolCall !== undefined ? { toolCall: payload.toolCall } : {}),
+        reason: safeReason,
+        ...(safeQuestion !== undefined ? { question: safeQuestion } : {}),
+        ...(safeToolCall !== undefined ? { toolCall: safeToolCall } : {}),
       });
       break;
     }
@@ -3414,22 +3525,33 @@ function routeCoordinatorEvent(event: AgentEvent): void {
           default?: string | number | boolean | string[];
         }>;
       };
+      const knownSecrets = knownVaultSecrets();
       sendToRenderer('chat:elicitation-needed', {
         botId,
         elicitationId: payload.elicitationId,
-        serverName: payload.serverName,
-        message: payload.message,
+        serverName: sanitizeToolEventPayload(payload.serverName, knownSecrets),
+        message: sanitizeToolEventPayload(payload.message, knownSecrets),
         mode: payload.mode,
-        url: payload.url,
-        fields: payload.fields,
+        url: payload.url === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.url, knownSecrets),
+        fields: payload.fields === undefined
+          ? undefined
+          : sanitizeToolEventPayload(payload.fields, knownSecrets),
       });
       break;
     }
     case 'progress':
-      sendToRenderer('chat:progress', { botId, message: event.payload });
+      sendToRenderer('chat:progress', {
+        botId,
+        message: sanitizeToolEventPayload(event.payload, knownVaultSecrets()),
+      });
       break;
     case 'summary':
-      sendToRenderer('chat:summary', { botId, summary: event.payload });
+      sendToRenderer('chat:summary', {
+        botId,
+        summary: sanitizeToolEventPayload(event.payload, knownVaultSecrets()),
+      });
       break;
     case 'run-state': {
       // v1.01 (Đội T3): run đổi trạng thái (vd waiting-for-confirmation).
@@ -4508,6 +4630,25 @@ function registerMainWindowIpcListener(
 function registerIpc(): void {
   registerMainWindowIpcHandler('bots:list', () => settings.bots);
 
+  // v1.11 Harbor catalog: expose only read-only, bounded summaries.
+  // The sender guard in registerMainWindowIpcHandler protects both channels.
+  registerMainWindowIpcHandler('evalV111:listTasks', () =>
+    builtinHarborTasks().map((task) => ({
+      id: task.meta.id,
+      name: task.meta.name,
+      kind: task.meta.kind,
+      description: task.meta.description,
+      tests: Object.entries(task.meta.testWeights).map(([name, weight]) => ({ name, weight })),
+      timeoutMs: task.meta.timeoutMs,
+    })),
+  );
+  registerMainWindowIpcHandler('evalV111:listProfiles', () =>
+    summarizeEvalV111ProfileCatalog(
+      new AgentProfileStore(app.getPath('userData')).list(),
+      sanitizeRunLogString,
+    ),
+  );
+
   registerMainWindowIpcHandler('bots:create', (_event: unknown, config: Partial<BotConfig>) => {
     // v0.7: validate đầu vào — tên/model/workspace đều có giới hạn,
     // workspaceDir phải nằm trong thư mục cho phép (resolveWithin).
@@ -5461,6 +5602,21 @@ function registerIpc(): void {
         permissions: prepared.manifest.permissions,
         signature: prepared.signature,
       };
+    },
+  );
+
+    // A user can reject a staged candidate or edit its source before approval.
+  // Release its temporary download/extraction tree instead of keeping it in the
+  // in-memory staging map until process exit.
+  registerMainWindowIpcHandler(
+    'plugin-marketplace:discard-prepared',
+    (_event: unknown, payload: { stagingId: unknown }) => {
+      const stagingId = requireString(payload?.stagingId, 'stagingId');
+      const prepared = pluginInstallStaging.get(stagingId);
+      if (!prepared) return false;
+      pluginInstallStaging.delete(stagingId);
+      discardPreparedPlugin(prepared);
+      return true;
     },
   );
 
@@ -7996,6 +8152,11 @@ function registerIpc(): void {
     },
   );
 
+  // Read-only Browser posture for Security Settings; never starts Chromium.
+  registerMainWindowIpcHandler('browser:egress-status', () =>
+    getBrowserProcessEgressBoundaryStatus(),
+  );
+
   // v0.31 (P1-2): agent A2A ngoài mà user đã tin tưởng — file JSON trong
   // userData, chỉ user mới thêm/xoá được (tool a2a_* không tự trust).
   // Token KHÔNG lưu ở đây: a2a:trusted-add chỉ dùng token cho lần đọc
@@ -8498,6 +8659,14 @@ function registerIpc(): void {
         webhookKeyStorageStatus = isWebhookKeySafeStorageAvailable() ? 'unavailable' : 'degraded';
       }
     }
+    // Derive status and the returned count from one snapshot so a concurrent
+    // migration cannot make the two fields disagree. A failed durable migration
+    // requires attention; a status refresh must not downgrade that signal.
+    const migrationSnapshot = readCredentialMigrationStatusSnapshot(
+      credentialMigrationStatus,
+      pendingCredentialMigrationCount,
+    );
+    credentialMigrationStatus = migrationSnapshot.status;
     return {
       status: vaultStorageStatus,
       backend:
@@ -8509,6 +8678,10 @@ function registerIpc(): void {
       canWrite: vaultStorageStatus === 'available',
       canWriteWithConsent: vaultStorageStatus === 'degraded',
       consentRequired: vaultStorageStatus === 'degraded',
+      credentialMigration: {
+        status: migrationSnapshot.status,
+        pendingCount: migrationSnapshot.pendingCount,
+      },
       // Keep the dedicated webhook-key store independent: it can be in a
       // different state from vault.json and must not be hidden by it.
       webhookKeyStore:
@@ -11204,17 +11377,27 @@ function registerIpc(): void {
     getFleetManager().healthCheck(asStringParam(payload)),
   );
 
+  // One fail-closed read path keeps legacy v1/v2 IPC consumers from
+  // presenting a corrupt team store as an empty catalogue or missing team.
+  const loadAgentTeamsOrThrow = (baseDir: string) => {
+    const loaded = new TeamsV109Store(baseDir).load();
+    if (loaded.loadError) {
+      throw new Error('Agent Teams could not load the team store: ' + loaded.loadError);
+    }
+    return loaded.teams;
+  };
+
   // v1.09 (Đội T1): Agent Teams v1 — theo dõi team (CHỈ ĐỌC, local-first).
   // Đọc file `<userData>/agent-teams-v109.json` qua TeamsV109Store; tạo
   // team / claim task do agent làm qua tool team_* (không qua IPC này).
   registerMainWindowIpcHandler('agent-teams-v109:list', () => {
-    const store = new TeamsV109Store(app.getPath('userData'));
-    return store.load().teams.map((team) => TeamService.restore(team).summary());
+    const teams = loadAgentTeamsOrThrow(app.getPath('userData'));
+    return teams.map((team) => TeamService.restore(team).summary());
   });
 
   registerMainWindowIpcHandler('agent-teams-v109:status', (_event: unknown, payload: unknown) => {
-    const store = new TeamsV109Store(app.getPath('userData'));
-    return store.find(asStringParam(payload)) ?? null;
+    const teamId = asStringParam(payload);
+    return loadAgentTeamsOrThrow(app.getPath('userData')).find((team) => team.id === teamId) ?? null;
   });
 
   // v1.10 (Đội T3): Agent Teams v2 — dashboard (CHỈ ĐỌC, local-first).
@@ -11223,10 +11406,33 @@ function registerIpc(): void {
   // teams_v2_* (không qua IPC này).
   registerMainWindowIpcHandler('agent-teams-v2:dashboard', () => {
     const baseDir = app.getPath('userData');
-    const store = new TeamsV109Store(baseDir);
-    return store.load().teams.flatMap((team) => {
-      const { service } = TeamServiceV2.load(baseDir, team.id);
-      return service ? [service.dashboard()] : [];
+    return loadAgentTeamsOrThrow(baseDir).flatMap((team) => {
+      const loaded = TeamServiceV2.load(baseDir, team.id);
+      if (loaded.loadError) {
+        throw new Error('Agent Teams v2 dashboard could not load team ' + team.id + ': ' + loaded.loadError);
+      }
+      return loaded.service ? [loaded.service.dashboard()] : [];
+    });
+  });
+
+  // v1.11 (Đội T3): Agent Teams v3 — read-only operational dashboard.
+  // TeamServiceV3.load also supports existing v1/v2 teams that have no v3
+  // state file yet, returning the default v3 snapshot without mutating them.
+  registerMainWindowIpcHandler('agent-teams-v3:dashboard', () => {
+    const baseDir = app.getPath('userData');
+    const teams = loadAgentTeamsOrThrow(baseDir);
+    for (const team of teams) {
+      const validationErrors = validateStoredTeam(team);
+      if (validationErrors.length > 0) {
+        throw new Error('Agent Teams v3 dashboard found invalid team ' + team.id + ': ' + validationErrors.join(' '));
+      }
+    }
+    return teams.flatMap((team) => {
+      const loaded = TeamServiceV3.load(baseDir, team.id);
+      if (loaded.loadError) {
+        throw new Error('Agent Teams v3 dashboard could not load team ' + team.id + ': ' + loaded.loadError);
+      }
+      return loaded.service ? [loaded.service.dashboard()] : [];
     });
   });
 
@@ -11801,33 +12007,35 @@ function registerIpc(): void {
     return orchestrator.listTasks();
   });
 
-  // v1.03 (Team T6): event stream — cross-run filter/summary/timeline
-  // over the run log (reads via the coordinator's runlog store, same
-  // sanitised events the replay view already shows).
+  // v1.03 (Team T6): event stream — parse untrusted IPC payloads before
+  // coordinator access, then read only the bounded, validated run window.
   registerMainWindowIpcHandler('runlog:event-stream', async (_event: unknown, payload: unknown) => {
-    const rec = (payload ?? {}) as Record<string, unknown>;
-    const runIds = Array.isArray(rec.runIds)
-      ? rec.runIds.filter((r): r is string => typeof r === 'string')
-      : undefined;
+    const emptyResult = () => ({ events: [], summary: summarizeEventStream([]), buckets: [] });
+    const query = parseEventStreamQuery(payload);
+    if (!query) return emptyResult();
+
     const metas = await getCoordinator().listRunLogs();
-    const ids = runIds && runIds.length > 0 ? runIds : metas.map((m) => m.runId).slice(0, 20);
+    const knownRunIds = new Set(metas.map((meta) => meta.runId));
+    const ids = query.hasRunFilter
+      ? query.runIds.filter((runId) => knownRunIds.has(runId))
+      : metas.map((meta) => meta.runId).slice(0, 20);
+    if (ids.length === 0 || query.limit === 0) return emptyResult();
+
     const events: import('@open-bot/core').AnyRunEvent[] = [];
     for (const runId of ids) {
-      const read = await getCoordinator().readRunLog(runId, {
-        ...(typeof rec.limit === 'number' ? { limit: rec.limit } : {}),
-      });
+      const read = await getCoordinator().readRunLog(runId, { limit: query.limit });
       events.push(...(read.events as unknown as import('@open-bot/core').AnyRunEvent[]));
     }
     const filtered = filterRunEvents(
       events,
       {
-        ...(Array.isArray(rec.types) ? { types: rec.types as never } : {}),
-        ...(typeof rec.fromAt === 'string' ? { fromAt: rec.fromAt } : {}),
-        ...(typeof rec.toAt === 'string' ? { toAt: rec.toAt } : {}),
-        ...(typeof rec.text === 'string' ? { text: rec.text } : {}),
-        ...(typeof rec.limit === 'number' ? { limit: rec.limit } : {}),
+        ...(query.types ? { types: query.types } : {}),
+        ...(query.fromAt !== undefined ? { fromAt: query.fromAt } : {}),
+        ...(query.toAt !== undefined ? { toAt: query.toAt } : {}),
+        ...(query.text !== undefined ? { text: query.text } : {}),
+        limit: query.limit,
       },
-      metas.map((m) => ({ runId: m.runId, botId: m.botId })),
+      metas.map((meta) => ({ runId: meta.runId, botId: meta.botId })),
     );
     return {
       events: filtered,
@@ -11835,7 +12043,6 @@ function registerIpc(): void {
       buckets: bucketEventStream(filtered),
     };
   });
-
   // v0.15 (L5 audit): kèm số secret tạm để UI hỏi xác nhận trước
   // khi tắt NO_STORAGE (khi còn secret tạm thì tắt sẽ flush chúng).
   registerMainWindowIpcHandler('vault:get-nostorage', () => ({
@@ -12793,11 +13000,37 @@ async function bootstrap(): Promise<void> {
   migrateApiKeysToVault();
   // v0.7: dời credential nằm sai namespace về đúng chỗ (oauth ->
   // oauth-refresh, ...); audit còn sót thì log để admin xử lý.
-  const migration = migrateCredentials(vault);
-  if (migration.moved.length > 0) {
+  // Credential relocation writes a new encrypted Vault entry before it deletes
+  // the legacy source. Never treat an upgrade as consent to weaker storage:
+  // defer unless OS-backed encryption AND durable-write mode are both available.
+  // In NO_STORAGE, Vault mutations are memory-only and would be lost on restart.
+  let migration: ReturnType<typeof migrateCredentials> | null = null;
+  if (vaultStorageStatus === 'available' && !vault.isNoStorage()) {
+    try {
+      migration = migrateCredentials(vault);
+      credentialMigrationStatus = 'complete';
+    } catch (err) {
+      credentialMigrationStatus = 'attention';
+      console.error(
+        '[open-bot] Credential namespace migration did not complete; source entries remain available for recovery:',
+        (err as Error).message,
+      );
+    }
+  } else {
+    credentialMigrationStatus = pendingCredentialMigrationCount() > 0 ? 'deferred' : 'complete';
+  }
+  if (migration && migration.moved.length > 0) {
     console.log(`[open-bot] Đã dời ${migration.moved.length} credential về đúng namespace.`);
   }
   const auditLeftovers = auditCredentialNamespaces(vault);
+  const pendingMigrationCount = pendingCredentialMigrationCount();
+  if (pendingMigrationCount === 0) {
+    credentialMigrationStatus = 'complete';
+  } else if (vaultStorageStatus !== 'available' || vault.isNoStorage()) {
+    credentialMigrationStatus = 'deferred';
+  } else if (credentialMigrationStatus !== 'attention') {
+    credentialMigrationStatus = 'attention';
+  }
   if (auditLeftovers.length > 0) {
     console.warn('[open-bot] Credential còn nằm sai namespace:', auditLeftovers.join('; '));
   }

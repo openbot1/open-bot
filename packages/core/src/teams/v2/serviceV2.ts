@@ -32,6 +32,7 @@ import {
   type TeamTask,
   type Teammate,
   type TeamV109Event,
+  MAX_FORMER_TEAMMATES,
 } from '../types';
 import { TeamService, type TeamServiceResult } from '../service';
 import { TeamsV109Store } from '../store';
@@ -232,21 +233,77 @@ export class TeamServiceV2 {
     baseDir: string,
     teamId: string,
   ): { service: TeamServiceV2 | null; loadError?: string } {
-    const store = new TeamsV109Store(baseDir);
-    const team = store.find(teamId);
+    const teamsLoaded = new TeamsV109Store(baseDir).load();
+    if (teamsLoaded.loadError) {
+      return { service: null, loadError: 'Agent Teams store could not load: ' + teamsLoaded.loadError };
+    }
+    const team = teamsLoaded.teams.find((entry) => entry.id === teamId);
     if (!team) return { service: null, loadError: `Không tìm thấy team ${teamId}.` };
-    const { state, loadError } = new TeamV2Store(baseDir, teamId).load();
-    return { service: new TeamServiceV2(team, state, baseDir), loadError };
+
+    // A missing v2 file is the supported v1→v2 migration path; a present but
+    // unreadable/invalid v2 file is not. Never expose default state as if it
+    // were the user's saved configuration.
+    const stateLoaded = new TeamV2Store(baseDir, teamId).load();
+    if (stateLoaded.loadError) {
+      return { service: null, loadError: stateLoaded.loadError };
+    }
+
+    const state = stateLoaded.state;
+    const taskIds = new Set(team.tasks.map((task) => task.id));
+    const teammatesById = new Map(team.teammates.map((mate) => [mate.id, mate]));
+    for (const assignment of state.assignments) {
+      const teammate = teammatesById.get(assignment.teammateId);
+      if (!taskIds.has(assignment.taskId)) {
+        return { service: null, loadError: `V2 assignment references missing task ${assignment.taskId}.` };
+      }
+      if (!teammate || teammate.role === 'lead') {
+        return { service: null, loadError: `V2 assignment references invalid worker ${assignment.teammateId}.` };
+      }
+      if (assignment.assignedById !== team.leadId) {
+        return { service: null, loadError: `V2 assignment for task ${assignment.taskId} was not made by the lead.` };
+      }
+    }
+    for (const feedback of state.reviewFeedback) {
+      if (!taskIds.has(feedback.taskId)) {
+        return { service: null, loadError: `V2 review feedback references missing task ${feedback.taskId}.` };
+      }
+    }
+    const forksById = new Map(state.forks.map((fork) => [fork.id, fork]));
+    for (const fork of state.forks) {
+      if (fork.teamId !== team.id || !taskIds.has(fork.parentTaskId)) {
+        return { service: null, loadError: `V2 fork ${fork.id} references a different team or missing parent task.` };
+      }
+      // Keep historical forks readable after their original teammate is
+      // removed; spawnedByName is the immutable display snapshot.
+      if (fork.parentForkId) {
+        const parent = forksById.get(fork.parentForkId);
+        if (!parent || fork.depth !== parent.depth + 1) {
+          return { service: null, loadError: `V2 fork ${fork.id} has an invalid parent fork or depth.` };
+        }
+      } else if (fork.depth !== 1) {
+        return { service: null, loadError: `V2 root fork ${fork.id} must have depth 1.` };
+      }
+    }
+    return { service: new TeamServiceV2(team, state, baseDir) };
   }
 
   /** Lưu team v1 + state v2 xuống disk. */
   save(): void {
     const store = new TeamsV109Store(this.baseDir);
-    const { teams } = store.load();
+    const teamsLoaded = store.load();
+    if (teamsLoaded.loadError) {
+      throw new Error('Agent Teams store could not load: ' + teamsLoaded.loadError);
+    }
+    const teams = teamsLoaded.teams;
+    const v2Store = new TeamV2Store(this.baseDir, this.snapshot.id);
+    const stateLoaded = v2Store.load();
+    if (stateLoaded.loadError) {
+      throw new Error(stateLoaded.loadError);
+    }
     const updated = teams.map((t) => (t.id === this.snapshot.id ? this.snapshot : t));
     const exists = teams.some((t) => t.id === this.snapshot.id);
     store.save(exists ? updated : [...teams, this.snapshot]);
-    new TeamV2Store(this.baseDir, this.snapshot.id).save(this.v2);
+    v2Store.save(this.v2);
   }
 
   /** Cập nhật cấu hình v2 (validate trước). */
@@ -312,6 +369,13 @@ export class TeamServiceV2 {
   ): TeamServiceV2Result<Teammate> {
     const mate = this.findTeammate(teammateId);
     if (!mate) return { ok: false, error: `Không tìm thấy teammate ${teammateId}.` };
+    // Validate the protected lead role before releasing any of its live disk locks.
+    if (mate.role === 'lead') {
+      return { ok: false, error: 'Không xóa lead. Giải tán team hoặc đổi lead trước.' };
+    }
+    if ((this.snapshot.formerTeammates?.length ?? 0) >= MAX_FORMER_TEAMMATES) {
+      return { ok: false, error: 'Team đã đạt giới hạn identity teammate đã lưu trữ; không thể xóa thêm teammate mà vẫn giữ mailbox history.' };
+    }
     // Nhả mọi lock teammate đang giữ (task về pending qua v1 remove).
     for (const entry of listClaimLocks(this.baseDir, this.snapshot.id, now)) {
       if (entry.lock.ownerId === teammateId) {

@@ -17,6 +17,7 @@
  * the same three states (loading / empty / error + retry) when its
  * state is still null.
  */
+import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { CONNECTOR_META } from './SettingsView';
 import { ComposioAppsSection } from './ComposioAppsSection';
@@ -29,6 +30,8 @@ interface Props {
 
 export default function ConnectedAppsView({ onBack }: Props) {
   const t = useT();
+  const [appsLiveStatus, setAppsLiveStatus] = useState('');
+  const [composioLiveStatus, setComposioLiveStatus] = useState('');
   const {
     connectedApps, appsError, appsBusy, appsLoading, reloadApps, disconnectApp, appStatusText,
     appTokenDraft, setAppTokenDraft, appTokenBusy, appTokenError, saveAppToken,
@@ -44,6 +47,15 @@ export default function ConnectedAppsView({ onBack }: Props) {
     reloadComposioPollStatus, pollComposioNow, setComposioPollEnabled, setComposioPollInterval,
   } = useConnectedApps();
 
+  // Keep both live regions in the DOM before any announcement text is added.
+  // This lets assistive technology observe the subsequent text mutation.
+  useEffect(() => {
+    setAppsLiveStatus(appsLoading && connectedApps.length === 0 ? t('settings.appsLoading') : '');
+  }, [appsLoading, connectedApps.length, t]);
+  useEffect(() => {
+    setComposioLiveStatus(composioLoading && !composioState ? t('settings.composioLoading') : '');
+  }, [composioLoading, composioState, t]);
+
   return (
     <div className="panel">
       <button className="btn secondary" onClick={onBack}>{t('settings.back')}</button>
@@ -52,7 +64,8 @@ export default function ConnectedAppsView({ onBack }: Props) {
         {t('settings.appsIntro')}
       </p>
 
-      <section data-section="apps" className="card">
+      <section data-section="apps" className="card" aria-label={t('settings.appsTitle')}>
+        <span className="connected-apps-live-status" data-testid="apps-loading-announcement" role="status" aria-live="polite" aria-atomic="true">{appsLiveStatus}</span>
         {/* v0.67b: the list never renders blank — loading while the
             first `apps:list` call is in flight, an empty state when it
             answered with no apps, an error + retry when it failed. A
@@ -60,11 +73,11 @@ export default function ConnectedAppsView({ onBack }: Props) {
             screen (no loading flash); the key row below stays visible
             in every state. */}
         {appsLoading && connectedApps.length === 0 && (
-          <p className="hint" data-testid="apps-loading">{t('settings.appsLoading')}</p>
+          <p className="hint" data-testid="apps-loading" aria-hidden="true">{t('settings.appsLoading')}</p>
         )}
         {appsError && (
           <>
-            <p className="error">{appsError}</p>
+            <p className="error" data-testid="apps-load-error" role="alert">{appsError}</p>
             <button className="btn secondary" data-testid="apps-retry" onClick={() => void reloadApps()}>
               {t('settings.appsRetry')}
             </button>
@@ -211,10 +224,11 @@ export default function ConnectedAppsView({ onBack }: Props) {
           arrives, an error + retry when the load failed, an empty
           state when it answered with no state. */}
       <div data-section="composio">
+        <span className="connected-apps-live-status" data-testid="composio-loading-announcement" role="status" aria-live="polite" aria-atomic="true">{composioLiveStatus}</span>
         {composioLoading && !composioState ? (
           <>
             <h3>{t('settings.composio.title')}</h3>
-            <p className="hint" data-testid="composio-loading">{t('settings.composioLoading')}</p>
+            <p className="hint" data-testid="composio-loading" aria-hidden="true">{t('settings.composioLoading')}</p>
           </>
         ) : composioState ? (
           <>
@@ -256,7 +270,7 @@ export default function ConnectedAppsView({ onBack }: Props) {
         ) : composioError ? (
           <>
             <h3>{t('settings.composio.title')}</h3>
-            <p className="error">{composioError}</p>
+            <p className="error" data-testid="composio-load-error" role="alert">{composioError}</p>
             <button className="btn secondary" data-testid="composio-retry" onClick={() => void reloadComposio()}>
               {t('settings.appsRetry')}
             </button>

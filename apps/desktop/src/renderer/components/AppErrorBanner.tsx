@@ -1,4 +1,5 @@
 import { useT } from '../i18n/useT';
+import { redactDisplayValue } from './displayValueRedaction';
 
 interface Props {
   message: string;
@@ -17,10 +18,11 @@ interface Props {
  */
 export default function AppErrorBanner({ message, onDismiss }: Props) {
   const t = useT();
+  const displayMessage = String(redactDisplayValue(message));
   return (
     <div className="app-alert" role="alert" data-testid="app-error-banner">
       <div style={{ flex: 1, minWidth: 0 }}>
-        <strong>{message}</strong>
+        <strong>{displayMessage}</strong>
       </div>
       <button className="btn secondary" onClick={onDismiss}>
         {t('a2a.persistDismiss')}

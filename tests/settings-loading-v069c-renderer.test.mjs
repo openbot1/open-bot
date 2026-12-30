@@ -270,6 +270,8 @@ test('renderer: NO_STORAGE loading / error + retry -> loaded', { skip: !hasDispl
   await mountTab('security', 'nostorage-error');
   await waitFor(hasTestId('nostorage-retry'), 10_000, 'NO_STORAGE retry button to appear');
   assert.equal(await evalJs(bodyHas('Không tải được chế độ không lưu trữ.')), true, 'NO_STORAGE load error text');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="nostorage-load-error"]')?.getAttribute('role')`), 'alert', 'NO_STORAGE load error must be exposed as an alert');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="nostorage-load-error"]')?.getAttribute('aria-atomic')`), 'true', 'NO_STORAGE load error alert must be atomic');
   assert.equal(await evalJs(clickTestId('nostorage-retry')), true, 'clicking NO_STORAGE retry');
   await waitFor(`document.querySelector('section[data-section="vault"] input[type="checkbox"]').checked === true`, 10_000, 'NO_STORAGE toggle to turn on after retry');
   assert.equal(await evalJs(bodyHas('Không tải được chế độ không lưu trữ.')), false, 'error text gone after a successful retry');

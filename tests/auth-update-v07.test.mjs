@@ -226,6 +226,122 @@ test('credentials: conflict at destination is skipped, never overwritten', () =>
   assert.equal(CREDENTIAL_NAMESPACES.apiKey, 'provider');
 });
 
+test('credentials: session-only source is never promoted into durable storage', () => {
+  const dir = makeTempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const vault = new Vault({ storePath });
+  vault.setSecret('oauth', 'google', 'session-only-refresh', { saveToVault: false });
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 0);
+  assert.equal(report.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'session-only-refresh');
+  assert.equal(vault.getDurableSecret('oauth', 'google'), null);
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const reopened = new Vault({ storePath });
+  assert.equal(reopened.getSecret('oauth', 'google'), null);
+  assert.equal(reopened.getSecret('oauth-refresh', 'google'), null);
+});
+
+test('credentials: session source shadow cannot replace a different durable source during migration', () => {
+  const dir = makeTempDir();
+  const vault = makeVault(dir);
+  vault.setSecret('oauth', 'google', 'persisted-refresh');
+  vault.setSecret('oauth', 'google', 'session-refresh', { saveToVault: false });
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 0);
+  assert.equal(report.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'session-refresh');
+  assert.equal(vault.getDurableSecret('oauth', 'google'), 'persisted-refresh');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const reopened = new Vault({ storePath: path.join(dir, 'vault.json') });
+  assert.equal(reopened.getSecret('oauth', 'google'), 'persisted-refresh');
+  assert.equal(reopened.getSecret('oauth-refresh', 'google'), null);
+});
+
+test('credentials: matching session-only destination is durably promoted before source deletion', () => {
+  const dir = makeTempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const vault = new Vault({ storePath });
+  vault.setSecret('oauth', 'google', 'refresh-old');
+  vault.setSecret('oauth-refresh', 'google', 'refresh-old', { saveToVault: false });
+
+  assert.equal(vault.getSecret('oauth-refresh', 'google'), 'refresh-old');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), null);
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'refresh-old');
+
+  // A fresh Vault instance proves the destination survives process restart.
+  const reopened = new Vault({ storePath });
+  assert.equal(reopened.getSecret('oauth-refresh', 'google'), 'refresh-old');
+});
+
+test('credentials: failed durable verification preserves source and a later retry completes safely', () => {
+  const dir = makeTempDir();
+  const vault = makeVault(dir);
+  vault.setSecret('oauth', 'google', 'refresh-old');
+  const readDurable = vault.getDurableSecret.bind(vault);
+  let probes = 0;
+  vault.getDurableSecret = (namespace, key) => {
+    if (namespace === 'oauth-refresh') {
+      probes += 1;
+      return null;
+    }
+    return readDurable(namespace, key);
+  };
+
+  const first = migrateCredentials(vault);
+  assert.equal(probes, 2, 'migration verifies the durable destination before and after its write');
+  assert.equal(first.moved.length, 0);
+  assert.equal(first.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'refresh-old');
+
+  vault.getDurableSecret = readDurable;
+  const retry = migrateCredentials(vault);
+  assert.equal(retry.moved.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), null);
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'refresh-old');
+});
+
+test('credentials: matching session shadow cannot hide a conflicting durable destination', () => {
+  const dir = makeTempDir();
+  const vault = makeVault(dir);
+  vault.setSecret('oauth', 'google', 'legacy-refresh');
+  vault.setSecret('oauth-refresh', 'google', 'current-refresh');
+  vault.setSecret('oauth-refresh', 'google', 'legacy-refresh', { saveToVault: false });
+
+  assert.equal(vault.getSecret('oauth-refresh', 'google'), 'legacy-refresh');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'current-refresh');
+
+  const report = migrateCredentials(vault);
+  assert.equal(report.moved.length, 0);
+  assert.equal(report.skipped.length, 1);
+  assert.equal(vault.getSecret('oauth', 'google'), 'legacy-refresh');
+  assert.equal(vault.getSecret('oauth-refresh', 'google'), 'legacy-refresh');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), 'current-refresh');
+});
+
+test('credentials: Vault capacity refusal leaves the legacy source durably intact', () => {
+  const dir = makeTempDir();
+  const storePath = path.join(dir, 'vault.json');
+  const vault = new Vault({ storePath, maxEntries: 1 });
+  vault.setSecret('oauth', 'google', 'refresh-old');
+
+  assert.throws(() => migrateCredentials(vault), /Vault is full/);
+  assert.equal(vault.getSecret('oauth', 'google'), 'refresh-old');
+  assert.equal(vault.getDurableSecret('oauth', 'google'), 'refresh-old');
+  assert.equal(vault.getDurableSecret('oauth-refresh', 'google'), null);
+
+  const reopened = new Vault({ storePath, maxEntries: 1 });
+  assert.equal(reopened.getSecret('oauth', 'google'), 'refresh-old');
+});
+
 // ---------------------------------------------------------------------------
 // 4. Machine policy
 // ---------------------------------------------------------------------------

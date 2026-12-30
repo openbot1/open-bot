@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';
 import type { VisionAttachment } from './components/composer';
@@ -127,6 +127,7 @@ export default function App() {
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [sessionToolsOpen, setSessionToolsOpen] = useState(false);
   const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
   // v0.98 (Team T4 — planning v2): run plan attached to the NEXT chat
   // run (one-shot — `send` consumes it). The plan's owner bot must
@@ -138,15 +139,24 @@ export default function App() {
   } | null>(null);
   const [formBot, setFormBot] = useState<BotConfigLike | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [formOpener, setFormOpener] = useState<HTMLElement | null>(null);
   // v0.62 (UI-13): bot awaiting delete confirmation — the in-app modal
   // below replaces the old `window.confirm` (system dialog, off-brand,
   // no clear warning). Set by deleteBot, cleared by cancel/confirm/Esc.
   const [deleteBotTarget, setDeleteBotTarget] = useState<BotConfigLike | null>(null);
+  const deleteBotOpenerRef = useRef<HTMLElement | null>(null);
+  const deleteBotDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteBotTitleId = useId();
+  const deleteBotDescriptionId = useId();
   const [loadError, setLoadError] = useState('');
   // M4: model picker (switch mid-chat) + provider rail for the chat
   // header source line. The rail is reloaded when the selected bot
   // changes and when main pushes a new engines snapshot.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const modelPickerOpenRef = useRef(modelPickerOpen);
+  const modelPickerDialogRef = useRef<HTMLDivElement | null>(null);
+  const modelPickerOpenerRef = useRef<HTMLElement | null>(null);
+  const modelPickerTitleId = useId();
   const [rail, setRail] = useState<ProviderRailView | null>(null);
   // v0.28: A2A task persist status — warning banner when saving fails
   // after all retries. `dismissed` only hides the banner for this
@@ -162,13 +172,26 @@ export default function App() {
   // and never re-opens after the user closes it while cards are pending.
   const [approvalTrayOpen, setApprovalTrayOpen] = useState(false);
   const prevPendingTotalRef = useRef(0);
-  // v0.79c (UI parity §7, responsive): collapsed sidebar (icon rail).
-  // Narrow windows (< 760px) start collapsed so the chat keeps usable
-  // width; the toggle in the sidebar flips it. No resize listener —
-  // auto-flipping on resize would fight the user's explicit choice.
+  // v0.79c (UI parity §7, responsive): narrow windows start with the
+  // sidebar collapsed. Track viewport changes until the user explicitly
+  // changes the preference; CDP/device resizes must match real window resizes.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 760,
   );
+  const sidebarCollapsePreferenceRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const syncResponsiveSidebar = () => {
+      if (sidebarCollapsePreferenceRef.current !== null) return;
+      setSidebarCollapsed(window.innerWidth < 760);
+    };
+    window.addEventListener('resize', syncResponsiveSidebar);
+    window.visualViewport?.addEventListener('resize', syncResponsiveSidebar);
+    syncResponsiveSidebar();
+    return () => {
+      window.removeEventListener('resize', syncResponsiveSidebar);
+      window.visualViewport?.removeEventListener('resize', syncResponsiveSidebar);
+    };
+  }, []);
   // v0.60 (UI-11): bots with a chat turn in flight (streaming events or
   // an open sendChat) — the sidebar running dot. A bot leaves the set
   // when its send() settles (or it is deleted); runs from automations /
@@ -237,6 +260,11 @@ export default function App() {
 
   const selectedBotIdRef = useRef<string | null>(null);
   selectedBotIdRef.current = selectedBotId;
+  // Locale updates rerender App and replace `t`; long-lived bot/thread loaders
+  // read the current translator without changing identity, so a language switch
+  // cannot re-trigger the bot-selection effect and discard the active thread.
+  const translateRef = useRef(t);
+  translateRef.current = t;
 
   // v0.86 (P2-6): deep-link — the botId in the route may arrive before
   // the bot list finishes loading; keep it here so loadBots applies it
@@ -249,6 +277,9 @@ export default function App() {
 
   const selectedThreadIdRef = useRef<string | null>(null);
   selectedThreadIdRef.current = selectedThreadId;
+  // A thread id is only valid for the bot whose thread list/selection produced it.
+  // This closes the render-to-effect window during fast bot switching.
+  const selectedThreadBotIdRef = useRef<string | null>(null);
 
   // v0.59 (UI-2): true once the in-flight run streamed at least one
   // delta. send() uses it to tell a stopped run with partial text
@@ -263,6 +294,12 @@ export default function App() {
   // before appending optimistic messages (UI-5 race, found by the
   // UI-1/2 smoke: a late loadHistory wiped a just-sent message).
   const historyLoadSeq = useRef(0);
+  // Bot-scoped sidebar reads may settle after a fast bot switch. Each read
+  // owns a generation and may update the renderer only while its bot remains
+  // selected; the switch effect invalidates all outstanding generations.
+  const threadsLoadSeq = useRef(0);
+  const tasksLoadSeq = useRef(0);
+  const threadSearchSeq = useRef(0);
 
   // v0.63 (pending-stop): a send in flight for this bot. The sequence
   // guard above only stops loads that STARTED before send() — the
@@ -340,14 +377,14 @@ export default function App() {
     const seq = ++historyLoadSeq.current;
     try {
       const rows = await window.openBot.getHistory(botId, 50, threadId);
-      if (historyLoadSeq.current !== seq) return;
+      if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
       // v0.63 (pending-stop): never apply over an in-flight send —
       // the rows predate the assistant message main has not saved yet
       // (see sendInFlightRef). A later load sees the saved rows.
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages(rows);
     } catch {
-      if (historyLoadSeq.current !== seq) return;
+      if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages([]);
     }
@@ -361,25 +398,33 @@ export default function App() {
    * newest thread. Returns the selected thread id (null on error).
    */
   const loadThreads = useCallback(async (botId: string, selectId?: string): Promise<string | null> => {
+    const seq = ++threadsLoadSeq.current;
+    const isCurrent = () =>
+      threadsLoadSeq.current === seq && selectedBotIdRef.current === botId;
     try {
       const list = await window.openBot.listThreads(botId);
+      if (!isCurrent()) return null;
       setThreads(list);
       const wanted = selectId ?? selectedThreadIdRef.current;
       const chosen = (wanted && list.some((th) => th.id === wanted) ? wanted : list[0]?.id) ?? null;
+      selectedThreadBotIdRef.current = chosen ? botId : null;
       setSelectedThreadId(chosen);
       return chosen;
     } catch {
+      if (!isCurrent()) return null;
       setThreads([]);
+      selectedThreadBotIdRef.current = null;
       setSelectedThreadId(null);
-      setLoadError(t('thread.loadError'));
+      setLoadError(translateRef.current('thread.loadError'));
       return null;
     }
-  }, [t]);
+  }, []);
 
   /** v0.59 (UI-5): resume a thread — load exactly its messages. */
   const selectThread = useCallback(async (threadId: string) => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
+    selectedThreadBotIdRef.current = botId;
     setSelectedThreadId(threadId);
     setMessages([]);
     setToolEvents([]);
@@ -390,27 +435,37 @@ export default function App() {
   /** v0.59 (UI-5): search the selected bot's threads (title/content). */
   const searchThreads = useCallback(async (query: string) => {
     const botId = selectedBotIdRef.current;
+    const seq = ++threadSearchSeq.current;
     if (!botId) return;
     if (!query.trim()) {
       setThreadSearchResults(null);
       return;
     }
+    const isCurrent = () =>
+      threadSearchSeq.current === seq && selectedBotIdRef.current === botId;
     try {
-      setThreadSearchResults(await window.openBot.searchThreads({ botId, query: query.trim() }));
+      const results = await window.openBot.searchThreads({ botId, query: query.trim() });
+      if (isCurrent()) setThreadSearchResults(results);
     } catch {
+      if (!isCurrent()) return;
       setThreadSearchResults([]);
       setLoadError(t('thread.searchError'));
     }
   }, [t]);
 
   const loadTasks = useCallback(async (botId: string) => {
+    const seq = ++tasksLoadSeq.current;
+    const isCurrent = () =>
+      tasksLoadSeq.current === seq && selectedBotIdRef.current === botId;
+    if (!isCurrent()) return;
     setTasksLoading(true);
     try {
-      setTasks(await window.openBot.listTasks(botId));
+      const list = await window.openBot.listTasks(botId);
+      if (isCurrent()) setTasks(list);
     } catch {
-      setTasks([]);
+      if (isCurrent()) setTasks([]);
     } finally {
-      setTasksLoading(false);
+      if (isCurrent()) setTasksLoading(false);
     }
   }, []);
 
@@ -434,6 +489,78 @@ export default function App() {
       // No document (tests) — the app still works in system theme.
     }
   }, []);
+
+  // v1.14: the root delete-bot alertdialog owns keyboard focus while open.
+  // Escape is intentionally left to the existing topmost-layer handler below.
+  useLayoutEffect(() => {
+    if (!deleteBotTarget) return undefined;
+    const dialog = deleteBotDialogRef.current;
+    const cancelButton = dialog?.querySelector<HTMLButtonElement>('[data-testid="delete-bot-cancel"]');
+    cancelButton?.focus();
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    // Bubble-phase observation lets controls/owners prevent Tab first; focus
+    // containment still runs before the browser performs its default traversal.
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const opener = deleteBotOpenerRef.current;
+      // Re-open the invoking disclosure if a nested state update closed it,
+      // then validate and restore focus to the same Delete button.
+      const openerDetails = opener?.closest('details');
+      if (openerDetails && !openerDetails.open) openerDetails.open = true;
+      // Keep the opener ref across React StrictMode's effect cleanup/replay.
+      // The next delete action overwrites it; deleted triggers use the stable
+      // workbench "New agent" action as the logical next focus target.
+      const canRestoreFocus = (element: HTMLElement): boolean =>
+        element.isConnected &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+      if (opener && canRestoreFocus(opener)) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
+      document.querySelector<HTMLButtonElement>('[data-testid="workspace-new-agent"]')?.focus();
+    };
+  }, [deleteBotTarget]);
 
   // v0.62 (UI-13): global shortcuts — Cmd/Ctrl+K toggles the command
   // palette; Esc closes the topmost layer (palette, then the delete-bot
@@ -461,6 +588,7 @@ export default function App() {
       if (formOpen) {
         setFormOpen(false);
         setFormBot(null);
+        setFormOpener(null);
         return;
       }
       if (modelPickerOpen) setModelPickerOpen(false);
@@ -468,6 +596,90 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [paletteOpen, deleteBotTarget, formOpen, modelPickerOpen]);
+
+  // Keep keyboard focus inside the Model Picker while it is open, and return
+  // to the invoking control only when that control is still usable.
+  useLayoutEffect(() => {
+    if (!modelPickerOpen) return undefined;
+    if (!selectedBot) {
+      setModelPickerOpen(false);
+      return undefined;
+    }
+    // useLayoutEffect runs after the conditional dialog has committed; focus it
+    // synchronously so a later animation frame cannot steal focus after Tab.
+    const focusDialog = (): void => {
+      modelPickerDialogRef.current?.focus();
+    };
+    // Bot inventory refreshes can re-run this effect while the picker remains
+    // open. Keep the user's current control focused; only establish dialog
+    // focus on first mount or when focus has escaped the dialog.
+    if (!modelPickerDialogRef.current?.contains(document.activeElement)) {
+      focusDialog();
+    }
+
+    const getFocusable = (): HTMLElement[] => {
+      const dialog = modelPickerDialogRef.current;
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) =>
+        element.tabIndex >= 0 &&
+        !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const dialog = modelPickerDialogRef.current;
+      const focusable = getFocusable();
+      if (!dialog || focusable.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      // Dependency changes can refresh this effect while the dialog stays open.
+      if (modelPickerOpenRef.current) return;
+      // Wait for React to remove the focused dialog node before restoring focus.
+      queueMicrotask(() => {
+        const opener = modelPickerOpenerRef.current;
+        const canRestoreFocus = (element: HTMLElement): boolean =>
+          element.isConnected &&
+          element !== document.body &&
+          element !== document.documentElement &&
+          !element.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible' &&
+          !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]');
+
+        if (opener && canRestoreFocus(opener)) {
+          opener.focus();
+          if (document.activeElement === opener) return;
+        }
+        document.querySelector<HTMLElement>('[data-testid="workspace-new-agent"]')?.focus();
+      });
+    };
+  }, [modelPickerOpen, selectedBotId, bots]);
 
   // Load bots on first render.
   useEffect(() => {
@@ -535,7 +747,19 @@ export default function App() {
   // only selected-bot-scoped state (ask-user, elicitation, notices)
   // is reset on switch.
   useEffect(() => {
+    // Invalidate bot-scoped reads immediately on every selection change,
+    // including transitions through the no-bot state. A response from the
+    // previously selected bot must never repopulate the new sidebar/chat.
+    historyLoadSeq.current += 1;
+    threadsLoadSeq.current += 1;
+    tasksLoadSeq.current += 1;
+    threadSearchSeq.current += 1;
     if (!selectedBotId) return;
+    // Never carry the previous bot's thread id into the new bot's send path.
+    // Clear the ref synchronously before the next user interaction can fire.
+    selectedThreadBotIdRef.current = null;
+    selectedThreadIdRef.current = null;
+    setSelectedThreadId(null);
     setMessages([]);
     setToolEvents([]);
     setAskUser(null);
@@ -878,7 +1102,7 @@ export default function App() {
       const res = await window.openBot.sendChat(
         botId,
         text,
-        selectedThreadIdRef.current ?? undefined,
+        selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current ?? undefined : undefined,
         visionAttachments,
         attachedPlanId,
       );
@@ -978,26 +1202,34 @@ export default function App() {
   const createThread = async () => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
+    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       // No title passed: the thread keeps the core default title until
       // its first user message auto-titles it (a passed title would
       // count as hand-picked and never be auto-titled).
       const thread = await window.openBot.createThread(botId);
+      if (!isCurrentBot()) return;
       const chosen = await loadThreads(botId, thread.id);
+      if (!isCurrentBot()) return;
       setView('chat');
       void loadHistory(botId, chosen ?? thread.id);
     } catch {
-      setLoadError(t('thread.createError'));
+      if (isCurrentBot()) setLoadError(t('thread.createError'));
     }
   };
 
   /** v0.59 (UI-5): rename a thread (hand-picked title, never auto-titled after). */
   const renameThread = async (threadId: string, title: string) => {
+    const botId = selectedBotIdRef.current;
+    if (!botId) return;
+    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
       const updated = await window.openBot.renameThread(threadId, title);
-      setThreads((prev) => prev.map((th) => (th.id === updated.id ? updated : th)));
+      if (isCurrentBot()) {
+        setThreads((prev) => prev.map((th) => (th.id === updated.id ? updated : th)));
+      }
     } catch {
-      setLoadError(t('thread.renameError'));
+      if (isCurrentBot()) setLoadError(t('thread.renameError'));
     }
   };
 
@@ -1005,12 +1237,18 @@ export default function App() {
   const deleteThread = async (threadId: string) => {
     const botId = selectedBotIdRef.current;
     if (!botId) return;
+    const isCurrentBot = () => selectedBotIdRef.current === botId;
     try {
-      await window.openBot.deleteThread(threadId);
+      const result = await window.openBot.deleteThread(threadId);
+      if (!isCurrentBot()) return;
+      if (!result.deleted) {
+        setLoadError(t('thread.deleteError'));
+        return;
+      }
       const chosen = await loadThreads(botId);
-      void loadHistory(botId, chosen ?? undefined);
+      if (isCurrentBot()) void loadHistory(botId, chosen ?? undefined);
     } catch {
-      setLoadError(t('thread.deleteError'));
+      if (isCurrentBot()) setLoadError(t('thread.deleteError'));
     }
   };
 
@@ -1026,7 +1264,9 @@ export default function App() {
     try {
       await window.openBot.stopChat(botId);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : t('chat.stopFailed'));
+      if (selectedBotIdRef.current === botId) {
+        setLoadError(e instanceof Error ? e.message : t('chat.stopFailed'));
+      }
     }
   };
 
@@ -1046,6 +1286,7 @@ export default function App() {
     setSelectedBotId(saved.id);
     setFormOpen(false);
     setFormBot(null);
+    setFormOpener(null);
     // v0.60 (UI-10): creating the first bot finishes onboarding — the
     // screen never comes back, even if the last bot is deleted later.
     // Edits (config.id set) do not touch the flag.
@@ -1084,13 +1325,19 @@ export default function App() {
 
   /** v0.62 (UI-13): delete starts at the in-app confirm modal (the old
       `window.confirm` is gone) — confirmDeleteBot does the real work. */
-  const deleteBot = (bot: BotConfigLike) => {
+  const deleteBot = (bot: BotConfigLike, opener?: HTMLElement) => {
+    deleteBotOpenerRef.current = opener ?? (document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null);
     setDeleteBotTarget(bot);
   };
 
   const confirmDeleteBot = async () => {
     const bot = deleteBotTarget;
     if (!bot) return;
+    // The Delete trigger disappears with its bot row; use the stable
+    // workbench New agent action when the dialog closes after success.
+    deleteBotOpenerRef.current = null;
     setDeleteBotTarget(null);
     await window.openBot.deleteBot(bot.id);
     // v0.60 (UI-11): a deleted bot is never running any more.
@@ -1100,6 +1347,8 @@ export default function App() {
       setSelectedBotId(null);
       // v0.59 (UI-5): the deleted bot's threads leave with it.
       setThreads([]);
+      selectedThreadBotIdRef.current = null;
+      selectedThreadIdRef.current = null;
       setSelectedThreadId(null);
       setThreadSearchResults(null);
     }
@@ -1255,7 +1504,7 @@ export default function App() {
   const copyConversationId = async (botId: string) => {
     const id = conversationIdForCopy(
       botId,
-      selectedBotIdRef.current === botId ? selectedThreadIdRef.current : null,
+      selectedThreadBotIdRef.current === botId ? selectedThreadIdRef.current : null,
     );
     try {
       await navigator.clipboard.writeText(id);
@@ -1282,15 +1531,27 @@ export default function App() {
   };
 
   const selectedBot = bots.find((b) => b.id === selectedBotId) ?? null;
+  modelPickerOpenRef.current = modelPickerOpen && selectedBot !== null;
+
 
   // v0.60 (UI-10): first-run screen — chat view, bot list loaded, no bot
   // yet, onboarding never finished or dismissed.
+  const openModelPicker = (): void => {
+    modelPickerOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    setModelPickerOpen(true);
+  };
+
   const showOnboarding =
     view === 'chat' && botsLoaded && shouldShowOnboarding(bots.length, onboardingDone);
 
   return (
-    <div className="app">
+    <div className="app app-shell" data-testid="app-shell">
+      <a className="skip-link" href="#main-content">{t('app.skipToMain')}</a>
       <Sidebar
+        activeView={view === 'planner' ? 'plans' : view}
+        onOpenChat={() => setView('chat')}
         bots={bots}
         selectedBotId={selectedBotId}
         onSelect={(id) => {
@@ -1300,19 +1561,22 @@ export default function App() {
           setView('chat');
         }}
         onCreate={() => {
+          setFormOpener(null);
           setFormBot(null);
           setFormOpen(true);
         }}
-        onEdit={(bot) => {
+        onEdit={(bot, opener) => {
+          setFormOpener(opener);
           setFormBot(bot);
           setFormOpen(true);
         }}
-        onDelete={(bot) => void deleteBot(bot)}
+        onDelete={(bot, opener) => void deleteBot(bot, opener)}
         onClone={(bot) => void cloneBot(bot)}
         botMeta={botMeta}
         onTogglePin={(botId) => setBotMeta((prev) => togglePin(prev, botId))}
         onToggleHide={(botId) => setBotMeta((prev) => setBotHidden(prev, botId, !(prev[botId]?.hidden ?? false)))}
         onCopyConversationId={(botId) => void copyConversationId(botId)}
+        onOpenQuickFind={() => setPaletteOpen(true)}
         onOpenDashboard={() => setView('dashboard')}
         onOpenPlanner={() => setView('planner')}
         onOpenSettings={() => setView('settings')}
@@ -1362,7 +1626,11 @@ export default function App() {
         runningBotIds={runningBotIds}
         pendingCounts={countPendingByBot(approvals, harnessPermissions, interrupts)}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={() => {
+          const next = !sidebarCollapsed;
+          sidebarCollapsePreferenceRef.current = next;
+          setSidebarCollapsed(next);
+        }}
       />
 
       {/* v0.28: A2A persist-failure banner — shown in every view, not
@@ -1388,7 +1656,7 @@ export default function App() {
             onOpenDownload={(url) => void openUpdateDownload(url)}
           />
         )}
-        <div style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
+        <div id="main-content" tabIndex={-1} style={{ flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
           {view === 'dashboard' ? (
             <DashboardView
               bots={bots}
@@ -1430,7 +1698,7 @@ export default function App() {
           </div>
         ) : view === 'mcp' ? (
           <div className="main">
-            <McpMarketplaceView botId={selectedBotId} onBack={() => setView('chat')} />
+            <McpMarketplaceView botId={selectedBotId} botName={selectedBot?.name ?? null} onBack={() => setView('chat')} />
           </div>
         ) : view === 'mcp-apps' ? (
           <div className="main">
@@ -1553,9 +1821,9 @@ export default function App() {
             <VoiceSessionPanel onBack={() => setView('chat')} />
           </div>
         ) : view === 'runlog' ? (
-          <div className="main">
+          <main className="main" data-testid="run-replay-route" aria-labelledby="run-replay-title">
             <RunReplayView onBack={() => setView('chat')} />
-          </div>
+          </main>
         ) : view === 'event-stream' ? (
           <div className="main">
             <EventStreamView onBack={() => setView('chat')} />
@@ -1626,6 +1894,7 @@ export default function App() {
             <OnboardingView
               onCreateSample={() => void createSampleBot()}
               onCreateBot={() => {
+                setFormOpener(null);
                 setFormBot(null);
                 setFormOpen(true);
               }}
@@ -1692,12 +1961,15 @@ export default function App() {
                 onStop={() => void stopCurrentRun()}
                 onVoiceError={(message) => setLoadError(message)}
                 externalInsert={composerInsert}
+                onExternalInsertApplied={(nonce) => {
+                  setComposerInsert((current) => current?.nonce === nonce ? null : current);
+                }}
                 sourceLabel={
                   selectedBot
                     ? railSourceLabel(rail?.entries.find((e) => e.providerId === selectedBot.providerId))
                     : null
                 }
-                onSwitchModel={() => setModelPickerOpen(true)}
+                onSwitchModel={openModelPicker}
               />
               {/* v0.60 (UI-9): approval / permission / interrupt cards
                   no longer pile up under this chat — they live in the
@@ -1717,17 +1989,25 @@ export default function App() {
               )}
               {notices.map((n) => (
                 <div key={n.id} className={`notice ${n.kind}`}>
-                  {n.kind === 'summary' ? '✅ ' : '⏳ '}{n.text}
+                  {n.text}
                 </div>
               ))}
-              <div style={{ padding: '0 20px 10px', background: 'var(--bg-panel)' }}>
-                {/* v0.77 (UI parity §3.7): toggle with a running-task badge. */}
+              <div
+                className="chat-session-toolbar"
+                data-testid="chat-session-toolbar"
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || !sessionToolsOpen) return;
+                  setSessionToolsOpen(false);
+                  event.currentTarget.querySelector<HTMLButtonElement>('[data-testid="chat-session-more-toggle"]')?.focus();
+                }}
+              >
+                {/* Keep the two live operational controls visible; progressive
+                    disclosure holds secondary navigation off the composer row. */}
                 <TasksToggleButton
                   showTasks={showTasks}
                   runningCount={tasks.filter((task) => task.status === 'running').length}
                   onToggle={() => setShowTasks((v) => !v)}
-                />{' '}
-                {/* v0.60 (UI-9): toggle the approval tray dock. */}
+                />
                 <button
                   className="btn secondary"
                   data-testid="approval-tray-toggle"
@@ -1735,24 +2015,56 @@ export default function App() {
                 >
                   {t('approval.trayToggle')}
                   {pendingTotal > 0 ? ` (${pendingTotal})` : ''}
-                </button>{' '}
-                <button className="btn secondary" onClick={() => setView('traces')}>
-                  {t('trace.title')}
-                </button>{' '}
-                <button className="btn secondary" onClick={() => setView('plans')}>
-                  {t('plan.button')}
-                  {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
-                    ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
-                    : ''}
-                </button>{' '}
-                {/* v0.54 (P1-8): resume/time-travel panel from checkpoint. */}
-                <button
-                  className="btn secondary"
-                  disabled={!selectedBot}
-                  onClick={() => setShowCheckpoints((v) => !v)}
-                >
-                  {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
                 </button>
+                <div className={'chat-session-more' + (sessionToolsOpen ? ' is-open' : '')} data-testid="chat-session-more">
+                  <button
+                    type="button"
+                    className="chat-session-more__toggle"
+                    data-testid="chat-session-more-toggle"
+                    aria-label={t('chat.moreActions')}
+                    aria-expanded={sessionToolsOpen}
+                    aria-controls="chat-session-more-menu"
+                    onClick={() => setSessionToolsOpen((open) => !open)}
+                    onKeyDown={(event) => {
+                      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+                      // Handle keyboard activation explicitly so Electron/Chromium
+                      // has the same disclosure semantics as pointer activation.
+                      event.preventDefault();
+                      setSessionToolsOpen((open) => !open);
+                    }}
+                  >
+                    <span>{t('chat.moreActions')}</span>
+                    <span className="chat-session-more__chevron" aria-hidden="true">⌄</span>
+                  </button>
+                  <div
+                    className="chat-session-more__menu"
+                    id="chat-session-more-menu"
+                    role="group"
+                    aria-label={t('chat.moreActions')}
+                    hidden={!sessionToolsOpen}
+                  >
+                    <button type="button" onClick={() => { setSessionToolsOpen(false); setView('traces'); }}>
+                      {t('trace.title')}
+                    </button>
+                    <button type="button" onClick={() => { setSessionToolsOpen(false); setView('plans'); }}>
+                      {t('plan.button')}
+                      {pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length > 0
+                        ? ` (${pendingPlans.filter((p) => !selectedBotId || p.botId === selectedBotId).length})`
+                        : ''}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedBot}
+                      onClick={(event) => {
+                        setSessionToolsOpen(false);
+                        setShowCheckpoints((v) => !v);
+                        event.currentTarget.closest('.chat-session-toolbar')?.querySelector<HTMLButtonElement>('[data-testid="chat-session-more-toggle"]')?.focus();
+                      }}
+                    >
+                      {showCheckpoints ? t('checkpoint.hide') : t('checkpoint.show')}
+                    </button>
+                  </div>
+                </div>
               </div>
               {showCheckpoints && selectedBot && (
                 <CheckpointPanel
@@ -1815,12 +2127,13 @@ export default function App() {
             setPaletteOpen(false);
           }}
           onCreateBot={() => {
+            setFormOpener(null);
             setFormBot(null);
             setFormOpen(true);
             setPaletteOpen(false);
           }}
           onOpenModelPicker={() => {
-            setModelPickerOpen(true);
+            openModelPicker();
             setPaletteOpen(false);
           }}
           onRunAutomation={(automationId) => {
@@ -1833,16 +2146,20 @@ export default function App() {
       {deleteBotTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteBotTarget(null)}>
           <div
+            ref={deleteBotDialogRef}
             className="modal"
             role="alertdialog"
-            aria-label={t('app.deleteBotTitle')}
+            aria-modal="true"
+            aria-labelledby={deleteBotTitleId}
+            aria-describedby={deleteBotDescriptionId}
             data-testid="delete-bot-modal"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2>{t('app.deleteBotTitle')}</h2>
-            <p>{t('app.deleteBotConfirm', { name: deleteBotTarget.name })}</p>
+            <h2 id={deleteBotTitleId}>{t('app.deleteBotTitle')}</h2>
+            <p id={deleteBotDescriptionId}>{t('app.deleteBotConfirm', { name: deleteBotTarget.name })}</p>
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setDeleteBotTarget(null)}>
+              <button className="btn secondary" autoFocus data-testid="delete-bot-cancel" onClick={() => setDeleteBotTarget(null)}>
                 {t('botForm.cancel')}
               </button>
               <button
@@ -1856,11 +2173,20 @@ export default function App() {
           </div>
         </div>
       )}
-      {formOpen && <BotForm initial={formBot} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setView('settings'); }} />}
+      {formOpen && <BotForm initial={formBot} opener={formOpener} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); setFormOpener(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setFormOpener(null); setView('settings'); }} />}
       {modelPickerOpen && selectedBot && (
         <div className="modal-backdrop" onClick={() => setModelPickerOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t('modelPicker.title')}</h2>
+          <div
+            ref={modelPickerDialogRef}
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={modelPickerTitleId}
+            data-testid="model-picker-dialog"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id={modelPickerTitleId}>{t('modelPicker.title')}</h2>
             <ModelPicker
               value={{ providerId: selectedBot.providerId, model: selectedBot.model }}
               onSelect={(sel) => void switchBotModel(sel.providerId, sel.model)}
@@ -1872,7 +2198,7 @@ export default function App() {
               disabledProviders={selectedBot.disabledProviders}
             />
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn secondary" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
+              <button type="button" className="btn secondary" data-testid="model-picker-cancel" onClick={() => setModelPickerOpen(false)}>{t('botForm.cancel')}</button>
             </div>
           </div>
         </div>

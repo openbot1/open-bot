@@ -14,6 +14,7 @@
 
 import {
   DEFAULT_MAX_TEAMMATES,
+  MAX_FORMER_TEAMMATES,
   MAX_TEAM_EVENTS,
   defaultTeamV109Config,
   newTeamId,
@@ -237,6 +238,9 @@ export class TeamService {
     const mate = this.findTeammate(teammateId);
     if (!mate) return fail(`Không tìm thấy teammate ${teammateId}.`);
     if (mate.role === 'lead') return fail('Không xóa lead. Giải tán team hoặc đổi lead trước.');
+    if ((this.team.formerTeammates?.length ?? 0) >= MAX_FORMER_TEAMMATES) {
+      return fail('Team đã đạt giới hạn identity teammate đã lưu trữ; không thể xóa thêm teammate mà vẫn giữ mailbox history.');
+    }
     // Nhả mọi task teammate đang giữ về pending.
     let tasks = this.team.tasks;
     for (const task of tasks.filter((t) => t.claimedBy === teammateId)) {
@@ -247,9 +251,13 @@ export class TeamService {
     this.team = {
       ...this.team,
       teammates: this.team.teammates.filter((m) => m.id !== teammateId),
+      formerTeammates: [
+        ...(this.team.formerTeammates ?? []),
+        { id: mate.id, removedAt: now },
+      ],
       updatedAt: now,
     };
-    this.pushEvent('teammate-removed', `Teammate "${mate.name}" rời team; task đang giữ đã nhả về pending.`, teammateId);
+    this.pushEvent('teammate-removed', `Teammate "${mate.name}" rời team; task đang giữ đã nhả về pending.`, teammateId, undefined, now);
     return ok(mate);
   }
 

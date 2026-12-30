@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactErrorMessage } from './settingsChildErrorRedaction';
 
 /** Local mirror of the core RiskRule shape (see global.d.ts). */
 interface RiskRuleView {
@@ -72,10 +73,6 @@ interface BudgetHistoryView {
   costUsd: number | null;
   status: string;
   endedAtMs: number;
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function shortId(id: string): string {
@@ -197,7 +194,7 @@ export default function RiskSettingsSection() {
       setNotice(t('settings.risk.ruleAdded'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(redactErrorMessage(err, t('settings.risk.loadError')));
     } finally {
       setBusy(false);
     }
@@ -212,7 +209,7 @@ export default function RiskSettingsSection() {
       setNotice(t('settings.risk.ruleRemoved'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(redactErrorMessage(err, t('settings.risk.loadError')));
     } finally {
       setBusy(false);
     }
@@ -227,7 +224,7 @@ export default function RiskSettingsSection() {
       setNotice(enabled ? t('settings.risk.builtinEnabled') : t('settings.risk.builtinDisabled'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(redactErrorMessage(err, t('settings.risk.loadError')));
     } finally {
       setBusy(false);
     }
@@ -246,7 +243,7 @@ export default function RiskSettingsSection() {
       setNotice(t('settings.risk.entrySaved'));
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(redactErrorMessage(err, t('settings.risk.loadError')));
     } finally {
       setBusy(false);
     }

@@ -79,6 +79,9 @@ export const MAX_MAILBOX_MESSAGES_PER_BOT = 500;
 /** Số sự kiện tối đa giữ trong nhật ký team. */
 export const MAX_TEAM_EVENTS = 1000;
 
+/** Số identity former teammate tối đa được giữ để xác thực mailbox history. */
+export const MAX_FORMER_TEAMMATES = 10_000;
+
 /** Tên file lưu team (trong thư mục dữ liệu của app). */
 export const AGENT_TEAMS_V109_FILE = 'agent-teams-v109.json';
 
@@ -202,6 +205,12 @@ export interface TeamV109Config {
   allowQuestionsToLead: boolean;
 }
 
+/** Identity tombstone tối thiểu cho teammate đã rời team nhưng còn mailbox history. */
+export interface FormerTeammateIdentity {
+  id: string;
+  removedAt: number;
+}
+
 /** Một Agent Team v1 đầy đủ (lead + teammate + task list + mailbox). */
 export interface AgentTeamV109 {
   /** Id ổn định, `team-<uuid>`. */
@@ -215,6 +224,8 @@ export interface AgentTeamV109 {
   /** Model mặc định của team (teammate không đặt model riêng thì dùng). */
   defaultModel?: string;
   teammates: Teammate[];
+  /** Tombstone identities để mailbox history vẫn có thể được xác thực sau khi remove teammate. */
+  formerTeammates?: FormerTeammateIdentity[];
   tasks: TeamTask[];
   /** Mailbox: toàn bộ tin nhắn của team (lọc theo toId khi đọc). */
   messages: MailboxMessage[];

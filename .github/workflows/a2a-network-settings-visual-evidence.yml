@@ -1,0 +1,82 @@
+name: A2A network settings real Electron visual evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/A2aNetworkSettings.tsx"
+      - "apps/desktop/src/renderer/components/a2aNetworkSettingsModel.ts"
+      - "apps/desktop/src/renderer/styles.css"
+      - "tests/fixtures/a2a-network-settings-visual-harness.tsx"
+      - "tests/a2a-network-settings-visual-evidence.test.mjs"
+      - ".github/workflows/a2a-network-settings-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a2a-network-settings-visual-evidence-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  a2a-settings-visual:
+    name: real Electron empty and saved A2A settings screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup Node.js 24.24.0
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Build production renderer
+        run: |
+          npm run version:check
+          npm run build
+      - name: Capture production A2A settings in real Electron
+        env:
+          A2A_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/a2a-network-settings-visual-evidence.test.mjs
+      - name: Verify exact-head screenshots and manifest
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          dir="artifacts/ui-acceptance/a2a-network-settings"
+          test -s "$dir/a2a-network-settings-empty-1440x900.png"
+          test -s "$dir/a2a-network-settings-saved-1440x900.png"
+          test -s "$dir/a2a-network-settings-evidence.json"
+          node - "$dir/a2a-network-settings-evidence.json" "$EXPECTED_HEAD" <<'NODE'
+          const fs = require('node:fs');
+          const [file, expected] = process.argv.slice(2);
+          const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (m.revision !== expected) throw new Error('screenshot evidence revision mismatch');
+          if (m.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('not captured from real Electron');
+          if (m.screenshots?.length !== 2 || !m.empty || !m.saved || m.empty.statusClass !== 'chat-copy-announcement' || m.empty.statusText !== '' || m.saved.statusClass !== 'notice ok' || !m.saved.statusText) throw new Error('empty/saved visual states not proven');
+          console.log('Verified exact-head A2A screenshots:', expected);
+          NODE
+      - name: Upload A2A settings screenshots and manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a2a-network-settings-real-electron-evidence
+          path: artifacts/ui-acceptance/a2a-network-settings/*
+          if-no-files-found: error
+          retention-days: 14

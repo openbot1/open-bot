@@ -267,3 +267,23 @@ export const VOICE_V7_VAD_PRESETS = ['quiet', 'office', 'noisy', 'very-noisy'] a
 export function isVoiceV7VadPreset(value: string): value is (typeof VOICE_V7_VAD_PRESETS)[number] {
   return (VOICE_V7_VAD_PRESETS as readonly string[]).includes(value);
 }
+
+/** Whether changing the selected session must clear session-owned panel state. */
+export function shouldResetVoiceSessionPanel(previousId: string, nextId: string): boolean {
+  return previousId !== nextId;
+}
+
+/** Empty session-owned view state applied synchronously on selection changes. */
+export function emptyVoiceSessionPanelState() {
+  return { transcript: [], phase: 'idle', vad: null, lastPartial: '' };
+}
+
+/** True only while a poll still belongs to the selected session generation. */
+export function isCurrentVoiceSessionRequest(
+  requestedId: string,
+  selectedId: string,
+  requestedGeneration: number,
+  selectedGeneration: number,
+): boolean {
+  return requestedId !== '' && requestedId === selectedId && requestedGeneration === selectedGeneration;
+}

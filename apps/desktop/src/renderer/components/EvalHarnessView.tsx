@@ -7,6 +7,8 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactRunReplayValue } from './runReplayRedaction';
+import { evalRunOptionStatus, evalRunOptionTitle } from './evalRunOptionPresentation';
 
 /**
  * Eval harness UI (v1.03) — score recorded runs against expectations.
@@ -241,7 +243,7 @@ export default function EvalHarnessView({ onBack }: Props) {
                         <option value="">{t('evalHarness.noRun')}</option>
                         {runs.map((r) => (
                           <option key={r.runId} value={r.runId}>
-                            {(r.title ?? r.runId.slice(0, 8))} · {r.status}
+                            {evalRunOptionTitle(t, r.title, redactRunReplayValue)} · {evalRunOptionStatus(t, r.status)}
                           </option>
                         ))}
                       </select>
