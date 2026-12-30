@@ -1,5 +1,8 @@
 {
   "a2a.back": "← Quay lại chat",
+  "a2a.copiedResult": "Đã sao chép vào khay nhớ tạm.",
+  "a2a.copyFailed": "Không sao chép được kết quả.",
+  "a2a.copyResult": "Sao chép kết quả",
   "a2a.empty": "Chưa có agent A2A nào được tin tưởng.",
   "a2a.emptyResult": "(Trống)",
   "a2a.intro": "Giao việc cho agent chuyên biệt bên ngoài qua chuẩn A2A. Chỉ agent bạn tin tưởng ở đây mới được bot gọi qua công cụ a2a_send — bot không tự tin tưởng agent lạ.",
@@ -821,9 +824,6 @@
   "chat.attachmentTruncated": "(Đã cắt bớt: chỉ lấy {taken} đầu — file gốc {total}.)",
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
-  "chat.copiedOutput": "Đã sao chép",
-  "chat.copyFailed": "Không thể sao chép đầu ra.",
-  "chat.copyOutput": "Sao chép đầu ra",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
   "chat.elapsedSeconds": "{seconds} giây",
@@ -9810,5 +9810,8 @@
   "workspace.starterPromptSummarize": "Tóm tắt trạng thái hiện tại và đề xuất bước tiếp theo",
   "workspace.starterPrompts": "BẮT ĐẦU VỚI MỘT TÁC VỤ",
   "workspace.title": "Workspace",
-  "workspace.toolCalls": "Lượt gọi công cụ"
+  "workspace.toolCalls": "Lượt gọi công cụ",
+  "chat.copiedOutput": "Đã sao chép",
+  "chat.copyFailed": "Không thể sao chép đầu ra.",
+  "chat.copyOutput": "Sao chép đầu ra"
 }

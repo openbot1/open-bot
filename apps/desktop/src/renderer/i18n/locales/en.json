@@ -1,5 +1,8 @@
 {
   "a2a.back": "← Back to chat",
+  "a2a.copiedResult": "Copied to clipboard.",
+  "a2a.copyFailed": "Could not copy the result.",
+  "a2a.copyResult": "Copy result",
   "a2a.empty": "No trusted A2A agents yet.",
   "a2a.emptyResult": "(Empty)",
   "a2a.intro": "Delegate work to a specialist agent outside open-bot over the A2A standard. Only agents you trust here can be called by bots via the a2a_send tool — a bot can never trust a stranger agent by itself.",
@@ -821,9 +824,6 @@
   "chat.attachmentTruncated": "(Truncated: only the first {taken} were included — original file {total}.)",
   "chat.autoApprove": "auto-approve tools",
   "chat.closeImagePreview": "Close image preview",
-  "chat.copiedOutput": "Copied",
-  "chat.copyFailed": "Could not copy output.",
-  "chat.copyOutput": "Copy output",
   "chat.defaultModel": "default model",
   "chat.dropFilesHere": "Drop files here to attach",
   "chat.elapsedSeconds": "{seconds}s",
@@ -9810,5 +9810,8 @@
   "workspace.starterPromptSummarize": "Summarize the current state and recommend the next step",
   "workspace.starterPrompts": "START WITH A TASK",
   "workspace.title": "Workspaces",
-  "workspace.toolCalls": "Tool calls"
+  "workspace.toolCalls": "Tool calls",
+  "chat.copiedOutput": "Copied",
+  "chat.copyFailed": "Could not copy output.",
+  "chat.copyOutput": "Copy output"
 }

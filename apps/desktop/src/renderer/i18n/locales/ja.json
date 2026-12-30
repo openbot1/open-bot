@@ -1,5 +1,8 @@
 {
   "a2a.back": "← チャットに戻る",
+  "a2a.copiedResult": "クリップボードにコピーしました。",
+  "a2a.copyFailed": "結果をコピーできませんでした。",
+  "a2a.copyResult": "結果をコピー",
   "a2a.empty": "信頼済みのA2Aエージェントはまだありません。",
   "a2a.emptyResult": "（空）",
   "a2a.intro": "A2A標準で、open-botの外部の専門エージェントに作業を委任します。ここで信頼したエージェントだけが、ボットからa2a_sendツールで呼び出せます。ボットが自分で見知らぬエージェントを信頼することはありません。",
@@ -821,9 +824,6 @@
   "chat.attachmentTruncated": "（省略されました：最初の{taken}件のみ含まれています。元のファイルは{total}件です。）",
   "chat.autoApprove": "ツールを自動承認",
   "chat.closeImagePreview": "画像プレビューを閉じる",
-  "chat.copiedOutput": "コピーしました",
-  "chat.copyFailed": "出力をコピーできませんでした。",
-  "chat.copyOutput": "出力をコピー",
   "chat.defaultModel": "既定モデル",
   "chat.dropFilesHere": "ここにファイルをドロップして添付",
   "chat.elapsedSeconds": "{seconds} 秒",
@@ -9810,5 +9810,8 @@
   "workspace.starterPromptSummarize": "現在の状態を要約し、次の一手を提案する",
   "workspace.starterPrompts": "タスクから始める",
   "workspace.title": "ワークスペース",
-  "workspace.toolCalls": "ツール呼び出し"
+  "workspace.toolCalls": "ツール呼び出し",
+  "chat.copiedOutput": "コピーしました",
+  "chat.copyFailed": "出力をコピーできませんでした。",
+  "chat.copyOutput": "出力をコピー"
 }

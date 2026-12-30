@@ -1,5 +1,8 @@
 {
   "a2a.back": "← Volver al chat",
+  "a2a.copiedResult": "Copiado al portapapeles.",
+  "a2a.copyFailed": "No se pudo copiar el resultado.",
+  "a2a.copyResult": "Copiar resultado",
   "a2a.empty": "Aún no hay agentes A2A de confianza.",
   "a2a.emptyResult": "(Vacío)",
   "a2a.intro": "Delega trabajo a un agente especialista fuera de open-bot mediante el estándar A2A. Solo los agentes en los que confíes aquí podrán ser llamados por los bots con la herramienta a2a_send: un bot nunca puede confiar por sí mismo en un agente desconocido.",
@@ -821,9 +824,6 @@
   "chat.attachmentTruncated": "(Truncado: solo se incluyeron los primeros {taken}; el archivo original tenía {total}.)",
   "chat.autoApprove": "aprobación automática de herramientas",
   "chat.closeImagePreview": "Cerrar la vista previa de la imagen",
-  "chat.copiedOutput": "Copiado",
-  "chat.copyFailed": "No se pudo copiar la salida.",
-  "chat.copyOutput": "Copiar salida",
   "chat.defaultModel": "modelo predeterminado",
   "chat.dropFilesHere": "Suelta aquí los archivos para adjuntarlos",
   "chat.elapsedSeconds": "{seconds} s",
@@ -9810,5 +9810,8 @@
   "workspace.starterPromptSummarize": "Resume el estado actual y recomienda el siguiente paso",
   "workspace.starterPrompts": "EMPIEZA CON UNA TAREA",
   "workspace.title": "Espacios de trabajo",
-  "workspace.toolCalls": "Llamadas a herramientas"
+  "workspace.toolCalls": "Llamadas a herramientas",
+  "chat.copiedOutput": "Copiado",
+  "chat.copyFailed": "No se pudo copiar la salida.",
+  "chat.copyOutput": "Copiar salida"
 }

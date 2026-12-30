@@ -1,5 +1,8 @@
 {
   "a2a.back": "← 返回聊天",
+  "a2a.copiedResult": "已复制到剪贴板。",
+  "a2a.copyFailed": "无法复制结果。",
+  "a2a.copyResult": "复制结果",
   "a2a.empty": "暂无受信任的 A2A 智能体。",
   "a2a.emptyResult": "（空）",
   "a2a.intro": "通过 A2A 标准，将工作委派给 open-bot 之外的专业智能体。只有你在此信任的智能体才能被机器人通过 a2a_send 工具调用——机器人绝不能自行信任陌生的智能体。",
@@ -821,9 +824,6 @@
   "chat.attachmentTruncated": "（已截断：仅包含前 {taken} 个——原文件共 {total} 个。）",
   "chat.autoApprove": "自动批准工具",
   "chat.closeImagePreview": "关闭图片预览",
-  "chat.copiedOutput": "已复制",
-  "chat.copyFailed": "无法复制输出。",
-  "chat.copyOutput": "复制输出",
   "chat.defaultModel": "默认模型",
   "chat.dropFilesHere": "将文件拖到此处以附加",
   "chat.elapsedSeconds": "{seconds} 秒",
@@ -9810,5 +9810,8 @@
   "workspace.starterPromptSummarize": "总结当前状态并建议下一步",
   "workspace.starterPrompts": "从一项任务开始",
   "workspace.title": "工作区",
-  "workspace.toolCalls": "工具调用"
+  "workspace.toolCalls": "工具调用",
+  "chat.copiedOutput": "已复制",
+  "chat.copyFailed": "无法复制输出。",
+  "chat.copyOutput": "复制输出"
 }
