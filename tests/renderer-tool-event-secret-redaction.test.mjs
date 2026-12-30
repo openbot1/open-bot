@@ -137,6 +137,7 @@ test('tool-event display preserves ordinary author metadata and auth prose', () 
 
   assert.deepEqual(redactToolEventValue(readable), readable);
   assert.equal(redactToolEventValue('auth: required'), 'auth: required');
+  assert.equal(redactToolEventValue('publicKey=public-label'), 'publicKey=public-label');
 });
 
 test('tool-event display redacts Slack and Discord webhook URLs', () => {
