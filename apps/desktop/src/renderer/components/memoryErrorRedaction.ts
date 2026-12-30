@@ -1,4 +1,5 @@
-import { redactDisplayValue } from './displayValueRedaction';
+import { REDACTED_DISPLAY_VALUE, redactDisplayValue } from './displayValueRedaction';
+export { REDACTED_DISPLAY_VALUE, redactDisplayValue };
 
 /**
  * Convert an exception in the Memory workspace into safe, localized UI feedback.

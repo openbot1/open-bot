@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import {
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+
+const helperBuild = await build({
+  entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/memoryErrorRedaction.ts', import.meta.url))],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const helperUrl = `data:text/javascript;base64,${Buffer.from(helperBuild.outputFiles[0].contents).toString('base64')}`;
+const {
   REDACTED_DISPLAY_VALUE,
   redactDisplayValue,
-} from '../apps/desktop/src/renderer/components/displayValueRedaction.ts';
-import {
   redactMemoryErrorMessage,
-} from '../apps/desktop/src/renderer/components/memoryErrorRedaction.ts';
+} = await import(helperUrl);
 
 const files = [
   ['MemoryView.tsx', 4],
