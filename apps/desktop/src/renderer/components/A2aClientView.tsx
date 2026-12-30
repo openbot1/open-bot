@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import A2aNetworkSettings from './A2aNetworkSettings';
 import { copyTextToClipboard } from './clipboard';
@@ -48,7 +49,7 @@ export default function A2aClientView({ onBack }: Props) {
     try {
       setAgents(await window.openBot.listTrustedA2aAgents());
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -76,7 +77,7 @@ export default function A2aClientView({ onBack }: Props) {
       setUrl('');
       setToken('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.loadError'))));
     } finally {
       setTrusting(false);
     }
@@ -111,7 +112,7 @@ export default function A2aClientView({ onBack }: Props) {
       }
       setNotice(t('a2a.removedOk', { name: agent.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.loadError'))));
     }
   };
 
@@ -129,7 +130,7 @@ export default function A2aClientView({ onBack }: Props) {
       setResult(nextResult);
     } catch (e) {
       if (requestId !== taskResultRequestRef.current) return;
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.loadError'))));
     } finally {
       if (requestId === taskResultRequestRef.current) setSending(false);
     }
@@ -174,7 +175,7 @@ export default function A2aClientView({ onBack }: Props) {
       const checked = await window.openBot.verifyA2aCard(agent.baseUrl);
       setVerifyResults((prev) => ({ ...prev, [agent.baseUrl]: checked }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('a2a.loadError'));
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('a2a.loadError'))));
     } finally {
       setVerifyingUrl(null);
     }
