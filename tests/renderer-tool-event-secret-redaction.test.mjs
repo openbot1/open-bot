@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const redactionHelperUrl = new URL(
@@ -22,14 +24,19 @@ if (!existsSync(redactionHelperUrl)) {
       && helperBarrel.includes("from './runReplayRedaction'"),
     'tool-event redaction barrel keeps the named exports bound to the shared Run Replay sanitizer',
   );
-  const implementationUrl = new URL(
-    '../apps/desktop/src/renderer/components/runReplayRedaction.ts',
-    import.meta.url,
-  );
+  const implementationBundle = await build({
+    entryPoints: [fileURLToPath(new URL('../apps/desktop/src/renderer/components/runReplayRedaction.ts', import.meta.url))],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node24',
+    write: false,
+  });
+  const implementationUrl = 'data:text/javascript;base64,' + Buffer.from(implementationBundle.outputFiles[0].contents).toString('base64');
   const {
     redactRunReplayValue: redactToolEventValue,
     REDACTED_RUN_REPLAY_VALUE: REDACTED_TOOL_EVENT_VALUE,
-  } = await import(implementationUrl.href);
+  } = await import(implementationUrl);
 
 test('tool-event display redacts secret keys and nested credential values without mutating source data', () => {
   const original = {
