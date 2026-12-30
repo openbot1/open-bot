@@ -102,6 +102,17 @@ const ITEMS: AgUiFeedItem[] = [
             defaultValue: 'GENUI_FORM_DEFAULT_SECRET_123456',
             required: true,
           },
+          {
+            name: 'api_key',
+            label: 'API key choice',
+            type: 'select',
+            options: [
+              'GENUI_SELECT_OPTION_SECRET_123456',
+              'GENUI_SELECT_OPTION_SECRET_654321',
+            ],
+            defaultValue: 'GENUI_SELECT_OPTION_SECRET_123456',
+            required: true,
+          },
         ],
       },
     },
