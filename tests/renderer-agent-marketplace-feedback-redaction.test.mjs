@@ -36,6 +36,16 @@ test('Agent Marketplace error and success feedback are announced with stable liv
   assert.ok(source.includes('data-testid="agent-marketplace-status"'));
   assert.ok(source.includes('role="status"'));
   assert.ok(source.includes('aria-live="polite"'));
+  assert.match(
+    source,
+    /<p[\\s\\S]{0,220}data-testid="agent-marketplace-status"[\\s\\S]{0,140}\\{notice\\}[\\s\\S]{0,40}<\\/p>/,
+    'the empty polite live region is mounted before any status text is available',
+  );
+  assert.doesNotMatch(
+    source,
+    /\\{notice && \\([\\s\\S]{0,320}data-testid="agent-marketplace-status"/,
+    'the live region must not be mounted conditionally with its message',
+  );
 });
 
 test('canonical display redaction removes credential-like diagnostics and keeps ordinary errors readable', () => {

@@ -241,17 +241,15 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
           </button>
         </>
       )}
-      {notice && (
-        <p
-          className="success"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          data-testid="agent-marketplace-status"
-        >
-          {notice}
-        </p>
-      )}
+      <p
+        className="success"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="agent-marketplace-status"
+      >
+        {notice}
+      </p>
 
       <section className="card">
         <h3>{t('marketplace.templatesTitle')}</h3>
