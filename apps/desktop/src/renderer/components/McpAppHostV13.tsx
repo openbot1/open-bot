@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../../appVersion';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * MCP Apps host v13 — React host component (SEP-1865, ideas only).
@@ -319,7 +320,7 @@ export default function McpAppHostV13({
             reply(null, { code: -32602, message: 'ui/message requires params.message to be a non-empty string.' });
             return;
           }
-          onNotify?.(message, level);
+          onNotify?.(String(redactToolEventValue(message)), level);
           reply({ ok: true });
           return;
         }
@@ -362,7 +363,7 @@ export default function McpAppHostV13({
               });
             })
             .catch((err: unknown) => {
-              reply(null, { code: -32603, message: (err as Error).message });
+              reply(null, { code: -32603, message: String(redactToolEventValue(err instanceof Error ? err.message : err)) });
             });
           return;
         }
@@ -400,7 +401,7 @@ export default function McpAppHostV13({
           return;
         }
         if (type === 'app-error') {
-          setAppError(typeof rec['message'] === 'string' ? rec['message'] : t('mcpAppsTasks.appError'));
+          setAppError(String(redactToolEventValue(typeof rec['message'] === 'string' ? rec['message'] : t('mcpAppsTasks.appError'))));
           pushLog('in', type, 'accepted');
           return;
         }
@@ -425,7 +426,7 @@ export default function McpAppHostV13({
             return;
           }
           if (action === 'notify') {
-            onNotify?.(typeof payload['message'] === 'string' ? payload['message'] : '', 'info');
+            onNotify?.(String(redactToolEventValue(typeof payload['message'] === 'string' ? payload['message'] : '')), 'info');
             replyLegacy(true);
             return;
           }
@@ -433,7 +434,7 @@ export default function McpAppHostV13({
             void Promise.resolve()
               .then(() => onGetData?.() ?? {})
               .then((data) => replyLegacy(data))
-              .catch((err: unknown) => replyLegacy(null, (err as Error).message));
+              .catch((err: unknown) => replyLegacy(null, String(redactToolEventValue(err instanceof Error ? err.message : err))));
             return;
           }
           if (action === 'link-open') {
@@ -455,7 +456,7 @@ export default function McpAppHostV13({
             void Promise.resolve()
               .then(() => onToolsCall?.(toolName, args) ?? null)
               .then((result) => replyLegacy(result))
-              .catch((err: unknown) => replyLegacy(null, (err as Error).message));
+              .catch((err: unknown) => replyLegacy(null, String(redactToolEventValue(err instanceof Error ? err.message : err))));
             return;
           }
         }
