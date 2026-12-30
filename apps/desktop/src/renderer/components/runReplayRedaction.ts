@@ -16,14 +16,17 @@ const DEPTH_LIMIT = 4;
 // matchers used by the rest of the desktop renderer.
 const PRIVATE_KEY_MARKER_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
 
+// Retain exact `key` field/assignment coverage without matching publicKey or ordinary prose.
+const BARE_KEY_ASSIGNMENT_RE = /(?:^|[\s,{;&?#"'])["']?key["']?\s*=\s*(?:"[^"]+"|'[^']+'|[^\s"',}&\]#]+)/i;
+
 /** Return a safe, non-mutating value for display. Never use for execution or persistence. */
 export function redactRunReplayValue(value: unknown, key = '', depth = 0): unknown {
-  if (key && redactDisplayValue('', key, depth) === REDACTED_DISPLAY_VALUE) {
+  if (key && (key.toLowerCase() === 'key' || redactDisplayValue('', key, depth) === REDACTED_DISPLAY_VALUE)) {
     return REDACTED_RUN_REPLAY_VALUE;
   }
 
   if (typeof value === 'string') {
-    return PRIVATE_KEY_MARKER_RE.test(value)
+    return PRIVATE_KEY_MARKER_RE.test(value) || BARE_KEY_ASSIGNMENT_RE.test(value)
       ? REDACTED_RUN_REPLAY_VALUE
       : redactDisplayValue(value, key, depth);
   }
