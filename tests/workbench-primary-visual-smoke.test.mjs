@@ -806,6 +806,24 @@ test('real Electron full workbench: desktop, inspector, collapsed and expanded m
   await waitFor('document.activeElement === document.querySelector("[data-testid=\\\"chat-model-picker-open\\\"]")',
     5_000, 'focus to return to the exact Chat header opener after Cancel');
 
+  // Exercise the replacement-opener fallback in real Electron. Capture the real
+  // Chat trigger, detach that exact node while the modal is open, and leave a
+  // visible replacement with the stable test id in its place.
+  const replacementOpenerReady = await evalJs("(() => { const opener = document.querySelector('[data-testid=chat-model-picker-open]'); if (!opener) return false; opener.focus(); return document.activeElement === opener; })()");
+  assert.equal(replacementOpenerReady, true, 'the actual Chat opener is focused before the replacement regression');
+  assert.equal(await clickTestId('chat-model-picker-open'), true, 'open Model Picker for the replacement-opener regression');
+  await waitFor("!!document.querySelector('[data-testid=model-picker-dialog]')",
+    5_000, 'replacement-opener Model Picker dialog to mount');
+  const replacementOpener = await evalJs("(() => { const original = document.querySelector('[data-testid=chat-model-picker-open]'); if (!original) return null; const replacement = original.cloneNode(true); replacement.setAttribute('data-focus-replacement', 'true'); original.replaceWith(replacement); window.__modelPickerReplacementOpener = replacement; return { originalConnected: original.isConnected, replacementConnected: replacement.isConnected, testId: replacement.dataset.testid }; })()");
+  assert.equal(replacementOpener?.originalConnected, false, 'the captured Chat opener is detached while Model Picker is open');
+  assert.equal(replacementOpener?.replacementConnected, true, 'a live replacement Chat opener is mounted');
+  assert.equal(replacementOpener?.testId, 'chat-model-picker-open', 'the replacement exposes the actual Chat opener identity');
+  assert.equal(await clickTestId('model-picker-cancel'), true, 'close Model Picker after replacing its original opener');
+  await waitFor("!document.querySelector('[data-testid=model-picker-dialog]')",
+    5_000, 'replacement-opener Model Picker dialog to unmount');
+  await waitFor('window.__modelPickerReplacementOpener === document.activeElement',
+    5_000, 'focus to return to the live replacement Chat trigger rather than the workspace fallback');
+
   await setViewport(1440, 900, false);
   await cdp.cdpCall('Input.dispatchKeyEvent', {
     type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2,
