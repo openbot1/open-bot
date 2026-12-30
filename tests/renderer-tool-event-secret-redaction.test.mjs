@@ -120,6 +120,29 @@ test('tool-event display redacts bare and camelCase key assignments', () => {
   );
 });
 
+test('tool-event display preserves ordinary author metadata and auth prose', () => {
+  const readable = {
+    author: 'Ada Lovelace',
+    authorName: 'Ada Lovelace',
+    message: 'auth: required',
+    note: 'The author can inspect this local run.',
+  };
+
+  assert.deepEqual(redactToolEventValue(readable), readable);
+  assert.equal(redactToolEventValue('auth: required'), 'auth: required');
+});
+
+test('tool-event display redacts Slack and Discord webhook URLs', () => {
+  const webhookValues = [
+    'Slack incoming webhook: https://hooks.slack.com/services/T00000000/B00000000/abcdefghijklmnopqrstuv',
+    'Discord webhook: https://discord.com/api/webhooks/123456789012345/abcdefghijklmnopqrstuvwx',
+  ];
+
+  for (const value of webhookValues) {
+    assert.equal(redactToolEventValue(value), REDACTED_TOOL_EVENT_VALUE, value);
+  }
+});
+
 test('tool-event display fails closed on partial PEM private-key markers', () => {
   const partialPem = '-----BEGIN PRIVATE KEY-----\\nPARTIAL_PRIVATE_KEY_MATERIAL';
   const partialRsaPem = '-----BEGIN RSA PRIVATE KEY-----\\nPARTIAL_RSA_PRIVATE_KEY_MATERIAL';
