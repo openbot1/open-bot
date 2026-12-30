@@ -120,10 +120,10 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       setTemplates(tpls);
       setPublished(pubs);
       if (bots.length > 0) setPublishBotId((prev) => prev || bots[0].id);
+      hasLoadedRef.current = true;
     } catch (e) {
       setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      hasLoadedRef.current = true;
       setLoading(false);
     }
   };

@@ -48,7 +48,12 @@ test('Agent Marketplace error and success feedback are announced with stable liv
   assert.ok(source.includes('const hasLoadedRef = useRef(false);'));
   assert.ok(source.includes('if (!hasLoadedRef.current) setLoading(true);'));
   assert.ok(source.includes('hasLoadedRef.current = true;'),
-    'refreshes must not unmount the status region after initial load');});
+    'refreshes must not unmount the status region after initial load');
+  const loadStart = source.indexOf('const load = async');
+  const loadedAfterSuccess = source.indexOf('hasLoadedRef.current = true;', loadStart);
+  const loadCatch = source.indexOf('} catch (e) {', loadStart);
+  assert.ok(loadedAfterSuccess > loadStart && loadedAfterSuccess < loadCatch,
+    'failed initial loads remain retryable with the loading indicator');});
 
 test('canonical display redaction removes credential-like diagnostics and keeps ordinary errors readable', () => {
   const credentialMessages = [
